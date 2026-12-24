@@ -2819,7 +2819,8 @@ fn "core:prelude/traits.wado/core:args/ArgsError^core:prelude/traits.wado/Inspec
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<bool>::grow"(self) {
     let new_repr: ref Array<bool>;
-    builtin::array_copy<bool>(local.tee new_repr(builtin::array_new<bool>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<bool>;
+    builtin::array_copy<bool>(local.tee new_repr(builtin::array_new<bool>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

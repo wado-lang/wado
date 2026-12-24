@@ -33,8 +33,8 @@ use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{Branch, Coverage, read_from_component, render_plan};
 use wado_compiler::{CompilerOptions, OptLevel, OptOverrides};
 use wado_host::fixture::{
-    CompileInputs, CoverageSpec, GOLDEN_OPT_LEVEL, compile_inputs, data_section, has_wir_golden,
-    wir_golden,
+    CompileInputs, CoverageSpec, FIXTURE_THREADS, GOLDEN_OPT_LEVEL, compile_inputs, data_section,
+    has_wir_golden, wir_golden,
 };
 
 /// Where each fixture's WIR golden lives, written by its `GOLDEN_OPT_LEVEL` run.
@@ -1287,9 +1287,7 @@ fn run_with_allocator(
             skip_validation: false,
             retain_wir: golden || spec.has_wir_expectations(opt_level),
             allocator: Some(allocator.to_string()),
-            // More than one, so every fixture runs the optimizer's parallel path
-            // against expectations no thread count may change.
-            parallelism: 2,
+            parallelism: FIXTURE_THREADS,
             ..Default::default()
         },
         fixture_path.parent().unwrap(),

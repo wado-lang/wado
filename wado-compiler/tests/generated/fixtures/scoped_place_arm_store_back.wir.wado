@@ -780,6 +780,7 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i
     let new_used_153: i32;
     let start_154: i32;
     let x_467: i64;
+    let $load_890: ref Array<u8>;
     if @unlikely(local.tee new_used_153(f.used + 1) > builtin::array_len(f.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_153);
@@ -793,11 +794,11 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i
     }
     start_154 = f.used;
     f.used = new_used_153;
-    builtin::array_copy<u8>(f.repr, start_154, global:core:prelude/traits.wado::$const_obj_106, 0, 1);
+    builtin::array_copy<u8>(local.tee $load_890(f.repr), start_154, global:core:prelude/traits.wado::$const_obj_106, 0, 1);
     start_154 = $mv$payload$0 < 0;
     $mv$payload$0 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_467(select i64(x_467 < 0_i64, 0_i64 - local.tee x_467(builtin::i64_extend_i32_s($mv$payload$0)), x_467)));
     if start_154 {
-        if @unlikely(local.tee new_used_153(new_used_153 + 1) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee new_used_153(new_used_153 + 1) > builtin::array_len($load_890)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_153);
         }
@@ -819,11 +820,11 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i
     }
     new_used_153 = f.used;
     f.used = $mv$payload$0;
-    builtin::array_copy<u8>(f.repr, new_used_153, global:core:prelude/array.wado::$const_obj_85, 0, 2);
+    builtin::array_copy<u8>(local.tee $load_890(f.repr), new_used_153, global:core:prelude/array.wado::$const_obj_85, 0, 2);
     new_used_153 = $mv$payload$1 < 0;
     $mv$payload$1 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_467(select i64(x_467 < 0_i64, 0_i64 - local.tee x_467(builtin::i64_extend_i32_s($mv$payload$1)), x_467)));
     if new_used_153 {
-        if @unlikely(local.tee $mv$payload$0($mv$payload$0 + 1) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee $mv$payload$0($mv$payload$0 + 1) > builtin::array_len($load_890)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $mv$payload$0);
         }

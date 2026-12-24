@@ -2271,7 +2271,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./resource_
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>::grow"(self) {
     let new_repr: ref "Array<core:prelude/list.wado/List<u8>>";
-    builtin::array_copy<ref "core:prelude/list.wado//List<u8>">(local.tee new_repr(builtin::array_new<ref "core:prelude/list.wado//List<u8>">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref "Array<core:prelude/list.wado/List<u8>>";
+    builtin::array_copy<ref "core:prelude/list.wado//List<u8>">(local.tee new_repr(builtin::array_new<ref "core:prelude/list.wado//List<u8>">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

@@ -329,6 +329,11 @@ local. A repeated read of an array element takes a local bound to an earlier
 read of the same element, where nothing between may write an array element. A
 value is not kept live across a call on a cold path.
 
+An array lent to a call through its field, as in
+`builtin::array_set(&mut buf.repr, …)`, is such a read too, but only in the run
+after the optimization loop. Bound to a local, it hides the field from the
+passes in the loop that match on it.
+
 #### `overwritten_stores`
 
 Drop a field store that the next store to the same field, in the same block,

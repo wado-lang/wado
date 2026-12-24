@@ -1816,6 +1816,7 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
 fn "core:prelude/traits.wado/./reflect_blanket_flags_through_bound.wado/Perms^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f) {
     let wrote_bit: bool;
     let start_37: i32;
+    let $load_193: ref Array<u8>;
     wrote_bit = 0;
     if (builtin::i64_extend_i32_u(self) & 1_i64) != 0_i64 {
         if @unlikely(local.tee wrote_bit(f.used + 5) > builtin::array_len(f.repr)) {
@@ -1831,8 +1832,8 @@ fn "core:prelude/traits.wado/./reflect_blanket_flags_through_bound.wado/Perms^co
         }
         start_37 = f.used;
         f.used = wrote_bit;
-        builtin::array_copy<u8>(f.repr, start_37, global:core:prelude/traits.wado::$const_obj_11, 0, 2);
-        if @unlikely(local.tee wrote_bit(wrote_bit + 8) > builtin::array_len(f.repr)) {
+        builtin::array_copy<u8>(local.tee $load_193(f.repr), start_37, global:core:prelude/traits.wado::$const_obj_11, 0, 2);
+        if @unlikely(local.tee wrote_bit(wrote_bit + 8) > builtin::array_len($load_193)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, wrote_bit);
         }
@@ -1864,8 +1865,8 @@ fn "core:prelude/traits.wado/./reflect_blanket_flags_through_bound.wado/Perms^co
         }
         wrote_bit = f.used;
         f.used = self;
-        builtin::array_copy<u8>(f.repr, wrote_bit, global:core:prelude/traits.wado::$const_obj_11, 0, 2);
-        if @unlikely(local.tee self(self + 9) > builtin::array_len(f.repr)) {
+        builtin::array_copy<u8>(local.tee $load_193(f.repr), wrote_bit, global:core:prelude/traits.wado::$const_obj_11, 0, 2);
+        if @unlikely(local.tee self(self + 9) > builtin::array_len($load_193)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, self);
         }

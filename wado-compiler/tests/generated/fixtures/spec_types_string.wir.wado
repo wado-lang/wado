@@ -735,32 +735,32 @@ fn "./spec_types_string.wado/$cm_export__$test_4_reassignment"() {
     let i: i32;
     let s: ref "core:prelude/string.wado//String";
     let result_4: ref "core:prelude/string.wado//String";
-    let $licm_repr_88: ref Array<u8>;
+    let $load_89: ref Array<u8>;
     s = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("hello"), used: 5 };
-    builtin::array_copy<u8>(local.tee result_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(11), used: 0 }).repr, 0, s.repr, 0, 5);
+    builtin::array_copy<u8>(local.tee $load_89(local.tee result_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(11), used: 0 }).repr), 0, s.repr, 0, 5);
     result_4.used = 11;
-    builtin::array_copy<u8>(result_4.repr, 5, global:./spec_types_string.wado::$const_obj_9, 0, 6);
+    builtin::array_copy<u8>($load_89, 5, global:./spec_types_string.wado::$const_obj_9, 0, 6);
     s = result_4;
-    builtin::array_copy<u8>(local.tee result_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(12), used: 0 }).repr, 0, s.repr, 0, 11);
+    builtin::array_copy<u8>(local.tee $load_89(local.tee result_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(12), used: 0 }).repr), 0, s.repr, 0, 11);
     result_4.used = 12;
-    builtin::array_copy<u8>(result_4.repr, 11, global:./spec_types_string.wado::$const_obj_8, 0, 1);
+    builtin::array_copy<u8>($load_89, 11, global:./spec_types_string.wado::$const_obj_8, 0, 1);
     s = result_4;
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_34: block -> bool {
         i = 0;
-        $licm_repr_88 = s.repr;
+        $load_89 = s.repr;
         b47: block {
             l48: loop {
                 break_if b47 (builtin::i64_extend_i32_s(i) + 3_i64) >= 12_i64;
-                if builtin::array_get_value<u8>($licm_repr_88, i) != builtin::array_get_value<u8>(global:./spec_types_string.wado::$const_obj_7, i) {
+                if builtin::array_get_value<u8>($load_89, i) != builtin::array_get_value<u8>(global:./spec_types_string.wado::$const_obj_7, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_34: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_88, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./spec_types_string.wado::$const_obj_7, i) {
+                if builtin::array_get_value<u8>($load_89, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./spec_types_string.wado::$const_obj_7, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_34: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_88, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./spec_types_string.wado::$const_obj_7, i) {
+                if builtin::array_get_value<u8>($load_89, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./spec_types_string.wado::$const_obj_7, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_34: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_88, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./spec_types_string.wado::$const_obj_7, i) {
+                if builtin::array_get_value<u8>($load_89, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./spec_types_string.wado::$const_obj_7, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_34: 0;
                 }
                 i = i + 1;
@@ -770,7 +770,7 @@ fn "./spec_types_string.wado/$cm_export__$test_4_reassignment"() {
         b53: block {
             l54: loop {
                 break_if b53 i >= 12;
-                if builtin::array_get_value<u8>($licm_repr_88, i) != builtin::array_get_value<u8>(global:./spec_types_string.wado::$const_obj_7, i) {
+                if builtin::array_get_value<u8>($load_89, i) != builtin::array_get_value<u8>(global:./spec_types_string.wado::$const_obj_7, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_34: 0;
                 }
                 i = i + 1;
@@ -2049,13 +2049,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(self) {
     let new_repr: ref Array<u8>;
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<u8>;
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<char>::grow"(self) {
     let new_repr: ref Array<char>;
-    builtin::array_copy<char>(local.tee new_repr(builtin::array_new<char>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<char>;
+    builtin::array_copy<char>(local.tee new_repr(builtin::array_new<char>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

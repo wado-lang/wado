@@ -1657,15 +1657,15 @@ fn "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(
     }
     i_3 = buf.used;
     buf.used = self_119;
-    builtin::array_set<u8>(buf.repr, i_3, 34);
-    if @unlikely(local.tee self_119(self_119 + (1 + local.tee i_3(s.used))) > builtin::array_len(buf.repr)) {
+    builtin::array_set<u8>(local.tee $load_121(buf.repr), i_3, 34);
+    if @unlikely(local.tee self_119(self_119 + (1 + local.tee i_3(s.used))) > builtin::array_len($load_121)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, self_119);
     }
     quad = buf.used;
     buf.used = self_119;
-    builtin::array_copy<u8>(buf.repr, quad, s.repr, 0, i_3);
-    builtin::array_set<u8>(buf.repr, quad + i_3, 34);
+    builtin::array_copy<u8>(local.tee $load_121(buf.repr), quad, s.repr, 0, i_3);
+    builtin::array_set<u8>($load_121, quad + i_3, 34);
 }
 
 fn "core:json/core:json/token_stop_error<core:prelude/string.wado/String>"(pos, len, message) {
@@ -1749,6 +1749,7 @@ fn "core:serde/$hole_fmt$core:serde/$tmpl$fb51c04d54491732$sroa[t.h0]"(t, index,
 
 fn "core:json/core:json/write_plain_key<&core:prelude/string.wado/String>$specialized0"(buf, name, count) {
     let start_18: i32;
+    let $load_75: ref Array<u8>;
     if count > 0 {
         if @unlikely(local.tee count(buf.used + 2) > builtin::array_len(buf.repr)) {
             cold_path;
@@ -1756,8 +1757,8 @@ fn "core:json/core:json/write_plain_key<&core:prelude/string.wado/String>$specia
         }
         start_18 = buf.used;
         buf.used = count;
-        builtin::array_copy<u8>(buf.repr, start_18, global:./serde_default_init.wado::$const_obj_3, 0, 2);
-        if @unlikely(local.tee count(count + 6) > builtin::array_len(buf.repr)) {
+        builtin::array_copy<u8>(local.tee $load_75(buf.repr), start_18, global:./serde_default_init.wado::$const_obj_3, 0, 2);
+        if @unlikely(local.tee count(count + 6) > builtin::array_len($load_75)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, count);
         }
@@ -1773,8 +1774,8 @@ fn "core:json/core:json/write_plain_key<&core:prelude/string.wado/String>$specia
     }
     start_18 = buf.used;
     buf.used = count;
-    builtin::array_set<u8>(buf.repr, start_18, 34);
-    if @unlikely(local.tee count(count + 6) > builtin::array_len(buf.repr)) {
+    builtin::array_set<u8>(local.tee $load_75(buf.repr), start_18, 34);
+    if @unlikely(local.tee count(count + 6) > builtin::array_len($load_75)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, count);
     }

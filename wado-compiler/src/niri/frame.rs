@@ -20,8 +20,8 @@ use super::place::{
     is_array_place, named_local, place_aliased_by_another, place_of, places_overlap,
     referenced_place_operand, write_root_local,
 };
-use super::region::{block_shape, region_needs, region_shape, value_block_shape};
-use super::rewrite::is_discardable_operand;
+use super::region::{RegionNeeds, block_shape, region_needs, region_shape, value_block_shape};
+use super::rewrite::{Dropped, is_discardable_operand, read_outside};
 use super::trackability::{Trackability, leading_call};
 use super::{CallRun, CtfeBuiltin, FrameState, Interpreter, Lattice};
 use crate::{compiler_trace, niri};
@@ -1495,7 +1495,6 @@ impl Interpreter<'_> {
             return None;
         }
         self.trace_call(&key, "running");
-        self.charge(1)?;
         self.call_stack.push(key);
         let arena = self.arena_reads(callee_body);
         let mut scratch = callee_body.nodes_only_clone();
@@ -1506,13 +1505,16 @@ impl Interpreter<'_> {
             self.type_table,
             &callee.params,
         );
-        let caller = self.swap_frame(FrameState::for_call(track, bound));
-        let run = self.exec_frame(&mut scratch, targets, returns_unit);
-        self.swap_frame(caller);
+        let run = self.attempt(FrameState::for_call(track, bound), |engine| {
+            engine.exec_frame(&mut scratch, targets, returns_unit)
+        });
         self.call_stack.pop();
         if run.is_none() {
             self.trace_call(&key, "body did not reach a value");
-            self.record_call_miss(key, may_write, args);
+            let ran_short_inside_another = self.run_depth > 0 && self.step_budget == 0;
+            if !ran_short_inside_another {
+                self.record_call_miss(key, may_write, args);
+            }
         }
         run.map(|run| {
             let embeds_storage = may_embed_caller_storage
@@ -1566,8 +1568,7 @@ impl Interpreter<'_> {
     /// The constant a self-contained region denotes, run as its own frame: one
     /// building its value in locals of its own is as self-contained as a call
     /// body. An outer local it only reads is seeded from the walker's
-    /// environment, sound because [`region_needs`] rejects write positions,
-    /// which also confines writes to the scratch.
+    /// environment. A region writing one is [`Self::try_entry_region_fold`]'s.
     pub(super) fn try_region_fold(&mut self, body: &Body, e: ExprId) -> Option<Value> {
         let (block, label) = region_shape(body, e, self.type_table)?;
         compiler_trace!(
@@ -1587,6 +1588,67 @@ impl Interpreter<'_> {
             return None;
         }
         let needs = region_needs(body, block, self.facts, self.type_table);
+        if !needs.outer_writes.is_empty() {
+            compiler_trace!("region_seed", "region {e:?}: writes an outer local");
+            return None;
+        }
+        self.run_region(body, e, block, label, needs, Vec::new())
+    }
+
+    /// The constant a region writing outer locals denotes, asked where control
+    /// enters it: a walk of the region drops what the environment holds for
+    /// each local it writes. Each such local must hold a scalar here, which the
+    /// run starts from. Dropping the region drops its writes, so nothing
+    /// outside it may read one of those locals.
+    pub(super) fn try_entry_region_fold(&mut self, body: &Body, e: ExprId) -> Option<Value> {
+        let (block, label) = region_shape(body, e, self.type_table)?;
+        if self.type_table.is_spelled_reference(body.exprs[e].type_id) {
+            return None;
+        }
+        let needs = region_needs(body, block, self.facts, self.type_table);
+        if needs.outer_writes.is_empty() {
+            return None;
+        }
+        let mut seeds: Vec<(u32, Value)> = Vec::with_capacity(needs.outer_writes.len());
+        for write in &needs.outer_writes {
+            let index = write.index;
+            if write.names_elsewhere || self.frame.alias_involves(index) {
+                compiler_trace!("region_seed", "region {e:?}: writes past local {index}");
+                return None;
+            }
+            match self.local_lattice(index) {
+                Lattice::Const(value) if value.is_scalar() => seeds.push((index, value)),
+                Lattice::Const(_) | Lattice::Unevaluated | Lattice::NonConst => {
+                    compiler_trace!(
+                        "region_seed",
+                        "region {e:?}: written local {index} holds no scalar on entry"
+                    );
+                    return None;
+                }
+            }
+        }
+        let written = seeds.iter().map(|(index, _)| *index).collect();
+        if read_outside(body, e, None, &written, Dropped::Writes) {
+            compiler_trace!(
+                "region_seed",
+                "region {e:?}: a written local is read outside"
+            );
+            return None;
+        }
+        self.run_region(body, e, block, label, needs, seeds)
+    }
+
+    /// Run a region as a frame seeded with `seeds` and with the outer locals it
+    /// only reads.
+    fn run_region(
+        &mut self,
+        body: &Body,
+        e: ExprId,
+        block: BlockId,
+        label: Option<&str>,
+        needs: RegionNeeds,
+        mut seeds: Vec<(u32, Value)>,
+    ) -> Option<Value> {
         if let Some(refusal) = needs.refusal {
             compiler_trace!(
                 "region_seed",
@@ -1595,7 +1657,6 @@ impl Interpreter<'_> {
             );
             return None;
         }
-        let mut seeds: Vec<(u32, Value)> = Vec::with_capacity(needs.free_reads.len());
         for read in needs.free_reads {
             let index = read.index;
             // A view nothing can write reads as its referent's value, in the
@@ -1626,21 +1687,23 @@ impl Interpreter<'_> {
             }
             seeds.push((index, value));
         }
-        self.charge(1)?;
+        if self.step_budget == 0 {
+            return None;
+        }
         let arena = self.arena_reads(body);
         let mut scratch = body.nodes_only_clone();
         scratch.set_root(block);
         let track = Trackability::in_frame(&scratch, self.facts, &arena, self.type_table, &[]);
-        let caller = self.swap_frame(FrameState::for_call(track, seeds));
-        let flow = self.exec_block(&mut scratch, block);
-        self.swap_frame(caller);
-        let value = value_of_block_flow(flow, label)
-            .ok()
-            .and_then(|lattice| lattice.as_const());
+        let value = self.attempt(FrameState::for_call(track, seeds), |engine| {
+            let flow = engine.exec_block(&mut scratch, block);
+            value_of_block_flow(flow, label).ok()?.as_const()
+        });
         match &value {
             None => {
                 compiler_trace!("region_seed", "region {e:?}: run abandoned");
-                self.frame.region_misses.insert(e);
+                if needs.outer_writes.is_empty() {
+                    self.frame.region_misses.insert(e);
+                }
             }
             Some(v) => {
                 compiler_trace!(
@@ -1651,6 +1714,31 @@ impl Interpreter<'_> {
             }
         }
         value
+    }
+
+    /// Run `run` with `frame` installed, charging a step for the entry. A run
+    /// abandoned gives back what it spent, up to [`niri::MAX_REFUNDED_STEPS`] in one
+    /// function, or it would take the fold from a constant after it. A run
+    /// inside another spends the outer one's budget either way, which bounds
+    /// the outer one.
+    fn attempt<T>(
+        &mut self,
+        frame: FrameState,
+        run: impl FnOnce(&mut Self) -> Option<T>,
+    ) -> Option<T> {
+        let budget = self.step_budget;
+        self.charge(1)?;
+        let caller = self.swap_frame(frame);
+        self.run_depth += 1;
+        let result = run(self);
+        self.run_depth -= 1;
+        self.swap_frame(caller);
+        if result.is_none() && self.run_depth == 0 {
+            let refund = (budget - self.step_budget).min(self.refundable_steps);
+            self.refundable_steps -= refund;
+            self.step_budget += refund;
+        }
+        result
     }
 
     /// Charge `cost` steps, or report that the budget cannot cover them.

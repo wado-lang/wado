@@ -241,6 +241,7 @@ fn "./ctfe_view_of_mutable_global.wado/$cm_export__run"() {
     let new_repr: ref Array<u8>;
     let $mv$message_50$repr: ref Array<u8>;
     let $cm_pair_7: i64;
+    let $load_80: ref Array<i32>;
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./ctfe_view_of_mutable_global.wado::$modules_initialized);
         cold_path;
@@ -256,14 +257,14 @@ fn "./ctfe_view_of_mutable_global.wado/$cm_export__run"() {
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_23, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./ctfe_view_of_mutable_global.wado:15"), used: 37 });
         unreachable;
     }
-    before = builtin::array_get_value<i32>(r.repr, 0);
+    before = builtin::array_get_value<i32>(local.tee $load_80(r.repr), 0);
     if @unlikely(0 >= local.tee $v_1_29(local.tee self_24(global:./ctfe_view_of_mutable_global.wado::G.items).used)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(0, $v_1_29);
         unreachable;
     }
     builtin::array_set<i32>(self_24.repr, 0, 9);
-    $v_1_29 = builtin::array_get_value<i32>(r.repr, 0);
+    $v_1_29 = builtin::array_get_value<i32>($load_80, 0);
     if @unlikely(local.tee used(local.tee self_24(global:./ctfe_view_of_mutable_global.wado::G.items).used) >= builtin::array_len(self_24.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self_24);
@@ -939,7 +940,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./ctfe_view
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     let new_repr: ref Array<i32>;
-    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<i32>;
+    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

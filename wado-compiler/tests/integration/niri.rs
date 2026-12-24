@@ -31,7 +31,7 @@ use wado_compiler::nir_arena::{
 use wado_compiler::nir_value_graph::ValueKind;
 use wado_compiler::niri::{
     BodySink, Callee, CalleeMap, CtfeBuiltin, CtfeBuiltinMap, DEFAULT_STEP_BUDGET, GlobalEnv,
-    GlobalFieldEnv, Interpreter, Lattice, is_ctfe_eligible,
+    GlobalFieldEnv, Interpreter, Lattice, MAX_REFUNDED_STEPS, is_ctfe_eligible,
 };
 use wado_compiler::primitive::PrimitiveType;
 use wado_compiler::symbol::{StructSymbol, SymbolKind, SymbolTable};
@@ -8230,50 +8230,116 @@ fn an_orphaned_ref_global_binding_does_not_vouch_for_a_live_local() {
     );
 }
 
-#[test]
-fn a_run_the_engine_abandoned_is_not_paid_for_twice() {
-    // Running a call copies the whole callee body before anything can refuse
-    // it, and a call is visited more than once per pass. Both visits answer
-    // `Unevaluated`, so the budget is what shows the second was free.
-    let table = TypeTable::new();
-    // Local 9 is bound nowhere, so the run is abandoned after the statements
-    // before it were charged for.
-    let waster = make_pure_fn_stmts(
-        "waster",
+/// `fn tiny() { return 9; }` and `fn caller() { let a = 1; let b = 2; return
+/// tiny(); }`, whose run takes six steps, two of them `tiny`'s.
+fn tiny_and_its_caller() -> [NirFunction; 2] {
+    let tiny = make_pure_fn(
+        "tiny",
         vec![],
         TypeTable::I32,
+        return_stmt(int_lit(9, TypeTable::I32, "9")),
+    );
+    let caller = make_multi_stmt_fn(
+        "caller",
+        vec![],
+        TypeTable::I32,
+        &[("a", TypeTable::I32, false), ("b", TypeTable::I32, false)],
         vec![
             let_stmt_b("a", 0, TypeTable::I32, int_lit(1, TypeTable::I32, "1")),
             let_stmt_b("b", 1, TypeTable::I32, int_lit(2, TypeTable::I32, "2")),
-            let_stmt_b("c", 2, TypeTable::I32, int_lit(3, TypeTable::I32, "3")),
-            return_stmt(local_expr(9, TypeTable::I32)),
+            return_stmt(call_expr(&tiny, vec![])),
         ],
     );
-    let callees = build_callee_map_test(std::slice::from_ref(&waster));
+    [tiny, caller]
+}
 
+#[test]
+fn a_call_out_of_steps_inside_an_abandoned_run_folds_after_it() {
+    let funcs = tiny_and_its_caller();
+    let callees = build_callee_map_test(&funcs);
+    let [tiny, caller] = &funcs;
+    let table = TypeTable::new();
+    let mut interp = Interpreter::new(&table);
+    interp.with_callees(&callees).set_step_budget(5);
+
+    assert_eq!(flow_fold(&mut interp, &call_expr(caller, vec![])), None);
+    assert_eq!(flow_fold(&mut interp, &call_expr(tiny, vec![])), i32_of(9));
+}
+
+#[test]
+fn abandoned_runs_give_back_a_bounded_number_of_steps() {
+    // Each waster runs until the budget ends, so without a bound a body full
+    // of them costs a whole budget apiece.
+    let [tiny, _] = tiny_and_its_caller();
+    let wasters: Vec<NirFunction> = (0..=MAX_REFUNDED_STEPS / DEFAULT_STEP_BUDGET)
+        .map(|_| {
+            make_pure_fn_stmts(
+                "waster",
+                vec![],
+                TypeTable::I32,
+                vec![
+                    loop_stmt_b(vec![]),
+                    return_stmt(int_lit(0, TypeTable::I32, "0")),
+                ],
+            )
+        })
+        .collect();
+    let mut funcs = wasters.clone();
+    funcs.push(tiny.clone());
+    let callees = build_callee_map_test(&funcs);
+    let table = TypeTable::new();
     let mut interp = Interpreter::new(&table);
     interp.with_callees(&callees);
+
+    for waster in &wasters {
+        assert_eq!(flow_fold(&mut interp, &call_expr(waster, vec![])), None);
+    }
+    assert_eq!(flow_fold(&mut interp, &call_expr(&tiny, vec![])), None);
+}
+
+#[test]
+fn a_run_the_engine_abandoned_is_not_paid_for_twice() {
+    // Running a call copies the whole callee body before anything can refuse
+    // it, and a call is visited more than once per pass. Giving the callee a
+    // body that folds between the visits shows whether the second one ran it.
+    let table = TypeTable::new();
+    // Local 9 is bound nowhere, so the run is abandoned.
+    let waster = make_pure_fn(
+        "waster",
+        vec![],
+        TypeTable::I32,
+        return_stmt(local_expr(9, TypeTable::I32)),
+    );
+    let mut folding = make_pure_fn(
+        "waster",
+        vec![],
+        TypeTable::I32,
+        return_stmt(int_lit(5, TypeTable::I32, "5")),
+    );
+    folding.id = waster.id;
+    let abandoned = build_callee_map_test(std::slice::from_ref(&waster));
+    let foldable = build_callee_map_test(std::slice::from_ref(&folding));
     let (mut body, e) = into_body_expr(&call_expr(&waster, vec![]));
 
-    let before = interp.step_budget();
+    let mut interp = Interpreter::new(&table);
+    interp.with_callees(&abandoned);
     assert_eq!(
         interp.reduce_to_lattice_full(&mut body, e),
         Lattice::Unevaluated
     );
-    let after_first = interp.step_budget();
-    assert!(
-        after_first < before,
-        "the first run must have been charged, or this proves nothing",
+    interp.with_callees(&foldable);
+    assert_eq!(
+        interp.reduce_to_lattice_full(&mut body, e),
+        Lattice::Unevaluated,
+        "the second visit must read the miss rather than run the call",
     );
 
+    let mut fresh = Interpreter::new(&table);
+    fresh.with_callees(&foldable);
     assert_eq!(
-        interp.reduce_to_lattice_full(&mut body, e),
-        Lattice::Unevaluated
-    );
-    assert_eq!(
-        interp.step_budget(),
-        after_first,
-        "an abandoned run must not be re-paid at the next visit",
+        fresh.reduce_to_lattice_full(&mut body, e).as_const(),
+        i32_of(5),
+        "the second body must fold where no miss is recorded",
     );
 }
 

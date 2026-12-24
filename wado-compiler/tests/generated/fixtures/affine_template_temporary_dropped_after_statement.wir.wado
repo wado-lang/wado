@@ -586,6 +586,7 @@ fn "core:prelude/traits.wado/./affine_template_temporary_dropped_after_statement
     let new_used_312: i32;
     let start_313: i32;
     let x_408: i64;
+    let $load_711: ref Array<u8>;
     if @unlikely(local.tee new_used_312(f.used + 3) > builtin::array_len(f.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_312);
@@ -606,8 +607,8 @@ fn "core:prelude/traits.wado/./affine_template_temporary_dropped_after_statement
     }
     start_313 = f.used;
     f.used = new_used_312;
-    builtin::array_copy<u8>(f.repr, start_313, global:core:prelude/traits.wado::$const_obj_42, 0, 2);
-    if @unlikely(local.tee new_used_312(new_used_312 + 1) > builtin::array_len(f.repr)) {
+    builtin::array_copy<u8>(local.tee $load_711(f.repr), start_313, global:core:prelude/traits.wado::$const_obj_42, 0, 2);
+    if @unlikely(local.tee new_used_312(new_used_312 + 1) > builtin::array_len($load_711)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_312);
     }
@@ -620,11 +621,11 @@ fn "core:prelude/traits.wado/./affine_template_temporary_dropped_after_statement
     }
     start_313 = f.used;
     f.used = new_used_312;
-    builtin::array_copy<u8>(f.repr, start_313, global:core:prelude/traits.wado::$const_obj_41, 0, 2);
+    builtin::array_copy<u8>(local.tee $load_711(f.repr), start_313, global:core:prelude/traits.wado::$const_obj_41, 0, 2);
     start_313 = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_408(select i64(x_408 < 0_i64, 0_i64 - local.tee x_408(builtin::i64_extend_i32_s(self)), x_408)));
     if start_313 {
-        if @unlikely(local.tee new_used_312(new_used_312 + 1) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee new_used_312(new_used_312 + 1) > builtin::array_len($load_711)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_312);
         }

@@ -1197,16 +1197,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_ar
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<./affine_array_move_beside_user_select.wado/Tok>::grow"(self) {
-    let $arg_6: ref null "Array<./affine_array_move_beside_user_select.wado/Tok>";
     let new_repr: ref null "Array<./affine_array_move_beside_user_select.wado/Tok>";
+    let $arg_6: ref null "Array<./affine_array_move_beside_user_select.wado/Tok>";
+    let $load_13: ref null "Array<./affine_array_move_beside_user_select.wado/Tok>";
     let $arg_8: i32;
-    builtin::array_copy<ref null "./affine_array_move_beside_user_select.wado//Tok">(local.tee new_repr(builtin::array_new<ref null "./affine_array_move_beside_user_select.wado//Tok">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, local.tee $arg_6(self.repr), 0, local.tee $arg_8(self.used));
+    builtin::array_copy<ref null "./affine_array_move_beside_user_select.wado//Tok">(local.tee new_repr(builtin::array_new<ref null "./affine_array_move_beside_user_select.wado//Tok">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_13(self.repr))))), 0, local.tee $arg_6(self.repr), 0, local.tee $arg_8(self.used));
     if ref.eq(new_repr, $arg_6) {
     } else {
         builtin::array_fill<ref null "./affine_array_move_beside_user_select.wado//Tok">($arg_6, 0, ref.null none, $arg_8);
     }
-    if ref.is_null(local.tee $arg_6(self.repr)) == 0 {
-        "./affine_array_move_beside_user_select.wado/$drop$Array<./affine_array_move_beside_user_select.wado/Tok>"($arg_6);
+    if ref.is_null($load_13) == 0 {
+        "./affine_array_move_beside_user_select.wado/$drop$Array<./affine_array_move_beside_user_select.wado/Tok>"($load_13);
     }
     self.repr = new_repr;
 }

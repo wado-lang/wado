@@ -3181,16 +3181,16 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f64,i32>
     let $v_1: i32;
     let $v_2: i32;
     let e_72: i32;
-    let self_51: ref "core:collections/entries.wado//EntryLog<f64,i32>";
-    let $licm_table_15: ref Array<i32>;
+    let $load_109: ref Array<i32>;
     let $licm_fps_16: ref Array<i32>;
+    let self_51: ref "core:collections/entries.wado//EntryLog<f64,i32>";
     let $sroa_h_state_20: u64;
     let $sroa_h_key_21: u64;
     let $float_cmp_1: f64;
     let $licm_keys_18: ref Array<f64>;
     let self_86: ref "core:collections/hashmap.wado//HashSeed";
-    if ((local.tee e_6(self.log.count) + 1) * 2) > builtin::array_len(self.table) {
-        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f64,i32>::rebuild_table$unchecked"(self, $v_1 = local.tee b_24(select i32(8 > b_24, 8, local.tee b_24(builtin::array_len(self.table) * 2))) - 1; if @unlikely((local.tee $v_2(b_24 & $v_1) == 0) == 0) {
+    if ((local.tee e_6(self.log.count) + 1) * 2) > builtin::array_len(local.tee $load_109(self.table)) {
+        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f64,i32>::rebuild_table$unchecked"(self, $v_1 = local.tee b_24(select i32(8 > b_24, 8, local.tee b_24(builtin::array_len($load_109) * 2))) - 1; if @unlikely((local.tee $v_2(b_24 & $v_1) == 0) == 0) {
             cold_path;
             "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f64,i32>::rebuild_table$contract_report0"($v_2, b_24, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:225"), used: 33 });
             unreachable;
@@ -3203,15 +3203,14 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f64,i32>
     } else {
         builtin::i64_reinterpret_f64(key);
     }), (self_86.k1 ^ -7046029254386353131_i64) | 1_i64); $sroa_h_state_20 ^ $sroa_h_key_21 >>u 32_i64);
-    $v_1 = builtin::array_len(self.table) - 1;
+    $v_1 = builtin::array_len(local.tee $load_109(self.table)) - 1;
     $v_2 = b_24 >>u self.shift;
-    $licm_table_15 = self.table;
     if local.tee e_6($inline_core_collections_hashmap_wado_HashMap_f64_i32___place_sroa_key_value__0: block -> i32 {
         $licm_fps_16 = self.fps;
         if local.tee $v_1($inline_core_collections_hashmap_wado_HashMap_f64_i32___find_slot_sroa_key_value__0: block -> i32 {
             $licm_keys_18 = self.log.keys;
             l285: loop {
-                if local.tee e_72(builtin::array_get_value<i32>($licm_table_15, $v_2)) == -1 {
+                if local.tee e_72(builtin::array_get_value<i32>($load_109, $v_2)) == -1 {
                     break $inline_core_collections_hashmap_wado_HashMap_f64_i32___find_slot_sroa_key_value__0: -1 - $v_2;
                 }
                 if builtin::array_get_value<i32>($licm_fps_16, e_72) == b_24 {
@@ -3224,16 +3223,16 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f64,i32>
             };
             unreachable;
         }) >= 0 {
-            if builtin::array_get_value<bool>(self.log.alive, local.tee $v_2(builtin::array_get_value<i32>(self.table, $v_1))) {
+            if builtin::array_get_value<bool>(self.log.alive, local.tee $v_2(builtin::array_get_value<i32>(local.tee $load_109(self.table), $v_1))) {
                 break $inline_core_collections_hashmap_wado_HashMap_f64_i32___place_sroa_key_value__0: $v_2;
             }
-            builtin::array_set<i32>(self.table, $v_1, e_6);
+            builtin::array_set<i32>($load_109, $v_1, e_6);
         } else {
             builtin::array_set<i32>(self.table, -1 - $v_1, e_6);
         }
-        if e_6 == builtin::array_len(self.fps) {
-            builtin::array_copy<i32>(local.tee $licm_table_15(builtin::array_new<i32>(select i32(4 > $v_1, 4, local.tee $v_1(e_6 * 2)))), 0, self.fps, 0, e_6);
-            self.fps = $licm_table_15;
+        if e_6 == builtin::array_len(local.tee $load_109(self.fps)) {
+            builtin::array_copy<i32>(local.tee $licm_fps_16(builtin::array_new<i32>(select i32(4 > $v_1, 4, local.tee $v_1(e_6 * 2)))), 0, $load_109, 0, e_6);
+            self.fps = $licm_fps_16;
         }
         builtin::array_set<i32>(self.fps, e_6, b_24);
         break $inline_core_collections_hashmap_wado_HashMap_f64_i32___place_sroa_key_value__0: -1;
@@ -4185,17 +4184,17 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<bf16,()>
     let e_2: i32;
     let $v_1: i32;
     let e_79: i32;
+    let $load_101: ref Array<i32>;
+    let $licm_fps_24: ref Array<i32>;
     let $sroa_h_state_71: u64;
     let $sroa_h_key_72: u64;
-    let $licm_table_23: ref Array<i32>;
-    let $licm_fps_24: ref Array<i32>;
     let $float_cmp_1: f32;
     let $float_cmp_2: f32;
     let self_32: f64;
     let self_22: ref "core:collections/hashmap.wado//HashSeed";
     let $licm_keys_26: ref Array<bf16>;
-    if ((local.tee e_2(self.log.count) + 1) * 2) > builtin::array_len(self.table) {
-        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<bf16,()>::rebuild_table$unchecked"(self, $v_1 = local.tee b_20(select i32(8 > b_20, 8, local.tee b_20(builtin::array_len(self.table) * 2))) - 1; if @unlikely((local.tee $v_2(b_20 & $v_1) == 0) == 0) {
+    if ((local.tee e_2(self.log.count) + 1) * 2) > builtin::array_len(local.tee $load_101(self.table)) {
+        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<bf16,()>::rebuild_table$unchecked"(self, $v_1 = local.tee b_20(select i32(8 > b_20, 8, local.tee b_20(builtin::array_len($load_101) * 2))) - 1; if @unlikely((local.tee $v_2(b_20 & $v_1) == 0) == 0) {
             cold_path;
             "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<bf16,()>::rebuild_table$contract_report0"($v_2, b_20, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:225"), used: 33 });
             unreachable;
@@ -4210,14 +4209,13 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<bf16,()>
     } else {
         builtin::i64_reinterpret_f64(self_32);
     }), $sroa_h_key_72); $sroa_h_state_71 ^ $sroa_h_key_72 >>u 32_i64);
-    $v_1 = builtin::array_len(self.table) - 1;
+    $v_1 = builtin::array_len(local.tee $load_101(self.table)) - 1;
     $v_2 = b_20 >>u self.shift;
-    $licm_table_23 = self.table;
     $licm_fps_24 = self.fps;
     if local.tee key($inline_core_collections_hashmap_wado_HashMap_bf16______find_slot_sroa_key_value__0: block -> i32 {
         $licm_keys_26 = self.log.keys;
         l397: loop {
-            if local.tee e_79(builtin::array_get_value<i32>($licm_table_23, $v_2)) == -1 {
+            if local.tee e_79(builtin::array_get_value<i32>($load_101, $v_2)) == -1 {
                 break $inline_core_collections_hashmap_wado_HashMap_bf16______find_slot_sroa_key_value__0: -1 - $v_2;
             }
             if builtin::array_get_value<i32>($licm_fps_24, e_79) == b_20 {
@@ -4230,16 +4228,16 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<bf16,()>
         };
         unreachable;
     }) >= 0 {
-        if builtin::array_get_value<bool>(self.log.alive, local.tee $v_1(builtin::array_get_value<i32>(self.table, key))) {
+        if builtin::array_get_value<bool>(self.log.alive, local.tee $v_1(builtin::array_get_value<i32>(local.tee $load_101(self.table), key))) {
             return $v_1;
         }
-        builtin::array_set<i32>(self.table, key, e_2);
+        builtin::array_set<i32>($load_101, key, e_2);
     } else {
         builtin::array_set<i32>(self.table, -1 - key, e_2);
     }
-    if e_2 == builtin::array_len(self.fps) {
-        builtin::array_copy<i32>(local.tee $licm_table_23(builtin::array_new<i32>(select i32(4 > key, 4, local.tee key(e_2 * 2)))), 0, self.fps, 0, e_2);
-        self.fps = $licm_table_23;
+    if e_2 == builtin::array_len(local.tee $load_101(self.fps)) {
+        builtin::array_copy<i32>(local.tee $licm_fps_24(builtin::array_new<i32>(select i32(4 > key, 4, local.tee key(e_2 * 2)))), 0, $load_101, 0, e_2);
+        self.fps = $licm_fps_24;
     }
     builtin::array_set<i32>(self.fps, e_2, b_20);
     return -1;
@@ -4250,13 +4248,14 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f16,()>:
     let $v_1: i32;
     let e_2: i32;
     let $v_2: i32;
+    let $load_86: ref Array<i32>;
+    let fps_6: ref Array<i32>;
     let $sroa_h_state_68: u64;
     let $sroa_h_key_69: u64;
     let self_29: f64;
-    let fps_6: ref Array<i32>;
     let self_22: ref "core:collections/hashmap.wado//HashSeed";
-    if ((local.tee e_2(self.log.count) + 1) * 2) > builtin::array_len(self.table) {
-        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f16,()>::rebuild_table$unchecked"(self, $v_1 = local.tee b_20(select i32(8 > b_20, 8, local.tee b_20(builtin::array_len(self.table) * 2))) - 1; if @unlikely((local.tee $v_2(b_20 & $v_1) == 0) == 0) {
+    if ((local.tee e_2(self.log.count) + 1) * 2) > builtin::array_len(local.tee $load_86(self.table)) {
+        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f16,()>::rebuild_table$unchecked"(self, $v_1 = local.tee b_20(select i32(8 > b_20, 8, local.tee b_20(builtin::array_len($load_86) * 2))) - 1; if @unlikely((local.tee $v_2(b_20 & $v_1) == 0) == 0) {
             cold_path;
             "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f16,()>::rebuild_table$contract_report0"($v_2, b_20, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:225"), used: 33 });
             unreachable;
@@ -4285,15 +4284,15 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f16,()>:
     } else {
         builtin::i64_reinterpret_f64(self_29);
     }), $sroa_h_key_69); $sroa_h_state_68 ^ $sroa_h_key_69 >>u 32_i64)))) >= 0 {
-        if builtin::array_get_value<bool>(self.log.alive, local.tee $v_1(builtin::array_get_value<i32>(self.table, key))) {
+        if builtin::array_get_value<bool>(self.log.alive, local.tee $v_1(builtin::array_get_value<i32>(local.tee $load_86(self.table), key))) {
             return $v_1;
         }
-        builtin::array_set<i32>(self.table, key, e_2);
+        builtin::array_set<i32>($load_86, key, e_2);
     } else {
         builtin::array_set<i32>(self.table, -1 - key, e_2);
     }
-    if e_2 == builtin::array_len(self.fps) {
-        builtin::array_copy<i32>(local.tee fps_6(builtin::array_new<i32>(select i32(4 > key, 4, local.tee key(e_2 * 2)))), 0, self.fps, 0, e_2);
+    if e_2 == builtin::array_len(local.tee $load_86(self.fps)) {
+        builtin::array_copy<i32>(local.tee fps_6(builtin::array_new<i32>(select i32(4 > key, 4, local.tee key(e_2 * 2)))), 0, $load_86, 0, e_2);
         self.fps = fps_6;
     }
     builtin::array_set<i32>(self.fps, e_2, b_20);
@@ -4306,16 +4305,16 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f32,()>:
     let b_20: i32;
     let e_2: i32;
     let e_74: i32;
+    let $load_88: ref Array<i32>;
+    let $licm_fps_16: ref Array<i32>;
     let $sroa_h_state_66: u64;
     let $sroa_h_key_67: u64;
-    let $licm_table_15: ref Array<i32>;
-    let $licm_fps_16: ref Array<i32>;
     let self_27: f64;
     let $float_cmp_1: f32;
     let self_22: ref "core:collections/hashmap.wado//HashSeed";
     let $licm_keys_18: ref Array<f32>;
-    if ((local.tee e_2(self.log.count) + 1) * 2) > builtin::array_len(self.table) {
-        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f32,()>::rebuild_table$unchecked"(self, $v_1 = local.tee b_20(select i32(8 > b_20, 8, local.tee b_20(builtin::array_len(self.table) * 2))) - 1; if @unlikely((local.tee $v_2(b_20 & $v_1) == 0) == 0) {
+    if ((local.tee e_2(self.log.count) + 1) * 2) > builtin::array_len(local.tee $load_88(self.table)) {
+        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f32,()>::rebuild_table$unchecked"(self, $v_1 = local.tee b_20(select i32(8 > b_20, 8, local.tee b_20(builtin::array_len($load_88) * 2))) - 1; if @unlikely((local.tee $v_2(b_20 & $v_1) == 0) == 0) {
             cold_path;
             "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f32,()>::rebuild_table$contract_report0"($v_2, b_20, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:225"), used: 33 });
             unreachable;
@@ -4330,14 +4329,13 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f32,()>:
     } else {
         builtin::i64_reinterpret_f64(self_27);
     }), $sroa_h_key_67); $sroa_h_state_66 ^ $sroa_h_key_67 >>u 32_i64);
-    $v_1 = builtin::array_len(self.table) - 1;
+    $v_1 = builtin::array_len(local.tee $load_88(self.table)) - 1;
     $v_2 = b_20 >>u self.shift;
-    $licm_table_15 = self.table;
     $licm_fps_16 = self.fps;
     if local.tee $v_1($inline_core_collections_hashmap_wado_HashMap_f32______find_slot_sroa_key_value__0: block -> i32 {
         $licm_keys_18 = self.log.keys;
         l418: loop {
-            if local.tee e_74(builtin::array_get_value<i32>($licm_table_15, $v_2)) == -1 {
+            if local.tee e_74(builtin::array_get_value<i32>($load_88, $v_2)) == -1 {
                 break $inline_core_collections_hashmap_wado_HashMap_f32______find_slot_sroa_key_value__0: -1 - $v_2;
             }
             if builtin::array_get_value<i32>($licm_fps_16, e_74) == b_20 {
@@ -4350,16 +4348,16 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<f32,()>:
         };
         unreachable;
     }) >= 0 {
-        if builtin::array_get_value<bool>(self.log.alive, local.tee $v_2(builtin::array_get_value<i32>(self.table, $v_1))) {
+        if builtin::array_get_value<bool>(self.log.alive, local.tee $v_2(builtin::array_get_value<i32>(local.tee $load_88(self.table), $v_1))) {
             return $v_2;
         }
-        builtin::array_set<i32>(self.table, $v_1, e_2);
+        builtin::array_set<i32>($load_88, $v_1, e_2);
     } else {
         builtin::array_set<i32>(self.table, -1 - $v_1, e_2);
     }
-    if e_2 == builtin::array_len(self.fps) {
-        builtin::array_copy<i32>(local.tee $licm_table_15(builtin::array_new<i32>(select i32(4 > $v_1, 4, local.tee $v_1(e_2 * 2)))), 0, self.fps, 0, e_2);
-        self.fps = $licm_table_15;
+    if e_2 == builtin::array_len(local.tee $load_88(self.fps)) {
+        builtin::array_copy<i32>(local.tee $licm_fps_16(builtin::array_new<i32>(select i32(4 > $v_1, 4, local.tee $v_1(e_2 * 2)))), 0, $load_88, 0, e_2);
+        self.fps = $licm_fps_16;
     }
     builtin::array_set<i32>(self.fps, e_2, b_20);
     return -1;

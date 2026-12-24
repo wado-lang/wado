@@ -11,6 +11,8 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+
+use mimalloc::MiMalloc;
 use wasmtime::component::{Component, ComponentExportIndex, Func, Instance, Linker, ResourceTable};
 use wasmtime::{
     AsContextMut, Config, Engine, InstanceAllocationStrategy, PoolingAllocationConfig, Store,
@@ -26,12 +28,14 @@ use wasmtime_wasi_tls::{
 };
 
 use wado_compiler::ast::TodoMark;
+use wado_compiler::parallel::{STACK_SIZE, join_own_pool};
 use wado_compiler::world_registry::WorldSurface;
 use wado_compiler::{
     CompileError, CompileFailure, CompilerHost, CompilerOptions, Diagnostic, InMemoryCompilerHost,
     OptLevel,
 };
 use wado_host::engine::{default_config, guest_store};
+use wado_host::fixture::FIXTURE_THREADS;
 pub use wado_host::fixture::opt_level_name;
 use wado_host::fuel::meter_fuel;
 use wado_host::kiln::local::run_local_generators;
@@ -42,6 +46,11 @@ use wado_host::timezone;
 pub use wado_host::tls_trust::install_default_crypto_provider;
 pub use wado_host::{HostStubs, StubHost};
 pub use wado_lsp::test_support::in_memory_host;
+
+/// The allocator `wado` compiles with, which costs these compiles far less than
+/// the system's.
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
 
 /// Whether a diagnostic of `severity` fails the compile.
 fn is_error(severity: wado_compiler::Severity) -> bool {
@@ -240,11 +249,9 @@ fn take_compile_worker() -> CompileWorker {
     let (sender, receiver) = std::sync::mpsc::channel::<CompileJob>();
     std::thread::Builder::new()
         .name("wado-compile".to_string())
-        // The compiler is recursive-descent end to end, and a deep fixture
-        // overflows a default stack; `wado-cli` gives its compile threads the
-        // same 64 MiB.
-        .stack_size(64 * 1024 * 1024)
+        .stack_size(STACK_SIZE)
         .spawn(move || {
+            join_own_pool(FIXTURE_THREADS);
             while let Ok(job) = receiver.recv() {
                 job();
             }

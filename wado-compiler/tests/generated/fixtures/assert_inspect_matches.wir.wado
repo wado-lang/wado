@@ -463,7 +463,8 @@ fn "core:prelude/fpfmt.wado/short"(f) {
 fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
     let $av_141: i32;
     let start_59: i32;
-    let $licm_repr_138: ref Array<u8>;
+    let $load_142: ref Array<u8>;
+    let raw_9: ref Array<u8>;
     p = nd + p;
     $av_141 = buf.used;
     if p <= 0 {
@@ -473,18 +474,18 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
         }
         start_59 = buf.used;
         buf.used = $av_141;
-        builtin::array_set<u8>(buf.repr, start_59, 48);
-        builtin::array_set<u8>(buf.repr, start_59 + 1, 46);
+        builtin::array_set<u8>(local.tee $load_142(buf.repr), start_59, 48);
+        builtin::array_set<u8>($load_142, start_59 + 1, 46);
         $inline_zeros_at_sroa__mut_buf_repr___1: block {
             break_if $inline_zeros_at_sroa__mut_buf_repr___1 p <= 0;
-            builtin::array_fill<u8>(buf.repr, start_59 + 2, 48, p);
+            builtin::array_fill<u8>($load_142, start_59 + 2, 48, p);
         };
         nd = (local.tee p((start_59 + 2) + p) + nd) - 1;
-        $licm_repr_138 = buf.repr;
+        $load_142 = buf.repr;
         b31: block {
             l32: loop {
                 break_if b31 nd < p;
-                builtin::array_set<u8>($licm_repr_138, nd, 48 + builtin::i32_wrap_i64(d %u 10_i64));
+                builtin::array_set<u8>($load_142, nd, 48 + builtin::i32_wrap_i64(d %u 10_i64));
                 d = d /u 10_i64;
                 nd = nd - 1;
                 continue l32;
@@ -498,11 +499,11 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
         start_59 = buf.used;
         buf.used = $av_141;
         $av_141 = (start_59 + nd) - 1;
-        $licm_repr_138 = buf.repr;
+        $load_142 = buf.repr;
         b35: block {
             l36: loop {
                 break_if b35 $av_141 < start_59;
-                builtin::array_set<u8>($licm_repr_138, $av_141, 48 + builtin::i32_wrap_i64(d %u 10_i64));
+                builtin::array_set<u8>($load_142, $av_141, 48 + builtin::i32_wrap_i64(d %u 10_i64));
                 d = d /u 10_i64;
                 $av_141 = $av_141 - 1;
                 continue l36;
@@ -510,7 +511,7 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
         };
         $inline_zeros_at_sroa__mut_buf_repr___5: block {
             break_if $inline_zeros_at_sroa__mut_buf_repr___5 local.tee p(p - nd) <= 0;
-            builtin::array_fill<u8>(buf.repr, start_59 + nd, 48, p);
+            builtin::array_fill<u8>($load_142, start_59 + nd, 48, p);
         };
     } else {
         if @unlikely(local.tee $av_141($av_141 + (nd + 1)) > builtin::array_len(buf.repr)) {
@@ -520,25 +521,26 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
         start_59 = buf.used;
         buf.used = $av_141;
         $av_141 = (start_59 + nd) - 1;
-        $licm_repr_138 = buf.repr;
+        $load_142 = buf.repr;
         b38: block {
             l39: loop {
                 break_if b38 $av_141 < start_59;
-                builtin::array_set<u8>($licm_repr_138, $av_141, 48 + builtin::i32_wrap_i64(d %u 10_i64));
+                builtin::array_set<u8>($load_142, $av_141, 48 + builtin::i32_wrap_i64(d %u 10_i64));
                 d = d /u 10_i64;
                 $av_141 = $av_141 - 1;
                 continue l39;
             };
         };
-        builtin::array_copy<u8>(local.tee $licm_repr_138(buf.repr), (start_59 + p) + 1, $licm_repr_138, start_59 + p, nd - p);
-        builtin::array_set<u8>(buf.repr, start_59 + p, 46);
+        builtin::array_copy<u8>(local.tee raw_9(buf.repr), (start_59 + p) + 1, raw_9, start_59 + p, nd - p);
+        builtin::array_set<u8>($load_142, start_59 + p, 46);
     }
 }
 
 fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
     let $av_292: i32;
     let start_40: i32;
-    let $licm_repr_290: ref Array<u8>;
+    let $load_294: ref Array<u8>;
+    let raw: ref Array<u8>;
     p = (p + nd) - 1;
     $av_292 = buf.used;
     if nd > 1 {
@@ -549,18 +551,18 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
         start_40 = buf.used;
         buf.used = $av_292;
         $av_292 = (start_40 + nd) - 1;
-        $licm_repr_290 = buf.repr;
+        $load_294 = buf.repr;
         b42: block {
             l43: loop {
                 break_if b42 $av_292 < start_40;
-                builtin::array_set<u8>($licm_repr_290, $av_292, 48 + builtin::i32_wrap_i64(d %u 10_i64));
+                builtin::array_set<u8>($load_294, $av_292, 48 + builtin::i32_wrap_i64(d %u 10_i64));
                 d = d /u 10_i64;
                 $av_292 = $av_292 - 1;
                 continue l43;
             };
         };
-        builtin::array_copy<u8>(local.tee $licm_repr_290(buf.repr), start_40 + 2, $licm_repr_290, start_40 + 1, nd - 1);
-        builtin::array_set<u8>(buf.repr, start_40 + 1, 46);
+        builtin::array_copy<u8>(local.tee raw(buf.repr), start_40 + 2, raw, start_40 + 1, nd - 1);
+        builtin::array_set<u8>($load_294, start_40 + 1, 46);
     } else {
         if @unlikely(local.tee nd($av_292 + 1) > builtin::array_len(buf.repr)) {
             cold_path;
@@ -569,11 +571,11 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
         $av_292 = buf.used;
         buf.used = nd;
         nd = ($av_292 + 1) - 1;
-        $licm_repr_290 = buf.repr;
+        $load_294 = buf.repr;
         b45: block {
             l46: loop {
                 break_if b45 nd < $av_292;
-                builtin::array_set<u8>($licm_repr_290, nd, 48 + builtin::i32_wrap_i64(d %u 10_i64));
+                builtin::array_set<u8>($load_294, nd, 48 + builtin::i32_wrap_i64(d %u 10_i64));
                 d = d /u 10_i64;
                 nd = nd - 1;
                 continue l46;

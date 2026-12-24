@@ -1101,31 +1101,33 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<wasi:http/types.wado/Fields>::grow"(self) {
-    let $arg_6: ref null "Array<wasi:http/types.wado/Fields>";
     let new_repr: ref null "Array<wasi:http/types.wado/Fields>";
+    let $arg_6: ref null "Array<wasi:http/types.wado/Fields>";
+    let $load_13: ref null "Array<wasi:http/types.wado/Fields>";
     let $arg_8: i32;
-    builtin::array_copy<ref null "core:prelude//$Resource">(local.tee new_repr(builtin::array_new<ref null "core:prelude//$Resource">("core:prelude/array.wado/grown_capacity$dae[needed]"(builtin::array_len(self.repr)))), 0, local.tee $arg_6(self.repr), 0, local.tee $arg_8(self.used));
+    builtin::array_copy<ref null "core:prelude//$Resource">(local.tee new_repr(builtin::array_new<ref null "core:prelude//$Resource">("core:prelude/array.wado/grown_capacity$dae[needed]"(builtin::array_len(local.tee $load_13(self.repr))))), 0, local.tee $arg_6(self.repr), 0, local.tee $arg_8(self.used));
     if ref.eq(new_repr, $arg_6) {
     } else {
         builtin::array_fill<ref null "core:prelude//$Resource">($arg_6, 0, ref.null none, $arg_8);
     }
-    if ref.is_null(local.tee $arg_6(self.repr)) == 0 {
-        "./resource_discarded_extraction_dropped.wado/$drop$Array<wasi:http/types.wado/Fields>"($arg_6);
+    if ref.is_null($load_13) == 0 {
+        "./resource_discarded_extraction_dropped.wado/$drop$Array<wasi:http/types.wado/Fields>"($load_13);
     }
     self.repr = new_repr;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>::grow"(self) {
-    let $arg_6: ref null "Array<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>";
     let new_repr: ref null "Array<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>";
+    let $arg_6: ref null "Array<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>";
+    let $load_13: ref null "Array<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>";
     let $arg_8: i32;
-    builtin::array_copy<ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>">(local.tee new_repr(builtin::array_new<ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>">("core:prelude/array.wado/grown_capacity$dae[needed]"(builtin::array_len(self.repr)))), 0, local.tee $arg_6(self.repr), 0, local.tee $arg_8(self.used));
+    builtin::array_copy<ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>">(local.tee new_repr(builtin::array_new<ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>">("core:prelude/array.wado/grown_capacity$dae[needed]"(builtin::array_len(local.tee $load_13(self.repr))))), 0, local.tee $arg_6(self.repr), 0, local.tee $arg_8(self.used));
     if ref.eq(new_repr, $arg_6) {
     } else {
         builtin::array_fill<ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>">($arg_6, 0, ref.null none, $arg_8);
     }
-    if ref.is_null(local.tee $arg_6(self.repr)) == 0 {
-        "./resource_discarded_extraction_dropped.wado/$drop$Array<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>"($arg_6);
+    if ref.is_null($load_13) == 0 {
+        "./resource_discarded_extraction_dropped.wado/$drop$Array<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>"($load_13);
     }
     self.repr = new_repr;
 }
