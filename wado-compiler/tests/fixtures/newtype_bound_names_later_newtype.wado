@@ -1,0 +1,53 @@
+// A newtype may name another in a bound of its parameter, wherever the two are
+// declared, and even one whose base names it back.
+
+trait Src {
+    type Item;
+}
+
+trait Conv<A> {
+    type Out;
+}
+
+type Early<T: Src + Conv<Late<T>>> = T::Out;
+type Late<T: Src> = T::Item;
+
+type Held<T: Conv<Whole>> = List<T>;
+type Whole = Held<S>;
+
+type Own<T: Conv<Own<T>>> = List<T>;
+
+struct S {}
+
+impl Src for S {
+    type Item = i64;
+}
+
+impl Conv<Late<S>> for S {
+    type Out = u8;
+}
+
+impl Conv<Whole> for S {
+    type Out = u8;
+}
+
+impl Conv<Own<S>> for S {
+    type Out = u8;
+}
+
+test "a bound names a later newtype" {
+    let early: Early<S> = 3;
+    assert early as u8 == 3;
+    let late: Late<S> = 5;
+    assert late as i64 == 5;
+}
+
+test "a bound names a newtype whose base names this one" {
+    let whole: Whole = [S {}];
+    assert whole.len() == 1;
+}
+
+test "a bound names the newtype it bounds" {
+    let own: Own<S> = [S {}, S {}];
+    assert own.len() == 2;
+}

@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 
 use wado_compiler::hashmap::IndexSet;
 use wado_lsp::host::discovery::absolute;
-use wado_lsp::markdown::{fenced_blocks, quotes, reference_of};
+use wado_lsp::markdown::{quotes, reference_of};
 
 use crate::discover::display_path;
+use crate::marl::fenced_blocks;
 use crate::run_cache::RunCache;
 
 /// The README every `wado` block of which names a file, at a package's root.

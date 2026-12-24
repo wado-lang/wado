@@ -22,7 +22,7 @@ The Component Model specifies threads in two stages
 
 Until the second stage, Concurrency.md says, "all available parallelism is
 already saturated by running independent component instances on separate
-kernel threads". wasmtime 51 refuses `thread.spawn-indirect`,
+kernel threads". wasmtime 52 refuses `thread.spawn-indirect`,
 `thread.spawn-ref` and `thread.available-parallelism` as unsupported
 intrinsics, and has removed wasi-threads. Wado's values live on the GC heap, so
 sharing them between threads needs `shared` GC types, the furthest part of the

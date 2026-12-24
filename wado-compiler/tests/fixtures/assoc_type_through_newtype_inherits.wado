@@ -1,0 +1,58 @@
+// A newtype over `T::Item` inherits what the type the impl binds has, so a
+// type holding one derives as if the field were written with that type.
+
+use { to_string } from "core:json";
+use { HashSet } from "core:collections";
+
+trait Src {
+    type Item;
+}
+
+struct Nums {}
+
+impl Src for Nums {
+    type Item = i32;
+}
+
+type Batch<T: Src> = List<T::Item>;
+type One<T: Src> = T::Item;
+
+struct Holder {
+    batch: Batch<Nums>,
+    one: One<Nums>,
+}
+
+impl Eq for Holder;
+
+fn same<T: Eq>(a: &T, b: &T) -> bool {
+    return *a == *b;
+}
+
+fn larger<T: Ord>(a: T, b: T) -> T {
+    return if a > b { a } else { b };
+}
+
+fn twice<T: Src<Item = i32>>(one: One<T>) -> i32 {
+    return one as i32 * 2;
+}
+
+test "a holder derives" {
+    let a = Holder { batch: [1], one: 2 };
+    let b = Holder { batch: [1], one: 3 };
+    assert a == Holder { batch: [1], one: 2 };
+    assert a < b;
+    assert same(&a, &a);
+    assert to_string(&a).unwrap() == "{\"batch\":[1],\"one\":2}";
+    let mut seen = HashSet::<Holder>::new();
+    assert seen.insert(a);
+    assert !seen.insert(a);
+}
+
+test "a value meets the bounds of its base" {
+    let batch: Batch<Nums> = [1, 2];
+    assert same(&batch, &batch);
+    let one: One<Nums> = 4;
+    assert larger(one, 5) == 5;
+    assert one + 1 == 5;
+    assert twice::<Nums>(one) == 8;
+}

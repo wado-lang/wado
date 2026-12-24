@@ -1,4 +1,6 @@
-//! Marl's `format`, which gives `wado doc`'s Markdown its final layout.
+//! Marl, the Markdown parser `wado` runs: its `format` gives `wado doc`'s
+//! Markdown its final layout, and its `fenced_code_blocks` reads the blocks
+//! `wado test` holds to the files they quote and a rename edits.
 //!
 //! `wado` compiles Marl from source on first use and caches the component in
 //! one file, keyed by the compiler and the sources, never beside the files it
@@ -13,7 +15,8 @@ use std::sync::OnceLock;
 
 use sha2::{Digest, Sha256};
 use wasmtime::component::{
-    Component, ComponentExportIndex, InstancePre, Linker, ResourceTable, TypedFunc,
+    Component, ComponentExportIndex, ComponentType, InstancePre, Lift, Linker, ResourceTable,
+    TypedFunc,
 };
 use wasmtime::{Engine, OptLevel as CraneliftOptLevel};
 use wasmtime_wasi::cli::{WasiCli, WasiCliView};
@@ -25,6 +28,7 @@ use wado_host::atomic_write::write_atomic;
 use wado_host::engine::{default_config, guest_store};
 use wado_host::random;
 use wado_lsp::host::install_dev_stdlib;
+use wado_lsp::markdown::FencedBlock;
 
 use crate::COMPILER_STACK_SIZE;
 use crate::cache::user_cache_dir;
@@ -87,17 +91,63 @@ embedded_marl![
     "lib.wado",
     "main.wado",
     "str_cursor.wado",
+    "toolchain.wado",
     "unicode_width.wado",
 ];
 
-const ENTRY: &str = "format.wado";
+const ENTRY: &str = "toolchain.wado";
 
-/// The library interface the component exports `format` in.
+/// The library interface the component exports its functions in.
 const INTERFACE: &str = "wado-lang:marl/marl@0.0.0";
 
 /// Formats `markdown` as Marl's canonical layout.
 #[must_use]
 pub fn format(markdown: &str) -> String {
+    call("format", markdown)
+}
+
+/// Every fenced code block of `markdown`, in source order.
+#[must_use]
+pub fn fenced_blocks(markdown: &str) -> Vec<FencedBlock> {
+    // A fence opens with three of either, so a document with neither has no
+    // block, and needs no Marl compiled to say so.
+    if !markdown.contains("```") && !markdown.contains("~~~") {
+        return Vec::new();
+    }
+    call::<Vec<FencedCode>>("fenced-code-blocks", markdown)
+        .into_iter()
+        .map(|block| FencedBlock {
+            lang: block.tag,
+            line: index(block.line),
+            code: block.code,
+            code_offsets: block.code_offsets.into_iter().map(index).collect(),
+            comment_before: block.comment_before,
+        })
+        .collect()
+}
+
+/// Marl's `FencedCode`, as its interface spells it.
+#[derive(ComponentType, Lift)]
+#[component(record)]
+struct FencedCode {
+    tag: String,
+    code: String,
+    #[component(name = "code-offsets")]
+    code_offsets: Vec<i32>,
+    line: i32,
+    #[component(name = "comment-before")]
+    comment_before: Option<String>,
+}
+
+fn index(n: i32) -> usize {
+    usize::try_from(n).expect("Marl counts from the start of the document")
+}
+
+/// What Marl's `function` answers for `markdown`.
+fn call<T>(function: &str, markdown: &str) -> T
+where
+    T: ComponentType + Lift + Send + Sync + 'static,
+{
     // A thread of its own: compiling Marl takes the compiler's stack, and the
     // call blocks on a runtime, which a caller already inside one cannot.
     std::thread::scope(|scope| {
@@ -105,8 +155,8 @@ pub fn format(markdown: &str) -> String {
             .name("marl".to_string())
             .stack_size(COMPILER_STACK_SIZE)
             .spawn_scoped(scope, || {
-                let formatter = FORMATTER.get_or_init(Formatter::load);
-                current_thread_runtime().block_on(formatter.format(markdown))
+                let marl = MARL.get_or_init(Marl::load);
+                current_thread_runtime().block_on(marl.call(function, markdown))
             })
             .expect("spawning the Marl thread")
             .join()
@@ -114,15 +164,16 @@ pub fn format(markdown: &str) -> String {
     })
 }
 
-static FORMATTER: OnceLock<Formatter> = OnceLock::new();
+static MARL: OnceLock<Marl> = OnceLock::new();
 
-struct Formatter {
+struct Marl {
     engine: Engine,
+    component: Component,
+    interface: ComponentExportIndex,
     pre: InstancePre<Guest>,
-    format: ComponentExportIndex,
 }
 
-impl Formatter {
+impl Marl {
     fn load() -> Self {
         let engine = Engine::new(&default_config(CraneliftOptLevel::Speed))
             .unwrap_or_else(|e| panic!("wasmtime rejected the default configuration: {e:#}"));
@@ -130,9 +181,6 @@ impl Formatter {
         let interface = component
             .get_export_index(None, INTERFACE)
             .expect("the bundled Marl exports its interface");
-        let format = component
-            .get_export_index(Some(&interface), "format")
-            .expect("the bundled Marl exports `format`");
         let mut linker = Linker::new(&engine);
         stderr::add_to_linker::<_, WasiCli>(&mut linker, Guest::cli)
             .expect("linking wasi:cli/stderr");
@@ -142,12 +190,20 @@ impl Formatter {
             .unwrap_or_else(|e| panic!("the bundled Marl imports what is linked: {e:#}"));
         Self {
             engine,
+            component,
+            interface,
             pre,
-            format,
         }
     }
 
-    async fn format(&self, markdown: &str) -> String {
+    async fn call<T>(&self, function: &str, markdown: &str) -> T
+    where
+        T: ComponentType + Lift + Send + Sync + 'static,
+    {
+        let export = self
+            .component
+            .get_export_index(Some(&self.interface), function)
+            .unwrap_or_else(|| panic!("the bundled Marl exports `{function}`"));
         let mut builder = WasiCtx::builder();
         random::fixed_seed(&mut builder, 0);
         builder.inherit_stderr();
@@ -163,14 +219,14 @@ impl Formatter {
             .instantiate_async(&mut store)
             .await
             .unwrap_or_else(|e| panic!("instantiating the bundled Marl: {e:#}"));
-        let format: TypedFunc<(String,), (String,)> = instance
-            .get_typed_func(&mut store, self.format)
-            .unwrap_or_else(|e| panic!("`format` takes and returns a string: {e:#}"));
-        let (formatted,) = format
+        let func: TypedFunc<(String,), (T,)> = instance
+            .get_typed_func(&mut store, export)
+            .unwrap_or_else(|e| panic!("`{function}` has another signature: {e:#}"));
+        let (answer,) = func
             .call_async(&mut store, (markdown.to_string(),))
             .await
-            .unwrap_or_else(|e| panic!("the bundled Marl failed to format: {e:#}"));
-        formatted
+            .unwrap_or_else(|e| panic!("the bundled Marl failed in `{function}`: {e:#}"));
+        answer
     }
 }
 
@@ -280,6 +336,22 @@ mod tests {
     #[test]
     fn formats_markdown() {
         assert_eq!(format("# Title\n* a\n* b\n"), "# Title\n\n- a\n- b\n");
+    }
+
+    #[test]
+    fn reads_fenced_blocks() {
+        let text = "é\n\n    ```wado\n    shown();\n    ```\n\n-   <!-- x -->\n\n    ```wado title\n    f();\n    ```\n";
+        assert_eq!(
+            fenced_blocks(text),
+            [FencedBlock {
+                lang: "wado".to_string(),
+                line: 9,
+                code: "f();\n".to_string(),
+                code_offsets: vec![text.find("f();").unwrap()],
+                comment_before: Some(" x ".to_string()),
+            }]
+        );
+        assert_eq!(fenced_blocks("# No block\n"), []);
     }
 
     #[cfg(not(feature = "dist"))]

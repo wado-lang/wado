@@ -627,12 +627,24 @@ pub(super) struct CaseOwner {
     pub(super) def: DefId,
     /// The newtype the prefix names, which the value takes.
     pub(super) named: Option<TypeId>,
-    /// The type arguments a prefix naming a type carries (`Self`, a newtype);
-    /// a declaration's come from the turbofish.
-    pub(super) carried: Option<Vec<TypeId>>,
-    /// A generic newtype's parameters, as the holes `carried` is written over.
-    /// The turbofish answers them where it names them.
-    pub(super) newtype_holes: Vec<TypeId>,
+    args: CaseOwnerArgs,
+}
+
+/// Where the type arguments of the declaration a [`CaseOwner`] names come from.
+enum CaseOwnerArgs {
+    /// The turbofish, whose arguments are the declaration's own.
+    Written,
+    /// The type the prefix names (`Self`, a newtype), which takes no turbofish.
+    Carried(Vec<TypeId>),
+    /// The turbofish or the expected type, read already: nothing less told
+    /// which declaration it is.
+    Read(Vec<TypeId>),
+    /// A generic newtype's base, over `holes` for the newtype's parameters. The
+    /// turbofish answers them where it names them.
+    Open {
+        carried: Vec<TypeId>,
+        holes: Vec<TypeId>,
+    },
 }
 
 /// A case construction as the source wrote it.
@@ -1267,8 +1279,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// What the prefix of the qualified case path `ident` names.
-    pub(super) fn case_owner_of_path(&mut self, ident: &ast::IdentExpr) -> Option<CaseOwner> {
+    /// What the prefix of the qualified case path `ident` names, at `turbofish`
+    /// or at what `expected` supplies.
+    pub(super) fn case_owner_of_path(
+        &mut self,
+        ident: &ast::IdentExpr,
+        turbofish: &[ast::Type],
+        expected: Option<TypeId>,
+    ) -> Option<CaseOwner> {
         let owner = ident.owner_segment()?;
         if let [head, _] = ident.segments.as_slice()
             && head.name == "Self"
@@ -1276,21 +1294,49 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.case_owner_of_type(self.annotate_ctx.trait_ctx.self_type?);
         }
         let def = self.decl_key_at(Some(owner.id))?;
-        self.case_owner_of_decl(def)
+        self.case_owner_of_decl(def, turbofish, expected, ident.span)
     }
 
-    /// The owner the declaration `def` names: itself, or a newtype's base.
-    pub(super) fn case_owner_of_decl(&mut self, def: DefId) -> Option<CaseOwner> {
-        if let Some(info) = self.lookup_generic_newtype_of_decl(def) {
-            let names: Vec<String> = info.type_params.iter().map(|p| p.name.clone()).collect();
-            let holes: Vec<TypeId> = names
-                .iter()
-                .map(|name| self.mint_infer_var_named(name))
-                .collect();
-            let instance = self.generic_newtype_instance(def, holes.clone());
+    /// The owner the declaration `def` names: itself, or a newtype's base. A
+    /// base that is an associated type names a declaration only at known
+    /// arguments: the turbofish's, with `expected` settling what it leaves open.
+    pub(super) fn case_owner_of_decl(
+        &mut self,
+        def: DefId,
+        turbofish: &[ast::Type],
+        expected: Option<TypeId>,
+        span: Span,
+    ) -> Option<CaseOwner> {
+        if let Some((instance, holes)) = self.newtype_at_vars(def) {
+            if let Some((owner, carried)) = self.case_declaration(instance) {
+                return Some(CaseOwner {
+                    def: owner,
+                    named: Some(instance),
+                    args: CaseOwnerArgs::Open { carried, holes },
+                });
+            }
+            let expected = expected.and_then(|expected| {
+                let table = self.tysys.type_table.borrow();
+                let expected = table.peel_spelled_refs(expected);
+                (table.nominal_def(expected) == Some(def)).then_some(expected)
+            });
+            let named = if turbofish.is_empty() {
+                expected?
+            } else {
+                let prefix = self.tysys.resolutions.defs().name(def).to_string();
+                let mut args = self.case_turbofish_args(def, &prefix, turbofish, span)?;
+                if let Some(expected) = expected {
+                    let written = self.generic_newtype_instance(def, args.clone(), None);
+                    self.settle_written_holes_from(written, expected);
+                    args = args.iter().map(|&t| self.apply_infer_holes(t)).collect();
+                }
+                self.generic_newtype_instance(def, args, Some(span))
+            };
+            let (owner, read) = self.case_declaration(named)?;
             return Some(CaseOwner {
-                newtype_holes: holes,
-                ..self.case_owner_of_type(instance)?
+                def: owner,
+                named: Some(named),
+                args: CaseOwnerArgs::Read(read),
             });
         }
         if let Some((_, newtype)) = newtype_member_owner(&self.type_lookup(), &self.tysys, def) {
@@ -1299,21 +1345,38 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(CaseOwner {
             def,
             named: None,
-            carried: None,
-            newtype_holes: Vec::new(),
+            args: CaseOwnerArgs::Written,
         })
+    }
+
+    /// The generic newtype `def` over a fresh variable for each parameter, and
+    /// those variables.
+    fn newtype_at_vars(&mut self, def: DefId) -> Option<(TypeId, Vec<TypeId>)> {
+        let info = self.lookup_generic_newtype_of_decl(def)?;
+        let names: Vec<String> = info.type_params.iter().map(|p| p.name.clone()).collect();
+        let vars: Vec<TypeId> = names
+            .iter()
+            .map(|name| self.mint_infer_var_named(name))
+            .collect();
+        Some((self.generic_newtype_instance(def, vars.clone(), None), vars))
     }
 
     /// The owner the type `ty` names, with the arguments it carries.
     pub(super) fn case_owner_of_type(&self, ty: TypeId) -> Option<CaseOwner> {
+        let (def, carried) = self.case_declaration(ty)?;
+        Some(CaseOwner {
+            def,
+            named: self.tysys.type_table.borrow().is_newtype(ty).then_some(ty),
+            args: CaseOwnerArgs::Carried(carried),
+        })
+    }
+
+    /// The declaration under `ty`'s newtypes, and `ty`'s arguments to it.
+    fn case_declaration(&self, ty: TypeId) -> Option<(DefId, Vec<TypeId>)> {
         let table = self.tysys.type_table.borrow();
         let structure = table.reflect_structure_head(ty);
-        Some(CaseOwner {
-            def: self.tysys.type_def(structure)?,
-            named: table.is_newtype(ty).then_some(ty),
-            carried: Some(table.nominal_type_args(structure).unwrap_or_default()),
-            newtype_holes: Vec::new(),
-        })
+        let args = table.nominal_type_args(structure).unwrap_or_default();
+        Some((self.tysys.type_def(structure)?, args))
     }
 
     /// The arguments a case path's turbofish gives the parameters of `def`,
@@ -1344,22 +1407,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         turbofish: &[ast::Type],
         span: Span,
     ) -> Option<Vec<TypeId>> {
-        match &owner.carried {
-            None => self.case_turbofish_args(owner.def, prefix, turbofish, span),
-            Some(carried) if !owner.newtype_holes.is_empty() => {
-                let carried = carried.clone();
+        match &owner.args {
+            CaseOwnerArgs::Written => self.case_turbofish_args(owner.def, prefix, turbofish, span),
+            CaseOwnerArgs::Read(read) => Some(read.clone()),
+            CaseOwnerArgs::Open { carried, holes } => {
                 let newtype = (owner.named)
                     .and_then(|named| self.tysys.type_table.borrow().nominal_def(named))
                     .expect("the holes are a named newtype's parameters");
                 let args = self.case_turbofish_args(newtype, prefix, turbofish, span)?;
-                let holes = owner.newtype_holes.clone();
                 for (&hole, &arg) in holes.iter().zip(&args) {
                     self.settle_as_written(hole, arg);
                 }
                 Some(carried.iter().map(|&t| self.apply_infer_holes(t)).collect())
             }
-            Some(carried) if turbofish.is_empty() => Some(carried.clone()),
-            Some(_) => {
+            CaseOwnerArgs::Carried(carried) if turbofish.is_empty() => Some(carried.clone()),
+            CaseOwnerArgs::Carried(_) => {
                 let _ = self.emit(TypeError::PrefixCarriesTypeArgs {
                     prefix: prefix.to_string(),
                     case: case.to_string(),
@@ -1370,8 +1432,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The value a case construction reached through `owner` makes. A newtype
-    /// prefix hands its base the expected type and takes back the constructed one.
+    /// The value a case construction reached through `owner` makes. The
+    /// arguments of its type owe the bounds the type's declaration states.
     pub(super) fn construct_through_case_owner(
         &mut self,
         owner: &CaseOwner,
@@ -1380,9 +1442,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         expected: Option<TypeId>,
         construct: impl FnOnce(&mut Self, Option<TypeId>) -> TypeId,
     ) -> TypeId {
-        let Some(named) = owner.named else {
-            return construct(self, expected);
+        let made = match owner.named {
+            Some(named) => {
+                self.construct_as_newtype(named, &owner.args, prefix, span, expected, construct)
+            }
+            None => construct(self, expected),
         };
+        let declared = {
+            let table = self.tysys.type_table.borrow();
+            (table.nominal_def(made)).zip(table.declared_type_args(made))
+        };
+        if let Some((def, type_args)) = declared {
+            self.check_type_decl_arg_bounds(def, &type_args, span);
+        }
+        made
+    }
+
+    /// A value of the newtype `named`: its base is handed the expected type, and
+    /// the constructed one is taken back.
+    fn construct_as_newtype(
+        &mut self,
+        named: TypeId,
+        args: &CaseOwnerArgs,
+        prefix: &str,
+        span: Span,
+        expected: Option<TypeId>,
+        construct: impl FnOnce(&mut Self, Option<TypeId>) -> TypeId,
+    ) -> TypeId {
         let &ResolvedType::Newtype {
             def: newtype_def, ..
         } = self.tysys.type_table.borrow().get(named)
@@ -1398,25 +1484,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => ty,
             }
         });
-        for &hole in &owner.newtype_holes {
+        let holes: &[TypeId] = match args {
+            CaseOwnerArgs::Open { holes, .. } => holes,
+            CaseOwnerArgs::Written | CaseOwnerArgs::Carried(_) | CaseOwnerArgs::Read(_) => &[],
+        };
+        for &hole in holes {
             self.read_as_written_hole(hole, span);
         }
         let constructed = construct(self, expected);
         if constructed == TypeTable::ERROR {
             return constructed;
         }
-        if owner.newtype_holes.is_empty() {
+        if holes.is_empty() {
             return named;
         }
         let prefix = unalias_namespace_member(prefix);
-        let args = (owner.newtype_holes.iter())
+        let args = (holes.iter())
             .map(|&hole| {
                 // The construction blamed the ones the variant's slots hold.
                 self.attach_infer_var_diag(hole, span, uninferable_type_param("newtype", &prefix));
                 self.apply_infer_holes(hole)
             })
             .collect();
-        self.generic_newtype_instance(newtype_def, args)
+        self.generic_newtype_instance(newtype_def, args, Some(span))
     }
 
     /// The owner and case a case callee constructs: a bare `Case(…)` the
@@ -1425,11 +1515,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         callee_kind: &CalleeIdentKind<'_>,
         ident: &ast::IdentExpr,
+        turbofish: &[ast::Type],
+        expected: Option<TypeId>,
     ) -> Option<(CaseOwner, VariantInfo, VariantCaseData)> {
         let owner = match callee_kind {
-            CalleeIdentKind::Case { owner, .. } => self.case_owner_of_decl(*owner)?,
+            CalleeIdentKind::Case { owner, .. } => {
+                self.case_owner_of_decl(*owner, turbofish, expected, ident.span)?
+            }
             CalleeIdentKind::AsIs(_) | CalleeIdentKind::Rewritten { .. } => {
-                self.case_owner_of_path(ident)?
+                self.case_owner_of_path(ident, turbofish, expected)?
             }
             CalleeIdentKind::AbstractTypeParam { .. } => return None,
         };
@@ -2039,7 +2133,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .expect("a receiver comes with a qualified name");
             self.check_static_call_visibility(receiver, &[], method_name, Some(call.id), call.span);
         }
-        if let Some(case) = self.case_of_callee(&callee_kind, ident) {
+        if let Some(case) = self.case_of_callee(&callee_kind, ident, &call.type_args, expected_type)
+        {
             return ControlFlow::Break(self.resolve_case_constructor_call(
                 site,
                 case,
@@ -4367,23 +4462,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `base_args`, and the base's arguments as the newtype shapes them. The
     /// base is the link `link` declares, or the chain's end. A newtype
     /// parameter they leave open stays a variable, in the instance and in
-    /// each base argument mentioning it.
+    /// each base argument mentioning it. `span` is the call they were inferred
+    /// at.
     pub(super) fn newtype_at_base_args(
         &mut self,
         key: &ImplTargetKey,
         link: Option<DefId>,
         base_args: &[TypeId],
+        span: Span,
     ) -> Option<(TypeId, Vec<TypeId>)> {
         let def = key.decl()?;
-        let (instance, vars) = match self.lookup_generic_newtype_of_decl(def) {
-            Some(info) => {
-                let names: Vec<String> = info.type_params.iter().map(|p| p.name.clone()).collect();
-                let vars: Vec<TypeId> = names
-                    .iter()
-                    .map(|name| self.mint_infer_var_named(name))
-                    .collect();
-                (self.generic_newtype_instance(def, vars.clone()), vars)
-            }
+        let (instance, vars) = match self.newtype_at_vars(def) {
+            Some(at_vars) => at_vars,
             None => (self.lookup_newtype_of_decl(def)?, Vec::new()),
         };
         let base = self
@@ -4409,7 +4499,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Built afresh rather than substituted, so the base the instance
         // carries is written in the answers, as the call's types are.
         let answered = self.apply_infer_holes_each(&vars);
-        Some((self.generic_newtype_instance(def, answered), shaped))
+        Some((
+            self.generic_newtype_instance(def, answered, Some(span)),
+            shaped,
+        ))
     }
 
     /// `vars`, the receiver's open arguments, solved so that `spelled` — the

@@ -766,14 +766,14 @@ pub mod pass_dump {
 
     /// What one compile skips, and how many times it has run each pass, which
     /// an `@<n>` entry counts from the compile's start.
-    #[derive(Clone, Default)]
+    #[derive(Default)]
     pub struct Skips {
         passes: Vec<String>,
-        counts: Arc<Mutex<IndexMap<String, u32>>>,
+        counts: Mutex<IndexMap<String, u32>>,
     }
 
     thread_local! {
-        static SKIPPED: RefCell<Skips> = RefCell::default();
+        static SKIPPED: RefCell<Arc<Skips>> = RefCell::default();
     }
 
     /// While it lives, the passes and decisions
@@ -783,33 +783,34 @@ pub mod pass_dump {
     /// another (a Kiln generator's) skips its own list and counts its own
     /// passes, and the outer one's come back when it ends.
     pub struct SkipScope {
-        outer: Skips,
+        outer: Arc<Skips>,
     }
 
     impl SkipScope {
         /// A compile's scope, skipping `passes`.
         pub fn enter(passes: &[String]) -> Self {
-            Self::resume(&Skips {
+            Self::resume(&Arc::new(Skips {
                 passes: passes.to_vec(),
-                counts: Arc::default(),
-            })
+                counts: Mutex::default(),
+            }))
         }
 
         /// The scope `current` returned on another thread, its counts shared.
-        pub fn resume(skips: &Skips) -> Self {
-            let outer = SKIPPED.replace(skips.clone());
+        /// It runs once per visited function, so it allocates nothing.
+        pub fn resume(skips: &Arc<Skips>) -> Self {
+            let outer = SKIPPED.replace(Arc::clone(skips));
             Self { outer }
         }
 
         /// What this thread skips, for a visit on another thread to resume.
-        pub fn current() -> Skips {
-            SKIPPED.with_borrow(Clone::clone)
+        pub fn current() -> Arc<Skips> {
+            SKIPPED.with_borrow(Arc::clone)
         }
     }
 
     impl Drop for SkipScope {
         fn drop(&mut self) {
-            SKIPPED.set(std::mem::take(&mut self.outer));
+            SKIPPED.with_borrow_mut(|skips| std::mem::swap(skips, &mut self.outer));
         }
     }
 

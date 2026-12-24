@@ -1858,7 +1858,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     }
                 })
                 .collect();
-            return Some(self.with_written_args(ty, &args));
+            return Some(self.with_written_args(ty, &args, None));
         }
         let def = receiver.key().decl()?;
         let arity = self
@@ -1866,7 +1866,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .expect("a bare spelling omitting arguments names a generic");
         let args: Vec<TypeId> = (0..arity).map(|_| self.mint_infer_var()).collect();
         Some(if self.lookup_generic_newtype_of_decl(def).is_some() {
-            self.generic_newtype_instance(def, args)
+            self.generic_newtype_instance(def, args, None)
         } else {
             self.tysys
                 .type_table
@@ -1936,7 +1936,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         if !holding.is_empty() {
             self.blame_receiver_holes(&mut args, &holding, *target, [head, method], span);
-            *target = self.with_written_args(*target, &args);
+            *target = self.with_written_args(*target, &args, None);
         }
         vars.into_iter()
             .map(|var| self.apply_infer_holes(var))
@@ -2537,7 +2537,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if written.is_empty() || !self.applies_written_args(target) {
             return written.to_vec();
         }
-        let receiver = self.with_written_args(target, written);
+        let receiver = self.with_written_args(target, written, None);
         self.tysys
             .receiver_args_at_impl(Some(receiver), &[], sig.and_then(|s| s.declaring_impl))
             .unwrap_or_else(|| written.to_vec())
@@ -2559,8 +2559,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// `target` with its written arguments replaced by `args`, which fill the
-    /// `_`s its turbofish wrote.
-    pub(super) fn with_written_args(&mut self, target: TypeId, args: &[TypeId]) -> TypeId {
+    /// `_`s its turbofish wrote. `span` is [`Self::generic_newtype_instance`]'s.
+    pub(super) fn with_written_args(
+        &mut self,
+        target: TypeId,
+        args: &[TypeId],
+        span: Option<Span>,
+    ) -> TypeId {
         let shape = self.tysys.type_table.borrow().get(target).clone();
         match shape {
             ResolvedType::Struct {
@@ -2573,7 +2578,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .type_table
                 .borrow_mut()
                 .make_generic_instance(def, args.to_vec()),
-            ResolvedType::Newtype { def, .. } => self.generic_newtype_instance(def, args.to_vec()),
+            ResolvedType::Newtype { def, .. } => {
+                self.generic_newtype_instance(def, args.to_vec(), span)
+            }
             // A turbofish with a `_` applies a generic declaration: a struct,
             // variant or resource instance, or a newtype.
             _ => unreachable!("a turbofish with a `_` names a generic instance"),

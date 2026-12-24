@@ -271,6 +271,18 @@ test "render autolinks a bare url" {
 
 // --- reference-style links (resolved via the definition table) ---
 
+test "render resolves a link whose definition is in a container or past one" {
+    for let definition of [
+        "> [x]: /u", "- [x]: /u", "- ```\n  code\n  ```\n\n[x]: /u", "- ~~~\n  ```\n  ~~~\n\n[x]: /u",
+    ] {
+        assert render(`[x]\n\n${definition}\n`).html.starts_with("<p><a href=\"/u\">x</a></p>");
+    }
+}
+
+test "render reads no definition in a nested fence" {
+    assert render("[x]\n\n- ```\n  [x]: /u\n  ```\n").html.starts_with("<p>[x]</p>");
+}
+
 test "render resolves a reference link" {
     let input = "[home][h]
 

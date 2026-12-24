@@ -78,13 +78,13 @@ jobs:
       # Same job as the calibration it consumes: the corpus this shard wrote is
       # already its slice, and the later stages take that file whole.
       - name: Mutate
-        if: always()
+        if: ${{ !cancelled() }}
         run: cargo test --locked --workspace --test emi -- --ignored --nocapture mutate_corpus
       - name: Profile
-        if: always()
+        if: ${{ !cancelled() }}
         run: cargo test --locked --workspace --test emi -- --ignored --nocapture profile_corpus
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: emi-shard-${{ matrix.shard }}
           path: target/emi/
@@ -92,7 +92,7 @@ jobs:
   report:
     name: Report
     needs: calibrate
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

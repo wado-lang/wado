@@ -1,0 +1,25 @@
+// A newtype that wraps no type is reported where it is written, naming the
+// associated type that leads to none and not one another argument answers.
+
+trait Src {
+    type Item;
+}
+
+type Pair<T: Src, U: Src> = Result<T::Item, U::Item>;
+
+struct Nums {}
+
+impl Src for Nums {
+    type Item = i32;
+}
+
+struct Unbound {}
+
+struct Held {
+    pair: Pair<Nums, Unbound>,
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":19:11: analysis error: `Pair<Nums, Unbound>` wraps no type: `Unbound::Item` does not lead to one; 19:11: type 'Unbound' does not implement trait 'Src' required by bound on 'U'"}

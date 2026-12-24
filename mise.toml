@@ -352,10 +352,9 @@ set -xe -o pipefail
 # fails in seconds where the tests take minutes.
 mise run check-spec-examples
 touch wado-compiler/tests/e2e.rs
-# Leave a core for the threads wasmtime spawns per e2e test (codegen, epoch
-# ticker, async I/O). Drop back to a fixed 2 if a constrained sandbox SIGSEGVs.
-n=$(nproc); threads=$(( n > 1 ? n - 1 : 1 ))
-./tools/exclusive.sh test cargo test -- --test-threads="$threads"
+# Tests run one per core. Pass a fixed `--test-threads=2` if a constrained
+# sandbox SIGSEGVs.
+./tools/exclusive.sh test cargo test
 """
 
 [tasks.test-pjrt]
@@ -385,8 +384,7 @@ run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
 touch wado-compiler/tests/e2e.rs
-n=$(nproc); threads=$(( n > 1 ? n - 1 : 1 ))
-./tools/exclusive.sh test cargo test --workspace --test e2e -- --test-threads="$threads"
+./tools/exclusive.sh test cargo test --workspace --test e2e
 """
 
 [tasks.test-e2e-level]
@@ -406,9 +404,8 @@ case "${level}" in
         ;;
 esac
 touch wado-compiler/tests/e2e.rs
-n=$(nproc); threads=$(( n > 1 ? n - 1 : 1 ))
 ./tools/exclusive.sh test cargo test --workspace --test e2e -- \
-    --include-ignored "fixture_test_${level,,}" --test-threads="$threads"
+    --include-ignored "fixture_test_${level,,}"
 """
 
 [tasks.test-wado]
@@ -416,10 +413,10 @@ description = "Run Wado module tests; arguments go to `wado test`"
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
-# package-gale and the stdlib are excluded: `test-gale-o2` and `test-stdlib`
+# package-gale and the stdlib are excluded: `test-gale` and `test-stdlib`
 # cover them. benchmark/* test blocks need
 # no `--dir`: their file reads sit in `export fn run()`, which the test world
-# never calls. Same batch-compilation shape as `test-gale-o2`, whose comment
+# never calls. Same batch-compilation shape as `test-gale`, whose comment
 # explains the purge and what holding the pages costs in RSS.
 export MIMALLOC_PURGE_DELAY=-1
 extra_args=(--exclude 'package-gale/**' --exclude 'wado-compiler/**')
@@ -441,7 +438,7 @@ set -xe -o pipefail
 # The level is spelled without its dash so mise does not read it as a flag of
 # its own. `wado-compiler` is the stdlib package; its [test] filters pick the
 # `lib/` modules and the `*_test.wado` siblings holding the prelude's. Same
-# batch-compilation shape as `test-gale-o2`, whose comment explains the purge.
+# batch-compilation shape as `test-gale`, whose comment explains the purge.
 level="${1:-O2}"
 shift || true
 case "${level}" in
@@ -520,8 +517,8 @@ tools/dev-bin.sh wado test "-${level}" -D log.level=warn wado-compiler/lib/core/
 """
 
 [tasks.test-hooks]
-description = "Run the Claude Code hook tests"
-run = "node --test .claude/hooks/*.test.mts"
+description = "Run the tests of the Claude Code hooks and the CI scripts"
+run = "node --test .claude/hooks/*.test.mts .github/scripts/*.test.ts"
 
 [tasks.eddy-review]
 description = "Review this branch with Eddy; arguments go to it (`--no-run` keeps it from building and running the code)"
@@ -597,11 +594,14 @@ description = "Regenerate Gale's ANTLR4 descriptor corpus (all categories, or th
 tools = { java = "{{vars.java}}" }
 run = "tools/dev-bin.sh wado run package-gale/tools/extract_antlr4_descriptors.wado"
 
-[tasks.test-gale-o2]
-description = "Run package-gale tests with -O2"
+[tasks.test-gale]
+description = "Run package-gale tests at one optimization level: O0, O1, O2, O3 or Os (default O1, what `wado test` runs; CI runs O2); later arguments go to `wado test`"
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
+# Spelled without its dash, as in `test-stdlib`.
+level="${1:-O1}"
+shift || true
 # A compile builds a working set of several hundred MiB and frees it whole when
 # the file is done, so the heap empties once per file. mimalloc's 10ms purge
 # timer then returns those pages to the OS just before the next file asks for
@@ -623,7 +623,7 @@ fi
 if [ -n "${RUNNER_DEBUG:-}" ]; then
     extra_args+=(--explain-cache)
 fi
-./tools/exclusive.sh test-gale-o2 tools/dev-bin.sh wado test -O2 package-gale "${extra_args[@]}"
+./tools/exclusive.sh test-gale tools/dev-bin.sh wado test "-${level}" package-gale "$@" "${extra_args[@]}"
 """
 
 [tasks.test-cov]
