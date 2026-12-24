@@ -820,6 +820,7 @@ unchanged reuses its recorded outputs without running the generator.
 | Dependencies unchanged, outputs as recorded          | Skip the generator.                                                                |
 | Dependencies unchanged, an output was edited         | Skip the generator, warn (`KILN_GENERATED_MODIFIED`), and compile the edited file. |
 | Dependencies changed, an existing output now differs | Run the generator, warn (`KILN_GENERATED_REGENERATED`), and overwrite the file.    |
+| A file without the header is where an output goes    | Run the generator, fail, and write nothing.                                        |
 
 The record is a file beside the outputs. Losing it is never an error: the next
 compile runs the generator again.

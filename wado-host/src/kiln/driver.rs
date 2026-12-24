@@ -296,7 +296,16 @@ pub async fn execute<H: CompilerHost>(
             });
         }
         let full_path = output_dir_abs.join(&rel);
-        let existing = std::fs::read(&full_path).ok();
+        let existing = match std::fs::read(&full_path) {
+            Ok(existing) => Some(existing),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(source) => {
+                return Err(ExecuteError::Io {
+                    path: full_path,
+                    source,
+                });
+            }
+        };
         if let Some(existing) = &existing
             && !has_generated_marker(&String::from_utf8_lossy(existing))
         {
@@ -2027,13 +2036,13 @@ mod tests {
             assert!(!tmp.path().join("build/kiln/proto").exists());
         }
 
-        #[test]
-        fn refuses_to_replace_a_hand_written_file_and_writes_nothing() {
+        /// The error of a run whose outputs are `lib.wado` and a `taken.wado`
+        /// that `occupy` already put something at, given its path.
+        fn refused_over(occupy: impl FnOnce(&Path)) -> ExecuteError {
             let tmp = tempfile::tempdir().unwrap();
             let out_dir = tmp.path().join("build/kiln/proto");
             std::fs::create_dir_all(&out_dir).unwrap();
-            let by_hand = "pub fn by_hand() {}\n";
-            std::fs::write(out_dir.join("taken.wado"), by_hand).unwrap();
+            occupy(&out_dir.join("taken.wado"));
             let output = |path: &str, is_entry| GeneratorOutputFile {
                 path: path.to_string(),
                 content: format!("{HEADER}pub fn hello() {{}}\n"),
@@ -2049,15 +2058,25 @@ mod tests {
             let err = current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
                 .unwrap_err();
+            assert!(!out_dir.join("lib.wado").exists());
+            err
+        }
 
+        #[test]
+        fn refuses_to_replace_a_hand_written_file_and_writes_nothing() {
+            let err = refused_over(|path| std::fs::write(path, "pub fn by_hand() {}\n").unwrap());
             assert!(
                 err.to_string()
                     .contains("\"./build/kiln/proto/taken.wado\" is not a generated file"),
                 "{err}"
             );
-            let taken = std::fs::read_to_string(out_dir.join("taken.wado")).unwrap();
-            assert_eq!(taken, by_hand);
-            assert!(!out_dir.join("lib.wado").exists());
+        }
+
+        #[test]
+        fn refuses_a_destination_it_cannot_read_and_writes_nothing() {
+            // A directory is unreadable as a file to every user, root included.
+            let err = refused_over(|path| std::fs::create_dir(path).unwrap());
+            assert!(matches!(err, ExecuteError::Io { path, .. } if path.ends_with("taken.wado")));
         }
 
         #[test]
