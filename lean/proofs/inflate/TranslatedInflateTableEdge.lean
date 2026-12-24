@@ -29,7 +29,7 @@ theorem inflate_table_empty (ct : Nat) (la : Array UInt16) (nl lo n : Nat) (t : 
     (hl16 : ∀ s, s < n → la[lo + s]!.toNat < 16) (hR0 : R0 ≤ 15) (hM0 : down (cntOf la lo n) 15 = 0)
     (htp : t.block.ptr = Int32.ofNat P) (htl : t.len = Int32.ofNat N) (hts : ts + 2 ≤ N)
     (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P ts N Fr) :
-    Runs F («core:zlib/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
+    Runs F («core:deflate/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
         (Int32.ofNat n) t (Int32.ofNat ts) (Int32.ofNat R0) { repr := wa0, used := Int32.ofNat nw })
       (((0 : Int32), (1 : Int32), Int32.ofNat ts + 2), t, { repr := wa0, used := Int32.ofNat nw })
       (Tbl P N f Fr)
@@ -59,7 +59,7 @@ theorem inflate_table_oversubscribed (ct : Nat) (la : Array UInt16) (nl lo n : N
     (hl16 : ∀ s, s < n → la[lo + s]!.toNat < 16) (hR0 : R0 ≤ 15) (hpos : 0 < offOf (cntOf la lo n) 16)
     (j0 : Nat) (hj1 : 1 ≤ j0) (hj15 : j0 ≤ 15) (hok : ∀ j, j < j0 → 0 ≤ lft (cntOf la lo n) j)
     (hbad : lft (cntOf la lo n) j0 < 0) (hF : 2 ^ 16 < F) :
-    Runs F («core:zlib/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
+    Runs F («core:deflate/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
         (Int32.ofNat n) t (Int32.ofNat ts) (Int32.ofNat R0) wa)
       (((-1 : Int32), (0 : Int32), (0 : Int32)), t, wa) H H := by
   inflate_facts
@@ -89,7 +89,7 @@ theorem i32_bne (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) : (Int32.ofNat a
 length is 1. -/
 theorem incomplete_yields (ct d F : Nat) (H : Mem → Prop) (hct : ct < 2 ^ 31) (hd : d < 2 ^ 31) :
     Yields F (do
-      let x ← «core:zlib/DISTS_TYPE»
+      let x ← «core:deflate/DISTS_TYPE»
       pure (if (Int32.ofNat ct != x) = true then true else Int32.ofNat d != 1))
       (decide (¬ (ct = 2 ∧ d = 1))) H := by
   apply Yields.pure_of_eq
@@ -128,7 +128,7 @@ theorem inflate_table_incomplete (ct : Nat) (la : Array UInt16) (nl lo n : Nat) 
     (hl16 : ∀ s, s < n → la[lo + s]!.toNat < 16) (hR0 : R0 ≤ 15) (hpos : 0 < offOf (cntOf la lo n) 16)
     (hok : ∀ D, D ≤ 15 → 0 ≤ lft (cntOf la lo n) D) (hleft : 0 < lft (cntOf la lo n) 15)
     (hone : ¬ (ct = 2 ∧ down (cntOf la lo n) 15 = 1)) (hct : ct < 2 ^ 31) (hF : 2 ^ 16 < F) :
-    Runs F («core:zlib/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
+    Runs F («core:deflate/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
         (Int32.ofNat n) t (Int32.ofNat ts) (Int32.ofNat R0) wa)
       (((-1 : Int32), (0 : Int32), (0 : Int32)), t, wa) H H := by
   inflate_facts
@@ -176,7 +176,7 @@ theorem one_loop_runs (p : Params) (cnt : Nat → Nat) (hl0 : p.l 0 = 1) (hM : p
       simp only [hno, ↓reduceIte]; simp only [start, hR]; omega
     · simp only [start, hR, hts]; omega
   · have hdn : (run p cnt 1).done = true := hdone'
-    unfold passBody «core:zlib/inflate_table$loop_7» enc
+    unfold passBody «core:deflate/inflate_table$loop_7» enc
     simp only [hdn, Bool.not_true, Bool.not_false, ↓reduceIte]
     exact Runs.pure _ _ _
 
@@ -294,7 +294,7 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
     (hone : offOf (cntOf la lo n) 16 = 1) (hc1 : cntOf la lo n 1 = 1)
     (htp : t.block.ptr = Int32.ofNat P) (htl : t.len = Int32.ofNat N) (hEN : ts + enoughOf 2 ≤ N)
     (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P ts N Fr) :
-    Runs F («core:zlib/inflate_table» (Int32.ofNat 2) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
+    Runs F («core:deflate/inflate_table» (Int32.ofNat 2) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
         (Int32.ofNat n) t (Int32.ofNat ts) (Int32.ofNat R0) { repr := wa0, used := Int32.ofNat nw })
       (((0 : Int32), Int32.ofNat 1, Int32.ofNat ts + Int32.ofNat 2),
         t, { repr := workArr la lo (cntOf la lo n) wa0 n, used := Int32.ofNat nw })

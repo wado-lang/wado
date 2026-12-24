@@ -1,7 +1,7 @@
 # Lean
 
 Lean 4 models of what parts of Wado must do, and proofs about them. The first
-subject is `core:zlib`. [TODO.md](./TODO.md) lists the work not done yet.
+subject is `core:deflate`. [TODO.md](./TODO.md) lists the work not done yet.
 
 ## Translations
 
@@ -36,9 +36,9 @@ each of these:
   translation holds the value the place had when the `&` was taken; the
   [TODO](./TODO.md) is to translate the `&` instead.
 
-## core:zlib
+## core:deflate
 
-`core:zlib` started as a port of zlib 1.3.1, and its output no longer matches
+`core:deflate` started as a port of zlib 1.3.1, and its output no longer matches
 zlib's byte for byte. So "matches zlib" cannot be what makes it correct. Here
 the RFCs are the standard instead:
 
@@ -61,23 +61,23 @@ the RFCs are the standard instead:
   where the Wasm build puts them, for a build and a run
   [Translations](#translations) describes. The other files hold what proofs
   about any translation share, the `wado_step` tactics among them.
-- `harness/` holds the Wado sources `wado lean` translates. `zlib_entry.wado`
-  reaches all of `core:zlib`; the others try the translation itself.
-  `zlib_corpus.wado` writes the corpus `Main.lean`, the `zlib-oracle`, judges.
+- `harness/` holds the Wado sources `wado lean` translates. `deflate_entry.wado`
+  reaches all of `core:deflate`; the others try the translation itself.
+  `deflate_corpus.wado` writes the corpus `Main.lean`, the `zlib-oracle`, judges.
 - `Translated/` is what `wado lean` writes from `harness/`, kept out of git.
-  Every proof about `core:zlib` reads the one translation
+  Every proof about `core:deflate` reads the one translation
   `Translated/Deflate.lean`, so a proof of a function covers the one its
   callers call.
 - `checks/` runs the translations of `harness/` and compares them with what
   the Wado tests assert. `checks/axioms/` holds what `check-axioms` must flag,
   for its own test.
-- `proofs/` proves the translated `core:zlib` does what `Zlib/` says.
+- `proofs/` proves the translated `core:deflate` does what `Zlib/` says.
   `TranslatedRoundTrip.lean` puts the directories below together.
-  - `runtime/`: what `core:zlib` runs on: `core:allocator`, `String`,
+  - `runtime/`: what `core:deflate` runs on: `core:allocator`, `String`,
     `ListView`, byte lists and `core:linear`'s arrays, the copies between GC
     arrays and linear memory, and the `wado_step` lemmas over the prelude's
     arrays.
-  - `checksum/`: `adler32`, `crc32` and their `combine`, and `core:zlib`'s
+  - `checksum/`: `adler32`, `crc32` and their `combine`, and `core:deflate`'s
     `init`, whose one initializer that computes builds the CRC table.
   - `inflate/`: `decompress` and `decode`, in each format.
   - `deflate/`: `compress`, in each format.
@@ -97,19 +97,19 @@ A file under `checks/` or `proofs/` is the module of its own name, which
 [elan](https://github.com/leanprover/elan). Run:
 
 ```sh
-mise run lean-zlib-check [seed] [cases]
+mise run lean-deflate-check [seed] [cases]
 ```
 
-The task builds the oracle and has `core:zlib` write a corpus of `cases` random
+The task builds the oracle and has `core:deflate` write a corpus of `cases` random
 inputs. Each input is compressed at a random format, level and strategy, then
 damaged four ways. The oracle checks three things:
 
-- `core:zlib`'s output decodes to its input.
-- What `core:zlib`'s `decompress` and `decode` make of each damaged stream
+- `core:deflate`'s output decodes to its input.
+- What `core:deflate`'s `decompress` and `decode` make of each damaged stream
   matches the decoder's: the same output and, for `decode`, the same bytes
   left and, for gzip, a header whose fields agree with `gzipHeader`'s as the
   proofs state it (`HeaderAgrees`); or a refusal from both.
-- `core:zlib`'s checksums match the definitions.
+- `core:deflate`'s checksums match the definitions.
 
 Each disagreement is printed, and its stream is kept beside the corpus. A
 corpus that ends inside a record, or holds a tag, format or flag its layout
@@ -260,7 +260,7 @@ toolchain that the libraries the task builds import, those included.
   which holds the code's entry. `TranslatedInflateDecode.decode_yields`, below,
   states how the decoder reads the entries. `Codes.enough_lens` and
   `Codes.enough_dists` bound the entries used by 852 and 598 under roots of 9
-  and 6 bits, the `ENOUGH_LENS` and `ENOUGH_DISTS` of `core:zlib`.
+  and 6 bits, the `ENOUGH_LENS` and `ENOUGH_DISTS` of `core:deflate`.
   `TranslatedInflateTableRun.pass_runs`: one pass of `passBody`, the
   translated loop body, moves its locals and the table in linear memory as
   `step` does. `TranslatedInflateTableLoop.main_loop_runs`: the whole loop
@@ -717,7 +717,7 @@ toolchain that the libraries the task builds import, those included.
   out. `realloc_free_ok`: a block handed out is given back, its bytes
   unwritten. Each keeps the bytes and written flags of every other block
   handed out (`KeepsOthers`), the cells and the other globals. A
-  `realloc` that resizes a block is not covered; `core:zlib` calls none.
+  `realloc` that resizes a block is not covered; `core:deflate` calls none.
   `started_heap` and `realloc_first`: the first `realloc` from the memory a
   module starts with runs from a state `Heap` holds of. `allocate_ok` and
   `free_ok` state the same of `fl_allocate` and `fl_free` over the words.
@@ -738,9 +738,9 @@ toolchain that the libraries the task builds import, those included.
 The RFCs fix the output of every conforming stream. RFC 1952 section 2.3.1.2
 lets a decoder decide whether to check some fields of a gzip member. The last
 row is no such choice: RFC 1952 names FNAME and FCOMMENT ISO 8859-1, and
-`core:zlib` reads them as UTF-8 only.
+`core:deflate` reads them as UTF-8 only.
 
-| Field                           | Decoder here | `core:zlib`           |
+| Field                           | Decoder here | `core:deflate`        |
 | ------------------------------- | ------------ | --------------------- |
 | The header CRC                  | not checked  | not checked           |
 | The subfields of an extra field | not checked  | not checked           |
@@ -758,14 +758,14 @@ them, and `decode` hands them back to the caller.
 
 ### Speed
 
-`mise run lean-zlib-check 2 1000` on 11.5 MB of input:
+`mise run lean-deflate-check 2 1000` on 11.5 MB of input:
 
-| Measure                     | Rate     |
-| --------------------------- | -------- |
-| `core:zlib` deflate, `-O2`  | 25 MB/s  |
-| `core:zlib` inflate, `-O2`  | 199 MB/s |
-| Lean decoder (spec) inflate | 35 MB/s  |
-| Lean Adler-32 and CRC-32    | 138 MB/s |
+| Measure                       | Rate     |
+| ----------------------------- | -------- |
+| `core:deflate` deflate, `-O2` | 25 MB/s  |
+| `core:deflate` inflate, `-O2` | 199 MB/s |
+| Lean decoder (spec) inflate   | 35 MB/s  |
+| Lean Adler-32 and CRC-32      | 138 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.
@@ -777,9 +777,9 @@ The translated `decode` inverts the translated `compress` (`round_trip_raw`,
 bytes, every format, level and strategy, and every gzip header the setters of
 `GzipHeader` accept whose optional fields hold under `2^26` bytes.
 
-The bound is the proofs', not `core:zlib`'s. At up to 19 bits a byte, such an input keeps a block below the
+The bound is the proofs', not `core:deflate`'s. At up to 19 bits a byte, such an input keeps a block below the
 `2^31` bits the `BitWriter` proofs count in, and below the `2^28` bytes of
 `List<u8>` that `push_ok` is proved for. Lifting it means counting in wider numbers
-through every proof that carries those counts. `core:zlib`'s own bit counts do
+through every proof that carries those counts. `core:deflate`'s own bit counts do
 not wrap: it prices a block in `i64`, and `BitWriter` holds fewer than 32
 unwritten bits.

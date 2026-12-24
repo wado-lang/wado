@@ -164,7 +164,7 @@ def Inflates (out : «core:prelude/list.wado/List<u8>») (x : List UInt8) : Prop
 theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : TranslatedLinear.Rep input (bytesOf x)) (hx : x.length < 2 ^ 27 - 2 ^ 15) (F : Nat)
     (hF : x.length / 65535 + 3 < F) (H : Mem → Prop) :
-    ∃ b, Inflates b x ∧ Yields F («core:zlib/deflate_stored» input) b H := by
+    ∃ b, Inflates b x ∧ Yields F («core:deflate/deflate_stored» input) b H := by
   obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin (by omega) F hF H
   refine ⟨out, ⟨(chunks x).map .stored, ?_, ?_, by simpa using chunks_ne x, ?_, ?_⟩, hyo⟩
   · rw [stored_stream, Zlib.ContainerWrite.packBits_bytesBits]; exact hfo
@@ -179,22 +179,22 @@ open TranslatedTokens (pack) in
 theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : TranslatedLinear.Rep input (bytesOf x)) (hx0 : x ≠ []) (hx : x.length < 2 ^ 26)
     (lowered : «core:linear/LinearArray<u8>») (level strategy : Int32) (h0 : level ≠ 0) (h4 : strategy ≠ 4)
-    (config : TranslatedTokens.Config) (hcfg : ∀ H, Yields F («core:zlib/get_deflate_config» level) config H)
+    (config : TranslatedTokens.Config) (hcfg : ∀ H, Yields F («core:deflate/get_deflate_config» level) config H)
     (tl : TranslatedTokens.Ints) (ts : List Lz77.Token) (mem2 : Mem)
-    (hlz : «core:zlib/lz77_tokens» lowered (Int32.ofNat x.length) strategy config mem F = .ok (tl, mem2))
+    (hlz : «core:deflate/lz77_tokens» lowered (Int32.ofNat x.length) strategy config mem F = .ok (tl, mem2))
     (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (hex : TranslatedTokens.Explained x ts) (hF : 10 ^ 8 < F) :
-    ∃ out, «core:zlib/deflate_lowered$unchecked» input lowered level strategy mem F = .ok (out, mem2) ∧
+    ∃ out, «core:deflate/deflate_lowered$unchecked» input lowered level strategy mem F = .ok (out, mem2) ∧
       Inflates out x := by
   have hsz := bytesOf_size x
   have hu := hin.hu
   rw [hsz] at hu
-  suffices hs : Reaches F («core:zlib/deflate_lowered$unchecked» input lowered level strategy) (· = mem)
+  suffices hs : Reaches F («core:deflate/deflate_lowered$unchecked» input lowered level strategy) (· = mem)
       (fun out m => m = mem2 ∧ Inflates out x) by
     obtain ⟨out, m, e, rfl, h⟩ := hs mem rfl
     exact ⟨out, e, h⟩
   have hl0 : (level == Int32.ofNat 0) = false := by simpa using h0
   have hs4 : (strategy == Int32.ofNat 4) = false := by simpa using h4
-  simp only [«core:zlib/deflate_lowered$unchecked», i32_lit, hl0, hs4, Bool.false_eq_true, ↓reduceIte,
+  simp only [«core:deflate/deflate_lowered$unchecked», i32_lit, hl0, hs4, Bool.false_eq_true, ↓reduceIte,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind,
     i32_beq x.length 0 (by omega) (by omega), show x.length ≠ 0 from fun h => hx0 (List.eq_nil_of_length_eq_zero h),
     decide_false]
@@ -216,7 +216,7 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
     (fun x _ => by have := freqL_le ts x; omega) (fun x _ => by have := freqD_le ts x; omega)
     (by simp [freqL]) (freqL_two ts hne hok) F (by omega) _
   refine bind_ex hyp ?_
-  simp only [«core:zlib/stored_bits», «core:zlib/STORED_MAX», i32_lit, pure_bind,
+  simp only [«core:deflate/stored_bits», «core:deflate/STORED_MAX», i32_lit, pure_bind,
     i32_div x.length 65535 (by omega) (by omega) (by omega)]
   obtain ⟨w0, hy0, hw0⟩ := new_ok F
   refine bind_ex hy0 ?_
@@ -235,11 +235,11 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
     (fixed_lit_code 256 (by decide))
   have hfixed : ∃ b, Inflates b x ∧
       Yields F (do
-        let lt ← «core:zlib/build_fixed_ltree»
-        let dt ← «core:zlib/build_fixed_dtree»
-        let r ← «core:zlib/write_fixed_block» w0 tl (Int32.ofNat ts.length) lt dt ⟨lenTab, Int32.ofNat 256⟩
+        let lt ← «core:deflate/build_fixed_ltree»
+        let dt ← «core:deflate/build_fixed_dtree»
+        let r ← «core:deflate/write_fixed_block» w0 tl (Int32.ofNat ts.length) lt dt ⟨lenTab, Int32.ofNat 256⟩
           ⟨distTab, Int32.ofNat 512⟩
-        let r ← «core:zlib/core:zlib/BitWriter::flush» r.snd
+        let r ← «core:deflate/core:deflate/BitWriter::flush» r.snd
         pure r.snd.output) b (fun _ => True) := by
       obtain ⟨lt, hylt, hlt⟩ := fixed_ltree_ok F (by omega) _
       obtain ⟨dt, hydt, hdt⟩ := fixed_dtree_ok F (by omega) _
@@ -256,9 +256,9 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
         by simpa [Block.tokens] using Lz77.expand_of_explains x ts hex.1⟩, Yields.pure _ _ _⟩
   have hdyn : ∃ b, Inflates b x ∧
       Yields F (do
-        let r ← «core:zlib/write_dynamic_block» w0 tl (Int32.ofNat ts.length) p ⟨lenTab, Int32.ofNat 256⟩
+        let r ← «core:deflate/write_dynamic_block» w0 tl (Int32.ofNat ts.length) p ⟨lenTab, Int32.ofNat 256⟩
           ⟨distTab, Int32.ofNat 512⟩
-        let r ← «core:zlib/core:zlib/BitWriter::flush» r.snd
+        let r ← «core:deflate/core:deflate/BitWriter::flush» r.snd
         pure r.snd.output) b (fun _ => True) := by
       obtain ⟨w1, hyw, hw1⟩ := write_dynamic_block_ok w0 [] hw0 tl ts htl p (freqL ts) (freqD ts) d LL DL BL hpf
         32768 (fun t ht => freq_ok ts t ht (hok t ht))

@@ -8,13 +8,13 @@ offline.
 
 Verbatim copies of the IETF RFCs.
 
-Implemented by `lib/core/zlib.wado`:
+Implemented by `lib/core/deflate.wado`:
 
 - `rfc1950.txt` — ZLIB Compressed Data Format Specification (zlib container)
 - `rfc1951.txt` — DEFLATE Compressed Data Format Specification
 - `rfc1952.txt` — GZIP File Format Specification
 
-Implemented by `lib/core/prelude/string.wado`, and read by `lib/core/zlib.wado`
+Implemented by `lib/core/prelude/string.wado`, and read by `lib/core/deflate.wado`
 for a gzip header's FNAME and FCOMMENT:
 
 - `rfc3629.txt` — UTF-8, a transformation format of ISO 10646, STD 63
@@ -30,7 +30,7 @@ distribution by the IETF Trust.
 
 These documents specify only the wire formats; they define neither encoder
 heuristics nor conformance test vectors. Spec-anchored decode tests therefore
-live alongside each implementation (e.g. `lib/core/zlib_test.wado`), with
+live alongside each implementation (e.g. `lib/core/deflate_test.wado`), with
 reference cross-validation in `tests/` where applicable.
 
 ## TC39 Temporal

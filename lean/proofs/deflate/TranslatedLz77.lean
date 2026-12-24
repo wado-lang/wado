@@ -52,7 +52,7 @@ theorem of_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (
     (bytes : «core:linear/LinearArray<u8>») (len : Int32) (P : Nat) (data : ByteArray)
     (h : Heap bs bins fr mem) (hb : (P, data.size) ∈ mem.blocks) (hd : Holds P data 0 data.size mem)
     (hF : 2 ^ 27 + 33 < F) (hroom : fr + 2 * wide 131072 < 2 ^ 31) :
-    ∃ mem' Qh Qp, «core:zlib/core:zlib/Matcher::of» bytes len mem F =
+    ∃ mem' Qh Qp, «core:deflate/core:deflate/Matcher::of» bytes len mem F =
         .ok ({ bytes, len, head := filledAt Qh 32768, prev := filledAt Qp 32768 }, mem') ∧
       (∀ q m, (q, m) ∈ mem.blocks → (q + m ≤ Qh ∨ Qh + 131072 ≤ q) ∧ (q + m ≤ Qp ∨ Qp + 131072 ≤ q)) ∧
       Apart P data.size Qh Qp ∧ MT P Qh Qp data mem' ∧
@@ -92,7 +92,7 @@ theorem of_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (
       .ok (filledAt Qh 32768, m1) := hf1
   have e2 : «core:linear/core:linear/LinearArray<i32>::filled» (32768 : Int32) (-1) m1 F =
       .ok (filledAt Qp 32768, m2) := hf2
-  simp only [«core:zlib/core:zlib/Matcher::of», «core:zlib/WINDOW», pure_bind]
+  simp only [«core:deflate/core:deflate/Matcher::of», «core:deflate/WINDOW», pure_bind]
   rw [bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ e2]
   rfl
 
@@ -105,7 +105,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     (hmc : config.max_chain = Int32.ofNat mc) (hmc' : mc < 2 ^ 31)
     (hnice : config.nice_length = Int32.ofNat nice) (hnice' : nice < 2 ^ 31)
     (hF : 2 ^ 27 + 33 < F) (hFL : L < F) (hFmc : mc < F) (hroom : fr + 2 * wide 131072 < 2 ^ 31) :
-    ∃ l mem', «core:zlib/lz77_tokens» (linAt P data.size) (Int32.ofNat L) strategy config mem F = .ok (l, mem') ∧
+    ∃ l mem', «core:deflate/lz77_tokens» (linAt P data.size) (Int32.ofNat L) strategy config mem F = .ok (l, mem') ∧
       (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data L) ts) ∧
         ∃ bs' bins' fr', Heap bs' bins' fr' mem' ∧ fr' < 2 ^ 31 := by
   have hP := h.block hb
@@ -114,7 +114,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     obtain ⟨l, hex, hy⟩ := literal_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL
     obtain ⟨m1, bs1, bins1, hdrop, h1, -⟩ := drop_ok mem F P data.size h (Or.inl hb)
     refine ⟨l, m1, ?_, hex, bs1, bins1, fr, h1, by omega⟩
-    simp only [«core:zlib/lz77_tokens», show ((2 : Int32) == 2) = true from rfl, ↓reduceIte]
+    simp only [«core:deflate/lz77_tokens», show ((2 : Int32) == 2) = true from rfl, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ (hy mem hd)]
     simp only [Bool.not_false, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ hdrop]
@@ -124,7 +124,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     obtain ⟨l, hex, hy⟩ := rle_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL (by omega)
     obtain ⟨m1, bs1, bins1, hdrop, h1, -⟩ := drop_ok mem F P data.size h (Or.inl hb)
     refine ⟨l, m1, ?_, hex, bs1, bins1, fr, h1, by omega⟩
-    simp only [«core:zlib/lz77_tokens», show ((3 : Int32) == 2) = false from rfl,
+    simp only [«core:deflate/lz77_tokens», show ((3 : Int32) == 2) = false from rfl,
       show ((3 : Int32) == 3) = true from rfl, Bool.false_eq_true, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ (hy mem hd)]
     simp only [Bool.not_false, ↓reduceIte]
@@ -149,7 +149,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     obtain ⟨m5, bs5, bins5, e5, hh5, -⟩ := drop_ok m4 F Qp (32768 * 4) hh4
       (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))
     exact ⟨m3, m4, m5, bs5, bins5, fr2, hh5, ifr, e3, e4, e5⟩
-  have hpick : ∀ b : Bool, ∃ r m2, (if b then «core:zlib/lazy_tokens» m config else «core:zlib/fast_tokens» m config)
+  have hpick : ∀ b : Bool, ∃ r m2, (if b then «core:deflate/lazy_tokens» m config else «core:deflate/fast_tokens» m config)
       m1 F = .ok (r, m2) ∧ Emitted m P Qh Qp data L r m2 := by
     intro b
     cases b
@@ -159,7 +159,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
         hFmc (by omega) m1 hmt
   have hne2 : (strategy == 2) = false := by simp [h2]
   have hne3 : (strategy == 3) = false := by simp [h3]
-  simp only [«core:zlib/lz77_tokens», hne2, hne3, Bool.false_eq_true, ↓reduceIte]
+  simp only [«core:deflate/lz77_tokens», hne2, hne3, Bool.false_eq_true, ↓reduceIte]
   rw [bind_ok _ _ _ _ _ _ hof]
   obtain ⟨⟨l, mm⟩, m2, e2, ⟨hex, hmm, hm2⟩⟩ := hpick config.use_lazy
   simp only at hmm
@@ -186,7 +186,7 @@ theorem lower_padded_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
     (hfirst : ReallocsAs mem0 mem F) (input : Bytes) (data : ByteArray) (hr : Rep input data)
     (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFd : data.size < F)
     (hroom : fr + wide (data.size + 16) < 2 ^ 32) :
-    ∃ mem' P bs' bins' fr', «core:zlib/lower_padded» input mem0 F = .ok (linAt P (data.size + 16), mem') ∧
+    ∃ mem' P bs' bins' fr', «core:deflate/lower_padded» input mem0 F = .ok (linAt P (data.size + 16), mem') ∧
       Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide (data.size + 16) ∧
       mem'.blocks = (P, data.size + 16) :: mem.blocks ∧ (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ P ∨ P + data.size + 16 ≤ q) ∧
       Holds P (padded data) 0 (padded data).size mem' := by
@@ -215,7 +215,7 @@ theorem lower_padded_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
     ht.2.2.1 ▸ hbl, fun q m hq => by have := hap q m hq; omega, ?_⟩
   · have e2' : «core:rt/gc_array_to_memory» input.repr (Int32.ofNat 0 + Int32.ofNat 0) (Int32.ofNat P)
         (Int32.ofNat data.size) m1 F = .ok ((), m2) := by rw [i32_add]; exact e2
-    simp (disch := omega) only [«core:zlib/lower_padded», «core:zlib/LOWERED_PAD»,
+    simp (disch := omega) only [«core:deflate/lower_padded», «core:deflate/LOWERED_PAD»,
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
       «core:linear/core:linear/LinearArray<u8>::of_bytes<&core:prelude/bytes.wado/ByteList>»,
       «core:linear/core:linear/LinearArray<u8>::of_bytes$unchecked<&core:prelude/bytes.wado/ByteList>»,
@@ -271,8 +271,8 @@ theorem lowered_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (
     (hmc : config.max_chain = Int32.ofNat mc) (hmc' : mc < 2 ^ 31)
     (hnice : config.nice_length = Int32.ofNat nice) (hnice' : nice < 2 ^ 31)
     (hF : 2 ^ 28 < F) (hFmc : mc < F) (hroom : fr + wide (data.size + 16) + 2 * wide 131072 < 2 ^ 31) :
-    ∃ lowered mem1 l mem2, «core:zlib/lower_padded» input' mem F = .ok (lowered, mem1) ∧
-      «core:zlib/lz77_tokens» lowered (Int32.ofNat data.size) strategy config mem1 F = .ok (l, mem2) ∧
+    ∃ lowered mem1 l mem2, «core:deflate/lower_padded» input' mem F = .ok (lowered, mem1) ∧
+      «core:deflate/lz77_tokens» lowered (Int32.ofNat data.size) strategy config mem1 F = .ok (l, mem2) ∧
       (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data data.size) ts) ∧
       ∃ bs' bins' fr', Heap bs' bins' fr' mem2 ∧ fr' < 2 ^ 31 := by
   have hl := h.core.tiles.length

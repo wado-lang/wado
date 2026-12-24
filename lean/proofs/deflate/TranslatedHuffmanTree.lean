@@ -366,9 +366,9 @@ theorem walk_up (P : Nat → Option Nat) (M : Nat) (hP : Rising P M) (x p : Nat)
 
 theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHolds l P M) (hP : Rising P M)
     (x : Nat) (hx : x < M) (F : Nat) (hF : M < F) (H : Mem → Prop) :
-    Yields F («core:zlib/tree_depth» l (Int32.ofNat x)) (Int32.ofNat (walk P M x)) H := by
+    Yields F («core:deflate/tree_depth» l (Int32.ofNat x)) (Int32.ofNat (walk P M x)) H := by
   have hs := h.ints.small
-  simp only [«core:zlib/tree_depth», «core:zlib/tree_depth$loop_1».eq_unfold]
+  simp only [«core:deflate/tree_depth», «core:deflate/tree_depth$loop_1».eq_unfold]
   let I : Int32 × Int32 → Prop := fun s => ∃ y d, s = (Int32.ofNat d, Int32.ofNat y) ∧ y < M ∧
     d + walk P M y = walk P M x
   let μ : Int32 × Int32 → Nat := fun s => M - s.2.toBitVec.toNat
@@ -816,13 +816,13 @@ theorem huffman_parents_ok (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : 
     (hσ : ∀ p (hp : p < vs.length), vs[p].2.2 = Int32.ofNat (σ p))
     (hl : Leaves S vs.length (2 * S + 1) σ) (hn : 2 ≤ vs.length) (hnS : vs.length ≤ S) (hS : S < 2 ^ 28)
     (F : Nat) (hF : vs.length < F) (H : Mem → Prop) :
-    ∃ dl P, Yields F («core:zlib/huffman_parents» l (Int32.ofNat S)) dl H ∧ DadHolds dl P (2 * S + 1) ∧
+    ∃ dl P, Yields F («core:deflate/huffman_parents» l (Int32.ofNat S)) dl H ∧ DadHolds dl P (2 * S + 1) ∧
       Forest S vs.length (2 * S + 1) σ P (vs.length - 1) vs.length (vs.length - 2) (vs.length - 1) := by
   obtain ⟨dl, hdl, hd0⟩ := dad_init (2 * S + 1) (by omega)
   have h2S : (2 : Int32) * Int32.ofNat S + 1 = Int32.ofNat (2 * S + 1) := by
     simp only [i32_lit, i32_mul, i32_add]
-  simp only [«core:zlib/huffman_parents», «core:zlib/huffman_parents$loop_1».eq_unfold,
-    «core:zlib/huffman_parents$loop_2».eq_unfold]
+  simp only [«core:deflate/huffman_parents», «core:deflate/huffman_parents$loop_1».eq_unfold,
+    «core:deflate/huffman_parents$loop_2».eq_unfold]
   rw [h2S, hdl]
   simp only [(merged_init S).1, rows_len l vs hr, pure_bind]
   suffices h : ∃ b, (∃ P, DadHolds b P (2 * S + 1) ∧
@@ -951,9 +951,9 @@ theorem huffman_depths (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : Nat)
     (hσ : ∀ p (hp : p < vs.length), vs[p].2.2 = Int32.ofNat (σ p))
     (hl : Leaves S vs.length (2 * S + 1) σ) (hn : 2 ≤ vs.length) (hnS : vs.length ≤ S) (hS : S < 2 ^ 28)
     (F : Nat) (hF : 2 * S + 1 < F) (H : Mem → Prop) (N : Nat) (hN : vs.length ≤ N) :
-    ∃ dl, Yields F («core:zlib/huffman_parents» l (Int32.ofNat S)) dl H ∧ ∃ dep : Nat → Nat,
+    ∃ dl, Yields F («core:deflate/huffman_parents» l (Int32.ofNat S)) dl H ∧ ∃ dep : Nat → Nat,
       (∀ p, p < vs.length →
-        Yields F («core:zlib/tree_depth» dl (Int32.ofNat (σ p))) (Int32.ofNat (dep p)) H ∧
+        Yields F («core:deflate/tree_depth» dl (Int32.ofNat (σ p))) (Int32.ofNat (dep p)) H ∧
         1 ≤ dep p ∧ dep p < vs.length) ∧
       sumTo (fun p => 2 ^ (N - dep p)) vs.length = 2 ^ N := by
   obtain ⟨dl, P, hy, hd, hf⟩ := huffman_parents_ok l vs hr S σ hσ hl hn hnS hS F (by omega) H

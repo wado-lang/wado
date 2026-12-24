@@ -1,11 +1,11 @@
-# zlib Streams — Compressing and Decompressing a Piece at a Time
+# DEFLATE Streams — Compressing and Decompressing a Piece at a Time
 
 Status: proposed, and not implemented.
 
 ## Context
 
 `wado-lang:websocket` is to support permessage-deflate
-([RFC 7692](https://www.rfc-editor.org/rfc/rfc7692)). `core:zlib` cannot carry
+([RFC 7692](https://www.rfc-editor.org/rfc/rfc7692)). `core:deflate` cannot carry
 it: `compress` and `decode` each take one whole stream, and `DeflateStream`
 buffers its input until `finish` compresses all of it at once.
 
@@ -13,7 +13,7 @@ buffers its input until `finish` compresses all of it at once.
 
 Each direction of a connection is a run of DEFLATE blocks cut into messages.
 
-| RFC 7692   | Rule                                                                                                                       | What `core:zlib` lacks                                                                      |
+| RFC 7692   | Rule                                                                                                                       | What `core:deflate` lacks                                                                   |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | §7.2.1     | A message ends with "an empty DEFLATE block with no compression", whose last 4 octets are removed                          | A block that is not final. Only `deflate_stored` writes one, and only before its last block |
 | §7.2.1     | "the server MAY take over the LZ77 sliding window used to build the last compressed message"                               | Matches that reach back into earlier input                                                  |
@@ -68,10 +68,24 @@ from the differences between strategies on a 12-byte input:
 
 ## Decision
 
-`core:zlib` gets two streams that mirror each other. Each takes input split
+`core:deflate` gets two streams that mirror each other. Each takes input split
 anywhere, hands back output as it goes, and keeps its window between calls.
-`compress`, `decode` and `decompress` keep their signatures and run on the same
-code, so there is one encoder and one decoder.
+`compress`, `decode` and `decompress` stay and run on the same code, so there is
+one encoder and one decoder.
+
+### Names of its own
+
+`core:deflate` is derived from zlib and has a design of its own, so its API
+carries no name that only zlib's C interface explains. The streams are written
+in these names:
+
+| zlib's name                                                                       | In `core:deflate`                                                         |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`, `Z_RLE`, `Z_FIXED`          | `enum Strategy { Default, Filtered, HuffmanOnly, Rle, Fixed }`            |
+| `Z_NO_COMPRESSION`, `Z_BEST_SPEED`, `Z_DEFAULT_COMPRESSION`, `Z_BEST_COMPRESSION` | `NO_COMPRESSION`, `BEST_SPEED`, `DEFAULT_COMPRESSION`, `BEST_COMPRESSION` |
+| `MAX_WBITS`                                                                       | `MAX_WINDOW_BITS`                                                         |
+| `ZlibError`                                                                       | `DeflateError`                                                            |
+| Return codes, flush modes, data types, `Z_DEFLATED`, `zlib_version`               | None: nothing takes or returns them                                       |
 
 ### `DeflateStream`
 
@@ -81,12 +95,12 @@ pub affine struct DeflateStream { /* private */ }
 impl DeflateStream {
     pub fn new(
         format: Format,
-        level: i32 = Z_DEFAULT_COMPRESSION,
-        strategy: i32 = Z_DEFAULT_STRATEGY,
-        window_bits: i32 = MAX_WBITS,
+        level: i32 = DEFAULT_COMPRESSION,
+        strategy: Strategy = Strategy::Default,
+        window_bits: i32 = MAX_WINDOW_BITS,
     ) -> DeflateStream
         contract 0 <= level <= 9
-        contract 8 <= window_bits <= MAX_WBITS;
+        contract 8 <= window_bits <= MAX_WINDOW_BITS;
 
     /// Takes `chunk`, and returns what is ready of the output, often nothing.
     pub fn update<B: AsByteSlice>(&mut self, chunk: B) -> ByteList
@@ -107,7 +121,7 @@ impl DeflateStream {
 
     pub fn is_finished(&self) -> bool;
     pub fn set_header(&mut self, header: &GzipHeader);
-    pub fn params(&mut self, level: i32, strategy: i32)
+    pub fn params(&mut self, level: i32, strategy: Strategy)
         contract 0 <= level <= 9;
 }
 ```
@@ -138,12 +152,12 @@ pub affine struct InflateStream { /* private */ }
 
 impl InflateStream {
     /// A match that reaches further back than 2^`window_bits` bytes is refused.
-    pub fn new(format: Format, window_bits: i32 = MAX_WBITS) -> InflateStream
-        contract 8 <= window_bits <= MAX_WBITS;
+    pub fn new(format: Format, window_bits: i32 = MAX_WINDOW_BITS) -> InflateStream
+        contract 8 <= window_bits <= MAX_WINDOW_BITS;
 
     /// Decodes as far as `input` allows. Output that would pass `max_output`
-    /// in this call fails with `ZlibError::OutputExceedsMax`.
-    pub fn update<B: AsByteSlice>(&mut self, input: B, max_output: i32 = i32::MAX) -> Result<Inflated, ZlibError>
+    /// in this call fails with `DeflateError::OutputExceedsMax`.
+    pub fn update<B: AsByteSlice>(&mut self, input: B, max_output: i32 = i32::MAX) -> Result<Inflated, DeflateError>
         contract max_output >= 0
         contract !self.is_finished() && !self.is_failed();
 
@@ -178,7 +192,7 @@ tells a message that ended from one cut short.
 
 ### permessage-deflate on them
 
-The RFC 7692 rules stay in `wado-lang:websocket`. `core:zlib` knows nothing of
+The RFC 7692 rules stay in `wado-lang:websocket`. `core:deflate` knows nothing of
 the 4 octets.
 
 - Sending: `update`, then `flush`, then drop the last 4 bytes.
@@ -269,24 +283,26 @@ repairs it, since a pull request's CI runs no Lean.
 
 ## Roadmap
 
-1. The constant tables are globals. Done means: a 64-byte `compress` is faster,
+1. The API uses names of its own. Done means: no `pub` item of `core:deflate`
+   carries a name of zlib's C interface, and `mise run lean-translate` passes.
+2. The constant tables are globals. Done means: a 64-byte `compress` is faster,
    and `mise run benchmark-zlib` is no slower.
-2. The encoder core writes blocks that need not be final, with a window of any
+3. The encoder core writes blocks that need not be final, with a window of any
    size and history before its input. `DeflateStream` is as above. Done means:
    zlib-rs and Node inflate a flushed stream at every `window_bits`, level and
    strategy; no distance passes the window, checked by reading the blocks;
    `compress` writes the bytes it wrote before; `benchmark-zlib` is no slower;
    `mise run lean-translate` passes.
-3. `InflateStream` for `Format::Raw`. Done means: every example of RFC 7692
+4. `InflateStream` for `Format::Raw`. Done means: every example of RFC 7692
    §7.2.3 decodes; a stream split at every byte gives what it gives whole; a
    distance past the window is refused; `max_output` holds per call;
    `benchmark-zlib` is no slower; `mise run lean-translate` passes. The
    websocket package can start here.
-4. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
+5. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
    test passes for each header field and trailer.
-5. The oracle judges streams. Done means: `lean-zlib-check`'s corpus holds
+6. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
    flushed streams with kept windows, and the Lean decoder reads them.
-6. The streams are proved. Done means: a theorem states that what
+7. The streams are proved. Done means: a theorem states that what
    `InflateStream` makes of what `DeflateStream` flushed is the input, for any
    sequence of messages.
 

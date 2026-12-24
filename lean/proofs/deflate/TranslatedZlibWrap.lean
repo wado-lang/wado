@@ -98,9 +98,9 @@ def flevel (level : Int32) : Nat :=
 theorem zlib_wrap_ok (F : Nat) (hF : 4 < F) (deflated : Bytes) (D : ByteArray) (hD : Filled deflated D)
     (hs : D.size + 6 < 2 ^ 28) (level : Int32) (checksum : UInt32) :
     ∃ flg, ZlibHeaderOk 120 flg ∧ flg / 64 = flevel level ∧
-      ∃ out, Yields F («core:zlib/zlib_wrap» deflated level checksum) out ∧
+      ∃ out, Yields F («core:deflate/zlib_wrap» deflated level checksum) out ∧
         Filled out (⟨#[(120 : Nat).toUInt8, flg.toUInt8]⟩ ++ D ++ be32 checksum) := by
-  rw [«core:zlib/zlib_wrap»]
+  rw [«core:deflate/zlib_wrap»]
   wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hD.rep.hu]
   have e : (if decide (level ≤ Int32.ofNat 1) = true then Int32.ofNat 0
       else if decide (level ≤ Int32.ofNat 5) = true then Int32.ofNat 1

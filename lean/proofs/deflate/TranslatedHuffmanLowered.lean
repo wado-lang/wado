@@ -20,8 +20,8 @@ theorem end_block {β : Type} (lt : Ints) (hlt : TranslatedHuffmanTree.IntsHold 
       Reaches F (k ((), w')) Pre Q) :
     Reaches F
       («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
-        lt (Int32.ofNat 256) >>= fun c => «core:zlib/core:zlib/BitWriter::write_code» w c >>= fun r =>
-          «core:zlib/core:zlib/BitWriter::flush» r.snd >>= k) Pre Q := by
+        lt (Int32.ofNat 256) >>= fun c => «core:deflate/core:deflate/BitWriter::write_code» w c >>= fun r =>
+          «core:deflate/core:deflate/BitWriter::flush» r.snd >>= k) Pre Q := by
   have hc256 : HasCode (lensArr fixLit 288) 256 := by rw [lit_arr]; exact fixed_lit_code 256 (by decide)
   have h256 := codeBits_length _ _ hc256
   obtain ⟨⟨_, w3⟩, hw3, hy3⟩ := tree_code lt fixLit 288 256 hlt hc256 w _ hw
@@ -45,7 +45,7 @@ theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : 
           input (Int32.ofNat p)
         let c ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
           lt (Wado.cast b)
-        let r ← «core:zlib/core:zlib/BitWriter::write_code» w c
+        let r ← «core:deflate/core:deflate/BitWriter::write_code» w c
         pure (Step.next (k r.snd))) (Step.next (k w')) H := by
   have hb := d[p]!.toNat_lt
   have hc : HasCode (lensArr fixLit 288) d[p]!.toNat := by rw [lit_arr]; exact fixed_lit_code _ (by omega)
@@ -67,17 +67,17 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     (h : TranslatedAllocator.Heap bs bins fr mem) (hb : (P, x.length + 16) ∈ mem.blocks)
     (hd : Wado.Holds P (padded (bytesOf x)) 0 (x.length + 16) mem)
     (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 31) (hF : 2 ^ 28 < F) :
-    ∃ out mem', «core:zlib/huffman_lowered$unchecked» input (TranslatedLinear.linAt P (x.length + 16)) mem F =
+    ∃ out mem', «core:deflate/huffman_lowered$unchecked» input (TranslatedLinear.linAt P (x.length + 16)) mem F =
         .ok (out, mem') ∧ Inflates out x ∧
       ∃ bs' bins' fr', TranslatedAllocator.Heap bs' bins' fr' mem' ∧ fr' < 2 ^ 31 := by
   have hu := hin.hu
   rw [bytesOf_size] at hu
-  suffices hs : Reaches F («core:zlib/huffman_lowered$unchecked» input (TranslatedLinear.linAt P (x.length + 16)))
+  suffices hs : Reaches F («core:deflate/huffman_lowered$unchecked» input (TranslatedLinear.linAt P (x.length + 16)))
       (· = mem) (fun out m => Inflates out x ∧ ∃ bs' bins' fr', TranslatedAllocator.Heap bs' bins' fr' m ∧
         fr' < 2 ^ 31) by
     obtain ⟨out, m, e, hi⟩ := hs mem rfl
     exact ⟨out, m, e, hi⟩
-  simp only [«core:zlib/huffman_lowered$unchecked», «core:zlib/huffman_lowered$unchecked$loop_1».eq_unfold,
+  simp only [«core:deflate/huffman_lowered$unchecked», «core:deflate/huffman_lowered$unchecked$loop_1».eq_unfold,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
     hu, pure_bind, i32_lit, u32_lit]
   obtain ⟨lt, hylt, hlt⟩ := fixed_ltree_ok F (by omega) (fun _ => True)
@@ -109,7 +109,7 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
       simp [stream, Block.bits, fixedBlock, blockData, lsbBits_length]; omega
   have hl0 : (Int32.ofNat x.length == Int32.ofNat 0) = false := by
     rw [i32_beq x.length 0 (by omega) (by omega)]; simpa using hx0
-  simp only [hl0, Bool.false_eq_true, ↓reduceIte, «core:zlib/MAX_MATCH», pure_bind, i32_lit]
+  simp only [hl0, Bool.false_eq_true, ↓reduceIte, «core:deflate/MAX_MATCH», pure_bind, i32_lit]
   let data := padded (bytesOf x)
   let L := x.length
   have hps : data.size = L + 16 := by simp only [data, L]; rw [padded_size, bytesOf_size]
@@ -145,7 +145,7 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
             input (Int32.ofNat p)
           let c ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
             lt (Wado.cast b)
-          let r ← «core:zlib/core:zlib/BitWriter::write_code» w c
+          let r ← «core:deflate/core:deflate/BitWriter::write_code» w c
           pure (Step.next (r.snd, m, Int32.ofNat (p + 1)))) (MT P Qh Qp data)
           (fun r mem => ∃ s', r = .next s' ∧ ∃ n', n' < L - p ∧ I n' s' mem) := by
         obtain ⟨w', hw', hy⟩ := lit_emit input (bytesOf x) hin lt hlt w _ hw p (by rw [bytesOf_size]; omega)

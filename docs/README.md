@@ -242,7 +242,7 @@
 - [A Reference Is Read Only Where the Syntax Shows It](./wep-2026-12-19-reference-reads.md)
 - [Running Tests on a Runner's Host](./wep-2026-12-21-test-on-runner.md)
 - [Second-Class References — `&` Lends, and Is Not a Type](./wep-2026-12-22-second-class-references.md)
-- [zlib Streams — Compressing and Decompressing a Piece at a Time](./wep-2026-12-24-zlib-streams.md)
+- [DEFLATE Streams — Compressing and Decompressing a Piece at a Time](./wep-2026-12-24-deflate-streams.md)
 
 ## Standard Library
 
@@ -252,6 +252,7 @@
 - [core:cbor](./stdlib-core-cbor.md)
 - [core:cli](./stdlib-core-cli.md)
 - [core:collections](./stdlib-core-collections.md)
+- [core:deflate](./stdlib-core-deflate.md)
 - [core:digest](./stdlib-core-digest.md)
 - [core:eval](./stdlib-core-eval.md)
 - [core:fs](./stdlib-core-fs.md)
@@ -278,7 +279,6 @@
 - [core:uuid](./stdlib-core-uuid.md)
 - [core:value](./stdlib-core-value.md)
 - [core:worker](./stdlib-core-worker.md)
-- [core:zlib](./stdlib-core-zlib.md)
 - [WASI WebGPU Standard Library](./stdlib-wasi-webgpu.md)
 - [WASI Standard Library](./stdlib-wasi.md)
 

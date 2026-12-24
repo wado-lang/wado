@@ -52,8 +52,8 @@ theorem bind_moved {m1 m2 : M α} {k : α → M β} {a : α} {mem1 mem2 : Mem} {
 /-- A slow pass from where its `reserve` moved the output to. -/
 theorem slowPass_moved (input : Input) (st : TranslatedInflateBits.State) (o1 o2 : Output) (ret : Unit')
     (mem1 mem2 : Mem) (F : Nat)
-    (h1 : «core:zlib/core:zlib/Output::reserve» o1 (Int32.ofNat 273) mem1 F = .ok (((), o2), mem2))
-    (h2 : «core:zlib/core:zlib/Output::reserve» o2 (Int32.ofNat 273) mem2 F = .ok (((), o2), mem2)) :
+    (h1 : «core:deflate/core:deflate/Output::reserve» o1 (Int32.ofNat 273) mem1 F = .ok (((), o2), mem2))
+    (h2 : «core:deflate/core:deflate/Output::reserve» o2 (Int32.ofNat 273) mem2 F = .ok (((), o2), mem2)) :
     slowPass input st o1 ret mem1 F = slowPass input st o2 ret mem2 F := by
   simp only [slowPass, symbol_room, pure_bind]
   exact bind_moved h1 h2
@@ -129,7 +129,7 @@ theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (pre : ByteAr
     (Fr : Mem → Prop) (out : ByteArray) (mem : Mem) (hFr : Supported Fr S) (hpre : pre.size ≤ s)
     (hO : OutG base s pre S Fr bytes out mem)
     (hmem : base + 8 * (s + out.size + n) + 1024 < 2 ^ 32) (hF : 2 ^ 27 + 33 < F) :
-    ∃ bytes' P B cap mem', «core:zlib/core:zlib/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat n)
+    ∃ bytes' P B cap mem', «core:deflate/core:deflate/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat n)
         mem F = .ok (((), outWith o bytes' (s + out.size)), mem') ∧
       bytes'.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧ bytes'.len = Int32.ofNat cap ∧
       s + out.size + n ≤ cap ∧ cap ≤ B ∧ B < 2 ^ 31 ∧
@@ -195,7 +195,7 @@ theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (pre : ByteAr
 theorem reserve_reaches (o : Output) (bytes : Arr) (base s n F : Nat) (pre : ByteArray) (S : List (Nat × Nat))
     (Fr : Mem → Prop) (out : ByteArray) (hFr : Supported Fr S) (hpre : pre.size ≤ s)
     (hmem : base + 8 * (s + out.size + n) + 1024 < 2 ^ 32) (hF : 2 ^ 27 + 33 < F) :
-    Reaches F («core:zlib/core:zlib/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat n))
+    Reaches F («core:deflate/core:deflate/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat n))
       (OutG base s pre S Fr bytes out)
       (fun r mem => ∃ bytes' P B cap, r = ((), outWith o bytes' (s + out.size)) ∧
         bytes'.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧ bytes'.len = Int32.ofNat cap ∧
@@ -212,9 +212,9 @@ theorem pass_grows {β : Type} (pass : Output → M β) (o : Output) (bytes : Ar
     {S : List (Nat × Nat)} {Fr : Mem → Prop} (out : ByteArray) (Post : Arr → Nat → Nat → Nat → β → Mem → Prop)
     (rm : Room base L F S Fr) (hpre : pre.size ≤ s) (hs : s + out.size ≤ L)
     (moved : ∀ o2 mem1 mem2,
-      «core:zlib/core:zlib/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat 273) mem1 F =
+      «core:deflate/core:deflate/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat 273) mem1 F =
         .ok (((), o2), mem2) →
-      «core:zlib/core:zlib/Output::reserve» o2 (Int32.ofNat 273) mem2 F = .ok (((), o2), mem2) →
+      «core:deflate/core:deflate/Output::reserve» o2 (Int32.ofNat 273) mem2 F = .ok (((), o2), mem2) →
       pass (outWith o bytes (s + out.size)) mem1 F = pass o2 mem2 F)
     (hpass : ∀ bytes' P B cap, bytes'.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } →
       bytes'.len = Int32.ofNat cap → s + out.size + 273 ≤ cap → cap ≤ B → B < 2 ^ 31 →

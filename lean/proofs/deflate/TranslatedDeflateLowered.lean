@@ -13,12 +13,12 @@ namespace TranslatedDeflateLowered
 /-- `get_deflate_config` at levels 1 to 9: a chain and a nice length within
 what `lz77_tokens_ok` takes. -/
 theorem deflate_config_ok (k : Nat) (h1 : 1 ≤ k) (h9 : k ≤ 9) (F : Nat) :
-    ∃ config mc nice, (∀ H, Yields F («core:zlib/get_deflate_config» (Int32.ofNat k)) config H) ∧
+    ∃ config mc nice, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k)) config H) ∧
       config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096 ∧ config.nice_length = Int32.ofNat nice ∧ nice ≤ 258 := by
-  have : ∀ config, (∀ H, Yields F («core:zlib/get_deflate_config» (Int32.ofNat k)) config H) →
+  have : ∀ config, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k)) config H) →
       (∃ mc, config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096) →
       (∃ nice, config.nice_length = Int32.ofNat nice ∧ nice ≤ 258) →
-      ∃ config mc nice, (∀ H, Yields F («core:zlib/get_deflate_config» (Int32.ofNat k)) config H) ∧
+      ∃ config mc nice, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k)) config H) ∧
         config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096 ∧ config.nice_length = Int32.ofNat nice ∧ nice ≤ 258 :=
     fun config a ⟨mc, b, c⟩ ⟨nice, d, e⟩ => ⟨config, mc, nice, a, b, c, d, e⟩
   rcases (show k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 by omega) with
@@ -26,7 +26,7 @@ theorem deflate_config_ok (k : Nat) (h1 : 1 ≤ k) (h9 : k ≤ 9) (F : Nat) :
   all_goals
     apply this
     · intro H
-      wado_step [«core:zlib/get_deflate_config»]
+      wado_step [«core:deflate/get_deflate_config»]
       exact Yields.pure _ _ _
     all_goals exact ⟨_, rfl, by decide⟩
 
@@ -40,21 +40,21 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     (hd : Wado.Holds P (TranslatedLz77.padded (bytesOf x)) 0 (x.length + 16) mem)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32)
     (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 31) (hF : 2 ^ 28 < F) :
-    ∃ out mem', «core:zlib/deflate_lowered» input (TranslatedLinear.linAt P (x.length + 16))
+    ∃ out mem', «core:deflate/deflate_lowered» input (TranslatedLinear.linAt P (x.length + 16))
         (Int32.ofNat k) strategy mem F = .ok (out, mem') ∧ Inflates out x ∧
       ∃ bs' bins' fr', TranslatedAllocator.Heap bs' bins' fr' mem' ∧ fr' < 2 ^ 31 := by
   have hu := hin.hu
   rw [bytesOf_size] at hu
-  rw [«core:zlib/deflate_lowered»]
+  rw [«core:deflate/deflate_lowered»]
   wado_step [«core:linear/core:linear/LinearArray<u8>::len», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
-    hu, «core:zlib/LOWERED_PAD»]
+    hu, «core:deflate/LOWERED_PAD»]
   have hps : (padded (bytesOf x)).size = x.length + 16 := by rw [padded_size, bytesOf_size]
   by_cases hk0 : k = 0
   · subst hk0
     obtain ⟨out, hi, hyo⟩ := deflate_stored_inflates input x hin (by omega) F (by omega) (fun _ => True)
     obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedLinear.drop_ok mem F P (x.length + 16) h (Or.inl hb)
     refine ⟨out, mem', ?_, hi, bs', bins', fr, hh', by omega⟩
-    simp only [«core:zlib/deflate_lowered$unchecked», show (Int32.ofNat 0 == 0) = true from rfl, ↓reduceIte,
+    simp only [«core:deflate/deflate_lowered$unchecked», show (Int32.ofNat 0 == 0) = true from rfl, ↓reduceIte,
       Bool.not_false]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (hyo mem trivial)]
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hdrop, pure, StateT.pure, ReaderT.pure, Except.pure]
@@ -64,10 +64,10 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   · subst h4
     obtain ⟨out, mem', e, hi, hh⟩ := huffman_lowered_ok mem F input x hin hx P h hb hd hroom hF
     refine ⟨out, mem', ?_, hi, hh⟩
-    simp only [«core:zlib/deflate_lowered$unchecked», hl0, Bool.false_eq_true, ↓reduceIte,
+    simp only [«core:deflate/deflate_lowered$unchecked», hl0, Bool.false_eq_true, ↓reduceIte,
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind,
-      «core:zlib/huffman_lowered», i32_lit,
-      «core:linear/core:linear/LinearArray<u8>::len», «core:zlib/LOWERED_PAD», i32_add,
+      «core:deflate/huffman_lowered», i32_lit,
+      «core:linear/core:linear/LinearArray<u8>::len», «core:deflate/LOWERED_PAD», i32_add,
       show (Int32.ofNat 4 == Int32.ofNat 4) = true from rfl, beq_self_eq_true, Bool.not_true]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ e]
     rfl
@@ -75,11 +75,11 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   by_cases hx0 : x = []
   · subst hx0
     obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedLinear.drop_ok mem F P (0 + 16) h (Or.inl hb)
-    suffices hs : Reaches F («core:zlib/deflate_lowered$unchecked» input (TranslatedLinear.linAt P (0 + 16))
+    suffices hs : Reaches F («core:deflate/deflate_lowered$unchecked» input (TranslatedLinear.linAt P (0 + 16))
         (Int32.ofNat k) strategy) (· = mem) (fun out m => m = mem' ∧ Inflates out []) by
       obtain ⟨out, m, e, rfl, hi⟩ := hs mem rfl
       exact ⟨out, m, e, hi, bs', bins', fr, hh', by omega⟩
-    simp only [«core:zlib/deflate_lowered$unchecked», i32_lit, u32_lit, hl0, hs4, Bool.false_eq_true, ↓reduceIte,
+    simp only [«core:deflate/deflate_lowered$unchecked», i32_lit, u32_lit, hl0, hs4, Bool.false_eq_true, ↓reduceIte,
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind, List.length_nil,
       show (Int32.ofNat 0 == Int32.ofNat 0) = true from rfl]
     refine Reaches.bind_yields (hcfg _) (fun _ _ => trivial) ?_

@@ -2,8 +2,8 @@
 
 - [ ] `wss://`, once `wasi:tls` offers a server.
 - [ ] permessage-deflate (RFC 7692), with and without context takeover, once
-  `core:zlib` has the streams of
-  [WEP: zlib Streams](../docs/wep-2026-12-24-zlib-streams.md). Done means: the server
+  `core:deflate` has the streams of
+  [WEP: DEFLATE Streams](../docs/wep-2026-12-24-deflate-streams.md). Done means: the server
   accepts every parameter of §7.1 a client offers; `max_message` bounds the
   inflated size; the per-client window memory is bounded by `Limits`; and
   Autobahn runs cases 12.\* and 13.\* with 0 failures.

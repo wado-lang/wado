@@ -86,7 +86,7 @@ theorem Outs.append {P cap s : Nat} {out ext : ByteArray} {Fr : Mem → Prop} {m
       exact this
 
 /-- Where the input is in memory, what frames it, and the output's `max`. -/
-structure Ctx (st : TranslatedInflateBits.State) (input : Input) (o : «core:zlib/Output»)
+structure Ctx (st : TranslatedInflateBits.State) (input : Input) (o : «core:deflate/Output»)
     (data : ByteArray) (Pi mx : Nat) (Fr : Mem → Prop) : Prop where
   hpi : input.block.ptr = Int32.ofNat Pi
   hil : input.len = Int32.ofNat data.size
@@ -96,13 +96,13 @@ structure Ctx (st : TranslatedInflateBits.State) (input : Input) (o : «core:zli
   hFi : ∀ mem, Fr mem → Holds Pi data 0 data.size mem
   hPi : Pi + data.size < 2 ^ 32
 
-theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core:zlib/Output»} {data : ByteArray}
+theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core:deflate/Output»} {data : ByteArray}
     {Pi base s mx M F : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop}
     (c : Ctx st input o data Pi mx Fr) (rm : Room base M F S Fr) (hpre : pre.size ≤ s) (w pos b : Nat) (bytes : Arr) (out out' : ByteArray) (pos' : Nat)
     (hf : Fits data pos b) (hb : b < 40)
     (hok : Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok () ⟨pos', out'⟩) (hmx : s + out'.size ≤ mx)
     (hM : s + out'.size ≤ M) :
-    Reaches F («core:zlib/inflate_stored» (seek st data pos b) input (outWith o bytes (s + out.size)))
+    Reaches F («core:deflate/inflate_stored» (seek st data pos b) input (outWith o bytes (s + out.size)))
       (OutG base s pre S Fr bytes out)
       (fun r mem => ∃ bytes', r = (.Ok, seek st data pos' 0, outWith o bytes' (s + out'.size)) ∧
         OutG base s pre S Fr bytes' out' mem) := by
@@ -128,7 +128,7 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
   have hfit : Fits data p (b - b % 8) := ⟨hs31, by omega, by omega, by omega⟩
   have hH : ∀ mem, OutG base s pre S Fr bytes out mem → Holds Pi data 0 data.size mem :=
     fun mem ⟨_, _, _, _, _, _, _, _, _, h, _⟩ => c.hFi mem h.2.2.2.1
-  simp only [«core:zlib/inflate_stored»]
+  simp only [«core:deflate/inflate_stored»]
   refine Reaches.bind_yields (drop_to_byte_boundary_yields st data pos b F _ ⟨hs31, ha, hw, hb64⟩) hH ?_
   rw [← hp]
   refine Reaches.bind_yields (need_bits_checked_yields st data input Pi p _ 32 F c.hpi hfit c.he
@@ -175,13 +175,13 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
 
 /-- Where the spec fails, or its output passes `max`, the translation fails
 before it writes. -/
-theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «core:zlib/Output»} {data : ByteArray}
+theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «core:deflate/Output»} {data : ByteArray}
     {Pi s mx : Nat} {Fr : Mem → Prop} (c : Ctx st input o data Pi mx Fr)
     (w pos b F : Nat) (out : ByteArray)
     (hf : Fits data pos b) (hb : b < 40) (hl : o.len = Int32.ofNat (s + out.size)) (hs : s + out.size ≤ mx)
     (hF : 8 < F)
     (hbad : ∀ pos' out', Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok () ⟨pos', out'⟩ → mx < s + out'.size) :
-    ∃ e p' b', Yields F («core:zlib/inflate_stored» (seek st data pos b) input o) (.Err e, seek st data p' b', o)
+    ∃ e p' b', Yields F («core:deflate/inflate_stored» (seek st data pos b) input o) (.Err e, seek st data p' b', o)
         (Holds Pi data 0 data.size) ∧
       (e = .OutputExceedsMax ∨ ∃ e' st', Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .error e' st') := by
   obtain ⟨hs31, ha, hw, hb64⟩ := hf
@@ -199,13 +199,13 @@ theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «cor
       (by rw [hspec]; simp only [h1, h2, show ¬ data.size < p / 8 + 4 + L by omega, ↓reduceIte])
     rw [ByteArray.size_append, ByteArray.size_extract] at this
     omega
-  let r : «core:zlib/ZlibError» × Nat × Nat :=
+  let r : «core:deflate/ZlibError» × Nat × Nat :=
     if data.size * 8 < p + 32 then (.InvalidDeflateData, p, data.size * 8 - p)
     else if lsb data (p + 16) 16 ≠ L ^^^ 65535 then (.InvalidDeflateData, p + 32, 0)
     else if mx - (s + out.size) < min L (data.size - (p + 32 + 0) / 8) then (.OutputExceedsMax, p + 32, 0)
     else (.InvalidDeflateData, p + 32, 0)
   refine ⟨r.1, r.2.1, r.2.2, ?_, ?_⟩
-  · simp only [«core:zlib/inflate_stored»]
+  · simp only [«core:deflate/inflate_stored»]
     refine Yields.bind (drop_to_byte_boundary_yields st data pos b F _ ⟨hs31, ha, hw, hb64⟩) ?_
     rw [← hp]
     refine Yields.bind (need_bits_checked_yields st data input Pi p _ 32 F c.hpi hfit c.he (by decide) hF) ?_

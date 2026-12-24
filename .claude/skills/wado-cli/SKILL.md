@@ -305,7 +305,7 @@ After each, a `#guard` checks that the block runs to its end, or traps if it is
 `#[expect_trap]`. `lake env lean` on the output runs the guards.
 
 ```sh
-wado lean wado-compiler/lib/core/zlib.wado crc32 -o scratchpad/Crc32.lean
+wado lean wado-compiler/lib/core/deflate.wado crc32 -o scratchpad/Crc32.lean
 wado lean --tests wado-compiler/tests/fixtures/value_copy_nested_write_through_payload.wado -o scratchpad/Fx.lean
 ```
 

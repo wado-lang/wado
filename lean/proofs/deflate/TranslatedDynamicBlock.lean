@@ -55,7 +55,7 @@ theorem bits_bind {β : Type} (w : BW) (bs : List Bool) (h : Holds w bs) (v coun
     (hc : count ≤ 32) (hs : bs.length + count < 2 ^ 31) (F : Nat) (hF : 4 < F) (H : Mem → Prop)
     (k : Unit × BW → M β) (R : β → Prop)
     (hk : ∀ w', Holds w' (bs ++ lsbBits v count) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
-    ∃ b, R b ∧ Yields F («core:zlib/core:zlib/BitWriter::write_bits» w (UInt32.ofNat v) (Int32.ofNat count) >>= k)
+    ∃ b, R b ∧ Yields F («core:deflate/core:deflate/BitWriter::write_bits» w (UInt32.ofNat v) (Int32.ofNat count) >>= k)
       b H := by
   obtain ⟨w', hy, hw'⟩ := write_bits_ok F hF w bs h v count hv hc hs
   obtain ⟨b, hb, hk'⟩ := hk w' hw'
@@ -134,20 +134,20 @@ theorem flatMap_congr {α β : Type} (l : List α) (f g : α → List β) (h : �
 
 open TranslatedTokens (pack) in
 theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : TranslatedTokens.Ints)
-    (ts : List Lz77.Token) (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (p : «core:zlib/DynamicPlan»)
+    (ts : List Lz77.Token) (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (p : «core:deflate/DynamicPlan»)
     (fL fD : Nat → Nat) (d : Dyn) (LL DL BL : Nat → Nat) (hp : PlanFor p fL fD d LL DL BL) (W : Nat)
     (hok : ∀ t ∈ ts, FreqOk fL fD W t) (hbits : bs.length + (dynamicBlock true d ts).length < 2 ^ 31)
     (hn : ts.length < 2 ^ 28) (F : Nat) (hF : ts.length + 400 < F) (H : Mem → Prop) :
-    ∃ w', Yields F («core:zlib/write_dynamic_block» w tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
+    ∃ w', Yields F («core:deflate/write_dynamic_block» w tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
       ((), w') H ∧ Holds w' (bs ++ dynamicBlock true d ts) := by
   obtain ⟨hd, hlit, hdist, hcl, hfitL, hzL, hfitD, hzD, hd30, hlt, hdt, hbt, hbl, hrle, hext, hnlit, hndist, hnbl,
     hclEq⟩ := hp
   suffices hs : ∃ r : Unit × BW, Holds r.2 (bs ++ dynamicBlock true d ts) ∧
-      Yields F («core:zlib/write_dynamic_block» w tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
+      Yields F («core:deflate/write_dynamic_block» w tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
     obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs
     exact ⟨w', hy, hr⟩
-  simp only [«core:zlib/write_dynamic_block», «core:zlib/write_dynamic_block$loop_1».eq_unfold,
-    «core:zlib/write_dynamic_block$loop_2».eq_unfold, i32_lit, u32_lit]
+  simp only [«core:deflate/write_dynamic_block», «core:deflate/write_dynamic_block$loop_1».eq_unfold,
+    «core:deflate/write_dynamic_block$loop_2».eq_unfold, i32_lit, u32_lit]
   simp only [dynamicBlock, Dyn.bits, List.length_cons, List.length_append, lsbBits_length] at hbits
   refine header_bits w bs hw (by omega) F (by omega) H 2 (by decide) _ _ fun w2 hw2 => ?_
   have h257 : 257 ≤ d.hlit := hd.1

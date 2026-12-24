@@ -79,7 +79,7 @@ theorem fast_decode {ct : Nat} {t : Tab} (h : Complete ct t.R0 t.la t.lo t.n t.w
     (hn : 15 ≤ n) (hn64 : n ≤ 64) (hin : p + n ≤ data.size * 8) :
     ∃ s, s < t.n ∧ 1 ≤ t.lens[s]! ∧ t.lens[s]! ≤ 15 ∧
       t.huff.decode ⟨data, w⟩ ⟨p, out⟩ = .ok s ⟨p + t.lens[s]!, out⟩ ∧
-      Yields F («core:zlib/decode_entry» codes (Int32.ofNat t.ts) (Int32.ofNat t.root) (UInt64.ofNat (lsb data p n)))
+      Yields F («core:deflate/decode_entry» codes (Int32.ofNat t.ts) (Int32.ofNat t.root) (UInt64.ofNat (lsb data p n)))
         (Int32.ofNat (decEnt ct t.root t.lens[s]! s), Int32.ofNat t.lens[s]!) H := by
   obtain ⟨s, hs, hL1, hL15, -, hdec, hy⟩ := lookup_yields h codes Q t.ts (lsb data p n) F H hH hq
   refine ⟨s, hs, hL1, hL15, hdec data out p w (lsb_mod data p _ n (by omega)).symm (by omega), hy ?_⟩
@@ -105,7 +105,7 @@ theorem cap_of {R : Zlib.Result Unit} {s Lc : Nat} {out : ByteArray} (hmono : ou
 
 /-- An error the translation may report for the spec's result `R`: any where
 the spec errs, and `OutputExceedsMax` where the spec's output passes `max`. -/
-def ErrOk (R : Zlib.Result Unit) (s mx : Nat) (e : «core:zlib/ZlibError») : Prop :=
+def ErrOk (R : Zlib.Result Unit) (s mx : Nat) (e : «core:deflate/ZlibError») : Prop :=
   match R with
   | .ok () st => mx < s + st.out.size ∧ e = .OutputExceedsMax
   | .error _ _ => True
@@ -141,7 +141,7 @@ theorem Rel.stop (h : Rel lt dt data w R pos out) {st : Zlib.State}
   rw [codes_symbol, hs] at hf; exact hf.symm
 
 theorem Rel.err (h : Rel lt dt data w R pos out) {e : Error} {st : Zlib.State}
-    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .error e st) (s mx : Nat) (e' : «core:zlib/ZlibError») :
+    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .error e st) (s mx : Nat) (e' : «core:deflate/ZlibError») :
     ErrOk R s mx e' := by
   obtain ⟨f, -, hf⟩ := h.succ
   rw [codes_symbol, hs] at hf; rw [← hf]; trivial
@@ -163,7 +163,7 @@ end
 
 /-! ## The loop -/
 
-abbrev Bool' := «core:prelude/option.wado/Result<bool,core:zlib/ZlibError>»
+abbrev Bool' := «core:prelude/option.wado/Result<bool,core:deflate/ZlibError>»
 /-- The fast loop's locals: the output, the bit buffer, the input position,
 whether the block ended, and the result. -/
 abbrev FT := Output × UInt64 × Int32 × Int32 × Bool × Bool'
@@ -179,74 +179,74 @@ def fastBody (input : Input) (codes : «core:linear/LinearArray<i32>») (lencode
     let mut inp := inp
     let mut block_ended := block_ended
     let mut «$returned» := «$returned»
-    if (!(decide ((«end» - inp) ≥ (← «core:zlib/FAST_INPUT_MIN»)))) then
+    if (!(decide ((«end» - inp) ≥ (← «core:deflate/FAST_INPUT_MIN»)))) then
       return .done 0 (output, hold, bits, inp, block_ended, «$returned»)
-    let («$result_1», «$lent_2») ← «core:zlib/core:zlib/Output::reserve» output (← «core:zlib/SYMBOL_ROOM»)
+    let («$result_1», «$lent_2») ← «core:deflate/core:deflate/Output::reserve» output (← «core:deflate/SYMBOL_ROOM»)
     output := «$lent_2»
     hold := (hold ||| ((← «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u64>» input inp) <<< (Wado.cast bits : UInt64)))
     let whole : Int32 := (((63 : Int32) - bits) >>> (3 : Int32))
     inp := (inp + whole)
     bits := (bits + (whole <<< (3 : Int32)))
-    let «$tuple_3» := (← «core:zlib/decode_entry» codes lencode_off lenbits hold)
+    let «$tuple_3» := (← «core:deflate/decode_entry» codes lencode_off lenbits hold)
     let here : Int32 := «$tuple_3».fst
     let here_bits : Int32 := «$tuple_3».snd
     hold := (hold >>> (Wado.cast here_bits : UInt64))
     bits := (bits - here_bits)
-    let op : Int32 := (← «core:zlib/code_op» here)
+    let op : Int32 := (← «core:deflate/code_op» here)
     if (op == (0 : Int32)) then
-      let («$result_4», «$lent_5») ← «core:zlib/core:zlib/Output::literal» output (← «core:zlib/code_val» here)
+      let («$result_4», «$lent_5») ← «core:deflate/core:deflate/Output::literal» output (← «core:deflate/code_val» here)
       output := «$lent_5»
       match «$result_4» with
-      | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Ok =>
+      | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Ok =>
         let «$qm_v$18» : Unit := ()
         let _ := «$qm_v$18»
-      | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Err («$qm_e$19») =>
-        «$returned» := («core:prelude/option.wado/Result<bool,core:zlib/ZlibError>».Err «$qm_e$19»)
+      | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err («$qm_e$19») =>
+        «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/ZlibError>».Err «$qm_e$19»)
         return .done 1 (output, hold, bits, inp, block_ended, «$returned»)
       return .next (output, hold, bits, inp, block_ended, «$returned»)
     if ((op &&& (16 : Int32)) == (0 : Int32)) then
       if ((op &&& (32 : Int32)) == (0 : Int32)) then
-        «$returned» := («core:prelude/option.wado/Result<bool,core:zlib/ZlibError>».Err «core:zlib/ZlibError».InvalidDeflateData)
+        «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/ZlibError>».Err «core:deflate/ZlibError».InvalidDeflateData)
         return .done 1 (output, hold, bits, inp, block_ended, «$returned»)
       block_ended := true
       return .done 0 (output, hold, bits, inp, block_ended, «$returned»)
     let length_extra : Int32 := (op &&& (15 : Int32))
     let mut «$value_6» : Int32 := default
-    match (← «core:zlib/match_length» (← «core:zlib/code_val» here) length_extra (← «core:zlib/low_bits» hold length_extra)) with
-    | «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Ok («$qm_v$21») =>
+    match (← «core:deflate/match_length» (← «core:deflate/code_val» here) length_extra (← «core:deflate/low_bits» hold length_extra)) with
+    | «core:prelude/option.wado/Result<i32,core:deflate/ZlibError>».Ok («$qm_v$21») =>
       «$value_6» := «$qm_v$21»
-    | «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Err («$qm_e$22») =>
-      «$returned» := («core:prelude/option.wado/Result<bool,core:zlib/ZlibError>».Err «$qm_e$22»)
+    | «core:prelude/option.wado/Result<i32,core:deflate/ZlibError>».Err («$qm_e$22») =>
+      «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/ZlibError>».Err «$qm_e$22»)
       return .done 1 (output, hold, bits, inp, block_ended, «$returned»)
     let length : Int32 := «$value_6»
     hold := (hold >>> (Wado.cast length_extra : UInt64))
     bits := (bits - length_extra)
-    let «$tuple_7» := (← «core:zlib/decode_entry» codes distcode_off distbits hold)
+    let «$tuple_7» := (← «core:deflate/decode_entry» codes distcode_off distbits hold)
     let dist_here : Int32 := «$tuple_7».fst
     let dist_bits : Int32 := «$tuple_7».snd
     hold := (hold >>> (Wado.cast dist_bits : UInt64))
     bits := (bits - dist_bits)
-    let dist_op : Int32 := (← «core:zlib/code_op» dist_here)
+    let dist_op : Int32 := (← «core:deflate/code_op» dist_here)
     if ((dist_op &&& (64 : Int32)) != (0 : Int32)) then
-      «$returned» := («core:prelude/option.wado/Result<bool,core:zlib/ZlibError>».Err «core:zlib/ZlibError».InvalidDeflateData)
+      «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/ZlibError>».Err «core:deflate/ZlibError».InvalidDeflateData)
       return .done 1 (output, hold, bits, inp, block_ended, «$returned»)
     let dist_extra : Int32 := (dist_op &&& (15 : Int32))
-    let dist : Int32 := ((← «core:zlib/code_val» dist_here) + (← «core:zlib/low_bits» hold dist_extra))
+    let dist : Int32 := ((← «core:deflate/code_val» dist_here) + (← «core:deflate/low_bits» hold dist_extra))
     hold := (hold >>> (Wado.cast dist_extra : UInt64))
     bits := (bits - dist_extra)
-    let («$result_8», «$lent_9») ← «core:zlib/core:zlib/Output::copy_match» output length dist
+    let («$result_8», «$lent_9») ← «core:deflate/core:deflate/Output::copy_match» output length dist
     output := «$lent_9»
     match «$result_8» with
-    | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Ok =>
+    | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Ok =>
       let «$qm_v$29» : Unit := ()
       let _ := «$qm_v$29»
-    | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Err («$qm_e$30») =>
-      «$returned» := («core:prelude/option.wado/Result<bool,core:zlib/ZlibError>».Err «$qm_e$30»)
+    | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err («$qm_e$30») =>
+      «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/ZlibError>».Err «$qm_e$30»)
       return .done 1 (output, hold, bits, inp, block_ended, «$returned»)
     return .next (output, hold, bits, inp, block_ended, «$returned»)
 
 theorem fast_eq (state : TranslatedInflateBits.State) (input : Input) (output : Output) :
-    «core:zlib/inflate_fast» state input output = (do
+    «core:deflate/inflate_fast» state input output = (do
       if !decide (state.bits < (64 : Int32)) then throw .assertFailed
       let («$exit_10», «$state_11») ← Wado.loop (output, state.hold, state.bits, state.next, false, default)
         (fastBody input state.codes state.lencode_off state.distcode_off state.lenbits state.distbits state.«end»)
@@ -307,7 +307,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   have hH : ∀ mem, Outs P cap s out Fr mem →
       Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem :=
     fun mem h => cc.hW mem h.1.2.2.2
-  simp (disch := omega) only [fastBody, fastAt, «core:zlib/FAST_INPUT_MIN», symbol_room, pure_bind, cc.he, i32_lit,
+  simp (disch := omega) only [fastBody, fastAt, «core:deflate/FAST_INPUT_MIN», symbol_room, pure_bind, cc.he, i32_lit,
     i32_sub, ge_iff_le, i32_le, show 8 ≤ data.size - (pos + c) / 8 by omega, decide_true, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte]
   refine Reaches.bind_yields (reserve_yields _ cap (s + out.size) 273 F _ oc.hcap rfl (by omega)
@@ -329,7 +329,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   have hv288 : v < 288 := by have := cc.hlc.hsym; simp at this; omega
   obtain ⟨ho, ho2, hval⟩ := symEnt_ok 1 v (by simpa using hv288)
   have hbt : (if lt.lens[v]! ≤ lt.root then lt.lens[v]! else lt.lens[v]! - lt.root) < 256 := by split <;> omega
-  simp only [«core:zlib/code_op», «core:zlib/code_val», pure_bind, i32_lit, decEnt, op_of_pack _ _ _ ho2,
+  simp only [«core:deflate/code_op», «core:deflate/code_val», pure_bind, i32_lit, decEnt, op_of_pack _ _ _ ho2,
     val_of_pack _ _ _ ho2 hbt hval, cast_i32_u64 _ (show lt.lens[v]! < 2 ^ 31 by omega),
     u64_shr _ _ (lsb_lt data pos 64) (show lt.lens[v]! < 64 by omega), lsb_div data pos lt.lens[v]! 64 (by omega),
     i32_sub _ _ (show lt.lens[v]! ≤ c2 by omega)]
@@ -391,10 +391,10 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   have hx := lsb_lt data (pos + L) row.extra
   have hx32 : lsb data (pos + L) row.extra < 32 := Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) he5)
   have hhx := hhigh _ hx32 hx
-  simp (disch := omega) only [«core:zlib/low_bits», u64_lit, cast_i32_u64,
+  simp (disch := omega) only [«core:deflate/low_bits», u64_lit, cast_i32_u64,
     u64_low _ _ (lsb_lt_pow data (pos + L) (64 - L) 64 (by omega)) (show row.extra < 64 by omega),
     lsb_mod data (pos + L) row.extra (64 - L) (by omega), cast_u64_i32 _ (show lsb data (pos + L) row.extra < 2 ^ 31 by omega),
-    «core:zlib/match_length», i32_add, i32_beq, i32_lit, pure_bind]
+    «core:deflate/match_length», i32_add, i32_beq, i32_lit, pure_bind]
   generalize lsb data (pos + L) row.extra = x at hx hx32 hhx hvr ⊢
   by_cases hbadl : row.low + x = 258 ∧ row.extra = 5
   · simp only [hbadl, decide_true, ↓reduceIte, pure_bind]
@@ -513,7 +513,7 @@ theorem fast_stop (input : Input) (codes : «core:linear/LinearArray<i32>») (lo
     (_hsz : data.size < 2 ^ 31) (hpc : pos + c ≤ data.size * 8) (hin : data.size < (pos + c) / 8 + 8) :
     Runs F (fastBody input codes lo dofs lb db (Int32.ofNat data.size) (fastAt o s out data pos c m false ret))
       (.done 0 (fastAt o s out data pos c m false ret)) H H := by
-  simp (disch := omega) only [fastBody, fastAt, «core:zlib/FAST_INPUT_MIN», i32_lit, i32_sub, ge_iff_le, i32_le,
+  simp (disch := omega) only [fastBody, fastAt, «core:deflate/FAST_INPUT_MIN», i32_lit, i32_sub, ge_iff_le, i32_le,
     show ¬ 8 ≤ data.size - (pos + c) / 8 by omega, decide_false, Bool.not_false, ↓reduceIte, pure_bind]
   exact Runs.pure _ _ _
 
@@ -546,14 +546,14 @@ to. -/
 theorem fastBody_moved (input : Input) (codes : «core:linear/LinearArray<i32>») (lo dofs lb db : Int32)
     (data : ByteArray) (o1 o2 : Output) (hold : UInt64) (bits : Int32) (inp : Nat) (ended : Bool) (ret : Bool')
     (mem1 mem2 : Mem) (F : Nat) (hsz : data.size < 2 ^ 31) (hin : inp + 8 ≤ data.size)
-    (h1 : «core:zlib/core:zlib/Output::reserve» o1 (Int32.ofNat 273) mem1 F = .ok (((), o2), mem2))
-    (h2 : «core:zlib/core:zlib/Output::reserve» o2 (Int32.ofNat 273) mem2 F = .ok (((), o2), mem2)) :
+    (h1 : «core:deflate/core:deflate/Output::reserve» o1 (Int32.ofNat 273) mem1 F = .ok (((), o2), mem2))
+    (h2 : «core:deflate/core:deflate/Output::reserve» o2 (Int32.ofNat 273) mem2 F = .ok (((), o2), mem2)) :
     fastBody input codes lo dofs lb db (Int32.ofNat data.size) (o1, hold, bits, Int32.ofNat inp, ended, ret) mem1 F =
       fastBody input codes lo dofs lb db (Int32.ofNat data.size) (o2, hold, bits, Int32.ofNat inp, ended, ret)
         mem2 F := by
   have hc : decide (Int32.ofNat data.size - Int32.ofNat inp ≥ Int32.ofNat 8) = true := by
     simp (disch := omega) only [i32_sub, ge_iff_le, i32_le, show 8 ≤ data.size - inp by omega, decide_true]
-  simp only [fastBody, «core:zlib/FAST_INPUT_MIN», symbol_room, i32_lit, pure_bind, hc, Bool.not_true,
+  simp only [fastBody, «core:deflate/FAST_INPUT_MIN», symbol_room, i32_lit, pure_bind, hc, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte]
   exact bind_moved h1 h2
 
@@ -623,7 +623,7 @@ theorem fast_runs {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     {pre : ByteArray} {S : List (Nat × Nat)} (oq : Outq o pre s mx w) (rm : Room base (min mx Lc) F S Fr)
     (R : Zlib.Result Unit) (hc : CapOk R s Lc) (pos b : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b) (hb : b < 40) (hs : s + out.size ≤ mx)
     (hF : data.size * 8 + 258 < F) (hR : Rel lt dt data w R pos out) :
-    Reaches F («core:zlib/inflate_fast» (seek st data pos b) input (outWith o bytes (s + out.size)))
+    Reaches F («core:deflate/inflate_fast» (seek st data pos b) input (outWith o bytes (s + out.size)))
       (OutG base s pre S Fr bytes out) (FastRes st data o base s mx pre S Fr lt dt w R pos) := by
   obtain ⟨hsz, h8, hpb, hb64⟩ := hf
   rw [fast_eq]

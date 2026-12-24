@@ -110,7 +110,7 @@ theorem codes_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s m
   show Reaches F _ (OutG base s pre S Fr bytes out) _
   have hf' := hf
   obtain ⟨hsz, h8, hpb, hb64⟩ := hf'
-  simp (disch := omega) only [codesPass, seek_end, seek_next, cc.he, «core:zlib/FAST_INPUT_MIN», i32_lit, i32_sub,
+  simp (disch := omega) only [codesPass, seek_end, seek_next, cc.he, «core:deflate/FAST_INPUT_MIN», i32_lit, i32_sub,
     ge_iff_le, i32_le, pure_bind]
   by_cases hin : 8 ≤ data.size - (pos + b) / 8
   · simp only [hin, decide_true, ↓reduceIte]
@@ -136,7 +136,7 @@ theorem codes_runs (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s m
     (rm : Room base (min mx Lc) F S Fr) (pos b fuel : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b)
     (hb : b < 8) (hs : s + out.size ≤ mx) (hfu : data.size * 8 - pos < fuel)
     (hc : CapOk (codes lt.huff dt.huff fuel ⟨data, w⟩ ⟨pos, out⟩) s Lc) (hF : data.size * 8 + 258 < F) :
-    Reaches F («core:zlib/inflate_codes» (seek st data pos b) input (outWith o bytes (s + out.size)))
+    Reaches F («core:deflate/inflate_codes» (seek st data pos b) input (outWith o bytes (s + out.size)))
       (OutG base s pre S Fr bytes out)
       (fun r => CodesPost st data o base s mx pre S Fr (codes lt.huff dt.huff fuel ⟨data, w⟩ ⟨pos, out⟩) r) := by
   rw [codes_eq]

@@ -1,4 +1,4 @@
-//! Cross-validation tests comparing Wado's core:zlib implementation against
+//! Cross-validation tests comparing Wado's core:deflate implementation against
 //! zlib-rs.
 //!
 //! Architecture: Two Wado driver programs are compiled once and reused across

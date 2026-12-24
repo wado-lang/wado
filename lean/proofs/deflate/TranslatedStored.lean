@@ -153,7 +153,7 @@ theorem chunk_write {β : Type} (out : Bytes) (A : List UInt8) (hA : Filled out 
 each, the last one final. -/
 theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedLinear.Rep input (bytesOf x))
     (hx : x.length < 2 ^ 27) (F : Nat) (hF : x.length / 65535 + 3 < F) (H : Mem → Prop) :
-    ∃ out, Yields F («core:zlib/deflate_stored» input) out H ∧ Filled out (bytesOf (storedBytes (chunks x))) := by
+    ∃ out, Yields F («core:deflate/deflate_stored» input) out H ∧ Filled out (bytesOf (storedBytes (chunks x))) := by
   have hxs : (bytesOf x).size = x.length := bytesOf_size x
   have hu := hin.hu
   rw [hxs] at hu
@@ -166,11 +166,11 @@ theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedLine
   let μ : Bytes × Int32 → Nat := fun s => (n - s.2.toBitVec.toNat) / 65535 + 1
   let Q : Nat × (Bytes × Int32) → Prop := fun r => Filled r.2.1 (bytesOf (storedBytes (chunks x)))
   suffices hs : ∃ out, Filled out (bytesOf (storedBytes (chunks x))) ∧
-      Yields F («core:zlib/deflate_stored» input) out H by
+      Yields F («core:deflate/deflate_stored» input) out H by
     obtain ⟨out, h1, h2⟩ := hs
     exact ⟨out, h2, h1⟩
-  simp only [«core:zlib/deflate_stored», «core:zlib/deflate_stored$loop_1».eq_unfold, «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu,
-    «core:zlib/STORED_MAX», i32_lit, pure_bind, i32_div n 65535 (by omega) (by omega) (by omega), i32_add, i32_mul,
+  simp only [«core:deflate/deflate_stored», «core:deflate/deflate_stored$loop_1».eq_unfold, «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu,
+    «core:deflate/STORED_MAX», i32_lit, pure_bind, i32_div n 65535 (by omega) (by omega) (by omega), i32_add, i32_mul,
     ewc]
   refine loop_bind_measure (_, Int32.ofNat 0) _ _ I μ Q F ?_
     ⟨0, [], rfl, Nat.zero_le _, Or.inr rfl, rfl, hwc, by simp⟩

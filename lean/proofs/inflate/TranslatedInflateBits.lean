@@ -2,7 +2,7 @@ import Zlib.Canonical
 import TranslatedLinear
 
 /-!
-# `core:zlib`'s bit buffer, as `wado lean` translates it, reads the spec's bits
+# `core:deflate`'s bit buffer, as `wado lean` translates it, reads the spec's bits
 
 An `InflateState` keeps the input's next bits in `hold`, `bits` of them, and
 pulls whole bytes from `next`. `seek` relates that to the spec decoder's bit
@@ -62,7 +62,7 @@ theorem lsb_byte (data : ByteArray) (i : Nat) : lsb data (8 * i) 8 = data[i]!.to
 
 /-! ## The buffer -/
 
-abbrev State := «core:zlib/InflateState»
+abbrev State := «core:deflate/InflateState»
 abbrev Input := «core:linear/LinearArray<u8>»
 
 /-- `st` with its buffer holding the `b` bits of `data` from bit `pos`. -/
@@ -90,20 +90,20 @@ theorem lsb_lt_pow (data : ByteArray) (pos b m : Nat) (hb : b ≤ m) : lsb data 
 
 theorem drop_bits_yields (st : State) (data : ByteArray) (pos b n F : Nat) (H : Mem → Prop)
     (hf : Fits data pos b) (hn : n ≤ b) (hn64 : n < 64) :
-    Yields F («core:zlib/core:zlib/InflateState::drop_bits» (seek st data pos b) (Int32.ofNat n))
+    Yields F («core:deflate/core:deflate/InflateState::drop_bits» (seek st data pos b) (Int32.ofNat n))
       ((), seek st data (pos + n) (b - n)) H := by
   obtain ⟨hs, -, -, hb⟩ := hf
-  simp only [«core:zlib/core:zlib/InflateState::drop_bits», seek, cast_i32_u64 n (by omega),
+  simp only [«core:deflate/core:deflate/InflateState::drop_bits», seek, cast_i32_u64 n (by omega),
     u64_shr _ _ (lsb_lt_pow data pos b 64 hb) hn64, lsb_div data pos n b hn, i32_sub b n hn,
     show pos + n + (b - n) = pos + b by omega]
   exact Yields.pure _ _ _
 
 theorem take_bits_yields (st : State) (data : ByteArray) (pos b n F : Nat) (H : Mem → Prop)
     (hf : Fits data pos b) (hn : n ≤ b) (hn31 : n < 31) :
-    Yields F («core:zlib/core:zlib/InflateState::take_bits» (seek st data pos b) (Int32.ofNat n))
+    Yields F («core:deflate/core:deflate/InflateState::take_bits» (seek st data pos b) (Int32.ofNat n))
       (Int32.ofNat (lsb data pos n), seek st data (pos + n) (b - n)) H := by
   have hb := hf.2.2.2
-  simp only [«core:zlib/core:zlib/InflateState::take_bits», «core:zlib/low_bits», seek_hold, u64_lit,
+  simp only [«core:deflate/core:deflate/InflateState::take_bits», «core:deflate/low_bits», seek_hold, u64_lit,
     cast_i32_u64 n (by omega), u64_low (lsb data pos b) n (lsb_lt_pow data pos b 64 hb) (by omega),
     lsb_mod data pos n b hn, cast_u64_i32 _ (lsb_lt_pow data pos n 31 (by omega)),
     pure_bind]
@@ -125,20 +125,20 @@ theorem pull_hold (data : ByteArray) (pos c : Nat) (hc : c ≤ 56) (ha : (pos + 
           _ = 2 ^ 64 := by decide),
     lsb_add, hb8, Nat.add_comm]
 
-abbrev Unit' := «core:prelude/option.wado/Result<(),core:zlib/ZlibError>»
+abbrev Unit' := «core:prelude/option.wado/Result<(),core:deflate/ZlibError>»
 
 /-- `need_bits` pulls a byte at a time until `n` bits are held, and fails
 where the input ends first: where `data` has fewer than `n` bits from `pos`. -/
 theorem need_bits_yields (st : State) (data : ByteArray) (input : Input) (P pos b n F : Nat)
     (hp : input.block.ptr = Int32.ofNat P) (hf : Fits data pos b)
     (he : st.«end» = Int32.ofNat data.size) (hn : n ≤ 57) (hF : 8 < F) :
-    Yields F («core:zlib/core:zlib/InflateState::need_bits$unchecked» (seek st data pos b) input (Int32.ofNat n))
+    Yields F («core:deflate/core:deflate/InflateState::need_bits$unchecked» (seek st data pos b) input (Int32.ofNat n))
       (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seek st data pos (b + 8 * ((n - b + 7) / 8)))
        else (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos)))
       (Holds P data 0 data.size) := by
   obtain ⟨hs, ha, hw, hb⟩ := hf
-  simp only [«core:zlib/core:zlib/InflateState::need_bits$unchecked»,
-    «core:zlib/core:zlib/InflateState::need_bits$unchecked$loop_1».eq_unfold]
+  simp only [«core:deflate/core:deflate/InflateState::need_bits$unchecked»,
+    «core:deflate/core:deflate/InflateState::need_bits$unchecked$loop_1».eq_unfold]
   let k := if pos + n ≤ data.size * 8 then (n - b + 7) / 8 else data.size - (pos + b) / 8
   have hk : ∀ i, i < k → b + 8 * i < n ∧ (pos + b) / 8 + i < data.size := by
     intro i hi; simp only [k] at hi; split at hi <;> omega
@@ -178,11 +178,11 @@ theorem need_bits_yields (st : State) (data : ByteArray) (input : Input) (P pos 
 theorem need_bits_checked_yields (st : State) (data : ByteArray) (input : Input) (P pos b n F : Nat)
     (hp : input.block.ptr = Int32.ofNat P) (hf : Fits data pos b)
     (he : st.«end» = Int32.ofNat data.size) (hn : n ≤ 57) (hF : 8 < F) :
-    Yields F («core:zlib/core:zlib/InflateState::need_bits» (seek st data pos b) input (Int32.ofNat n))
+    Yields F («core:deflate/core:deflate/InflateState::need_bits» (seek st data pos b) input (Int32.ofNat n))
       (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seek st data pos (b + 8 * ((n - b + 7) / 8)))
        else (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos)))
       (Holds P data 0 data.size) := by
-  simp (disch := omega) only [«core:zlib/core:zlib/InflateState::need_bits», i32_lit, i32_le, hn,
+  simp (disch := omega) only [«core:deflate/core:deflate/InflateState::need_bits», i32_lit, i32_le, hn,
     decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   refine Yields.bind (need_bits_yields st data input P pos b n F hp hf he hn hF) ?_
   split <;> exact Yields.pure _ _ _
@@ -191,10 +191,10 @@ theorem need_bits_checked_yields (st : State) (data : ByteArray) (input : Input)
 does (RFC 1951 section 3.2.4). -/
 theorem drop_to_byte_boundary_yields (st : State) (data : ByteArray) (pos b F : Nat) (H : Mem → Prop)
     (hf : Fits data pos b) :
-    Yields F («core:zlib/core:zlib/InflateState::drop_to_byte_boundary» (seek st data pos b))
+    Yields F («core:deflate/core:deflate/InflateState::drop_to_byte_boundary» (seek st data pos b))
       ((), seek st data ((pos + 7) / 8 * 8) (b - b % 8)) H := by
   obtain ⟨hs, ha, hw, hb⟩ := hf
-  simp only [«core:zlib/core:zlib/InflateState::drop_to_byte_boundary», seek_bits,
+  simp only [«core:deflate/core:deflate/InflateState::drop_to_byte_boundary», seek_bits,
     show (7 : Int32) = Int32.ofNat (2 ^ 3 - 1) from rfl, i32_and_low b 3 (by decide)]
   refine Yields.bind (drop_bits_yields st data pos b (b % 2 ^ 3) F H ⟨hs, ha, hw, hb⟩ (Nat.mod_le _ _)
     (by omega)) ?_
