@@ -1,7 +1,18 @@
 use { spawn_typed } from "core:worker";
 use { TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress } from "wasi:sockets";
 use { MonotonicClock, Duration } from "wasi:clocks";
-use { ClientId, Frame, FrameDecoder, Limits, Opcode, SendError, Sender, Server, listen } from "../src/lib.wado";
+use {
+    ClientId,
+    Frame,
+    FrameDecoder,
+    Limits,
+    Nothing,
+    Opcode,
+    SendError,
+    Sender,
+    Server,
+    listen,
+} from "../src/lib.wado";
 
 fn loopback(port: u16) -> IpSocketAddress {
     return IpSocketAddress::Ipv4(Ipv4SocketAddress {
@@ -99,6 +110,11 @@ impl Peer {
 
     /// The next response's status line. What followed its head stays unread.
     fn read_head(&mut self) -> String with Stream {
+        return self.read_whole_head().split("\r\n").next().unwrap().to_string();
+    }
+
+    /// The next response's head. What followed it stays unread.
+    fn read_whole_head(&mut self) -> String with Stream {
         let end = found: {
             loop {
                 if let Some(end) = head_end(&self.unread) {
@@ -109,7 +125,7 @@ impl Peer {
         };
         let text = String::from_utf8_lossy(self.unread.slice(0, end) as ByteSlice);
         self.unread = self.unread.slice(end, self.unread.len()).to_list() as ByteList;
-        return text.split("\r\n").next().unwrap().to_string();
+        return text;
     }
 
     /// A decoder of what the server sends, holding what is unread.
@@ -235,6 +251,56 @@ test "a client's handshake, message, ping and close are each answered" {
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server) == ["connecting /chat", "text hello", "closed 1000 true"];
     assert (move reply).wait().unwrap() == CHAT;
+}
+
+/// Opens a connection to `port` that offers permessage-deflate, and sends
+/// "Hello" uncompressed. Says the extension the server answered with, then
+/// whether each frame that came back was compressed.
+fn deflate_client(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    let mut out = handshake_with(
+        "/chat",
+        "Sec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\n",
+    );
+    out.extend(&masked(Opcode::Text, bytes("Hello")));
+    peer.send(out);
+    let mut seen: List<String> = [];
+    for let line of peer.read_whole_head().split("\r\n") {
+        if line.starts_with("Sec-WebSocket-Extensions:") {
+            seen.push(line.to_string());
+        }
+    }
+    let mut decoder = FrameDecoder::new(Sender::Server, 1 << 20, true);
+    decoder.push(&builtin::replace(&mut peer.unread, []));
+    let echo = peer.next_frame(&mut decoder).unwrap();
+    seen.push(`${echo.opcode:?} ${echo.compressed}`);
+    seen.extend(&peer.close_normally(&mut decoder));
+    done(port);
+    return Ok(seen);
+}
+
+test "permessage-deflate is accepted within the limit's window" {
+    let mut server = listen(loopback(0), Limits { deflate_window_bits: Option::Some(12) }).unwrap();
+    let worker = spawn_typed(deflate_client).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /chat", "text Hello", "closed 1000 true"];
+    assert (move reply).wait().unwrap() == [
+        "Sec-WebSocket-Extensions: permessage-deflate; client_max_window_bits=12", "Opcode::Text true",
+        "Opcode::Close [3, 232] as ByteList",
+    ];
+}
+
+test "permessage-deflate is declined where no limit sets its window" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(deflate_client).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /chat", "text Hello", "closed 1000 true"];
+    assert (move reply).wait().unwrap() == ["Opcode::Text false", "Opcode::Close [3, 232] as ByteList"];
+}
+
+#[expect_trap]
+test "a window outside 8 to 15 breaks the contract" {
+    let _ = listen::<Nothing>(loopback(0), Limits { deflate_window_bits: Option::Some(16) });
 }
 
 /// Connects to `server` by hand, and accepts the connection.
