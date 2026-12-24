@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798091249640,
+  "lastUpdate": 1798096076673,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99761,6 +99761,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3ff3fb7d34e62881fbf94f37a30f13744ee67d89"
         },
         "date": 1798091249244,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25847,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2a7dc14b243d5153281eaa3775292153367910a9",
+          "message": "Merge pull request #3208 from wado-lang/gfx/kind-ride-243e4a\n\nfeat(affine)!: every move out of a variable is written `move`",
+          "timestamp": "2026-12-24T15:51:28+09:00",
+          "tree_id": "a1834541572b0e05a75837c968db1231351a5490",
+          "url": "https://github.com/wado-lang/wado/commit/2a7dc14b243d5153281eaa3775292153367910a9"
+        },
+        "date": 1798096075814,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
