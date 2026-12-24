@@ -20,17 +20,9 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-<<<<<<< HEAD
 use std::io::Write as _;
-use std::path::Path;
-use std::sync::OnceLock;
-||||||| b6ae2009a2d
-use std::path::Path;
-use std::sync::OnceLock;
-=======
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, OnceLock};
->>>>>>> origin/main
 use std::time::Duration;
 use wado_host::engine::guest_store;
 use wado_host::fingerprint::hex32;
