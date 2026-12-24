@@ -1096,6 +1096,7 @@ impl MarkCell {
     const ELEMENT_STORE: u16 = 4096;
     const SUBSCRIPT: u16 = 8192;
     const UNWRITTEN: u16 = 16384;
+    const GUARD: u16 = 32768;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1114,6 +1115,7 @@ impl MarkCell {
             element_store: bits & Self::ELEMENT_STORE != 0,
             subscript: bits & Self::SUBSCRIPT != 0,
             unwritten: bits & Self::UNWRITTEN != 0,
+            guard: bits & Self::GUARD != 0,
         }
     }
 
@@ -1134,6 +1136,7 @@ impl MarkCell {
             (marks.element_store, Self::ELEMENT_STORE),
             (marks.subscript, Self::SUBSCRIPT),
             (marks.unwritten, Self::UNWRITTEN),
+            (marks.guard, Self::GUARD),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1231,6 +1234,9 @@ pub struct ExprMarks {
     /// A `Move` the ownership walk made of a read with no `move` written, which
     /// the move check refuses of a binding the source declares.
     pub unwritten: bool,
+    /// The guard of a `matches`, which stands as its arm's body. The move check
+    /// lends it what the pattern binds, as it does an arm's `guard`.
+    pub guard: bool,
 }
 
 impl TirExpr {

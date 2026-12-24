@@ -1,0 +1,26 @@
+// A `matches` guard sees what its pattern binds by reference, as an arm's guard
+// does, whether the operand is lent or moved.
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn eat(t: Tok) -> i32 {
+    return t.id;
+}
+
+test {
+    let lent: Option<Tok> = Some(Tok { id: 1 });
+    assert lent matches { Some(t) && eat(move t) > 0 };
+    let given: Option<Tok> = Some(Tok { id: 1 });
+    assert move given matches { Some(t) && eat(move t) > 0 };
+}
+
+__DATA__
+{
+    "compile_error": ":17:47: analysis error: a guard sees `t` by reference, so it cannot move it",
+    "compile_errors_contains": [":19:53: analysis error: a guard sees `t` by reference, so it cannot move it"]
+}

@@ -7486,7 +7486,11 @@ impl<'a> Reify<'a> {
         let ctx = &mut ctx.enter_scope();
         let (pattern_tir, held) = self.reify_arm_pattern(&m.pattern, scrutinee_type, m.span, ctx);
         let arm_body = match &m.guard {
-            Some(guard) => self.reify_condition_expr(guard, ctx),
+            Some(guard) => {
+                let guard = self.reify_condition_expr(guard, ctx);
+                guard.mark(|marks| marks.guard = true);
+                guard
+            }
             None => bool_lit(true, m.span),
         };
 

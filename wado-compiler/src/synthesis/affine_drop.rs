@@ -36,7 +36,8 @@ use crate::tir::{
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
 use crate::tir_place::{
-    Step, field_root, hoist_place, mut_ref_detaches, slots_mut, step, step_mut,
+    Step, field_root, hoist_place, mut_ref_detaches, past_reinterprets_mut, slots_mut, step,
+    step_mut,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
@@ -766,8 +767,10 @@ impl BindLentMoves<'_> {
     }
 }
 
-/// What `place` is a part of, past its fields, payloads and elements.
+/// What `place` is a part of, past its fields, payloads and elements, and the
+/// casts that read it as another type of the same representation.
 fn part_root_mut(place: &mut TirExpr) -> &mut TirExpr {
+    let place = past_reinterprets_mut(place);
     if step(place).is_none_or(|(step, _)| step.is_reference()) {
         return place;
     }

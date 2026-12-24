@@ -1759,18 +1759,21 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             let tt = env.type_table.borrow();
             option_some(d_ref, plan.nullable_ref_type_id, tt.compiler_items())
         };
-        install.push(TirStmt::new(
-            TirStmtKind::Expr(TirExpr::new(
-                TirExprKind::GlobalVarSet {
-                    module_source: env.entry_source.clone(),
-                    name: plan.global_name.clone(),
-                    value: Box::new(some_d_ref),
-                },
-                TypeTable::UNIT,
+        let set_global = |value: TirExpr| {
+            TirStmt::new(
+                TirStmtKind::Expr(TirExpr::new(
+                    TirExprKind::GlobalVarSet {
+                        module_source: env.entry_source.clone(),
+                        name: plan.global_name.clone(),
+                        value: Box::new(value),
+                    },
+                    TypeTable::UNIT,
+                    span,
+                )),
                 span,
-            )),
-            span,
-        ));
+            )
+        };
+        install.push(set_global(some_d_ref));
 
         // Queue restore (will be applied in reverse install order).
         let saved_expr = TirExpr::new(
@@ -1781,18 +1784,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             plan.nullable_ref_type_id,
             span,
         );
-        restore.push(TirStmt::new(
-            TirStmtKind::Expr(TirExpr::new(
-                TirExprKind::GlobalVarSet {
-                    module_source: env.entry_source.clone(),
-                    name: plan.global_name.clone(),
-                    value: Box::new(saved_expr),
-                },
-                TypeTable::UNIT,
-                span,
-            )),
-            span,
-        ));
+        restore.push(set_global(saved_expr));
     }
 
     // The body runs in a labeled block, and every jump out of the `with` leaves

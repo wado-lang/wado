@@ -838,10 +838,18 @@ impl<'t, 's> Walker<'t, 's> {
             return;
         };
         self.local_use(var, place);
-        if let Some(moved_at) = self.moved_overlap(var, &place.fields) {
-            let value = self.named_value(var);
-            self.report(MoveError::UseAfterMove { value, moved_at }, place.root_span);
-        }
+        self.refuse_moved(var, place);
+    }
+
+    /// Refuse a use of `place` under `var` after a move of a place overlapping
+    /// it, answering whether there was one.
+    fn refuse_moved(&mut self, var: Var, place: &Place<'_>) -> bool {
+        let Some(moved_at) = self.moved_overlap(var, &place.fields) else {
+            return false;
+        };
+        let value = self.named_value(var);
+        self.report(MoveError::UseAfterMove { value, moved_at }, place.root_span);
+        true
     }
 
     /// `var` as a message names the value it held.
@@ -1134,9 +1142,7 @@ impl<'t, 's> Walker<'t, 's> {
             self.report(MoveError::CapturedMove { name }, place.root_span);
             return;
         }
-        if let Some(moved_at) = self.moved_overlap(var, &place.fields) {
-            let value = self.named_value(var);
-            self.report(MoveError::UseAfterMove { value, moved_at }, place.root_span);
+        if self.refuse_moved(var, place) {
             return;
         }
         if self.drop_self == Some(var)
@@ -2588,16 +2594,16 @@ impl<'t, 's> Walker<'t, 's> {
                 walker.bind_pattern(&arm.pattern);
                 walker.hold_bindings(&arm.pattern, &owners);
                 if let Some(guard) = &arm.guard {
-                    let saved = walker.guard_bindings.clone();
-                    let frame = walker.frame;
-                    for_each_binding(&arm.pattern, &mut |index, _| {
-                        walker.guard_bindings.insert(Var::Local { frame, index });
-                    });
-                    walker.walk_value(guard);
-                    walker.guard_bindings = saved;
+                    walker.lending_bindings(&arm.pattern, |walker| walker.walk_value(guard));
                     reach(&mut failed, walker.flow.clone());
                 }
-                walker.visit_expr_diverges(&arm.body)
+                if arm.body.marks().guard {
+                    walker.lending_bindings(&arm.pattern, |walker| {
+                        walker.visit_expr_diverges(&arm.body)
+                    })
+                } else {
+                    walker.visit_expr_diverges(&arm.body)
+                }
             });
             if !diverged {
                 self.form(node(&arm.body), |walker| walker.owners_of(&arm.body));
@@ -2608,6 +2614,22 @@ impl<'t, 's> Walker<'t, 's> {
         let diverged = merged.is_none();
         self.flow = merged.unwrap_or(taken);
         diverged
+    }
+
+    /// Walk a guard of `pattern`'s arm, which what the pattern binds is lent to.
+    fn lending_bindings<R>(
+        &mut self,
+        pattern: &TirPattern,
+        walk: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let saved = self.guard_bindings.clone();
+        let frame = self.frame;
+        for_each_binding(pattern, &mut |index, _| {
+            self.guard_bindings.insert(Var::Local { frame, index });
+        });
+        let walked = walk(self);
+        self.guard_bindings = saved;
+        walked
     }
 
     fn visit_expr_diverges(&mut self, expr: &'t TirExpr) -> bool {

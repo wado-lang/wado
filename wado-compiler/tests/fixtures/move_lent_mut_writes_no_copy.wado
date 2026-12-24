@@ -1,6 +1,8 @@
 // `(move x)` lent as a `&mut` is written, and `x` shares nothing with the
 // copies made of it, nor with what it was copied from.
 struct Names { items: List<i32> }
+type Roster = Names;
+type Items = List<i32>;
 
 affine struct Token {}
 
@@ -62,6 +64,16 @@ test "a field of the value moved" {
     let d = c;
     (move c).items.push(1);
     assert d.items.len() == 1;
+}
+
+test "a field of the value moved, under casts" {
+    let c: Roster = { items: [1] };
+    let d = c;
+    (move c as Names).items.push(1);
+    let e: Roster = { items: [1] };
+    let f = e;
+    ((move e as Names).items as Items).push(1);
+    assert d.items.len() + f.items.len() == 2;
 }
 
 test "an element of the value moved" {
