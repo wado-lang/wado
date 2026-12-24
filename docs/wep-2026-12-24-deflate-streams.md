@@ -5,7 +5,7 @@ implemented. `InflateStream` for the other formats is proposed.
 
 ## Context
 
-`wado-lang:websocket` is to support permessage-deflate
+`wado-lang:websocket` supports permessage-deflate
 ([RFC 7692](https://www.rfc-editor.org/rfc/rfc7692)). `compress` and `decode`
 cannot carry it: each takes one whole stream.
 
@@ -202,9 +202,8 @@ the 4 octets.
   past `consumed`. The message is sound if the stream is flushed at the end.
 - `server_max_window_bits` and `client_max_window_bits` are the two
   `window_bits`.
-- `server_no_context_takeover` calls `DeflateStream::reset` before each message.
-  A message is compressed in one go, so one stream then serves every client.
-- `client_no_context_takeover` calls `InflateStream::reset` before each message.
+- `server_no_context_takeover` and `client_no_context_takeover` drop their stream
+  after each message, so the connection holds no memory for it between messages.
 
 Decoding each fragment as it arrives, rather than the whole message at its end,
 lets the connection apply `max_message` and check UTF-8 as it does for
