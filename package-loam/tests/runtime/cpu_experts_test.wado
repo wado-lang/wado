@@ -16,7 +16,7 @@ use {
 use { ProjectionPlaces } from "../../src/runtime/recorded.wado";
 use { Experts, ProjectionShape } from "../../src/runtime/experts.wado";
 use { Quantized } from "../../src/runtime/hlo.wado";
-use { Cpu, Element, ElementKind, Holds, Tensor } from "../../src/runtime/tensor.wado";
+use { CpuBackend, Element, ElementKind, Holds, Tensor } from "../../src/runtime/tensor.wado";
 use { HostWeight } from "../../src/runtime/weight.wado";
 
 test "the host computes each expert as the decomposition does, its scales and biases f32 or f16" {
@@ -27,7 +27,7 @@ test "the host computes each expert as the decomposition does, its scales and bi
 /// Each expert of `experts_case`, its scales and biases stored as `E`, alone
 /// through `expert_row` and through `mixing` in f32.
 fn computes_as_decomposed<E: Element>() {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let mut c = experts_case(1);
     c.up.1 = c.up.1.converted::<E>().converted::<f32>();
     c.up.2 = c.up.2.converted::<E>().converted::<f32>();

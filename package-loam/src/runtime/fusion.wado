@@ -8,7 +8,7 @@
 use { HashMap, HashSet } from "core:collections";
 use { Binary, Comparison, Unary } from "./hlo.wado";
 use { Any, Operation, Recorded, RecordedNode, Region } from "./recorded.wado";
-use { BinaryOp, Cpu, ElementKind, Expr, HalfFloat, Step, UnaryOp, operand } from "./tensor.wado";
+use { BinaryOp, CpuBackend, ElementKind, Expr, HalfFloat, Step, UnaryOp, operand } from "./tensor.wado";
 
 /// What a program runs for one region, in order, and the nodes it yields.
 pub struct Plan {
@@ -150,7 +150,7 @@ impl Kernel {
 
 /// Each node `constants` holds, by the one value every element of it holds
 /// where there is one.
-pub fn splats_of(constants: &HashMap<i32, Any<Cpu>>) -> HashMap<i32, Option<f32>> {
+pub fn splats_of(constants: &HashMap<i32, Any<CpuBackend>>) -> HashMap<i32, Option<f32>> {
     let mut splats = HashMap::<i32, Option<f32>>::new();
     for let [id, value] of constants.entries() {
         splats[*id] = match value {

@@ -2970,8 +2970,8 @@ fn inline_round(
     // charged to its callers here. Closing that takes a second lookahead level.
     //
     // Every callee is priced this way, so a wrapper reads as the bodies it
-    // splices: priced as calls, `Cpu::held` spliced its two callees' 55 into
-    // each of 400 sites of a Loam program. The thresholds are calibrated on
+    // splices: priced as calls, `CpuBackend::held` spliced its two callees' 55
+    // into each of 400 sites of a Loam program. The thresholds are calibrated on
     // these prices, not on as-written ones.
     let exec = gate.exec().clone();
     let type_table: &TypeTable = &types;

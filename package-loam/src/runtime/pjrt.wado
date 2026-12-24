@@ -1,5 +1,5 @@
 //! `PjrtBackend`: a `Graph` whose programs a PJRT plugin compiles and runs. An
-//! operation a pass adds outside a program computes on the host, as `Cpu`
+//! operation a pass adds outside a program computes on the host, as `CpuBackend`
 //! computes it. `wado-lang:pjrt` reaches the device, so only `wado run-pjrt` runs it.
 
 use { HashMap, HashSet } from "core:collections";
@@ -21,7 +21,7 @@ use {
     full,
     written_at,
 } from "./hlo.wado";
-use { Cpu, CpuTensor, Element, ElementKind, Float, Holds, Tensor, element_count } from "./tensor.wado";
+use { CpuBackend, CpuTensor, Element, ElementKind, Float, Holds, Tensor, element_count } from "./tensor.wado";
 use { Any, Recorded, Recorder, Untyped, data_of, kind_of, uploaded_any, zeros_on_host } from "./recorded.wado";
 use { in_place, le_bytes, module_of } from "./stablehlo.wado";
 use { HostWeight } from "./weight.wado";
@@ -68,7 +68,7 @@ pub struct PjrtProgram {
 /// a buffer is donated, whose new positions no other cache reads: any earlier
 /// one is copied by the program, so two branches never write one buffer.
 pub affine struct PjrtBackend {
-    cpu: Cpu,
+    cpu: CpuBackend,
     buffers: List<Option<Buffer>>,
     /// How many buffers each slot has released.
     generations: List<i32>,
@@ -178,7 +178,7 @@ fn shape_only(kind: ElementKind, extents: List<i32>) -> Any<PjrtBackend> {
 impl PjrtBackend {
     pub fn new() -> PjrtBackend {
         return PjrtBackend {
-            cpu: Cpu {},
+            cpu: CpuBackend {},
             buffers: [],
             generations: [],
             free: [],
@@ -373,13 +373,13 @@ impl PjrtBackend {
         };
     }
 
-    /// `t` as `Cpu` computes on it.
+    /// `t` as `CpuBackend` computes on it.
     fn on_cpu<E: Element, Axes>(&mut self, t: &Located<E, Axes>) -> CpuTensor<E, Axes> with PjrtHost {
         return CpuTensor::Value(self.host(t));
     }
 }
 
-/// What `Cpu` computed, held on the host.
+/// What `CpuBackend` computed, held on the host.
 fn hosted<E: Element, Axes>(t: CpuTensor<E, Axes>) -> Located<E, Axes> {
     return Located::Host(t.value());
 }

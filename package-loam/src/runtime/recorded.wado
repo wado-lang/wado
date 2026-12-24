@@ -1,5 +1,5 @@
 //! A pass recorded as a graph of the operations `Graph` names, for a device's
-//! compiler to lower, and which `Cpu` runs node by node to hold that compiler
+//! compiler to lower, and which `CpuBackend` runs node by node to hold that compiler
 //! to what the operations mean.
 
 use { HashMap } from "core:collections";
@@ -51,7 +51,7 @@ use {
 } from "./hlo.wado";
 use {
     Attention,
-    Cpu,
+    CpuBackend,
     CpuTensor,
     Element,
     ElementKind,
@@ -904,8 +904,8 @@ impl Erasable for bool {
     }
 }
 
-/// `t` as `Cpu` holds it among a program's arguments.
-pub fn host_of<E: Element, Axes>(t: &Tensor<E, Axes>) -> Any<Cpu> {
+/// `t` as `CpuBackend` holds it among a program's arguments.
+pub fn host_of<E: Element, Axes>(t: &Tensor<E, Axes>) -> Any<CpuBackend> {
     return match data_of(&t.data) {
         F32(data) => Any::F32(CpuTensor::Value(Tensor { data, extents: t.extents })),
         F16(data) => Any::F16(CpuTensor::Value(Tensor { data, extents: t.extents })),
@@ -917,8 +917,8 @@ pub fn host_of<E: Element, Axes>(t: &Tensor<E, Axes>) -> Any<Cpu> {
     };
 }
 
-/// Zeros of `kind` and `extents`, as `Cpu` holds them.
-pub fn zeros_on_host(kind: ElementKind, extents: List<i32>) -> Any<Cpu> {
+/// Zeros of `kind` and `extents`, as `CpuBackend` holds them.
+pub fn zeros_on_host(kind: ElementKind, extents: List<i32>) -> Any<CpuBackend> {
     return match kind {
         _::F32 => zeros_of::<f32>(extents),
         _::F16 => zeros_of::<f16>(extents),
@@ -930,15 +930,15 @@ pub fn zeros_on_host(kind: ElementKind, extents: List<i32>) -> Any<Cpu> {
     };
 }
 
-fn zeros_of<E: Erasable>(extents: List<i32>) -> Any<Cpu> {
-    return E::any::<Cpu>(CpuTensor::Value(Tensor {
+fn zeros_of<E: Erasable>(extents: List<i32>) -> Any<CpuBackend> {
+    return E::any::<CpuBackend>(CpuTensor::Value(Tensor {
         data: List::filled(element_count(&extents), E::from_i64(0)),
         extents,
     }));
 }
 
 /// `value`, a value on the host, as `h` holds it for this pass.
-pub fn uploaded_any<affine H: Holds>(h: &mut H, value: &Any<Cpu>) -> Any<H> with _ {
+pub fn uploaded_any<affine H: Holds>(h: &mut H, value: &Any<CpuBackend>) -> Any<H> with _ {
     return match value {
         F32(t) => Any::F32(h.upload(&t.value())),
         F16(t) => Any::F16(h.upload(&t.value())),
@@ -951,7 +951,7 @@ pub fn uploaded_any<affine H: Holds>(h: &mut H, value: &Any<Cpu>) -> Any<H> with
 }
 
 /// `value`, a value on the host, as `h` keeps it.
-pub fn kept_any<affine H: Holds>(h: &mut H, value: &Any<Cpu>) -> Any<H> with _ {
+pub fn kept_any<affine H: Holds>(h: &mut H, value: &Any<CpuBackend>) -> Any<H> with _ {
     return match value {
         F32(t) => Any::F32(h.keep(&t.value())),
         F16(t) => Any::F16(h.keep(&t.value())),
@@ -1661,7 +1661,7 @@ impl<affine G: Backend> Running<G> {
 }
 
 /// `recorded` run on `g` over `arguments`, each node computed by `g`'s
-/// `Graph`. On `Cpu` it is what a device's compiled program must compute.
+/// `Graph`. On `CpuBackend` it is what a device's compiled program must compute.
 pub fn run<affine G: Graph>(g: &mut G, recorded: &Recorded, arguments: &List<Any<G>>) -> List<Any<G>> with _
     contract arguments.len() == recorded.parameters
 {
@@ -1670,9 +1670,9 @@ pub fn run<affine G: Graph>(g: &mut G, recorded: &Recorded, arguments: &List<Any
 
 /// The value of each node of `recorded` that reads no argument, computed on
 /// `cpu`: what a program computes once, when it is compiled.
-pub fn constants(cpu: &mut Cpu, recorded: &Recorded) -> HashMap<i32, Any<Cpu>> {
-    let mut state = Run::<Cpu>::new(recorded, &[], &[], &HashMap::new());
-    let mut folded = HashMap::<i32, Any<Cpu>>::new();
+pub fn constants(cpu: &mut CpuBackend, recorded: &Recorded) -> HashMap<i32, Any<CpuBackend>> {
+    let mut state = Run::<CpuBackend>::new(recorded, &[], &[], &HashMap::new());
+    let mut folded = HashMap::<i32, Any<CpuBackend>>::new();
     for let id of 0..<recorded.nodes.len() {
         let node = &recorded.nodes[id];
         let reads_none = match &node.op {

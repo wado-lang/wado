@@ -88,7 +88,7 @@ impl Opt {
                 long: Some("apply"),
                 short: None,
                 value: None,
-                desc: "Write the edit; without it, print what it changes and write nothing",
+                desc: "Write the edit; without it, print what it changes and edit no source",
             },
             Self::KeepWireName => args::OptSpec {
                 long: Some("keep-wire-name"),
@@ -107,7 +107,7 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Edit source by what it means. Nothing is written without --apply."
+        "Edit source by what it means. No source is edited without --apply."
     )
     .unwrap();
     writeln!(buf).unwrap();
@@ -250,14 +250,12 @@ impl Locator {
 fn parse_locator(base: &Path, root: &Path, locator: &str) -> Result<Locator, CliExit> {
     // The module spec of `path` from `root`, which the rename reaches.
     let spec = |path: &Path, written: &str| {
-        path.strip_prefix(root)
-            .map(|relative| format!("./{}", display_path(relative)))
-            .map_err(|_| {
-                CliExit::error(format!(
-                    "'{written}' is outside '{}', which the rename reaches",
-                    root.display()
-                ))
-            })
+        path.strip_prefix(root).map(display_path).map_err(|_| {
+            CliExit::error(format!(
+                "'{written}' is outside '{}', which the rename reaches",
+                root.display()
+            ))
+        })
     };
     // From the right, so a Windows drive letter stays in the file.
     let mut parts = locator.rsplitn(3, ':');

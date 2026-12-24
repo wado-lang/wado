@@ -4,7 +4,7 @@
 //! runtime again, and Kiln reads each model file once per file, so the other
 //! forms of these models live in the other `tiny_gpt2_*_test` files.
 
-use { Cpu, CpuTensor, Holds, Slots, Tensor, capacity_of, resized } from "wado-lang:loam";
+use { CpuBackend, CpuTensor, Holds, Slots, Tensor, capacity_of, resized } from "wado-lang:loam";
 use { HashMap } from "core:collections";
 use { assert_close, ints_of, one_file, tensor_of } from "./oracle.wado";
 use { StoredTensor, write_safetensors } from "wado-lang:loam/src/safetensors.wado";
@@ -60,7 +60,7 @@ fn reproduces(input_ids: ByteList, attention_mask: ByteList, logits: ByteList) {
     let [want, want_extents] = tensor_of(logits);
     let ids = Tensor::<i64, [gpt2::BatchSize, gpt2::SequenceLength]> { data: ids, extents: ids_extents };
     let mask = Tensor::<i64, [gpt2::BatchSize, gpt2::SequenceLength]> { data: mask, extents: mask_extents };
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = gpt2::Model::new(gpt2::Params::load(&mut cpu, &checkpoint()).unwrap());
     let built = gpt2::compute(&mut cpu, &ids, &mask, &mut model);
     assert built.extents == want_extents;
@@ -90,7 +90,7 @@ test "the same module reproduces them for seven" {
 test "a sequence longer than the mask stops compute" {
     let ids = List::<i64>::filled(513, 0);
     let mask = List::<i64>::filled(513, 1);
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let weights = gpt2::Params::load(&mut cpu, &checkpoint()).unwrap();
     gpt2::compute(
         &mut cpu,
@@ -115,7 +115,7 @@ test "a checkpoint of another model names the axis it disagrees on" {
             data: ByteList::filled(1024 * 64 * 4, 0),
         },
     ]);
-    let e = gpt2::Params::load(&mut Cpu {}, &one_file("model.safetensors", other)).unwrap_err();
+    let e = gpt2::Params::load(&mut CpuBackend {}, &one_file("model.safetensors", other)).unwrap_err();
     assert `${e}` == "model.safetensors: transformer.wte.weight: axis TransformerWteWeight1 is 64 in the checkpoint and 32 in the graph";
 }
 
@@ -128,7 +128,7 @@ fn reproduces_external(input_ids: ByteList, attention_mask: ByteList, logits: By
     let [want, want_extents] = tensor_of(logits);
 
     let data = one_file("model.onnx_data", #include_bytes("../models/tiny-gpt2/external/model.onnx_data"));
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = external::Model::new(external::Params::load(&mut cpu, &data).unwrap());
     let got = external::compute(
         &mut cpu,
@@ -160,7 +160,7 @@ test "weights read in place from external data reproduce the logits for seven to
 test "a data file shorter than the weights the graph places in it stops the load before any is read" {
     let data = #include_bytes("../models/tiny-gpt2/external/model.onnx_data");
     let cut = data[0..<data.len() - 1].to_list() as ByteList;
-    let e = external::Params::load(&mut Cpu {}, &one_file("model.onnx_data", cut)).unwrap_err();
+    let e = external::Params::load(&mut CpuBackend {}, &one_file("model.onnx_data", cut)).unwrap_err();
     assert `${e}` == `model.onnx_data is ${data.len() - 1} bytes, and the graph places weights up to ${data.len()}`;
 }
 
@@ -172,7 +172,7 @@ fn reproduces_in_place(input_ids: ByteList, attention_mask: ByteList, logits: By
     let [mask, mask_extents] = ints_of(attention_mask);
     let [want, want_extents] = tensor_of(logits);
 
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = in_place::Model::new(
         in_place::Params::load(
             &mut cpu,
@@ -210,7 +210,7 @@ test "a file of another length than the model the build read is refused" {
     let model = #include_bytes("../models/tiny-gpt2/model.onnx");
     let mut longer = model;
     longer.push(0);
-    let e = in_place::Params::load(&mut Cpu {}, &one_file("model.onnx", longer)).unwrap_err();
+    let e = in_place::Params::load(&mut CpuBackend {}, &one_file("model.onnx", longer)).unwrap_err();
     assert `${e}` == `model.onnx is ${model.len() + 1} bytes, and the build found the weights in one of ${model.len()}`;
 }
 
@@ -218,7 +218,7 @@ test "a file of another length than the model the build read is refused" {
 // a step from it computes a position for each row.
 
 test "a step whose batch the graph leaves open starts from an empty cache of the batch asked for" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let cache = open_step::Cache::empty(&mut cpu, 2);
     assert cpu.extents_of(&cache.past_key_values_0_key) == [2, 4, 0, 8] as List<i32>;
 
@@ -249,12 +249,12 @@ test "a step whose batch the graph leaves open starts from an empty cache of the
 /// The logits for each of `rows` after the `past` positions `cache` holds in
 /// each, and the cache grown by theirs.
 fn batched_run(
-    cpu: &mut Cpu,
+    cpu: &mut CpuBackend,
     rows: List<List<i64>>,
     past: i32,
-    cache: &batched::Cache<Cpu>,
-    model: &mut batched::Model<Cpu>,
-) -> [Tensor<f32, [batched::BatchSize, batched::SequenceLength, batched::Logits2]>, batched::Cache<Cpu>] {
+    cache: &batched::Cache<CpuBackend>,
+    model: &mut batched::Model<CpuBackend>,
+) -> [Tensor<f32, [batched::BatchSize, batched::SequenceLength, batched::Logits2]>, batched::Cache<CpuBackend>] {
     let s = rows[0].len();
     let mut ids: List<i64> = [];
     for let row of &rows {
@@ -287,7 +287,7 @@ fn row_of<Axes>(t: &Tensor<f32, Axes>, r: i32) -> List<f32> {
 }
 
 test "each row of a batch computes the logits it computes alone, its prompt and each step after it" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let mut model = batched::Model::new(batched::Params::embedded(cpu));
     let prompts: List<List<i64>> = [
         [1, 5, 42, 7, 9],
@@ -298,7 +298,7 @@ test "each row of a batch computes the logits it computes alone, its prompt and 
         [12, 21],
     ];
     let mut both = batched::Cache::empty(cpu, 2);
-    let mut alone: List<batched::Cache<Cpu>> = [
+    let mut alone: List<batched::Cache<CpuBackend>> = [
         batched::Cache::empty(cpu, 1),
         batched::Cache::empty(cpu, 1),
     ];
@@ -328,7 +328,7 @@ test "each row of a batch computes the logits it computes alone, its prompt and 
 }
 
 /// Each of `lengths` as a length of its row.
-fn each_row(cpu: &mut Cpu, lengths: &List<i32>) -> CpuTensor<i64, [Slots]> {
+fn each_row(cpu: &mut CpuBackend, lengths: &List<i32>) -> CpuTensor<i64, [Slots]> {
     return cpu.upload(&Tensor::<i64, [Slots]> {
         data: lengths.into_iter().map(|l| l as i64).collect(),
         extents: [lengths.len()],
@@ -346,7 +346,7 @@ fn padded_rows(tokens: &List<List<i64>>, width: i32) -> List<i64> {
 }
 
 /// `cache`, of two rows, each past held at `capacity` positions.
-fn held_at(cpu: &mut Cpu, cache: &batched::Cache<Cpu>, capacity: i32) -> batched::Cache<Cpu> {
+fn held_at(cpu: &mut CpuBackend, cache: &batched::Cache<CpuBackend>, capacity: i32) -> batched::Cache<CpuBackend> {
     return batched::Cache {
         past_key_values_0_key: past_at(cpu, &cache.past_key_values_0_key, capacity),
         past_key_values_0_value: past_at(cpu, &cache.past_key_values_0_value, capacity),
@@ -362,7 +362,7 @@ fn held_at(cpu: &mut Cpu, cache: &batched::Cache<Cpu>, capacity: i32) -> batched
 }
 
 /// One past of two rows, held at `capacity` positions.
-fn past_at<Axes>(cpu: &mut Cpu, past: &CpuTensor<f32, Axes>, capacity: i32) -> CpuTensor<f32, Axes> {
+fn past_at<Axes>(cpu: &mut CpuBackend, past: &CpuTensor<f32, Axes>, capacity: i32) -> CpuTensor<f32, Axes> {
     return cpu.upload(&resized(&cpu.download(past), [2, 4, capacity, 8]));
 }
 
@@ -374,7 +374,7 @@ fn position_of<Axes>(t: &Tensor<f32, Axes>, r: i32, p: i32) -> List<f32> {
 }
 
 test "rows of their own lengths in one buffer each compute the logits they compute alone, their prompts and each step after" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let params = batched::Params::embedded(cpu);
     let mut model = batched::Model::new(batched::Params::embedded(cpu));
     let prompts: List<List<i64>> = [
@@ -416,7 +416,7 @@ test "rows of their own lengths in one buffer each compute the logits they compu
         &params,
     );
     let prompt_logits = cpu.download(&o.logits);
-    let mut alone: List<batched::Cache<Cpu>> = [];
+    let mut alone: List<batched::Cache<CpuBackend>> = [];
     for let r of 0..<2 {
         let empty_row = batched::Cache::empty(cpu, 1);
         let [own, own_cache] = batched_run(cpu, [prompts[r]], 0, &empty_row, &mut model);

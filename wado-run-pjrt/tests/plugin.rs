@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use wado_host::test_protocol::{FLAG, SILENCE, ToRunner, VERSION, send};
 
-/// How far a program may sit from Loam's `Cpu`: a product summed in another
-/// order, and `erf` as XLA approximates it.
+/// How far a program may sit from Loam's `CpuBackend`: a product summed in
+/// another order, and `erf` as XLA approximates it.
 const LOAM_TOLERANCE: f32 = 1e-4;
 
 /// How far `held_experts.wado`'s held passes may sit from its whole ones. Its

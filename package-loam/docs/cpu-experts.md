@@ -144,7 +144,7 @@ trip per layer.
    their slots up on the device and leave a pick of slot -1 zero. It waits for
    the copy alone, computes those picks on the host while the device runs the
    products, and adds them.
-4. The kernel. It is Wado on `core:simd`, in `cpu_experts.wado`; `Cpu` stays
+4. The kernel. It is Wado on `core:simd`, in `cpu_experts.wado`; `CpuBackend` stays
    the reference and keeps its speed. Activations are quantized to i8 per
    block of 32, once per row for every worker, which `relaxed_dot` multiplies
    with the 4-bit weights, and four rows share each block's activations.

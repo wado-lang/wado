@@ -107,7 +107,7 @@ word. A half graph's weights and results are halves too, as
 
 ### Fusion is chosen for dispatches
 
-The device compiler groups a recorded pass into launches. `Cpu` computes the
+The device compiler groups a recorded pass into launches. `CpuBackend` computes the
 graph unfused, so the rules serve the device alone.
 
 #### A value fuses where all its readers are
@@ -251,7 +251,7 @@ two prompts with eight each. [The benchmarks](../benchmark/README.md) time 32.
 Both run one token a call against the attention cache, pick onnxruntime's
 tokens, and time each token after the prompt's first. The device is an RTX 4060
 Ti under Vulkan, and `wado run-webgpu` is the `dev` build of `wado-run-webgpu`.
-GPT-2's `Cpu` runs under `wado run-webgpu`'s wasmtime, and Gemma's is
+GPT-2's `CpuBackend` runs under `wado run-webgpu`'s wasmtime, and Gemma's is
 `example/gemma3-270m/gemma3.wado` under `wado run`. Every Loam program runs at
 `-O2`. onnxruntime is each example's `generate.mjs` on `onnxruntime-node`, on the
 CPU and on its WebGPU provider, which keeps the attention cache on the device
@@ -263,13 +263,13 @@ programs.
 | ------------ | -------------------------------- | ----------------------------------------- | ------------------ | ------------------ |
 | GPT-2 (124M) | `WebGpuBackend`, `compute`       | 0.25                                      | 114                | 1                  |
 | GPT-2 (124M) | `WebGpuBackend`, the kernel pass | 0.63                                      | 164                | 2                  |
-| GPT-2 (124M) | `Cpu`, `compute`                 | 7.8                                       |                    |                    |
-| GPT-2 (124M) | `Cpu`, the kernel pass           | 4.1                                       |                    |                    |
+| GPT-2 (124M) | `CpuBackend`, `compute`          | 7.8                                       |                    |                    |
+| GPT-2 (124M) | `CpuBackend`, the kernel pass    | 4.1                                       |                    |                    |
 | GPT-2 (124M) | onnxruntime on WebGPU            | 1.3                                       |                    |                    |
 | Gemma 3 270M | `WebGpuBackend`, `compute`       | 0.15–0.23                                 | 203                | 1                  |
 | Gemma 3 270M | `WebGpuBackend`, the kernel pass | 0.18–0.19                                 | 204                | 1                  |
-| Gemma 3 270M | `Cpu`, `compute`                 | 10                                        |                    |                    |
-| Gemma 3 270M | `Cpu`, the kernel pass           | 2.5                                       |                    |                    |
+| Gemma 3 270M | `CpuBackend`, `compute`          | 10                                        |                    |                    |
+| Gemma 3 270M | `CpuBackend`, the kernel pass    | 2.5                                       |                    |                    |
 | Gemma 3 270M | onnxruntime on WebGPU            | 0.34–0.75                                 |                    |                    |
 | either       | onnxruntime on the CPU           | 1                                         |                    |                    |
 

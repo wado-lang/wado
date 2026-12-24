@@ -7,7 +7,7 @@
 //!     wado run package-loam/example/half.wado
 
 use { println, Stdout } from "core:cli";
-use { Cpu, Tensor } from "wado-lang:loam";
+use { CpuBackend, Tensor } from "wado-lang:loam";
 use { Model, N as Batch, Weights, X1 as In, Y1 as Out, compute } from "./half.onnxtext"
     with {
         type: "onnxtext",
@@ -40,14 +40,14 @@ fn ones_input() -> Tensor<f16, [Batch, In]> {
 }
 
 export fn run() with Stdout {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = Model::new(weights().params(&mut cpu));
     let y = compute(&mut cpu, &ones_input(), &mut model);
     println(`logits ${y.extents[1]}, first ${y.data[0]}`);
 }
 
 test "a float16 boundary runs through the f32 graph and comes back half" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = Model::new(weights().params(&mut cpu));
     let y = compute(&mut cpu, &ones_input(), &mut model);
 
