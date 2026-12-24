@@ -1108,13 +1108,13 @@ theorem decompress_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input da
 
 /-- `decode` of a gzip member, run from a fresh instance after `init`, returns
 what `Zlib.decode .gzip` does, as `Decodes` says, with a header whose fields
-are the spec's `gzipHeader`'s. -/
+are the spec's `gzipHeader`'s, leaving no block in the heap. -/
 theorem decode_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
     (hd : 4 * data.size + 8 < 2 ^ 30)
     (hmem : data.size + 8 * min mx (memberPeak data 0) + 2 ^ 16 < 2 ^ 32)
     (hF : 2 ^ 31 + data.size * 8 < F) :
     ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Gzip
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧
       Decodes input data mx (GzipHeaderOf data) (Zlib.decode .gzip data) r :=
   decode_of input data hr .Gzip (gzipAt data 0) _ mx F (memberPeak data 0) hmx hmem
     (Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF) (decode_spec .gzip data)

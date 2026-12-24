@@ -958,7 +958,8 @@ def Decodes (input : Bytes) (data : ByteArray) (mx : Nat) (Hd : HdrOpt → Prop)
 
 /-- `decode`, run from `start` as `Started` says, returns what the spec `S`
 does, as `Decodes` says, given that `decode_at` decodes the stream as the
-spec's `M` does. `L` bounds the output, and `n` the heap `Started` leaves. -/
+spec's `M` does, leaving no block in the heap but the blocks `E`. `L` bounds
+the output, and `n` the heap `Started` leaves. -/
 theorem decode_started (input : Bytes) (data : ByteArray) (hr : Rep input data) (fmt : «core:zlib/Format»)
     (M : Except Error (ByteArray × Nat)) (S : Except Error (ByteArray × ByteArray)) (mx F L : Nat)
     (hmx : mx < 2 ^ 31) (hF : 2 ^ 30 + data.size * 8 < F)
@@ -972,7 +973,7 @@ theorem decode_started (input : Bytes) (data : ByteArray) (hr : Rep input data) 
     (hfr1 : fr1 ≤ n + 183)
     (hmem : n + 8 * min mx L + 2 ^ 16 < 2 ^ 32) :
     ∃ r mem', «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx) start F =
-      .ok (r, mem') ∧ Decodes input data mx Hd S r := by
+      .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ E) ∧ Decodes input data mx Hd S r := by
   subst hS
   have h30 := hr.h30
   have hcm : clampMax mx ≤ mx ∧ clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
@@ -999,15 +1000,16 @@ theorem decode_started (input : Bytes) (data : ByteArray) (hr : Rep input data) 
       simp only [Decodes, hmx', ↓reduceIte]
   by_cases hn0 : data.size = 0
   · obtain ⟨rfl, bins0, fr0, hH0, hfr0⟩ := hzero hn0
-    obtain ⟨_, mem3, he, e, rfl, ⟨bs3, bins3, fr3, hH3⟩, -⟩ := hempty hn0 mem2 ⟨bins0, fr0, hH0, hfr0⟩
+    obtain ⟨_, mem3, he, e, rfl, ⟨bs3, bins3, fr3, hH3⟩, hbl3⟩ := hempty hn0 mem2 ⟨bins0, fr0, hH0, hfr0⟩
     rw [show linAt 0 data.size = linAt 0 0 by rw [hn0], bind_ok _ _ _ _ _ _ he]
     simp only [show (newOut (clampMax mx)).«$moved» = false from rfl,
       show (newOut (clampMax mx)).bytes.«$moved» = false from rfl,
       show (newOut (clampMax mx)).bytes.block.«$moved» = false from rfl,
       Bool.not_false, ↓reduceIte]
-    obtain ⟨⟨m', hm'⟩, -⟩ := drops (.Err e : DecRes) mem3 F 0 0 0 0 hH3 (Or.inr ⟨rfl, rfl⟩)
+    obtain ⟨m', hm', hbl'⟩ := drops_within (E := E) (.Err e : DecRes) mem3 F 0 0 0 0 hH3 (Or.inr ⟨rfl, rfl⟩)
       (Or.inr ⟨rfl, rfl⟩) (fun h => absurd (hH3.block h).1 (Nat.lt_irrefl 0))
-    refine ⟨_, m', hm', ?_⟩
+      (fun x hx => absurd (hbl3 ▸ hx) List.not_mem_nil)
+    refine ⟨_, m', hm', hbl', ?_⟩
     rcases hz : M with e | ⟨out, t⟩
     · exact ⟨_, rfl⟩
     · exact absurd hz (hnone hn0 _)
@@ -1015,33 +1017,33 @@ theorem decode_started (input : Bytes) (data : ByteArray) (hr : Rep input data) 
   rw [bind_ok _ _ _ _ _ _ hz3]
   obtain ⟨r0, o⟩ := res
   rcases r0 with ⟨k, hdr⟩ | e
-  · obtain ⟨out, t, hzt, rfl, htn, hsz, hol, -, hOG, -, hHd⟩ := hpost
+  · obtain ⟨out, t, hzt, rfl, htn, hsz, hol, hmv, hOG, -, hHd⟩ := hpost
     have hLo : out.size ≤ L := hL _ hzt
     have htl := to_list_ok o out mem3 F hol (by omega) (by omega) hOG
-    obtain ⟨P, B, cap, hb1, -, -, -, -, -, -, ⟨-, -, -, -, -, hoP, hSup, -, bs3, bins3, fr3, -, hH3, -, -⟩, -⟩ :=
-      hOG
-    obtain ⟨hp3, hpP⟩ := hSup (p, data.size) (List.mem_singleton_self _)
+    obtain ⟨P, B, hb1, hbmv, hd⟩ := outG_drops hOG F
     simp only [pure_bind]
     rw [bind_ok _ _ _ _ _ _ htl, slice_rest hr t htn, pure_bind]
     let d : DecRes := .Ok {
       output := { repr := out.data, used := Int32.ofNat out.size },
       rest := { repr := input.repr, start := Int32.ofNat t, «end» := input.used },
       header := hdr }
-    obtain ⟨d2, d1⟩ := drops d mem3 F P B p data.size hH3 hoP (Or.inl hp3) (fun _ => hpP)
-    refine exists_split d (by rw [hb1]; close_drops d2 d1) ?_
+    obtain ⟨m', hm', hbl'⟩ := hd d
+    rw [hb1]
+    simp only [hmv, hbmv, Bool.not_false, ↓reduceIte]
+    refine ⟨d, m', hm', hbl', ?_⟩
     rw [hzt]
     simp only [Decodes, show out.size ≤ mx by omega, ↓reduceIte, ByteArray.size_extract]
     exact ⟨hdr, by rw [show data.size - (min data.size data.size - t) = t by omega], hHd⟩
-  · obtain ⟨hE, -, out, hOG⟩ := hpost
+  · obtain ⟨hE, hmv, out, hOG⟩ := hpost
     dsimp only
-    obtain ⟨P, B, cap, hb1, -, -, -, -, -, -, ⟨-, -, -, -, -, hoP, hSup, -, bs3, bins3, fr3, -, hH3, -, -⟩, -⟩ :=
-      hOG
-    obtain ⟨hp3, hpP⟩ := hSup (p, data.size) (List.mem_singleton_self _)
-    obtain ⟨d2, d1⟩ := drops (.Err e : DecRes) mem3 F P B p data.size hH3 hoP (Or.inl hp3) (fun _ => hpP)
-    exact exists_split (.Err e) (by rw [hb1]; close_drops d2 d1) (hexceeds e hE)
+    obtain ⟨P, B, hb1, hbmv, hd⟩ := outG_drops hOG F
+    obtain ⟨m', hm', hbl'⟩ := hd (.Err e : DecRes)
+    rw [hb1]
+    simp only [hmv, hbmv, Bool.not_false, ↓reduceIte]
+    exact ⟨_, m', hm', hbl', hexceeds e hE⟩
 
 /-- `decode`, run from a fresh instance after `init`, returns what the spec `S`
-does, as `decode_started` says. -/
+does, as `decode_started` says, leaving no block in the heap. -/
 theorem decode_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (fmt : «core:zlib/Format»)
     (M : Except Error (ByteArray × Nat)) (S : Except Error (ByteArray × ByteArray)) (mx F L : Nat)
     (hmx : mx < 2 ^ 31) (hmem : data.size + 8 * min mx L + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 30 + data.size * 8 < F)
@@ -1052,16 +1054,18 @@ theorem decode_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (fmt 
     (hnone : data.size = 0 → ∀ r, M ≠ .ok r) (hempty : EmptyFails input data fmt mx F)
     (Q : Output → Prop) {Hd : HdrOpt → Prop} (hreach : FirstReaches input data fmt M mx F 0 L Q Hd) :
     ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input fmt
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ Decodes input data mx Hd S r := by
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧ Decodes input data mx Hd S r := by
   obtain ⟨hi, fr1, hfr1, hst⟩ := fresh_started input data hr mx F hmx (by omega)
   show ∃ r mem', (init >>= fun _ => _) default F = _ ∧ _
   rw [bind_ok _ _ _ _ _ _ hi]
-  exact decode_started input data hr fmt M S mx F L hmx hF hS hL hnone hempty Q hreach default _ fr1 [] hst hfr1
-    hmem
+  obtain ⟨r, mem', h, hbl, hd⟩ :=
+    decode_started input data hr fmt M S mx F L hmx hF hS hL hnone hempty Q hreach default _ fr1 [] hst hfr1 hmem
+  exact ⟨r, mem', h, nil_of_within hbl, hd⟩
 
 /-- `decode` of a nonempty input, run from `start`, whose `realloc` does what
 the heap `mem`'s does, returns what the spec `S` does, as `decode_started`
-says, given room below 4 GiB for the input beside the heap and the output. -/
+says, given room below 4 GiB for the input beside the heap and the output,
+leaving no block but those `mem` held. -/
 theorem decode_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (start mem : Mem) (F : Nat)
     (hfirst : ReallocsAs start mem F) (h : Heap bs bins fr mem) (input : Bytes) (data : ByteArray)
     (hr : Rep input data) (hpos : 0 < data.size) (fmt : «core:zlib/Format»)
@@ -1074,7 +1078,7 @@ theorem decode_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (start 
     (hL : ∀ r, M = .ok r → r.1.size ≤ L)
     (Q : Output → Prop) {Hd : HdrOpt → Prop} (hreach : FirstReaches input data fmt M mx F 0 L Q Hd) :
     ∃ r mem', «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx) start F =
-      .ok (r, mem') ∧ Decodes input data mx Hd S r := by
+      .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ mem.blocks) ∧ Decodes input data mx Hd S r := by
   obtain ⟨fr1, hfr1, hst⟩ := heap_started start mem F hfirst h input data hr mx hmx hpos (by omega) (by omega)
   exact decode_started input data hr fmt M S mx F L hmx hF hS hL (fun h0 => absurd h0 (by omega))
     (fun h0 => absurd h0 (by omega)) Q hreach start (fr + data.size) fr1 _ hst (by omega) hmem
@@ -1137,11 +1141,13 @@ theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     _ (zlib_first input data hr mx F 0 hF) (fun _ _ _ _ _ _ => cont_single rfl (by omega))
 
 /-- `decode` of a zlib stream, run from a fresh instance after `init`, returns
-what `Zlib.decode .zlib` does, as `Decodes` says, and no header. -/
+what `Zlib.decode .zlib` does, as `Decodes` says, and no header, leaving no
+block in the heap. -/
 theorem decode_zlib_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
     (hmem : data.size + 8 * min mx (peak data) + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 30 + data.size * 8 < F) :
     ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Zlib
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ Decodes input data mx (· = .None) (Zlib.decode .zlib data) r :=
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧
+      Decodes input data mx (· = .None) (Zlib.decode .zlib data) r :=
   decode_of input data hr .Zlib (zlibAt data 0) _ mx F (peak data) hmx hmem hF (decode_spec .zlib data)
     (fun r hz => Nat.le_of_eq (zlibAt_peak data r hz).symm)
     (fun h0 r hz => by have := zlibAt_bounds data r.1 r.2 hz; omega) (zlib_empty input data hr mx F)
