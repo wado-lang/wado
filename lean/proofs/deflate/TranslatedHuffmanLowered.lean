@@ -212,18 +212,7 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   refine reaches_of fun mem3 ⟨ts, hm', hw', hex, hmt'⟩ => ?_
   simp only at hm' hw'
   subst hm'
-  obtain ⟨d1, d2, d3, -, -⟩ := hap
-  obtain ⟨-, -, -, -, -, ⟨bs2, bins2, fr2, hh2, iP, iQh, iQp, ifr, iall⟩, -⟩ := hmt'
-  obtain ⟨m3, bs3, bins3, e3, hh3, hk3, hl3⟩ := TranslatedLinear.drop_ok mem3 F P data.size hh2 (Or.inl iP)
-  obtain ⟨m4, bs4, bins4, e4, hh4, hk4, hl4⟩ := TranslatedLinear.drop_ok m3 F Qh (32768 * 4) hh3
-    (Or.inl (hk3 _ iQh (by show Qh ≠ P; omega)))
-  obtain ⟨m5, bs5, bins5, e5, hh5, -, hl5⟩ := TranslatedLinear.drop_ok m4 F Qp (32768 * 4) hh4
-    (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))
-  have hl : ∀ y ∈ m5.blocks, y ∈ B ∧ y.1 ≠ P := fun y hy => by
-    obtain ⟨hy4, hyp⟩ := hl5 y hy
-    obtain ⟨hy3, hyh⟩ := hl4 y hy4
-    obtain ⟨hy2, hyP⟩ := hl3 y hy3
-    exact ⟨(((iall y hy2).resolve_left hyP).resolve_left hyh).resolve_left hyp, hyP⟩
+  obtain ⟨m3, m4, m5, bs5, bins5, fr2, hh5, ifr, hl, e3, e4, e5⟩ := matcher_drops F mem3 hap (by omega) hmt'
   have htok : ∀ t ∈ ts, TokenOk (lensArr fixLit 288) (lensArr fixDist 30) 32768 t :=
     fun t ht => (fixed_token (hex.2 t ht)).1
   have hfl : (ts.flatMap tb).length ≤ 19 * x.length := by

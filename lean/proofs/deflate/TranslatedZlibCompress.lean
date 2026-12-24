@@ -58,8 +58,7 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   refine ⟨out, m3, e3, hi, hh3, fun y hy => ?_⟩
   obtain ⟨hy1, hyP⟩ := hk3 y hy
   have hy1' : y ∈ m1.blocks := hy1
-  rw [hbl, List.mem_cons] at hy1'
-  exact hy1'.resolve_left fun e => hyP (by rw [e])
+  exact mem_of_cons_ne (hbl ▸ hy1') hyP
 
 theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
     (hfirst : ReallocsAs mem0 mem F)

@@ -45,8 +45,7 @@ theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     rw [bind_ok _ _ _ _ _ _ e1]
     exact e3
   obtain ⟨hy1, hyP⟩ := hk3 y hy
-  rw [hbl, List.mem_cons] at hy1
-  exact hy1.resolve_left fun e => hyP (by rw [e])
+  exact mem_of_cons_ne (hbl ▸ hy1) hyP
 
 /-- `init` leaves a fresh instance as it found it. -/
 theorem after_init {α : Type} (f : M α) (F : Nat) (hF : 256 < F) : (init *> f) default F = f default F := by
