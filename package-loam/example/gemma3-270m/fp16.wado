@@ -30,7 +30,7 @@ pub fn checked<affine Bk: Backend>(backend: Bk) with (_, Stdout, Stderr, Preopen
     let Some([generate, expected]) = recorded("generate_fp16.json", "build/logits_fp16.bin") else {
         return;
     };
-    let mut on = backend;
+    let mut on = move backend;
     let params = match gemma::Params::load(&mut on, &FileSource { dir: "build" }) {
         Ok(params) => params,
         Err(e) => {

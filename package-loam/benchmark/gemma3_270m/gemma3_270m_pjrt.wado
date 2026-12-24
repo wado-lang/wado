@@ -1,0 +1,24 @@
+//! Gemma 3 (270M) on Loam's `PjrtBackend`, under `wado run-pjrt` with the
+//! model's directory as the one grant:
+//!
+//!     wado run-pjrt -O2 --no-spectre-mitigation --plugin libtpu.so --dir ../example/gemma3-270m gemma3_270m/gemma3_270m_pjrt.wado
+//!
+//! The argument `decode` picks the tokens after the first in one call of
+//! `decode`, rather than a read back each.
+
+use { args, Environment, Stderr, Stdout } from "core:cli";
+use { Preopens } from "core:fs";
+use { PjrtHost } from "wado-lang:pjrt";
+use { MonotonicClock } from "wasi:clocks";
+use { FileSource, PjrtBackend, Sampling } from "wado-lang:loam";
+use { Model } from "../../example/gemma3-270m/model.wado";
+use { STEPS, timed, timed_by } from "./generate.wado";
+
+export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, PjrtHost) {
+    let mut model = Model::load(PjrtBackend::new(), &FileSource { dir: "build" }).unwrap();
+    if args().contains_str("decode") {
+        timed_by("gemma3-270m", &mut model, |m, ids| m.next_tokens(ids, STEPS, &Sampling {}));
+    } else {
+        timed("gemma3-270m", &mut model);
+    }
+}
