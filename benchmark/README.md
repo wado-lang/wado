@@ -312,31 +312,13 @@ Compress:
 
 <!-- BEGIN GENERATED: zlib/compress -->
 
-<<<<<<< HEAD
-| Implementation               |  Throughput |  ms/iter | vs best |
-| ---------------------------- | ----------: | -------: | ------- |
-| Rust (zlib-rs)               | 323.43 MB/s | 1.953 ms | 1.00x   |
-| JavaScript (node:zlib)       | 201.51 MB/s | 3.134 ms | 1.60x   |
-| **Wado** (core:zlib)         | 139.90 MB/s | 4.514 ms | 2.31x   |
-| **Wado** (core:zlib, no-pgo) | 132.05 MB/s | 4.782 ms | 2.45x   |
-| C (zlib 1.3.1, Wasm)         | 128.86 MB/s | 4.901 ms | 2.51x   |
-||||||| e8606ec7630
-| Implementation               |  Throughput |  ms/iter | vs best |
-| ---------------------------- | ----------: | -------: | ------- |
-| Rust (zlib-rs)               | 323.44 MB/s | 1.952 ms | 1.00x   |
-| JavaScript (node:zlib)       | 200.67 MB/s | 3.147 ms | 1.61x   |
-| **Wado** (core:zlib)         | 136.45 MB/s | 4.628 ms | 2.37x   |
-| C (zlib 1.3.1, Wasm)         | 128.97 MB/s | 4.897 ms | 2.51x   |
-| **Wado** (core:zlib, no-pgo) | 125.48 MB/s | 5.033 ms | 2.58x   |
-=======
 | Implementation                  |  Throughput |  ms/iter | vs best |
 | ------------------------------- | ----------: | -------: | ------- |
-| Rust (zlib-rs)                  | 323.44 MB/s | 1.952 ms | 1.00x   |
-| JavaScript (node:zlib)          | 200.67 MB/s | 3.147 ms | 1.61x   |
-| **Wado** (core:deflate)         | 136.45 MB/s | 4.628 ms | 2.37x   |
-| C (zlib 1.3.1, Wasm)            | 128.97 MB/s | 4.897 ms | 2.51x   |
-| **Wado** (core:deflate, no-pgo) | 125.48 MB/s | 5.033 ms | 2.58x   |
->>>>>>> origin/main
+| Rust (zlib-rs)                  | 323.43 MB/s | 1.953 ms | 1.00x   |
+| JavaScript (node:zlib)          | 201.51 MB/s | 3.134 ms | 1.60x   |
+| **Wado** (core:deflate)         | 139.90 MB/s | 4.514 ms | 2.31x   |
+| **Wado** (core:deflate, no-pgo) | 132.05 MB/s | 4.782 ms | 2.45x   |
+| C (zlib 1.3.1, Wasm)            | 128.86 MB/s | 4.901 ms | 2.51x   |
 
 <!-- END GENERATED -->
 
@@ -344,31 +326,13 @@ Decompress:
 
 <!-- BEGIN GENERATED: zlib/decompress -->
 
-<<<<<<< HEAD
-| Implementation               |  Throughput |  ms/iter | vs best |
-| ---------------------------- | ----------: | -------: | ------- |
-| Rust (zlib-rs)               |   3.07 GB/s | 0.206 ms | 1.00x   |
-| JavaScript (node:zlib)       |   2.04 GB/s | 0.309 ms | 1.50x   |
-| **Wado** (core:zlib, no-pgo) | 985.45 MB/s | 0.641 ms | 3.11x   |
-| **Wado** (core:zlib)         | 952.57 MB/s | 0.663 ms | 3.22x   |
-| C (zlib 1.3.1, Wasm)         | 904.58 MB/s | 0.698 ms | 3.39x   |
-||||||| e8606ec7630
-| Implementation               |  Throughput |  ms/iter | vs best |
-| ---------------------------- | ----------: | -------: | ------- |
-| Rust (zlib-rs)               |   3.07 GB/s | 0.206 ms | 1.00x   |
-| JavaScript (node:zlib)       |   1.92 GB/s | 0.330 ms | 1.60x   |
-| **Wado** (core:zlib)         | 952.20 MB/s | 0.663 ms | 3.22x   |
-| **Wado** (core:zlib, no-pgo) | 944.97 MB/s | 0.668 ms | 3.25x   |
-| C (zlib 1.3.1, Wasm)         | 904.41 MB/s | 0.698 ms | 3.39x   |
-=======
 | Implementation                  |  Throughput |  ms/iter | vs best |
 | ------------------------------- | ----------: | -------: | ------- |
 | Rust (zlib-rs)                  |   3.07 GB/s | 0.206 ms | 1.00x   |
-| JavaScript (node:zlib)          |   1.92 GB/s | 0.330 ms | 1.60x   |
-| **Wado** (core:deflate)         | 952.20 MB/s | 0.663 ms | 3.22x   |
-| **Wado** (core:deflate, no-pgo) | 944.97 MB/s | 0.668 ms | 3.25x   |
-| C (zlib 1.3.1, Wasm)            | 904.41 MB/s | 0.698 ms | 3.39x   |
->>>>>>> origin/main
+| JavaScript (node:zlib)          |   2.04 GB/s | 0.309 ms | 1.50x   |
+| **Wado** (core:deflate, no-pgo) | 985.45 MB/s | 0.641 ms | 3.11x   |
+| **Wado** (core:deflate)         | 952.57 MB/s | 0.663 ms | 3.22x   |
+| C (zlib 1.3.1, Wasm)            | 904.58 MB/s | 0.698 ms | 3.39x   |
 
 <!-- END GENERATED -->
 

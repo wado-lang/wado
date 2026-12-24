@@ -56,13 +56,7 @@ Reads gzip data from stdin and decompresses it.
 
 | Language | Size (bytes) | Notes                                  |
 | -------- | -----------: | -------------------------------------- |
-<<<<<<< HEAD
-| wado     |       26,106 | stdin + gzip decompress (core:zlib)    |
-||||||| e8606ec7630
-| wado     |       25,847 | stdin + gzip decompress (core:zlib)    |
-=======
-| wado     |       25,847 | stdin + gzip decompress (core:deflate) |
->>>>>>> origin/main
+| wado     |       26,106 | stdin + gzip decompress (core:deflate) |
 | c        |       36,316 | stdin + gzip decompress (zlib 1.3.1)   |
 | zig      |       47,393 | stdin + gzip decompress (std.compress) |
 | rust     |       91,141 | stdin + gzip decompress (zlib-rs)      |
