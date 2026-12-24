@@ -9,7 +9,9 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use serde_json::json;
-use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
+use wado_lsp::host::discovery::{
+    Disk, PackageFiles, absolute, absolute_existing, nearest_manifest_dir,
+};
 use wado_lsp::host::package_sources::PackageSources;
 use wado_lsp::{
     DefinitionResult, DocumentHighlight, HighlightKind, HoverResult, Position, ReferenceLocation,
@@ -26,7 +28,7 @@ use crate::compile::{
     Settled, attach_manifest_and_component_deps, attach_manifest_deps, load_nearest_manifest,
     maybe_run_pipeline, maybe_run_pipeline_for,
 };
-use crate::compiler_host::FilesystemCompilerHost;
+use crate::compiler_host::{FilesystemCompilerHost, StaleOutputs};
 use crate::dep_component::Acquisition;
 use crate::discover;
 use crate::knobs::cores;
@@ -77,10 +79,8 @@ async fn load_query(filename: &str) -> Result<PreparedQuery, String> {
     let uri = wado_lsp::Uri::from_file_path(&entry).as_str().to_string();
 
     let mut engine = wado_lsp::Engine::new();
-    match run_generators_for(&entry, &host, manifest_pair).await {
-        Some(invocations) => engine.open_document_with_invocations(&uri, source, invocations),
-        None => engine.open_document(&uri, source),
-    }
+    let invocations = run_generators_for(&entry, &host, manifest_pair).await;
+    engine.open_document_with_invocations(&uri, source, invocations);
 
     Ok(PreparedQuery { uri, engine, host })
 }
@@ -106,9 +106,11 @@ fn entry_host(
 
 /// The host a query analyzes through, based at `base`. A query reads tests as
 /// readily as the body, so it imports the dev-dependencies `wado test` does.
+/// It writes what the generators produce and deletes nothing.
 fn analysis_host(base: &Path) -> FilesystemCompilerHost {
     FilesystemCompilerHost::silent(base.to_path_buf())
         .with_dev_dependencies(DevDependencies::Imported)
+        .with_stale_outputs(StaleOutputs::Kept)
 }
 
 /// Run any kiln generators declared in `entry_file` natively (wasmtime) and
@@ -117,18 +119,18 @@ fn analysis_host(base: &Path) -> FilesystemCompilerHost {
 ///
 /// Writes generator outputs to disk exactly as `wado compile` does — the
 /// pipeline is cache-aware, so a valid cache is reused rather than rebuilt.
-/// Returns `None` on any pipeline failure; the caller then opens the document
-/// without an override, degrading to consume-only on-disk discovery.
+/// Empty on any pipeline failure, which leaves every clause to the engine's
+/// on-disk discovery.
 async fn run_generators_for(
     entry_file: &Path,
     host: &FilesystemCompilerHost,
     manifest_pair: Option<ProjectManifest>,
-) -> Option<InvocationIndex> {
+) -> InvocationIndex {
     match maybe_run_pipeline(entry_file, host, false, manifest_pair).await {
-        Ok(outcome) => Some(outcome.invocations),
+        Ok(outcome) => outcome.invocations,
         Err(e) => {
             warn_generators_failed(&e.to_string());
-            None
+            InvocationIndex::new()
         }
     }
 }
@@ -346,42 +348,39 @@ async fn query_env(base: &str) -> Result<QueryEnv, CliExit> {
 }
 
 /// Open an engine on a synthetic entry that `use`s each module in `imports`,
-/// optionally with a precomputed kiln redirect index (see [`module_invocations`]).
-fn open_entry(
-    uri: &str,
-    imports: &[String],
-    invocations: Option<InvocationIndex>,
-) -> wado_lsp::Engine {
+/// with the kiln redirect index [`run_module_generators`] built for them.
+fn open_entry(uri: &str, imports: &[String], invocations: InvocationIndex) -> wado_lsp::Engine {
     let mut synthetic = String::new();
     for (i, module) in imports.iter().enumerate() {
         synthetic.push_str(&use_declaration(&format!("__wado_q{i}"), module));
     }
     let mut engine = wado_lsp::Engine::new();
-    match invocations {
-        Some(index) => engine.open_document_with_invocations(uri, synthetic, index),
-        None => engine.open_document(uri, synthetic),
-    }
+    engine.open_document_with_invocations(uri, synthetic, invocations);
     engine
 }
 
-/// Run the generators that `modules` and what they import declare, and return
-/// a redirect index keyed the way the loader sees each module when the
-/// synthetic entry imports it. A module that is no file (`core:` / `wasi:` /
-/// a dependency name) declares none.
-///
-/// `None` when a generator could not run, so the query degrades to
-/// consume-only, which finds on disk what the others wrote. An invalid
-/// manifest governing a module is an error.
-async fn module_invocations(
-    modules: &[String],
-    env: &QueryEnv,
-) -> Result<Option<InvocationIndex>, CliExit> {
+/// What the generators of a query's modules produced.
+#[derive(Default)]
+struct Generated {
+    /// Keyed the way the loader sees each module when the synthetic entry
+    /// imports it.
+    invocations: InvocationIndex,
+    /// Every file they hold.
+    outputs: IndexSet<PathBuf>,
+}
+
+/// Run the generators that `modules` and what they import declare. A module
+/// that is no file (`core:` / `wasi:` / a dependency name) declares none. One
+/// whose generators cannot run is warned of, and its clauses are left to the
+/// engine's on-disk discovery.
+async fn run_module_generators(modules: &[String], env: &QueryEnv) -> Result<Generated, CliExit> {
     let package = wado_compiler::PackageSources {
-        root: env.base_dir.to_string_lossy().into_owned(),
+        root: WadoPath::of_host(&env.base_dir)
+            .map_err(|reason| CliExit::error(format!("{}: {reason}", env.base_dir.display())))?,
         members: modules.to_vec(),
         given_worlds: BTreeMap::new(),
     };
-    let mut invocations = InvocationIndex::new();
+    let mut generated = Generated::default();
     // What earlier runs walked, by the root their paths are spelled from: a
     // package's, or outside one the module's own directory.
     let mut settled: IndexMap<PathBuf, Settled> = IndexMap::new();
@@ -395,13 +394,17 @@ async fn module_invocations(
         // A generator's relative inputs resolve against its declaring file's
         // directory, so its host is based there and not at `base_dir`. Host
         // and pipeline share one manifest load, anchored at the module.
-        let project = load_nearest_manifest(&file, &Disk).map_err(CliExit::error)?;
-        let host = entry_host(&file, project.as_ref(), env.host.run_cache());
-        let root = match &project {
-            Some(project) => project.root.clone(),
-            None => file.parent().expect("a module names a file").to_path_buf(),
+        let dir = file.parent().expect("a module names a file");
+        let root = nearest_manifest_dir(dir, &Disk).unwrap_or_else(|| dir.to_path_buf());
+        let project = match load_nearest_manifest(&file, &Disk) {
+            Ok(project) => project,
+            Err(e) => {
+                failures.insert(format!("{}: {e}", root.display()));
+                continue;
+            }
         };
-        let settled = settled.entry(root).or_default();
+        let host = entry_host(&file, project.as_ref(), env.host.run_cache());
+        let settled = settled.entry(root.clone()).or_default();
         let walked = settled.clone();
         let run = Box::pin(maybe_run_pipeline_for(
             &file,
@@ -412,12 +415,18 @@ async fn module_invocations(
             settled,
         ));
         match run.await {
-            Ok(outcome) => package.adopt_member_invocations(
-                module,
-                &identity,
-                &outcome.invocations,
-                &mut invocations,
-            ),
+            Ok(outcome) => {
+                package.adopt_member_invocations(
+                    module,
+                    &identity,
+                    &outcome.invocations,
+                    &mut generated.invocations,
+                );
+                let outputs = outcome.outputs.files().iter();
+                generated
+                    .outputs
+                    .extend(outputs.map(|output| absolute(&root.join(output))));
+            }
             Err(e) => {
                 // Its other clauses are left for the next module that imports them.
                 *settled = walked;
@@ -428,7 +437,7 @@ async fn module_invocations(
     for failure in &failures {
         warn_generators_failed(failure);
     }
-    Ok(failures.is_empty().then_some(invocations))
+    Ok(generated)
 }
 
 /// Build a single-module query context (the notation's module only). Used by
@@ -437,8 +446,8 @@ async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery,
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
     let modules = std::slice::from_ref(&parsed.module);
-    let invocations = module_invocations(modules, &env).await?;
-    let engine = open_entry(&env.uri, modules, invocations);
+    let generated = run_module_generators(modules, &env).await?;
+    let engine = open_entry(&env.uri, modules, generated.invocations);
     Ok(SymbolQuery {
         parsed,
         engine,
@@ -500,13 +509,27 @@ pub(crate) async fn open_package_for_edit(
 /// programs may hold. What is left out, and an error no file answers for, are
 /// warned of, since either leaves the answer short. The engine comes back with
 /// the specs of the files left out.
+///
+/// A generator's output is loaded for the module importing it, never as one of
+/// its own, which would make its declarations two. So it can be no target.
 async fn open_workspace(
     env: &QueryEnv,
     mut loadable: Vec<String>,
     target: Option<&str>,
 ) -> Result<(wado_lsp::Engine, Vec<String>), CliExit> {
     loadable.retain(|spec| Some(spec.as_str()) != target);
-    let invocations = module_invocations(&imports_with_target(target, &loadable), env).await?;
+    let Generated {
+        invocations,
+        outputs,
+    } = run_module_generators(&imports_with_target(target, &loadable), env).await?;
+    let is_output = |spec: &str| outputs.contains(&absolute(&env.base_dir.join(spec)));
+    if let Some(target) = target.filter(|target| is_output(target)) {
+        return Err(CliExit::error(format!(
+            "`{target}` is generated, so it is no module of its own: \
+             name a use of it by position instead"
+        )));
+    }
+    loadable.retain(|spec| !is_output(spec));
     let mut dropped = Vec::new();
     loop {
         let engine = open_entry(

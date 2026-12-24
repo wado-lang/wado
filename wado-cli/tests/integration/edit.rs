@@ -3,6 +3,8 @@
 
 use std::fs;
 
+use std::path::PathBuf;
+
 use predicates::prelude::*;
 
 use crate::common::{kiln_consumer_fixture, wado_in};
@@ -252,4 +254,84 @@ fn rename_reaches_the_modules_that_import_generated_code() {
         .success()
         .stdout(predicate::str::contains("tests/t.wado:2:27"))
         .stderr(predicate::str::contains("left out").not());
+}
+
+/// [`kiln_consumer_fixture`] with [`LIB`] and a user of it whose generator
+/// writes `src/generated/greeting.wado`.
+fn generating_beside_the_source(dir: &tempfile::TempDir) -> PathBuf {
+    let app = kiln_consumer_fixture(dir.path());
+    write_under(dir, "app/src/lib.wado", LIB);
+    write_under(dir, "app/src/greeting.idl", "anything\n");
+    write_under(
+        dir,
+        "app/src/uses.wado",
+        "use { greeting } from \"./greeting.idl\" with {\n    generator: { module: \"lib:gen\", output_dir: \"./generated\" },\n};\nuse { helper } from \"./lib.wado\";\npub fn both() -> String { return `${greeting()}${helper()}`; }\n",
+    );
+    app
+}
+
+/// A module whose generator cannot run costs the answer that module alone,
+/// whether its clause or its package's manifest is at fault.
+#[test]
+fn a_module_that_generates_nothing_leaves_the_others_searched() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = generating_beside_the_source(&dir);
+    let write = |name: &str, text: &str| write_under(&dir, name, text);
+    write(
+        "app/src/broken.wado",
+        "use { greeting } from \"./missing.idl\" with {\n    generator: { module: \"lib:gen\" },\n};\npub fn b() -> String { return greeting(); }\n",
+    );
+    write("app/nested/wado.toml", "this is not toml [");
+    write("app/nested/src/n.wado", "pub fn n() -> i32 { return 1; }\n");
+    wado_in(&app)
+        .args(["query", "references", "--symbol", "./src/lib.wado#helper"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("src/uses.wado:5:"))
+        .stderr(predicate::str::contains("nested: invalid wado.toml"));
+}
+
+/// Reading deletes nothing: a generated file no clause it ran accounts for may
+/// be another module's.
+#[test]
+fn a_query_deletes_no_generated_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = generating_beside_the_source(&dir);
+    write_under(
+        &dir,
+        "app/src/generated/other.wado",
+        "#![generated(by = \"other\", sources = [])]\npub fn other() -> i32 { return 1; }\n",
+    );
+    let other = app.join("src/generated/other.wado");
+    wado_in(&app)
+        .args(["query", "references", "--symbol", "./src/lib.wado#helper"])
+        .assert()
+        .success();
+    assert!(app.join("src/generated/greeting.wado").exists());
+    assert!(other.exists(), "a symbol query deleted {}", other.display());
+    wado_in(&app)
+        .args(["query", "diagnostics", "src/uses.wado"])
+        .assert()
+        .success();
+    assert!(other.exists(), "a file query deleted {}", other.display());
+}
+
+/// A generator's output belongs to the module importing it. Named by its own
+/// path, a declaration in it has no users there to find or to rename.
+#[test]
+fn a_generators_output_is_no_module_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = generating_beside_the_source(&dir);
+    let refused = || predicate::str::contains("`./src/generated/greeting.wado` is generated");
+    let notation = "./src/generated/greeting.wado#greeting";
+    for args in [
+        &["query", "references", "--symbol", notation][..],
+        &["edit", "rename", "--apply", notation, "hi"],
+    ] {
+        wado_in(&app)
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(refused());
+    }
 }

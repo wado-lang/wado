@@ -250,14 +250,12 @@ impl Locator {
 fn parse_locator(base: &Path, root: &Path, locator: &str) -> Result<Locator, CliExit> {
     // The module spec of `path` from `root`, which the rename reaches.
     let spec = |path: &Path, written: &str| {
-        path.strip_prefix(root)
-            .map(|relative| format!("./{}", display_path(relative)))
-            .map_err(|_| {
-                CliExit::error(format!(
-                    "'{written}' is outside '{}', which the rename reaches",
-                    root.display()
-                ))
-            })
+        path.strip_prefix(root).map(display_path).map_err(|_| {
+            CliExit::error(format!(
+                "'{written}' is outside '{}', which the rename reaches",
+                root.display()
+            ))
+        })
     };
     // From the right, so a Windows drive letter stays in the file.
     let mut parts = locator.rsplitn(3, ':');

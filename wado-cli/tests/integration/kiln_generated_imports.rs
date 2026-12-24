@@ -5,6 +5,7 @@
 use predicates::prelude::*;
 use std::fs;
 use std::path::Path;
+use wado_compiler::kiln::InvocationIndex;
 
 use crate::common::{wado_in, write_app, write_library, write_package};
 
@@ -249,7 +250,7 @@ fn the_editor_finds_what_a_build_generated_from_generated_code() {
     let index = futures::executor::block_on(wado_lsp::kiln::prepare_invocations(
         &entry_name,
         &ast,
-        None,
+        InvocationIndex::new(),
         &host,
     ));
     // The entry's clause and the one its generated code writes.
