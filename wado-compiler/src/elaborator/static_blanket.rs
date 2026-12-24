@@ -232,7 +232,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// What writing `trait_args` on the trait of `blanket`, reached at
     /// `receiver_type_id`, settles of [`Self::picked_blanket_signature`]: each
     /// type of its frame with the written one standing for it.
-    pub(super) fn blanket_settled_by_spelling(
+    fn blanket_settled_by_spelling(
         &mut self,
         blanket: DefId,
         receiver_type_id: TypeId,
@@ -629,6 +629,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             trait_frame: (sig.trait_frame.iter())
                 .map(|(&param, &arg)| (param, self.substitute_map_in_frame(&settled, arg)))
                 .collect(),
+            settled: self.blanket_settled_by_spelling(blanket, receiver_type, trait_args),
         }
     }
 

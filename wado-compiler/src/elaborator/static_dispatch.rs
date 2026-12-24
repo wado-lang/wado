@@ -20,7 +20,6 @@ use super::call::SigChoice;
 use super::call::StaticArgsReceiver;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
-use super::call::WrittenStatic;
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::instantiate::InstanceKind;
@@ -44,7 +43,6 @@ use super::static_args::StaticSolve;
 use super::static_call::ReceiverId;
 use super::static_call::StaticLookup;
 use super::static_call::StaticQuery;
-use super::trait_env::ImplTargetKey;
 use super::types::FunctionContext;
 use super::types::TypeError;
 use crate::Span;
@@ -804,23 +802,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .is_none_or(|(link, _)| *link != target_type_id);
         let declaring = owner.filter(|(link, _)| self.is_declaring_link(*link));
         let declaring_type = declaring.as_ref().map_or(target_type_id, |(link, _)| *link);
-        let declaring_key = declaring.map(|(_, key)| key);
-        let key = declaring_key.or_else(|| self.tysys.static_receiver_key(target_type_id));
         // The head as written names the receiver only where the key is the
         // target's own; a link below it has no spelling of its own.
-        let own_key = self.receiver_of(target_type_id);
-        let lookup_receiver = key.map(|key| {
-            let receiver = ReceiverId::keyed(key, None);
-            match &head {
-                Some(head) if receiver.key() == own_key.key() => {
-                    receiver.written_as(&unalias_namespace_member(&head.name))
-                }
-                _ => receiver,
+        let spelled = self.receiver_of(target_type_id);
+        let key = declaring.map_or_else(|| spelled.key().clone(), |(_, key)| key);
+        let lookup_receiver = ReceiverId::keyed(key, None);
+        let lookup_receiver = match &head {
+            Some(head) if lookup_receiver.key() == spelled.key() => {
+                lookup_receiver.written_as(&unalias_namespace_member(&head.name))
             }
-        });
-        let static_receiver = lookup_receiver.as_ref().map(ReceiverId::key);
+            _ => lookup_receiver,
+        };
+        let static_receiver = lookup_receiver.key();
 
-        let spelled = own_key.at_type(Some(target_type_id));
         // A default body's `Self::m(self)` names its trait, as `Tr::m(self)` does.
         let qualifier = match required_trait {
             Some(decl)
@@ -864,15 +858,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `Type::<T>::method()` parses as a static-method call and never
         // reaches `resolve_call`, which checks the bare spelling. The receiver
         // key comes from the resolved target type, as every lookup below does.
-        if let Some(receiver) = &lookup_receiver {
-            self.check_static_call_visibility(
-                &receiver.at_type(Some(declaring_type)),
-                &[],
-                &static_call.method,
-                Some(static_call.id),
-                static_call.span,
-            );
-        }
+        self.check_static_call_visibility(
+            &lookup_receiver.at_type(Some(declaring_type)),
+            &[],
+            &static_call.method,
+            Some(static_call.id),
+            static_call.span,
+        );
 
         // `Result::<i32, String>::Ok(42)`: the head's arguments are the
         // turbofish of `Result::Ok`. A spelling naming a trait asks for no case.
@@ -937,24 +929,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ),
             None => Vec::new(),
         };
-        let typed_receiver = lookup_receiver
-            .as_ref()
-            .map(|receiver| receiver.at_type(Some(target_type_id)));
-        let preselected = match &typed_receiver {
-            Some(receiver) => self.preselect_static_args(
-                StaticReceiver {
-                    required_trait,
-                    required_args,
-                    expected_return: expected_type,
-                    ..StaticReceiver::of(receiver)
-                },
-                &static_call.method,
-                &static_call.args,
-                static_call.span,
-                ctx,
-            ),
-            None => PreselectedArg::Undecided,
-        };
+        let typed_receiver = lookup_receiver.at_type(Some(target_type_id));
+        let preselected = self.preselect_static_args(
+            StaticReceiver {
+                required_trait,
+                required_args,
+                expected_return: expected_type,
+                ..StaticReceiver::of(&typed_receiver)
+            },
+            &static_call.method,
+            &static_call.args,
+            static_call.span,
+            ctx,
+        );
         if matches!(preselected, PreselectedArg::Reported) {
             return TypeTable::ERROR;
         }
@@ -966,37 +953,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             picked => picked.as_deref(),
         };
 
-        let mut resolved = match &typed_receiver {
-            Some(receiver) => self.static_callee_params(
-                receiver,
-                &static_call.method,
-                arg_types,
-                (required_trait, required_args),
-                expected_type,
-            ),
-            None => StaticLookup::NotStatic,
-        };
+        let mut resolved = self.static_callee_params(
+            &typed_receiver,
+            &static_call.method,
+            arg_types,
+            (required_trait, required_args),
+            expected_type,
+        );
         // The variables of the `_`s written, which no signature answers yet.
         let written_vars: Vec<TypeId> = (receiver_holes.iter().copied())
             .chain(self.vars_holding_written_holes(required_args))
             .collect();
         // Resolve method-level type arguments
         let mut method_type_args: Vec<TypeId> = self.resolve_turbofish_args(&static_call.type_args);
-        let qualified = |this: &Self, receiver: &ReceiverId| {
-            let head = receiver.spelled(this.tysys.resolutions.defs());
-            format!("{head}::{}", static_call.method)
-        };
+        let qualified = format!(
+            "{}::{}",
+            lookup_receiver.spelled(self.tysys.resolutions.defs()),
+            static_call.method
+        );
         // Impls the preselect leaves apart are told apart by the arguments'
         // types, read before one is chosen.
         let mut pretyped_args = None;
-        if matches!(resolved, StaticLookup::Overloaded { .. })
-            && let Some(receiver) = &typed_receiver
-        {
+        if matches!(resolved, StaticLookup::Overloaded { .. }) {
             let site = ArgsSite {
                 args: &static_call.args,
                 type_args: method_type_args.clone(),
                 span: static_call.span,
-                name: &qualified(self, receiver),
+                name: &qualified,
                 expected_type,
                 receiver: StaticArgsReceiver::Param,
                 self_type: Some(target_type_id),
@@ -1014,7 +997,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 ControlFlow::Break(reported) => return reported,
             };
             resolved = self.static_callee_params(
-                receiver,
+                &typed_receiver,
                 &static_call.method,
                 Some(&args),
                 (required_trait, required_args),
@@ -1059,40 +1042,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         // The callee's slots, and what the spelling says of them: what it wrote
         // is settled before the arguments are typed, and a `_` as they are.
-        let (signature, settled) = match (&callee_sig, blanket) {
-            (Some(sig), _) => (
-                Some(CalleeSignature::of_method(sig, self.sig_slots(sig))),
-                self.settled_by_spelling(
+        let signature = match (&callee_sig, blanket) {
+            (Some(sig), _) => Some(CalleeSignature {
+                settled: self.settled_by_spelling(
                     sig,
                     link,
                     &static_call.method,
                     required_args,
                     static_call.args.len(),
                 ),
-            ),
-            (None, Some(blanket)) => {
-                let method = &static_call.method;
-                (
-                    Some(self.picked_blanket_signature(
-                        blanket,
-                        method,
-                        target_type_id,
-                        required_args,
-                    )),
-                    self.blanket_settled_by_spelling(blanket, target_type_id, required_args),
-                )
-            }
-            (None, None) => (None, Vec::new()),
+                ..CalleeSignature::of_method(sig, self.sig_slots(sig))
+            }),
+            (None, Some(blanket)) => Some(self.picked_blanket_signature(
+                blanket,
+                &static_call.method,
+                target_type_id,
+                required_args,
+            )),
+            (None, None) => None,
         };
 
         // The module those defaults were written in, so their bodies answer to
         // it rather than to this call site. The signature answers for a default
         // its own declaration did not write — a trait's, on an impl's method.
         let static_method_module = defaults_module.or_else(|| {
-            static_receiver.and_then(|receiver| {
-                self.static_method_entry(receiver, &static_call.method)
-                    .map(|e| e.module.clone())
-            })
+            self.static_method_entry(static_receiver, &static_call.method)
+                .map(|e| e.module.clone())
         });
 
         // Before anything counts the turbofish's slots, since a pack's
@@ -1114,25 +1089,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ResolvedType::Newtype { def, .. } if inherited.is_some() => Some(*def),
             _ => None,
         };
-        let declaring_link = static_receiver.and_then(ImplTargetKey::decl);
+        let declaring_link = static_receiver.decl();
         let (_, expected_at_base) =
             self.at_inherited_base(newtype, declaring_link, &[], expected_type);
         let mut slots = Vec::new();
         let mut inst = None;
         let mut args = if signature.is_some() {
-            let receiver = (lookup_receiver.as_ref()).expect("a callee is found by its receiver");
             let resolved_args = match self.resolve_args_against(
                 signature,
                 ArgsSite {
                     args: &static_call.args,
                     type_args: method_type_args.clone(),
                     span: static_call.span,
-                    name: &qualified(self, receiver),
+                    name: &qualified,
                     expected_type: expected_at_base,
-                    receiver: StaticArgsReceiver::Written(WrittenStatic {
-                        settled: &settled,
-                        inherited,
-                    }),
+                    receiver: StaticArgsReceiver::Written(inherited),
                     self_type: Some(target_type_id),
                 },
                 pretyped_args,
@@ -1164,9 +1135,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // The callee's slots, as every spelling of a static settles them.
         let mut impl_args = Vec::new();
-        if let Some(sig) = &callee_sig
-            && let Some(receiver) = &lookup_receiver
-        {
+        if let Some(sig) = &callee_sig {
+            let receiver = &lookup_receiver;
             let (args_at_base, _) = self.at_inherited_base(newtype, declaring_link, &args, None);
             let solved = self.solve_static_slots(
                 sig,
@@ -1492,8 +1462,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_info.cm_name =
             match declaration.and_then(|def| self.tysys.signatures.method_sig(def)) {
                 Some(sig) => sig.cm_name.clone(),
-                None => static_receiver
-                    .and_then(|key| self.qualified_method_sig(key, &static_call.method))
+                None => (self.qualified_method_sig(static_receiver, &static_call.method))
                     .and_then(|sig| sig.cm_name),
             };
 
@@ -1865,21 +1834,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// a trait in scope whose target and bounds may hold. Where none may, no
     /// answer to an open `_` could make the call resolve.
     fn static_may_resolve(
-        &self,
+        &mut self,
         target: TypeId,
         method_name: &str,
         required_trait: Option<DefId>,
         required_args: &[TypeId],
     ) -> bool {
-        let inherent = required_trait.is_none()
-            && self.tysys.static_receiver_key(target).is_some_and(|key| {
-                let args = (self.tysys)
-                    .receiver_declaring_args(Some(target), &[], key.decl())
-                    .unwrap_or_default();
-                self.static_method_entries(&key, method_name)
-                    .any(|entry| self.declaration_reaches(entry.method_id, &args))
-            });
-        inherent
+        let inherent = |this: &mut Self| {
+            let receiver = this.receiver_of(target);
+            let owner = this.static_owner_key(&receiver, method_name);
+            let args = (this.tysys)
+                .receiver_declaring_args(Some(target), &[], owner.decl())
+                .unwrap_or_default();
+            this.static_method_entries(&owner, method_name)
+                .any(|entry| this.declaration_reaches(entry.method_id, &args))
+        };
+        required_trait.is_none() && inherent(self)
             || self.tysys.built_solver().is_some_and(|bridge| {
                 bridge.may_answer(
                     &self.tysys,

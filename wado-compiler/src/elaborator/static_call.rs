@@ -25,7 +25,7 @@ use super::sem::types::CalleeParams;
 use super::sig::MethodSig;
 use super::solver_bridge::{ImplAsk, Ordered};
 use super::synth::ArgClass;
-use super::trait_env::{ImplHeader, ImplMethodEntry, ImplTargetKey};
+use super::trait_env::{ImplMethodEntry, ImplTargetKey};
 use super::trait_query::DerivedAt;
 use super::types::{OverloadedCallForm, TraitMethodMatch, TypeError};
 use super::tysys::TypeSystem;
@@ -215,7 +215,7 @@ pub(super) struct StaticOffer {
     pub(super) method_id: DefId,
     pub(super) origin: CandidateOrigin,
     pub(super) selector: Selector,
-    /// The declaration's result, written in the block's own frame.
+    /// The declaration's result, at the receiver as `selector` is.
     pub(super) return_type: TypeId,
 }
 
@@ -869,7 +869,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// [`Self::newtype_static_target`], at the type the chain gives that link.
-    fn newtype_static_link(
+    pub(super) fn newtype_static_link(
         &mut self,
         receiver: &ReceiverId,
         method_name: &str,
@@ -1148,7 +1148,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .into_iter()
             .chain(resource_static)
             .chain(inherited)
-            .filter_map(|method_id| self.tysys.own_candidate(method_id))
+            .filter_map(|method_id| {
+                (self.tysys).own_candidate(&self.annotate_ctx, method_id, receiver_args)
+            })
             .collect()
     }
 
@@ -1362,69 +1364,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the impl declares rather than the trait it names.
         candidates.retain(|c| self.selector_admits(&c.selector, arg_types));
         if let Some(expected) = expected_return {
-            self.narrow_to_expected_return(&mut candidates, expected, |c| {
-                let block = match &c.supply {
-                    Some(supply) => Some(supply.impl_def),
-                    None => self
-                        .tysys
-                        .signatures
-                        .method_sig(c.method_id)
-                        .and_then(|sig| sig.declaring_impl),
-                };
-                match (block, receiver_type) {
-                    (Some(block), Some(receiver)) => {
-                        self.tysys
-                            .at_receiver(&self.annotate_ctx, block, receiver, c.return_type)
-                    }
-                    _ => c.return_type,
-                }
-            });
+            self.narrow_to_expected_return(&mut candidates, expected, |c| c.return_type);
         }
-        // Among what the arguments admit, the earlier origin outranks: the
-        // receiver's own before a written body, a written body before an
-        // inherited one. Untyped, they still separate parameter lists that
-        // differ.
+        // Arguments not typed yet still separate parameter lists that differ,
+        // so nothing outranks until they are.
         let separated_by_args = typed_args.is_none()
             && (candidates.windows(2)).any(|pair| pair[0].selector != pair[1].selector);
-        if !separated_by_args && let Some(best) = candidates.iter().map(|c| c.origin).min() {
-            candidates.retain(|c| c.origin == best);
-        }
-        if let Some(tied) = self.rank_slot_leaving_impls(&mut candidates, arg_types, declaring_args)
+        if !separated_by_args
+            && let Some(tied) =
+                self.rank_admitted(&mut candidates, arg_types, declaring_args, receiver_type)
         {
             return tied;
-        }
-        if candidates.len() > 1
-            && let Some(receiver) = receiver_type
-        {
-            match self.order_among(&candidates, receiver) {
-                Some(Ordered::One(Some(chosen))) => {
-                    candidates.retain(|c| c.supply.as_ref().is_some_and(|s| s.impl_def == chosen));
-                }
-                Some(Ordered::AmbiguousBlankets(tied)) => {
-                    let blocks: Vec<DefId> = tied.into_iter().flatten().collect();
-                    let slots =
-                        self.tysys
-                            .impl_slots(&self.annotate_ctx, blocks[0], declaring_args);
-                    let trait_args = self
-                        .tysys
-                        .type_table
-                        .borrow_mut()
-                        .impl_trait_args_at(blocks[0], &slots);
-                    return Selection::Tied { blocks, trait_args };
-                }
-                // The arguments and the count below decide these: the order
-                // left more than one, or named no block of its own.
-                Some(
-                    Ordered::One(None)
-                    | Ordered::Nothing
-                    | Ordered::OutOfScope { .. }
-                    | Ordered::AmbiguousTraits(_)
-                    | Ordered::Overloaded(_)
-                    | Ordered::Duplicated(_)
-                    | Ordered::Undecided(_),
-                )
-                | None => {}
-            }
         }
         // At `!` every blanket reaches the receiver and the call traps once
         // monomorphized, whichever is instantiated: the first written serves.
@@ -1450,6 +1400,50 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     supplies.iter().map(|s| s.trait_name.to_display()).collect(),
                 )
             }
+        }
+    }
+
+    /// Leave of `candidates`, which the arguments admit, those no other
+    /// outranks: the earlier origin first, a written body before an inherited
+    /// one, then as a method call's selection ranks them. Those tied by it are
+    /// returned.
+    fn rank_admitted(
+        &self,
+        candidates: &mut Vec<Candidate>,
+        arg_types: &[TypeId],
+        declaring_args: &[TypeId],
+        receiver_type: Option<TypeId>,
+    ) -> Option<Selection> {
+        if let Some(best) = candidates.iter().map(|c| c.origin).min() {
+            candidates.retain(|c| c.origin == best);
+        }
+        if let Some(tied) = self.rank_slot_leaving_impls(candidates, arg_types, declaring_args) {
+            return Some(tied);
+        }
+        if candidates.len() < 2 {
+            return None;
+        }
+        match self.order_among(candidates, receiver_type?)? {
+            Ordered::One(Some(chosen)) => {
+                candidates.retain(|c| c.supply.as_ref().is_some_and(|s| s.impl_def == chosen));
+                None
+            }
+            Ordered::AmbiguousBlankets(tied) => {
+                let blocks: Vec<DefId> = tied.into_iter().flatten().collect();
+                let slots = (self.tysys).impl_slots(&self.annotate_ctx, blocks[0], declaring_args);
+                let trait_args =
+                    (self.tysys.type_table.borrow_mut()).impl_trait_args_at(blocks[0], &slots);
+                Some(Selection::Tied { blocks, trait_args })
+            }
+            // The count of what is left decides these: the order left more
+            // than one, or named no block of its own.
+            Ordered::One(None)
+            | Ordered::Nothing
+            | Ordered::OutOfScope { .. }
+            | Ordered::AmbiguousTraits(_)
+            | Ordered::Overloaded(_)
+            | Ordered::Duplicated(_)
+            | Ordered::Undecided(_) => None,
         }
     }
 
@@ -1671,9 +1665,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .trait_env
                     .fq_trait_of_impl(header, &self.tysys.resolutions)?;
                 let trait_decl = self.tysys.signatures.impl_trait(impl_def)?;
-                let offer = self
-                    .tysys
-                    .impl_static_offer(header, impl_def, method_name)?;
+                let ctx = &self.annotate_ctx;
+                let offer =
+                    (self.tysys).impl_static_offer(ctx, impl_def, method_name, receiver_args)?;
                 Some(Candidate {
                     supply: Some(TraitSupply {
                         impl_def,
@@ -1781,25 +1775,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
-    /// What the arguments are checked against for a static a block offers: its
-    /// parameters past any receiver. A block parameter only the trait's
-    /// arguments name stays a slot there, which admits by shape.
-    fn offered_selector(sig: &MethodSig) -> Selector {
-        let first = sig.first_value_param().min(sig.decl.param_types.len());
-        match &sig.decl.param_types[first..] {
-            [] => Selector::Absent,
-            params => Selector::Params(params.to_vec()),
-        }
-    }
-
-    /// What an `impl` block offers for `method_name`: the body it wrote, else the trait
-    /// default. One walk, so the argument survey and the rules see one candidate set.
+    /// What an `impl` block offers for `method_name` on a receiver with
+    /// `receiver_args`: the body it wrote, else the trait default. One walk, so
+    /// the argument survey and the rules see one candidate set.
+    ///
+    /// The arguments are of the receiver's types, so the offer is read there.
+    /// A block parameter only the trait's arguments name stays a slot, which
+    /// admits by shape.
     pub(super) fn impl_static_offer(
         &self,
-        header: &ImplHeader,
+        ctx: &Scope,
         impl_def: DefId,
         method_name: &str,
+        receiver_args: &[TypeId],
     ) -> Option<StaticOffer> {
+        let header = &self.trait_env.impl_headers[&impl_def];
         let inherited;
         let (origin, sig) =
             if let Some(method) = header.methods.iter().find(|m| m.name == method_name) {
@@ -1810,27 +1800,51 @@ impl TypeSystem {
                 inherited = self.inherited_default_sig(impl_def, method_name)?;
                 (CandidateOrigin::Inherited, &inherited)
             };
-        (sig.self_kind == ast::SelfKind::None).then(|| StaticOffer {
+        if sig.self_kind != ast::SelfKind::None {
+            return None;
+        }
+        let slots = self.impl_slots(ctx, impl_def, receiver_args);
+        let mut table = self.type_table.borrow_mut();
+        let params: Vec<TypeId> = (sig.decl.param_types.iter())
+            .map(|&param| table.substitute_type_params(param, &slots))
+            .collect();
+        let return_type = sig.decl.return_type.unwrap_or(TypeTable::UNIT);
+        Some(StaticOffer {
             method_id: sig.def,
             origin,
-            selector: Self::offered_selector(sig),
-            return_type: sig.decl.return_type.unwrap_or(TypeTable::UNIT),
+            selector: if params.is_empty() {
+                Selector::Absent
+            } else {
+                Selector::Params(params)
+            },
+            return_type: table.substitute_type_params(return_type, &slots),
         })
     }
 
-    /// One own declaration as a candidate; `None` where no signature answers.
-    /// `Absent` selector: the arguments choose among impls, and this one has none.
-    fn own_candidate(&self, method_id: DefId) -> Option<Candidate> {
+    /// One own declaration as a candidate, read at `receiver_args`; `None`
+    /// where no signature answers. `Absent` selector: the arguments choose
+    /// among impls, and this one has none.
+    fn own_candidate(
+        &self,
+        ctx: &Scope,
+        method_id: DefId,
+        receiver_args: &[TypeId],
+    ) -> Option<Candidate> {
         let sig = self.signatures.method_sig(method_id)?;
         if sig.self_kind != ast::SelfKind::None {
             return None;
         }
+        let slots = (sig.declaring_impl)
+            .map(|block| self.impl_slots(ctx, block, receiver_args))
+            .unwrap_or_default();
+        let return_type = sig.decl.return_type.unwrap_or(TypeTable::UNIT);
+        let mut table = self.type_table.borrow_mut();
         Some(Candidate {
             supply: None,
             method_id,
             origin: CandidateOrigin::Own,
             selector: Selector::Absent,
-            return_type: sig.decl.return_type.unwrap_or(TypeTable::UNIT),
+            return_type: table.substitute_type_params(return_type, &slots),
         })
     }
 
@@ -1869,29 +1883,6 @@ impl TypeSystem {
                     trait_args: asked,
                 },
             )
-    }
-
-    /// `ty`, written in block `impl_def`, with each slot the block's target
-    /// places taking `receiver`'s argument there. A slot the target does not
-    /// place stays open. `ctx` is the frame `receiver` is spelled in.
-    pub(super) fn at_receiver(
-        &self,
-        ctx: &Scope,
-        impl_def: DefId,
-        receiver: TypeId,
-        ty: TypeId,
-    ) -> TypeId {
-        let receiver_args = {
-            let table = self.type_table.borrow();
-            table
-                .impl_target_decl(impl_def)
-                .and_then(|decl| table.args_at_decl(receiver, decl))
-                .unwrap_or_default()
-        };
-        let slots = self.impl_slots(ctx, impl_def, &receiver_args);
-        self.type_table
-            .borrow_mut()
-            .substitute_type_params(ty, &slots)
     }
 
     /// The receiver's type arguments: the ones a call carries, else the ones its

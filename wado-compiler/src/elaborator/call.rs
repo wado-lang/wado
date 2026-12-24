@@ -11,7 +11,9 @@ use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, display_generic_name, unalias_namespace_member};
 use crate::resolve::Resolution;
 use crate::source_place;
-use crate::tir::{EffectRows, FunctionRef, ResolvedType, TypeArgMap, TypeId, TypeParamId};
+use crate::tir::{
+    EffectRows, FunctionRef, ResolvedType, TraitFrame, TypeArgMap, TypeId, TypeParamId,
+};
 use crate::type_table::TypeTable;
 
 use super::callee::CalleeRef;
@@ -23,7 +25,7 @@ use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, s
 use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope};
 use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
-use super::sig::{DeclSig, MethodSig, Param};
+use super::sig::{DeclSig, MethodSig, Param, TraitMethod};
 use super::static_call::ReceiverId;
 use super::static_call::StaticQuery;
 use super::trait_env;
@@ -147,19 +149,9 @@ pub(super) enum StaticArgsReceiver<'a> {
     Named(&'a ReceiverId),
     /// A type parameter, which declares nothing itself.
     Param,
-    /// The receiver as written, whose static the call has selected.
-    Written(WrittenStatic<'a>),
-}
-
-/// What a spelling writing a static's receiver or its trait says of the
-/// signature selected for it.
-#[derive(Clone, Copy)]
-pub(super) struct WrittenStatic<'a> {
-    /// Each type of the signature's frame a written one settles, paired with
-    /// it: the block's target with the receiver, the arguments the block gives
-    /// its trait with those written on the trait.
-    pub(super) settled: &'a [(TypeId, TypeId)],
-    pub(super) inherited: Option<InheritedStatic>,
+    /// The receiver as written, whose static the call has selected, with the
+    /// link a newtype inherits that static from.
+    Written(Option<InheritedStatic>),
 }
 
 /// The call [`Elaborator::resolve_args_against`] types the arguments of.
@@ -193,6 +185,10 @@ pub(super) struct CalleeSignature {
     pub(super) slot_decls: (Vec<ParamRef>, Vec<ast::GenericParam>),
     /// [`MethodSig::trait_frame`], read in the types' frame.
     pub(super) trait_frame: TypeArgMap,
+    /// Each type of the signature's frame the spelling settles, paired with
+    /// what it settles it to: the block's target with the receiver, the
+    /// arguments the block gives its trait with those written on the trait.
+    pub(super) settled: Vec<(TypeId, TypeId)>,
 }
 
 impl CalleeSignature {
@@ -204,6 +200,7 @@ impl CalleeSignature {
             return_type: decl.return_type,
             slot_decls,
             trait_frame: TypeArgMap::default(),
+            settled: Vec::new(),
         }
     }
 
@@ -1146,11 +1143,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
+    /// `trait_decl`'s own declaration of `method`, and the frame it is written
+    /// in. `None` where the trait declares none, since an impl may write a
+    /// method of its own, and for an `interface`, which has no frame.
+    pub(super) fn trait_declaration(
+        &self,
+        trait_decl: DefId,
+        method: &str,
+    ) -> Option<(Arc<TraitFrame>, &TraitMethod)> {
+        let declared = self.signatures.trait_sig(trait_decl)?.method(method)?;
+        let frame = Arc::clone(self.type_table.borrow().trait_frame(trait_decl)?);
+        Some((frame, declared))
+    }
+
     /// The trait default of `method` block `impl_def` inherits, read in the
     /// block's own frame, as a method the block writes is.
     pub(super) fn inherited_default_sig(&self, impl_def: DefId, method: &str) -> Option<MethodSig> {
         let trait_decl = self.signatures.impl_trait(impl_def)?;
-        let declared = self.signatures.trait_sig(trait_decl)?.method(method)?;
+        let (frame, declared) = self.trait_declaration(trait_decl, method)?;
         if !declared.is_inherited() {
             return None;
         }
@@ -1158,9 +1168,6 @@ impl TypeSystem {
         let own = sig.decl.type_params.split_off(sig.declaring_split());
         sig.trait_frame = {
             let mut table = self.type_table.borrow_mut();
-            let frame = Arc::clone(
-                (table.trait_frame(trait_decl)).expect("a trait an impl names has its frame"),
-            );
             let target = table.impl_target_whole(impl_def);
             let trait_args = &self.signatures.impl_sig(impl_def).trait_type_args;
             table.frame_slots(&frame, target, trait_args)
@@ -2370,6 +2377,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return_type: declared_return,
             slot_decls,
             trait_frame,
+            settled,
         } = signature.unwrap_or_default();
         let declared_param_types = param_types.clone();
 
@@ -2420,15 +2428,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 span,
             });
         }
-        if let StaticArgsReceiver::Written(WrittenStatic { settled, inherited }) = receiver {
-            for &(declared, written) in settled {
-                let declared = match &slot_instantiation {
-                    Some(inst) => self.instantiate_type(declared, inst),
-                    None => declared,
-                };
-                self.equate(declared, written);
-            }
+        for &(declared, written) in &settled {
+            let declared = match &slot_instantiation {
+                Some(inst) => self.instantiate_type(declared, inst),
+                None => declared,
+            };
+            self.equate(declared, written);
+        }
+        if !settled.is_empty() {
             param_types = self.apply_infer_holes_each(&param_types);
+        }
+        if let StaticArgsReceiver::Written(inherited) = receiver {
             self.retype_inherited(inherited, &mut param_types);
             self.answer_frame_projections_in(&mut param_types);
         }
@@ -3189,12 +3199,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     return Some(sig);
                 }
                 let key = receiver.key();
-                let owner = self.static_owner_key(receiver, method_name);
+                let link = self.newtype_static_link(receiver, method_name);
+                let owner = link.as_ref().map_or(key, ReceiverId::key);
                 if let Some(sig) =
-                    self.static_call_sig_or_inherited(&owner, method_name, SigChoice::Unique, &[])
+                    self.static_call_sig_or_inherited(owner, method_name, SigChoice::Unique, &[])
                 {
+                    // Naming a newtype that takes no arguments writes the
+                    // instance its link is.
+                    let named = link.filter(|_| self.receiver_generic_arity(receiver).is_none());
+                    let settled = (named.and_then(|link| link.ty()))
+                        .map(|link| self.settled_by_spelling(&sig, link, method_name, &[], 0));
                     let slot_decls = self.sig_slots(&sig);
-                    return Some(CalleeSignature::of_method(&sig, slot_decls));
+                    return Some(CalleeSignature {
+                        settled: settled.unwrap_or_default(),
+                        ..CalleeSignature::of_method(&sig, slot_decls)
+                    });
                 }
                 if let Some(sig) = self.derived_method_signature(key, method_name) {
                     return Some(sig);
@@ -3280,7 +3299,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             slots,
             return_type: Some(return_type),
             slot_decls: (names, owners),
-            trait_frame: TypeArgMap::default(),
+            ..CalleeSignature::default()
         })
     }
 
