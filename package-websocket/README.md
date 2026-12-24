@@ -116,6 +116,11 @@ These hold nothing back:
 - With permessage-deflate, a message's length says how well it compressed. Where
   one connection carries a secret and text an attacker chooses, the lengths leak
   the secret, through TLS too (RFC 7692 §8). Leave it off for such a server.
+- With permessage-deflate, a client can make the server work on frames that
+  decompress to nothing, which `max_message` does not count. A frame of empty
+  fixed Huffman blocks costs about 10 µs a byte, and the server reads one frame
+  whole before it turns to the next client. A lower `max_frame` bounds that wait,
+  but not the work a client causes by sending more frames.
 - `ws://` is plaintext. Put a TLS proxy in front of a server that the internet
   reaches.
 - One program answers every event in turn, so a slow answer to one client

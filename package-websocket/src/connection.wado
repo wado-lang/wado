@@ -90,8 +90,8 @@ pub struct Limits {
     /// bytes.
     pub max_message: i32 = 1 << 24,
     /// Has a `Server` accept permessage-deflate from a client that offers it,
-    /// each end's window at most 2^this bytes: 8 to 15. A window is what a
-    /// client costs in memory between messages. None accepts it from none.
+    /// and bounds the windows it keeps for that client between messages to
+    /// 2^this bytes each: 8 to 15. Null declines every offer.
     pub deflate_window_bits: Option<i32> = null,
     /// The most bytes a `Server` queues for a client beyond what its socket
     /// has taken. A client that reads too slowly to stay under it is cut off.
@@ -161,8 +161,8 @@ pub affine struct Connection {
     max_message: i32,
     /// The message whose final fragment has not arrived.
     partial: Option<Kind>,
-    /// What its fragments carried so far, decompressed. A field of its own, since a `&` of
-    /// an `Option` holding it would copy it for every fragment.
+    /// What its fragments carried so far, decompressed. A field of its own,
+    /// since a `&` of an `Option` holding it would copy it for every fragment.
     data: ByteList,
     /// The text message being read, checked as far as it has arrived: the
     /// whole frames in `data`, and of the frame still arriving, its first

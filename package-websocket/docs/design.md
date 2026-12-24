@@ -165,11 +165,11 @@ it, since only then is the closing handshake complete (RFC 6455 §7.1.4).
 
 ## Conformance
 
-Every MUST and SHOULD a server is bound by in RFC 6455 and RFC 7692, and in RFC
-9112 and RFC 9110 where they govern the request that opens the connection. A rule aimed
-only at clients or intermediaries is not listed. Each table holds the rules
-one layer decides, and each row names the test in `tests/<layer>_test.wado`
-that holds it.
+Every MUST and SHOULD a server is bound by in RFC 6455 and RFC 7692, and in
+RFC 9112 and RFC 9110 where they govern the request that opens the connection.
+A rule aimed only at clients or intermediaries is not listed. Each table holds
+the rules one layer decides, and each row names the test in
+`tests/<layer>_test.wado` that holds it.
 
 ### `handshake`
 

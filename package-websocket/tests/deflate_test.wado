@@ -1,22 +1,8 @@
 //! permessage-deflate (RFC 7692), from the offer to the messages.
 
 use { DeflateStream, Format, InflateStream } from "core:deflate";
-use {
-    Connection,
-    DeflateParams,
-    Event,
-    Frame,
-    FrameDecoder,
-    Limits,
-    Opcode,
-    Request,
-    RequestReader,
-    Sender,
-} from "../src/lib.wado";
-
-fn bytes(text: String) -> ByteList {
-    return text.bytes().collect();
-}
+use { Connection, DeflateParams, Event, Frame, Limits, Opcode, Request, RequestReader } from "../src/lib.wado";
+use { bytes, closed_with, receive, sent_frames } from "./support/connection.wado";
 
 /// The request of a client that offers `extensions`.
 fn offer(extensions: String) -> Request {
@@ -59,33 +45,18 @@ fn message(opcode: Opcode, payload: ByteList) -> ByteList {
     return from_client(true, opcode, payload, true);
 }
 
-fn receive(connection: &mut Connection, input: &ByteList) -> List<Event> {
-    connection.push(input);
-    let mut events: List<Event> = [];
-    while let Some(event) = connection.next() {
-        events.push(event);
-    }
-    return events;
-}
-
 fn is_text(events: &List<Event>, expected: String) -> bool {
     return events.len() == 1 && events[0] matches { Message(Text(text)) && text == expected };
 }
 
 /// Whether `events` is only the failure of the connection with `code`.
 fn failed_with(events: &List<Event>, code: u16) -> bool {
-    return events.len() == 1 && events[0] matches { Closed(closure) && closure.code == code && !closure.clean };
+    return closed_with(events, code, false);
 }
 
-/// The frames the server has queued.
+/// The frames the connection has queued for the client.
 fn sent(connection: &mut Connection) -> List<Frame> {
-    let mut decoder = FrameDecoder::new(Sender::Server, 1 << 24, true);
-    decoder.push(&connection.take_outgoing());
-    let mut frames: List<Frame> = [];
-    while let Some(frame) = decoder.next().unwrap() {
-        frames.push(frame);
-    }
-    return frames;
+    return sent_frames(connection, true);
 }
 
 /// `payload` with the 4 octets back that a sender removes (§7.2.2).

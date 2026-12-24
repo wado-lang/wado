@@ -14,10 +14,10 @@ middle two. `src/lib.wado` is the facade.
 ## Sources
 
 The rules come from RFC 6455, and the request that opens a connection follows
-RFC 9112 and RFC 9110. permessage-deflate follows RFC 7692. The accept key's SHA-1 comes from RFC 3174. A rule in the
-code cites the section it follows. The close codes IANA registers beyond RFC
-6455 come from its WebSocket Close Code Number Registry. No other
-implementation's source is read.
+RFC 9112 and RFC 9110. permessage-deflate follows RFC 7692. The accept key's
+SHA-1 comes from RFC 3174. A rule in the code cites the section it follows. The
+close codes IANA registers beyond RFC 6455 come from its WebSocket Close Code
+Number Registry. No other implementation's source is read.
 
 A rule enters the code together with its row in the design's conformance table.
 A row names the test that holds the rule.
