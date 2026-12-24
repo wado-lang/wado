@@ -45,6 +45,11 @@ fn count() -> i32 {
         Gauge => &mut second,
     do { Counter::next() + Gauge::read() };
 }
+
+test {
+    assert nested(Some([1, 2, 3,],)) == 3;
+    assert count() == 41;
+}
 ```
 
 Three commas belong to no such list, so none may trail there: the one before
