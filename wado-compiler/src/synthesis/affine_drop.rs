@@ -23,7 +23,7 @@ use crate::name::{
     DROP_GLUE_PREFIX, Receiver, checked_name, drop_glue_name, is_contract_holder, minted_name,
 };
 use crate::package::Package;
-use crate::synthesis::cm_binding::{end_drop_call, resource_drop_call};
+use crate::synthesis::cm_binding::{RESOURCE_DROP, end_drop_call, resource_drop_call};
 use crate::synthesis::common;
 use crate::synthesis::common::{
     assign, binary, block_arm, builtin_call, case_arm, deref_expr, expr_stmt, if_stmt,
@@ -303,8 +303,13 @@ impl<'a> AffineTypes<'a> {
             if tt.is_unrestricted_resource(def) || tt.is_undroppable_hostless_resource(def) {
                 return Layout::Opaque;
             }
-            let released = tt.is_hostless_resource(def)
-                || tt.declared_resource_drop(def).is_some()
+            // A canonical built-in names what it drops itself, where
+            // `resource-drop` needs the resource's Component Model name.
+            let canonical = tt
+                .declared_resource_drop(def)
+                .is_some_and(|cm_name| cm_name != RESOURCE_DROP);
+            let released = canonical
+                || tt.is_hostless_resource(def)
                 || self
                     .reg
                     .resource_cm_name_of(tt.defs().ast_id(def))

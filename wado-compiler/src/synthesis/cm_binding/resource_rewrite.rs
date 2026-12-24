@@ -1900,8 +1900,8 @@ fn resource_decl(
 
 /// `resource.drop()` on a resource of type `resource_type`: the call a user
 /// writes, which the dispatch rewrite routes to an installed handler and this
-/// pass binds otherwise. A scope-exit drop is one (WEP: Affine Types). Every
-/// resource has `resource-drop`, whether or not its declaration states a `drop`.
+/// pass binds otherwise. A scope-exit drop is one (WEP: Affine Types). A
+/// resource declaring no `drop` of its own is released by `resource-drop`.
 pub(crate) fn resource_drop_call(
     resource: TirExpr,
     resource_type: TypeId,

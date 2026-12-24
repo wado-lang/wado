@@ -1827,19 +1827,19 @@ impl Graph for Cpu {
         by_columns.extend(&rhs_free);
         let rows = is_identity(&by_rows);
         if (rows || is_identity(&by_columns)) && let Kept(weight) = rhs {
-            let b = StoredFloats::<E>::of(self.weight(weight).bytes());
+            let b = StoredFloats::<E> { bytes: self.weight(weight).bytes() };
             let data = if rows {
-                product_by_rows(a.of(lhs), &b, batch, m, k, n)
+                product_by_rows(a.of(lhs), &b, batch, m, k, n);
             } else {
-                product_by_columns(a.of(lhs), &b, batch, m, k, n)
+                product_by_columns(a.of(lhs), &b, batch, m, k, n);
             };
             return CpuTensor::Value(Tensor { data, extents });
         }
         let rhs = self.held(rhs);
         let data = if rows {
-            product_by_rows(a.of(lhs), &rhs.data, batch, m, k, n)
+            product_by_rows(a.of(lhs), &rhs.data, batch, m, k, n);
         } else {
-            product_by_columns(a.of(lhs), laid_out(rhs, &by_columns).of(rhs), batch, m, k, n)
+            product_by_columns(a.of(lhs), laid_out(rhs, &by_columns).of(rhs), batch, m, k, n);
         };
         return CpuTensor::Value(Tensor { data, extents });
     }
@@ -2597,12 +2597,6 @@ impl<E: Element> Factors for List<E> {
 /// A kept weight's elements, read where they are stored.
 struct StoredFloats<E: Float> {
     bytes: &LinearArray<u8>,
-}
-
-impl<E: Float> StoredFloats<E> {
-    fn of(bytes: &LinearArray<u8>) -> StoredFloats<E> {
-        return StoredFloats { bytes };
-    }
 }
 
 impl<E: Float> Factors for StoredFloats<E> {
