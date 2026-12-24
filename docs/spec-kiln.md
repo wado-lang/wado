@@ -646,7 +646,7 @@ use calc from "./grammars/calc_ll.g4"
 
 A file in the output directory that carries the header belongs to the
 invocation, and a later run may overwrite or remove it. A file without it is
-left alone.
+left alone, and a run whose output would replace it fails and writes nothing.
 
 ### Generator Errors
 
