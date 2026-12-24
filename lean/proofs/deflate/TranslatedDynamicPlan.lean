@@ -720,9 +720,9 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
       have hcl_len : ((List.range T).map C).length = T := by simp
       have hcl_get : ∀ j, j < T → ((List.range T).map C)[j]? = some (C j) := fun j hj => by simp [hj]
       generalize hcl : (List.range T).map C = cl at hcl_len hcl_get
-      have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»
+      have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from»
           #[] = pure ⟨#[], 0⟩ := rfl
-      have he0 : «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»
+      have he0 : «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from»
           #[] = pure ⟨#[], 0⟩ := rfl
       rw [hr0, pure_bind, he0, pure_bind]
       refine loop_bind_measure (⟨#[], 0⟩, ⟨#[], 0⟩, Int32.ofNat 0) _ _
