@@ -3,6 +3,11 @@
 //! wasmtime yields to the executor before it starts each call the host makes
 //! into a guest. A worker that returned to tokio at each of those would switch
 //! between tasks once per request, and lose the cache every time.
+//!
+//! FIXME: this works around how wasmtime 52 fixed
+//! bytecodealliance/wasmtime#14769, which queues those calls at low priority
+//! and yields before each low-priority item. Reconsider this module once
+//! wasmtime yields per batch of them instead.
 
 use std::future::Future;
 use std::pin::Pin;
