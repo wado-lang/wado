@@ -4019,7 +4019,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &self.tysys,
             &self.annotate_ctx,
             type_arg,
-            &asked,
+            asked,
             assoc,
             expected,
         )?;
