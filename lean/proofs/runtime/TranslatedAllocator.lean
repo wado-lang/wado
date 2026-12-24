@@ -710,6 +710,9 @@ theorem Heap.nil_blocks {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : He
     obtain ⟨b, hb, -⟩ := (h.live x.1 x.2).mp hx
     exact absurd hb List.not_mem_nil
 
+theorem nil_of_within {l : List (Nat × Nat)} (h : ∀ x ∈ l, x ∈ ([] : List (Nat × Nat))) : l = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun x hx => List.not_mem_nil (h x hx)
+
 theorem nth_lt {l : List Nat} {n : Nat} (h : n < l.length) : nth l n = l[n] := by
   simp [nth, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
 

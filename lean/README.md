@@ -440,12 +440,15 @@ toolchain that the libraries the task builds import, those included.
   `decompress` counterpart needs, the output bounded by the first stream's
   alone. `decode_of` and `decompress_of` take the same premises, as
   definitions: `FirstReaches` states what `decode_at` reaches for the first
-  stream (`DPost`), and `EmptyFails` what it does on an empty input.
+  stream (`DPost`), and `EmptyFails` what it does on an empty input. Like
+  `decompress`, `decode` leaves the heap holding no block (`mem'.blocks = []`).
   `decode_started` runs `decode` from any heap on which the input is copied
-  and the output allocated as from a fresh instance (`Started`), and
-  `decode_from` from `start` whose `realloc` does what a heap's does
-  (`ReallocsAs`), with room on that heap below 4 GiB for the input, the output
-  and the tables, so a nonempty input decodes there as `decode_of` states.
+  and the output allocated as from a fresh instance (`Started`), and leaves no
+  block but the blocks `E` `Started` names. `decode_from` runs it from `start`
+  whose `realloc` does what a heap's does (`ReallocsAs`), with room on that
+  heap below 4 GiB for the input, the output and the tables, so a nonempty
+  input decodes there as `decode_of` states, and leaves no block but those the
+  heap held before.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
   number of members, against `Zlib.decompress .gzip`, as another instance of
   `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
@@ -511,11 +514,11 @@ toolchain that the libraries the task builds import, those included.
   `fast_tokens_ok` and `lazy_tokens_ok`: over a matcher whose bytes are the
   input and 16 more, and whose hash tables lie apart from them and from each
   other (`Apart`) and hold a word, any word, in every slot, all three in blocks
-  a heap with its frontier below 2 GiB has handed out (`MT`, `InHeap`), each
-  returns such tokens and the matcher as it was, with memory again as `MT`
-  says. They need the input under `2^28 - 16` bytes, `max_chain` and
-  `nice_length` under `2^31`, and fuel past the input's length, `max_chain`
-  and 258.
+  a heap with its frontier below 2 GiB has handed out, holding no other block
+  but the blocks `E` (`MT`, `InHeap`), each returns such tokens and the
+  matcher as it was, with memory again as `MT` says. They need the input under
+  `2^28 - 16` bytes, `max_chain` and `nice_length` under `2^31`, and fuel past
+  the input's length, `max_chain` and 258.
 - `TranslatedLz77.of_ok`: `Matcher::of`, over a heap holding the input in a
   block it handed out, builds a matcher whose two tables lie apart from every
   block handed out before and from each other (`Apart`), every slot holding -1
@@ -524,7 +527,8 @@ toolchain that the libraries the task builds import, those included.
   fuel past `2^27 + 33`. `lz77_tokens_ok`: `lz77_tokens`, given such a heap
   holding the input and 16 more bytes in the array it takes, returns tokens
   that explain the input (`Explained`) whatever the strategy, and leaves a
-  heap (`Heap`) with its frontier below 2 GiB. It needs what `of_ok` and
+  heap (`Heap`) with its frontier below 2 GiB that holds no block but those it
+  held before, the input's freed. It needs what `of_ok` and
   `lazy_tokens_ok` need.
 - `TranslatedLz77.lower_padded_ok`: `lower_padded`, run from `mem0` whose
   `realloc` does what a heap's does (`ReallocsAs`: the heap itself, or a fresh
@@ -652,7 +656,8 @@ toolchain that the libraries the task builds import, those included.
   from 0 to 9 and any strategy, over an input below `2^26` bytes that
   `lower_padded` left in a block the heap owns, with room for the LZ77 tables
   under 2 GiB and fuel past `2^28`, returns blocks that inflate to the input
-  (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0, `Z_FIXED`
+  (`Inflates`) and leaves a heap with the upper 2 GiB free, holding no block
+  but those it held before, the input's freed. Level 0, `Z_FIXED`
   (4) and the empty input take their own paths, and the contract on the
   lowered length holds. `deflate_config_ok` shows what `get_deflate_config`
   returns at levels 1 to 9 is within what `lz77_tokens_ok` takes.
@@ -660,7 +665,7 @@ toolchain that the libraries the task builds import, those included.
   past its contract check (`huffman_lowered$unchecked`), the path `Z_FIXED`
   takes, over the same input, with room for its two 128 KiB tables under 2 GiB
   and fuel past `2^28`, returns blocks that inflate to the input (`Inflates`)
-  and leaves a heap with the upper 2 GiB free.
+  and leaves such a heap.
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, over fewer than
   `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
   `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes
@@ -671,7 +676,8 @@ toolchain that the libraries the task builds import, those included.
   whose `realloc` does what a heap's does (`ReallocsAs`), with room on that
   heap below 2 GiB for its lowered copy and two 128 KiB blocks, returns one
   zlib stream that `zlibAt` reads back, whole, into the input, and leaves a
-  heap whose free pointer is below `2^31 + 2^28` (`RoomyHeap`).
+  heap whose free pointer is below `2^31 + 2^28` (`RoomyHeap`) and that holds
+  no block but those it held before.
   `gzip_compress_ok`: `gzip_compress`, under the same conditions and with a
   header `gzip_header_bytes_reads_back` takes whose optional fields hold under
   `2^26` bytes, returns one gzip member below `2^28 - 2^24` bytes that `gzipAt`
@@ -684,24 +690,25 @@ toolchain that the libraries the task builds import, those included.
   level from 0 to 9 and any strategy, over an input below `2^26` bytes and with
   fuel past `2^28`, returns one stream of that format that `decodeAt` reads
   back, whole, into the input, and leaves a `RoomyHeap`, or for raw the fresh
-  instance as it was. For gzip, under a header as `gzip_compress_ok` takes it,
-  the stream starts with `headerBytes` of that header, and `gzipHeader` reads
-  it back. `deflate_raw_ok` states the raw format's
-  blocks under the conditions `zlib_compress_ok` takes, and leaves `mem0` as it
-  was or a `RoomyHeap`.
+  instance as it was, holding no block (`mem'.blocks = []`). For gzip, under a
+  header as `gzip_compress_ok` takes it, the stream starts with `headerBytes`
+  of that header, and `gzipHeader` reads it back. `deflate_raw_ok` states the
+  raw format's blocks under the conditions `zlib_compress_ok` takes, and leaves
+  `mem0` as it was or a `RoomyHeap` holding no block but those it held before.
 - `TranslatedRoundTrip.round_trip_raw`, `round_trip_zlib` and
   `round_trip_gzip`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^26` bytes, then
   `decode` of what it returned, with a `max_output` from the input's length to
   below `2^31` and fuel past `2^34`, returns the input with nothing after it
-  (`ReadsBack`). The header is none for raw and zlib, and for gzip, under a
-  header as `gzip_compress_ok` takes it, one that agrees with the spec's reading
-  of the header written (`HeaderAgrees`). Where its name and comment are UTF-8,
+  (`ReadsBack`) and leaves the heap holding no block. The header is none for
+  raw and zlib, and for gzip, under a header as `gzip_compress_ok` takes it,
+  one that agrees with the spec's reading of the header written
+  (`HeaderAgrees`). Where its name and comment are UTF-8,
   `holds_of_agrees` turns that into the fields `compress` was given
   (`HeaderHolds`); `decode` replaces bytes that are not.
   `decode_left` runs `decode` on the memory `compress`
   leaves: a `RoomyHeap` through `decode_from`, the fresh instance through
-  `decode_started`.
+  `decode_started`, and leaves no block but those that memory held.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
