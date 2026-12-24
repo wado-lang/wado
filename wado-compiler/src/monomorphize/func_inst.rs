@@ -2568,8 +2568,9 @@ impl Monomorphizer {
     /// `T^Make<T::Base>::make` under `T = UserName` names `Make<String>`.
     ///
     /// Only a receiver the substitution answers carries its trait's arguments
-    /// with it. An impl's own spelling is what defines it, whatever the caller's
-    /// parameters are named.
+    /// with it here. A call on an impl's own receiver keeps the impl's
+    /// spelling, and the instance it reaches is named at its arguments where it
+    /// is instantiated (`method_instantiation_name_inner`).
     ///
     /// The arguments are spelled from the types the call recorded, not
     /// rewritten from their names: a name holding no parameter (`bool` in

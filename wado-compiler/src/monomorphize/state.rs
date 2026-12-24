@@ -568,7 +568,9 @@ impl Monomorphizer {
 /// `trait_name`, as its impl block writes it, at the instance binding the
 /// block's parameters `params` to `args`: `Mk<T>` at `T = i32` is `Mk<i32>`,
 /// as the receiver `W<T>` is `W<i32>`. A pack's binder stays as written: it
-/// stands for a run of elements, which no one type replaces.
+/// stands for a run of elements, which no one type replaces. A projection
+/// keeps its spelling over the replaced parameter (`Make<i32::Base>`), which
+/// names the instance as uniquely as its answer would.
 fn trait_at_instance(
     trait_name: &FqTraitName,
     params: &[TirTypeParam],

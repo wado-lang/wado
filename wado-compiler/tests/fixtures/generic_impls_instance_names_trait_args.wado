@@ -24,19 +24,35 @@ impl<T: Display> Mk<List<T>> for W<T> {
     }
 }
 
+// The receiver writes the parameters in another order than the impl declares them.
+struct P<X, Y> {
+    x: X,
+    y: Y,
+}
+
+impl<A: Display, B> Mk<A> for P<B, A> {
+    #[inline(never)]
+    fn mk(&self, z: A) -> String {
+        return `${z}`;
+    }
+}
+
 export fn run() with Stdout {
     let w = W { v: builtin::black_box(1) };
     let a = Mk::<i32>::mk(&w, builtin::black_box(5));
     let b = Mk::<List<i32>>::mk(&w, builtin::black_box([1, 2]));
-    println(`${a} ${b}`);
+    let p = P { x: builtin::black_box(1), y: builtin::black_box("s") };
+    let c = Mk::<String>::mk(&p, builtin::black_box("z"));
+    println(`${a} ${b} ${c}`);
 }
 
 __DATA__
 {
-    "stdout": "5 2\n",
-    "wir_expect:O2": ["/Mk<i32>::mk","Mk<core:prelude/list.wado/List<i32>>::mk"],
+    "stdout": "5 2 z\n",
+    "wir_expect:O2": ["/Mk<i32>::mk", "Mk<core:prelude/list.wado/List<i32>>::mk", "Mk<core:prelude/string.wado/String>::mk"],
     "wir_contrast": {"O2": [
         {"Mk::<i32>::mk(&w, builtin::black_box(5))": "\"5\""},
-        {"Mk::<List<i32>>::mk(&w, builtin::black_box([1, 2]))": "\"2\""}
+        {"Mk::<List<i32>>::mk(&w, builtin::black_box([1, 2]))": "\"2\""},
+        {"Mk::<String>::mk(&p, builtin::black_box(\"z\"))": "\"z\""}
     ]}
 }
