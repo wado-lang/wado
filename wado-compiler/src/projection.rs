@@ -25,6 +25,8 @@ use std::rc::Rc;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::{Bail, ErrorSink};
+use crate::lower::plan::value_copy::reach::ClosureCaptures;
+use crate::lower::plan::value_copy::register_type_templates;
 use crate::name::{FunctionId, checked_name, projection_finish_name, projection_frame_name};
 use crate::tir::{
     FunctionRef, LetStorage, StructDef, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt,
@@ -105,12 +107,16 @@ pub fn expand_projections(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Res
     if framed.is_empty() {
         return Ok(());
     }
+    // Whether a value keeps a borrow asks what its type holds.
+    register_type_templates(flat);
+    let captures = ClosureCaptures::collect(flat);
     for function in &flat.functions {
         let mut function = function.borrow_mut();
         let of = checked.get(&function_id(&function));
         let uses = uses::FramedCalls {
             framed: &framed,
             checked: &checked,
+            captures: &captures,
         };
         match of.and_then(|twin| framed.get(twin)) {
             Some(own) => {

@@ -500,30 +500,30 @@ fn "./mut_ref_disjoint_parts_lent_to_one_call.wado/$cm_export__$test_1_a_tuple_s
 }
 
 fn "./mut_ref_disjoint_parts_lent_to_one_call.wado/$cm_export__$test_2_two_literal_indexes"() {
-    let $sroa_$lent_copy_8_value_101: i32;
-    let $sroa_$lent_copy_8_value_102: i32;
+    let $sroa_$lent_copy_7_value_95: i32;
+    let $sroa_$lent_copy_7_value_96: i32;
     let $v_2: i32;
     let $v_2_seen: bool;
     let $v_3: bool;
     let $v_3_seen: bool;
-    let elements: ref Array<i32>;
-    $sroa_$lent_copy_8_value_101 = builtin::array_get_value<i32>(local.tee elements(array.new_fixed<i32>(1, 2)), 0);
-    $sroa_$lent_copy_8_value_102 = builtin::array_get_value<i32>(elements, 1);
-    $sroa_$lent_copy_8_value_101 = $sroa_$lent_copy_8_value_101 + 1;
-    builtin::array_set<i32>(elements, 1, $sroa_$lent_copy_8_value_102 + 10);
-    builtin::array_set<i32>(elements, 0, $sroa_$lent_copy_8_value_101);
-    $sroa_$lent_copy_8_value_102 = local.tee $sroa_$lent_copy_8_value_101(builtin::array_get_value<i32>(elements, 0)) == 2;
+    let $sroa_xs_repr_97: ref Array<i32>;
+    $sroa_$lent_copy_7_value_95 = builtin::array_get_value<i32>(local.tee $sroa_xs_repr_97(array.new_fixed<i32>(1, 2)), 0);
+    $sroa_$lent_copy_7_value_96 = builtin::array_get_value<i32>($sroa_xs_repr_97, 1);
+    $sroa_$lent_copy_7_value_95 = $sroa_$lent_copy_7_value_95 + 1;
+    builtin::array_set<i32>($sroa_xs_repr_97, 1, $sroa_$lent_copy_7_value_96 + 10);
+    builtin::array_set<i32>($sroa_xs_repr_97, 0, $sroa_$lent_copy_7_value_95);
+    $sroa_$lent_copy_7_value_96 = local.tee $sroa_$lent_copy_7_value_95(builtin::array_get_value<i32>($sroa_xs_repr_97, 0)) == 2;
     $v_2_seen = 0;
     $v_3_seen = 0;
-    if @unlikely((if $sroa_$lent_copy_8_value_102 -> i32 {
-        $v_3 = $v_2 = builtin::array_get_value<i32>(elements, 1); $v_2_seen = 1; $v_2 == 12;
+    if @unlikely((if $sroa_$lent_copy_7_value_96 -> i32 {
+        $v_3 = $v_2 = builtin::array_get_value<i32>($sroa_xs_repr_97, 1); $v_2_seen = 1; $v_2 == 12;
         $v_3_seen = 1;
         $v_3;
     } else {
         0;
     }) == 0) {
         cold_path;
-        "./mut_ref_disjoint_parts_lent_to_one_call.wado/$test_2_two_literal_indexes$cold0"($sroa_$lent_copy_8_value_101, $sroa_$lent_copy_8_value_102, $v_2, $v_2_seen, $v_3, $v_3_seen);
+        "./mut_ref_disjoint_parts_lent_to_one_call.wado/$test_2_two_literal_indexes$cold0"($sroa_$lent_copy_7_value_95, $sroa_$lent_copy_7_value_96, $v_2, $v_2_seen, $v_3, $v_3_seen);
         unreachable;
     }
     "wasi/task-return"(0);

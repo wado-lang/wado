@@ -505,7 +505,9 @@ impl<K: Hash, V> Index<K> for HashMap<K, V> {
 impl<K: Hash, V> IndexMut<K> for HashMap<K, V> {
     fn index_mut(&mut self, key: K) -> &mut V {
         let index = self.log.found(self.find_index(&key), &key);
-        yield &mut self.log.values[index];
+        // Not `&mut self.log.values[index]`, which lends the array the log has
+        // now: an insert during the use moves the values to another.
+        yield builtin::array_get_ref_mut(&mut self.log.values, index);
     }
 }
 

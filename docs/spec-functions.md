@@ -565,7 +565,7 @@ fn doubled(&mut self) -> &mut i32 {
 The locals of a projection drop once the use ends, the one it lends included.
 
 A `let` or an assignment cannot keep a borrow of a place whose projection has
-work left past its `yield`:
+work left past its `yield`, bare or inside a value:
 
 <!-- {"fixture":"projection_kept_mut_error.wado"} -->
 

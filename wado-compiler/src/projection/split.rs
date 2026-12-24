@@ -7,19 +7,21 @@ use super::{Framed, LENT_FIELD, bind_local, projection_frame_name};
 use crate::ast::Visibility;
 use crate::compiler_item::CompilerItem;
 use crate::hashmap::IndexSet;
+use crate::lower::plan::capture_ref::capture_through_ref;
 use crate::name::minted_name;
 use crate::synthesis::common::{
     binary, block, break_stmt, builtin_call, expr_stmt, i32_const, if_stmt, local_ref, loop_stmt,
     make_synthetic_free_function, mut_ref_expr, option_none, option_some, param_local,
-    struct_literal, synth_param, synth_span,
+    struct_literal, synth_param, synth_span, unreachable_call,
 };
 use crate::tir::{
-    CaptureSource, FrameLocals, LetStorage, LocalFrame, TirBinaryOp, TirBlock, TirExpr,
-    TirExprKind, TirField, TirFunction, TirLocal, TirPattern, TirStmt, TirStmtKind, TirStruct,
-    TirUnaryOp, TypeId, assign, field_access,
+    FrameLocals, LetStorage, LocalFrame, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirField,
+    TirFunction, TirLocal, TirPattern, TirStmt, TirStmtKind, TirStruct, TirUnaryOp, TypeId, assign,
+    field_access,
 };
 use crate::tir_place::{
     PartBinder, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut, slots_mut,
+    take_reborrowed,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
 use crate::type_table::TypeTable;
@@ -176,7 +178,9 @@ impl StoreBack<'_> {
                 Place::Of(place.take())
             }
             TirExprKind::Call { args, .. } => {
-                bind(&mut args[0].expr, LetStorage::Aliased);
+                // The use may move a growable array, so where it is held is
+                // read again to store back.
+                hoist_place(table, &slots, &mut args[0].expr, bind);
                 bind(&mut args[1].expr, LetStorage::Planned);
                 Place::Element {
                     array: args[0].expr.take(),
@@ -258,9 +262,20 @@ struct YieldWalk {
 impl YieldWalk {
     fn end_block(&mut self, block: &mut TirBlock, resume: Resume<'_>) {
         for at in 0..block.stmts.len() {
-            let after = block.stmts[at + 1..].to_vec();
+            // Only the `else` block of a `let` yields inside one, and it never
+            // reaches what follows the `let`.
+            let after = match block.stmts[at].kind {
+                TirStmtKind::Let { .. } | TirStmtKind::LetDestructure { .. } => Vec::new(),
+                _ => block.stmts[at + 1..].to_vec(),
+            };
             let then = |mut rest: Vec<TirStmt>| {
-                rest.extend(after.iter().cloned());
+                // Work no path reaches would still make the projection framed.
+                let leaves = rest.last().is_some_and(|last| {
+                    matches!(last.kind, TirStmtKind::Break { .. } | TirStmtKind::Continue)
+                });
+                if !leaves {
+                    rest.extend(after.iter().cloned());
+                }
                 resume(rest)
             };
             self.end_stmt(&mut block.stmts[at], &then);
@@ -268,7 +283,7 @@ impl YieldWalk {
                 block.stmts.truncate(at + 1);
                 return;
             }
-            SetLocals(&mut self.set).visit_stmt(&block.stmts[at]);
+            SetLocals::of(&mut self.set).visit_stmt(&block.stmts[at]);
         }
     }
 
@@ -283,15 +298,23 @@ impl YieldWalk {
         match &mut stmt.kind {
             TirStmtKind::Yield { value } => {
                 let value = value.take();
-                SetLocals(&mut self.set).visit_expr(&value);
+                SetLocals::of(&mut self.set).visit_expr(&value);
+                let mut rest = resume(Vec::new());
+                for stmt in &mut rest {
+                    TrapAtYields.visit_stmt(stmt);
+                }
                 self.stops.push(Stop {
                     lent: value.clone(),
-                    rest: resume(Vec::new()),
+                    rest,
                     set: self.set.clone(),
                 });
                 stmt.kind = TirStmtKind::Return { value: Some(value) };
             }
-            TirStmtKind::Expr(expr) => self.end_expr(expr, resume),
+            TirStmtKind::Expr(expr)
+            | TirStmtKind::Let {
+                value: Some(expr), ..
+            }
+            | TirStmtKind::LetDestructure { value: expr, .. } => self.end_expr(expr, resume),
             TirStmtKind::If {
                 then_block,
                 else_block,
@@ -320,18 +343,17 @@ impl YieldWalk {
                 };
                 self.end_block(body, &labeled);
             }
-            TirStmtKind::Let { .. }
+            TirStmtKind::Let { value: None, .. }
             | TirStmtKind::Return { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::Break { .. }
             | TirStmtKind::Continue
-            | TirStmtKind::LetDestructure { .. }
             | TirStmtKind::VariadicForOf { .. } => {}
         }
     }
 
     /// [`Self::end_block`] in the blocks of `expr`, a statement whose value
-    /// nothing reads.
+    /// nothing reads, or what a `let ... else` binds.
     fn end_expr(&mut self, expr: &mut TirExpr, resume: Resume<'_>) {
         let (type_id, span) = (expr.type_id, expr.span);
         match &mut expr.kind {
@@ -349,7 +371,7 @@ impl YieldWalk {
             TirExprKind::Match { arms, .. } => {
                 for arm in arms {
                     self.branch(|walk| {
-                        SetLocals(&mut walk.set).visit_pattern(&arm.pattern);
+                        SetLocals::of(&mut walk.set).visit_pattern(&arm.pattern);
                         walk.end_expr(&mut arm.body, resume);
                     });
                 }
@@ -378,6 +400,20 @@ impl YieldWalk {
     }
 }
 
+/// Makes each `yield` of what a stop leaves a trap: no path yields twice, so
+/// none reaches it.
+struct TrapAtYields;
+
+impl TirMutVisitor for TrapAtYields {
+    fn visit_stmt(&mut self, stmt: &mut TirStmt) {
+        if matches!(stmt.kind, TirStmtKind::Yield { .. }) {
+            stmt.kind = TirStmtKind::Expr(unreachable_call(TypeTable::NEVER, stmt.span));
+        } else {
+            self.walk_stmt(stmt);
+        }
+    }
+}
+
 /// Whether `stmts` only find their way out of the blocks around them.
 fn does_nothing(stmts: &[TirStmt]) -> bool {
     stmts.iter().all(|stmt| match &stmt.kind {
@@ -395,25 +431,53 @@ fn does_nothing(stmts: &[TirStmt]) -> bool {
     })
 }
 
-/// Collects the locals a statement gives a value.
-struct SetLocals<'a>(&'a mut IndexSet<u32>);
+/// Collects the locals a statement gives a value, but for those declared in a
+/// scope within it.
+struct SetLocals<'a> {
+    set: &'a mut IndexSet<u32>,
+    /// What the scope at hand declares.
+    declared: Vec<u32>,
+}
+
+impl<'a> SetLocals<'a> {
+    fn of(set: &'a mut IndexSet<u32>) -> Self {
+        Self {
+            set,
+            declared: Vec::new(),
+        }
+    }
+
+    fn scoped(&mut self, walk: impl FnOnce(&mut Self)) {
+        let outer = std::mem::take(&mut self.declared);
+        walk(self);
+        for local in std::mem::replace(&mut self.declared, outer) {
+            self.set.shift_remove(&local);
+        }
+    }
+}
 
 impl TirRefVisitor for SetLocals<'_> {
+    fn visit_block(&mut self, block: &TirBlock) {
+        self.scoped(|walk| walk.walk_block(block));
+    }
+
     fn visit_stmt(&mut self, stmt: &TirStmt) {
-        if let TirStmtKind::Let {
-            local_index,
-            value: Some(_),
-            ..
-        } = stmt.kind
-        {
-            self.0.insert(local_index);
-        }
         self.walk_stmt(stmt);
+        if let TirStmtKind::Let {
+            local_index, value, ..
+        } = &stmt.kind
+        {
+            self.declared.push(*local_index);
+            if value.is_some() {
+                self.set.insert(*local_index);
+            }
+        }
     }
 
     fn visit_pattern(&mut self, pattern: &TirPattern) {
         if let Some((local, _)) = pattern.declared_local() {
-            self.0.insert(local);
+            self.declared.push(local);
+            self.set.insert(local);
         }
         self.walk_pattern(pattern);
     }
@@ -423,10 +487,12 @@ impl TirRefVisitor for SetLocals<'_> {
             TirExprKind::Closure { .. } => {}
             TirExprKind::Assign { target, .. } => {
                 if let TirExprKind::Local { index, .. } = target.kind {
-                    self.0.insert(index);
+                    self.set.insert(index);
                 }
                 self.walk_expr(expr);
             }
+            // An arm's pattern binds for the arm.
+            TirExprKind::Match { .. } => self.scoped(|walk| walk.walk_expr(expr)),
             _ => self.walk_expr(expr),
         }
     }
@@ -712,11 +778,20 @@ fn finish(
 /// Reads each carried local through the `&mut` its slot now holds.
 struct ThroughReferences<'a>(&'a [&'a Carried]);
 
+impl ThroughReferences<'_> {
+    fn of(&self, local: u32) -> Option<&Carried> {
+        self.0
+            .iter()
+            .copied()
+            .find(|carried| carried.local == local)
+    }
+}
+
 impl TirMutVisitor for ThroughReferences<'_> {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
-        match &expr.kind {
+        match &mut expr.kind {
             TirExprKind::Local { index, .. } => {
-                let Some(carried) = self.0.iter().find(|c| c.local == *index) else {
+                let Some(carried) = self.of(*index) else {
                     return;
                 };
                 let (type_id, span) = (expr.type_id, expr.span);
@@ -731,14 +806,25 @@ impl TirMutVisitor for ThroughReferences<'_> {
                     span,
                 );
             }
-            TirExprKind::Closure { captures, .. } => {
-                assert!(
-                    !captures.iter().any(|capture| matches!(
-                        capture.source,
-                        CaptureSource::Local(local) if self.0.iter().any(|c| c.local == local)
-                    )),
-                    "a closure past a `yield` captures a local lent before it"
-                );
+            // The `&mut` of one is the reference the slot holds.
+            TirExprKind::Unary {
+                op: TirUnaryOp::MutRef,
+                ..
+            } => {
+                self.walk_expr(expr);
+                if let Some(reference) = take_reborrowed(expr) {
+                    expr.rewrite(reference);
+                }
+            }
+            TirExprKind::Closure { captures, body, .. } => {
+                for (slot, capture) in (0..).zip(captures) {
+                    // A capture the closure writes holds the `&mut` already.
+                    if let Some(carried) = capture.source.local().and_then(|local| self.of(local))
+                        && capture.type_id != carried.held
+                    {
+                        capture_through_ref(capture, slot, carried.held, body);
+                    }
+                }
             }
             _ => self.walk_expr(expr),
         }

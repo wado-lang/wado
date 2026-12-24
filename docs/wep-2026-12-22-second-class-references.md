@@ -454,6 +454,15 @@ examples there quote fixtures that compile.
   keeps only the later store. `f(&mut c[0], &mut c[0])` is refused where `c` is
   a `List`, but not where the `IndexMut` is user-written. The roadmap's step
   that makes a reference no type refuses it.
+- A projection that hands on a scalar or a `variant` it was lent, as
+  `fn same(p: &mut i32) -> &mut i32 { yield p; }` does, is an error to call with
+  a field, `same(&mut c.n)`. So is one that yields the payload a pattern binds,
+  where the payload is of such a type. The roadmap's step that makes a reference
+  no type closes both.
+- A write through `&mut c.items[i]` is lost where `items` is an `Array` of
+  scalars and the use replaces it, as growing `c` in a later argument does.
+  `lost_write` warns of it. A `List` has no such gap. The roadmap's step that makes a reference no type
+  closes it.
 - `for let v of &p()`, where `p` is a projection with statements past its
   `yield`, runs those statements before the walk rather than after it. The
   roadmap's step on iterators closes this.

@@ -11,6 +11,8 @@ use crate::call_args::CallArgs;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::{Bail, ErrorSink};
+use crate::lower::plan::value_copy::reach::ClosureCaptures;
+use crate::lower::plan::value_copy::retention::RefCarrying;
 use crate::name::{FunctionId, minted_name};
 use crate::synthesis::common::{assign, mut_ref_expr};
 use crate::tir::{
@@ -27,6 +29,8 @@ use crate::type_table::TypeTable;
 pub(super) struct FramedCalls<'a> {
     pub(super) framed: &'a FramedIndex,
     pub(super) checked: &'a CheckedIndex,
+    /// What a `fn` value may hold.
+    pub(super) captures: &'a ClosureCaptures,
 }
 
 impl<'a> FramedCalls<'a> {
@@ -129,19 +133,29 @@ impl Uses<'_, '_> {
     fn value(&mut self, expr: &mut TirExpr) {
         let outer = self.open.len();
         self.place(expr);
-        if self.open.len() > outer && !self.is_borrow(expr) {
+        if self.open.len() > outer && !self.is_borrow(expr, outer) {
             self.close(expr, outer);
         }
     }
 
-    /// Whether `expr` hands on a reference taken of a place, rather than reads
-    /// a value out of one.
-    fn is_borrow(&self, expr: &TirExpr) -> bool {
-        self.table.borrow().is_spelled_reference(expr.type_id)
-            && matches!(
-                step(past_reinterprets(expr)),
-                None | Some((Step::Ref | Step::MutRef, _))
-            )
+    /// Whether `expr` hands on a reference into a place lent past the first
+    /// `outer`, rather than reads a value out of one.
+    fn is_borrow(&self, expr: &TirExpr, outer: usize) -> bool {
+        is_handed_on(expr) && self.may_borrow(expr.type_id, outer)
+    }
+
+    /// Whether a value of `type_id` may hold a reference into a place lent past
+    /// the first `outer`. One that is a reference is taken to.
+    fn may_borrow(&self, type_id: TypeId, outer: usize) -> bool {
+        let table = self.table.borrow();
+        if table.is_spelled_reference(type_id) {
+            return true;
+        }
+        let carrying = RefCarrying::new(&table, self.framed.captures);
+        self.open[outer..].iter().any(|open| {
+            let place = (table.referent(open.framed.lent)).expect("a projection lends a reference");
+            carrying.holds_a_borrow_of(type_id, place)
+        })
     }
 
     /// Walk `expr`, leaving open the projections whose places it reaches.
@@ -278,16 +292,16 @@ impl Uses<'_, '_> {
         let outer = self.open.len();
         self.value(expr);
         if self.open.len() > outer {
-            self.refuse_kept(expr);
+            self.refuse_kept(expr, outer);
             self.close(expr, outer);
         }
     }
 
-    /// Refuse `expr`, a borrow some open projection lent, which would outlive
-    /// the use: a write through it would be lost, and a read would see what
-    /// the rest of the projection left.
-    fn refuse_kept(&mut self, expr: &TirExpr) {
-        if self.is_borrow(expr) {
+    /// Refuse `expr`, a borrow a projection past the first `outer` lent, which
+    /// would outlive the use: a write through it would be lost, and a read
+    /// would see what the rest of the projection left.
+    fn refuse_kept(&mut self, expr: &TirExpr, outer: usize) {
+        if self.is_borrow(expr, outer) {
             self.kept.get_or_insert(expr.span);
         }
     }
@@ -517,15 +531,17 @@ impl Uses<'_, '_> {
                 }
                 _ => {
                     let stored = match &expr.kind {
-                        TirExprKind::Assign { value, .. } if self.is_borrow(value) => {
-                            Some(value.span)
+                        TirExprKind::Assign { value, .. } if is_handed_on(value) => {
+                            Some((value.type_id, value.span))
                         }
                         _ => None,
                     };
                     self.place(expr);
                     if self.open.len() > outer {
                         self.lay_ahead(expr, out);
-                        if let Some(borrow) = stored {
+                        if let Some((type_id, borrow)) = stored
+                            && self.may_borrow(type_id, outer)
+                        {
                             if stmt.source.is_none() {
                                 out.push(stmt);
                                 return;
@@ -551,7 +567,7 @@ impl Uses<'_, '_> {
                 if let Some(value) = value {
                     self.place(value);
                     if self.open.len() > outer {
-                        self.refuse_kept(value);
+                        self.refuse_kept(value, outer);
                         self.lay_ahead(value, out);
                     }
                 }
@@ -625,7 +641,7 @@ impl Uses<'_, '_> {
             let outer = self.open.len();
             self.place(value);
             if self.open.len() > outer {
-                self.refuse_kept(value);
+                self.refuse_kept(value, outer);
             }
         }
         if self.open.len() == around {
@@ -633,10 +649,15 @@ impl Uses<'_, '_> {
         }
         if let Some(value) = value
             && value.type_id != TypeTable::NEVER
-            && value.type_id != TypeTable::UNIT
         {
-            let read = value.take();
-            *value = self.hold(read, out);
+            let mut read = value.take();
+            *value = if read.type_id == TypeTable::UNIT {
+                self.lay_ahead(&mut read, out);
+                out.push(TirStmt::new(TirStmtKind::Expr(read), span));
+                TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
+            } else {
+                self.hold(read, out)
+            };
         }
         out.extend(self.finishes(around, span));
     }
@@ -672,6 +693,15 @@ impl TirMutVisitor for AssignFrames<'_> {
             self.walk_expr(expr);
         }
     }
+}
+
+/// Whether `expr` hands on a value it was given or made, rather than reads one
+/// out of a place.
+fn is_handed_on(expr: &TirExpr) -> bool {
+    matches!(
+        step(past_reinterprets(expr)),
+        None | Some((Step::Ref | Step::MutRef, _))
+    )
 }
 
 fn local_at(index: u32, name: String, type_id: TypeId, span: Span) -> TirExpr {
