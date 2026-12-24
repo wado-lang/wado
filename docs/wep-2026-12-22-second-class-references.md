@@ -461,8 +461,8 @@ examples there quote fixtures that compile.
   no type closes both.
 - A write through `&mut c.items[i]` is lost where `items` is an `Array` of
   scalars and the use replaces it, as growing `c` in a later argument does.
-  `lost_write` warns of it. A `List` has no such gap. The roadmap's step that makes a reference no type
-  closes it.
+  `lost_write` warns of it. A `List` has no such gap. The roadmap's step that
+  makes a reference no type closes it.
 - `for let v of &p()`, where `p` is a projection with statements past its
   `yield`, runs those statements before the walk rather than after it. The
   roadmap's step on iterators closes this.

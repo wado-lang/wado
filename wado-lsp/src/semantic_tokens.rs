@@ -1542,21 +1542,20 @@ mod tests {
     }
 
     #[test]
-    fn yield_is_a_keyword_only_where_it_ends_a_projection() {
+    fn yield_is_a_keyword_as_a_statement_and_a_name_as_a_member() {
         let src = concat!(
-            "struct P { x: i32 }\n",
+            "struct P { yield: i32 }\n",
             "fn first(p: &P) -> &i32 {\n",
-            "    yield &p.x;\n",
+            "    yield &p.yield;\n",
             "}\n",
-            "fn run() -> i32 {\n",
-            "    let yield = 1;\n",
-            "    return yield + 1;\n",
+            "fn run(p: &P) -> i32 {\n",
+            "    return p.yield;\n",
             "}\n",
         );
         let tokens = compute(src, None);
+        assert_eq!(kind_of(&tokens, src, 0, "yield"), token_type::PROPERTY);
         assert_eq!(kind_of(&tokens, src, 2, "yield"), token_type::KEYWORD);
-        assert_eq!(kind_of(&tokens, src, 5, "yield"), token_type::VARIABLE);
-        assert_eq!(kind_of(&tokens, src, 6, "yield"), token_type::VARIABLE);
+        assert_eq!(kind_of(&tokens, src, 5, "yield"), token_type::PROPERTY);
     }
 
     /// `type`, `from`, `of` and `flags` lex as *keyword* tokens, and the parse
