@@ -59,7 +59,7 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(25)
 
 type "functype//core:prelude/array.wado/grown_capacity$specialized0$dae[needed]" = fn(i32) -> i32;  // TypeId(26)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from" = fn(ref Array<i32>) -> [ref Array<i32>, i32];  // TypeId(27)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<i32>>::from" = fn(ref Array<i32>) -> [ref Array<i32>, i32];  // TypeId(27)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(28)
 
@@ -147,7 +147,7 @@ fn "./affine_for_update_borrows.wado/$cm_export__$test_1_an_affine_type_paramete
 fn "./affine_for_update_borrows.wado/$initialize_module"() {
     let $mv_repr_1: ref Array<i32>;
     let $mv_used_2: i32;
-    multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from"(array.new_fixed<i32>());
+    multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<i32>>::from"(array.new_fixed<i32>());
     global:./affine_for_update_borrows.wado::DROPPED = struct.new "core:prelude/list.wado//List<i32>" { repr: $mv_repr_1, used: $mv_used_2 };
 }
 
@@ -303,7 +303,7 @@ fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
     return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from"(elements) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<i32>>::from"(elements) {
     return elements, builtin::array_len(elements);
 }
 

@@ -1,0 +1,42 @@
+// An instance of a generic impl's method is named at the trait arguments it is
+// instantiated at, as its receiver is, never at the impl's own parameter.
+use { println, Stdout } from "core:cli";
+
+struct W<T> {
+    v: T,
+}
+
+trait Mk<X> {
+    fn mk(&self, x: X) -> String;
+}
+
+impl<T: Display> Mk<T> for W<T> {
+    #[inline(never)]
+    fn mk(&self, x: T) -> String {
+        return `${x}`;
+    }
+}
+
+impl<T: Display> Mk<List<T>> for W<T> {
+    #[inline(never)]
+    fn mk(&self, x: List<T>) -> String {
+        return `${x.len()}`;
+    }
+}
+
+export fn run() with Stdout {
+    let w = W { v: builtin::black_box(1) };
+    let a = Mk::<i32>::mk(&w, builtin::black_box(5));
+    let b = Mk::<List<i32>>::mk(&w, builtin::black_box([1, 2]));
+    println(`${a} ${b}`);
+}
+
+__DATA__
+{
+    "stdout": "5 2\n",
+    "wir_expect:O2": ["/Mk<i32>::mk","Mk<core:prelude/list.wado/List<i32>>::mk"],
+    "wir_contrast": {"O2": [
+        {"Mk::<i32>::mk(&w, builtin::black_box(5))": "\"5\""},
+        {"Mk::<List<i32>>::mk(&w, builtin::black_box([1, 2]))": "\"2\""}
+    ]}
+}

@@ -34,7 +34,7 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
     ∃ m1 P, «core:zlib/lower_padded» input mem0 F = .ok (linAt P (x.length + 16), m1) ∧
-      ∃ view m2, «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered»
+      ∃ view m2, «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<u8>::lowered»
           (linAt P (x.length + 16)) m1 F = .ok (view, m2) ∧
         view.ptr = Int32.ofNat P ∧ view.len = Int32.ofNat (x.length + 16) ∧ view.«$moved» = false ∧
         Viewed P (bytesOf x) 0 x.length view.released m2 ∧
