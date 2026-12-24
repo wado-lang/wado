@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798125455365,
+  "lastUpdate": 1798146052521,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100069,6 +100069,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ebe04faf0513417b8db00b0a10248b4c2ba48bdd"
         },
         "date": 1798125455119,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26037,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dbe0de1c4f67b9b23cc7c1f2924fe9e97d36e88e",
+          "message": "Merge pull request #3232 from wado-lang/gfx/youthful-rubin-to2vqu\n\nperf(cargo-cache): halve what a web session downloads",
+          "timestamp": "2026-12-25T05:42:34+09:00",
+          "tree_id": "c67c7f0cf4c749f4bf660bbfd7bbc517de473b65",
+          "url": "https://github.com/wado-lang/wado/commit/dbe0de1c4f67b9b23cc7c1f2924fe9e97d36e88e"
+        },
+        "date": 1798146051662,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
