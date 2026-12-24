@@ -22,7 +22,7 @@ test "a repeated message field is read one value at a time" {
     let out = generate("syntax = \"proto3\"; message M { repeated M children = 3; repeated int32 n = 4; }");
     assert out.contains("use { LinearBuffer } from \"core:linear\";");
     assert out.contains("pub fn children_of(input: LinearBuffer) -> grog::Messages<M> {");
-    assert out.contains("return grog::each::<M>(input, 3, grog::WireType::Len);");
+    assert out.contains("return grog::each::<M>(move input, 3, grog::WireType::Len);");
     assert !out.contains("fn n_of");
     assert !generate("syntax = \"proto3\"; message M { repeated int32 n = 4; }").contains("core:linear");
 }

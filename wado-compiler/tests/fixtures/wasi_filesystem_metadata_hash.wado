@@ -40,7 +40,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read,
     ).wait();
 
-    if let Ok(file1) = file1_result {
+    if let Ok(file1) = move file1_result {
         // Test metadata_hash on open file descriptor
         let hash1_result = file1.metadata_hash().wait();
         if let Ok(hash1) = hash1_result {
@@ -62,7 +62,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         }
 
         // Test is_same_object: same file
-        if let Ok(file2) = file2_result {
+        if let Ok(file2) = move file2_result {
             let same = file1.is_same_object(&file2).wait();
             if same {
                 println("is_same_object: same file returns true (correct)");
@@ -71,7 +71,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
             }
 
             // Test is_same_object: different files
-            if let Ok(file3) = file3_result {
+            if let Ok(file3) = move file3_result {
                 let different = file1.is_same_object(&file3).wait();
                 if !different {
                     println("is_same_object: different files returns false (correct)");

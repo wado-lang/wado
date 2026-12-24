@@ -59,7 +59,7 @@ export fn run() with (Stdout, Stderr, Preopens, Descriptor) {
         DescriptorFlags::Read,
     ).wait();
 
-    if let Ok(linked_file) = open_via_link {
+    if let Ok(linked_file) = move open_via_link {
         let stat_result = linked_file.stat().wait();
         if let Ok(stat) = stat_result {
             if stat.type matches { _::RegularFile } && stat.size == 14 as Filesize {
@@ -72,19 +72,19 @@ export fn run() with (Stdout, Stderr, Preopens, Descriptor) {
         // Read content via the symlink and pipe to stdout via manual pump
         let [mut file_rx, read_future] = linked_file.read_via_stream(0 as Filesize);
         let [out_rx, out_tx] = Stream::<u8>::new();
-        let sub = Stdout::write_via_stream(out_rx);
+        let sub = Stdout::write_via_stream(move out_rx);
         loop {
-            let [end, chunk] = file_rx.start_read(4096).finish();
-            file_rx = end;
+            let [end, chunk] = (move file_rx).start_read(4096).finish();
+            file_rx = move end;
             out_tx.write_all(chunk.items);
             if chunk.result != CopyResult::Completed {
                 break;
             }
         }
-        file_rx.drop();
-        out_tx.drop();
-        sub.drop();
-        read_future.drop();
+        (move file_rx).drop();
+        (move out_tx).drop();
+        (move sub).drop();
+        (move read_future).drop();
     } else {
         eprintln("symlink follow: failed to open");
     }

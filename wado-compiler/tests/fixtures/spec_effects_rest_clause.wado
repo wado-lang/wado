@@ -34,7 +34,7 @@ impl TcpSocket for MinimalTcp {            // a mock: anything unexpected traps
         resume Result::Ok(mock_socket())
     }
     fn drop(&self, this: TcpSocket) {      // a drop is an operation too
-        this.drop();
+        (move this).drop();
         resume ()
     }
     ..trap

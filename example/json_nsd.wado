@@ -333,7 +333,7 @@ impl DeserializeSeq for NsdSeqAccess {
         self.first = false;
         self.de.depth = self.depth;
         let v = T::deserialize(&mut NsdDeserializer { de: self.de })?;
-        return Result::Ok(Option::Some(v));
+        return Result::Ok(Option::Some(move v));
     }
 
     fn end(&mut self) -> Result<(), DeserializeError> {

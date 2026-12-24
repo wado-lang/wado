@@ -18,7 +18,7 @@ fn broken(flag: bool) -> i32 {
     let t = Tok { id: 1 };
     loop {
         if flag {
-            eat(t);
+            eat(move t);
             break;
         }
     }
@@ -30,7 +30,7 @@ fn labeled(flag: bool) -> i32 {
     out: {
         while true {
             if flag {
-                eat(t);
+                eat(move t);
                 break out;
             }
         }
@@ -45,6 +45,6 @@ export fn run() {
 
 __DATA__
 {
-    "compile_error": ":25:12: analysis error: affine value `t` used after it was moved (moved at 21:17)",
-    "compile_errors_contains": ["affine value `t` used after it was moved (moved at 33:21)"]
+    "compile_error": ":25:12: analysis error: affine value `t` used after it was moved (moved at 21:22)",
+    "compile_errors_contains": ["affine value `t` used after it was moved (moved at 33:26)"]
 }

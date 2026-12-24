@@ -127,15 +127,15 @@ pub fn inject_kiln_request_adapter(
     let module_param = param(module, "module", module_ty);
     let options_param = has_options.then(|| param(module, "options", options_type));
 
-    // `let <param_name>: <the author's type> = Request { primary, inputs, module,
-    // options }`, where `options` is the typed `options` argument (or a literal
-    // `NoOptions {}` for a no-options generator).
+    // `let <param_name>: <the author's type> = Request { primary: move primary,
+    // inputs: move inputs, … }`, where `options` is the typed `options` argument
+    // (or a literal `NoOptions {}` for a no-options generator).
     let ident_field = |module: &mut Module, name: &str| StructLiteralField {
         name: name.to_string(),
         quoted: None,
         name_id: module.alloc_ast_id(),
         name_span: span,
-        value: ident_expr(module, name, span),
+        value: moved(module, name, span),
         is_shorthand: false,
         span,
     };
@@ -182,7 +182,7 @@ pub fn inject_kiln_request_adapter(
         span,
     }));
 
-    // `with &mut KilnLogSink {} do { return $kiln_generate(<param_name>); }`,
+    // `with &mut KilnLogSink {} do { return $kiln_generate(move <param_name>); }`,
     // the call filled in below.
     let sink = Expr::Unary(Box::new(UnaryExpr {
         id: module.alloc_ast_id(),
@@ -236,13 +236,13 @@ pub fn inject_kiln_request_adapter(
     let effects_source = author.effects_source;
     let (name_span, params_span, fn_span) = (author.name_span, author.params_span, author.span);
 
-    // `return $kiln_generate(<param_name>);`, the author's body behind its own
-    // function's scope.
+    // `return $kiln_generate(move <param_name>);`, the author's body behind its
+    // own function's scope.
     let call = Expr::Call(Box::new(CallExpr {
         id: module.alloc_ast_id(),
         callee: ident_expr(module, KILN_ADAPTER_GENERATE, span),
         type_args: Vec::new(),
-        args: vec![ident_expr(module, &param_name, span)],
+        args: vec![moved(module, &param_name, span)],
         has_trailing_comma: false,
         span,
     }));
@@ -307,6 +307,16 @@ pub fn inject_kiln_request_adapter(
 
 fn ident_expr(module: &mut Module, name: &str, span: Span) -> Expr {
     IdentExpr::bare(module.alloc_ast_id(), name, span)
+}
+
+/// `move name`.
+fn moved(module: &mut Module, name: &str, span: Span) -> Expr {
+    Expr::Unary(Box::new(UnaryExpr {
+        id: module.alloc_ast_id(),
+        op: UnaryOp::Move,
+        expr: ident_expr(module, name, span),
+        span,
+    }))
 }
 
 /// `core:kiln`'s `name {}`, for a struct with no fields.

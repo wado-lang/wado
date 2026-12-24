@@ -31,11 +31,14 @@ use crate::synthesis::common::{
 };
 use crate::tir;
 use crate::tir::{
-    FunctionRef, MonomorphInfo, ResolvedType, SourceStmt, StructDef, StructFields, TirBinaryOp,
-    TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeId, field_access,
+    FrameLocals, FunctionRef, MonomorphInfo, ResolvedType, SourceStmt, StructDef, StructFields,
+    TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern,
+    TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
-use crate::tir_place::{Step, field_root, hoist_place, mut_ref_detaches, slots_mut, step_mut};
+use crate::tir_place::{
+    Step, field_root, hoist_place, mut_ref_detaches, past_reinterprets_mut, slots_mut, step,
+    step_mut,
+};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::{TypeMemo, TypeTable};
@@ -707,7 +710,85 @@ fn build_drop_glue(
     function
 }
 
+/// Bind each copyable value a `&mut` lends out of a move to a `mut` local of
+/// its own. What the variable moved from shares its storage with is then no
+/// more written than by any other copy.
+struct BindLentMoves<'a> {
+    affine_types: AffineTypes<'a>,
+    frame: FrameLocals<'a>,
+}
+
+impl TirMutVisitor for BindLentMoves<'_> {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        if let TirExprKind::Closure {
+            params,
+            body,
+            body_locals,
+            ..
+        } = &mut expr.kind
+        {
+            BindLentMoves {
+                affine_types: self.affine_types,
+                frame: FrameLocals::Closure {
+                    params: params.as_slice(),
+                    body_locals,
+                },
+            }
+            .visit_expr(body);
+            return;
+        }
+        self.walk_expr(expr);
+        if let TirExprKind::Unary {
+            op: TirUnaryOp::MutRef,
+            expr: lent,
+        } = &mut expr.kind
+        {
+            let root = part_root_mut(lent);
+            if matches!(root.kind, TirExprKind::Move { .. })
+                && !self.affine_types.carried_by(root.type_id)
+            {
+                self.bind(root);
+            }
+        }
+    }
+}
+
+impl BindLentMoves<'_> {
+    fn bind(&mut self, moved: &mut TirExpr) {
+        let type_id = moved.type_id;
+        let name = minted_name("lent", self.frame.next_index());
+        let local = self.frame.alloc(name.clone(), type_id, true);
+        wrap_in_block(moved, |value| {
+            vec![
+                let_mut_stmt(&name, local, type_id, value),
+                expr_stmt(local_ref(local, &name, type_id)),
+            ]
+        });
+    }
+}
+
+/// What `place` is a part of, past its fields, payloads and elements, and the
+/// casts that read it as another type of the same representation.
+fn part_root_mut(place: &mut TirExpr) -> &mut TirExpr {
+    let place = past_reinterprets_mut(place);
+    if step(place).is_none_or(|(step, _)| step.is_reference()) {
+        return place;
+    }
+    let (_, base) = step_mut(place).expect("the place takes a step");
+    part_root_mut(base)
+}
+
 fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &mut DropGlue) {
+    if let Some(body) = &mut func.body {
+        BindLentMoves {
+            affine_types,
+            frame: FrameLocals::Function {
+                locals: &mut func.locals,
+                local_count: &mut func.local_count,
+            },
+        }
+        .visit_block(body);
+    }
     if copied_to_callers(func) {
         strip_moves(func);
         return;
@@ -2404,7 +2485,9 @@ fn is_temporary(expr: &TirExpr, cx: &Cx) -> bool {
     }
     matches!(
         expr.kind,
-        TirExprKind::Call { .. }
+        // A place given away is no longer its owner's.
+        TirExprKind::Move { .. }
+            | TirExprKind::Call { .. }
             | TirExprKind::CmRawCall { .. }
             | TirExprKind::IndirectCall { .. }
             | TirExprKind::StructLiteral { .. }
@@ -2693,6 +2776,7 @@ fn elab_match(scrutinee: &mut TirExpr, arms: &mut [TirMatchArm], yields: Tail, c
         .collect();
     let extracts = bindings.iter().any(|arm_bindings| !arm_bindings.is_empty());
     let place = consumed_scrutinee(scrutinee, &patterns, extracts, cx);
+    let mut taken = IndexSet::default();
     for (arm, arm_bindings) in arms.iter_mut().zip(bindings) {
         let consumed = place.clone().filter(|_| arm.consumes);
         if let Some(guard) = arm.guard.as_mut() {
@@ -2703,8 +2787,24 @@ fn elab_match(scrutinee: &mut TirExpr, arms: &mut [TirMatchArm], yields: Tail, c
         // Inserted once the body is elaborated: emptying the scrutinee is a
         // move, not a store that drops what it replaces.
         if let Some(place) = consumed {
-            let entry = consume_matched(&arm.pattern, place, cx);
+            let entry = if matches!(arm.pattern, TirPattern::Wildcard)
+                && owns_nothing_but(place.type_id, &taken, cx)
+            {
+                vec![empty_place(place)]
+            } else {
+                consume_matched(&arm.pattern, place, cx)
+            };
             block.stmts.splice(0..0, entry);
+        }
+        if let TirPattern::Variant {
+            case_index,
+            bindings,
+            ..
+        } = &arm.pattern
+            && arm.guard.is_none()
+            && !bindings.iter().any(TirPattern::is_refutable)
+        {
+            taken.insert(*case_index);
         }
         // An arm whose value is discarded may have dropped it, ending in no
         // value of its own type.
@@ -2763,6 +2863,22 @@ fn consumed_scrutinee(
     });
     elab_expr(scrutinee, true, cx);
     leaves.then(|| spill_temporary(scrutinee, Lifetime::Owner, cx))
+}
+
+/// Whether a variant of `type_id` in none of the cases `taken` has nothing to
+/// drop, as an `Option` that is no `Some` has not.
+fn owns_nothing_but(type_id: TypeId, taken: &IndexSet<u32>, cx: &Cx) -> bool {
+    let Layout::Holder {
+        parts: Parts::Cases(cases),
+        drop_impl: None,
+        ..
+    } = cx.affine_types.layout(type_id)
+    else {
+        return false;
+    };
+    cases
+        .iter()
+        .all(|(_, index, payload)| taken.contains(index) || !cx.carries_affine(*payload))
 }
 
 /// What entering `pattern`, which matched `place`, does to it: the parts no

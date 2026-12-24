@@ -4,7 +4,7 @@ struct Node<affine T> { value: T, tag: i32 }
 test {
     let [rx, tx] = Stream::<u8>::new();
     scope: {
-        let node = Node { value: rx, tag: 1 };
+        let node = Node { value: move rx, tag: 1 };
         assert node.tag == 1;
     }
     assert tx.write_all([1]) == CopyResult::Dropped;

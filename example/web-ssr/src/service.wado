@@ -8,11 +8,15 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Re
     let [body_rx, body_tx] = Stream::<u8>::new();
     let headers = Headers::new();
     headers.append("content-type", "text/html; charset=utf-8".bytes().collect() as FieldValue);
-    let [response, _tx_future] = Response::new(headers, Option::<Stream<u8>>::Some(body_rx), trailers_future);
+    let [response, _tx_future] = Response::new(
+        move headers,
+        Option::<Stream<u8>>::Some(move body_rx),
+        move trailers_future,
+    );
 
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     body_tx.write_all(html.bytes().collect());
-    body_tx.drop();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move body_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }

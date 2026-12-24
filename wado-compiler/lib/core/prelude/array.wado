@@ -58,7 +58,7 @@ impl<affine T> Array<T> {
     /// Sets the element at `index` to `value` (`array.set`).
     /// Traps if `index` is out of bounds.
     pub fn set(&mut self, index: i32, value: T) {
-        builtin::array_set(self, index, value);
+        builtin::array_set(self, index, move value);
     }
 
     /// Yields `&mut T` only where `T: RefMut`: a scalar element has no
@@ -152,7 +152,7 @@ impl<affine T> IndexAssign<i32> for Array<T> {
     type Output = T;
 
     fn index_assign(&mut self, index: i32, value: Self::Output) {
-        builtin::array_set(self, index, value);
+        builtin::array_set(self, index, move value);
     }
 }
 
@@ -160,8 +160,8 @@ impl<affine T> IndexSwap<i32> for Array<T> {
     fn index_swap(&mut self, a: i32, b: i32) {
         let at_b = builtin::array_take(self, b);
         let at_a = builtin::array_take(self, a);
-        builtin::array_set(self, b, at_a);
-        builtin::array_set(self, a, at_b);
+        builtin::array_set(self, b, move at_a);
+        builtin::array_set(self, a, move at_b);
     }
 }
 

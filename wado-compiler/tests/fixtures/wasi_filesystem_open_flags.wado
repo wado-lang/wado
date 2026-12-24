@@ -30,7 +30,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Write,
     ).wait();
 
-    if let Ok(_file) = excl_result {
+    if let Ok(_file) = move excl_result {
         println("exclusive: new file created successfully");
     } else {
         eprintln("exclusive: failed to create new file");
@@ -45,7 +45,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Write,
     ).wait();
 
-    if let Err(_err) = excl_dup_result {
+    if let Err(_err) = move excl_dup_result {
         println("exclusive: existing file returns Exist error (correct)");
     } else {
         eprintln("exclusive: existing file should have returned error");
@@ -59,7 +59,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read,
     ).wait();
 
-    if let Ok(_d) = dir_result {
+    if let Ok(_d) = move dir_result {
         println("directory: opened directory successfully");
     } else {
         eprintln("directory: failed to open directory");
@@ -73,7 +73,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read,
     ).wait();
 
-    if let Err(_err) = dir_on_file {
+    if let Err(_err) = move dir_on_file {
         println("directory: file returns error (correct)");
     } else {
         eprintln("directory: file should have returned error");

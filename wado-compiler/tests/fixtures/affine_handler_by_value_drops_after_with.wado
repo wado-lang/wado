@@ -25,7 +25,7 @@ impl Ask for Tok {
 
 fn falls_off() {
     let t = Tok { id: 1 };
-    with Ask => t do {
+    with Ask => move t do {
         log_stdout(`ask ${Ask::ask()}`);
     }
     log_stdout("after");
@@ -33,7 +33,7 @@ fn falls_off() {
 
 fn returns_early() {
     let t = Tok { id: 2 };
-    with Ask => t do {
+    with Ask => move t do {
         log_stdout(`ask ${Ask::ask()}`);
         return;
     }

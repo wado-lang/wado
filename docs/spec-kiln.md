@@ -441,7 +441,7 @@ export struct Options {
 
 export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream {
     let origin = req.origin();                  // before reading moves an input out
-    let Ok(schema) = read_text(req.primary.content) else {
+    let Ok(schema) = read_text(move req.primary.content) else {
         return Result::Err(Error::InvalidSchema("not UTF-8"));
     };
     let source = emit(&schema, &req.options);   // the generator's own work
@@ -466,7 +466,7 @@ A generator with no configuration declares no `Options` and writes
 export fn generate(req: Request) -> Result<Response, Error> with Stream {
     let module = ModuleSpec::from_origin(&req.origin());
     let path = req.primary.path;
-    let source = match read_text(req.primary.content) {
+    let source = match read_text(move req.primary.content) {
         Ok(text) => text,
         Err(e) => {
             return Result::Err(Error::InvalidSchema(`grog: '${path}' is not UTF-8: ${e}`));
@@ -546,7 +546,7 @@ list as it is read, so the return drops the streams of the files left unread:
 
 ```wado
 while let Some(file) = pending.pop() {
-    let text = match read_text(file.content) {
+    let text = match read_text(move file.content) {
         Ok(text) => text,
         Err(e) => {
             return Result::Err(Error::InvalidSchema(`gale: '${file.path}' is not UTF-8: ${e}`));
@@ -563,14 +563,14 @@ Loam reads a checkpoint only as far as its header ends:
 pub fn read_header(mut content: Stream<u8>) -> ByteList with Stream {
     let mut prefix = ByteList::with_capacity(HEADER_CHUNK);
     loop {
-        let [end, chunk] = content.start_read(HEADER_CHUNK).finish();
-        content = end;
+        let [end, chunk] = (move content).start_read(HEADER_CHUNK).finish();
+        content = move end;
         prefix.extend(&(chunk.items as ByteList));
         if chunk.result != CopyResult::Completed || holds_header(&prefix) {
             break;
         }
     }
-    content.drop();
+    (move content).drop();
     return prefix;
 }
 ```
@@ -746,8 +746,8 @@ This probe says the first line decides everything:
 export fn probe(path: String, mut content: Stream<u8>) -> Result<u64, Error> with Stream {
     let mut n: u64 = 0;
     loop {
-        let [end, chunk] = content.start_read(1).finish();
-        content = end;
+        let [end, chunk] = (move content).start_read(1).finish();
+        content = move end;
         if chunk.items.len() > 0 {
             n += 1;
             if chunk.items[0] == b'\n' {
@@ -758,7 +758,7 @@ export fn probe(path: String, mut content: Stream<u8>) -> Result<u64, Error> wit
             break;
         }
     }
-    content.drop();
+    (move content).drop();
     return Result::Ok(n);
 }
 ```

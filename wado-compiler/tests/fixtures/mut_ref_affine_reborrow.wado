@@ -113,7 +113,7 @@ test "a return lends the &mut a holder keeps" {
 test "a struct holding a &mut moves" {
     let mut n = Counter { n: 0 };
     let c = Cursor { at: &mut n };
-    let mut d = c;
+    let mut d = move c;
     d.bump();
     assert n.n == 1;
 }

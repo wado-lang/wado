@@ -16,6 +16,6 @@ test {
 
     let [rx, tx] = Stream::<u8>::new();
     assert ResourceId::of(&rx) != ResourceId::of(&tx);
-    rx.drop();
-    tx.drop();
+    (move rx).drop();
+    (move tx).drop();
 }

@@ -10,7 +10,7 @@ use { Request, Response, ErrorCode, Fields, Headers, StatusCode, Trailers } from
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with Response {
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, null, trailers_future);
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
 
     // Valid status code → Ok
     let ok_result = response.set_status_code(201 as StatusCode);
@@ -31,8 +31,8 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
     // Reset to 200 for the test assertion
     let _ = response.set_status_code(200 as StatusCode);
 
-    task return Result::<Response, ErrorCode>::Ok(response);
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

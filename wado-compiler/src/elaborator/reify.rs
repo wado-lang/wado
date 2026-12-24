@@ -2435,7 +2435,7 @@ impl<'a> Reify<'a> {
                 guard: None,
                 body: else_body,
                 span: else_span,
-                consumes: false,
+                consumes: value_ast.is_move(),
             },
         ];
         let value = TirExpr::new(
@@ -2908,6 +2908,19 @@ impl<'a> Reify<'a> {
                 let mut call = self.reify_expr(&unary.expr, ctx, expected_type);
                 retarget_to_unchecked_twin(&mut call, unary.expr.span());
                 call
+            }
+            ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::Move => {
+                // What the target asks of the value is asked of the move: a
+                // conversion inside it would leave no place to move out of.
+                let place = self.reify_expr(&unary.expr, ctx, None);
+                if self.tysys.type_table.borrow().is_never(place.type_id) {
+                    return place;
+                }
+                let type_id = place.type_id;
+                let kind = TirExprKind::Move {
+                    expr: Box::new(place),
+                };
+                TirExpr::new(kind, type_id, span)
             }
             ast::Expr::Unary(unary) => {
                 // `&mut [1, 2] as List<i32>` parses as `(&mut [1, 2]) as …`,
@@ -4682,7 +4695,7 @@ impl<'a> Reify<'a> {
                             guard: None,
                             body: else_body,
                             span: else_arm_span,
-                            consumes: false,
+                            consumes: expr.is_move(),
                         },
                         Vec::new(),
                     ),
@@ -6062,7 +6075,7 @@ impl<'a> Reify<'a> {
                 });
             let mut prelude = Vec::new();
             let recv = self.lay_out_base(ctx, recv, "ca", &mut prelude);
-            let index = Self::hoist_once(ctx, index, "ca", &mut prelude);
+            let index = self.hoist_once(ctx, index, "ca", &mut prelude);
 
             let read = self.build_index_trait_read(&recv, &index, index_expr, span, ctx);
             let rhs = self.reify_expr(&compound.value, ctx, Some(read.type_id));
@@ -6661,7 +6674,7 @@ impl<'a> Reify<'a> {
         let mut prefix = Vec::new();
         let container = self.lay_out_base(ctx, container, "scoped_container", &mut prefix);
         let key = self.reify_expr(&index.index, ctx, None);
-        let key = Self::hoist_once(ctx, key, "scoped_key", &mut prefix);
+        let key = self.hoist_once(ctx, key, "scoped_key", &mut prefix);
         let (temp, held, store) = self.hold_element(
             container,
             key,
@@ -6781,7 +6794,7 @@ impl<'a> Reify<'a> {
             };
         if let Some(callee) = callee {
             let value = callee.take();
-            *callee = Self::hoist_once(ctx, value, "scoped_callee", &mut prefix);
+            *callee = self.hoist_once(ctx, value, "scoped_callee", &mut prefix);
         }
         // An element a default read ahead of the call is in order already, and
         // its argument may have been bound away from the place it holds.
@@ -7091,7 +7104,9 @@ impl<'a> Reify<'a> {
                 } else if let ResolvedType::Tuple(inner_elems) = spread_type {
                     // Concrete tuple: expand inline via FieldAccess. Bind a
                     // non-trivial operand to a temporary for single evaluation.
-                    let spread_ref = if matches!(spread_expr.kind, TirExprKind::Local { .. }) {
+                    let spread_ref = if matches!(spread_expr.kind, TirExprKind::Local { .. })
+                        && !self.is_affine_type(spread_expr.type_id)
+                    {
                         spread_expr
                     } else {
                         let spread_type_id = spread_expr.type_id;
@@ -7471,7 +7486,11 @@ impl<'a> Reify<'a> {
         let ctx = &mut ctx.enter_scope();
         let (pattern_tir, held) = self.reify_arm_pattern(&m.pattern, scrutinee_type, m.span, ctx);
         let arm_body = match &m.guard {
-            Some(guard) => self.reify_condition_expr(guard, ctx),
+            Some(guard) => {
+                let guard = self.reify_condition_expr(guard, ctx);
+                guard.mark(|marks| marks.guard = true);
+                guard
+            }
             None => bool_lit(true, m.span),
         };
 
@@ -7482,7 +7501,7 @@ impl<'a> Reify<'a> {
                     guard: None,
                     body: arm_body,
                     span: m.span,
-                    consumes: false,
+                    consumes: m.expr.is_move(),
                 },
                 held,
             ),
@@ -7492,7 +7511,7 @@ impl<'a> Reify<'a> {
                     guard: None,
                     body: bool_lit(false, m.span),
                     span: m.span,
-                    consumes: false,
+                    consumes: m.expr.is_move(),
                 },
                 Vec::new(),
             ),
@@ -7553,12 +7572,12 @@ impl<'a> Reify<'a> {
                 ast::LiteralMember::Spread(si, sp) => {
                     let expr = self.reify_expr(&sp.expr, ctx, None);
                     base_types[si] = expr.type_id;
-                    base_refs[si] = Some(Self::hoist_once(ctx, expr, "base", &mut stmts));
+                    base_refs[si] = Some(self.hoist_once(ctx, expr, "base", &mut stmts));
                 }
                 ast::LiteralMember::Field(pos, f) => {
                     let expr = self.reify_expr(&f.value, ctx, None);
                     explicit_types[pos] = expr.type_id;
-                    explicit_refs[pos] = Some(Self::hoist_once(ctx, expr, "fld", &mut stmts));
+                    explicit_refs[pos] = Some(self.hoist_once(ctx, expr, "fld", &mut stmts));
                 }
             }
         }
@@ -7618,14 +7637,19 @@ impl<'a> Reify<'a> {
 
     /// `expr` read here, ahead of what follows it: bound to a fresh temporary
     /// [`minted_name`] names from `what` (pushed onto `stmts`), unless it is a
-    /// literal or an immutable local, which nothing that follows can write.
+    /// literal or an immutable local, which nothing that follows can write. An
+    /// affine local is bound all the same, so that what takes its parts takes
+    /// it whole.
     fn hoist_once(
+        &self,
         ctx: &mut FunctionContext,
         expr: TirExpr,
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        if reads_alike_later(&expr, |index| ctx.locals[index as usize].is_mut) {
+        if reads_alike_later(&expr, |index| ctx.locals[index as usize].is_mut)
+            && !self.is_affine_type(expr.type_id)
+        {
             return expr;
         }
         let name = minted_name(what, ctx.fresh_serial());
@@ -8682,7 +8706,7 @@ impl<'a> Reify<'a> {
                         // Bound ahead of the branch so the deferred expansion
                         // inherits it: the monomorphizer allocates no locals.
                         let mut stmts = Vec::new();
-                        let receiver = Self::hoist_once(ctx, receiver, "zip", &mut stmts);
+                        let receiver = self.hoist_once(ctx, receiver, "zip", &mut stmts);
                         // A concrete tuple-of-tuples transposes inline here;
                         // only a type-pack receiver defers expansion to the
                         // monomorphiser via `TupleZip`. Non-generic bodies
@@ -11591,6 +11615,7 @@ fn ast_unary_op_to_tir(op: ast::UnaryOp) -> TirUnaryOp {
         ast::UnaryOp::MutRef => TirUnaryOp::MutRef,
         ast::UnaryOp::Deref => TirUnaryOp::Deref,
         ast::UnaryOp::Vouched => panic!("`vouched` is reified as its operand"),
+        ast::UnaryOp::Move => panic!("`move` is reified as a move, not an operator"),
     }
 }
 

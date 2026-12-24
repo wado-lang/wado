@@ -18,7 +18,7 @@ fn split<affine T>(from: &mut Array<T>, used: i32, at: i32) -> Array<T> {
     let mut moved: Array<T> = builtin::array_new(n);
     builtin::array_move(&mut moved, 0, from, at, n);
     builtin::array_release(from, at, n);
-    return moved;
+    return move moved;
 }
 
 test {
@@ -28,8 +28,8 @@ test {
     toks[2] = Tok { id: 100 };
     let rest = split(&mut toks, 3, 1);
     assert DROPS == 0;
-    builtin::drop(rest);
+    builtin::drop(move rest);
     assert DROPS == 110;
-    builtin::drop(toks);
+    builtin::drop(move toks);
     assert DROPS == 111;
 }

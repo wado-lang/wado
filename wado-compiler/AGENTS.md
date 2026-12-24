@@ -42,8 +42,8 @@ The Wado compiler crate. The standard library under `lib/` has its own
   whatever nests inside it (issue #1987).
 - A declaration is identified by its `DefId`, never by its name. See
   [WEP: Declaration Identity](../docs/wep-2026-08-12-declaration-identity.md).
-- Walk IR through the visitor utilities, and answer a question with one resolver
-  over the IR rather than partial walkers, which each miss a different shape.
+- Walk IR through the visitor utilities rather than partial walkers, which each
+  miss a different shape.
 - Optimize to the limit correctness allows, and nothing short of it. Wrong code
   is never a trade for speed. A conservatism is not caution but a defect:
   measure what it buys, and delete it when that is nothing.

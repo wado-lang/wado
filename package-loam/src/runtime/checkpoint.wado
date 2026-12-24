@@ -23,7 +23,7 @@ pub affine trait WeightSource with _ {
         for let [file, start, end] of ranges {
             read.push(self.read(file, *start, *end)?);
         }
-        return Result::Ok(read);
+        return Result::Ok(move read);
     }
 }
 
@@ -287,7 +287,7 @@ pub fn payload_at<U: Element, affine Src: WeightSource>(
     contract 0 <= start <= end
 {
     let bytes = source.read(&file, start, end).map_err(|e| LoadError { reason: `${tensor}: ${e}` })?;
-    return Result::Ok(HostWeight::stored(U::kind(), extents, bytes));
+    return Result::Ok(HostWeight::stored(U::kind(), extents, move bytes));
 }
 
 /// A safetensors checkpoint in one file or in shards, each file's header read,

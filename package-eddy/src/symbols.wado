@@ -69,7 +69,7 @@ pub fn load(paths: &List<String>) -> Result<SymbolIndex, String> with Preopens {
     let mut index = empty_index();
     for let path of paths {
         let bytes = fs::read_linear(path).map_err(|e| `${e}`)?;
-        index.add(LinearBuffer::of(bytes)).map_err(|e| `${path}: ${e}`)?;
+        index.add(LinearBuffer::of(move bytes)).map_err(|e| `${path}: ${e}`)?;
     }
     return Ok(index);
 }
@@ -90,13 +90,13 @@ impl SymbolIndex {
     /// held in the GC heap, is a live set the GC copies on every cycle. On an
     /// error the index holds the documents read before it.
     pub fn add(&mut self, input: LinearBuffer) -> Result<(), grog::DecodeError> with Stream {
-        let read = self.add_documents(input);
+        let read = self.add_documents(move input);
         self.index_names();
         return read;
     }
 
     fn add_documents(&mut self, input: LinearBuffer) -> Result<(), grog::DecodeError> with Stream {
-        for let doc of scip::Index::documents_of(input) {
+        for let doc of scip::Index::documents_of(move input) {
             self.add_document(&doc?);
         }
         return Ok(());

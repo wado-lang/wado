@@ -19,7 +19,7 @@ export struct ErrorCode {
 }
 
 export fn sum_of(rx: Future<ErrorCode>) -> i64 with Future {
-    if let Some(v) = rx.read() {
+    if let Some(v) = (move rx).read() {
         return v.a + v.b;
     }
     return -1;

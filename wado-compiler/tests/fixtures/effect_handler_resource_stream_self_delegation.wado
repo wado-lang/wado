@@ -75,8 +75,8 @@ export fn run() with Stdout {
             let payload: List<u8> = [104 as u8, 105 as u8]; // "hi"
             assert tx.write_raw_all(payload.as_slice()) == CopyResult::Completed;
         }
-        tx.drop();
-        rx.drop();
+        (move tx).drop();
+        (move rx).drop();
     }
     println(`writes=${logger.writes} buf_len=${base.buf.len()}`);
 }

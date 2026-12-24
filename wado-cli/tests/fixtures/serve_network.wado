@@ -10,7 +10,7 @@ fn loopback() -> IpSocketAddress {
 
 fn bind_tcp() -> String with TcpSocket {
     let socket = match TcpSocket::create(IpAddressFamily::Ipv4) {
-        Ok(socket) => socket,
+        Ok(socket) => move socket,
         Err(e) => {
             return `tcp create: ${e:?}`;
         },
@@ -23,7 +23,7 @@ fn bind_tcp() -> String with TcpSocket {
 
 fn bind_udp() -> String with UdpSocket {
     let socket = match UdpSocket::create(IpAddressFamily::Ipv4) {
-        Ok(socket) => socket,
+        Ok(socket) => move socket,
         Err(e) => {
             return `udp create: ${e:?}`;
         },
@@ -47,11 +47,15 @@ export async fn handle(
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [body_rx, body_tx] = Stream::<u8>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, Option::<Stream<u8>>::Some(body_rx), trailers_future);
+    let [response, _tx_future] = Response::new(
+        move headers,
+        Option::<Stream<u8>>::Some(move body_rx),
+        move trailers_future,
+    );
     response.set_status_code(200);
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
     let report = `${bind_tcp()}, ${bind_udp()}, ${resolve_localhost()}`;
     body_tx.write_all(report.bytes().collect());
-    body_tx.drop();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move body_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }

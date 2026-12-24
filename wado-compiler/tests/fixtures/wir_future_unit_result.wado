@@ -19,10 +19,10 @@ export fn run() with (Preopens, Stderr) {
         DescriptorFlags::Read | DescriptorFlags::Write,
     ).wait().unwrap();
     let [rx, tx] = Stream::<u8>::new();
-    let sub = file.write_via_stream(rx, 0 as Filesize);
+    let sub = file.write_via_stream(move rx, 0 as Filesize);
     tx.write_all([65 as u8]);
-    tx.drop();
-    match sub.read() {
+    (move tx).drop();
+    match (move sub).read() {
         Some(Ok(_)) => {},
         Some(Err(_)) => {
             eprintln("write failed");

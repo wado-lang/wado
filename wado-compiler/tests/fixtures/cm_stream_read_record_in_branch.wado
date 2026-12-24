@@ -27,9 +27,9 @@ export fn run() with (Stdout, Stderr, Preopens) {
     // The record stream read is nested inside an `if`-expression branch — a
     // position the discovery walker historically did not visit.
     let [dir_stream, chunk] = if count > 0 {
-        dir_stream.start_read(100).finish()
+        (move dir_stream).start_read(100).finish()
     } else {
-        dir_stream.start_read(0).finish()
+        (move dir_stream).start_read(0).finish()
     };
     let entries = chunk.items;
 
@@ -40,8 +40,8 @@ export fn run() with (Stdout, Stderr, Preopens) {
         }
     }
 
-    _done.drop();
-    dir_stream.drop();
+    (move _done).drop();
+    (move dir_stream).drop();
 
     if found_hello {
         println("found hello.txt");

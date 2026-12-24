@@ -679,7 +679,7 @@ impl HeldExperts {
                 into.push(slot);
             }
         }
-        match on_host {
+        match move on_host {
             Some(host) && host.holds_whole() => {
                 let on_host_layer = g.host_layer(&pools[0], step);
                 for let [i, expert] of loading.into_iter().enumerate() {
@@ -790,13 +790,13 @@ fn written<affine G: Backend, affine Src: WeightSource>(
             }
         }
         let read = match source.read_many(&ranges) {
-            Ok(read) => read,
+            Ok(read) => move read,
             Err(e) => panic(`${e}`),
         };
         let mut r = 0;
-        for let bytes of read {
+        for let bytes of move read {
             let [slot, i] = targets[r];
-            write_slot(g, pools, &stored[i], i, slot, bytes);
+            write_slot(g, pools, &stored[i], i, slot, move bytes);
             r += 1;
         }
     }
@@ -814,14 +814,14 @@ fn held_on_host<affine G: Backend, affine Src: WeightSource>(
         let size = experts * w.slice_bytes();
         let bytes = match w.bytes {
             File([file, first]) => match source.read(&file, first, first + size) {
-                Ok(read) => read,
+                Ok(read) => move read,
                 Err(e) => panic(`${e}`),
             },
             Held(held) => LinearArray::<u8>::of_bytes(&held, 0, size),
         };
         let mut extents: List<i32> = [experts];
         extents.extend(&w.extents);
-        g.held_on_host(layer, i, &HostWeight::stored(w.kind, extents, bytes));
+        g.held_on_host(layer, i, &HostWeight::stored(w.kind, extents, move bytes));
     }
 }
 
@@ -835,7 +835,7 @@ fn write_slot<affine G: Backend>(
     bytes: LinearArray<u8>,
 ) with _ {
     let mut pool = pools[i];
-    g.written(&mut pool, slot, HostWeight::stored(w.kind, w.extents, bytes));
+    g.written(&mut pool, slot, HostWeight::stored(w.kind, w.extents, move bytes));
     pools[i] = pool;
 }
 

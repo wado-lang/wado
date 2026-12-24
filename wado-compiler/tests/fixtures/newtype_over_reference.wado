@@ -166,7 +166,7 @@ test "a newtype over a reference handles an effect by its own impl where it has 
     with &mut h do {
         assert Tally::next() == 100;
     }
-    with Tally => h do {
+    with Tally => move h do {
         assert Tally::next() == 100;
     }
     with &mut p do {
@@ -219,7 +219,7 @@ type StepperMut = &mut Stepper;
 
 fn two_steps(h: StepperMut) -> i32 {
     let mut sum = 0;
-    with Steps => h do {
+    with Steps => move h do {
         sum = Steps::step() + Steps::step();
     }
     return sum;
@@ -298,6 +298,3 @@ test "a blanket whose bound the newtype's own impl meets answers at the newtype"
     let q = &s as Quoted;
     assert q.describe() == "\"hi\"";
 }
-
-__DATA__
-{"test": {}}

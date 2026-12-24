@@ -430,7 +430,7 @@ error only for a program that was already wrong.
 Each step writes its rules into the specification in the same change, since the
 examples there quote fixtures that compile.
 
-- [ ] `move` is accepted, the corpus writes it, and then no variable moves
+- [x] `move` is accepted, the corpus writes it, and then no variable moves
   without it.
 - [ ] Projections exist, and indexing goes through them.
 - [ ] `Shared<T>` is a `struct` with `value`.

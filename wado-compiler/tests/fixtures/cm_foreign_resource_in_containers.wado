@@ -38,7 +38,7 @@ interface User {
 export fn run() with (Maker, User, Device) {
     let d = Maker::get_device();
     let _ = User::peek(Option::Some(&d));
-    let _ = User::take(Option::Some(d));
+    let _ = User::take(Option::Some(move d));
     let _ = User::settle(Result::<Device, u32>::Ok(Maker::get_device()));
     let _ = User::fill(Slot { device: Maker::get_device() });
 }

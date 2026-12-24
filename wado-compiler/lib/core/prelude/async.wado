@@ -68,7 +68,7 @@ impl<affine T> Future<T> {
     /// it beside other work. The end moves into the read.
     pub fn start_read(self) -> FutureReadCopy<T> {
         let buffer = self.begin_read();
-        return FutureReadCopy { read: Option::Some([self, buffer]) };
+        return FutureReadCopy { read: Option::Some([move self, move buffer]) };
     }
 }
 
@@ -83,7 +83,7 @@ impl<affine T> FutureReadCopy<T> {
     /// read that has not settled, so a read never inserted into a selector finishes
     /// as well. The end drops, as a read consumes it.
     pub fn finish(self) -> Option<T> with (Future, WaitableSet) {
-        let mut copy = self;
+        let mut copy = move self;
         let [end, mut buffer] = copy.read.take().unwrap();
         if copy_result(buffer.settle()) != CopyResult::Completed {
             return null;
@@ -94,7 +94,7 @@ impl<affine T> FutureReadCopy<T> {
 
 impl<affine T> Drop for FutureReadCopy<T> {
     fn drop(self) {
-        let Some([end, mut buffer]) = self.read else {
+        let Some([end, mut buffer]) = move self.read else {
             return;
         };
         if buffer.ready_cancel() {
@@ -221,7 +221,7 @@ impl<affine T> Stream<T> {
     /// moves into the copy, and `ReadCopy::finish` hands it back.
     pub fn start_read(self, max: i32) -> ReadCopy<T> {
         let started = self.begin_read(max, ReadInto::fresh());
-        return ReadCopy { copy: Option::Some([self, started]) };
+        return ReadCopy { copy: Option::Some([move self, move started]) };
     }
 }
 
@@ -330,19 +330,19 @@ impl<affine T> StartedRead<T> {
     pub fn settled(chunk: StreamChunk<T>) -> StartedRead<T> {
         return StartedRead {
             buffer: CopyBuffer::settled(copy_status(chunk.result)),
-            items: chunk.items,
+            items: move chunk.items,
         };
     }
 
     /// What the copy moved, once it has settled, lifted as `end`'s elements.
     /// The buffer frees as this returns.
     internal fn settle(self, end: &Stream<T>) -> StreamChunk<T> with (Stream, WaitableSet) {
-        let mut started = self;
+        let mut started = move self;
         let packed = started.buffer.settle();
         let count = cm_packed_upper(packed);
         // A settled copy's count is zero, as it moved nothing through `buffer`.
-        let items = if count == 0 { started.items } else { end.lift_copied(started.buffer.ptr, count) };
-        return StreamChunk { items, result: copy_result(packed) };
+        let items = if count == 0 { move started.items } else { end.lift_copied(started.buffer.ptr, count) };
+        return StreamChunk { items: move items, result: copy_result(packed) };
     }
 }
 
@@ -356,16 +356,16 @@ impl<affine T> ReadCopy<T> {
     /// The end and what the copy moved. Waits for a copy that has not settled,
     /// so a copy never inserted into a selector finishes as well.
     pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with (Stream, WaitableSet) {
-        let mut copy = self;
+        let mut copy = move self;
         let [end, started] = copy.copy.take().unwrap();
-        let chunk = started.settle(&end);
-        return [end, chunk];
+        let chunk = (move started).settle(&end);
+        return [move end, move chunk];
     }
 }
 
 impl<affine T> Drop for ReadCopy<T> {
     fn drop(self) {
-        let Some([end, mut started]) = self.copy else {
+        let Some([end, mut started]) = move self.copy else {
             return;
         };
         if started.buffer.ready_cancel() {
@@ -373,7 +373,7 @@ impl<affine T> Drop for ReadCopy<T> {
         }
         // Lifting what the copy moved is what frees the memory and handles the
         // host lowered for it; the chunk then drops them.
-        let _ = started.settle(&end);
+        let _ = (move started).settle(&end);
     }
 }
 
@@ -430,8 +430,8 @@ impl<affine T> StreamWritable<T> {
     /// Start one copy of `data` without waiting for it. The end moves into the
     /// copy, and `WriteCopy::finish` hands it back.
     pub fn start_write(self, data: List<T>) -> WriteCopy<T> {
-        let started = self.begin_write(data);
-        return WriteCopy { copy: Option::Some([self, started]) };
+        let started = self.begin_write(move data);
+        return WriteCopy { copy: Option::Some([move self, move started]) };
     }
 
     /// Write every element, or stop early when the readable end drops.
@@ -440,15 +440,15 @@ impl<affine T> StreamWritable<T> {
         if data.is_empty() {
             return CopyResult::Completed;
         }
-        let mut pending = data;
+        let mut pending = move data;
         loop {
             let offered = pending.len();
-            let written = self.begin_write(pending).settle();
+            let written = self.begin_write(move pending).settle();
             let delivered = offered - written.rest.len();
             if write_copy_is_final(written.result, delivered) || written.rest.is_empty() {
                 return written.result;
             }
-            pending = written.rest;
+            pending = move written.rest;
         }
     }
 }
@@ -468,14 +468,14 @@ impl<affine T> StartedWrite<T> {
     pub fn settled(written: StreamWrite<T>) -> StartedWrite<T> {
         return StartedWrite {
             buffer: CopyBuffer::settled(copy_status(written.result)),
-            data: written.rest,
+            data: move written.rest,
         };
     }
 
     /// What the copy left of `data`, once it has settled. The buffer frees as
     /// this returns.
     internal fn settle(self) -> StreamWrite<T> with WaitableSet {
-        let mut started = self;
+        let mut started = move self;
         return take_written(&mut started.buffer, &mut started.data);
     }
 }
@@ -483,7 +483,7 @@ impl<affine T> StartedWrite<T> {
 impl<affine T> Drop for StartedWrite<T> {
     /// What the copy did not deliver is still the writer's, so it drops here.
     fn drop(self) {
-        let mut StartedWrite { buffer, data } = self;
+        let mut StartedWrite { buffer, data } = move self;
         let _ = take_written(&mut buffer, &mut data);
     }
 }
@@ -495,10 +495,10 @@ fn take_written<affine T>(buffer: &mut CopyBuffer, data: &mut List<T>) -> Stream
     let packed = buffer.settle();
     let mut delivered = builtin::replace(data, []);
     let rest = delivered.split_off(cm_packed_upper(packed));
-    builtin::forget(delivered);
+    builtin::forget(move delivered);
     let result = copy_result(packed);
     buffer.packed = copy_status(result);
-    return StreamWrite { rest, result };
+    return StreamWrite { rest: move rest, result };
 }
 
 /// One copy started on a writable end, holding the end until it is finished.
@@ -511,15 +511,15 @@ impl<affine T> WriteCopy<T> {
     /// The end and what the copy left of its data. Waits for a copy that has
     /// not settled, so a copy never inserted into a selector finishes as well.
     pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>] with WaitableSet {
-        let mut copy = self;
+        let mut copy = move self;
         let [end, started] = copy.copy.take().unwrap();
-        return [end, started.settle()];
+        return [move end, (move started).settle()];
     }
 }
 
 impl<affine T> Drop for WriteCopy<T> {
     fn drop(self) {
-        let Some([end, mut started]) = self.copy else {
+        let Some([end, mut started]) = move self.copy else {
             return;
         };
         if started.buffer.ready_cancel() {
@@ -776,7 +776,7 @@ fn drop_resolved(subtask: Subtask) {
     if let Some(at) = delivered_at(builtin::resource_handle(&subtask)) {
         let _ = DELIVERED.remove(at);
     }
-    subtask.drop();
+    (move subtask).drop();
 }
 
 /// The upper 28 bits of a packed CM word: a copy's count, or a subtask's
@@ -874,9 +874,9 @@ impl<affine W: Waitable> Selector<W> {
         match member.wait_on() {
             Host(id) => {
                 self.set.join(id);
-                self.members.push(member);
+                self.members.push(move member);
             },
-            Settled(event) => self.ready.push(Ready { member, event }),
+            Settled(event) => self.ready.push(Ready { member: move member, event }),
         }
     }
 
@@ -923,16 +923,16 @@ impl<affine W: Waitable> Selector<W> {
         self.collect_reported();
         let mut drained: List<W> = [];
         for let ready of builtin::replace(&mut self.ready, []) {
-            drained.push(ready.member);
+            drained.push(move ready.member);
         }
         for let member of builtin::replace(&mut self.members, []) {
             let Host(id) = member.wait_on() else {
                 unreachable();
             };
             WaitableSet::leave(id);
-            drained.push(member);
+            drained.push(move member);
         }
-        return drained;
+        return move drained;
     }
 
     pub fn len(&self) -> i32 {
@@ -979,9 +979,9 @@ impl<affine W: Waitable> Drop for Selector<W> {
     /// Drops the members first, each leaving the host's set as it drops: the
     /// host traps on dropping a set that still has one.
     fn drop(self) {
-        builtin::drop(self.members);
-        builtin::drop(self.ready);
-        self.set.drop();
+        builtin::drop(move self.members);
+        builtin::drop(move self.ready);
+        (move self.set).drop();
     }
 }
 
@@ -1068,7 +1068,7 @@ pub affine struct AsyncCall<affine T> {
 impl<affine T> AsyncCall<T> {
     /// Wait for the subtask to complete and return the lifted result.
     pub fn wait(self) -> T with WaitableSet {
-        let mut call = self;
+        let mut call = move self;
         if let Some(subtask) = call.subtask.take() {
             if let Host(id) = subtask.wait_on() {
                 // `cm_call_set` made a set wherever it lifted a subtask.
@@ -1077,7 +1077,7 @@ impl<affine T> AsyncCall<T> {
                 };
                 set.wait_call(id);
             }
-            drop_resolved(subtask);
+            drop_resolved(move subtask);
         }
         if let Some(promise) = call.promise.take() {
             let buffer = match &call.buffer {
@@ -1096,7 +1096,7 @@ impl<affine T> AsyncCall<T> {
     /// Cancel the in-flight subtask. A result it returned before the cancel
     /// is lifted and dropped, since it may own handles.
     pub fn cancel(self) {
-        builtin::drop(self);
+        builtin::drop(move self);
     }
 }
 
@@ -1105,7 +1105,7 @@ impl<affine T> Drop for AsyncCall<T> {
     /// returned, which owns handles only a lift reaches.
     fn drop(self) {
         let mut returned = true;
-        if let Some(subtask) = self.subtask {
+        if let Some(subtask) = move self.subtask {
             let handle = builtin::resource_handle(&subtask);
             let state = if let Some(state) = delivered_state(handle) {
                 state;
@@ -1115,10 +1115,10 @@ impl<affine T> Drop for AsyncCall<T> {
                 call_state(subtask.cancel());
             };
             returned = state == CallState::Returned;
-            drop_resolved(subtask);
+            drop_resolved(move subtask);
         }
         // A promise nobody waited on has written no result.
-        if returned && self.promise matches { null } && let Some(buffer) = self.buffer {
+        if returned && self.promise matches { null } && let Some(buffer) = move self.buffer {
             let _ = (self.lift)(buffer.ptr);
         }
     }

@@ -21,13 +21,13 @@ fn eat(t: Tok) -> i32 {
 struct Holder {
     n: i32 = init: {
         let t = Tok { id: 1 };
-        let held = t;
-        eat(held)
+        let held = move t;
+        eat(move held)
     },
     m: i64 = init: {
         let wide: i64 = 10;
         let picked = match Option::Some(Tok { id: 2 }) {
-            Some(t) => eat(t),
+            Some(t) => eat(move t),
             null => 0,
         };
         wide + picked as i64

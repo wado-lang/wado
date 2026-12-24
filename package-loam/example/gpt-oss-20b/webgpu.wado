@@ -38,7 +38,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, MonotonicClock, Web
         return;
     };
     gpu.spread_experts();
-    let Some(mut model) = checked(gpu, budget, steps) else {
+    let Some(mut model) = checked(move gpu, budget, steps) else {
         return;
     };
     println(`the device keeps ${model.backend_mut().kept_bytes()} bytes`);

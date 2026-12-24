@@ -18,7 +18,7 @@ export fn run() {
     let t = Tok { id: 1 };
     let f = || &t;
     let r = f();
-    eat(t);
+    eat(move t);
     let n = r.id;
 
     let u = Tok { id: 2 };
@@ -26,12 +26,12 @@ export fn run() {
         return &u;
     };
     let s = g();
-    eat(u);
+    eat(move u);
     let m = s.id;
 }
 
 __DATA__
 {
-    "compile_error": ":22:13: analysis error: `r` refers into `t`, which moved at 21:9",
-    "compile_errors_contains": ["`s` refers into `u`, which moved at 29:9"]
+    "compile_error": ":22:13: analysis error: `r` refers into `t`, which moved at 21:14",
+    "compile_errors_contains": ["`s` refers into `u`, which moved at 29:14"]
 }

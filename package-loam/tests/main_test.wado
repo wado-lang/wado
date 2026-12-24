@@ -79,15 +79,15 @@ fn kiln(primary: [String, ByteList, String], options: Options) -> String with (S
     let mut inputs = Inputs { content };
     // Made before `Inputs` is installed, since it traps on `new`.
     let [stream, writer] = Stream::<u8>::new();
-    writer.drop();
+    (move writer).drop();
     let request = Request {
-        primary: InputFile { path, content: stream, type: Option::Some(type) },
+        primary: InputFile { path, content: move stream, type: Option::Some(type) },
         inputs: [],
         module: "wado-lang:loam",
         options,
     };
     let result: Result<Response, KilnError> = with &mut inputs do {
-        kiln_generate(request);
+        kiln_generate(move request);
     };
     let response = result.unwrap();
     assert response.files.len() == 1;

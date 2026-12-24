@@ -88,7 +88,7 @@ impl Serialize for String {
 impl<T: Serialize> Serialize for List<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len());
-        if let Ok(mut seq) = seq {
+        if let Ok(mut seq) = move seq {
             for let item of self {
                 seq.element::<T>(item);
             }

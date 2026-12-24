@@ -43,14 +43,14 @@ export fn run() with Stdout {
     let mut c = Counter::<i32> { stored: null, drops: 0 };
     with Future<i32> => &mut c, FutureWritable<i32> => &mut c do {
         let [rx, tx] = Future::<i32>::new();
-        tx.write(7);
-        let _unread = rx;
+        (move tx).write(7);
+        let _unread = move rx;
     }
     let mut b = Counter::<i32> { stored: null, drops: 0 };
     with &mut b do {
         let [rx, tx] = Future::<i32>::new();
-        tx.write(8);
-        let _unread = rx;
+        (move tx).write(8);
+        let _unread = move rx;
     }
     assert c.stored matches { Some(7) };
     assert b.stored matches { Some(8) };

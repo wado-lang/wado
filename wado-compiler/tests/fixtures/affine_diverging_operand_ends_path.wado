@@ -24,7 +24,7 @@ fn show(s: String) {}
 fn argument(flag: bool) -> i32 {
     let t = Tok { id: 1 };
     if flag {
-        eat(t);
+        eat(move t);
         show(panic("gone"));
     }
     return t.id;
@@ -33,7 +33,7 @@ fn argument(flag: bool) -> i32 {
 fn binary_operand(flag: bool) -> i32 {
     let t = Tok { id: 2 };
     if flag {
-        eat(t);
+        eat(move t);
         let n: i32 = 1 + panic("gone");
     }
     return t.id;
@@ -42,7 +42,7 @@ fn binary_operand(flag: bool) -> i32 {
 fn condition(flag: bool) -> i32 {
     let t = Tok { id: 3 };
     if flag {
-        eat(t);
+        eat(move t);
         if panic("gone") {
         }
     }
@@ -52,7 +52,7 @@ fn condition(flag: bool) -> i32 {
 fn scrutinee(flag: bool) -> i32 {
     let t = Tok { id: 4 };
     if flag {
-        eat(t);
+        eat(move t);
         match panic("gone") {
             _ => {}
         }

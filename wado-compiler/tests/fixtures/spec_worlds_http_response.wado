@@ -9,14 +9,14 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
 
     let [body, body_tx] = Stream::<u8>::new();
     let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [response, _sent] = Response::new(headers, Some(body), trailers);
+    let [response, _sent] = Response::new(move headers, Some(move body), move trailers);
     assert response.set_status_code(201) matches { Ok(_) };
 
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     body_tx.write_all("created".bytes().collect());
-    body_tx.drop();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move body_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

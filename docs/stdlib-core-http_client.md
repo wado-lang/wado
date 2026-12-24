@@ -38,7 +38,7 @@ let client = HttpClient::new("https://api.example.invalid/v1", {
 let result = client.request("/items", {
     query: { limit: "10" },
 });
-match result {
+match move result {
     Ok(mut res) => {
         let items = res.json::<List<Item>>();
         assert res.ok() && items.is_ok();

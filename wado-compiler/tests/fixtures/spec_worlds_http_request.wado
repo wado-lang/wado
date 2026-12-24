@@ -10,20 +10,20 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Re
     assert is_post && path == "/greet" && greetings.len() == 1;
 
     let [done, done_tx] = Future::<Result<(), ErrorCode>>::new();
-    let [request_body, _request_trailers] = Request::consume_body(request, done);
+    let [request_body, _request_trailers] = Request::consume_body(move request, move done);
     let name = String::from_utf8_lossy(request_body.read_to_end_bytes());
-    request_body.drop();
-    done_tx.write(Result::<(), ErrorCode>::Ok(()));
+    (move request_body).drop();
+    (move done_tx).write(Result::<(), ErrorCode>::Ok(()));
 
     let [body, body_tx] = Stream::<u8>::new();
     let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [response, _sent] = Response::new(Headers::new(), Some(body), trailers);
-    task return Result::<Response, ErrorCode>::Ok(response);
+    let [response, _sent] = Response::new(Headers::new(), Some(move body), move trailers);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     let greeting = String::from_utf8_lossy(greetings[0]);
     body_tx.write_all(`${greeting}, ${name}`.bytes().collect());
-    body_tx.drop();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move body_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

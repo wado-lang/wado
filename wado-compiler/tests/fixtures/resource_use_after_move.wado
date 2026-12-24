@@ -6,11 +6,11 @@ pub resource Counter {
 }
 
 fn consume(c: Counter) {
-    let _ = c;
+    let _ = move c;
 }
 
 fn misuse(c: Counter) {
-    consume(c); // moves `c`
+    consume(move c);
     c.bump(); // use after move
 }
 

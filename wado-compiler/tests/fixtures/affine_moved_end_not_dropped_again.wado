@@ -3,13 +3,13 @@
 affine struct Holder { rx: Stream<u8> }
 
 fn keep(rx: Stream<u8>) -> Holder {
-    return Holder { rx };
+    return Holder { rx: move rx };
 }
 
 test {
     let [rx, tx] = Stream::<u8>::new();
-    let h = keep(rx);
-    let Holder { rx: inner } = h;
-    inner.drop();
+    let h = keep(move rx);
+    let Holder { rx: inner } = move h;
+    (move inner).drop();
     assert tx.write_all([1]) == CopyResult::Dropped;
 }

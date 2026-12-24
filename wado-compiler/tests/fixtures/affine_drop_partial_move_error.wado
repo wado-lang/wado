@@ -19,7 +19,7 @@ impl Drop for Holder {
 }
 
 fn take(h: Holder) -> Guard {
-    return h.guard;
+    return move h.guard;
 }
 
 test {
@@ -28,4 +28,4 @@ test {
 }
 
 __DATA__
-{"test": {}, "compile_error": ":22:12: analysis error: `Holder` implements `Drop`, so no field moves out of it: its `drop` relies on the fields it was built with"}
+{"test": {}, "compile_error": ":22:17: analysis error: `Holder` implements `Drop`, so no field moves out of it: its `drop` relies on the fields it was built with"}

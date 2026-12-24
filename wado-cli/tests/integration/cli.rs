@@ -635,7 +635,7 @@ fn test_wit_exports_the_worker_interface_beside_the_world() {
         &file,
         "use { spawn, Worker } from \"core:worker\";\n\
          use { Message } from \"core:message\";\n\
-         fn respond(request: Message) -> Message { return request; }\n\
+         fn respond(request: Message) -> Message { return move request; }\n\
          export fn run() with Worker { let _ = spawn(respond); }\n",
     )
     .unwrap();
@@ -670,7 +670,7 @@ fn test_run_answers_requests_on_workers() {
              let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];\n\
              for let i of 0..<4 { pending.push(workers[i].request(encode(&(i + 1)).unwrap())); }\n\
              let mut sum = 0;\n\
-             for let call of pending { sum += decode::<i32>(&call.wait().unwrap()).unwrap(); }\n\
+             for let call of move pending { sum += decode::<i32>(&(move call).wait().unwrap()).unwrap(); }\n\
              println(`${sum}`);\n\
          }\n",
     )
@@ -696,7 +696,7 @@ fn test_run_spawn_refuses_a_closure() {
          use { Message } from \"core:message\";\n\
          export fn run() with Worker {\n\
              let tag = 1;\n\
-             let _ = spawn(|request: Message| { let _ = tag; return request; });\n\
+             let _ = spawn(|request: Message| { let _ = tag; return move request; });\n\
          }\n",
     )
     .unwrap();
@@ -1765,7 +1765,7 @@ fn test_library_export_reaching_a_resource_through_an_alias_is_refused() {
     std::fs::write(
         &src,
         "use { Holder as Held } from \"./other.wado\";\n\
-         export fn take(h: Held) -> i32 { let _ = h; return 1; }\n",
+         export fn take(h: Held) -> i32 { let _ = move h; return 1; }\n",
     )
     .unwrap();
 
@@ -2562,12 +2562,12 @@ fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
                  let socket = TcpSocket::create(IpAddressFamily::Ipv4)?;\n\
                  socket.bind(address())?;\n\
                  let _ = socket.listen()?;\n\
-                 return Ok(socket);\n\
+                 return Ok(move socket);\n\
              }}\n\n\
              fn held(request: Message) -> Message with (Process, TcpSocket) {{\n\
                  let _socket = listening().unwrap();\n\
                  let _ = cmd`sleep 30`.status();\n\
-                 return request;\n\
+                 return move request;\n\
              }}\n\n\
              #[timeout(seconds = 5)]\n\
              test \"a worker holds the port\" {{\n\
@@ -2582,7 +2582,7 @@ fn test_test_timeout_ends_a_worker_blocked_on_the_host() {
                  }}\n\
                  assert holding;\n\
                  println(\"the worker holds the port\");\n\
-                 let _ = call.wait();\n\
+                 let _ = (move call).wait();\n\
              }}\n\n\
              test \"the port is free once that test times out\" {{\n\
                  assert listening() matches {{ Ok(_) }};\n\

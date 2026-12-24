@@ -73,13 +73,13 @@ fn read_inputs(
         return Result::Err(Error::Unsupported(reason));
     }
     // Read back to front off the end, so each file moves out as it is read.
-    let mut pending = inputs;
-    pending.insert(0, primary);
+    let mut pending = move inputs;
+    pending.insert(0, move primary);
     pending.reverse();
     let mut grammars: List<[String, String]> = [];
     let mut queries: List<[String, String]> = [];
     while let Some(file) = pending.pop() {
-        let text = match read_text(file.content) {
+        let text = match read_text(move file.content) {
             Ok(text) => text,
             Err(e) => {
                 return Result::Err(Error::InvalidSchema(`gale: '${file.path}' is not UTF-8: ${e}`));
@@ -107,7 +107,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
     // the highlighter, and every other file a grammar half merged into the
     // primary.
     let primary_path = req.primary.path;
-    let [g4_inputs, scm_inputs] = read_inputs(req.primary, req.inputs)?;
+    let [g4_inputs, scm_inputs] = read_inputs(move req.primary, move req.inputs)?;
     let mut grammar = match assemble_grammar(&g4_inputs) {
         Ok(g) => g,
         Err(Parse(pe)) => {

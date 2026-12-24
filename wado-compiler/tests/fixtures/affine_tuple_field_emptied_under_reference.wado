@@ -4,9 +4,9 @@
 test {
     let [rx, tx] = Stream::<u8>::new();
     let [rx2, tx2] = Stream::<u8>::new();
-    let mut pair = [rx, 1];
+    let mut pair = [move rx, 1];
     let r = &pair;
-    pair = [rx2, 2];
+    pair = [move rx2, 2];
     assert r.1 == 2;
     assert tx.write_all([1]) == CopyResult::Dropped;
 }

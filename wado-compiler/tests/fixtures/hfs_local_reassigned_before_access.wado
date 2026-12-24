@@ -1,0 +1,57 @@
+// A loop that replaces a whole struct keeps no field of it in a scalar: the
+// scalar would still hold the replaced struct's field. That holds wherever the
+// replacement stands, ahead of the loop's first field access or in a loop
+// nested inside.
+
+fn last_group(lines: List<String>) -> List<String> {
+    let mut group: List<String> = [];
+    for let line of lines {
+        if line.starts_with("@") {
+            group = [];
+        } else {
+            group.push(line);
+        }
+    }
+    return group;
+}
+
+fn last_group_through_reference(lines: List<String>, group: &mut List<String>) {
+    for let line of lines {
+        if line.starts_with("@") {
+            *group = [];
+        } else {
+            group.push(line);
+        }
+    }
+}
+
+fn last_group_reset_in_nested_loop(lines: List<String>, times: i32) -> List<String> {
+    let mut group: List<String> = [];
+    for let line of lines {
+        if line.starts_with("@") {
+            for let mut i = 0; i < times; i += 1 {
+                group = [];
+            }
+        } else {
+            group.push(line);
+        }
+    }
+    return group;
+}
+
+test "replaced ahead of the first access" {
+    let lines = builtin::black_box(["a", "b", "c", "d", "e", "@", "f", "g"] as List<String>);
+    assert last_group(lines) == ["f", "g"];
+}
+
+test "replaced through a reference" {
+    let lines = builtin::black_box(["a", "b", "c", "d", "e", "@", "f", "g"] as List<String>);
+    let mut group: List<String> = [];
+    last_group_through_reference(lines, &mut group);
+    assert group == ["f", "g"];
+}
+
+test "replaced in a nested loop" {
+    let lines = builtin::black_box(["a", "b", "c", "d", "e", "@", "f", "g"] as List<String>);
+    assert last_group_reset_in_nested_loop(lines, builtin::black_box(2)) == ["f", "g"];
+}

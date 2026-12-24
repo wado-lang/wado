@@ -1,0 +1,53 @@
+// A clause gives away only what it creates: a build that skips the clause would
+// still hold the parameter, and one that checks it would not.
+affine struct Conn { id: i32 }
+
+impl Drop for Conn { fn drop(self) {} }
+
+struct Point { x: i32 }
+
+fn open(c: Conn) -> bool { return c.id > 0; }
+
+fn right(p: Point) -> bool { return p.x > 0; }
+
+fn send(c: Conn) -> i32
+    contract open(move c)
+{
+    return 1;
+}
+
+fn shift(p: Point) -> i32
+    contract right(move p)
+{
+    return 1;
+}
+
+interface Ask {
+    fn ask() -> bool;
+}
+
+impl Ask for Conn {
+    fn ask(&self) -> bool { resume self.id > 0; }
+}
+
+fn install(c: Conn) -> i32
+    contract with Ask => move c do { Ask::ask() }
+{
+    return 1;
+}
+
+fn fresh(id: i32) -> i32
+    contract own: { let c = Conn { id }; open(move c) }
+{
+    return id;
+}
+
+export fn run() {
+    let _ = send(Conn { id: 1 }) + install(Conn { id: 1 }) + shift(Point { x: 1 }) + fresh(1);
+}
+
+__DATA__
+{
+  "compile_error": ":14:24: analysis error: contract clause cannot move 'c', which it did not create; 20:25: contract clause cannot move 'p', which it did not create; 34:31: contract clause cannot move 'c', which it did not create",
+  "compile_error_codes": ["CONTRACT_WRITE"]
+}

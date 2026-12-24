@@ -6,7 +6,7 @@ struct Holder<affine T> {
 
 impl<affine T> Holder<T> {
     fn twice<#[allow(shadowed_name)] T>(self, t: T) -> i32 {
-        let a = self.v;
+        let a = move self.v;
         let b = self.v;
         return 0;
     }
@@ -15,4 +15,4 @@ impl<affine T> Holder<T> {
 export fn run() {}
 
 __DATA__
-{"compile_error": ":10:17: analysis error: affine value `self` used after it was moved (moved at 9:17)"}
+{"compile_error": ":10:17: analysis error: affine value `self` used after it was moved (moved at 9:22)"}

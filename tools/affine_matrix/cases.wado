@@ -17,11 +17,11 @@ pub enum Producer {
     Returned,
     /// The case's own parameter.
     Param,
-    /// `let t = pair.0;`, moved out of a tuple.
+    /// `let t = move pair.0;`, moved out of a tuple.
     TupleElement,
-    /// `let t = h.tok;`, moved out of a struct without a `Drop`.
+    /// `let t = move h.tok;`, moved out of a struct without a `Drop`.
     Field,
-    /// `let t = match Option::Some(…) { Some(v) => v, null => … };`.
+    /// `let t = match Option::Some(…) { Some(v) => move v, null => … };`.
     MatchArm,
     /// `let Some(t) = Option::Some(…) else { … };`.
     LetElse,
@@ -29,33 +29,33 @@ pub enum Producer {
 
 /// What the generated statement does with the value `t`.
 pub enum Consumer {
-    /// `eat_tok(t);`, whose parameter drops as `eat_tok` returns.
+    /// `eat_tok(move t);`, whose parameter drops as `eat_tok` returns.
     Call,
-    /// `builtin::drop(t);`.
+    /// `builtin::drop(move t);`.
     Drop,
-    /// `let u = t;`.
+    /// `let u = move t;`.
     Bind,
-    /// `let p = [t, 1];`.
+    /// `let p = [move t, 1];`.
     Tuple,
-    /// `let o = Option::Some(t);`.
+    /// `let o = Option::Some(move t);`.
     Wrap,
-    /// `let w = t as RenamedTok;`, a newtype cast.
+    /// `let w = move t as RenamedTok;`, a newtype cast.
     Cast,
     /// `look_tok(&t);`, which moves nothing.
     Borrow,
-    /// `keep(t);`, whose `affine T` parameter drops as `keep` returns.
+    /// `keep(move t);`, whose `affine T` parameter drops as `keep` returns.
     GenericCall,
-    /// `let u = pass(t);`, through an `affine T` and back.
+    /// `let u = pass(move t);`, through an `affine T` and back.
     GenericPass,
-    /// `xs.push(t);` onto a fresh `List<Tok>`.
+    /// `xs.push(move t);` onto a fresh `List<Tok>`.
     Push,
     /// `let u = o.take();` out of a fresh `Option<Tok>`.
     Take,
-    /// `for let x of xs {}` over a fresh `List<Tok>`, consuming it.
+    /// `for let x of move xs {}` over a fresh `List<Tok>`, consuming it.
     ForOf,
-    /// `with Ask => t do { … }`, which owns its handler until it ends.
+    /// `with Ask => move t do { … }`, which owns its handler until it ends.
     Handle,
-    /// `SinkTok::put(t)` under a handler, whose parameter drops as it resumes.
+    /// `SinkTok::put(move t)` under a handler, whose parameter drops as it resumes.
     Forward,
 }
 
@@ -153,15 +153,15 @@ impl Producer {
             },
             _::TupleElement => {
                 w.line(`let pair = [${tok}, 0];`);
-                w.line("let t = pair.0;");
+                w.line("let t = move pair.0;");
             },
             _::Field => {
                 w.line(`let h = Holder { tok: ${tok}, n: 0 };`);
-                w.line("let t = h.tok;");
+                w.line("let t = move h.tok;");
             },
             _::MatchArm => {
                 w.begin(`let t = match Option::Some(${tok})`);
-                w.line("Some(v) => v,");
+                w.line("Some(v) => move v,");
                 w.line("null => unreachable(),");
                 w.end_with(";");
             },
@@ -185,20 +185,20 @@ impl Consumer {
         let ty = value.name();
         let helper = value.helper();
         return match self {
-            _::Call => `eat_${helper}(t);`,
-            _::Drop => "builtin::drop(t);",
-            _::Bind => "let u = t;",
-            _::Tuple => "let p = [t, 1];",
-            _::Wrap => "let o = Option::Some(t);",
-            _::Cast => `let w = t as Renamed${ty};`,
+            _::Call => `eat_${helper}(move t);`,
+            _::Drop => "builtin::drop(move t);",
+            _::Bind => "let u = move t;",
+            _::Tuple => "let p = [move t, 1];",
+            _::Wrap => "let o = Option::Some(move t);",
+            _::Cast => `let w = move t as Renamed${ty};`,
             _::Borrow => `look_${helper}(&t);`,
-            _::GenericCall => "keep(t);",
-            _::GenericPass => "let u = pass(t);",
-            _::Push => `let mut xs: List<${ty}> = []; xs.push(t);`,
-            _::Take => "let mut o = Option::Some(t); let u = o.take();",
-            _::ForOf => `let xs: List<${ty}> = [t]; for let x of xs {}`,
-            _::Handle => "with Ask => t do { let _ = Ask::ask(); }",
-            _::Forward => `let mut sink = Sink { n: 0 }; with Sink${ty} => &mut sink do { let _ = Sink${ty}::put(t); }`,
+            _::GenericCall => "keep(move t);",
+            _::GenericPass => "let u = pass(move t);",
+            _::Push => `let mut xs: List<${ty}> = []; xs.push(move t);`,
+            _::Take => "let mut o = Option::Some(move t); let u = o.take();",
+            _::ForOf => `let xs: List<${ty}> = [move t]; for let x of move xs {}`,
+            _::Handle => "with Ask => move t do { let _ = Ask::ask(); }",
+            _::Forward => `let mut sink = Sink { n: 0 }; with Sink${ty} => &mut sink do { let _ = Sink${ty}::put(move t); }`,
         };
     }
 
@@ -480,7 +480,7 @@ fn emit_program(cases: &List<Case>, probe: Probe) -> String {
     w.line("fn keep<affine T>(x: T) {}");
     w.blank();
     w.begin("fn pass<affine T>(x: T) -> T");
-    w.line("return x;");
+    w.line("return move x;");
     w.end();
     w.blank();
     w.begin("interface Ask");

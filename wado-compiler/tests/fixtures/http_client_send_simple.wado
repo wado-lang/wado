@@ -11,17 +11,17 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode>
 {
     let headers = Headers::new();
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [out_req, _req_future] = Request::new(headers, null, trailers_future, null);
+    let [out_req, _req_future] = Request::new(move headers, null, move trailers_future, null);
 
     out_req.set_scheme(Option::<Scheme>::Some(Scheme::Http));
     out_req.set_authority(Option::<String>::Some("localhost"));
     out_req.set_path_with_query(Option::<String>::Some("/"));
 
-    let upstream = Client::send(out_req).wait();
-    task return upstream;
+    let upstream = Client::send(move out_req).wait();
+    task return move upstream;
 
     // Write trailers after task return
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__
