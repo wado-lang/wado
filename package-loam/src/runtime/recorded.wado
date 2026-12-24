@@ -1211,10 +1211,11 @@ impl Splitting {
                         self.read_by_host(&mut stages, &node.operands);
                         stages.push(Stage::Step(HostStep { step: *step, reads: node.operands, fetched: [] }));
                     }
-                    let Step(host) = &mut stages[stages.len() - 1] else {
+                    if let Step(host) = &mut stages[stages.len() - 1] {
+                        host.fetched.push(id);
+                    } else {
                         unreachable();
-                    };
-                    host.fetched.push(id);
+                    }
                 },
                 Repeat(repeat) && self.stepped[id] => {
                     let starts = carried_starts(node);

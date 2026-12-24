@@ -15,7 +15,7 @@ fn held(bytes: &ByteList) -> LinearBuffer {
 }
 
 /// The symbols of `indexes`, each added as the encoded file `load` reads.
-fn index_of(indexes: List<scip::Index>) -> SymbolIndex with Stream {
+fn index_of(indexes: List<scip::Index_>) -> SymbolIndex with Stream {
     let mut symbols = empty_index();
     for let index of indexes {
         symbols.add(held(&grog::encode(&index))).unwrap();
@@ -27,7 +27,7 @@ global CRATE: String = "rust-analyzer cargo shapes 0.1.0 ";
 
 /// `testdata/shapes.rs` as rust-analyzer indexes it: a definition carries the
 /// declaration's range, legacy-packed.
-fn shapes() -> scip::Index {
+fn shapes() -> scip::Index_ {
     let def = |line: i32, col: i32, len: i32, symbol: String, enclosing: List<i32>| scip::Occurrence {
         range: [line, col, col + len],
         symbol: `${CRATE}${symbol}`,
@@ -46,7 +46,7 @@ fn shapes() -> scip::Index {
         signature_documentation: Some(scip::Signature { language: "rust", text: signature }),
         enclosing_symbol: if enclosing.is_empty() { "" } else { `${CRATE}${enclosing}` },
     };
-    return scip::Index {
+    return scip::Index_ {
         documents: [
             scip::Document {
                 relative_path: "testdata/shapes.rs",
@@ -132,7 +132,7 @@ test "FindReferences tells declarations on one line apart" {
     };
     // fn one() -> i32 { return 1; } fn two() -> i32 { return one(); } fn three() -> i32 { return one(); }
     let symbols = index_of([
-        scip::Index {
+        scip::Index_ {
             documents: [
                 scip::Document {
                     relative_path: "oneline.rs",
@@ -187,7 +187,7 @@ test "the symbol tools are offered only with an index" {
 
 test "typed ranges are read as packed ones are" {
     let symbols = index_of([
-        scip::Index {
+        scip::Index_ {
             documents: [
                 scip::Document {
                     relative_path: "typed.rs",
@@ -248,7 +248,7 @@ test "typed ranges are read as packed ones are" {
 }
 
 test "indexes merge references with definitions by symbol, not display name" {
-    let calls = scip::Index {
+    let calls = scip::Index_ {
         documents: [
             scip::Document {
                 relative_path: "uses/calls.rs",
@@ -272,7 +272,7 @@ test "indexes merge references with definitions by symbol, not display name" {
             },
         ],
     };
-    let items = scip::Index {
+    let items = scip::Index_ {
         documents: [
             scip::Document {
                 relative_path: "defs/items.rs",
