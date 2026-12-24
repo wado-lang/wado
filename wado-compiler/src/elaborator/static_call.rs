@@ -716,7 +716,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The declaration the arguments select among the owner's `candidates`,
     /// `None` where they select none.
     fn select_at_link(
-        &mut self,
+        &self,
         query: StaticQuery<'_>,
         candidates: Vec<Candidate>,
         declaring_args: &[TypeId],
