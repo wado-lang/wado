@@ -1420,9 +1420,9 @@ A parameter an associated-type equality binds (`E` in `H: Holder<Item = E>`,
 the parameter it bounds, once that one is settled. A type that settles it
 otherwise must agree with the projection.
 
-The order in which a call's arguments or a struct literal's fields are written
-does not decide what is inferred. A value that says less of its own type is
-read after those that say more, and takes its type from what they settle:
+A call's arguments, and a generic struct literal's fields, are read for
+inference in the order of how much each says of its own type. A value that says
+less takes its type from what those before it settle:
 
 1. a value with a type of its own;
 2. a sequence literal or a struct literal without a name that holds such a
@@ -1432,8 +1432,8 @@ read after those that say more, and takes its type from what they settle:
    literals;
 5. a closure, for the types of its parameters.
 
-Values of one kind are read as written. They are evaluated in the order written
-in any case.
+Values of one kind are read in the order written. Evaluation follows the order
+written whatever the kinds.
 
 <!-- {"fixture":"spec_types_inference.wado"} -->
 

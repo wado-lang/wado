@@ -194,7 +194,7 @@ pub(super) enum Evidence {
     Typed,
     /// A sequence or unnamed struct literal holding such a value.
     HoldsTyped,
-    /// A literal that is not one of the two.
+    /// A number, a string, a character, a `bool` or a `null`.
     Literal,
     /// A sequence or unnamed struct literal of literals alone.
     HoldsLiterals,

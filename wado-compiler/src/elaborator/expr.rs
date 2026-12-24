@@ -4315,17 +4315,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_reference_to_def(use_id, def_id);
         }
 
-        // A generic struct's field waits for the second pass, where the type
-        // arguments inferred from the field values are in hand. Indexes into
-        // `struct_lit.fields`, not into `fields`, which is sorted into
+        // A generic struct's field is checked in the second pass, where the
+        // type arguments inferred from the field values are in hand. Indexes
+        // into `struct_lit.fields`, not into `fields`, which is sorted into
         // declaration order before that pass reads it.
         let mut deferred_fields: Vec<usize> = Vec::new();
         let slot_field_types: Option<Vec<TypeId>> = inst.as_ref().map(|inst| {
             let info = self
                 .struct_fields_of_written_decl(struct_decl)
                 .expect("an instantiated struct literal names its declaration");
-            let declared: Vec<TypeId> = info.fields.iter().map(|&(_, t, _)| t).collect();
-            self.apply_infer_holes_each(&self.instantiate_types(&declared, inst))
+            self.slot_field_types(info, inst)
         });
         let declared_indices: Vec<Option<usize>> = struct_lit
             .fields
@@ -4351,14 +4350,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let expected = site_type.map(|t| this.apply_infer_holes(t));
             let type_id = this.resolve_expr(&field.value, ctx, expected);
 
-            // A field whose declared type names a slot is not a constraint on
-            // the value; the value is what fixes the slot.
             if let Some((slot_types, i)) = slot_field_types.as_ref().zip(declared_at) {
                 this.meet_struct_field(type_id, slot_types[i], field.value.span());
             }
             if let Some(site_type) = site_type {
                 this.equate(type_id, site_type);
             }
+
+            // A field whose declared type names a slot is not a constraint on
+            // the value; the value is what fixes the slot.
             let check_deferred = expected_field_type
                 .is_some_and(|t| this.tysys.type_table.borrow().contains_type_param(t));
             if check_deferred {
@@ -5002,6 +5002,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
+    /// The types `info`'s fields declare, over the variables of `inst`.
+    fn slot_field_types(&self, info: &StructFieldInfo, inst: &Instantiated) -> Vec<TypeId> {
+        let declared: Vec<TypeId> = info.fields.iter().map(|&(_, t, _)| t).collect();
+        self.apply_infer_holes_each(&self.instantiate_types(&declared, inst))
+    }
+
     /// Equate a field's `value` with `declared`, its type over the literal's
     /// variables. Two fields mentioning one variable are each other's evidence:
     /// it takes what the first resolved says, so a later one has to agree. The
@@ -5034,8 +5040,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.equate(value, declared);
     }
 
-    /// Solve the variables of the generic struct literal `open` from its field
-    /// values, then from the type its site expects, then from the numeric
+    /// Solve the variables the field values left open in the generic struct
+    /// literal `open`: from the type its site expects, then from the numeric
     /// literals that waited. An expected instance of the same struct settles a
     /// phantom parameter too.
     fn infer_struct_type_args(
@@ -5051,9 +5057,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .struct_fields_of_written_decl(struct_decl)
             .cloned()
             .expect("an instantiated struct literal names its declaration");
+        let field_types = self.slot_field_types(&struct_info, &inst);
         let decl_field_types: Vec<TypeId> = struct_info.fields.iter().map(|(_, t, _)| *t).collect();
-        let field_types = self.instantiate_types(&decl_field_types, &inst);
-        let field_types = self.apply_infer_holes_each(&field_types);
         let decl_field_names: Vec<&str> = struct_info
             .fields
             .iter()
