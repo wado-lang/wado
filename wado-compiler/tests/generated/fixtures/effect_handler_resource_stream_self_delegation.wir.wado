@@ -247,7 +247,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(84)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(85)
 
-type "functype//./effect_handler_resource_stream_self_delegation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(ref null "core:prelude//$Resource") -> i32;  // TypeId(86)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(86)
+
+type "functype//./effect_handler_resource_stream_self_delegation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(ref null "core:prelude//$Resource") -> i32;  // TypeId(87)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -262,6 +264,7 @@ import fn wasi/stream-drop-readable from "wasi/stream-drop-readable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global mut global:./effect_handler_resource_stream_self_delegation.wado::$effect_core:prelude/async.wado/Stream<u8>: ref null "./effect_handler_resource_stream_self_delegation.wado//$Dispatch_core:prelude/async.wado/Stream<u8>" = ref.null none;
 global mut global:./effect_handler_resource_stream_self_delegation.wado::$effect_core:prelude/async.wado/StreamWritable<u8>: ref null "./effect_handler_resource_stream_self_delegation.wado//$Dispatch_core:prelude/async.wado/StreamWritable<u8>" = ref.null none;
@@ -676,6 +679,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
     let count_20: i32;
     let ptr_13: i32;
     let record: i32;
+    let packed_32: i32;
     if local.tee $mv$data$end($mv$data$end - $mv$data$start) == 0 {
         return 0;
     }
@@ -688,10 +692,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -724,12 +731,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u8>$dae[ma
     truncated = 0;
     $licm_buf_35 = f.buf;
     $licm_arith_36 = limit >= 0;
-    b61: block {
-        l62: loop {
-            break_if b61 start >= end;
+    b62: block {
+        l63: loop {
+            break_if b62 start >= end;
             if select i32($licm_arith_36, shown >= limit, 0) {
                 truncated = 1;
-                break b61;
+                break b62;
             }
             if shown > 0 {
                 "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($licm_buf_35, global:core:prelude/array.wado::$const_obj_6);
@@ -737,7 +744,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u8>$dae[ma
             "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(builtin::array_get_value<u8>(repr, start), f);
             shown = shown + 1;
             start = start + 1;
-            continue l62;
+            continue l63;
         };
     };
     if truncated {
@@ -764,19 +771,19 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<u8>$da
     truncated = 0;
     $licm_buf_27 = f.buf;
     $licm_arith_28 = limit >= 0;
-    b68: block {
-        l69: loop {
-            break_if b68 start >= end;
+    b69: block {
+        l70: loop {
+            break_if b69 start >= end;
             if select i32($licm_arith_28, shown >= limit, 0) {
                 truncated = 1;
-                break b68;
+                break b69;
             }
             "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
             "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(builtin::array_get_value<u8>(repr, start), f);
             "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"($licm_buf_27, 44);
             shown = shown + 1;
             start = start + 1;
-            continue l69;
+            continue l70;
         };
     };
     if truncated {
@@ -844,12 +851,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"($mv$self$indent, $mv$self$buf) {
     let i: i32;
     i = 0;
-    b76: block {
-        l77: loop {
-            break_if b76 i >= $mv$self$indent;
+    b77: block {
+        l78: loop {
+            break_if b77 i >= $mv$self$indent;
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$self$buf, global:core:prelude/format.wado::$const_obj_3);
             i = i + 1;
-            continue l77;
+            continue l78;
         };
     };
 }
@@ -963,9 +970,9 @@ fn "./effect_handler_resource_stream_self_delegation.wado/./effect_handler_resou
     let used: i32;
     let item: u8;
     let $licm_repr_23: ref Array<u8>;
-    return $licm_repr_23 = local.tee self_2(self.$capture_0.buf).repr, b83: block {
-        l84: loop {
-            break_if b83 $mv$data$start >= $mv$data$end;
+    return $licm_repr_23 = local.tee self_2(self.$capture_0.buf).repr, b84: block {
+        l85: loop {
+            break_if b84 $mv$data$start >= $mv$data$end;
             item = builtin::array_get_value<u8>($mv$data$repr, $mv$data$start);
             $mv$data$start = $mv$data$start + 1;
             if @unlikely(local.tee used(self_2.used) >= builtin::array_len($licm_repr_23)) {
@@ -975,7 +982,7 @@ fn "./effect_handler_resource_stream_self_delegation.wado/./effect_handler_resou
             }
             builtin::array_set<u8>($licm_repr_23, used, item);
             self_2.used = used + 1;
-            continue l84;
+            continue l85;
         };
     }, 0;
 }
@@ -1051,11 +1058,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-    b92: block {
-        l93: loop {
+    b93: block {
+        l94: loop {
             if i >= n {
                 self.used = $hfs_used_35;
-                break b92;
+                break b93;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -1079,7 +1086,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_35 = $hfs_used_35 + "core:prelude/string.wado/encode_char"($licm_repr_32, $hfs_used_35, c);
             };
             i = i + 1;
-            continue l93;
+            continue l94;
         };
     };
 }
@@ -1155,15 +1162,15 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     }));
     arr = f.buf.repr;
     self = is_negative + self;
-    b117: block {
-        l118: loop {
-            break_if b117 (self - is_negative) < 2;
+    b118: block {
+        l119: loop {
+            break_if b118 (self - is_negative) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, self - 2, 48 + tens);
             self = self - 2;
             x = q;
-            continue l118;
+            continue l119;
         };
     };
     if self > is_negative {

@@ -1100,6 +1100,11 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 .borrow_mut()
                                 .mark_hostless_resource(def, resource_decl.droppable());
                         }
+                        if let Some(cm_name) = resource_decl.drop_cm_name() {
+                            type_table
+                                .borrow_mut()
+                                .mark_resource_drop(def, cm_name);
+                        }
                         // A static is not inherited, so it shadows nothing.
                         resource_method_names.insert(
                             def,

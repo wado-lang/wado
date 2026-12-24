@@ -2483,11 +2483,23 @@ impl ResourceDecl {
     /// handle of it.
     #[must_use]
     pub fn droppable(&self) -> Droppable {
-        if self.methods.iter().any(|m| m.name == "drop") {
+        if self.drop_operation().is_some() {
             Droppable::Yes
         } else {
             Droppable::No
         }
+    }
+
+    /// The `cm_name` of the `drop` operation this resource declares, where it
+    /// binds one.
+    #[must_use]
+    pub fn drop_cm_name(&self) -> Option<String> {
+        let attrs = &self.drop_operation()?.attrs;
+        attrs.iter().find_map(Attribute::cm_identifier)
+    }
+
+    fn drop_operation(&self) -> Option<&Function> {
+        self.methods.iter().find(|m| m.name == "drop")
     }
 }
 

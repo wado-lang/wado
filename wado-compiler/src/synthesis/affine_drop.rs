@@ -303,12 +303,13 @@ impl<'a> AffineTypes<'a> {
             if tt.is_unrestricted_resource(def) || tt.is_undroppable_hostless_resource(def) {
                 return Layout::Opaque;
             }
-            let named = tt.is_hostless_resource(def)
+            let released = tt.is_hostless_resource(def)
+                || tt.declared_resource_drop(def).is_some()
                 || self
                     .reg
                     .resource_cm_name_of(tt.defs().ast_id(def))
                     .is_some();
-            return if named {
+            return if released {
                 Layout::Resource
             } else {
                 Layout::Opaque

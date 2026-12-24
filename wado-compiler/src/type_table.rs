@@ -208,6 +208,9 @@ pub struct TypeTable {
     /// guest value backs. Each says whether it declares a `drop` operation,
     /// which is what releases one.
     hostless_resources: IndexMap<DefId, Droppable>,
+    /// The `cm_name` of the `drop` each resource declares, where it binds one:
+    /// `resource-drop`, or the canonical built-in releasing a prelude resource.
+    resource_drops: IndexMap<DefId, String>,
     /// Structs and variants declared `affine`.
     affine_decls: IndexSet<DefId>,
     /// `resource Child extends Parent`, child → parent.
@@ -372,6 +375,7 @@ impl TypeTable {
             cm_decl_index: IndexMap::default(),
             unrestricted_resources: IndexMap::default(),
             hostless_resources: IndexMap::default(),
+            resource_drops: IndexMap::default(),
             affine_decls: IndexSet::default(),
             resource_parents: IndexMap::default(),
             defs: std::sync::Arc::default(),
@@ -753,6 +757,17 @@ impl TypeTable {
     #[must_use]
     pub fn is_undroppable_hostless_resource(&self, def: DefId) -> bool {
         self.hostless_resources.get(&def) == Some(&Droppable::No)
+    }
+
+    pub fn mark_resource_drop(&mut self, def: DefId, cm_name: String) {
+        self.resource_drops.insert(def, cm_name);
+    }
+
+    /// The `cm_name` of the `drop` that the resource `def` declares, where it
+    /// binds one.
+    #[must_use]
+    pub fn declared_resource_drop(&self, def: DefId) -> Option<&str> {
+        self.resource_drops.get(&def).map(String::as_str)
     }
 
     pub fn mark_affine_decl(&mut self, def: DefId) {

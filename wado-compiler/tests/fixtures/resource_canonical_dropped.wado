@@ -1,0 +1,27 @@
+// A resource whose `drop` is a canonical built-in drops at scope exit as any
+// other does. Each loop makes more handles than a store holds at once, so one
+// kept per iteration traps.
+
+global HANDLES: i32 = 100_001;
+
+test "an error context" {
+    for let _ of 0..<HANDLES {
+        let _context = ErrorContext::new("");
+    }
+}
+
+test "the set a blocked copy waits through" {
+    for let _ of 0..<HANDLES {
+        let [rx, _tx] = Stream::<u8>::new();
+        let _copy = rx.start_read(1);
+    }
+}
+
+test "an error context an assignment replaces" {
+    let mut held: Option<ErrorContext> = null;
+    for let _ of 0..<HANDLES {
+        let context = ErrorContext::new("");
+        held = Option::Some(context);
+    }
+    assert held matches { Some(_) };
+}

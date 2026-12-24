@@ -1900,7 +1900,8 @@ fn resource_decl(
 
 /// `resource.drop()` on a resource of type `resource_type`: the call a user
 /// writes, which the dispatch rewrite routes to an installed handler and this
-/// pass binds otherwise. A scope-exit drop is one (WEP: Affine Types).
+/// pass binds otherwise. A scope-exit drop is one (WEP: Affine Types). Every
+/// resource has `resource-drop`, whether or not its declaration states a `drop`.
 pub(crate) fn resource_drop_call(
     resource: TirExpr,
     resource_type: TypeId,
@@ -1909,7 +1910,8 @@ pub(crate) fn resource_drop_call(
     let head = tt.representation_head(resource_type);
     let def = tt.nominal_def(head).expect("a resource is declared");
     let mut info = LocalMethodName::new(tt.fq_base_type_name(head), None, "drop".to_string());
-    info.cm_name = Some(RESOURCE_DROP.to_string());
+    let cm_name = tt.declared_resource_drop(def).unwrap_or(RESOURCE_DROP);
+    info.cm_name = Some(cm_name.to_string());
     drop_call(resource, tt.def_module(def), info)
 }
 
@@ -1934,21 +1936,10 @@ fn drop_call(receiver: TirExpr, module: &ModuleSource, info: LocalMethodName) ->
 /// drop is one (WEP: Affine Types).
 pub(crate) fn end_drop_call(end: TirExpr, end_type: TypeId, tt: &TypeTable) -> TirExpr {
     let head = peel_newtypes(tt, end_type);
-    let is = |item| tt.is_compiler_item_type(head, item);
-    let cm_name = if is(CompilerItem::Stream) {
-        "stream-drop-readable"
-    } else if is(CompilerItem::StreamWritable) {
-        "stream-drop-writable"
-    } else if is(CompilerItem::Future) {
-        "future-drop-readable"
-    } else {
-        assert!(
-            is(CompilerItem::FutureWritable),
-            "a generic resource is a stream or future end"
-        );
-        "future-drop-writable"
-    };
     let def = tt.nominal_def(head).expect("an end is a declared resource");
+    let cm_name = tt
+        .declared_resource_drop(def)
+        .expect("a stream or future end declares its drop");
     let type_args: Vec<_> = tt
         .generic_type_args(head)
         .expect("an end names its payload")

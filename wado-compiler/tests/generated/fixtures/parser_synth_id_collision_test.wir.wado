@@ -305,9 +305,11 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(101)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(102)
 
-type "functype//./parser_synth_id_collision_test.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(103)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(103)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(104)
+type "functype//./parser_synth_id_collision_test.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(104)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(105)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -321,6 +323,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./parser_synth_id_collision_test.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(115, 107, 105, 112);
 global global:./parser_synth_id_collision_test.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(102, 108, 97, 103, 115);
@@ -1661,6 +1664,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_31: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -1673,10 +1677,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_19 = builtin::load_i32(record + 4);
+            packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_4: count_19;
+            if (count_19 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_19);
+            }
+            break $inline_cm_stream_write_once_4: packed_31;
         }) >>u 4;
         if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -1837,15 +1844,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     let $mv$$match_2$0: i32;
     let $mv$$match_2$1: char;
     n = 0;
-    b321: block {
-        l322: loop {
+    b322: block {
+        l323: loop {
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b321;
+                break b322;
             }
-            continue l322;
+            continue l323;
         };
     };
     return n;
@@ -1937,22 +1944,22 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::trim_end"($mv$se
     let p: i32;
     let b0: u32;
     let $cse_41: i32;
-    b332: block {
-        l333: loop {
-            break_if b332 $mv$self$end <= $mv$self$start;
-            $cse_40 = local.tee p(p = $mv$self$end - 1; b334: block {
-                l335: loop {
-                    break_if b334 (if p > 0 -> i32 {
+    b333: block {
+        l334: loop {
+            break_if b333 $mv$self$end <= $mv$self$start;
+            $cse_40 = local.tee p(p = $mv$self$end - 1; b335: block {
+                l336: loop {
+                    break_if b335 (if p > 0 -> i32 {
                         (builtin::array_get_value<u8>($mv$self$repr, p) & 192) == 128;
                     } else {
                         0;
                     }) == 0;
                     p = p - 1;
-                    continue l335;
+                    continue l336;
                 };
             }; p) + 1;
             $cse_41 = p + 2;
-            break_if b332 $inline_char__is_whitespace_sroa_self_value__0: block -> bool {
+            break_if b333 $inline_char__is_whitespace_sroa_self_value__0: block -> bool {
                 if (local.tee $cse_41(local.tee $cse_40($inline_decode_char_at_1: block -> ref "tuple//[u32, i32]" {
                     if local.tee b0(builtin::array_get_value<u8>($mv$self$repr, p)) <u 128 {
                         break $inline_decode_char_at_1: struct.new "tuple//[u32, i32]" { 0: b0, 1: 1 };
@@ -2009,7 +2016,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::trim_end"($mv$se
                 break $inline_char__is_whitespace_sroa_self_value__0;
             } == 0;
             $mv$self$end = p;
-            continue l333;
+            continue l334;
         };
     };
     return $mv$self$repr, $mv$self$start, $mv$self$end;
@@ -2020,9 +2027,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::trim"($mv$self$r
     let start: i32;
     let $cse_39: i32;
     let $cse_40: i32;
-    return start = 0, b359: block {
-        l360: loop {
-            break_if b359 start >= $mv$self$end;
+    return start = 0, b360: block {
+        l361: loop {
+            break_if b360 start >= $mv$self$end;
             $cse_39 = start + 1;
             $cse_40 = start + 2;
             $inline_decode_char_at_1: block {
@@ -2044,7 +2051,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::trim"($mv$self$r
                 $cse_39 = 4;
                 break $inline_decode_char_at_1;
             };
-            break_if b359 $inline_char__is_whitespace_sroa_self_value__2: block -> bool {
+            break_if b360 $inline_char__is_whitespace_sroa_self_value__2: block -> bool {
                 if (local.tee $cse_40(b0 - 9) <u 24) & (((8388639_i64 >>u builtin::i64_extend_i32_u($cse_40)) & 1_i64) != 0_i64) {
                     break $inline_char__is_whitespace_sroa_self_value__2: 1;
                 }
@@ -2090,7 +2097,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::trim"($mv$self$r
                 break $inline_char__is_whitespace_sroa_self_value__2;
             } == 0;
             start = start + $cse_39;
-            continue l360;
+            continue l361;
         };
     }, multivalue_bind [$mv$self$repr, $mv$self$end, start] = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::trim_end"($mv$self$repr, start, $mv$self$end); struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$self$repr, start: $mv$self$end, end: start };
 }
@@ -2176,11 +2183,11 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/iter.w
     $licm_used_24 = iter.used;
     $licm_repr_25 = iter.repr;
     $hfs_byte_index_53 = iter.byte_index;
-    b385: block {
-        l386: loop {
+    b386: block {
+        l387: loop {
             if $hfs_byte_index_53 >= $licm_used_24 {
                 iter.byte_index = $hfs_byte_index_53;
-                break b385;
+                break b386;
             }
             $cse_51 = $hfs_byte_index_53 + 1;
             $cse_52 = $hfs_byte_index_53 + 2;
@@ -2211,7 +2218,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/iter.w
             }
             builtin::array_set<char>($sroa_result_repr_20, $sroa_result_used_21, b0);
             $sroa_result_used_21 = $sroa_result_used_21 + 1;
-            continue l386;
+            continue l387;
         };
     };
     return $sroa_result_repr_20, $sroa_result_used_21;
@@ -2478,12 +2485,12 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
-    b413: block {
-        l414: loop {
-            break_if b413 i >= n;
+    b414: block {
+        l415: loop {
+            break_if b414 i >= n;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
-            continue l414;
+            continue l415;
         };
     };
 }
@@ -2520,20 +2527,20 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::replacen<core:pr
     run_start = 0;
     pos_7 = 0;
     limit = $mv$self$end - 3;
-    b416: block {
-        l417: loop {
-            break_if b416 pos_7 > limit;
+    b417: block {
+        l418: loop {
+            break_if b417 pos_7 > limit;
             pos_25 = $mv$self$start + pos_7;
             if $inline_bytes_match_at_9: block -> bool {
                 j = 0;
-                b419: block {
-                    l420: loop {
-                        break_if b419 j >= 3;
+                b420: block {
+                    l421: loop {
+                        break_if b420 j >= 3;
                         if builtin::array_get_value<u8>($mv$self$repr, pos_25 + j) != builtin::array_get_value<u8>($mv$from$repr, j) {
                             break $inline_bytes_match_at_9: 0;
                         }
                         j = j + 1;
-                        continue l420;
+                        continue l421;
                     };
                 };
                 break $inline_bytes_match_at_9: 1;
@@ -2557,7 +2564,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::replacen<core:pr
             } else {
                 pos_7 = pos_7 + 1;
             }
-            continue l417;
+            continue l418;
         };
     };
     run_start = $mv$self$start + run_start;
@@ -2598,11 +2605,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrLinesIter^core:prelude/
     }
     $licm_repr_26 = self.repr;
     $hfs_pos_29 = $load_21;
-    b426: block {
-        l427: loop {
+    b427: block {
+        l428: loop {
             if $hfs_pos_29 >= 25 {
                 self.pos = $hfs_pos_29;
-                break b426;
+                break b427;
             }
             b = builtin::array_get_value<u8>($licm_repr_26, $hfs_pos_29);
             $cse_27 = $hfs_pos_29 - $load_21;
@@ -2629,7 +2636,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrLinesIter^core:prelude/
             } else {
             }
             $hfs_pos_29 = $hfs_pos_29 + 1;
-            continue l427;
+            continue l428;
         };
     };
     self.finished = 1;
