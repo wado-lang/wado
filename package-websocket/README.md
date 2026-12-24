@@ -105,7 +105,9 @@ These hold nothing back:
 - The bounds are per client, not per address or in total. One host can take
   every one of `max_clients`, and what the clients may make a server hold is
   each client's bound times `max_clients`. With the defaults that is tens of
-  GiB, so lower them to what the host can hold.
+  GiB, so lower them to what the host can hold. With permessage-deflate a client
+  sends about a thousandth of what it makes the server hold: 16 KiB fill the
+  default `max_message`, and stay held while the message is unfinished.
 - `max_backlog` does not bound one message the program sends. A client under its
   backlog is sent the whole message, however large, so the program bounds the
   size of what it sends.
