@@ -492,28 +492,29 @@ toolchain that the libraries the task builds import, those included.
   cap `m`, over bytes held from below both to 15 past each plus `m`, with
   `m + 16 ≤ 2^31` and fuel past `m`, returns the length of their common run
   capped at `m` (`Run`). `longest_match_ok`: `longest_match` at `pos` over a
-  matcher whose bytes are the input and 16 more, and whose hash tables hold
+  matcher whose bytes are the input and 16 more, whose window is 32768 and
+  whose lowest position is 0 (`Whole`), and whose hash tables hold
   any words at all (`Tables`) but hold one in every `prev` slot, returns either the length it was given and
   distance 0, or a longer match of at least 3 bytes and at most
   `min (len - pos) 258` whose bytes repeat those its distance, from 1 to 32768
   and at most `pos`, points back to (`Found`, `BackRef`). It needs the input
-  under `2^31 - 16` bytes, `pos` within it, a word in the head table at `h`,
-  `best`, `max_chain` and `nice_length` under `2^31`, and fuel past
+  under `2^31 - 16` bytes, `pos` within it, a word in the head table at
+  `h`, `h` under 32768, `best`, `max_chain` and `nice_length` under `2^31`, and fuel past
   `max_chain` and 258.
 - `TranslatedTokens.literal_tokens_ok` and `rle_tokens_ok`: over the first `n`
   bytes of an array under `2^28` bytes, with fuel past `n` (and past 259 for
   RLE), each returns tokens, packed as `token_pack` packs them, that explain
   those bytes (`Lz77.Explains`) with every copy 3 to 258 bytes long and at most
   32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was.
-  `fast_tokens_ok` and `lazy_tokens_ok`: over a matcher whose bytes are the
-  input and 16 more, and whose hash tables lie apart from them and from each
+  `fast_tokens_ok` and `lazy_tokens_ok`: from position 0, over a `Whole`
+  matcher whose bytes are the input and 16 more, and whose hash tables lie apart from them and from each
   other (`Apart`) and hold a word, any word, in every slot, all three in blocks
   a heap with its frontier below 2 GiB has handed out (`MT`, `InHeap`), each
   returns such tokens and the matcher as it was, with memory again as `MT`
   says. They need the input under `2^28 - 16` bytes, `max_chain` and
   `nice_length` under `2^31`, and fuel past the input's length, `max_chain`
   and 258.
-- `TranslatedLz77.of_ok`: `Matcher::of`, over a heap holding the input in a
+- `TranslatedLz77.of_ok`: `Matcher::of` with a window of 32768, over a heap holding the input in a
   block it handed out, builds a matcher whose two tables lie apart from every
   block handed out before and from each other (`Apart`), every slot holding -1
   (`Words`), as `MT` takes them. It needs room for both tables under 2 GiB,
@@ -593,16 +594,16 @@ toolchain that the libraries the task builds import, those included.
   token count plus 5, writes `blockData`: each token's bits, then the
   end-of-block code. The bits written before and these stay under `2^31`.
 - `TranslatedFixedBlock.write_fixed_block_ok`: `write_fixed_block`, over fewer
-  than `2^28` packed tokens the fixed codes can write (`FixedOk`), the trees
-  `FIXED_LIT_TREE` and `FIXED_DIST_TREE` hold (`fixed_ltree_ok`,
-  `fixed_dtree_ok`), and fuel past the token count plus 5, writes a final fixed
-  block (`fixedBlock true`). The bits written before and the block stay under
-  `2^31`. The encoder's distance code has 30 symbols where section 3.2.6 has
+  than `2^28` packed tokens the fixed codes can write (`FixedOk`), with fuel
+  past the token count plus 1024, writes a fixed block, final or not
+  (`fixedBlock`). The bits written before and the block stay under `2^31`.
+  `fixed_ltree_ok` and `fixed_dtree_ok` state what the trees `FIXED_LIT_TREE`
+  and `FIXED_DIST_TREE` hold. The encoder's distance code has 30 symbols where section 3.2.6 has
   32, and `dist_code_eq` shows the 30 have the same codes.
 - `TranslatedInit.init_yields`: `init`, with fuel of at least 650, returns and
   leaves memory as it was.
 - `TranslatedStored.deflate_stored_ok`: `deflate_stored`, over an input of
-  `n < 2^27` bytes with fuel past `n / 65535 + 3`, returns the bytes of stored
+  `n < 2^27` bytes with fuel past `n / 65535 + 4`, returns the bytes of stored
   blocks of its pieces (`chunks`), the last one final. The pieces are under
   65536 bytes each (`chunks_short`) and make up the input (`chunks_flatten`).
   `stored_stream` shows those bytes are the bits `stream` writes for the
@@ -621,8 +622,8 @@ toolchain that the libraries the task builds import, those included.
   distance lengths (`PlanFor`), as zlib requires of a stream it accepts.
 - `TranslatedDynamicBlock.write_dynamic_block_ok`: `write_dynamic_block`, over
   a plan for header `d` (`PlanFor`) and packed tokens whose symbols the plan's
-  frequencies count (`FreqOk`), writes a final dynamic block
-  (`dynamicBlock true d ts`). It needs fewer than `2^28` tokens, fewer than
+  frequencies count (`FreqOk`), writes a dynamic block, final or not
+  (`dynamicBlock final d ts`). It needs fewer than `2^28` tokens, fewer than
   `2^31` bits counting both those already written and the block's, and fuel
   past the token count plus 400. The plan's trees cover all 286 literal/length
   and 30 distance symbols, and `codeBits_trunc` shows a symbol's code is the
@@ -633,16 +634,19 @@ toolchain that the libraries the task builds import, those included.
   literal/length symbol, with one end-of-block code (`freqL`), and each
   distance symbol (`freqD`). `freq_ok` shows every symbol a token
   sends is counted (`FreqOk`).
-- `TranslatedDeflateBlock.deflate_lowered_block`: the body of `deflate_lowered`
+- `TranslatedDeflateBlock.write_coded_block_ok`: `write_coded_block`, final or
+  not, at any strategy, over tokens that explain an input below `2^26` bytes,
+  after fewer than `2^29` bits and with fuel past `10^8`, either returns
+  `false` and leaves the writer as it was, or appends a block of the tokens, at
+  most 19 bits a byte of the input and `2^13` more, that can be read back
+  (`Wrote`). `deflate_lowered_block`: the body of `deflate_lowered`
   past its contract check (`deflate_lowered$unchecked`), at a level other than
-  0 and a strategy other than `Strategy::Fixed`, over a nonempty input below
-  `2^26` bytes whose LZ77 pass returned tokens that explain it, with fuel past
-  `10^8`, returns the bytes of blocks (`packBits (stream 0 bs)`), at most 19
-  bits a byte of the input and `2^13` more, that each can be read back
+  0, over an input below `2^26` bytes whose LZ77 pass returned tokens that
+  explain it, with fuel past `10^8`, returns the bytes of blocks
+  (`packBits (stream 0 bs)`), of at most that many bits, that each can be read back
   (`Block.Ok 32768`) and whose tokens expand to the input (`Inflates`), and
-  leaves memory as the LZ77 pass left it.
-  Whichever of stored, fixed or dynamic it picks, the blocks meet that. It
-  takes what `get_deflate_config` returns for the level as a hypothesis
+  leaves memory as the LZ77 pass left it. It
+  takes what `get_deflate_config` returns for the level and strategy as a hypothesis
   (`hcfg`), which only levels 1 to 9 meet. `deflate_stored_inflates` shows the
   stored blocks of an input below `2^27 - 2^15` bytes inflate to it, and
   `tokensBits_length` that the tokens explaining an input take at most 19 bits
@@ -651,15 +655,10 @@ toolchain that the libraries the task builds import, those included.
   from 0 to 9 and any strategy, over an input below `2^26` bytes that
   `lower_padded` left in a block the heap owns, with room for the LZ77 tables
   under 2 GiB and fuel past `2^28`, returns blocks that inflate to the input
-  (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0,
-  `Strategy::Fixed` and the empty input take their own paths, and the contract
+  (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0
+  takes its own path, and the contract
   on the lowered length holds. `deflate_config_ok` shows what `get_deflate_config`
   returns at levels 1 to 9 is within what `lz77_tokens_ok` takes.
-- `TranslatedHuffmanLowered.huffman_lowered_ok`: the body of `huffman_lowered`
-  past its contract check (`huffman_lowered$unchecked`), the path
-  `Strategy::Fixed` takes, over the same input, with room for its two 128 KiB
-  tables under 2 GiB and fuel past `2^28`, returns blocks that inflate to the
-  input (`Inflates`) and leaves a heap with the upper 2 GiB free.
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, over fewer than
   `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
   `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes

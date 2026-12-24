@@ -35,7 +35,8 @@ Features:
 - DEFLATE deflate (compression) with fixed and dynamic Huffman codes + LZ77
 - Compression levels 0-9 with strategy selection
 - zlib, gzip, and raw DEFLATE wrappers, chosen by `Format`
-- `DeflateStream`, for input arriving in pieces
+- `DeflateStream`, which compresses input arriving in pieces, can flush
+  after each, and keeps to a window of the size it is given
 
 Each stream knows where it ends. `decode` reads one and returns the input
 after it, for the caller to read on, ignore or refuse; `decompress` asks for
@@ -280,86 +281,66 @@ Sets the FCOMMENT. An empty string clears the field.
 
 Enables the FHCRC flag, which appends a 16-bit CRC of the header.
 
-### `pub struct DeflateStream`
+### `pub affine struct DeflateStream`
 
-Streaming deflate compressor.
+Compresses input that arrives in pieces, as one stream of a format.
 
-Buffer chunks via `update`, then call `finish` once to emit the compressed
-output. `compress` is a single-shot variant that compresses one input
-without buffering.
+`update` takes a piece, `flush` ends the output at a point a decoder can
+read up to, and `finish` ends the stream. Each returns the output it made
+ready, and the stream is those outputs in order. A match reaches back into
+earlier pieces, across a `flush` too.
 
 _Fields are private._
 
-#### `pub fn new(format: Format, level: i32 = DEFAULT_COMPRESSION, strategy: Strategy = Strategy::Default) -> DeflateStream`
+#### `pub fn new(format: Format, level: i32 = DEFAULT_COMPRESSION, strategy: Strategy = Strategy::Default, window_bits: i32 = MAX_WINDOW_BITS) -> DeflateStream`
 
 - `contract 0 <= level <= 9`
+- `contract 8 <= window_bits <= MAX_WINDOW_BITS`
 
-Creates a stream emitting `format`.
+`level` and `strategy` are as in `compress`. A match reaches back at most
+2^`window_bits` bytes, and the memory the stream holds between calls
+scales with that.
 
 #### `pub fn set_header(&mut self, header: &GzipHeader)`
 
-Attaches a custom gzip header. The header is only emitted when the
-stream's format is `Format::Gzip`; the other formats have none.
+The gzip header to open the stream with, where its format is
+`Format::Gzip`. It counts until the stream returns its first output.
 
 #### `pub fn params(&mut self, level: i32, strategy: Strategy)`
 
 - `contract 0 <= level <= 9`
 
-Changes the compression level and strategy for subsequent input. The
-new values take effect when `finish` or `compress` is called.
-
-#### `pub fn bound(&self, source_len: i32) -> i32`
-
-Returns `compress_bound(source_len)`.
-
-#### `pub fn pending(&self) -> i32`
-
-Returns the number of bytes currently buffered awaiting compression.
-
-#### `pub fn get_total_in(&self) -> i32`
-
-Returns the cumulative number of input bytes consumed across all
-`finish`/`compress` calls.
-
-#### `pub fn get_total_out(&self) -> i32`
-
-Returns the cumulative number of output bytes produced across all
-`finish`/`compress` calls.
+Compresses at `level` and `strategy` from here on, the input no output
+stands for yet included.
 
 #### `pub fn reset(&mut self)`
 
-Discards buffered input and counters so the stream can be reused.
-`level`, `strategy`, `format`, and any custom gzip header are kept.
-
-#### `pub fn copy(&self) -> DeflateStream`
-
-Returns an independent copy of this stream, including buffered input
-and any attached gzip header.
+Starts a new stream with an empty window, and forgets what is pending.
+The format, level, strategy, window and header are kept.
 
 #### `pub fn is_finished(&self) -> bool`
 
-Whether `finish` or `compress` has run since the stream was made or
-last `reset`.
+Whether `finish` has run since the stream was made or last `reset`.
 
-#### `pub fn update(&mut self, chunk: &ByteList)`
+#### `pub fn update<B: AsByteSlice>(&mut self, chunk: B) -> ByteList`
 
 - `contract !self.is_finished()`
 
-Appends `chunk` to the input buffer.
+Takes `chunk`, and returns what is ready of the output, often nothing.
+
+#### `pub fn flush(&mut self) -> ByteList`
+
+- `contract !self.is_finished()`
+
+Ends the output so far at a byte boundary, so that a decoder given it
+can produce every byte `update` took. It ends with an empty stored
+block, whose last 4 bytes are `00 00 ff ff`. The window is kept.
 
 #### `pub fn finish(&mut self) -> ByteList`
 
 - `contract !self.is_finished()`
 
-Compresses all buffered input and returns the wrapped output. Marks
-the stream as finished until `reset` is invoked.
-
-#### `pub fn compress(&mut self, input: &ByteList) -> ByteList`
-
-- `contract !self.is_finished()`
-
-Compresses `input` in one shot, bypassing the internal buffer. Marks
-the stream as finished.
+Writes the final block and the trailer.
 
 ## Enums
 

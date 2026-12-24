@@ -562,7 +562,11 @@ test "DeflateStream flushes the messages of RFC 7692" {
 }
 
 test "a DeflateStream never flushed writes what compress does" {
-    for let data of [[], make_wordy(300), make_incompressible(65535)] as List<ByteList> {
+    for let data of [
+        [],
+        make_wordy(300),
+        make_incompressible(65535),
+    ] as List<ByteList> {
         for let format of [Format::Raw, Format::Zlib, Format::Gzip] {
             for let level of [0, 1, 6] as List<i32> {
                 for let strategy of [Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy> {

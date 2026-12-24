@@ -52,8 +52,8 @@ theorem of_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (
     (bytes : «core:linear/LinearArray<u8>») (len : Int32) (P : Nat) (data : ByteArray)
     (h : Heap bs bins fr mem) (hb : (P, data.size) ∈ mem.blocks) (hd : Holds P data 0 data.size mem)
     (hF : 2 ^ 27 + 33 < F) (hroom : fr + 2 * wide 131072 < 2 ^ 31) :
-    ∃ mem' Qh Qp, «core:deflate/core:deflate/Matcher::of» bytes len mem F =
-        .ok ({ bytes, len, head := filledAt Qh 32768, prev := filledAt Qp 32768 }, mem') ∧
+    ∃ mem' Qh Qp, «core:deflate/core:deflate/Matcher::of» bytes len 32768 mem F =
+        .ok ({ bytes, len, window := 32768, low := 0, head := filledAt Qh 32768, prev := filledAt Qp 32768 }, mem') ∧
       (∀ q m, (q, m) ∈ mem.blocks → (q + m ≤ Qh ∨ Qh + 131072 ≤ q) ∧ (q + m ≤ Qp ∨ Qp + 131072 ≤ q)) ∧
       Apart P data.size Qh Qp ∧ MT P Qh Qp data mem' ∧
       Words Qh (slots (Bits.toNat (-1 : Int32))) mem' ∧ Words Qp (slots (Bits.toNat (-1 : Int32))) mem' := by
@@ -92,7 +92,7 @@ theorem of_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (
       .ok (filledAt Qh 32768, m1) := hf1
   have e2 : «core:linear/core:linear/LinearArray<i32>::filled» (32768 : Int32) (-1) m1 F =
       .ok (filledAt Qp 32768, m2) := hf2
-  simp only [«core:deflate/core:deflate/Matcher::of», «core:deflate/WINDOW», pure_bind]
+  simp only [«core:deflate/core:deflate/Matcher::of»]
   rw [bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ e2]
   rfl
 
@@ -111,7 +111,8 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   have hP := h.block hb
   cases h2 : strategy == «core:deflate/Strategy».HuffmanOnly
   case true =>
-    obtain ⟨l, hex, hy⟩ := literal_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL
+    obtain ⟨l, hex, (hy : Yields F («core:deflate/literal_tokens» _ 0 _) _ _)⟩ :=
+      literal_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL
     obtain ⟨m1, bs1, bins1, hdrop, h1, -⟩ := drop_ok mem F P data.size h (Or.inl hb)
     refine ⟨l, m1, ?_, hex, bs1, bins1, fr, h1, by omega⟩
     simp only [«core:deflate/lz77_tokens», h2, ↓reduceIte]
@@ -121,7 +122,8 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     rfl
   cases h3 : strategy == «core:deflate/Strategy».Rle
   case true =>
-    obtain ⟨l, hex, hy⟩ := rle_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL (by omega)
+    obtain ⟨l, hex, (hy : Yields F («core:deflate/rle_tokens» _ 0 _) _ _)⟩ :=
+      rle_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL (by omega)
     obtain ⟨m1, bs1, bins1, hdrop, h1, -⟩ := drop_ok mem F P data.size h (Or.inl hb)
     refine ⟨l, m1, ?_, hex, bs1, bins1, fr, h1, by omega⟩
     simp only [«core:deflate/lz77_tokens», h2, h3, Bool.false_eq_true, ↓reduceIte]
@@ -132,7 +134,10 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   obtain ⟨m1, Qh, Qp, hof, -, hap, hmt, -⟩ := of_ok mem F (linAt P data.size) (Int32.ofNat L) P data h hb hd hF hroom
   have dd := hap
   obtain ⟨d1, d2, d3, -, -⟩ := dd
-  let m : Matcher := { bytes := linAt P data.size, len := Int32.ofNat L, head := filledAt Qh 32768, prev := filledAt Qp 32768 }
+  let m : Matcher :=
+    { bytes := linAt P data.size, len := Int32.ofNat L, window := 32768, low := 0, head := filledAt Qh 32768,
+      prev := filledAt Qp 32768 }
+  have hw : Whole m L := ⟨rfl, rfl, rfl⟩
   have hdrops : ∀ m2, MT P Qh Qp data m2 → ∃ m3 m4 m5 bs5 bins5 fr5, Heap bs5 bins5 fr5 m5 ∧ fr5 < 2 ^ 31 ∧
       «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
         { ptr := Int32.ofNat P, bytes := Int32.ofNat data.size } m2 F = .ok ((), m3) ∧
@@ -148,26 +153,26 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     obtain ⟨m5, bs5, bins5, e5, hh5, -⟩ := drop_ok m4 F Qp (32768 * 4) hh4
       (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))
     exact ⟨m3, m4, m5, bs5, bins5, fr2, hh5, ifr, e3, e4, e5⟩
-  have hpick : ∀ b : Bool, ∃ r m2, (if b then «core:deflate/lazy_tokens» m config else «core:deflate/fast_tokens» m config)
-      m1 F = .ok (r, m2) ∧ Emitted m P Qh Qp data L r m2 := by
-    intro b
-    cases b
-    · exact fast_tokens_ok m config P Qh Qp data L mc nice F rfl rfl rfl rfl hap hsz hL hmc hmc' hnice hnice' hFL
-        hFmc (by omega) m1 hmt
-    · exact lazy_tokens_ok m config P Qh Qp data L mc nice F rfl rfl rfl rfl hap hsz hL hmc hmc' hnice hnice' hFL
-        hFmc (by omega) m1 hmt
-  simp only [«core:deflate/lz77_tokens», h2, h3, Bool.false_eq_true, ↓reduceIte]
+  have hsearch : Reaches F («core:deflate/search_tokens» m 0 config) (MT P Qh Qp data)
+      (Emitted m P Qh Qp data L) := by
+    simp only [«core:deflate/search_tokens»]
+    cases config.use_lazy <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+      refine (bind_pure (m := M) _).symm ▸ ?_
+    · exact fast_tokens_ok m config P Qh Qp data L mc nice F rfl rfl rfl hw hap hsz hL hmc hmc' hnice hnice' hFL
+        hFmc (by omega)
+    · exact lazy_tokens_ok m config P Qh Qp data L mc nice F rfl rfl rfl hw hap hsz hL hmc hmc' hnice hnice' hFL
+        hFmc (by omega)
+  simp only [«core:deflate/lz77_tokens», h2, h3, Bool.false_eq_true, ↓reduceIte, «core:deflate/WINDOW», pure_bind]
   rw [bind_ok _ _ _ _ _ _ hof]
-  obtain ⟨⟨l, mm⟩, m2, e2, ⟨hex, hmm, hm2⟩⟩ := hpick config.use_lazy
+  obtain ⟨⟨l, mm⟩, m2, e2, ⟨hex, hmm, hm2⟩⟩ := hsearch m1 hmt
   simp only at hmm
   subst hmm
   obtain ⟨m3, m4, m5, bs5, bins5, fr5, hh5, hfr5, e3, e4, e5⟩ := hdrops m2 hm2
   refine ⟨l, m5, ?_, hex, bs5, bins5, fr5, hh5, hfr5⟩
-  cases hu : config.use_lazy <;> simp only [hu, Bool.false_eq_true, ↓reduceIte] at e2 ⊢ <;>
-  · rw [bind_ok _ _ _ _ _ _ e2]
-    simp only [m, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    rw [bind_ok _ _ _ _ _ _ e3, bind_ok _ _ _ _ _ _ e4, bind_ok _ _ _ _ _ _ e5]
-    rfl
+  rw [bind_ok _ _ _ _ _ _ e2]
+  simp only [m, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  rw [bind_ok _ _ _ _ _ _ e3, bind_ok _ _ _ _ _ _ e4, bind_ok _ _ _ _ _ _ e5]
+  rfl
 
 /-- The input and the zeros `lower_padded` puts after it. -/
 def padded (data : ByteArray) : ByteArray := data ++ ⟨Array.replicate 16 0⟩

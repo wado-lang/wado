@@ -89,37 +89,41 @@ theorem fixed_data {W : Nat} (ts : List Lz77.Token) (h : ∀ t ∈ ts, FixedOk W
 
 /-- The block header bits BFINAL and BTYPE, written as `write_bits` writes them. -/
 theorem header_bits {β : Type} (w : BW) (bs : List Bool) (h : Holds w bs) (hs : bs.length + 3 < 2 ^ 31) (F : Nat)
-    (hF : 4 < F) (H : Mem → Prop) (btype : Nat) (hb : btype < 4) (k : Unit × BW → M β) (R : β → Prop)
-    (hk : ∀ w', Holds w' (bs ++ true :: lsbBits btype 2) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
-    ∃ b, R b ∧ Yields F («core:deflate/core:deflate/BitWriter::write_bits» w (UInt32.ofNat 1) (Int32.ofNat 1) >>= fun x =>
+    (hF : 4 < F) (H : Mem → Prop) (final : Bool) (btype : Nat) (hb : btype < 4) (k : Unit × BW → M β) (R : β → Prop)
+    (hk : ∀ w', Holds w' (bs ++ final :: lsbBits btype 2) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
+    ∃ b, R b ∧ Yields F («core:deflate/core:deflate/BitWriter::write_bits» w (UInt32.ofNat final.toNat)
+        (Int32.ofNat 1) >>= fun x =>
       «core:deflate/core:deflate/BitWriter::write_bits» x.snd (UInt32.ofNat btype) (Int32.ofNat 2) >>= k) b H := by
-  obtain ⟨w1, hy1, hw1⟩ := write_bits_ok F hF w bs h 1 1 (by decide) (by decide) (by omega)
+  obtain ⟨w1, hy1, hw1⟩ := write_bits_ok F hF w bs h final.toNat 1 (by cases final <;> decide) (by decide) (by omega)
   obtain ⟨w2, hy2, hw2⟩ := write_bits_ok F hF w1 _ hw1 btype 2 (by omega) (by decide)
     (by simp [lsbBits_length]; omega)
-  obtain ⟨b, hb', hk'⟩ := hk w2 (by simpa [lsbBits] using hw2)
+  obtain ⟨b, hb', hk'⟩ := hk w2 (by cases final <;> simpa [lsbBits] using hw2)
   exact ⟨b, hb', Yields.bind (hy1.mono fun _ _ => trivial) (Yields.bind (hy2.mono fun _ _ => trivial) hk')⟩
 
 open TranslatedTokens (pack) in
-/-- `write_fixed_block` writes a final fixed block of the tokens (`fixedBlock`). -/
-theorem write_fixed_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : TranslatedTokens.Ints)
-    (ts : List Lz77.Token) (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (lt dt : Ints)
-    (hlt : IntsHold lt (treeCode fixLit 288) 288) (hdt : IntsHold dt (treeCode fixDist 30) 30) (W : Nat)
-    (hok : ∀ t ∈ ts, FixedOk W t) (hbits : bs.length + (fixedBlock true ts).length < 2 ^ 31)
-    (hn : ts.length < 2 ^ 28) (F : Nat) (hF : ts.length + 5 < F) (H : Mem → Prop) :
-    ∃ w', Yields F («core:deflate/write_fixed_block» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
-      ((), w') H ∧ Holds w' (bs ++ fixedBlock true ts) := by
-  suffices hs : ∃ r : Unit × BW, Holds r.2 (bs ++ fixedBlock true ts) ∧
-      Yields F («core:deflate/write_fixed_block» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
+/-- `write_fixed_block` writes a fixed block of the tokens (`fixedBlock`). -/
+theorem write_fixed_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (final : Bool) (tl : TranslatedTokens.Ints)
+    (ts : List Lz77.Token) (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (W : Nat)
+    (hok : ∀ t ∈ ts, FixedOk W t) (hbits : bs.length + (fixedBlock final ts).length < 2 ^ 31)
+    (hn : ts.length < 2 ^ 28) (F : Nat) (hF : ts.length + 1024 < F) (H : Mem → Prop) :
+    ∃ w', Yields F («core:deflate/write_fixed_block» w final tl (Int32.ofNat ts.length)) ((), w') H ∧
+      Holds w' (bs ++ fixedBlock final ts) := by
+  suffices hs : ∃ r : Unit × BW, Holds r.2 (bs ++ fixedBlock final ts) ∧
+      Yields F («core:deflate/write_fixed_block» w final tl (Int32.ofNat ts.length)) r H by
     obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs
     exact ⟨w', hy, hr⟩
-  have hlen : (fixedBlock true ts).length = 3 + (blockData fixedLitArr fixedDistArr ts).length := by
+  have hlen : (fixedBlock final ts).length = 3 + (blockData fixedLitArr fixedDistArr ts).length := by
     simp [fixedBlock, lsbBits_length]; omega
-  simp only [«core:deflate/write_fixed_block», i32_lit, u32_lit]
-  refine header_bits w bs hw (by omega) F (by omega) H 1 (by decide) _ _ fun w2 hw2 => ?_
+  simp only [«core:deflate/write_fixed_block», i32_lit, u32_lit, bool_u32]
+  refine header_bits w bs hw (by omega) F (by omega) H final 1 (by decide) _ _ fun w2 hw2 => ?_
+  obtain ⟨lt, hylt, hlt⟩ := fixed_ltree_ok F (by omega) _
+  obtain ⟨dt, hydt, hdt⟩ := fixed_dtree_ok F (by omega) _
+  refine bind_ex hylt (bind_ex hydt ?_)
+  refine bind_ex (length_codes_ok F (by omega) _) (bind_ex (dist_codes_ok F (by omega) _) ?_)
   obtain ⟨w3, hy, hw3⟩ := write_tokens_ok w2 _ hw2 tl ts htl lt dt fixLit fixDist 288 30 W hlt hdt
     (fun t ht => (fixed_token (hok t ht)).1) (by rw [lit_arr]; exact fixed_lit_code 256 (by decide))
     (by rw [fixed_data ts hok]; simp only [List.length_append, List.length_cons, lsbBits_length] at hlen ⊢; omega)
-    hn F hF H
+    hn F (by omega) H
   refine ⟨((), w3), ?_, Yields.bind hy (Yields.pure _ _ _)⟩
   rw [fixed_data ts hok] at hw3
   simpa [fixedBlock] using hw3

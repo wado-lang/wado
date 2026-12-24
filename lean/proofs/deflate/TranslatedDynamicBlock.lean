@@ -11,7 +11,7 @@ open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedM
 Given a plan for header `d` (`PlanFor`) and tokens whose symbols the
 frequencies counted (`FreqOk`), within the bounds `write_dynamic_block_ok`
 states, `write_dynamic_block` writes
-`dynamicBlock true d ts`: the header, then the tokens in the codes of the
+`dynamicBlock final d ts`: the header, then the tokens in the codes of the
 plan's trees, which `write_tokens` holds to the header's shorter lengths.
 -/
 
@@ -133,23 +133,24 @@ theorem flatMap_congr {α β : Type} (l : List α) (f g : α → List β) (h : �
     simp only [List.flatMap_cons, h x List.mem_cons_self, ih fun y hy => h y (List.mem_cons_of_mem x hy)]
 
 open TranslatedTokens (pack) in
-theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : TranslatedTokens.Ints)
+theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (final : Bool) (tl : TranslatedTokens.Ints)
     (ts : List Lz77.Token) (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (p : «core:deflate/DynamicPlan»)
     (fL fD : Nat → Nat) (d : Dyn) (LL DL BL : Nat → Nat) (hp : PlanFor p fL fD d LL DL BL) (W : Nat)
-    (hok : ∀ t ∈ ts, FreqOk fL fD W t) (hbits : bs.length + (dynamicBlock true d ts).length < 2 ^ 31)
+    (hok : ∀ t ∈ ts, FreqOk fL fD W t) (hbits : bs.length + (dynamicBlock final d ts).length < 2 ^ 31)
     (hn : ts.length < 2 ^ 28) (F : Nat) (hF : ts.length + 400 < F) (H : Mem → Prop) :
-    ∃ w', Yields F («core:deflate/write_dynamic_block» w tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
-      ((), w') H ∧ Holds w' (bs ++ dynamicBlock true d ts) := by
+    ∃ w', Yields F («core:deflate/write_dynamic_block» w final tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩
+        ⟨distTab, 512⟩) ((), w') H ∧ Holds w' (bs ++ dynamicBlock final d ts) := by
   obtain ⟨hd, hlit, hdist, hcl, hfitL, hzL, hfitD, hzD, hd30, hlt, hdt, hbt, hbl, hrle, hext, hnlit, hndist, hnbl,
     hclEq⟩ := hp
-  suffices hs : ∃ r : Unit × BW, Holds r.2 (bs ++ dynamicBlock true d ts) ∧
-      Yields F («core:deflate/write_dynamic_block» w tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
+  suffices hs : ∃ r : Unit × BW, Holds r.2 (bs ++ dynamicBlock final d ts) ∧
+      Yields F («core:deflate/write_dynamic_block» w final tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩
+        ⟨distTab, 512⟩) r H by
     obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs
     exact ⟨w', hy, hr⟩
   simp only [«core:deflate/write_dynamic_block», «core:deflate/write_dynamic_block$loop_1».eq_unfold,
-    «core:deflate/write_dynamic_block$loop_2».eq_unfold, i32_lit, u32_lit]
+    «core:deflate/write_dynamic_block$loop_2».eq_unfold, i32_lit, u32_lit, bool_u32]
   simp only [dynamicBlock, Dyn.bits, List.length_cons, List.length_append, lsbBits_length] at hbits
-  refine header_bits w bs hw (by omega) F (by omega) H 2 (by decide) _ _ fun w2 hw2 => ?_
+  refine header_bits w bs hw (by omega) F (by omega) H final 2 (by decide) _ _ fun w2 hw2 => ?_
   have h257 : 257 ≤ d.hlit := hd.1
   have h286 : d.hlit ≤ 286 := hd.2.1
   have hd1 : 1 ≤ d.hdist := hd.2.2.1
@@ -166,7 +167,7 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl :
     fun w5 hw5 => ?_
   have hcl8 : ∀ x ∈ d.cl, x < 8 := hd.2.2.2.2.2.2.1
   rw [flat3] at hbits
-  generalize hB5 : bs ++ true :: lsbBits 2 2 ++ lsbBits (d.hlit - 257) 5 ++ lsbBits (d.hdist - 1) 5 ++
+  generalize hB5 : bs ++ final :: lsbBits 2 2 ++ lsbBits (d.hlit - 257) 5 ++ lsbBits (d.hdist - 1) 5 ++
     lsbBits (d.cl.length - 4) 4 = B5 at hw5
   have hB5l : B5.length = bs.length + 17 := by subst hB5; simp [lsbBits_length]
   refine for_bind d.cl.length (by omega) (fun j w => Holds w (B5 ++ (d.cl.take j).flatMap (lsbBits · 3)))

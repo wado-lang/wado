@@ -235,6 +235,8 @@ theorem new_ok (F : Nat) : ∃ w, Yields F «core:deflate/core:deflate/BitWriter
     Builtin.array_len]
   exact Yields.pure F _ _
 
+theorem bool_u32 (b : Bool) : (Wado.ofBool b : UInt32) = UInt32.ofNat b.toNat := by cases b <;> rfl
+
 /-- A packed encoding entry: the bit-reversed code in the low 16 bits, its
 length in the 8 above, as `enc_pack_ok` states `enc_pack` builds it. -/
 theorem write_code_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (v len : Nat)

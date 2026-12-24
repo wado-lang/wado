@@ -297,11 +297,23 @@ def Found (data : ByteArray) (pos best max_len n d : Nat) : Prop :=
 def Tables (P Qh Qp : Nat) (data : ByteArray) (fh fp : Nat → Option Nat) (mem : Mem) : Prop :=
   Holds P data 0 data.size mem ∧ Words Qh fh mem ∧ Words Qp fp mem
 
+/-- `m` searches its first `L` bytes with the largest window, over all that is
+before a position. -/
+structure Whole (m : Matcher) (L : Nat) : Prop where
+  len : m.len = Int32.ofNat L
+  window : m.window = Int32.ofNat 32768
+  low : m.low = Int32.ofNat 0
+
+/-- A hash is its own bucket in the largest window. -/
+theorem bucket (h : Nat) (hh : h < 32768) : Int32.ofNat h &&& Int32.ofNat 32768 - Int32.ofNat 1 = Int32.ofNat h := by
+  rw [i32_sub 32768 1 (by omega), show (32768 - 1 : Nat) = 2 ^ 15 - 1 from rfl, i32_and_low h 15 (by omega),
+    Nat.mod_eq_of_lt hh]
+
 theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh fp : Nat → Option Nat)
     (L pos h vh best mc nice F : Nat)
     (hp : self.bytes.block.ptr = Int32.ofNat P) (hph : self.head.block.ptr = Int32.ofNat Qh)
-    (hpp : self.prev.block.ptr = Int32.ofNat Qp) (hlen : self.len = Int32.ofNat L) (hsz : data.size = L + 16)
-    (hL : L + 16 ≤ 2 ^ 31) (hpos : pos ≤ L) (hh : fh h = some vh)
+    (hpp : self.prev.block.ptr = Int32.ofNat Qp) (hw : Whole self L) (hsz : data.size = L + 16)
+    (hL : L + 16 ≤ 2 ^ 31) (hpos : pos ≤ L) (hh : fh h = some vh) (hhw : h < 32768)
     (hprev : ∀ k, k < 32768 → ∃ v, fp k = some v) (hbest : best < 2 ^ 31) (hmc : mc < 2 ^ 31)
     (hnice : nice < 2 ^ 31) (hF : mc < F) (hF258 : 258 < F) :
     ∃ n d, Found data pos best (min (L - pos) 258) n d ∧
@@ -313,8 +325,8 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
     obtain ⟨_, ⟨n, d, rfl, hf⟩, hy⟩ := hs
     exact ⟨n, d, hf, hy⟩
   simp only [«core:deflate/core:deflate/Matcher::longest_match»,
-    «core:deflate/core:deflate/Matcher::longest_match$loop_1».eq_unfold, «core:deflate/MAX_MATCH», «core:deflate/WINDOW», hlen,
-    pure_bind]
+    «core:deflate/core:deflate/Matcher::longest_match$loop_1».eq_unfold, «core:deflate/MAX_MATCH», hw.len, hw.window,
+    hw.low, pure_bind, i32_lit, bucket h hhw]
   refine bind_ex ((at_yields self.head Qh h vh F fh hph hh).mono fun _ h => h.2.1) ?_
   wado_step
   generalize hml : min (L - pos) 258 = ml

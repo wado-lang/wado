@@ -101,7 +101,11 @@ theorem zlib_wrap_ok (F : Nat) (hF : 4 < F) (deflated : Bytes) (D : ByteArray) (
       ∃ out, Yields F («core:deflate/zlib_wrap» deflated level checksum) out ∧
         Filled out (⟨#[(120 : Nat).toUInt8, flg.toUInt8]⟩ ++ D ++ be32 checksum) := by
   rw [«core:deflate/zlib_wrap»]
-  wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hD.rep.hu]
+  have hcmf : Int32.ofNat 8 ||| (Int32.ofNat 15 - Int32.ofNat 8) <<< Int32.ofNat 4 = Int32.ofNat 120 := by decide
+  have hbyte : (Wado.cast (Int32.ofNat 120) : UInt8) = UInt8.ofNat 120 := by decide
+  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hD.rep.hu, «core:deflate/push_zlib_header»,
+    «core:deflate/MAX_WINDOW_BITS», i32_lit, hcmf, hbyte, pure_bind, bind_assoc]
+  wado_step
   have e : (if decide (level ≤ Int32.ofNat 1) = true then Int32.ofNat 0
       else if decide (level ≤ Int32.ofNat 5) = true then Int32.ofNat 1
       else if decide (level ≤ Int32.ofNat 6) = true then Int32.ofNat 2 else Int32.ofNat 3) =

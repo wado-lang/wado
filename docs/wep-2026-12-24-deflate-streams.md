@@ -1,28 +1,27 @@
 # DEFLATE Streams — Compressing and Decompressing a Piece at a Time
 
-Status: the names are implemented. The streams are proposed, and not
-implemented.
+Status: the names and `DeflateStream` are implemented. `InflateStream` is
+proposed, and not implemented.
 
 ## Context
 
 `wado-lang:websocket` is to support permessage-deflate
-([RFC 7692](https://www.rfc-editor.org/rfc/rfc7692)). `core:deflate` cannot carry
-it: `compress` and `decode` each take one whole stream, and `DeflateStream`
-buffers its input until `finish` compresses all of it at once.
+([RFC 7692](https://www.rfc-editor.org/rfc/rfc7692)). `compress` and `decode`
+cannot carry it: each takes one whole stream.
 
 ### What permessage-deflate needs
 
 Each direction of a connection is a run of DEFLATE blocks cut into messages.
 
-| RFC 7692   | Rule                                                                                                                       | What `core:deflate` lacks                                                                   |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| §7.2.1     | A message ends with "an empty DEFLATE block with no compression", whose last 4 octets are removed                          | A block that is not final. Only `deflate_stored` writes one, and only before its last block |
-| §7.2.1     | "the server MAY take over the LZ77 sliding window used to build the last compressed message"                               | Matches that reach back into earlier input                                                  |
-| §7.2.1     | "the server MUST NOT use an LZ77 sliding window longer than the w-th power of 2 bytes", `w` from 8 to 15                   | A window other than 32 KiB when compressing                                                 |
-| §7.2.2     | "the server MUST decompress each new message using the LZ77 sliding window used to process the last compressed message"    | A window kept between calls                                                                 |
-| §7.2.2     | A message is decompressed after appending `00 00 ff ff`, so its last block is not final                                    | Input that ends between blocks, which `decode` refuses                                      |
-| §7.2.1     | "An endpoint MAY use both DEFLATE blocks with the "BFINAL" bit set to 0 and DEFLATE blocks with the "BFINAL" bit set to 1" | Reading on after a final block with the window kept                                         |
-| 6455 §10.4 | A limit on the message, which has to hold for what it inflates to                                                          | A limit per call. `max_output` bounds a whole stream                                        |
+| RFC 7692   | Rule                                                                                                                       | What `compress` and `decode` lack                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| §7.2.1     | A message ends with "an empty DEFLATE block with no compression", whose last 4 octets are removed                          | A last block that is not final                         |
+| §7.2.1     | "the server MAY take over the LZ77 sliding window used to build the last compressed message"                               | Matches that reach back into earlier input             |
+| §7.2.1     | "the server MUST NOT use an LZ77 sliding window longer than the w-th power of 2 bytes", `w` from 8 to 15                   | A window other than 32 KiB when compressing            |
+| §7.2.2     | "the server MUST decompress each new message using the LZ77 sliding window used to process the last compressed message"    | A window kept between calls                            |
+| §7.2.2     | A message is decompressed after appending `00 00 ff ff`, so its last block is not final                                    | Input that ends between blocks, which `decode` refuses |
+| §7.2.1     | "An endpoint MAY use both DEFLATE blocks with the "BFINAL" bit set to 0 and DEFLATE blocks with the "BFINAL" bit set to 1" | Reading on after a final block with the window kept    |
+| 6455 §10.4 | A limit on the message, which has to hold for what it inflates to                                                          | A limit per call. `max_output` bounds a whole stream   |
 
 The decoder already has one piece: `Output::window` refuses a distance past the
 window a zlib header declares.
@@ -130,13 +129,9 @@ impl DeflateStream {
 is left of an empty message once its 4 octets are removed is then the single
 `00` of RFC 7692 §7.2.3.6.
 
-This replaces the `DeflateStream` there is:
-
-- It holds linear memory, so it is `affine`, and `copy` goes.
-- `compress` and `bound` go: the free functions `compress` and `compress_bound`
-  do the same.
-- `pending`, `get_total_in` and `get_total_out` go. The totals overflow an
-  `i32` on a long connection, and a caller can count what it passes.
+It is `affine` because it holds linear memory. It offers no running totals:
+they would overflow an `i32` on a long connection, and a caller can count what
+it passes.
 
 ### `InflateStream`
 
@@ -224,32 +219,34 @@ window under `wado run -O2`:
 
 Everything the encoder keeps scales with the window, so `window_bits` is what a
 server trades for memory. With a head table of 2^`window_bits` entries, the
-chains take 8 bytes per byte of window, and the window's buffer at most 2:
+chains take 8 bytes per byte of window, and the buffer an idle stream keeps
+takes 3:
 
 | `window_bits` | Encoder | Decoder |
 | ------------: | ------: | ------: |
-|            15 | 320 KiB |  70 KiB |
-|            12 |  40 KiB |  14 KiB |
-|             9 |   5 KiB |   7 KiB |
+|            15 | 352 KiB |  70 KiB |
+|            12 |  44 KiB |  14 KiB |
+|             9 | 5.5 KiB |   7 KiB |
 
 The decoder's column is a buffer of twice the window and the 6 KiB code tables.
 
 Four rules keep a call's cost in proportion to its input:
 
-- The buffer holds between one and two windows of history. It slides only when
-  it holds two, by whole windows, so that a position keeps its slot in the
-  chains. Each slide rewrites the chains once per window of input.
+- The buffer holds up to two windows of history and the pending input. It slides
+  only when it holds two, by whole windows, so that a position keeps its slot in
+  the chains. Each slide rewrites the chains once per window of input.
 - `reset` raises the lowest position a match may reach, and clears nothing.
 - A match needs 3 bytes to be hashed, so the last 2 positions of a call are
   hashed at the start of the next one.
-- A buffer that grew for a large message is given back afterwards.
+- A buffer that grew for a large message shrinks at the next `flush` or
+  `finish`.
 
 ### The encoder's blocks
 
-Every block writer takes whether its block is final. `compress` still writes
-its input as one block. `update` writes a block once enough input is pending,
-so a stream's memory does not grow with its length. A stored block is written
-through the bit writer, since it may now follow one that ended inside a byte.
+Every block writer takes whether its block is final. `compress` writes its
+input as one block. `update` writes a block once 65535 bytes are pending, so a
+stream's memory does not grow with its length. A stored block is written through
+the bit writer, since it may follow one that ended inside a byte.
 
 ### The decoder resumes at a unit
 
@@ -281,22 +278,16 @@ repairs it, since a pull request's CI runs no Lean.
 
 ## Roadmap
 
-1. The encoder core writes blocks that need not be final, with a window of any
-   size and history before its input. `DeflateStream` is as above. Done means:
-   zlib-rs and Node inflate a flushed stream at every `window_bits`, level and
-   strategy; no distance passes the window, checked by reading the blocks;
-   `compress` writes the bytes it wrote before; `benchmark-zlib` is no slower;
-   `mise run lean-translate` passes.
-2. `InflateStream` for `Format::Raw`. Done means: every example of RFC 7692
+1. `InflateStream` for `Format::Raw`. Done means: every example of RFC 7692
    §7.2.3 decodes; a stream split at every byte gives what it gives whole; a
    distance past the window is refused; `max_output` holds per call;
    `benchmark-zlib` is no slower; `mise run lean-translate` passes. The
    websocket package can start here.
-3. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
+2. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
    test passes for each header field and trailer.
-4. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
+3. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
    flushed streams with kept windows, and the Lean decoder reads them.
-5. The streams are proved. Done means: a theorem states that what
+4. The streams are proved. Done means: a theorem states that what
    `InflateStream` makes of what `DeflateStream` flushed is the input, for any
    sequence of messages.
 

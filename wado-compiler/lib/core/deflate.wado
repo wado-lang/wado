@@ -30,7 +30,8 @@
 //! - DEFLATE deflate (compression) with fixed and dynamic Huffman codes + LZ77
 //! - Compression levels 0-9 with strategy selection
 //! - zlib, gzip, and raw DEFLATE wrappers, chosen by `Format`
-//! - `DeflateStream`, for input arriving in pieces
+//! - `DeflateStream`, which compresses input arriving in pieces, can flush
+//!   after each, and keeps to a window of the size it is given
 //!
 //! Each stream knows where it ends. `decode` reads one and returns the input
 //! after it, for the caller to read on, ignore or refuse; `decompress` asks for
@@ -2961,7 +2962,7 @@ impl DeflateStream {
             strategy,
             window_bits,
             header: GzipHeader::new(),
-            matcher: Matcher::of(LinearArray::<u8>::unwritten(3 * window + LOWERED_PAD), 0, window),
+            matcher: Matcher::of(LinearArray::<u8>::unwritten(idle_len(window)), 0, window),
             start: 0,
             hashed: 0,
             bw: BitWriter::new(),
@@ -3044,7 +3045,8 @@ impl DeflateStream {
         self.write_block(true);
         self.bw.flush();
         match self.format {
-            _::Raw => {},
+            _::Raw => {
+            },
             _::Zlib => {
                 self.bw.output.push_be(self.checksum);
             },
@@ -3072,7 +3074,8 @@ impl DeflateStream {
         }
         self.opened = true;
         match self.format {
-            _::Raw => {},
+            _::Raw => {
+            },
             _::Zlib => {
                 push_zlib_header(&mut self.bw.output, self.level, self.window_bits);
             },
@@ -3089,7 +3092,8 @@ impl DeflateStream {
         let end = self.matcher.len;
         vouched self.matcher.bytes.write_bytes(end, bytes, at, count);
         match self.format {
-            _::Raw => {},
+            _::Raw => {
+            },
             _::Zlib => {
                 self.checksum = vouched adler32(self.checksum, &self.matcher.bytes, end, count);
             },
@@ -3101,27 +3105,28 @@ impl DeflateStream {
         self.total += count as u32;
     }
 
-    // Makes room for `count` more bytes. History goes by whole windows, which
-    // leaves less than two of it, so `PENDING_MAX` more always fits.
+    // Makes room for `count` more bytes. `slide` leaves less than two windows of
+    // history, so `PENDING_MAX` more always fits.
 
     fn make_room(&mut self, count: i32) {
-        let window = self.matcher.window;
         if self.matcher.bytes.len() - self.matcher.len >= count + LOWERED_PAD {
             return;
         }
-        if self.start >= 2 * window {
-            self.slide((self.start / window - 1) * window);
-        }
+        self.slide();
         if self.matcher.bytes.len() - self.matcher.len < count + LOWERED_PAD {
-            self.resize(2 * window + PENDING_MAX + LOWERED_PAD);
+            self.resize(2 * self.matcher.window + PENDING_MAX + LOWERED_PAD);
         }
     }
 
-    // Forgets the first `shift` bytes, a multiple of the window, so that a
-    // position keeps its slot in `prev`.
+    // Forgets the history but for its last window and less than one more. It
+    // goes by whole windows, so that a position keeps its slot in `prev`.
 
-    fn slide(&mut self, shift: i32) {
+    fn slide(&mut self) {
         let matcher = &mut self.matcher;
+        let shift = (self.start / matcher.window - 1) * matcher.window;
+        if shift <= 0 {
+            return;
+        }
         let kept = matcher.len - shift;
         vouched matcher.bytes.copy_from(0, &matcher.bytes, shift, kept);
         matcher.len = kept;
@@ -3143,12 +3148,9 @@ impl DeflateStream {
     // Gives back the room a large input took, with nothing pending.
 
     fn give_back(&mut self) {
-        let window = self.matcher.window;
-        let idle = 3 * window + LOWERED_PAD;
+        let idle = idle_len(self.matcher.window);
         if self.matcher.bytes.len() > idle {
-            if self.start >= 2 * window {
-                self.slide((self.start / window - 1) * window);
-            }
+            self.slide();
             self.resize(idle);
         }
     }
@@ -3194,6 +3196,13 @@ impl DeflateStream {
 // one stored block takes.
 
 global PENDING_MAX: i32 = STORED_MAX;
+
+// The buffer a `DeflateStream` keeps between calls: the most history `slide`
+// leaves, and a window of input before it grows.
+
+fn idle_len(window: i32) -> i32 {
+    return 3 * window + LOWERED_PAD;
+}
 
 fn initial_checksum(format: Format) -> u32 {
     return match format {

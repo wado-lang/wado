@@ -1,8 +1,7 @@
-import TranslatedHuffmanLowered
+import TranslatedDeflateBlock
+import TranslatedLz77
 
-open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedTokens TranslatedBitWriter
-  TranslatedHuffmanCodes TranslatedCodeTables TranslatedWriteTokens TranslatedFixedBlock TranslatedDeflateBlock
-  TranslatedLz77 TranslatedHuffmanLowered
+open Wado Translated Zlib BlockWrite TranslatedStep TranslatedDeflateBlock TranslatedLz77
 
 /-!
 # `deflate_lowered` writes blocks that inflate to its input
@@ -10,23 +9,24 @@ open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedT
 
 namespace TranslatedDeflateLowered
 
-/-- `get_deflate_config` at levels 1 to 9: a chain and a nice length within
-what `lz77_tokens_ok` takes. -/
-theorem deflate_config_ok (k : Nat) (h1 : 1 ≤ k) (h9 : k ≤ 9) (F : Nat) :
-    ∃ config mc nice, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k)) config H) ∧
+/-- `get_deflate_config` at levels 1 to 9 and any strategy: a chain and a nice
+length within what `lz77_tokens_ok` takes. -/
+theorem deflate_config_ok (k : Nat) (h1 : 1 ≤ k) (h9 : k ≤ 9) (strategy : «core:deflate/Strategy») (F : Nat) :
+    ∃ config mc nice, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k) strategy) config H) ∧
       config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096 ∧ config.nice_length = Int32.ofNat nice ∧ nice ≤ 258 := by
-  have : ∀ config, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k)) config H) →
+  have : ∀ config, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k) strategy) config H) →
       (∃ mc, config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096) →
       (∃ nice, config.nice_length = Int32.ofNat nice ∧ nice ≤ 258) →
-      ∃ config mc nice, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k)) config H) ∧
+      ∃ config mc nice, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k) strategy) config H) ∧
         config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096 ∧ config.nice_length = Int32.ofNat nice ∧ nice ≤ 258 :=
     fun config a ⟨mc, b, c⟩ ⟨nice, d, e⟩ => ⟨config, mc, nice, a, b, c, d, e⟩
-  rcases (show k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 by omega) with
+  cases hs : strategy == «core:deflate/Strategy».Fixed
+  all_goals rcases (show k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals
     apply this
     · intro H
-      wado_step [«core:deflate/get_deflate_config»]
+      wado_step [«core:deflate/get_deflate_config», hs]
       exact Yields.pure _ _ _
     all_goals exact ⟨_, rfl, by decide⟩
 
@@ -58,54 +58,13 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
       Bool.not_false]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (hyo mem trivial)]
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hdrop, pure, StateT.pure, ReaderT.pure, Except.pure]
-  obtain ⟨config, mc, nice, hcfg, hmc, hmc', hnice, hnice'⟩ := deflate_config_ok k (by omega) hk F
-  have hl0 : (Int32.ofNat k == Int32.ofNat 0) = false := by rw [i32_beq k 0 (by omega) (by omega)]; simpa using hk0
-  cases h4 : strategy == «core:deflate/Strategy».Fixed
-  case true =>
-    obtain ⟨out, mem', e, hi, hh⟩ := huffman_lowered_ok mem F input x hin hx P h hb hd hroom hF
-    refine ⟨out, mem', ?_, hi, hh⟩
-    simp only [«core:deflate/deflate_lowered$unchecked», hl0, h4, Bool.false_eq_true, ↓reduceIte,
-      «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind,
-      «core:deflate/huffman_lowered», i32_lit,
-      «core:linear/core:linear/LinearArray<u8>::len», «core:deflate/LOWERED_PAD», i32_add,
-      beq_self_eq_true, Bool.not_true]
-    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ e]
-    rfl
-  by_cases hx0 : x = []
-  · subst hx0
-    obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedLinear.drop_ok mem F P (0 + 16) h (Or.inl hb)
-    suffices hs : Reaches F («core:deflate/deflate_lowered$unchecked» input (TranslatedLinear.linAt P (0 + 16))
-        (Int32.ofNat k) strategy) (· = mem) (fun out m => m = mem' ∧ Inflates out []) by
-      obtain ⟨out, m, e, rfl, hi⟩ := hs mem rfl
-      exact ⟨out, m, e, hi, bs', bins', fr, hh', by omega⟩
-    simp only [«core:deflate/deflate_lowered$unchecked», i32_lit, u32_lit, hl0, h4, Bool.false_eq_true, ↓reduceIte,
-      «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind, List.length_nil,
-      show (Int32.ofNat 0 == Int32.ofNat 0) = true from rfl]
-    refine Reaches.bind_yields (hcfg _) (fun _ _ => trivial) ?_
-    obtain ⟨w0, hy0, hw0⟩ := new_ok F
-    refine Reaches.bind_yields hy0 (fun _ _ => trivial) ?_
-    obtain ⟨w1, hy1, hw1⟩ := write_bits_ok F (by omega) w0 [] hw0 1 1 (by decide) (by decide) (by simp)
-    refine Reaches.bind_yields hy1 (fun _ _ => trivial) ?_
-    obtain ⟨w2, hy2, hw2⟩ := write_bits_ok F (by omega) w1 _ hw1 1 2 (by decide) (by decide)
-      (by simp [lsbBits_length])
-    refine Reaches.bind_yields hy2 (fun _ _ => trivial) ?_
-    obtain ⟨lt, hylt, hlt⟩ := fixed_ltree_ok F (by omega) (fun _ => True)
-    refine Reaches.bind_yields hylt (fun _ _ => trivial) ?_
-    have hc256 : HasCode (lensArr fixLit 288) 256 := by rw [lit_arr]; exact fixed_lit_code 256 (by decide)
-    have := codeBits_length _ _ hc256
-    refine end_block lt hlt w2 _ hw2 (by simp [lsbBits_length]) F hF _ _ _ fun w4 hfill => ?_
-    simp only [Bool.not_false, ↓reduceIte]
-    refine Reaches.bind_runs (a := ()) (Q := (· = mem')) (fun m hm => ⟨mem', hm ▸ hdrop, rfl⟩) ?_
-    refine fun m hm => ⟨_, m, rfl, hm, [.fixed []], ?_, ?_, by simp, by simp [Block.Ok], rfl⟩
-    · simpa [stream, Block.bits, fixedBlock, blockData, lsbBits, lit_arr] using hfill
-    · rw [lit_arr] at this
-      simp [stream, Block.bits, fixedBlock, blockData, lsbBits_length]; omega
+  obtain ⟨config, mc, nice, hcfg, hmc, hmc', hnice, hnice'⟩ := deflate_config_ok k (by omega) hk strategy F
   obtain ⟨l, mem2, hlz, ⟨ts, htl, hex⟩, bs', bins', fr', hh2, hfr'⟩ :=
     lz77_tokens_ok mem F config strategy P (padded (bytesOf x)) x.length mc nice h (by rw [hps]; exact hb)
       (by rw [hps]; exact hd) hps (by omega) hmc (by omega) hnice (by omega) (by omega) (by omega) (by omega) hroom
   rw [hps, input_padded, input_bytesOf] at *
-  obtain ⟨out, e, hi⟩ := deflate_lowered_block mem F input x hin hx0 hx _ (Int32.ofNat k) strategy
-    (fun h => hk0 (i32_ofNat_inj (b := 0) h (by omega) (by omega))) h4 config hcfg l ts mem2 hlz
+  obtain ⟨out, e, hi⟩ := deflate_lowered_block mem F input x hin hx _ (Int32.ofNat k) strategy
+    (fun h => hk0 (i32_ofNat_inj (b := 0) h (by omega) (by omega))) config hcfg l ts mem2 hlz
     htl hex (by omega)
   exact ⟨out, mem2, e, hi, bs', bins', fr', hh2, hfr'⟩
 
