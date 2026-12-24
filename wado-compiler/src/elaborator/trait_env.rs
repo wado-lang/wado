@@ -2279,10 +2279,7 @@ fn push_unique_inherited(bounds: &mut Vec<InheritedBound>, bound: &InheritedBoun
         bounds.push(bound.clone());
         return;
     };
-    if existing.bound.assoc_types.is_empty() {
-        (existing.bound.assoc_types).clone_from(&bound.bound.assoc_types);
-    }
-    (existing.bound.assoc_bounds).extend(bound.bound.assoc_bounds.iter().cloned());
+    existing.bound.absorb_members(&bound.bound);
 }
 
 /// An inherited bound with `direct` prepended to the chain that reaches it:

@@ -4017,25 +4017,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let resolved = if forwarded {
             self.forwarded_projection(owner, trait_, trait_args, &assoc.name)
         } else {
-            self.settled_projection(owner, trait_, &trait_args, &assoc.name)?
+            self.settled_projection(owner, trait_, Some(&trait_args), &assoc.name)?
         };
         (!assoc.spreads_pack || self.tysys.type_table.borrow().is_tuple(resolved))
             .then_some(resolved)
     }
 
-    /// `owner`'s `assoc` under `trait_` at `trait_args`, `owner` a type the
-    /// call has settled.
-    fn settled_projection(
+    /// `owner`'s `assoc` under `trait_` at `trait_args`, or where they are not
+    /// known what its impls agree on, `owner` a type already settled.
+    pub(super) fn settled_projection(
         &self,
         owner: TypeId,
         trait_: DefId,
-        trait_args: &[TypeId],
+        trait_args: Option<&[TypeId]>,
         assoc: &str,
     ) -> Option<TypeId> {
         let resolved = self.tysys.type_table.borrow_mut().answer_projection(
             owner,
             &trait_,
-            Some(trait_args),
+            trait_args,
             assoc,
             &[],
         );

@@ -1197,10 +1197,7 @@ impl<'a> Query<'a> {
             unreachable!("only a projection declares bounds of its own");
         };
         let program = self.program;
-        let instances = match trait_args {
-            Some(at) => vec![program.args_at(*of, at, base)],
-            None => self.instances_named(base, *of),
-        };
+        let instances = self.instances_named(base, *of, trait_args.as_ref());
         // No instance named is one the bounds leave unsaid, which answers
         // nothing.
         if instances.is_empty() {
@@ -1313,10 +1310,7 @@ impl<'a> Query<'a> {
                 assoc,
                 args,
             } => {
-                let instances = match trait_args {
-                    Some(at) => vec![program.args_at(*trait_, at, base)],
-                    None => self.instances_named(base, *trait_),
-                };
+                let instances = self.instances_named(base, *trait_, trait_args.as_ref());
                 let [instance] = &instances[..] else {
                     return Vec::new();
                 };
@@ -1337,11 +1331,20 @@ impl<'a> Query<'a> {
     }
 
     /// The instances of `trait_` a projection off `base` names, one argument
-    /// per its parameter: off a parameter, those its bounds reach the trait
-    /// at, none where they reach it only through an edge they leave unsaid;
-    /// off anything else, the trait's defaults, as a bare bound asks.
-    fn instances_named(&self, base: &SolverType, trait_: TraitDeclId) -> Vec<ParamArgs> {
+    /// per its parameter: the one at `written` where it writes the arguments.
+    /// Else off a parameter, those its bounds reach the trait at, none where
+    /// they reach it only through an edge they leave unsaid; off anything
+    /// else, the trait's defaults, as a bare bound asks.
+    fn instances_named(
+        &self,
+        base: &SolverType,
+        trait_: TraitDeclId,
+        written: Option<&WrittenArgs>,
+    ) -> Vec<ParamArgs> {
         let program = self.program;
+        if let Some(at) = written {
+            return vec![program.args_at(trait_, at, base)];
+        }
         let SolverType::Param(index) = base else {
             return vec![program.args_at(trait_, &WrittenArgs::default(), base)];
         };

@@ -1303,10 +1303,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }),
         };
         if let Some((existing, _)) = duplicate {
-            if existing.bound.assoc_types.is_empty() {
-                existing.bound.assoc_types.clone_from(&bound.assoc_types);
-            }
-            (existing.bound.assoc_bounds).extend(bound.assoc_bounds.iter().cloned());
+            existing.bound.absorb_members(bound);
             return;
         }
         out.push((entry(), decl));

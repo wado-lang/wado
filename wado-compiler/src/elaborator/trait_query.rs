@@ -4034,16 +4034,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// of the trait names no type, which is reported as such.
     fn member_on(&mut self, subject: TypeId, trait_: &TraitRef, assoc: &str) -> Option<TypeId> {
         let trait_args = self.bound_args_on(trait_, subject);
-        let answered = (self.tysys.type_table.borrow_mut()).answer_projection(
-            subject,
-            &trait_.decl,
-            trait_args.as_deref(),
-            assoc,
-            &[],
-        );
-        if let Some(member) =
-            answered.or_else(|| self.concrete_reflect_assoc_type(subject, trait_.decl, assoc))
-        {
+        let settled = self.settled_projection(subject, trait_.decl, trait_args.as_deref(), assoc);
+        if let Some(member) = settled {
             return Some(member);
         }
         let trait_env = Arc::clone(&self.tysys.trait_env);
@@ -4132,16 +4124,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // checked against `impl Mix<String>`, not whichever the trait's impls
         // agree on, which is nothing when they differ.
         let trait_args = self.bound_args_on(trait_, type_arg);
-        let registered = self.tysys.type_table.borrow_mut().answer_projection(
-            type_arg,
-            &trait_.decl,
-            trait_args.as_deref(),
-            &pinned.name,
-            &[],
-        );
+        let instance =
+            self.settled_projection(type_arg, trait_.decl, trait_args.as_deref(), &pinned.name);
         let undecided = self.tysys.type_table.borrow().contains_undecided(expected);
-        let instance = registered
-            .or_else(|| self.concrete_reflect_assoc_type(type_arg, trait_.decl, &pinned.name));
         let actual = match instance {
             // A variable the requirement spells settles later, and the
             // requirement is held to the answer then.

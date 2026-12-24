@@ -1269,6 +1269,16 @@ impl Parser {
         }
     }
 
+    /// The [`Self::parse_implementable_bounds`] a declaration may write after a
+    /// `:`.
+    fn parse_bounds_clause(&mut self, position: &str) -> ParseResult<Vec<TraitBound>> {
+        if !self.check(&TokenKind::Colon) {
+            return Ok(Vec::new());
+        }
+        self.advance();
+        self.parse_implementable_bounds(position)
+    }
+
     /// Parse variant pattern bindings: `Name(pat1, pat2, ...)`
     /// Assumes the name has been consumed and current token is `(`.
     ///
@@ -7118,12 +7128,7 @@ impl Parser {
         // Parse generic parameters like <T>
         let mut type_params = self.parse_generic_params()?;
 
-        let supertraits = if self.check(&TokenKind::Colon) {
-            self.advance();
-            self.parse_implementable_bounds("a supertrait")?
-        } else {
-            Vec::new()
-        };
+        let supertraits = self.parse_bounds_clause("a supertrait")?;
 
         let head = self.parse_trait_head()?;
         if head.is_open() {
@@ -7158,12 +7163,7 @@ impl Parser {
                 let name_span = self.peek().span;
                 let assoc_name = self.consume_ident()?;
                 let type_params = self.parse_generic_params()?;
-                let bounds = if self.check(&TokenKind::Colon) {
-                    self.advance();
-                    self.parse_implementable_bounds("an associated type's bound")?
-                } else {
-                    Vec::new()
-                };
+                let bounds = self.parse_bounds_clause("an associated type's bound")?;
                 let end = self.expect(&TokenKind::Semicolon)?.span;
                 associated_types.push(AssociatedTypeDecl {
                     id: assoc_id,
