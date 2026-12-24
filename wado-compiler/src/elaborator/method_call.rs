@@ -37,7 +37,7 @@ use super::solver_bridge::Reach;
 use super::static_call::ReceiverId;
 use super::synth::ArgClass;
 use super::trait_query::{OnBoundTrait, SelfBinding};
-use super::typecheck::{Dereference, Settles};
+use super::typecheck::Dereference;
 use super::types::{FunctionContext, MethodInfo, MethodOwner, TraitLookup, TypeError};
 use super::tysys::TypeSystem;
 use super::{AbstractSelection, Elaborator, WrittenHead};
@@ -1039,6 +1039,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 type_args: &type_args,
                 self_binding: Some(self.tysys.base_self_binding(receiver, method_trait)),
                 impl_args: &impl_args,
+                trait_frame: None,
             },
             expected_at_base.map(|expected| ExpectedReturn {
                 declared: return_type,
@@ -1274,13 +1275,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for (i, arg) in args.iter().enumerate() {
             if let Some(&expected) = substituted_param_types.get(i) {
                 let value = args_ast.get(i);
-                self.typecheck_into_callee(
-                    *arg,
-                    expected,
-                    value.map_or(span, Expr::span),
-                    value.map_or(Settles::Variables, Settles::of),
-                );
-                if let Some(value) = args_ast.get(i) {
+                self.typecheck_into_callee(*arg, expected, value.map_or(span, Expr::span));
+                if let Some(value) = value {
                     self.record_widening(value.id(), *arg, expected);
                 }
             }

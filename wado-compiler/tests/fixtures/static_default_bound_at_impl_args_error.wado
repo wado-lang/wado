@@ -1,0 +1,20 @@
+trait Conv<T> with () { fn conv(&self, v: T) -> i32; }
+struct Plus {}
+impl Conv<i64> for Plus { fn conv(&self, v: i64) -> i32 { return v as i32 + 1; } }
+
+trait Tag<A> with () {
+    fn hold<E: Conv<A>>(a: A, e: E) -> i32 { return e.conv(a); }
+}
+struct Unit {}
+impl<A> Tag<A> for Unit {}
+
+test {
+    let x: bool = true;
+    Unit::hold(x, Plus {});
+}
+
+__DATA__
+{
+    "compile_error": "type 'Plus' does not implement trait 'Conv<bool>' required by bound on 'E'",
+    "compile_error_count": 1
+}

@@ -1708,7 +1708,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     declaring_slot_count,
                     declaring_slot_end,
                     declaring_impl: Some(impl_def),
-                    trait_args: Vec::new(),
+                    trait_frame: TypeArgMap::default(),
                     own_params: own_params_of(&method.type_params),
                     cm_name: method.attrs.iter().find_map(Attribute::cm_identifier),
                     is_async: method.is_async,
@@ -2459,7 +2459,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         // zero, so the count is also one past its last.
                         declaring_slot_end: decl_slots.len() as u32,
                         declaring_impl: None,
-                        trait_args: Vec::new(),
+                        trait_frame: TypeArgMap::default(),
                         own_params: own_params_of(&method.type_params),
                         cm_name: method.attrs.iter().find_map(Attribute::cm_identifier),
                         is_async: method.is_async,
@@ -2665,7 +2665,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     // the count is also one past its last.
                     declaring_slot_end: decl_slots.len() as u32,
                     declaring_impl: None,
-                    trait_args: Vec::new(),
+                    trait_frame: TypeArgMap::default(),
                     // An `interface` / `resource` operation declares no type
                     // parameters of its own.
                     own_params: Vec::new(),

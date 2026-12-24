@@ -67,6 +67,7 @@ use crate::name::unalias_namespace_member;
 use crate::tir::FunctionRef;
 use crate::tir::MonomorphInfo;
 use crate::tir::ResolvedType;
+use crate::tir::TypeArgMap;
 use crate::tir::TypeId;
 use crate::token;
 use crate::type_table::TypeTable;
@@ -529,6 +530,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 type_args: &written,
                 self_binding: Some(SelfBinding::of_static(type_param_type_id, trait_decl)),
                 impl_args: &trait_args,
+                trait_frame: None,
             };
             let (mut args, inst) = match pretyped_args {
                 Some(args) => {
@@ -966,20 +968,38 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if self.report_unanswered_static(&resolved, &static_call.method, static_call.span) {
             return TypeTable::ERROR;
         }
-        // A key naming no declaration holds blocks of several shapes (`&A` and
-        // `&B`, `[A, i32]` and `[A, String]`), so it names no one signature:
-        // the block the resolution selected does.
-        let callee_sig = match static_receiver {
-            Some(key) if key.decl().is_none() => resolved
-                .found()
-                .and_then(|callee| self.selected_static_sig(&callee.method_ref)),
-            Some(key) => self
-                .unique_qualified_method_sig(key, &static_call.method)
-                .or_else(|| {
-                    self.inherited_default_method_sig(key, &static_call.method, SigChoice::Unique)
+        // Where the resolution selected none, the name's one signature, which a
+        // key naming no declaration has not: it holds blocks of several shapes
+        // (`&A` and `&B`, `[A, i32]` and `[A, String]`).
+        let mut callee_sig = match resolved.found() {
+            Some(callee) => self.selected_static_sig(&callee.method_ref),
+            None => static_receiver
+                .filter(|key| key.decl().is_some())
+                .and_then(|key| {
+                    let method = &static_call.method;
+                    self.static_call_sig_or_inherited(key, method, SigChoice::Unique, &[])
                 }),
-            None => None,
         };
+        // The block supplying the body, which an inherited trait default's
+        // own declaration names none of.
+        let declaring_impl = resolved
+            .found()
+            .and_then(|callee| self.tysys.block_of(&callee.method_ref));
+        // What the trait arguments the spelling wrote settle of that block:
+        // `A` in `impl<A> Tag<A> for Unit`, under `Tag::<i32, Self = Unit>`.
+        let written_slots = declaring_impl
+            .map(|block| {
+                self.tysys.written_trait_arg_slots(
+                    &self.annotate_ctx,
+                    block,
+                    target_type_id,
+                    required_args,
+                )
+            })
+            .unwrap_or_default();
+        if let Some(sig) = &mut callee_sig {
+            sig.settle_slots(&mut self.tysys.type_table.borrow_mut(), &written_slots);
+        }
         // A blanket's resolver checks and pads the call itself; what the
         // arguments are typed against is still its parameters.
         let blanket_at_call = resolved.blanket().map(|blanket| {
@@ -990,11 +1010,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 required_args,
             )
         });
-        // The block supplying the body, which an inherited trait default's
-        // own declaration names none of.
-        let declaring_impl = resolved
-            .found()
-            .and_then(|callee| self.tysys.block_of(&callee.method_ref));
         let (mut callee_params, declares_params) = resolved.params();
         let blanket_return = blanket_at_call.map(|(param_types, return_type)| {
             callee_params.param_types = param_types;
@@ -1010,6 +1025,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         if let Some(picked) = &preselected {
             PreselectedArg::shape(&mut param_types, picked);
+        }
+        for param in &mut param_types {
+            *param =
+                (self.tysys.type_table.borrow_mut()).substitute_type_params(*param, &written_slots);
         }
 
         // The module those defaults were written in, so their bodies answer to
@@ -1117,7 +1136,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut own_inst = None;
         let args: Vec<TypeId> = if let Some(sig) = open_own_slots {
             let (receiver_args, frame) =
-                self.static_impl_bindings(target_type_id, &[], sig.declaring_impl);
+                self.static_impl_bindings(target_type_id, &[], &written_slots, declaring_impl);
             let declaring_trait = self.tysys.signatures.declaring_trait(sig);
             let impl_args = self.selected_frame_args(sig, declaring_trait, &frame, &receiver_args);
             let (args, inst) = self.resolve_args_through_slots(
@@ -1133,6 +1152,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     type_args: &method_type_args,
                     self_binding: Some(SelfBinding::of_static(target_type_id, declaring_trait)),
                     impl_args: &impl_args,
+                    trait_frame: Some(&sig.trait_frame),
                 },
                 ret,
             );
@@ -1215,7 +1235,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut arg_sites: Vec<ArgSite> = static_call.args.iter().map(ArgSite::written).collect();
 
         let (declaring_args, frame) =
-            self.static_impl_bindings(target_type_id, &[], declaring_impl);
+            self.static_impl_bindings(target_type_id, &[], &written_slots, declaring_impl);
         let declaring_trait =
             declaring_impl.and_then(|block| self.tysys.signatures.impl_trait(block));
         let own_type_param_ids = callee_sig
@@ -1278,6 +1298,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     method_type_args,
                     InstanceKind::Method,
                     &qualified,
+                    Some(&sig.trait_frame),
                     input,
                 )
             };
@@ -1506,6 +1527,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let instance_args = self.static_instance_args(
             block,
             &struct_type_args,
+            &written_slots,
             &mut param_types,
             &args,
             &mut return_type,
@@ -1748,6 +1770,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let instance_args = self.static_instance_args(
             block,
             impl_type_args,
+            &TypeArgMap::default(),
             &mut callee_params.param_types,
             args,
             &mut return_type,
@@ -1804,7 +1827,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some((newtype, _, _)) => SelfBinding::of_static(*newtype, declaring_trait),
             None => self.tysys.base_self_binding(receiver_type, declaring_trait),
         };
-        let (_, frame) = self.static_impl_bindings(link_type, impl_type_args, block);
+        let (_, frame) =
+            self.static_impl_bindings(link_type, impl_type_args, &TypeArgMap::default(), block);
         let own_ids = (callee_sig.as_ref())
             .map(MethodSig::own_type_param_ids)
             .unwrap_or_default();
@@ -1955,9 +1979,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The signature of the declaration a static resolution selected, read in
-    /// the block supplying it: a trait default the block inherits is read
-    /// there as [`Self::inherited_sig_in_block`] reads it.
-    fn selected_static_sig(&mut self, selected: &StaticMethodRef) -> Option<sig::MethodSig> {
+    /// the block supplying it.
+    fn selected_static_sig(&self, selected: &StaticMethodRef) -> Option<sig::MethodSig> {
         let Some(block) = selected.supplying_block else {
             return self
                 .tysys
@@ -1965,14 +1988,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .method_sig(selected.method_id?)
                 .cloned();
         };
-        let trait_decl = self.tysys.trait_env.impl_headers[&block].trait_def()?;
-        let inherited = self
-            .tysys
-            .trait_sig_of(&trait_decl)?
-            .method(&selected.method_name)?
-            .sig
-            .clone();
-        self.inherited_sig_in_block(block, inherited)
+        (self.tysys).inherited_default_sig(block, &selected.method_name)
     }
 
     /// The type a static call's receiver names: the call's own, else the one

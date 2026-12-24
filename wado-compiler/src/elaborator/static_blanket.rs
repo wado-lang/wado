@@ -345,6 +345,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         declaring: open_slots.len(),
                     },
                     &qualified,
+                    None,
                     MethodInferenceInput {
                         slots: &open_slots,
                         own_params: &open_params,
@@ -407,6 +408,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             written,
             InstanceKind::Method,
             &qualified,
+            Some(&sig.trait_frame),
             MethodInferenceInput {
                 slots: &slots,
                 own_params: &own_params,
@@ -601,6 +603,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .map(|index| owners[index].clone())
                     .collect(),
             ),
+            trait_frame: (sig.trait_frame.iter())
+                .map(|(&param, &arg)| (param, self.substitute_map_in_frame(&settled, arg)))
+                .collect(),
         })
     }
 
@@ -775,7 +780,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
 impl TypeSystem {
     /// The static `method` value blanket `blanket` supplies: the one it writes,
-    /// or the trait default it inherits, read in the block's own frame.
+    /// or the trait default it inherits.
     fn blanket_static_sig(&self, blanket: DefId, method: &str) -> Option<MethodSig> {
         let sig = if let Some(written) = self.declared_method(blanket, method) {
             self.signatures
@@ -783,31 +788,7 @@ impl TypeSystem {
                 .expect("the decl pass records every impl-declared method's signature")
                 .clone()
         } else {
-            let declared = (self
-                .signatures
-                .trait_sig(self.signatures.impl_trait(blanket)?)?)
-            .method(method)?;
-            if !declared.is_inherited() {
-                return None;
-            }
-            let block_slots = self.signatures.impl_sig(blanket).type_params.clone();
-            let slot_end = {
-                let table = self.type_table.borrow();
-                (block_slots.iter())
-                    .map(|&(_, id)| table.declared_param(id).index + 1)
-                    .max()
-                    .expect("a blanket declares its receiver")
-            };
-            MethodSig {
-                declaring_slot_end: slot_end,
-                declaring_impl: Some(blanket),
-                ..self.default_sig_in_frame(
-                    declared.sig.clone(),
-                    blanket,
-                    &self.inherited_frame(blanket),
-                    block_slots,
-                )?
-            }
+            self.inherited_default_sig(blanket, method)?
         };
         (sig.self_kind == ast::SelfKind::None).then_some(sig)
     }

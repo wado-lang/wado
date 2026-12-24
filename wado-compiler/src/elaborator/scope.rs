@@ -712,20 +712,21 @@ impl TraitContext {
     }
 
     /// Each bound in force that names a trait and is not resolved yet, with
-    /// the type it holds of.
-    fn unresolved_bounds(&self) -> Vec<(TypeId, ScopedBound)> {
+    /// the binder that brought it.
+    fn unresolved_bounds(&self) -> Vec<(BinderKey, ScopedBound)> {
         self.bounds
-            .iter()
-            .flat_map(|(&ty, held)| held.iter().map(move |(_, bound)| (ty, bound)))
+            .values()
+            .flatten()
             .filter(|(_, scoped)| scoped.resolved.is_none() && scoped.bound.names_a_trait())
-            .map(|(ty, scoped)| (ty, scoped.clone()))
+            .cloned()
             .collect()
     }
 
-    /// Have the bound written at `site` and held of `ty` carry `resolved`.
-    fn give_resolved(&mut self, ty: TypeId, site: ast::AstId, resolved: &DeclaredBound) {
-        for (_, scoped) in self.bounds.get_mut(&ty).into_iter().flatten() {
-            if scoped.bound.id == site {
+    /// Have the bound `by` brought, written at `site`, carry `resolved`.
+    /// Another binder standing for the same type keeps its own reading.
+    fn give_resolved(&mut self, by: BinderKey, site: ast::AstId, resolved: &DeclaredBound) {
+        for (key, scoped) in self.bounds.get_mut(&by.type_id).into_iter().flatten() {
+            if *key == by && scoped.bound.id == site {
                 scoped.resolved = Some(resolved.clone());
             }
         }
@@ -1425,11 +1426,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// may name is bound. Whatever puts a bound in force calls this before
     /// anything asks the solver in the frame.
     pub(super) fn resolve_frame_bounds(&mut self) {
-        for (ty, scoped) in self.annotate_ctx.trait_ctx.unresolved_bounds() {
+        for (by, scoped) in self.annotate_ctx.trait_ctx.unresolved_bounds() {
             let site = scoped.bound.id;
+            // The frame a bound's own family enters again numbers its binders
+            // anew, so the walk is told by the type.
             let resolved = self.unless_on_walk(
                 |scope| &mut scope.resolving_bounds,
-                (ty, site),
+                (by.type_id, site),
                 |e| {
                     e.in_bound_frame(&scoped, &ParamSpace::new(), |e| {
                         e.declared_bound(&scoped.bound)
@@ -1437,7 +1440,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 },
             );
             if let Some(resolved) = resolved {
-                (self.annotate_ctx.trait_ctx).give_resolved(ty, site, &resolved);
+                (self.annotate_ctx.trait_ctx).give_resolved(by, site, &resolved);
             }
         }
     }

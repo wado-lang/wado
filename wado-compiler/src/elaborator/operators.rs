@@ -24,7 +24,7 @@ use super::scope::{BoundsOf, ScopedBound};
 use super::synth::KeyedAccess;
 use super::trait_query::primitive_has_operator;
 use super::transposition::{Clean, Path, Reading, Step, Transposition, field_path, target_reads};
-use super::typecheck::{Dereference, Settles, TypeCheckResult, check_assignable, widens};
+use super::typecheck::{Dereference, TypeCheckResult, check_assignable, widens};
 use super::types::{
     DEREFERENCE_HINT, FunctionContext, MethodInfo, OperatorImpl, ResolvedTraitMethod, TypeError,
     append_reason_chain,
@@ -2558,7 +2558,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             } else {
                 referent
             };
-            self.typecheck_into_callee(arg, expected, arg_span, Settles::Variables);
+            self.typecheck_into_callee(arg, expected, arg_span);
             wrap_flags.push(wrap);
         }
 

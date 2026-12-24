@@ -297,16 +297,75 @@ pub(crate) struct DeclaredBound {
     pub(crate) each_element: bool,
 }
 
-/// Which of a declaration's bounds a call asks, by what it knows of the
-/// declaration's own effect parameters: only the call's arguments say what
-/// one stands for.
+/// Which of a declaration's bounds a use asks, by what it knows of the
+/// declaration's own effect parameters: only a call's arguments say what one
+/// stands for.
 #[derive(Clone, Copy)]
 pub(crate) enum BoundRows<'r> {
+    /// No call binds them: a bound is asked as it is written.
+    AsWritten,
     /// Before the arguments: a bound naming an effect parameter is left out,
     /// for the call to ask once they are known.
     Unbound,
     /// Every bound, at what the call binds the parameters to.
     All(&'r EffectRows),
+}
+
+impl BoundRows<'_> {
+    /// `trait_`, a bound's, as asked at these rows. `None` where it is left
+    /// out.
+    pub(super) fn trait_at(self, trait_: FqTraitName) -> Option<FqTraitName> {
+        match self {
+            Self::AsWritten => Some(trait_),
+            Self::Unbound => (!trait_.args().iter().any(names_effect_param)).then_some(trait_),
+            Self::All(rows) => Some(TypeTable::trait_at_rows(&trait_, rows)),
+        }
+    }
+
+    /// `ty`, which a bound writes, as asked at these rows. `None` where it
+    /// leaves the bound out.
+    pub(super) fn type_at(self, types: &mut TypeTable, ty: TypeId) -> Option<TypeId> {
+        match self {
+            Self::AsWritten => Some(ty),
+            Self::Unbound => {
+                let mut named = IndexSet::default();
+                types.effect_params_in(ty, &mut named);
+                named.is_empty().then_some(ty)
+            }
+            Self::All(rows) => Some(types.substitute_effect_rows(ty, rows)),
+        }
+    }
+
+    /// [`Self::type_at`] of each of `types_written`.
+    pub(super) fn types_at(
+        self,
+        types: &mut TypeTable,
+        types_written: &[TypeId],
+    ) -> Option<Vec<TypeId>> {
+        (types_written.iter())
+            .map(|&ty| self.type_at(types, ty))
+            .collect()
+    }
+}
+
+/// What a use of a declaration settles outside the slots its bounds are on,
+/// which a bound may name. Every reader of a declared bound takes one.
+#[derive(Clone, Copy)]
+pub(super) struct BoundSite<'a> {
+    /// What `Self` stands for, where the use binds one.
+    pub(super) self_binding: Option<SelfBinding>,
+    /// What the enclosing block's or trait's parameters stand for.
+    pub(super) impl_args: &'a [(ParamRef, TypeId)],
+    pub(super) rows: BoundRows<'a>,
+}
+
+impl BoundSite<'_> {
+    /// A bound read in the frame it is written in.
+    pub(super) const AS_WRITTEN: Self = Self {
+        self_binding: None,
+        impl_args: &[],
+        rows: BoundRows::AsWritten,
+    };
 }
 
 /// Whether a row in `ty` names an effect parameter.
@@ -523,23 +582,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// A bound whose site reaches no declaration is dropped: it is diagnosed
     /// where it was written, and there is nothing to enforce a solution
     /// against.
-    ///
-    /// `rows` says which bounds a call asks, by what it knows of the
-    /// declaration's own effect parameters.
     pub(super) fn declared_bounds(
         &mut self,
         param: &GenericParam,
-        self_binding: Option<SelfBinding>,
-        impl_args: &[(ParamRef, TypeId)],
-        rows: BoundRows<'_>,
+        site: BoundSite<'_>,
     ) -> Vec<DeclaredBound> {
         // A variable stays named, for the re-check to read its answer; a
         // parameter is the body's, whose frame the re-check is asked in.
         let at_impl: Vec<(FqTypeName, FqTypeName)> = {
             let tt = self.tysys.type_table.borrow();
             let resolutions = &self.tysys.resolutions;
-            impl_args
-                .iter()
+            (site.impl_args.iter())
                 .filter(|&&(_, arg)| !tt.contains_unknown(arg))
                 .map(|(param, arg)| (param.binder(resolutions), tt.fq_type_name(*arg)))
                 .collect()
@@ -549,17 +602,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .into_iter()
             .filter_map(|b| {
                 let trait_ = self.tysys.bound_written(&b)?;
-                let trait_ = self.bound_trait_at_args(trait_, &b, &[], &[], self_binding);
-                let names = trait_.args().iter().any(names_effect_param);
-                let bound_at = match rows {
-                    BoundRows::Unbound if names => return None,
-                    BoundRows::Unbound => None,
-                    BoundRows::All(at) => Some(at),
-                };
-                let trait_ = match bound_at {
-                    Some(at) => TypeTable::trait_at_rows(&trait_, at),
-                    None => trait_,
-                };
+                let trait_ = self.bound_trait_at_args(trait_, &b, &[], &[], site.self_binding);
+                let trait_ = site.rows.trait_at(trait_)?;
                 Some(DeclaredBound {
                     trait_: spelled_at(&trait_, &at_impl),
                     written: b.name,
@@ -1471,19 +1515,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Link each associated-type equality of a bound on a slot the call
     /// deferred to a variable: the owner's answer settles the slot the right
     /// side names, or is held to the type it spells. `owners` declare the slots
-    /// `names` and `args` list, in their order. `self_binding` is what `Self`
-    /// means at the call.
+    /// `names` and `args` list, in their order.
     pub(super) fn link_deferred_assoc_equalities(
         &mut self,
         owners: &[GenericParam],
         names: &[ParamRef],
         args: &[TypeId],
-        impl_args: &[(ParamRef, TypeId)],
-        self_binding: Option<SelfBinding>,
+        site: BoundSite<'_>,
         span: Span,
     ) {
-        self.with_type_params_bound(impl_args, |e| {
-            e.link_deferred_assoc_equalities_in_impl_frame(owners, names, args, self_binding, span);
+        self.with_type_params_bound(site.impl_args, |e| {
+            e.link_deferred_assoc_equalities_in_impl_frame(owners, names, args, site, span);
         });
     }
 
@@ -1492,9 +1534,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         owners: &[GenericParam],
         names: &[ParamRef],
         args: &[TypeId],
-        self_binding: Option<SelfBinding>,
+        site: BoundSite<'_>,
         span: Span,
     ) {
+        let BoundSite {
+            self_binding, rows, ..
+        } = site;
         assert_eq!(names.len(), args.len(), "every slot is named");
         assert_eq!(owners.len(), args.len(), "every slot is declared");
         let space: Vec<(ParamRef, TypeId)> =
@@ -1511,6 +1556,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let written = self.with_declared_params_bound(owners, &space, self_binding, |e| {
                     e.under_self_binding(self_binding, |e| e.written_bound_args(bound))
                 });
+                let written = {
+                    let mut table = self.tysys.type_table.borrow_mut();
+                    rows.types_at(&mut table, &written)
+                };
+                let Some(written) = written else {
+                    continue;
+                };
                 for assoc in &bound.assoc_types {
                     let target = match assoc_target_slot(assoc, names, &self.tysys.resolutions) {
                         Some(slot) => args[slot],
@@ -1518,7 +1570,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             owners,
                             &space,
                             self_binding,
-                            |e| e.equality_requirement(&assoc.ty, self_binding),
+                            |e| e.equality_requirement(&assoc.ty, self_binding, rows),
                         ) {
                             Some(required) => required,
                             None => continue,

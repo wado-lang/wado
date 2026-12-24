@@ -34,7 +34,7 @@ use super::call::{
     slot_names, slot_type_bindings,
 };
 use super::infer::{infer_var_answers, unify};
-use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
+use super::infer_hole::{BoundRows, BoundSite, DeclaredBound, Obligation};
 use super::instantiate::Instantiated;
 use super::operators::collect_compound_hoists;
 use super::operators::receiver_subscripts_of;
@@ -509,6 +509,28 @@ impl TypeSystem {
             ImplReach::Binds(slots) => slots,
             ImplReach::Misses => TypeArgMap::default(),
         }
+    }
+
+    /// The slots of impl block `def` only its trait arguments determine, as a
+    /// spelling writing `trait_args` at `receiver` settles them.
+    pub(super) fn written_trait_arg_slots(
+        &self,
+        ctx: &Scope,
+        def: DefId,
+        receiver: TypeId,
+        trait_args: &[TypeId],
+    ) -> TypeArgMap {
+        let ask = ImplAsk::Whole {
+            receiver: Some(receiver),
+            trait_args,
+        };
+        let slots = self.impl_slots_asked(ctx, def, ask);
+        let table = self.type_table.borrow();
+        let determined = table.impl_trait_arg_slots(def);
+        slots
+            .into_iter()
+            .filter(|(slot, _)| determined.contains(slot))
+            .collect()
     }
 
     /// The slots impl block `def` binds at a receiver with `receiver_args`,
@@ -1607,12 +1629,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let Some(declared) = header.type_params.iter().find(|p| p.name == param.name) else {
                 continue;
             };
-            let bounds = self.declared_bounds(
-                declared,
-                None,
-                &impl_args,
-                BoundRows::All(&EffectRows::default()),
-            );
+            let site = BoundSite {
+                impl_args: &impl_args,
+                ..BoundSite::AS_WRITTEN
+            };
+            let bounds = self.declared_bounds(declared, site);
             for bound in &bounds {
                 self.settle_bound_args_by_sole_impl(*arg, bound);
             }
@@ -1670,12 +1691,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 );
             }
-            let mut bounds = self.declared_bounds(
-                param,
-                None,
-                &impl_args,
-                BoundRows::All(&EffectRows::default()),
-            );
+            let site = BoundSite {
+                impl_args: &impl_args,
+                ..BoundSite::AS_WRITTEN
+            };
+            let mut bounds = self.declared_bounds(param, site);
             bounds.retain(|bound| !reads_unbound(bound));
             let owes = matches!(owed, OwedBounds::All) || {
                 let tt = self.tysys.type_table.borrow();
@@ -2190,11 +2210,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         explicit: Vec<TypeId>,
         input: MethodInferenceInput<'_>,
+        site: BoundSite<'_>,
     ) -> Vec<TypeId> {
         if !self.turbofish_leaves_slot(&explicit, input.slots.len()) {
             return explicit;
         }
-        let inferred = self.infer_method_type_args(input);
+        let inferred = self.infer_method_type_args(input, site);
         if explicit.is_empty() {
             return inferred;
         }
@@ -2227,8 +2248,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_table
             .borrow()
             .call_effect_binding(input.param_types, input.args);
-        let mut type_args =
-            self.with_type_params_bound(impl_args, |e| e.resolve_method_type_args(explicit, input));
+        let site = BoundSite {
+            self_binding: Some(self_binding),
+            impl_args,
+            rows: BoundRows::All(&effect_rows),
+        };
+        let mut type_args = self.with_type_params_bound(impl_args, |e| {
+            e.resolve_method_type_args(explicit, input, site)
+        });
         self.settle_unreached_packs(own_params, slots, &mut type_args, &reached);
         let subst = self
             .tysys
@@ -2236,14 +2263,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .bind_params(slots, &type_args);
         if !type_args.is_empty() {
-            self.enforce_type_arg_bounds(
-                own_params,
-                &type_args,
-                impl_args,
-                Some(self_binding),
-                &effect_rows,
-                span,
-            );
+            self.enforce_type_arg_bounds(own_params, &type_args, site, span);
         }
         (type_args, subst)
     }
@@ -2254,7 +2274,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// re-resolve the method's AST: a fresh scope would report spurious errors for
     /// a `Self::Item`. An unbound parameter is its variable, blamed at the
     /// call.
-    fn infer_method_type_args(&mut self, input: MethodInferenceInput<'_>) -> Vec<TypeId> {
+    fn infer_method_type_args(
+        &mut self,
+        input: MethodInferenceInput<'_>,
+        site: BoundSite<'_>,
+    ) -> Vec<TypeId> {
         let MethodInferenceInput {
             slots,
             own_params,
@@ -2265,7 +2289,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected_return_type,
             self_binding,
             declaring_module,
-            impl_args,
+            impl_args: _,
             inst,
             span,
         } = input;
@@ -2327,14 +2351,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // body's sweep, so nothing needs classifying here: what an
         // enclosing generic happens to be named cannot be confused with it.
         self.record_instantiation(inst, &inferred);
-        self.link_deferred_assoc_equalities(
-            &method_type_params,
-            &names,
-            &inferred,
-            impl_args,
-            Some(self_binding),
-            span,
-        );
+        self.link_deferred_assoc_equalities(&method_type_params, &names, &inferred, site, span);
         inferred
     }
 

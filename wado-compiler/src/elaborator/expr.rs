@@ -1919,14 +1919,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the one the expected type holds rather than taking it in.
         let inst = self.instantiate(
             &type_param_ids,
-            &Instantiation {
-                kind: InstanceKind::Function,
-                name,
-                span,
-                type_args: &[],
-                self_binding: None,
-                impl_args: &[],
-            },
+            &Instantiation::of(InstanceKind::Function, name, span),
         );
         for (&decl, &expected) in decl_params.iter().zip(&expected_params) {
             let decl = self.instantiate_type(decl, &inst);
@@ -4141,14 +4134,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let inst = self.instantiate(
             &slots,
-            &Instantiation {
-                kind: InstanceKind::Struct,
-                name: written,
-                span: struct_lit.span,
-                type_args: &[],
-                self_binding: None,
-                impl_args: &[],
-            },
+            &Instantiation::of(InstanceKind::Struct, written, struct_lit.span),
         );
         let open = self
             .tysys
@@ -5067,12 +5053,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.instantiate(
             &info.type_param_type_ids,
             &Instantiation {
-                kind: InstanceKind::Struct,
-                name: &info.name,
-                span,
                 type_args: written,
-                self_binding: None,
-                impl_args: &[],
+                ..Instantiation::of(InstanceKind::Struct, &info.name, span)
             },
         )
     }
