@@ -242,6 +242,7 @@
 - [A Reference Is Read Only Where the Syntax Shows It](./wep-2026-12-19-reference-reads.md)
 - [Running Tests on a Runner's Host](./wep-2026-12-21-test-on-runner.md)
 - [Second-Class References — `&` Lends, and Is Not a Type](./wep-2026-12-22-second-class-references.md)
+- [zlib Streams — Compressing and Decompressing a Piece at a Time](./wep-2026-12-24-zlib-streams.md)
 
 ## Standard Library
 
