@@ -14,7 +14,7 @@ use futures::task::AtomicWaker;
 
 /// How many times the executor's one poll may poll the future. The executor
 /// runs nothing else on this thread in between, the connections included. So a
-/// larger bound starves the worker of requests, and a smaller one switches
+/// larger bound holds the connections up longer, and a smaller one switches
 /// tasks more often. The `http_routing` benchmark is what to sweep it on, at
 /// one worker and at four.
 const MAX_TURNS: usize = 16;
