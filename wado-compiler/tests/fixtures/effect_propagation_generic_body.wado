@@ -18,8 +18,8 @@ use { println, Stdout } from "core:cli";
 
 fn generic_runner<effect E>(f: fn() with E) with E {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
-    rx.drop();
+    (move tx).drop();
+    (move rx).drop();
     f();
 }
 

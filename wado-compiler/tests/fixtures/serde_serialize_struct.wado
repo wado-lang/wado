@@ -117,7 +117,7 @@ struct User {
 impl Serialize for User {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut st = s.begin_struct(&"User", 3);
-        if let Ok(mut st) = st {
+        if let Ok(mut st) = move st {
             st.field::<String>(&"userName", &self.name);
             st.field::<i32>(&"age", &self.age);
             st.field::<bool>(&"active", &self.active);

@@ -23,7 +23,7 @@ impl Counter for Impl {
         resume c.n;
     }
     fn drop(&mut self, this: Counter) {
-        let _ = this;
+        let _ = move this;
         self.drops += 1;
         resume ()
     }
@@ -34,13 +34,13 @@ export fn run() with Stdout {
     let mut h = Impl { drops: 0 };
     with Counter => &mut h do {
         let explicit = Counter::backed_by(Count { n: 1 });
-        explicit.drop();
+        (move explicit).drop();
         let scoped = Counter::backed_by(Count { n: 2 });
         println(`${scoped.get()}`);
     }
     println(`drops=${h.drops}`);
     let unhandled = Counter::backed_by(Count { n: 3 });
-    unhandled.drop();
+    (move unhandled).drop();
     println("unhandled drop ok");
 }
 

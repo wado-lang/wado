@@ -16,9 +16,9 @@ fn id(t: &Tok) -> &i32 {
 test {
     let t = Tok { id: 1 };
     let r = id(&t);
-    let moved = t;
+    let moved = move t;
     assert *r == 1;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":20:13: analysis error: `r` refers into `t`, which moved at 19:17"}
+{"test": {}, "compile_error": ":20:13: analysis error: `r` refers into `t`, which moved at 19:22"}

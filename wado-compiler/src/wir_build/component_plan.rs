@@ -449,6 +449,7 @@ mod tests {
     mod resolver_helpers {
         use super::super::*;
         use crate::ast::{AstId, Item};
+        use crate::compiler_host::InMemoryCompilerHost;
         use crate::stdlib_snapshot::stdlib_bindings;
         use crate::token::Span;
 
@@ -457,7 +458,9 @@ mod tests {
         }
 
         pub fn registry() -> CmInterfaceRegistry {
-            (*CmInterfaceRegistry::build_from_stdlib().0).clone()
+            let (registry, _) =
+                CmInterfaceRegistry::build_from_stdlib(&InMemoryCompilerHost::new());
+            (*registry).clone()
         }
 
         pub fn unit_named() -> Type {

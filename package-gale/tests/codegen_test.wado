@@ -7017,9 +7017,9 @@ impl Preopens for Grants {
                     DescriptorFlags::Read | DescriptorFlags::MutateDirectory,
                 )
                 .wait();
-            granted.push([opened.unwrap(), *dir]);
+            granted.push([(move opened).unwrap(), *dir]);
         }
-        resume granted;
+        resume move granted;
     }
 }
 
@@ -7059,7 +7059,7 @@ fn gale_with(grants: List<String>, argv: List<String>) -> Run with (Preopens, En
         gale();
     };
     console.end_writes();
-    return Run { result, console };
+    return Run { result, console: move console };
 }
 
 /// Run `gale argv` with `dir` as the only grant.
@@ -7077,9 +7077,9 @@ impl Inputs {
     /// it traps on `new`.
     fn serve(&mut self, content: ByteList) -> Stream<u8> with Stream {
         let [rx, tx] = Stream::<u8>::new();
-        tx.drop();
+        (move tx).drop();
         self.contents[ResourceId::of(&rx)] = content;
-        return rx;
+        return move rx;
     }
 }
 
@@ -7138,13 +7138,13 @@ fn kiln(
     }
     let request = Request {
         primary: InputFile { path: primary.0, content: inputs.serve(primary.1), type: primary_type },
-        inputs: files,
+        inputs: move files,
         module: "wado-lang:gale",
         options,
     };
     let mut console = Console {};
     let result = with &mut inputs, Log => &mut console do {
-        kiln_generate(request);
+        kiln_generate(move request);
     };
     return KilnRun { result, events: console.events };
 }

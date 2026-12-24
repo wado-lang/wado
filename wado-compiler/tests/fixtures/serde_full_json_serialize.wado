@@ -193,7 +193,7 @@ impl<T: Serialize> Serialize for Option<T> {
 impl<T: Serialize> Serialize for List<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len());
-        if let Ok(mut seq) = seq {
+        if let Ok(mut seq) = move seq {
             for let item of self {
                 seq.element::<T>(item);
             }
@@ -212,7 +212,7 @@ struct Point {
 impl Serialize for Point {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut st = s.begin_struct(&"Point", 2);
-        if let Ok(mut st) = st {
+        if let Ok(mut st) = move st {
             st.field::<f64>(&"x", &self.x);
             st.field::<f64>(&"y", &self.y);
             return st.end();
@@ -232,7 +232,7 @@ struct User {
 impl Serialize for User {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut st = s.begin_struct(&"User", 5);
-        if let Ok(mut st) = st {
+        if let Ok(mut st) = move st {
             st.field::<String>(&"name", &self.name);
             st.field::<i32>(&"age", &self.age);
             st.field::<bool>(&"active", &self.active);

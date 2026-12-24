@@ -5,7 +5,7 @@ use { Stdout::{write_via_stream} } from "wasi:cli/stdout.wado";
 
 fn bare() with Stream {
     let [rx, _tx] = Stream::<u8>::new();
-    let _ = write_via_stream(rx);
+    let _ = write_via_stream(move rx);
 }
 
 export fn run() with Stream {

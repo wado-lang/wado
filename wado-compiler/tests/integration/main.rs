@@ -23,6 +23,7 @@ mod digest_interop;
 mod dump_moved_spans;
 mod dump_tir_resolved;
 mod effect_check_sem;
+mod fixture_reads;
 mod fn_dispatch_stubs;
 mod guest_effect_import;
 mod inline_decisions;

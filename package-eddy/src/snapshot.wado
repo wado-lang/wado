@@ -57,8 +57,8 @@ fn hold(path: &String) -> Result<Option<Child>, String> with Process {
         .stdin_piped()
         .stdout_piped()
         .spawn();
-    let mut child = match started {
-        Ok(child) => child,
+    let mut child = match move started {
+        Ok(child) => move child,
         Err(e) && e.kind matches { Spawn(_::NotFound) } => {
             log_stderr(`eddy: no flock here, so nothing keeps another run out of ${*path}`);
             return Ok(null);
@@ -69,9 +69,9 @@ fn hold(path: &String) -> Result<Option<Child>, String> with Process {
     };
     let [_, said] = child.stdout.take().unwrap().start_read(5).finish();
     if said.items == b"held\n" {
-        return Ok(Some(child));
+        return Ok(Some(move child));
     }
-    return Err(match child.wait() {
+    return Err(match (move child).wait() {
         Ok(Exited(75)) => `another run of eddy is using ${*path}; wait for it to end`,
         ended => `flock ${*path}: ${ended:?}`,
     });
@@ -85,7 +85,7 @@ test "a run holds the tree until it lets go" {
     // Dropping the child kills it without waiting, and the lock goes only
     // once it has exited. `--no-fork` makes it the process holding the lock.
     first.kill();
-    first.wait().unwrap();
+    (move first).wait().unwrap();
     assert hold(&path).is_ok();
 }
 

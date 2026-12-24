@@ -82,7 +82,7 @@ impl WeightSource for TimedSource {
         let began = MonotonicClock::now();
         let read = self.files.read(file, start, end);
         READ_NANOSECONDS += (MonotonicClock::now() - began) as u64;
-        return read;
+        return move read;
     }
 
     fn len(&self, file: &String) -> Result<i64, LoadError> with Preopens {
@@ -96,17 +96,17 @@ impl WeightSource for TimedSource {
         let began = MonotonicClock::now();
         let read = self.files.read_many(ranges);
         READ_NANOSECONDS += (MonotonicClock::now() - began) as u64;
-        return read;
+        return move read;
     }
 }
 
 impl<affine Bk: Backend> Model<Bk> {
     pub fn load(backend: Bk, budget: Budget) -> Result<Model<Bk>, LoadError> with (_, Preopens, MonotonicClock) {
-        let mut on = backend;
+        let mut on = move backend;
         let model = gptoss::Model::load(&mut on, TimedSource {
             files: FileSource { dir: "build" },
         }, budget)?;
-        return Ok(Model { on, model });
+        return Ok(Model { on: move on, model });
     }
 
     pub fn backend_mut(&mut self) -> &mut Bk {
@@ -212,8 +212,8 @@ pub fn checked<affine Bk: Backend>(
         return null;
     };
     let started = MonotonicClock::now();
-    let mut loaded = match Model::load(backend, budget) {
-        Ok(loaded) => loaded,
+    let mut loaded = match Model::load(move backend, budget) {
+        Ok(loaded) => move loaded,
         Err(e) => {
             eprintln(`${e}; run fetch.sh first`);
             return null;
@@ -237,7 +237,7 @@ pub fn checked<affine Bk: Backend>(
     if let Err(e) = fs::write("build/fetches.json", &to_string(&loaded.experts().fetches()).unwrap()) {
         eprintln(`${e}`);
     }
-    return Option::Some(loaded);
+    return Option::Some(move loaded);
 }
 
 /// The pools on a WebGPU device: what it holds past the other weights, but

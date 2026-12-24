@@ -551,37 +551,9 @@ impl<'a> PatternLowerer<'a> {
     /// are handled by the simpler non-extracting lowering paths.
     fn pattern_has_refutable_sub_patterns(pattern: &TirPattern) -> bool {
         match pattern {
-            TirPattern::Tuple(sub_patterns, _) => {
-                sub_patterns.iter().any(Self::pattern_is_refutable)
-            }
-            TirPattern::Struct { fields, .. } => fields
-                .iter()
-                .any(|f| Self::pattern_is_refutable(&f.pattern)),
-            TirPattern::Variant { bindings, .. } => bindings.iter().any(Self::pattern_is_refutable),
+            TirPattern::Tuple(..) | TirPattern::Struct { .. } => pattern.is_refutable(),
+            TirPattern::Variant { bindings, .. } => bindings.iter().any(TirPattern::is_refutable),
             _ => false,
-        }
-    }
-
-    /// Whether the given pattern may fail to match at runtime.
-    fn pattern_is_refutable(pattern: &TirPattern) -> bool {
-        match pattern {
-            TirPattern::PerInstance { .. } => {
-                unreachable!("instance_patterns lowers every per-instance pattern")
-            }
-            TirPattern::Wildcard | TirPattern::Binding { .. } => false,
-            TirPattern::Literal(_)
-            | TirPattern::Variant { .. }
-            | TirPattern::Enum { .. }
-            | TirPattern::ConstantValue { .. }
-            | TirPattern::Narrow { .. }
-            | TirPattern::Range { .. }
-            | TirPattern::Or(_) => true,
-            TirPattern::Tuple(sub_patterns, _) => {
-                sub_patterns.iter().any(Self::pattern_is_refutable)
-            }
-            TirPattern::Struct { fields, .. } => fields
-                .iter()
-                .any(|f| Self::pattern_is_refutable(&f.pattern)),
         }
     }
 
@@ -776,7 +748,7 @@ impl<'a> PatternLowerer<'a> {
                 bindings,
                 payload_type,
                 ..
-            } if !bindings.iter().any(Self::pattern_is_refutable) => {
+            } if !bindings.iter().any(TirPattern::is_refutable) => {
                 let case_index = *case_index;
                 let (temp_index, temp_name, variant_expr) =
                     self.matched_temp("variant", elem_type, span, type_table);

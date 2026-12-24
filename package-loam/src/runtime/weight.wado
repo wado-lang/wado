@@ -29,13 +29,13 @@ impl HostWeight {
     pub fn stored(kind: ElementKind, extents: List<i32>, bytes: LinearArray<u8>) -> HostWeight
         contract bytes.len() == stored_bytes(kind, &extents)
     {
-        let mut held = bytes;
+        let mut held = move bytes;
         if kind matches { _::Bool } {
             for let i of 0..<held.len() {
                 held[i] = (held[i] != 0) as u8;
             }
         }
-        return HostWeight { kind, extents, bytes: held };
+        return HostWeight { kind, extents, bytes: move held };
     }
 
     /// `t`'s elements, stored.
@@ -79,7 +79,7 @@ impl HostWeight {
                 }
             },
         }
-        return HostWeight { kind: E::kind(), extents: t.extents, bytes };
+        return HostWeight { kind: E::kind(), extents: t.extents, bytes: move bytes };
     }
 
     /// The `E`s `bytes` stores under `extents`, as a module embeds a weight.
@@ -90,7 +90,7 @@ impl HostWeight {
     /// Zeros of `kind` under `extents`.
     pub fn zeroed(kind: ElementKind, extents: List<i32>) -> HostWeight {
         let bytes = LinearArray::<u8>::filled(stored_bytes(kind, &extents), 0);
-        return HostWeight { kind, extents, bytes };
+        return HostWeight { kind, extents, bytes: move bytes };
     }
 
     /// This with `row`, one slice along the first axis, written over the
@@ -141,12 +141,12 @@ impl HostWeight {
         let mut words = LinearArray::<u8>::filled(4 * count, 0);
         if self.kind matches { _::F32 } {
             words.copy_from(0, &self.bytes, 4 * start, 4 * count);
-            return words;
+            return move words;
         }
         for let i of 0..<count {
             words.store_at::<u32>(4 * i, self.value(start + i).to_bits());
         }
-        return words;
+        return move words;
     }
 
     /// The elements, decoded as `Cpu` holds a value.

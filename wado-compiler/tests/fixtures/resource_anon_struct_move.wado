@@ -8,12 +8,12 @@ pub resource Counter {
 }
 
 fn eat<affine T>(v: T) {
-    let _ = v;
+    let _ = move v;
 }
 
 fn misuse(c: Counter) {
-    let h = { c };
-    eat(h);
+    let h = { c: move c };
+    eat(move h);
     let _ = h;
 }
 
@@ -22,4 +22,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error": ":17:13: analysis error: affine value `h` used after it was moved (moved at 16:9)"}
+{"compile_error": ":17:13: analysis error: affine value `h` used after it was moved (moved at 16:14)"}

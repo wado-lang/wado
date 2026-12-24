@@ -10,8 +10,8 @@ use { Stdin } from "wasi:cli";
 
 export fn run() with (Stdout, Stdin) {
     let [stdin_stream, _done] = Stdin::read_via_stream();
-    let subtask = Stdout::write_via_stream(stdin_stream);
-    subtask.read();
+    let subtask = Stdout::write_via_stream(move stdin_stream);
+    (move subtask).read();
 }
 
 __DATA__

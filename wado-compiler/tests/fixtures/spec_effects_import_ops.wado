@@ -6,10 +6,10 @@ use {Environment, Environment::{get_environment, get_arguments}} from "wasi:cli"
 
 pub fn println(message: String) with Stdout {
     let [rx, tx] = Stream::<u8>::new();
-    let done = write_via_stream(rx);  // No need for Stdout:: prefix
+    let done = write_via_stream(move rx);  // No need for Stdout:: prefix
     tx.write_all(`${message}\n`.bytes().collect());
-    tx.drop();
-    done.drop();
+    (move tx).drop();
+    (move done).drop();
 }
 
 pub fn env(name: String) -> Option<String> with Environment {

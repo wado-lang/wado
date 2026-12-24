@@ -35,12 +35,12 @@ impl Stream<u8> for Trickle {
 
 test "read_stream reads a stream to its end" {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: counting(0, 10000), at: 0, step: 3000 };
     let array = with &mut source do {
         LinearArray::<u8>::read_stream(&rx, 4096);
     };
-    rx.drop();
+    (move rx).drop();
     assert array.to_list() == counting(0, 10000);
 }
 
@@ -141,10 +141,10 @@ test "a buffer of an array holds its bytes and reads no more" {
 
 test "a buffer reads a stream a part at a time, wherever its reads fall" {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: counting(0, 200500), at: 0, step: 7000 };
     with &mut source do {
-        let mut buffer = LinearBuffer::of_stream(rx);
+        let mut buffer = LinearBuffer::of_stream(move rx);
         let mut seen = 0;
         while buffer.fill(1000) {
             let start = buffer.start();
@@ -161,10 +161,10 @@ test "a buffer reads a stream a part at a time, wherever its reads fall" {
 
 test "a fill past the buffer's room grows it" {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: counting(0, 150000), at: 0, step: 50000 };
     with &mut source do {
-        let mut buffer = LinearBuffer::of_stream(rx);
+        let mut buffer = LinearBuffer::of_stream(move rx);
         assert buffer.fill(10);
         buffer.consume(10);
         assert buffer.fill(149990);
@@ -177,13 +177,13 @@ test "a fill takes memory for what the stream delivers, not for what it asks" {
     let mut held: List<LinearBuffer> = [];
     for let _ of 0..<3 {
         let [rx, tx] = Stream::<u8>::new();
-        tx.drop();
+        (move tx).drop();
         let mut source = Trickle { content: counting(0, 5), at: 0, step: 5 };
         with &mut source do {
-            let mut buffer = LinearBuffer::of_stream(rx);
+            let mut buffer = LinearBuffer::of_stream(move rx);
             assert !buffer.fill(i32::MAX);
             assert buffer.len() == 5;
-            held.push(buffer);
+            held.push(move buffer);
         };
     }
 }
@@ -204,16 +204,16 @@ impl Stream<u8> for Lender {
 
 test "a buffer lends its own memory to a stream copy" {
     let [rx, tx] = Stream::<u8>::new();
-    let writing = tx.start_write([1, 2, 3, 4, 5]);
-    let mut buffer = LinearBuffer::of_stream(rx);
+    let writing = (move tx).start_write([1, 2, 3, 4, 5]);
+    let mut buffer = LinearBuffer::of_stream(move rx);
     let mut lender = Lender { lent: false };
     with &mut lender do {
         assert buffer.fill(2);
     };
     assert lender.lent;
     assert buffer.len() == 5;
-    let [writer, _] = writing.finish();
-    writer.drop();
+    let [writer, _] = (move writing).finish();
+    (move writer).drop();
     assert !buffer.fill(6);
     assert buffer.bytes().to_list_of::<u8>(0, 5) == [1, 2, 3, 4, 5];
 }
@@ -222,20 +222,20 @@ test "streams read at once each fill their own array, up to its length" {
     let [long_rx, long_tx] = Stream::<u8>::new();
     let [short_rx, short_tx] = Stream::<u8>::new();
     let [none_rx, none_tx] = Stream::<u8>::new();
-    let long = long_tx.start_write(counting(0, 6));
-    let short = short_tx.start_write(counting(7, 2));
+    let long = (move long_tx).start_write(counting(0, 6));
+    let short = (move short_tx).start_write(counting(7, 2));
     let streams: List<&Stream<u8>> = [&long_rx, &short_rx, &none_rx];
     let arrays = LinearArray::read_streams_prefix(&streams, &[5, 2, 0]);
     assert arrays[0].to_list() == counting(0, 5);
     assert arrays[1].to_list() == counting(7, 2);
     assert arrays[2].is_empty();
-    for let writing of [long, short] {
-        let [writer, _] = writing.finish();
-        writer.drop();
+    for let writing of [move long, move short] {
+        let [writer, _] = (move writing).finish();
+        (move writer).drop();
     }
-    none_tx.drop();
-    for let stream of [long_rx, short_rx, none_rx] {
-        stream.drop();
+    (move none_tx).drop();
+    for let stream of [move long_rx, move short_rx, move none_rx] {
+        (move stream).drop();
     }
 }
 
@@ -243,12 +243,12 @@ test "streams read at once each fill their own array, up to its length" {
 /// serves `step` bytes a read, for `len` bytes.
 fn trickled(content: List<u8>, step: i32, len: i32) -> List<u8> with Stream {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content, at: 0, step };
     let array = with &mut source do {
         LinearArray::read_stream_prefix(&rx, len);
     };
-    rx.drop();
+    (move rx).drop();
     return array.to_list();
 }
 
@@ -320,12 +320,12 @@ test "duplicate holds the elements apart from its source" {
 
 test "cast reads the same bytes as another type" {
     let floats = LinearArray::<f32>::filled(2, 1.0);
-    let bits = floats.cast::<u32>();
+    let bits = (move floats).cast::<u32>();
     assert bits.to_list() == [0x3F800000, 0x3F800000];
-    let bytes = bits.cast::<u8>();
+    let bytes = (move bits).cast::<u8>();
     assert bytes.len() == 8;
     assert bytes.to_list() == [0x00, 0x00, 0x80, 0x3F, 0x00, 0x00, 0x80, 0x3F];
-    let back = bytes.cast::<f32>();
+    let back = (move bytes).cast::<f32>();
     assert back.to_list() == [1.0, 1.0];
 }
 
@@ -352,7 +352,7 @@ test "to_list_of traps where the range is not whole elements" {
 #[expect_trap]
 test "cast traps where the bytes are not whole elements of the new type" {
     let bytes = LinearArray::<u8>::filled(6, 0);
-    let _ = bytes.cast::<f32>();
+    let _ = (move bytes).cast::<f32>();
 }
 
 #[expect_trap]
@@ -446,7 +446,7 @@ test "a LinearArray64 holds each element it is filled with and set to" {
     a.set(4, 7);
     assert a.len() == 5 && !a.is_empty();
     assert a.at(0) == -3 && a.at(3) == -3 && a.at(4) == 7;
-    let halves = a.cast::<i32>();
+    let halves = (move a).cast::<i32>();
     assert halves.len() == 10 && halves.at(8) == 7 && halves.at(9) == 0;
     assert LinearArray64::<u8>::filled(0, 1).is_empty();
 }

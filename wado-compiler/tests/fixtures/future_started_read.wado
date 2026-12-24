@@ -9,23 +9,23 @@ use { println, Stdout } from "core:cli";
 fn finished() with Stdout {
     let [rx, tx] = Future::<f64>::new();
     let mut set = Selector::<FutureReadCopy<f64>>::new();
-    set.insert(rx.start_read());
-    println(`write ${tx.write(1.5).result:?}`);
+    set.insert((move rx).start_read());
+    println(`write ${(move tx).write(1.5).result:?}`);
     let ready = set.wait();
-    println(`${ready.event:?} ${ready.member.finish():?}`);
+    println(`${ready.event:?} ${(move ready.member).finish():?}`);
 }
 
 fn completed_then_dropped() with Stdout {
     let [rx, tx] = Future::<f64>::new();
-    let read = rx.start_read();
-    println(`write ${tx.write(2.5).result:?}`);
-    builtin::drop(read);
+    let read = (move rx).start_read();
+    println(`write ${(move tx).write(2.5).result:?}`);
+    builtin::drop(move read);
 }
 
 fn dropped_in_flight() with Stdout {
     let [rx, tx] = Future::<f64>::new();
-    builtin::drop(rx.start_read());
-    println(`write ${tx.write(3.5).result:?}`);
+    builtin::drop((move rx).start_read());
+    println(`write ${(move tx).write(3.5).result:?}`);
 }
 
 export fn run() with Stdout {

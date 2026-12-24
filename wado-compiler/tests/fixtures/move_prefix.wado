@@ -1,0 +1,168 @@
+// `move x` gives the value `x` holds away: an argument, a `let`, a `return`, a
+// field, a receiver, a scrutinee and a `for` take it, whatever its type (WEP:
+// Second-Class References).
+
+global mut DROPPED: String = "";
+
+affine struct Conn {
+    id: i32,
+}
+
+impl Drop for Conn {
+    fn drop(self) {
+        DROPPED.push_str(`${self.id};`);
+    }
+}
+
+impl Conn {
+    fn close(self) -> i32 {
+        return self.id;
+    }
+
+    fn peek(&self) -> i32 {
+        return self.id;
+    }
+}
+
+affine struct Holder {
+    conn: Conn,
+    name: String,
+}
+
+struct Ctx {
+    names: List<String>,
+    depth: i32,
+}
+
+fn dropped() -> String {
+    let log = DROPPED;
+    DROPPED = "";
+    return log;
+}
+
+fn take(c: Conn) -> i32 {
+    return c.id;
+}
+
+fn pass(c: Conn) -> Conn {
+    return move c;
+}
+
+fn keep<affine T>(t: T) -> T {
+    let kept = move t;
+    return move kept;
+}
+
+fn total(xs: List<i32>) -> i32 {
+    let mut sum = 0;
+    for let x of move xs {
+        sum += x;
+    }
+    return sum;
+}
+
+test "an affine value" {
+    let a = Conn { id: 1 };
+    let b = move a;
+    assert take(move b) == 1;
+    assert dropped() == "1;";
+
+    let c = pass(Conn { id: 2 });
+    assert (move c).close() == 2;
+    assert dropped() == "2;";
+
+    let d = keep(Conn { id: 3 });
+    assert (move d).peek() == 3;
+    assert dropped() == "3;";
+}
+
+test "a copyable value" {
+    let names: List<String> = ["a", "b"];
+    let ctx = Ctx { names: move names, depth: 0 };
+    assert ctx.names.len() == 2;
+    assert ctx.depth == 0;
+
+    let xs: List<i32> = [1, 2, 3];
+    assert total(move xs) == 6;
+
+    let n = 4;
+    let m = keep(move n);
+    assert m == 4;
+
+    let text = "abc";
+    assert (move text).len() == 3;
+}
+
+test "a field path" {
+    let h = Holder { conn: Conn { id: 1 }, name: "h" };
+    assert take(move h.conn) == 1;
+    let name = move h.name;
+    assert name == "h";
+    assert dropped() == "1;";
+}
+
+test "assigning again fills the variable" {
+    let mut a = Conn { id: 1 };
+    take(move a);
+    a = Conn { id: 2 };
+    assert a.peek() == 2;
+    assert dropped() == "1;";
+
+    let mut xs: List<i32> = [1];
+    for let i of 0..<3 {
+        let old = move xs;
+        xs = [old.len(), i];
+    }
+    assert xs == [2, 2];
+}
+
+fn unmatched(opt: Option<Conn>) -> String {
+    if let null = move opt {
+        return "none";
+    }
+    return dropped();
+}
+
+test "a scrutinee is given away whichever arm runs" {
+    let opt = Option::Some(Conn { id: 1 });
+    let id = match move opt {
+        Some(c) => take(move c),
+        null => 0,
+    };
+    assert id == 1;
+    assert dropped() == "1;";
+
+    assert unmatched(Some(Conn { id: 2 })) == "2;";
+
+    let text: Option<String> = Some("x");
+    if let Some(t) = move text {
+        assert t == "x";
+    }
+
+    let last = Option::Some(Conn { id: 3 });
+    assert move last matches { Some(_) };
+    assert dropped() == "3;";
+}
+
+test "a loop takes its list" {
+    let conns: List<Conn> = [Conn { id: 1 }, Conn { id: 2 }];
+    let mut sum = 0;
+    for let c of move conns {
+        sum += c.peek();
+    }
+    assert sum == 3;
+    assert dropped() == "1;2;";
+}
+
+test "one branch moves" {
+    for let gone of [true, false] as List<bool> {
+        let c = Conn { id: 1 };
+        if gone {
+            take(move c);
+            assert dropped() == "1;";
+        } else {
+            assert c.peek() == 1;
+        }
+    }
+    assert dropped() == "1;";
+}

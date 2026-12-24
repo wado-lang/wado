@@ -113,7 +113,7 @@ fn semantics_exposes_world_and_cm_interface_registries() {
     // copied out of the singleton before anything can write. Sharing it would
     // make one compilation's answers every later one's in the same process.
     let (stdlib_cm_interface, expected_world) =
-        wado_compiler::component_model::CmInterfaceRegistry::build_from_stdlib();
+        wado_compiler::component_model::CmInterfaceRegistry::build_from_stdlib(&host);
     let cm_interface_registry = sem
         .cm_interface_registry()
         .expect("cm_interface_registry is populated when annotate completes");

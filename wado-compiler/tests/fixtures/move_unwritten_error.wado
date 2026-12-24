@@ -1,0 +1,102 @@
+// An affine value leaves a place only where `move` is written, in every
+// position that takes one (WEP: Second-Class References).
+
+pub resource Conn {
+    fn close(self);
+}
+
+affine struct Pool {
+    conn: Conn,
+    size: i32,
+}
+
+fn take(_conn: Conn) {}
+
+fn misuse(conn: Conn) {
+    take(conn);         // ERROR: write `move conn` to give it away, or `&conn` to lend it
+}
+
+fn bound(a: Conn) {
+    let _b = a;
+}
+
+fn returned(b: Conn) -> Conn {
+    return b;
+}
+
+fn received(c: Conn) with Conn {
+    c.close();
+}
+
+fn element(d: Conn) {
+    let _pair = [d, 1];
+}
+
+fn shorthand(conn: Conn) {
+    let _pool = Pool { conn, size: 1 };
+}
+
+fn field(pool: Pool) {
+    take(pool.conn);
+}
+
+fn based(base: Pool) {
+    let _pool = Pool { ..base, size: 2 };
+}
+
+fn matched(opt: Option<Conn>) {
+    match opt {
+        Some(e) => take(e),
+        null => {},
+    }
+}
+
+fn walked(conns: List<Conn>) {
+    for let f of conns {
+        take(move f);
+    }
+}
+
+fn generic<affine T>(value: T) -> Option<T> {
+    return Some(value);
+}
+
+fn reference(n: &mut List<i32>) {
+    let m = n;
+    m.push(1);
+}
+
+fn spread_into_tuple(g: [Conn, i32]) {
+    let _more = [..g, true];
+}
+
+fn spread_into_struct(h: Pool) {
+    let _wider = { ..h, spare: true };
+}
+
+fn beside_a_spread(i: Pool, j: Conn) {
+    let _wider = { ..move i, spare: j };
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":16:10: analysis error: `conn` holds an affine value, which is not copied: write `move conn` to give it away, or `&conn` to lend it",
+    "compile_errors_contains": [
+        ":20:14: analysis error: `a` holds an affine value",
+        ":24:12: analysis error: `b` holds an affine value",
+        ":28:5: analysis error: `c` holds an affine value",
+        ":32:18: analysis error: `d` holds an affine value",
+        ":36:24: analysis error: `conn` holds an affine value",
+        ":40:10: analysis error: `pool.conn` holds an affine value",
+        ":44:26: analysis error: `base` holds an affine value",
+        ":48:11: analysis error: `opt` holds an affine value",
+        ":49:25: analysis error: `e` holds an affine value",
+        ":55:18: analysis error: `conns` holds an affine value",
+        ":61:17: analysis error: `value` holds an affine value",
+        ":65:13: analysis error: `n` holds an affine value",
+        ":70:20: analysis error: `g` holds an affine value",
+        ":74:22: analysis error: `h` holds an affine value",
+        ":78:37: analysis error: `j` holds an affine value"
+    ]
+}

@@ -25,11 +25,11 @@ impl Ask for Answer {
 
 test {
     let h = Answer { tok: Tok { id: 1 } };
-    with Ask => h do {
+    with Ask => move h do {
         assert Ask::ask() == 1;
     }
     assert h.tok.id == 1;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":31:12: analysis error: affine value `h` used after it was moved (moved at 28:17)"}
+{"test": {}, "compile_error": ":31:12: analysis error: affine value `h` used after it was moved (moved at 28:22)"}

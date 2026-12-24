@@ -1,0 +1,47 @@
+// A reference or a closure that reached a copyable variable before its value
+// was given away still reads that value, which what takes it does not write.
+fn grow(xs: List<i32>) -> i32 {
+    (move xs).push(3);
+    return 0;
+}
+
+fn grown(mut xs: List<i32>) -> i32 {
+    xs.push(3);
+    return xs.len();
+}
+
+test "lent as a `&mut`" {
+    let xs: List<i32> = [1, 2];
+    let r = &xs;
+    let len = || xs.len();
+    (move xs).push(3);
+    assert r.len() == 2;
+    assert len() == 2;
+}
+
+test "passed" {
+    let xs: List<i32> = [1, 2];
+    let r = &xs;
+    let len = || xs.len();
+    assert grow(xs) == 0;
+    assert grown(move xs) == 3;
+    assert r.len() == 2;
+    assert len() == 2;
+}
+
+test "bound" {
+    let mut xs: List<i32> = [1, 2];
+    xs.push(0);
+    let r = &xs;
+    let mut ys = move xs;
+    ys.push(3);
+    assert r.len() == 3;
+}
+
+test "written into a field" {
+    let xs: List<i32> = [1, 2];
+    let r = &xs;
+    let mut pair = [move xs, 1];
+    pair.0.push(3);
+    assert r.len() == 2;
+}

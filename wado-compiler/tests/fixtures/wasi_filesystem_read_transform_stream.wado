@@ -46,26 +46,26 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read,
     ).wait();
 
-    if let Ok(file) = open_result {
+    if let Ok(file) = move open_result {
         let [mut file_rx, read_future] = file.read_via_stream(0 as Filesize);
 
         // Set up stdout output stream (consumer-first ordering)
         let [out_rx, out_tx] = Stream::<u8>::new();
-        let subtask = Stdout::write_via_stream(out_rx);
+        let subtask = Stdout::write_via_stream(move out_rx);
 
         // Read from file stream, uppercase, write to stdout stream
         loop {
-            let [end, chunk] = file_rx.start_read(4096).finish();
-            file_rx = end;
+            let [end, chunk] = (move file_rx).start_read(4096).finish();
+            file_rx = move end;
             out_tx.write_all(to_upper(chunk.items));
             if chunk.result != CopyResult::Completed {
                 break;
             }
         }
-        file_rx.drop();
-        out_tx.drop();
-        subtask.drop();
-        read_future.drop();
+        (move file_rx).drop();
+        (move out_tx).drop();
+        (move subtask).drop();
+        (move read_future).drop();
     }
 }
 

@@ -70,7 +70,7 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
     let device = adapter
         .request_device(Option::Some({
             required_features: null,
-            required_limits: Option::Some(limits),
+            required_limits: Option::Some(move limits),
             default_queue: null,
             label: Option::Some("device"),
         }))
@@ -137,7 +137,7 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
                 ],
                 module: &module,
                 entry_point: Option::Some("fragment"),
-                constants: Option::Some(constants),
+                constants: Option::Some(move constants),
             }),
             layout: GpuLayoutMode::Specific(&layout),
             label: null,
@@ -242,6 +242,6 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
 
     let lost = device.lost();
     device.destroy();
-    assert lost.read().unwrap().reason() == GpuDeviceLostReason::Destroyed;
+    assert (move lost).read().unwrap().reason() == GpuDeviceLostReason::Destroyed;
     println("webgpu ok");
 }

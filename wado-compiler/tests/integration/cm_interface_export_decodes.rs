@@ -19,12 +19,12 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
     let [body_rx, body_tx] = Stream::<u8>::new();
     let [response, _tx_future] = Response::new(
         Headers::new(),
-        Option::<Stream<u8>>::Some(body_rx),
-        trailers_future,
+        Option::<Stream<u8>>::Some(move body_rx),
+        move trailers_future,
     );
     response.set_status_code(200 as StatusCode);
-    task return Result::<Response, ErrorCode>::Ok(response);
-    body_tx.drop();
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move body_tx).drop();
 }
 "#;
 

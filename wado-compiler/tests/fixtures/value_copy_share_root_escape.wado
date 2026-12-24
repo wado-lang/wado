@@ -22,7 +22,7 @@ impl Counter {
 
     fn read_via_alias(&mut self) -> i32 {
         let row = self.rows[0];
-        let x = self;
+        let x = move self;
         x.rows[0].push(99);
         return row.len();
     }
@@ -39,6 +39,3 @@ test "share must copy when the source is mutated through an aliased reference" {
     assert c.read_via_alias() == 3;
     assert c.rows[0].len() == 4;
 }
-
-__DATA__
-{"test": {}}

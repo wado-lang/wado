@@ -28,13 +28,13 @@ fn read(t: &T) -> i32 {
 fn pick(flag: bool) -> i32 {
     let t = T { v: 1 };
     let u = T { v: 2 };
-    return read(if flag { &t } else { consume(t); &u });
+    return read(if flag { &t } else { consume(move t); &u });
 }
 
 fn pick_held(flag: bool) -> i32 {
     let t = T { v: 1 };
     let u = T { v: 2 };
-    let r = if flag { &t } else { consume(t); &u };
+    let r = if flag { &t } else { consume(move t); &u };
     return read(r);
 }
 
@@ -42,7 +42,7 @@ fn pick_held(flag: bool) -> i32 {
 fn refilled(flag: bool) -> i32 {
     let mut t = T { v: 1 };
     let u = T { v: 2 };
-    let r = if flag { &t } else { consume(t); &u };
+    let r = if flag { &t } else { consume(move t); &u };
     t = T { v: 3 };
     return read(r);
 }
@@ -50,7 +50,7 @@ fn refilled(flag: bool) -> i32 {
 fn arm(k: i32) -> i32 {
     let t = T { v: 1 };
     let u = T { v: 2 };
-    return read(match k { 0 => &t, _ => { consume(t); &u } });
+    return read(match k { 0 => &t, _ => { consume(move t); &u } });
 }
 
 fn broken(flag: bool) -> i32 {
@@ -60,7 +60,7 @@ fn broken(flag: bool) -> i32 {
         if flag {
             break b: &t;
         }
-        consume(t);
+        consume(move t);
         &u
     };
     return read(r);
@@ -87,9 +87,9 @@ fn assigned_elsewhere(k: i32) -> i32 {
 }
 
 fn reset_through(t: T) -> i32 {
-    let mut t = t;
+    let mut t = move t;
     let r = &mut t;
-    return read(b: { r.reset(); r });
+    return read(b: { r.reset(); move r });
 }
 
 test {

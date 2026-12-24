@@ -46,6 +46,9 @@ bug fix, and a bug fix starts from a failing test.
 - Duplication: one behaviour, one implementation. Hoist the shared part of
   near-copies behind the difference — a parameter, a closure, an enum. Don't
   abstract a single use.
+- One question, one answer: for each flag or predicate the branch adds, name the
+  question it answers, and find what else answers it. The two need not look
+  alike.
 - Altitude: a special case layered on shared infrastructure means the fix sits
   too shallow. Generalize the mechanism instead.
 - Dead code: delete what the change left behind.

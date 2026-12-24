@@ -42,8 +42,8 @@ export(Command::run) fn run() with (Stdout, MonotonicClock, Worker, Responder) {
     for let i of 0..<8 {
         made.push(workers[i].request(encode(&0).unwrap()));
     }
-    for let call of made {
-        let _ = call.wait().unwrap();
+    for let call of move made {
+        let _ = (move call).wait().unwrap();
     }
     let mut bench = Benchmark { name: "gpt-oss-20b experts over workers" };
     for let n of [1, 2, 3, 4, 5, 6, 7, 8] {
@@ -55,8 +55,8 @@ export(Command::run) fn run() with (Stdout, MonotonicClock, Worker, Responder) {
                 pending.push(workers[i].request(encode(&0).unwrap()));
             }
             let mut sum: f32 = 0.0;
-            for let call of pending {
-                sum += decode::<f32>(&call.wait().unwrap()).unwrap();
+            for let call of move pending {
+                sum += decode::<f32>(&(move call).wait().unwrap()).unwrap();
             }
             return sum;
         });

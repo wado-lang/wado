@@ -28,28 +28,28 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read,
     ).wait();
 
-    if let Ok(file) = open_result {
+    if let Ok(file) = move open_result {
         // read_via_stream returns [Stream<u8>, Future<Result<(), ErrorCode>>]
         // The stream starts at byte offset 0 (beginning of file)
         let [mut file_rx, read_future] = file.read_via_stream(0 as Filesize);
 
         // Set up stdout output stream (consumer-first ordering)
         let [out_rx, out_tx] = Stream::<u8>::new();
-        let sub = Stdout::write_via_stream(out_rx);
+        let sub = Stdout::write_via_stream(move out_rx);
 
         // Read from file stream, write to stdout stream
         loop {
-            let [end, chunk] = file_rx.start_read(4096).finish();
-            file_rx = end;
+            let [end, chunk] = (move file_rx).start_read(4096).finish();
+            file_rx = move end;
             out_tx.write_all(chunk.items);
             if chunk.result != CopyResult::Completed {
                 break;
             }
         }
-        file_rx.drop();
-        out_tx.drop();
-        sub.drop();
-        read_future.drop();
+        (move file_rx).drop();
+        (move out_tx).drop();
+        (move sub).drop();
+        (move read_future).drop();
     } else {
         eprintln("read_stream: failed to open hello.txt");
     }

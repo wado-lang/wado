@@ -849,7 +849,7 @@ pub(crate) async fn resolve_scope_with(
 mod tests {
     use super::*;
     use crate::build_dep::GENERATOR_WORLD_FQ;
-    use crate::fingerprint::Input;
+    use wado_host::fingerprint::Input;
 
     // A lock is written only once the scope's members are found: a workspace
     // whose members cannot be listed leaves an older wado's lock as it was.

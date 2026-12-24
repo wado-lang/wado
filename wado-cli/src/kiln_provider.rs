@@ -61,7 +61,7 @@ use wado_manifest::{DevDependencies, LOCK_FILENAME, LockedPackage, LockedSource}
 use crate::build_dep::{GENERATOR_WORLD_FQ, ResolvedBuildDep, pull_generator};
 use crate::compile::{KilnRun, acquired_index, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
-use crate::fingerprint::{Input, compiler_digest};
+use crate::fingerprint::compiler_digest;
 use crate::git::materialize_pinned;
 use crate::kiln_wit::options_descriptor_from_component;
 use crate::knobs::cores;
@@ -69,6 +69,7 @@ use crate::manifest::manifest_in;
 use crate::remote::locked_pin;
 use crate::run_cache::{IndexedBuild, RunCache};
 use wado_host::atomic_write::write_atomic;
+use wado_host::fingerprint::{Input, hex32};
 use wado_host::kiln::driver::{
     GeneratorProvider, PipelineError, ProviderError, ResolvedGenerator, generator_compile_options,
     generator_cycle,
@@ -915,15 +916,6 @@ fn hex32_to_array(hex: &str) -> Option<[u8; 32]> {
         *byte = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()?;
     }
     Some(out)
-}
-
-pub(crate) fn hex32(bytes: &[u8; 32]) -> String {
-    use std::fmt::Write;
-    let mut out = String::with_capacity(64);
-    for byte in bytes {
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
 }
 
 impl CliGeneratorProvider {

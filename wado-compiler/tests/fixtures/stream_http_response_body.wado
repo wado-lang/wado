@@ -9,16 +9,16 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
     let [body_rx, body_tx] = Stream::<u8>::new();
 
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, Option::<Stream<u8>>::Some(body_rx), trailers_future);
+    let [response, _tx_future] = Response::new(move headers, Option::<Stream<u8>>::Some(move body_rx), move trailers_future);
 
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     // Write body data through the typed StreamWritable API
     let data: List<u8> = [72, 101, 108, 108, 111];  // "Hello"
     body_tx.write_all(data);
-    body_tx.drop();
+    (move body_tx).drop();
 
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

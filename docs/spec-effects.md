@@ -214,10 +214,10 @@ use {Environment, Environment::{get_environment, get_arguments}} from "wasi:cli"
 
 pub fn println(message: String) with Stdout {
     let [rx, tx] = Stream::<u8>::new();
-    let done = write_via_stream(rx);  // No need for Stdout:: prefix
+    let done = write_via_stream(move rx);  // No need for Stdout:: prefix
     tx.write_all(`${message}\n`.bytes().collect());
-    tx.drop();
-    done.drop();
+    (move tx).drop();
+    (move done).drop();
 }
 
 pub fn env(name: String) -> Option<String> with Environment {
@@ -252,14 +252,14 @@ use {Stderr, Stderr::{write_via_stream as stderr_write}} from "wasi:cli";
 pub fn log(message: String) with (Stdout, Stderr) {
     let [out, out_tx] = Stream::<u8>::new();
     let [err, err_tx] = Stream::<u8>::new();
-    let out_done = write_via_stream(out);  // Calls Stdout::write_via_stream
-    let err_done = stderr_write(err);      // Calls Stderr::write_via_stream (renamed)
+    let out_done = write_via_stream(move out);  // Calls Stdout::write_via_stream
+    let err_done = stderr_write(move err);      // Calls Stderr::write_via_stream (renamed)
     assert out_tx.write_all(`out: ${message}\n`.bytes().collect()) == CopyResult::Completed;
     assert err_tx.write_all(`err: ${message}\n`.bytes().collect()) == CopyResult::Completed;
-    out_tx.drop();
-    err_tx.drop();
-    out_done.drop();
-    err_done.drop();
+    (move out_tx).drop();
+    (move err_tx).drop();
+    (move out_done).drop();
+    (move err_done).drop();
 }
 ```
 
@@ -399,9 +399,9 @@ A function holds what its `with` clause declares and what that implies, and noth
 ```wado
 fn consume(s: Stream<u8>) with Stream {         // also holds StreamWritable
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
-    rx.drop();
-    s.drop();
+    (move tx).drop();
+    (move rx).drop();
+    (move s).drop();
 }
 
 fn make_pair() -> [Stream<u8>, StreamWritable<u8>] with Stream {
@@ -419,8 +419,8 @@ fn headers_to_map(headers: &Headers) -> HashMap<String, String> with Fields {
 
 test {
     let [rx, tx] = make_pair();
-    tx.drop();
-    consume(rx);
+    (move tx).drop();
+    consume(move rx);
     let headers = Headers::new();
     let _ = headers.append("x-id" as FieldName, [55]);
     assert headers_to_map(&headers)["x-id"] == "7";
@@ -870,7 +870,7 @@ impl Fields for CountingFields {
         resume this.has(name)
     }
     fn drop(&mut self, this: Fields) {                            // answers `f.drop()`, and scope exit
-        this.drop();
+        (move this).drop();
         resume ()
     }
     ..trap
@@ -943,7 +943,7 @@ assert o.lines == ["b"];
 - `h` is a unary expression: a name, a reference (`&h`, `&mut h`), a call, a method call, or a field or index access. Anything else, a cast for instance, goes in parentheses: `with E => (h as &mut MockE) do { ... }`.
 - `E` is a concrete effect, never an effect parameter (see [An Effect Parameter Is Only Forwarded](#an-effect-parameter-is-only-forwarded)).
 
-The handler expressions are evaluated before the body, outside the handlers they install.
+A handler answers the body alone. Every handler expression is evaluated before any binding of its `with` installs, so the handlers in effect around the `with` answer what it performs.
 
 A handler runs on behalf of the code that installs it, so installing one demands
 what it performs: every effect its methods declare, a method's `with _` read at
@@ -1021,7 +1021,7 @@ A bundled binding whose type implements no effect is a compile error. So is one 
 
 ### Handler State
 
-A handler is a value like any other. `with E => &mut h do` hands the handler a reference to `h`, so what its `&mut self` methods change is in `h` once the block ends. A handler written by value is a copy, and its changes end with the block. An affine one moves into the `with` (see [Drop](./spec-affine.md#drop)).
+A handler is a value like any other. `with E => &mut h do` hands the handler a reference to `h`, so what its `&mut self` methods change is in `h` once the block ends. A handler written by value is a copy, and its changes end with the block. An affine one is given to the `with`, as `with E => move h do` (see [Drop](./spec-affine.md#drop)).
 
 <!-- {"fixture":"spec_effects_handler_scope.wado"} -->
 
@@ -1093,7 +1093,7 @@ impl TcpSocket for MinimalTcp {            // a mock: anything unexpected traps
         resume Result::Ok(mock_socket())
     }
     fn drop(&self, this: TcpSocket) {      // a drop is an operation too
-        this.drop();
+        (move this).drop();
         resume ()
     }
     ..trap

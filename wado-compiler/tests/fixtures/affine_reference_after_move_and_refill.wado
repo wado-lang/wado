@@ -23,14 +23,14 @@ fn eat(t: Tok) -> i32 {
 export fn run() {
     let mut a = Tok { id: 1 };
     let r = &a;
-    eat(a);
+    eat(move a);
     a = Tok { id: 2 };
     let n = r.id;
 
     let mut b = Tok { id: 3 };
     let mut c = Tok { id: 4 };
     let s = &b;
-    [b, c] = [c, b];
+    [b, c] = [move c, move b];
     let m = s.id;
 
     let mut p = Pair { x: Tok { id: 5 }, y: Tok { id: 6 } };
@@ -40,14 +40,14 @@ export fn run() {
 
     let mut o = Pair { x: Tok { id: 9 }, y: Tok { id: 10 } };
     let u = &o.y;
-    eat(o.x);
+    eat(move o.x);
     o = Pair { x: Tok { id: 11 }, y: Tok { id: 12 } };
     let j = u.id;
 
     let mut v = Tok { id: 13 };
     let w = &v;
     if builtin::black_box(true) {
-        eat(v);
+        eat(move v);
     }
     v = Tok { id: 14 };
     let i = w.id;
@@ -55,11 +55,11 @@ export fn run() {
 
 __DATA__
 {
-    "compile_error": ":28:13: analysis error: `r` refers into `a`, which moved at 26:9",
+    "compile_error": ":28:13: analysis error: `r` refers into `a`, which moved at 26:14",
     "compile_errors_contains": [
-        "`s` refers into `b`, which moved at 33:18",
+        "`s` refers into `b`, which moved at 33:28",
         "`q` refers into `p`, which the assignment at 38:5 replaced",
         "`u` refers into `o`, which the assignment at 44:5 replaced",
-        "`w` refers into `v`, which moved at 50:13"
+        "`w` refers into `v`, which moved at 50:18"
     ]
 }

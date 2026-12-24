@@ -29,7 +29,6 @@ use crate::coverage_report::{
 };
 use crate::discover;
 use crate::eval_host::{EvalHost, EvalSession};
-use crate::fingerprint::Input;
 use crate::fuel_report;
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt,
@@ -40,12 +39,14 @@ use crate::markdown_examples;
 use crate::rss::{memory_limit, summary_line};
 use crate::run_cache::RunCache;
 use crate::runtime::{self, ProfileMode, WasiState};
-use crate::test_cache::{self, Tally, TestCache, Uncached};
+use crate::test_cache::{Tally, TestCache, Uncached};
 use crate::test_report::{
     CompileEvent, HeartbeatReporter, LoadEvent, PackageDoneArgs, TapReporter, TestReporter,
     VerboseReporter,
 };
 use crate::test_runner::{RemoteModule, Runner};
+use wado_host::fingerprint::Input;
+use wado_host::input_cache::outcome_deciding_import;
 use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock};
@@ -1272,9 +1273,8 @@ fn load_module(
             // A file without tests runs nothing, so what it imports cannot
             // decide its outcome.
             let cache_reads = artifact.reads.ok_or(Uncached::Untracked).and_then(|reads| {
-                let deciding = test_cache::outcome_deciding_import(
-                    interface.imports.iter().map(String::as_str),
-                );
+                let deciding =
+                    outcome_deciding_import(interface.imports.iter().map(String::as_str));
                 match deciding {
                     Some(name) if !tests.is_empty() => Err(Uncached::Imports(name.to_string())),
                     _ => Ok(reads),

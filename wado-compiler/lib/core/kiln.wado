@@ -88,7 +88,7 @@ internal fn kiln_line(event: &Event) -> Option<[KilnStream, String]> {
 /// it early.
 pub fn read_all(content: Stream<u8>) -> ByteList with Stream {
     let out = content.read_to_end_bytes_sized(STREAM_CHUNK_BYTES);
-    content.drop();
+    (move content).drop();
     return out;
 }
 
@@ -115,11 +115,7 @@ fn decode_to_end(content: &Stream<u8>) -> Result<String, Utf8Error> with Stream 
 /// Read an input file's content to the end as text, decoding as it goes so no
 /// second copy of the file exists. `Err` is a malformed input, not a bug.
 pub fn read_text(content: Stream<u8>) -> Result<String, Utf8Error> with Stream {
-    // A `Stream` handle is outside the compiler's drop elaboration. The decode
-    // takes it by `&`, so no early return can leave this body before the drop.
-    let decoded = decode_to_end(&content);
-    content.drop();
-    return decoded;
+    return decode_to_end(&content);
 }
 
 /// The package spec in `module`, a `Request`'s `module`: the part before any

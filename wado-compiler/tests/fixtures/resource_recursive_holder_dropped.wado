@@ -16,7 +16,7 @@ struct Wrap<affine T> {
 fn hold(depth: i32) with Fields {
     let mut chain = Node { fields: Fields::new(), next: null };
     for let _ of 0..<depth {
-        chain = Node { fields: Fields::new(), next: Option::Some(chain) };
+        chain = Node { fields: Fields::new(), next: Option::Some(move chain) };
     }
     let wrapped = Wrap { inner: Fields::new() };
 }
@@ -25,9 +25,9 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
     hold(0);
     hold(3);
     let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [response, _sent] = Response::new(Headers::new(), null, trailers);
-    task return Result::<Response, ErrorCode>::Ok(response);
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let [response, _sent] = Response::new(Headers::new(), null, move trailers);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

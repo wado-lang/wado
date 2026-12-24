@@ -2,21 +2,21 @@
 // holding what replaced it (WEP: Affine Types).
 test "take empties the place" {
     let [rx, tx] = Stream::<u8>::new();
-    let mut slot: Option<Stream<u8>> = Some(rx);
+    let mut slot: Option<Stream<u8>> = Some(move rx);
     let taken = slot.take();
     assert slot matches { null };
-    builtin::drop(taken);
+    builtin::drop(move taken);
     assert tx.write_all([1]) == CopyResult::Dropped;
 }
 
 test "replace returns what was there" {
     let [rx, tx] = Stream::<u8>::new();
     let [rx2, tx2] = Stream::<u8>::new();
-    let mut slot: Option<Stream<u8>> = Some(rx);
-    let old = slot.replace(rx2);
-    builtin::drop(old);
+    let mut slot: Option<Stream<u8>> = Some(move rx);
+    let old = slot.replace(move rx2);
+    builtin::drop(move old);
     assert tx.write_all([1]) == CopyResult::Dropped;
-    builtin::drop(slot);
+    builtin::drop(move slot);
     assert tx2.write_all([1]) == CopyResult::Dropped;
 }
 
@@ -26,9 +26,9 @@ affine struct Holder {
 
 test "take from a field" {
     let [rx, tx] = Stream::<u8>::new();
-    let mut holder = Holder { slot: Some(rx) };
+    let mut holder = Holder { slot: Some(move rx) };
     let taken = holder.slot.take();
-    builtin::drop(taken);
+    builtin::drop(move taken);
     assert tx.write_all([1]) == CopyResult::Dropped;
     assert holder.slot matches { null };
 }

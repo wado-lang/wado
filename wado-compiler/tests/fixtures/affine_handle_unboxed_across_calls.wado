@@ -7,19 +7,19 @@
 
 #[inline(never)]
 fn pick(first: bool, a: StreamWritable<u8>, b: StreamWritable<u8>) -> StreamWritable<u8> {
-    let chosen = if first { a } else { b };
-    return chosen;
+    let chosen = if first { move a } else { move b };
+    return move chosen;
 }
 
 #[inline(never)]
 fn pick_by_break(first: bool, a: Stream<u8>, b: Stream<u8>) -> Stream<u8> {
     let chosen = found: {
         if first {
-            break found: a;
+            break found: move a;
         }
-        b
+        move b
     };
-    return chosen;
+    return move chosen;
 }
 
 affine struct Holder {
@@ -29,13 +29,13 @@ affine struct Holder {
 test {
     let [rx_a, tx_a] = Stream::<u8>::new();
     let [rx_b, tx_b] = Stream::<u8>::new();
-    let tx = pick(builtin::black_box(true), tx_a, tx_b);
-    builtin::drop(tx);
-    let held = Holder { rx: rx_a };
+    let tx = pick(builtin::black_box(true), move tx_a, move tx_b);
+    builtin::drop(move tx);
+    let held = Holder { rx: move rx_a };
     assert held.rx.read_to_end().is_empty();
     let [rx_c, tx_c] = Stream::<u8>::new();
-    builtin::drop(tx_c);
-    builtin::drop(pick_by_break(builtin::black_box(true), rx_b, rx_c));
+    builtin::drop(move tx_c);
+    builtin::drop(pick_by_break(builtin::black_box(true), move rx_b, move rx_c));
 }
 
 __DATA__
@@ -48,7 +48,7 @@ __DATA__
         "let $sroa_$pattern_temp_0_0_{}: ref null \"core:prelude//$Resource\";"
     ],
     "wir_contrast": {"O2": [
-        {"    let chosen = found: {\n        if first {\n            break found: a;\n        }\n        b\n    };": "    let chosen = if first { a } else { b };"},
-        {"    let held = Holder { rx: rx_a };\n    assert held.rx.read_to_end().is_empty();": "    builtin::drop(rx_a);"}
+        {"    let chosen = found: {\n        if first {\n            break found: move a;\n        }\n        move b\n    };": "    let chosen = if first { move a } else { move b };"},
+        {"    let held = Holder { rx: move rx_a };\n    assert held.rx.read_to_end().is_empty();": "    builtin::drop(move rx_a);"}
     ]}
 }

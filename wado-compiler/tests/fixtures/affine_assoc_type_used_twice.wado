@@ -8,11 +8,11 @@ affine trait Source with () {
 
 fn both<S: Source>(s: &mut S) -> [S::Item, S::Item] {
     let item = s.next();
-    return [item, item];
+    return [move item, item];
 }
 
 export fn run() {
 }
 
 __DATA__
-{"compile_error": ":11:19: analysis error: affine value `item` used after it was moved (moved at 11:13)"}
+{"compile_error": ":11:24: analysis error: affine value `item` used after it was moved (moved at 11:18)"}

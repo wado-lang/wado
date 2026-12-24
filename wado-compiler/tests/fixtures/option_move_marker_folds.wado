@@ -28,7 +28,7 @@ fn total(n: i32) -> i32 {
     for let i of 0..<n {
         let h = builtin::black_box(i);
         let o: Option<[Res, Res, Res]> = Some([Res { h }, Res { h }, Res { h }]);
-        let [a, b, c] = o.unwrap();
+        let [a, b, c] = (move o).unwrap();
         sum += a.h + b.h + c.h;
     }
     return sum;

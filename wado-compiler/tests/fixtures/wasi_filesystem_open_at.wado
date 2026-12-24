@@ -27,7 +27,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read,
     ).wait();
 
-    if let Ok(_file) = open_result {
+    if let Ok(_file) = move open_result {
         println("open_at: file opened successfully");
     } else {
         eprintln("open_at: failed to open existing file");
@@ -42,7 +42,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read,
     ).wait();
 
-    if let Err(_err) = missing_result {
+    if let Err(_err) = move missing_result {
         println("open_at: nonexistent file returns error (correct)");
     } else {
         eprintln("open_at: nonexistent file should have returned an error");

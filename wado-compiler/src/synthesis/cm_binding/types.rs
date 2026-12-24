@@ -1283,6 +1283,7 @@ pub(super) fn export_needs_param_lifting(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler_host::InMemoryCompilerHost;
 
     #[test]
     fn a_cm_interface_module_carries_the_namespace_that_owns_it() {
@@ -1305,7 +1306,7 @@ mod tests {
     /// [`Type::is_unit`] is what every AST-level predicate asks.
     #[test]
     fn the_unit_type_id_spells_the_unit_type() {
-        let (registry, _) = CmInterfaceRegistry::build_from_stdlib();
+        let (registry, _) = CmInterfaceRegistry::build_from_stdlib(&InMemoryCompilerHost::new());
         let type_table = TypeTable::new();
         let unit = type_id_to_ast_type(TypeTable::UNIT, &type_table, &registry);
         assert!(unit.is_unit(), "unit spelled as {unit:?}");

@@ -26,7 +26,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read,
     ).wait();
 
-    if let Ok(file) = read_result {
+    if let Ok(file) = move read_result {
         // Get file size for advise calls
         let stat_result = file.stat().wait();
         let file_size = if let Ok(stat) = stat_result {
@@ -70,14 +70,14 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read | DescriptorFlags::Write,
     ).wait();
 
-    if let Ok(wfile) = write_result {
+    if let Ok(wfile) = move write_result {
         // Write some data
         let [w_rx, w_tx] = Stream::<u8>::new();
-        let sub = wfile.write_via_stream(w_rx, 0 as Filesize);
+        let sub = wfile.write_via_stream(move w_rx, 0 as Filesize);
         let data: List<u8> = [116, 101, 115, 116]; // "test"
         w_tx.write_all(data);
-        w_tx.drop();
-        sub.drop();
+        (move w_tx).drop();
+        (move sub).drop();
 
         // Test sync_data
         let sd_result = wfile.sync_data().wait();

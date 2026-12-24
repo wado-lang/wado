@@ -37,7 +37,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read,
     ).wait();
 
-    if let Ok(file) = open_result {
+    if let Ok(file) = move open_result {
         let file_type_result = file.get_type().wait();
         if let Ok(ft) = file_type_result {
             if ft matches { _::RegularFile } {
@@ -73,7 +73,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read | DescriptorFlags::Write,
     ).wait();
 
-    if let Ok(rw_file) = rw_result {
+    if let Ok(rw_file) = move rw_result {
         let rw_flags_result = rw_file.get_flags().wait();
         if let Ok(rw_flags) = rw_flags_result {
             if rw_flags & DescriptorFlags::Read == DescriptorFlags::Read

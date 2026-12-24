@@ -40,7 +40,7 @@ test "an adapter called on a `&mut I` advances the caller's iterator" {
 }
 
 fn head<affine I: Iterator<Item = i32>>(it: I) -> Option<i32> with _ {
-    let mut it = it;
+    let mut it = move it;
     return it.next();
 }
 

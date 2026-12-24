@@ -58,6 +58,6 @@ export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Web
         return;
     };
     gpu.spread_experts();
-    let mut model = Model::load(gpu, WEBGPU_BUDGET).unwrap();
+    let mut model = Model::load(move gpu, WEBGPU_BUDGET).unwrap();
     timed_by("gpt-oss-20b", &mut model, |m, ids| m.continued(ids, STEPS).0);
 }

@@ -1,0 +1,37 @@
+// A copyable value given away by `move` is gone, as an affine one is, until
+// the variable is assigned again (WEP: Second-Class References).
+
+struct Pair {
+    left: List<i32>,
+    right: List<i32>,
+}
+
+fn total(xs: List<i32>) -> i32 {
+    return xs.len();
+}
+
+test {
+    let xs: List<i32> = [1];
+    total(move xs);
+    total(xs);
+
+    let p = Pair { left: [1], right: [2] };
+    total(move p.left);
+    total(p.right);
+    total(p.left);
+
+    let ys: List<i32> = [1];
+    for let _i of 0..<2 {
+        total(move ys);
+    }
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":16:11: analysis error: `xs` used after it was moved (moved at 15:16)",
+    "compile_errors_contains": [
+        "`p` used after it was moved (moved at 19:16)",
+        "`ys` used after it was moved (moved at 25:20)"
+    ]
+}

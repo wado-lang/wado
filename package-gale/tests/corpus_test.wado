@@ -21,7 +21,7 @@ fn collect(argv: List<String>, flags: List<String>) -> [List<String>, Console] w
         collect_paths(&argv, [".rs"], flags);
     };
     console.end_writes();
-    return [paths, console];
+    return [paths, move console];
 }
 
 test "a --paths-from list gives one path per line, blank lines skipped" {
@@ -87,7 +87,7 @@ fn ratchet_run(baseline: &String, counts: HashMap<String, i32>, update: bool) ->
         ratchet(*baseline, &counts, update, NOUN, REMEDY);
     };
     console.end_writes();
-    return [status, console];
+    return [status, move console];
 }
 
 test "counts that match the baseline pass" {

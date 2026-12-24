@@ -61,8 +61,8 @@ export fn run() with Stdout {
     };
     with &mut f do {
         let [rx, tx] = Future::<i32>::new();
-        tx.write(42);
-        let value = rx.read();
+        (move tx).write(42);
+        let value = (move rx).read();
         assert value matches { Some(42) };
     }
     assert f.write_count == 1;

@@ -29,7 +29,7 @@ export fn run() with (Stdout, Stderr, Preopens) {
         OpenFlags::Create | OpenFlags::Truncate,
         DescriptorFlags::Write | DescriptorFlags::Read,
     ).wait();
-    if let Err(_) = file_result {
+    if let Err(_) = move file_result {
         eprintln("setup: failed to create alpha.txt");
         return;
     }
@@ -94,8 +94,8 @@ export fn run() with (Stdout, Stderr, Preopens) {
             }
         }
     }
-    _done.drop();
-    dir_stream.drop();
+    (move _done).drop();
+    (move dir_stream).drop();
 
     if found_alpha {
         println("read_directory: found alpha.txt");

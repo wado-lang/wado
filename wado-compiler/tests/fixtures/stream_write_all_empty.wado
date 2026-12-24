@@ -8,8 +8,8 @@ export fn run() with Stdout {
     let empty: List<u8> = [];
     assert tx.write_all(empty) == CopyResult::Completed;
     assert tx.write_raw_all(empty.as_slice()) == CopyResult::Completed;
-    tx.drop();
-    rx.drop();
+    (move tx).drop();
+    (move rx).drop();
     println("empty write ok");
 }
 

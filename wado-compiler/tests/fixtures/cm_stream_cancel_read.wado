@@ -5,10 +5,10 @@ use { println, Stdout } from "core:cli";
 
 export fn run() with Stdout {
     let [rx, tx] = Stream::<u8>::new();
-    let copy = rx.start_read(1);
-    builtin::drop(copy);
+    let copy = (move rx).start_read(1);
+    builtin::drop(move copy);
     println(`cancelled`);
-    tx.drop();
+    (move tx).drop();
 }
 
 __DATA__

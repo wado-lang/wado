@@ -1625,7 +1625,7 @@ affine struct Matcher {
 impl Matcher {
     fn of(bytes: LinearArray<u8>, len: i32) -> Matcher {
         return Matcher {
-            bytes,
+            bytes: move bytes,
             len,
             head: LinearArray::<i32>::filled(WINDOW, -1),
             prev: LinearArray::<i32>::filled(WINDOW, -1),
@@ -1754,7 +1754,7 @@ fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
         return bw.output;
     }
 
-    let mut matcher = Matcher::of(lowered, input_len);
+    let mut matcher = Matcher::of(move lowered, input_len);
 
     let mut pos = 0;
     while pos < input_len {
@@ -2526,7 +2526,7 @@ fn lz77_tokens(lowered: LinearArray<u8>, input_len: i32, strategy: i32, config: 
         return rle_tokens(&lowered, input_len);
     }
     // Z_DEFAULT_STRATEGY or Z_FILTERED: full LZ77 matching.
-    let mut matcher = Matcher::of(lowered, input_len);
+    let mut matcher = Matcher::of(move lowered, input_len);
     if config.use_lazy {
         return lazy_tokens(&mut matcher, config);
     }
@@ -2547,7 +2547,7 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
     // Strategy: Z_FIXED always uses fixed Huffman
     if strategy == 4 {
         // Z_FIXED
-        return huffman_lowered(input, lowered);
+        return huffman_lowered(input, move lowered);
     }
 
     let config = get_deflate_config(level);
@@ -2566,7 +2566,7 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
         return bw.output;
     }
 
-    let tokens = lz77_tokens(lowered, input_len, strategy, &config);
+    let tokens = lz77_tokens(move lowered, input_len, strategy, &config);
 
     let sym_count = tokens.len();
 
@@ -2636,7 +2636,7 @@ fn zlib_compress(input: &ByteList, level: i32, strategy: i32) -> ByteList {
     // One copy into linear memory serves the checksum and, above level 0, the matcher.
     let lowered = lower_padded(input);
     let checksum = adler32(adler32_init(), &lowered, 0, input.len());
-    return zlib_wrap(&deflate_lowered(input, lowered, level, strategy), level, checksum);
+    return zlib_wrap(&deflate_lowered(input, move lowered, level, strategy), level, checksum);
 }
 
 // Gzip header constants
@@ -2914,7 +2914,7 @@ fn gzip_compress(input: &ByteList, level: i32, strategy: i32, header: &GzipHeade
     // One copy into linear memory serves the checksum and, above level 0, the matcher.
     let lowered = lower_padded(input);
     let checksum = crc32(crc32_init(), &lowered, 0, input.len());
-    let deflated = deflate_lowered(input, lowered, level, strategy);
+    let deflated = deflate_lowered(input, move lowered, level, strategy);
     let mut output = gzip_header_bytes(header, deflated.len() + 64);
     output.extend(&deflated);
     output.push_le(checksum);

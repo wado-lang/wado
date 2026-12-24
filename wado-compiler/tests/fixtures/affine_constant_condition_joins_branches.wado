@@ -16,10 +16,10 @@ fn eat(t: Tok) -> i32 {
 export fn run() {
     let t = Tok { id: 1 };
     if false {
-        eat(t);
+        eat(move t);
     }
     eat(t);
 }
 
 __DATA__
-{"compile_error": ":21:9: analysis error: affine value `t` used after it was moved (moved at 19:13)"}
+{"compile_error": ":21:9: analysis error: affine value `t` used after it was moved (moved at 19:18)"}

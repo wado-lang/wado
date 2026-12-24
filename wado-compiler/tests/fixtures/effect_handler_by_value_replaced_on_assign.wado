@@ -38,7 +38,7 @@ test "a scalar handler by value keeps its changes for the block" {
 test "a newtype over a reference by value answers by its own impl" {
     let mut p = P { x: 0 };
     let h = &mut p as H;
-    with Tally => h do {
+    with Tally => move h do {
         assert Tally::next() == 10;
         assert Tally::next() == 20;
     }

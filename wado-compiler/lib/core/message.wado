@@ -60,7 +60,7 @@ impl SharedBytes {
         let stream = self.read_via_stream(offset, len as u64);
         let bytes = LinearArray::<u8>::read_stream_prefix(&stream, len);
         assert bytes.len() == len, "the host streams every byte of the range";
-        return bytes;
+        return move bytes;
     }
 }
 
@@ -97,7 +97,7 @@ internal fn respond_typed<Req: Deserialize, Resp: Serialize, E: Serialize, effec
         Err(why) => Outcome::Malformed(`${why}`),
     };
     return match encode(&outcome) {
-        Ok(message) => message,
+        Ok(message) => move message,
         Err(why) => encode(&Outcome::<Resp, E>::Malformed(`${why}`)).unwrap(),
     };
 }
@@ -148,7 +148,7 @@ impl<Req: Serialize, Resp: Deserialize, E: Deserialize> TypedResponder<Req, Resp
     /// The typed view of `responder`, whose receiver answers with [`respond_typed`]
     /// from an entry of type `fn(Req) -> Result<Resp, E>`.
     internal fn new(responder: Responder) -> TypedResponder<Req, Resp, E> {
-        return TypedResponder { responder };
+        return TypedResponder { responder: move responder };
     }
 
     /// Sends `request`, and answers what the receiver returns. As with
@@ -156,7 +156,7 @@ impl<Req: Serialize, Resp: Deserialize, E: Deserialize> TypedResponder<Req, Resp
     pub fn request(&self, request: &Req) -> Reply<Resp, E> with Responder {
         return Reply {
             sent: match encode(request) {
-                Ok(message) => Ok(self.responder.request(message)),
+                Ok(message) => Ok(self.responder.request(move message)),
                 Err(why) => Err(`${why}`),
             },
         };
@@ -165,7 +165,7 @@ impl<Req: Serialize, Resp: Deserialize, E: Deserialize> TypedResponder<Req, Resp
     /// Ends the receiver, and returns once it has ended, as
     /// [`Responder::close`] does.
     pub fn close(self) with Responder {
-        Responder::close(self.responder).wait();
+        Responder::close(move self.responder).wait();
     }
 }
 
@@ -178,14 +178,14 @@ pub affine struct Reply<Resp, E> {
 impl<Resp: Deserialize, E: Deserialize> Reply<Resp, E> {
     /// Waits for the answer.
     pub fn wait(self) -> Result<Resp, Failure<E>> with WaitableSet {
-        let call = match self.sent {
-            Ok(call) => call,
+        let call = match move self.sent {
+            Ok(call) => move call,
             Err(why) => {
                 return Err(Failure::Malformed(why));
             },
         };
-        let reply = match call.wait() {
-            Ok(reply) => reply,
+        let reply = match (move call).wait() {
+            Ok(reply) => move reply,
             Err(why) => {
                 return Err(Failure::Request(why));
             },

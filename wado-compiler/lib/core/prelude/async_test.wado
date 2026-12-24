@@ -2,7 +2,7 @@ use { CopyBuffer } from "core:prelude/async.wado";
 
 test "a lent destination takes no more than its room, whatever the read asks" {
     let [rx, tx] = Stream::<u8>::new();
-    let writing = tx.start_write([1, 2, 3, 4, 5, 6, 7, 8]);
+    let writing = (move tx).start_write([1, 2, 3, 4, 5, 6, 7, 8]);
     let ptr = builtin::realloc(0, 0, 1, 8);
     for let i of 0..<8 {
         builtin::store(ptr + i, 0xAA as u8);
@@ -10,16 +10,16 @@ test "a lent destination takes no more than its room, whatever the read asks" {
     let chunk = rx.begin_read(4096, ReadInto::lent(ptr, 4, Shared::new(true))).settle(&rx);
     assert chunk.items == [1, 2, 3, 4];
     assert builtin::load::<u8>(ptr + 4) == 0xAA;
-    rx.drop();
-    let [writer, _] = writing.finish();
-    writer.drop();
+    (move rx).drop();
+    let [writer, _] = (move writing).finish();
+    (move writer).drop();
     let _ = builtin::realloc(ptr, 8, 1, 0);
 }
 
 #[expect_trap]
 test "a lent destination traps once its lend has ended" {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let ptr = builtin::realloc(0, 0, 1, 4);
     let _ = rx.begin_read(4, ReadInto::lent(ptr, 4, Shared::new(false))).settle(&rx);
 }
@@ -28,57 +28,57 @@ test "a lent destination traps once its lend has ended" {
 
 test "a read offering more room than one copy moves does not trap" {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
-    let [rx, chunk] = rx.start_read(1 << 28).finish();
-    rx.drop();
+    (move tx).drop();
+    let [rx, chunk] = (move rx).start_read(1 << 28).finish();
+    (move rx).drop();
     assert chunk.items.is_empty();
     assert chunk.result == CopyResult::Dropped;
 }
 
 test "a read copy dropped in flight cancels, and the writer sees the end go" {
     let [rx, tx] = Stream::<u8>::new();
-    let reading = rx.start_read(4);
+    let reading = (move rx).start_read(4);
     assert reading.wait_on() matches { Host(_) };
-    builtin::drop(reading);
-    let [tx, written] = tx.start_write([1]).finish();
-    tx.drop();
+    builtin::drop(move reading);
+    let [tx, written] = (move tx).start_write([1]).finish();
+    (move tx).drop();
     assert written.result == CopyResult::Dropped;
 }
 
 test "a write copy dropped in flight cancels, and the reader sees the end go" {
     let [rx, tx] = Stream::<u8>::new();
-    let writing = tx.start_write([1, 2]);
+    let writing = (move tx).start_write([1, 2]);
     assert writing.wait_on() matches { Host(_) };
-    builtin::drop(writing);
-    let [rx, chunk] = rx.start_read(4).finish();
-    rx.drop();
+    builtin::drop(move writing);
+    let [rx, chunk] = (move rx).start_read(4).finish();
+    (move rx).drop();
     assert chunk.result == CopyResult::Dropped;
 }
 
 test "a copy a set reported finishes on what the set took" {
     let [reader, writer] = Stream::<u8>::new();
     let mut set = Selector::<ReadCopy<u8>>::new();
-    set.insert(reader.start_read(4));
-    let writing = writer.start_write([7, 8]);
+    set.insert((move reader).start_read(4));
+    let writing = (move writer).start_write([7, 8]);
     let ready = set.wait();
     assert ready.event matches { Copied(_::Completed) };
-    let [rx, chunk] = ready.member.finish();
-    rx.drop();
-    let [tx, _] = writing.finish();
-    tx.drop();
+    let [rx, chunk] = (move ready.member).finish();
+    (move rx).drop();
+    let [tx, _] = (move writing).finish();
+    (move tx).drop();
     assert chunk.items == [7, 8];
 }
 
 test "a set hands back the data a member carries beside it" {
     let [reader, writer] = Stream::<u8>::new();
     let mut set = Selector::<[ReadCopy<u8>, String]>::new();
-    set.insert([reader.start_read(4), "tag"]);
-    let writing = writer.start_write([3]);
+    set.insert([(move reader).start_read(4), "tag"]);
+    let writing = (move writer).start_write([3]);
     let [copy, tag] = set.wait().member;
-    let [rx, chunk] = copy.finish();
-    rx.drop();
-    let [tx, _] = writing.finish();
-    tx.drop();
+    let [rx, chunk] = (move copy).finish();
+    (move rx).drop();
+    let [tx, _] = (move writing).finish();
+    (move tx).drop();
     assert tag == "tag";
     assert chunk.items == [3];
 }
@@ -86,51 +86,51 @@ test "a set hands back the data a member carries beside it" {
 test "a copy a set reported drops without a cancel" {
     let [reader, writer] = Stream::<u8>::new();
     let mut set = Selector::<ReadCopy<u8>>::new();
-    set.insert(reader.start_read(4));
-    let writing = writer.start_write([9]);
+    set.insert((move reader).start_read(4));
+    let writing = (move writer).start_write([9]);
     builtin::drop(set.wait().member);
-    let [tx, written] = writing.finish();
-    tx.drop();
+    let [tx, written] = (move writing).finish();
+    (move tx).drop();
     assert written.rest.is_empty();
 }
 
 test "a write copy a set reported drops without a cancel" {
     let [reader, writer] = Stream::<u8>::new();
     let mut set = Selector::<WriteCopy<u8>>::new();
-    set.insert(writer.start_write([5]));
-    let [rx, chunk] = reader.start_read(4).finish();
-    rx.drop();
+    set.insert((move writer).start_write([5]));
+    let [rx, chunk] = (move reader).start_read(4).finish();
+    (move rx).drop();
     builtin::drop(set.wait().member);
     assert chunk.items == [5];
 }
 
 test "a copy that settled as it started enters ready with its result" {
     let [reader, writer] = Stream::<u8>::new();
-    let writing = writer.start_write([6]);
+    let writing = (move writer).start_write([6]);
     let mut set = Selector::<ReadCopy<u8>>::new();
-    set.insert(reader.start_read(4));
+    set.insert((move reader).start_read(4));
     let ready = set.wait();
     assert ready.event matches { Copied(_::Completed) };
-    let [rx, chunk] = ready.member.finish();
-    rx.drop();
-    let [tx, _] = writing.finish();
-    tx.drop();
+    let [rx, chunk] = (move ready.member).finish();
+    (move rx).drop();
+    let [tx, _] = (move writing).finish();
+    (move tx).drop();
     assert chunk.items == [6];
 }
 
 test "a copy one set reported enters another ready" {
     let [reader, writer] = Stream::<u8>::new();
     let mut first = Selector::<ReadCopy<u8>>::new();
-    first.insert(reader.start_read(4));
-    let writing = writer.start_write([7]);
+    first.insert((move reader).start_read(4));
+    let writing = (move writer).start_write([7]);
     let mut second = Selector::<ReadCopy<u8>>::new();
     second.insert(first.wait().member);
     let ready = second.wait();
     assert ready.event matches { Copied(_::Completed) };
-    let [rx, chunk] = ready.member.finish();
-    rx.drop();
-    let [tx, _] = writing.finish();
-    tx.drop();
+    let [rx, chunk] = (move ready.member).finish();
+    (move rx).drop();
+    let [tx, _] = (move writing).finish();
+    (move tx).drop();
     assert chunk.items == [7];
 }
 
@@ -138,20 +138,20 @@ test "copies a set reported finish in any order" {
     let [reader_a, writer_a] = Stream::<u8>::new();
     let [reader_b, writer_b] = Stream::<u8>::new();
     let mut set = Selector::<ReadCopy<u8>>::new();
-    set.insert(reader_a.start_read(4));
-    set.insert(reader_b.start_read(4));
-    let writing_a = writer_a.start_write([1]);
-    let writing_b = writer_b.start_write([2]);
+    set.insert((move reader_a).start_read(4));
+    set.insert((move reader_b).start_read(4));
+    let writing_a = (move writer_a).start_write([1]);
+    let writing_b = (move writer_b).start_write([2]);
     let first = set.wait().member;
     let second = set.wait().member;
-    let [rx2, chunk2] = second.finish();
-    let [rx1, chunk1] = first.finish();
-    rx1.drop();
-    rx2.drop();
-    let [tx_a, _] = writing_a.finish();
-    tx_a.drop();
-    let [tx_b, _] = writing_b.finish();
-    tx_b.drop();
+    let [rx2, chunk2] = (move second).finish();
+    let [rx1, chunk1] = (move first).finish();
+    (move rx1).drop();
+    (move rx2).drop();
+    let [tx_a, _] = (move writing_a).finish();
+    (move tx_a).drop();
+    let [tx_b, _] = (move writing_b).finish();
+    (move tx_b).drop();
     assert chunk1.items.len() + chunk2.items.len() == 2;
 }
 
@@ -159,44 +159,44 @@ test "a copy reported again and again holds no other back" {
     let [busy, busy_tx] = Stream::<u8>::new();
     let [other, other_tx] = Stream::<u8>::new();
     let mut set = Selector::<[ReadCopy<u8>, bool]>::new();
-    set.insert([busy.start_read(1), true]);
-    set.insert([other.start_read(1), false]);
+    set.insert([(move busy).start_read(1), true]);
+    set.insert([(move other).start_read(1), false]);
     busy_tx.write_all([1]);
     other_tx.write_all([2]);
     let mut reports = 0;
     loop {
         let [copy, is_busy] = set.wait().member;
-        let [end, _] = copy.finish();
+        let [end, _] = (move copy).finish();
         if !is_busy {
-            end.drop();
+            (move end).drop();
             break;
         }
         reports += 1;
         assert reports < 10;
-        set.insert([end.start_read(1), true]);
+        set.insert([(move end).start_read(1), true]);
         busy_tx.write_all([1]);
     }
-    builtin::drop(set);
-    busy_tx.drop();
-    other_tx.drop();
+    builtin::drop(move set);
+    (move busy_tx).drop();
+    (move other_tx).drop();
 }
 
 test "write_all ends once a waiting reader takes everything" {
     let [reader, writer] = Stream::<u8>::new();
-    let reading = reader.start_read(4);
+    let reading = (move reader).start_read(4);
     assert writer.write_all([1, 2]) == CopyResult::Completed;
-    writer.drop();
-    let [rx, chunk] = reading.finish();
-    rx.drop();
+    (move writer).drop();
+    let [rx, chunk] = (move reading).finish();
+    (move rx).drop();
     assert chunk.items == [1, 2];
 }
 
 test "write_all stops where the reader drops" {
     let [rx, tx] = Stream::<u8>::new();
-    rx.drop();
+    (move rx).drop();
     assert tx.write_all([]) == CopyResult::Completed;
     assert tx.write_all([1, 2]) == CopyResult::Dropped;
-    tx.drop();
+    (move tx).drop();
 }
 
 global mut COUNTED_DROPS: i32 = 0;
@@ -215,7 +215,7 @@ impl Drop for Counted {
 fn delivered_write(delivered: i32, data: List<Counted>) -> StartedWrite<Counted> {
     return StartedWrite {
         buffer: CopyBuffer { handle: 0, packed: delivered << 4, ptr: 0, size: 0, align: 1, set: null },
-        data,
+        data: move data,
     };
 }
 
@@ -226,7 +226,7 @@ test "what a write copy delivered is the reader's, and never drops here" {
         Counted { id: 10 },
     ]).settle();
     assert COUNTED_DROPS == 0;
-    builtin::drop(written);
+    builtin::drop(move written);
     assert COUNTED_DROPS == 10;
 
     COUNTED_DROPS = 0;
@@ -254,7 +254,7 @@ impl Stream<u8> for AskedReads {
 
 fn asked_reading_bytes(sized: bool) -> List<i32> with Stream {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut reads = AskedReads { asked: [] };
     with &mut reads do {
         if sized {
@@ -263,7 +263,7 @@ fn asked_reading_bytes(sized: bool) -> List<i32> with Stream {
             let _ = rx.read_to_end_bytes();
         }
     };
-    rx.drop();
+    (move rx).drop();
     return reads.asked;
 }
 
@@ -274,9 +274,9 @@ test "a byte stream is read to its end 64 KiB a copy" {
 
 test "a copy a handler settled reports what the handler said" {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let chunk = StartedRead::<u8>::settled(StreamChunk { items: [], result: CopyResult::Cancelled }).settle(&rx);
-    rx.drop();
+    (move rx).drop();
     assert chunk.result == CopyResult::Cancelled;
     assert StartedWrite::<u8>::settled(StreamWrite {
         rest: [3],

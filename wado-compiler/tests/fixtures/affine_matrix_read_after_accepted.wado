@@ -39,7 +39,7 @@ fn make(id: i32) -> Tok {
 fn keep<affine T>(x: T) {}
 
 fn pass<affine T>(x: T) -> T {
-    return x;
+    return move x;
 }
 
 interface Ask {
@@ -121,7 +121,7 @@ fn case_0(flag: bool) {
     let t = Tok { id: 0 };
     log_stdout("before");
     if flag {
-        eat_tok(t);
+        eat_tok(move t);
         return;
     }
     log_stdout("after");
@@ -133,7 +133,7 @@ fn case_1(flag: bool) {
     let t = Tok { id: 1 };
     log_stdout("before");
     if flag {
-        builtin::drop(t);
+        builtin::drop(move t);
         return;
     }
     log_stdout("after");
@@ -145,7 +145,7 @@ fn case_2(flag: bool) {
     let t = Tok { id: 2 };
     log_stdout("before");
     if flag {
-        let u = t;
+        let u = move t;
         return;
     }
     log_stdout("after");
@@ -157,7 +157,7 @@ fn case_3(flag: bool) {
     let t = Tok { id: 3 };
     log_stdout("before");
     if flag {
-        let p = [t, 1];
+        let p = [move t, 1];
         return;
     }
     log_stdout("after");
@@ -169,7 +169,7 @@ fn case_4(flag: bool) {
     let t = Tok { id: 4 };
     log_stdout("before");
     if flag {
-        let o = Option::Some(t);
+        let o = Option::Some(move t);
         return;
     }
     log_stdout("after");
@@ -181,7 +181,7 @@ fn case_5(flag: bool) {
     let t = Tok { id: 5 };
     log_stdout("before");
     if flag {
-        let w = t as RenamedTok;
+        let w = move t as RenamedTok;
         return;
     }
     log_stdout("after");
@@ -225,7 +225,7 @@ fn case_9(flag: bool) {
     let t = Tok { id: 9 };
     log_stdout("before");
     if flag {
-        keep(t);
+        keep(move t);
         return;
     }
     log_stdout("after");
@@ -237,7 +237,7 @@ fn case_10(flag: bool) {
     let t = Tok { id: 10 };
     log_stdout("before");
     if flag {
-        let u = pass(t);
+        let u = pass(move t);
         return;
     }
     log_stdout("after");
@@ -249,7 +249,7 @@ fn case_11(flag: bool) {
     let t = Tok { id: 11 };
     log_stdout("before");
     if flag {
-        let mut xs: List<Tok> = []; xs.push(t);
+        let mut xs: List<Tok> = []; xs.push(move t);
         return;
     }
     log_stdout("after");
@@ -261,7 +261,7 @@ fn case_12(flag: bool) {
     let t = Tok { id: 12 };
     log_stdout("before");
     if flag {
-        let mut o = Option::Some(t); let u = o.take();
+        let mut o = Option::Some(move t); let u = o.take();
         return;
     }
     log_stdout("after");
@@ -273,7 +273,7 @@ fn case_13(flag: bool) {
     let t = Tok { id: 13 };
     log_stdout("before");
     if flag {
-        let xs: List<Tok> = [t]; for let x of xs {}
+        let xs: List<Tok> = [move t]; for let x of move xs {}
         return;
     }
     log_stdout("after");
@@ -285,7 +285,7 @@ fn case_14(flag: bool) {
     let t = Tok { id: 14 };
     log_stdout("before");
     if flag {
-        with Ask => t do { let _ = Ask::ask(); }
+        with Ask => move t do { let _ = Ask::ask(); }
         return;
     }
     log_stdout("after");
@@ -297,7 +297,7 @@ fn case_15(flag: bool) {
     let t = Tok { id: 15 };
     log_stdout("before");
     if flag {
-        let mut sink = Sink { n: 0 }; with SinkTok => &mut sink do { let _ = SinkTok::put(t); }
+        let mut sink = Sink { n: 0 }; with SinkTok => &mut sink do { let _ = SinkTok::put(move t); }
         return;
     }
     log_stdout("after");

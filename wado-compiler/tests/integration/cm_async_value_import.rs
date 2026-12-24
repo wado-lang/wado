@@ -11,14 +11,14 @@ use wado_compiler::{CompilerOptions, OptLevel};
 const DOUBLE_STREAM: &str = r#"
 export async fn double_stream(v: Stream<u32>) -> Stream<u32> with Stream {
     let [rx, tx] = Stream::<u32>::new();
-    task return rx;
+    task return move rx;
     let mut out: List<u32> = [];
     for let x of v.read_to_end() {
         out.push(x * 2);
     }
     tx.write_all(out);
-    v.drop();
-    tx.drop();
+    (move v).drop();
+    (move tx).drop();
 }
 "#;
 
@@ -79,12 +79,12 @@ use { println, Stdout } from "core:cli";
 
 export fn run() with Stdout {
     let [rx, tx] = Stream::<u32>::new();
-    let call = Dep::double_stream(rx);
+    let call = Dep::double_stream(move rx);
     tx.write_all([1, 2, 3]);
-    tx.drop();
-    let out = call.wait();
+    (move tx).drop();
+    let out = (move call).wait();
     let got = out.read_to_end();
-    out.drop();
+    (move out).drop();
     println(`${got:?}`);
 }
 "#,
@@ -104,12 +104,12 @@ use { println, Stdout } from "core:cli";
 
 export fn run() with Stdout {
     let [rx, tx] = Stream::<u32>::new();
-    let call = double_stream(rx);
+    let call = double_stream(move rx);
     tx.write_all([5, 6]);
-    tx.drop();
-    let out = call.wait();
+    (move tx).drop();
+    let out = (move call).wait();
     let got = out.read_to_end();
-    out.drop();
+    (move out).drop();
     println(`${got:?}`);
 }
 "#,
@@ -130,17 +130,17 @@ use { double_stream } from "./dep.wasm" with { type: "wasm" };
 use { println, Stdout } from "core:cli";
 
 fn read_once<T>(s: Stream<T>) -> [Stream<T>, StreamChunk<T>] with Stream {
-    return s.start_read(16).finish();
+    return (move s).start_read(16).finish();
 }
 
 export fn run() with Stdout {
     let [rx, tx] = Stream::<u32>::new();
-    let call = double_stream(rx);
+    let call = double_stream(move rx);
     tx.write_all([4, 5]);
-    tx.drop();
-    let out = call.wait();
-    let [out, chunk] = read_once::<u32>(out);
-    out.drop();
+    (move tx).drop();
+    let out = (move call).wait();
+    let [out, chunk] = read_once::<u32>(move out);
+    (move out).drop();
     let got = chunk.items;
     println(`${got:?}`);
 }
@@ -155,12 +155,12 @@ fn future_round_trips_through_an_imported_world_function() {
     let stdout = run_against_dep(
         r#"
 export fn triple_future(v: Future<u32>) -> Future<u32> with Future {
-    let value = v.read();
+    let value = (move v).read();
     let [rx, tx] = Future::<u32>::new();
     if let Some(x) = value {
-        tx.write(x * 3);
+        (move tx).write(x * 3);
     }
-    return rx;
+    return move rx;
 }
 "#,
         r#"
@@ -169,9 +169,9 @@ use { println, Stdout } from "core:cli";
 
 export fn run() with (Stdout, Future) {
     let [rx, tx] = Future::<u32>::new();
-    tx.write(7);
-    let out = triple_future(rx);
-    let got = out.read();
+    (move tx).write(7);
+    let out = triple_future(move rx);
+    let got = (move out).read();
     println(`${got:?}`);
 }
 "#,
