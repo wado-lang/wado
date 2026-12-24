@@ -645,7 +645,7 @@ three processes, on 2026-12-24:
 | Entry                                     | Time a token |
 | ----------------------------------------- | ------------ |
 | a step a call                             | 10.5 ms      |
-| 31 steps a call                           | 3.14 ms      |
+| 31 steps a call                           | 3.15 ms      |
 | the step's `optimal_seconds`, for a `v5e` | 0.862 ms     |
 
 [The benchmarks](../benchmark/README.md#on-a-tpu) time the same arms against JAX.

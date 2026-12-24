@@ -140,3 +140,7 @@ first node it refuses, so this shows the rest before the build reaches them.
 [`benchmark/`](../benchmark/README.md) times Loam's backends against
 onnxruntime, in the format of the repository's `benchmark/`. Its README says
 how to fetch the models and run it.
+
+`tools/tpu.sh` runs a job on a Cloud TPU VM and deletes the VM afterwards. The
+TPU costs money, and `--rehearse` runs the same job on a cheap VM first. The
+benchmark's `gemma3-270m-tpu` task runs Loam and JAX through it.
