@@ -3999,9 +3999,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let mut asking = bound.clone();
         asking.assoc_types.clear();
-        self.rereading_bound(|e| {
-            e.under_self_binding(self_binding, |e| e.declared_bound(&asking))
-        })
+        self.rereading_bound(|e| e.under_self_binding(self_binding, |e| e.declared_bound(&asking)))
     }
 
     /// Hold `subject`, which meets `bound`, to what it says of its trait's
