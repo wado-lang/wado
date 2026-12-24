@@ -1262,6 +1262,8 @@ test {
 }
 ```
 
+A method's default may name `Self` and the parameters of the block or trait around the method. Each stands for what it is at the call's receiver.
+
 A default may name a parameter to its left, and stands for that parameter's argument. One naming a parameter at or after its own slot is rejected, since no argument has settled it yet:
 
 <!-- {"fixture":"spec_functions_type_param_defaults.wado"} -->

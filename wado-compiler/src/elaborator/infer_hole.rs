@@ -8,7 +8,7 @@
 use crate::compiler_host::{CompilerHost, DiagnosticSpan};
 use crate::defs::DefId;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::tir::{EffectRef, EffectRows, InferVarId, ResolvedType, StructDef, TypeId};
+use crate::tir::{EffectRef, EffectRows, InferVarId, ResolvedType, StructDef, TraitRef, TypeId};
 use crate::token::Span;
 use crate::type_table::{DeclaredBound, TypeTable};
 
@@ -2034,10 +2034,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         decided
     }
 
-    /// `link` at the answered `owner`: the target is answered by the owner's
-    /// projection or held to it, and whether that is decided. A projection
-    /// that is not there, or not a tuple a pack takes, leaves the target to
-    /// its own report.
+    /// `link` at the answered `owner`: the target is answered by each of the
+    /// owner's projections or held to it, and whether that is decided. With no
+    /// projection there, the target is left to its own report.
     fn settle_projection_of(
         &mut self,
         link: &ProjectionLink,
@@ -2048,10 +2047,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(trait_args) = self.trait_args_at(link.trait_, owner, written) else {
             return true;
         };
-        let Some(answer) = self.bound_projection(owner, link.trait_, trait_args, &link.assoc)
-        else {
-            return true;
-        };
+        let trait_ = TraitRef::new(link.trait_, trait_args);
+        let mut decided = true;
+        for answer in self.bound_projections(owner, &trait_, &link.assoc) {
+            decided &= self.settle_projection_at(link, owner, answer);
+        }
+        decided
+    }
+
+    /// [`Self::settle_projection_of`] at one projection, `answer`.
+    fn settle_projection_at(
+        &mut self,
+        link: &ProjectionLink,
+        owner: TypeId,
+        answer: TypeId,
+    ) -> bool {
         self.equate(answer, link.target);
         // Solving fills the holes and leaves the rest of the target as
         // written, which the answer must still match: `[i32, U]` against

@@ -2111,6 +2111,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         method_type_params: &[ast::GenericParam],
         declaring: SelfBinding,
+        impl_args: &[(ParamRef, TypeId)],
         slots: &[TypeId],
         declaring_module: Option<ModuleSource>,
         inferred: &mut [TypeId],
@@ -2126,6 +2127,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let defaults = self.resolve_method_type_param_defaults(
             method_type_params,
             declaring,
+            impl_args,
             slots,
             declaring_module,
         );
@@ -2143,7 +2145,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Resolve each method type parameter's declared type default, with `Self`
-    /// set to the concrete receiver and `resolving_home` pointed at the
+    /// set to the concrete receiver, the parameters around the method standing
+    /// for what `impl_args` pairs them with, and `resolving_home` pointed at the
     /// declaring module — a default may name a type private to that module
     /// (`<T = Priv>`), which the call site cannot resolve.
     ///
@@ -2155,6 +2158,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         method_type_params: &[ast::GenericParam],
         declaring: SelfBinding,
+        impl_args: &[(ParamRef, TypeId)],
         slots: &[TypeId],
         declaring_module: Option<ModuleSource>,
     ) -> Vec<Option<TypeId>> {
@@ -2168,11 +2172,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             s.with_resolving_home(declaring_module, |s| {
                 let mut scope = s.enter_inherited_type_param_scope();
                 scope.annotate_ctx.trait_ctx.clear_binders();
-                scope.register_generic_params(owner, method_type_params, 0);
-                method_type_params
-                    .iter()
-                    .map(|p| p.default.as_ref().map(|ty| scope.resolve_type(ty)))
-                    .collect()
+                scope.with_type_params_bound(impl_args, |scope| {
+                    scope.register_generic_params(owner, method_type_params, 0);
+                    method_type_params
+                        .iter()
+                        .map(|p| p.default.as_ref().map(|ty| scope.resolve_type(ty)))
+                        .collect()
+                })
             })
         })
     }
@@ -2190,6 +2196,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         own_params: &[ast::GenericParam],
         own_ids: &[TypeId],
         declaring: SelfBinding,
+        impl_args: &[(ParamRef, TypeId)],
         mut known: Vec<TypeId>,
         declaring_module: Option<ModuleSource>,
     ) -> Vec<DefaultTypeBinding> {
@@ -2201,6 +2208,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.method_type_args_for_value_defaults(
             own_params,
             declaring,
+            impl_args,
             own_ids,
             declaring_module,
             &mut known,
@@ -2229,6 +2237,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         method_type_params: &[ast::GenericParam],
         declaring: SelfBinding,
+        impl_args: &[(ParamRef, TypeId)],
         slots: &[TypeId],
         declaring_module: Option<ModuleSource>,
         known: &mut [TypeId],
@@ -2246,6 +2255,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let defaults = self.resolve_method_type_param_defaults(
             method_type_params,
             declaring,
+            impl_args,
             slots,
             declaring_module,
         );
@@ -2350,7 +2360,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected_return_type,
             self_binding,
             declaring_module,
-            impl_args: _,
+            impl_args,
             inst,
             ..
         } = input;
@@ -2383,6 +2393,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.fill_defaulted_method_type_args(
             &method_type_params,
             self_binding,
+            impl_args,
             slots,
             declaring_module,
             &mut inferred,

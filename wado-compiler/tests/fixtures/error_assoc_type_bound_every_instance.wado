@@ -1,0 +1,41 @@
+// A subtrait may reach the trait declaring an associated type at several
+// argument lists. What a bound says of the type holds at each of them.
+
+trait Conv<I> with () { type Out; fn conv(&self, i: I) -> Self::Out; }
+
+trait IntFirst: Conv<i32> + Conv<String> with () {}
+
+trait StringFirst: Conv<String> + Conv<i32> with () {}
+
+struct Num { n: i32 }
+
+struct Call { f: fn() }
+
+impl Conv<i32> for Num { type Out = Call; fn conv(&self, i: i32) -> Call { return Call { f: || {} }; } }
+
+impl Conv<String> for Num { type Out = i32; fn conv(&self, i: String) -> i32 { return self.n; } }
+
+impl IntFirst for Num {}
+
+impl StringFirst for Num {}
+
+fn bounded<T: IntFirst<Out: Ord>>(t: &T) -> bool { return t.conv(1) < t.conv(2); }
+
+fn bounded_reordered<T: StringFirst<Out: Ord>>(t: &T) -> bool { return t.conv(1) < t.conv(2); }
+
+fn pinned<T: IntFirst<Out = i32>>(t: &T) -> i32 { return t.conv(1); }
+
+fn pinned_reordered<T: StringFirst<Out = i32>>(t: &T) -> i32 { return t.conv(1); }
+
+export fn run() {
+    let num = Num { n: 1 };
+    bounded(&num);
+    bounded_reordered(&num);
+    pinned(&num);
+    pinned_reordered(&num);
+}
+
+__DATA__
+{
+  "compile_error": ":32:5: analysis error: type 'Call' does not implement trait 'Ord' required by bound on 'IntFirst::Out'; 33:5: type 'Call' does not implement trait 'Ord' required by bound on 'StringFirst::Out'; 34:5: type 'Num' does not satisfy the associated type 'IntFirst::Out = i32': it is 'Call'; 35:5: type 'Num' does not satisfy the associated type 'StringFirst::Out = i32': it is 'Call'"
+}

@@ -10,7 +10,9 @@ use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, display_generic_name, unalias_namespace_member};
 use crate::resolve::Resolution;
 use crate::source_place;
-use crate::tir::{EffectRows, FunctionRef, ResolvedType, TypeArgMap, TypeId, TypeParamId};
+use crate::tir::{
+    EffectRows, FunctionRef, ResolvedType, TraitRef, TypeArgMap, TypeId, TypeParamId,
+};
 use crate::type_table::TypeTable;
 
 use super::callee::CalleeRef;
@@ -20,6 +22,7 @@ use super::infer::unify;
 use super::infer_hole::{BoundRows, BoundSite, PinnedMember, uninferable_type_param};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, static_slot_owner};
 use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
+use super::method_lookup::settled_args;
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope};
 use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
 use super::sig::{DeclSig, MethodSig, Param};
@@ -2393,6 +2396,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let newtype = (&owner != receiver.key())
                     .then(|| receiver.key().decl())
                     .flatten();
+                if newtype.is_some()
+                    && let Some(inst) = &slot_instantiation
+                    && let Some(sig) =
+                        self.owner_static_sig(receiver, method_name, SigChoice::Any, &[])
+                    && sig.decl.type_param_ids() == callee_slots
+                {
+                    // An argument is typed at the shape the newtype gives the
+                    // owner's arguments: `[1]` is a `List` under
+                    // `type Listed<T> = Wrap<List<T>>`.
+                    let slots = self.instantiate_types(&callee_slots[..declaring_slot_count], inst);
+                    let owner_args = self.declaring_slot_values(&sig, &slots);
+                    self.newtype_at_base_args(receiver.key(), owner.decl(), &owner_args, call.span);
+                }
                 self.at_inherited_base(newtype, owner.decl(), &[], expected_type)
                     .1
             }
@@ -3289,6 +3305,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     own.params,
                     own.ids,
                     receiver,
+                    &settled_args(&bindings),
                     own.known,
                     Some(home.clone()),
                 );
@@ -4023,20 +4040,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         else {
             return false;
         };
+        let trait_ = TraitRef::new(trait_, trait_args);
         let mut progressed = false;
         for pin in &bound.assoc_types {
             let Some(slot) = open(self, pin, args) else {
                 continue;
             };
-            // A forwarded owner may answer with one of the caller's
+            // One answer settles the slot, and the pin's check holds the others
+            // to it. A forwarded owner may answer with one of the caller's
             // parameters, which still reads as open.
-            let pinned = PinnedMember::of(pin);
-            if let Some(resolved) =
-                self.bound_projection(owner, trait_, trait_args.clone(), &pinned)
-                && resolved != args[slot]
-            {
+            let answers = self.bound_projections(owner, &trait_, &PinnedMember::of(pin));
+            if let Some(&resolved) = answers.first() {
+                progressed |= resolved != args[slot];
                 args[slot] = resolved;
-                progressed = true;
             }
         }
         for asked in &bound.assoc_bounds {
@@ -4044,12 +4060,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 name: asked.name.clone(),
                 spreads_pack: false,
             };
-            let Some(member) = self.bound_projection(owner, trait_, trait_args.clone(), &member)
-            else {
-                continue;
-            };
-            for bound in &asked.bounds {
-                progressed |= self.answer_pinned_slots(bound, member, names, args);
+            for member in self.bound_projections(owner, &trait_, &member) {
+                for bound in &asked.bounds {
+                    progressed |= self.answer_pinned_slots(bound, member, names, args);
+                }
             }
         }
         progressed
@@ -4059,56 +4073,59 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// what its impl binds, or where `owner` is a parameter the caller forwards
     /// or a projection off one, the projection through the caller's own bounds.
     /// A pack spread (`[..F]`) takes a tuple's elements; anything else leaves
-    /// the pack open, for the pin's check to refute.
-    pub(super) fn bound_projection(
+    /// the pack open, for the pin's check to refute. One answer for each of
+    /// [`Self::declaring_instances`].
+    pub(super) fn bound_projections(
         &mut self,
         owner: TypeId,
-        trait_: DefId,
-        trait_args: Vec<TypeId>,
+        trait_: &TraitRef,
         assoc: &PinnedMember,
-    ) -> Option<TypeId> {
+    ) -> Vec<TypeId> {
         let forwarded =
             (self.scope_type_param_ids()).own_projection(&self.tysys.type_table.borrow(), owner);
-        let resolved = if forwarded {
-            self.forwarded_projection(owner, trait_, trait_args, &assoc.name)
-        } else {
-            self.settled_projection(owner, trait_, Some(&trait_args), &assoc.name)?
-        };
-        (!assoc.spreads_pack || self.tysys.type_table.borrow().is_tuple(resolved))
-            .then_some(resolved)
+        let mut answers = Vec::new();
+        for at in self.declaring_instances(owner, trait_, &assoc.name) {
+            let resolved = if forwarded {
+                Some(self.forwarded_projection(owner, at, &assoc.name))
+            } else {
+                self.settled_projection(owner, &at, &assoc.name)
+            };
+            answers.extend(resolved.filter(|&resolved| {
+                !assoc.spreads_pack || self.tysys.type_table.borrow().is_tuple(resolved)
+            }));
+        }
+        answers
     }
 
-    /// `owner`'s `assoc` under `trait_` at `trait_args`, or where they are not
-    /// known what its impls agree on, `owner` a type already settled.
+    /// `owner`'s `assoc` under `at`, every argument of its trait given, `owner`
+    /// a type already settled.
     pub(super) fn settled_projection(
         &self,
         owner: TypeId,
-        trait_: DefId,
-        trait_args: Option<&[TypeId]>,
+        at: &TraitRef,
         assoc: &str,
     ) -> Option<TypeId> {
         let resolved = self.tysys.type_table.borrow_mut().answer_projection(
             owner,
-            &trait_,
-            trait_args,
+            &at.decl,
+            Some(&at.args),
             assoc,
             &[],
         );
-        resolved.or_else(|| self.concrete_reflect_assoc_type(owner, trait_, assoc))
+        resolved.or_else(|| self.concrete_reflect_assoc_type(owner, at.decl, assoc))
     }
 
-    /// `owner`'s `assoc` under `trait_`, `owner` a parameter the caller
+    /// `owner`'s `assoc` under `at`, `owner` a parameter the caller
     /// forwards or a projection off one: what the caller's own bounds pin it
     /// to, else the projection.
-    fn forwarded_projection(
+    pub(super) fn forwarded_projection(
         &mut self,
         owner: TypeId,
-        trait_: DefId,
-        trait_args: Vec<TypeId>,
+        at: TraitRef,
         assoc: &str,
     ) -> TypeId {
         let of = BoundsOf::Type(owner);
-        if let Some(pinned) = self.frame_projection_of_trait(of, trait_, Some(&trait_args), assoc) {
+        if let Some(pinned) = self.frame_projection_of_trait(of, at.decl, Some(&at.args), assoc) {
             return pinned;
         }
         self.tysys
@@ -4116,8 +4133,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow_mut()
             .make_assoc_type_projection(
                 owner,
-                trait_,
-                trait_args,
+                at.decl,
+                at.args,
                 assoc.to_string(),
                 Vec::new(),
                 Vec::new(),

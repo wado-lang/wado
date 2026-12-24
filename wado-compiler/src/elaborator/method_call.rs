@@ -1857,14 +1857,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .receiver_generic_arity(receiver)
             .expect("a bare spelling omitting arguments names a generic");
         let args: Vec<TypeId> = (0..arity).map(|_| self.mint_infer_var()).collect();
-        Some(if self.lookup_generic_newtype_of_decl(def).is_some() {
-            self.generic_newtype_instance(def, args, None)
+        Some(self.generic_instance_of(def, args, None))
+    }
+
+    /// The type the generic declaration `def` is at `args`. `span` is
+    /// [`Self::generic_newtype_instance`]'s.
+    pub(super) fn generic_instance_of(
+        &mut self,
+        def: DefId,
+        args: Vec<TypeId>,
+        span: Option<Span>,
+    ) -> TypeId {
+        if self.lookup_generic_newtype_of_decl(def).is_some() {
+            self.generic_newtype_instance(def, args, span)
         } else {
             self.tysys
                 .type_table
                 .borrow_mut()
                 .make_generic_instance(def, args)
-        })
+        }
     }
 
     /// The trait arguments a turbofish on trait `head` writes. A `_` is a
@@ -2595,13 +2606,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 ..
             }
             | ResolvedType::Variant { def, .. }
-            | ResolvedType::Resource { def, .. } => self
-                .tysys
-                .type_table
-                .borrow_mut()
-                .make_generic_instance(def, args.to_vec()),
-            ResolvedType::Newtype { def, .. } => {
-                self.generic_newtype_instance(def, args.to_vec(), span)
+            | ResolvedType::Resource { def, .. }
+            | ResolvedType::Newtype { def, .. } => {
+                self.generic_instance_of(def, args.to_vec(), span)
             }
             // A turbofish with a `_` applies a generic declaration: a struct,
             // variant or resource instance, or a newtype.
