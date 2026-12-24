@@ -357,6 +357,22 @@ impl Engine {
         errors
     }
 
+    /// The file of each module analysing the open document `uri` loads as a
+    /// generator's output.
+    pub async fn generated_files<H: CompilerHost>(&self, uri: &str, host: &H) -> Vec<String> {
+        let snapshot = self
+            .snapshot(uri, host)
+            .await
+            .expect("an analysis probes an open document");
+        snapshot
+            .sem
+            .modules
+            .keys()
+            .filter(|module| matches!(module, ModuleSource::Redirected { .. }))
+            .filter_map(ModuleSource::file)
+            .collect()
+    }
+
     /// Compute (or reuse) a [`Snapshot`] for the given document.
     ///
     /// On a cache hit returns the same `Rc` so call sites that issue

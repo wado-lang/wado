@@ -433,3 +433,26 @@ fn an_output_outside_a_package_is_no_module_of_its_own() {
             "`./tools/generated/greeting.wado` is generated",
         ));
 }
+
+/// What the analysis loads as an output is one, its header cut or not.
+#[test]
+fn an_output_whose_header_was_cut_is_no_module_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = generating_beside_the_source(&dir);
+    let references = |notation: &str| {
+        wado_in(&app)
+            .args(["query", "references", "--symbol", notation])
+            .assert()
+    };
+    references("./src/lib.wado#helper").success();
+    write_under(
+        &dir,
+        "app/src/generated/greeting.wado",
+        "pub fn greeting() -> String { return \"cut\"; }\n",
+    );
+    references("./src/generated/greeting.wado#greeting")
+        .failure()
+        .stderr(predicate::str::contains(
+            "`./src/generated/greeting.wado` is generated",
+        ));
+}
