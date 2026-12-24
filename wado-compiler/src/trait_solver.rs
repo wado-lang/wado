@@ -18,8 +18,8 @@ pub use candidates::{
 pub use coherence::{CoherenceError, mark_rejected};
 pub use derive::{derive, derive_alongside, pair_comparisons, sourced, written_over};
 pub use holds::{
-    Asking, Holds, ImplBinding, MemberRead, Verdict, assoc_is, comparison_row, holds,
-    holds_with_args, impl_binding, member, names_unanswered, newtype_base, owed,
+    Asking, Holds, ImplBinding, MemberRead, Verdict, args_at_members, assoc_is, comparison_row,
+    holds, holds_with_args, impl_binding, member, names_unanswered, newtype_base, owed,
     written_comparison,
 };
 pub use program::{

@@ -1,0 +1,13 @@
+// No finite type is `Fed<A, _>` of itself, so nothing meets this pin.
+trait Src with () { type Item; }
+
+struct Fed<T: Src<Item = U>, U> { t: T, u: U }
+fn once<A: Src<Item = Fed<A, A::Item>>>(_a: &A) -> i32 { return 1; }
+
+test {}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":5:23: analysis error: type 'A' does not satisfy the associated type 'Src::Item = "
+}

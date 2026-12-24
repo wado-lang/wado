@@ -1,0 +1,18 @@
+// A generic receiver spelled without its arguments may be settled to a type a
+// literal still leaves open, as it does ahead of a field access. A blanket
+// covers it where some instance meets the bound.
+
+trait Src with () { fn get(&self) -> i32; }
+struct Bx<T> { t: T }
+impl<T> Src for Bx<T> { fn get(&self) -> i32 { return 1; } }
+
+trait Same with () { fn same(v: Self) -> Self; }
+impl<X: Src> Same for X { fn same(v: X) -> X { return v; } }
+
+test {
+    assert Bx::same(Bx { t: 3 }).t == 3;
+    assert Bx::same(Bx { t: 3 }).get() == 1;
+}
+
+__DATA__
+{"test": {}}

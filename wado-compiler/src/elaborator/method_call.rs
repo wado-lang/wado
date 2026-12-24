@@ -26,7 +26,7 @@ use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiation};
-use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl, settled_impl_args};
+use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl};
 use super::operators::receiver_subscripts_of;
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
@@ -37,7 +37,7 @@ use super::solver_bridge::Reach;
 use super::static_call::ReceiverId;
 use super::synth::ArgClass;
 use super::trait_query::{OnBoundTrait, SelfBinding};
-use super::typecheck::{Dereference, Settles};
+use super::typecheck::Dereference;
 use super::types::{FunctionContext, MethodInfo, MethodOwner, TraitLookup, TypeError};
 use super::tysys::TypeSystem;
 use super::{AbstractSelection, Elaborator, WrittenHead};
@@ -1018,7 +1018,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|expected| inherited.map_or(expected, |f| f.to_base(&self.tysys, expected)));
         let solve_params = InheritedFrame::solved_at(inherited, &self.tysys, &expected_param_types);
 
-        let impl_args = settled_impl_args(&impl_type_bindings);
+        let method_trait = trait_name.as_ref().and_then(FqTraitName::canonical);
+        let frame = SettledFrame {
+            impl_bindings: impl_type_bindings,
+            trait_args: trait_args.clone(),
+        };
+        let impl_args = self.tysys.frame_args(method_trait, &frame);
         // Only the method's own slots: the lookup instantiated the declaring
         // level already, so `Self::Item` is concrete here and `Acc` is not.
         let (mut args, inst) = self.resolve_args_through_slots(
@@ -1032,11 +1037,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 name: method_name,
                 span,
                 type_args: &type_args,
-                self_binding: Some(self.tysys.base_self_binding(
-                    receiver,
-                    trait_name.as_ref().and_then(FqTraitName::canonical),
-                )),
+                self_binding: Some(self.tysys.base_self_binding(receiver, method_trait)),
                 impl_args: &impl_args,
+                trait_frame: None,
             },
             expected_at_base.map(|expected| ExpectedReturn {
                 declared: return_type,
@@ -1072,10 +1075,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .make_ref_of(kind, base_type_id),
             None => base_type_id,
         };
-        let self_binding = SelfBinding::of_static(
-            self_type,
-            trait_name.as_ref().and_then(FqTraitName::canonical),
-        );
+        let self_binding = SelfBinding::of_static(self_type, method_trait);
         // Solved only where the call leaves a default out. `Iterator::collect`
         // would otherwise resolve `= List<Self::Item>` here, before the call's
         // own inference settles the receiver.
@@ -1123,10 +1123,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 callee_module.clone(),
                 DefaultCallee::Method {
                     receiver: self_binding,
-                    frame: SettledFrame {
-                        impl_bindings: impl_type_bindings,
-                        trait_args: trait_args.clone(),
-                    },
+                    frame,
                     own: OwnSlots {
                         params: &method_own_params,
                         ids: &method_type_param_ids,
@@ -1278,13 +1275,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for (i, arg) in args.iter().enumerate() {
             if let Some(&expected) = substituted_param_types.get(i) {
                 let value = args_ast.get(i);
-                self.typecheck_into_callee(
-                    *arg,
-                    expected,
-                    value.map_or(span, Expr::span),
-                    value.map_or(Settles::Variables, Settles::of),
-                );
-                if let Some(value) = args_ast.get(i) {
+                self.typecheck_into_callee(*arg, expected, value.map_or(span, Expr::span));
+                if let Some(value) = value {
                     self.record_widening(value.id(), *arg, expected);
                 }
             }
@@ -1943,6 +1935,36 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect()
     }
 
+    /// Blame the variable [`Self::spelled_at_vars`] put in place of each
+    /// argument of `target` on the call `head::method(…)`.
+    pub(super) fn blame_omitted_args(
+        &mut self,
+        target: TypeId,
+        [head, method]: [&str; 2],
+        span: Span,
+    ) {
+        let names: Vec<String> = self
+            .type_decl_key(target)
+            .and_then(|def| self.type_lookup().declared_generic_params(def))
+            .expect("an omitted argument fills a parameter its declaration writes")
+            .iter()
+            .map(|param| param.name.clone())
+            .collect();
+        let vars = self
+            .tysys
+            .type_table
+            .borrow()
+            .declared_type_args(target)
+            .expect("an omitted argument is a generic instance's");
+        let owner = TypeError::cannot_infer_owner(
+            &format!("`{head}::{method}`"),
+            &format!("`{head}::<...>::{method}()`"),
+        );
+        for (name, var) in names.into_iter().zip(vars) {
+            self.attach_infer_var_blame(var, span, name, owner.clone());
+        }
+    }
+
     /// Blame each `_` in `args` at `holding` on the call `head::method(…)`, as
     /// the argument of `target` it fills. One for a whole argument is replaced
     /// by the blamed variable.
@@ -2123,7 +2145,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .decl()
             .expect("an unapplied generic is a declaration");
         let trait_env = Arc::clone(&self.tysys.trait_env);
-        let statics: Vec<(TypeId, &MethodSig)> = self
+        let statics: Vec<(TypeId, MethodSig)> = self
             .value_blanket_statics(&trait_env, method_name)
             .into_iter()
             .map(|(blanket, sig)| {
@@ -2141,8 +2163,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut instances: IndexSet<TypeId> = IndexSet::default();
         {
             let mut table = self.tysys.type_table.borrow_mut();
-            for &(slot, sig) in &statics {
-                let ResolvedType::TypeParam { id } = *table.get(slot) else {
+            for (slot, sig) in &statics {
+                let ResolvedType::TypeParam { id } = *table.get(*slot) else {
                     unreachable!("a value blanket targets its own parameter")
                 };
                 let mut slots = TypeArgMap::default();

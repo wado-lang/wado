@@ -1,0 +1,22 @@
+// A blanket declaring a constant supplies no static of that name, so a call
+// reaches the static another blanket declares.
+trait Named with () { fn thing() -> i32; }
+trait Other with () { fn other() -> i32; }
+trait Marked with () {}
+trait Counted with () {}
+
+struct S {}
+struct R {}
+impl Marked for S {}
+impl Counted for R {}
+
+impl<T: Marked> Named for T { fn thing() -> i32 { return 3; } }
+impl<T: Counted> Other for T {
+    const thing: i32 = 4;
+    fn other() -> i32 { return 1; }
+}
+
+test {
+    assert S::thing() == 3;
+    assert R::other() == 1;
+}

@@ -1,0 +1,44 @@
+// A static default a value blanket inherits is called as one the block writes:
+// `Self` is the receiver, and the trait's parameters are what the block gives.
+
+trait Src with () { type Item; fn get(&self) -> Self::Item; }
+trait Conv<T> with () { fn conv(&self, v: T) -> i32; }
+struct Ints { n: i32 }
+impl Src for Ints { type Item = i32; fn get(&self) -> i32 { return self.n; } }
+struct Plus {}
+impl Conv<i32> for Plus { fn conv(&self, v: i32) -> i32 { return v + 1; } }
+trait M with () {
+    fn st(k: i32, d: i32 = 5) -> i32 { return k + d; }
+    fn me(self) -> Self { return self; }
+    fn same(v: Self) -> Self { return v; }
+    fn own<E: Conv<i32>>(e: E) -> i32 { return e.conv(1); }
+}
+impl<X: Src> M for X {}
+fn via<T: M>() -> i32 { return T::st(1); }
+fn viab<T: Src>() -> i32 { return T::st(2); }
+struct Bx<T> { t: T }
+impl<T> Src for Bx<T> { type Item = T; fn get(&self) -> T { return self.t; } }
+type N = Ints;
+trait Tag<A> with () { fn tag(a: A) -> A { return a; } }
+trait Marked with () {}
+impl Marked for Ints {}
+impl<A, T: Marked> Tag<A> for T {}
+trait Hold<A> with () { fn hold<E: Conv<A>>(a: A, e: E) -> i32 { return e.conv(a); } }
+impl<A, T: Src<Item = A>> Hold<A> for T {}
+test "direct" { assert Ints::st(1) == 6; assert Ints::st(1, 2) == 3; }
+test "self" { assert Ints::same(Ints { n: 4 }).n == 4; }
+test "own" { assert Ints::own(Plus {}) == 2; assert Ints::own::<Plus>(Plus {}) == 2; }
+test "bound" { assert via::<Ints>() == 6; assert viab::<Ints>() == 7; }
+test "generic" { assert Bx::<i32>::st(1) == 6; assert Bx::same(Bx { t: 3 }).t == 3; }
+test "newtype" { assert N::st(1) == 6; }
+test "qualified" { assert M::<Self = Ints>::st(1) == 6; }
+test "traitarg" { assert Ints::tag(3) == 3; assert Ints::tag("a") == "a"; assert Tag::<i32, Self = Ints>::tag(3) == 3; }
+test "bounded assoc" { assert Ints::hold(3, Plus {}) == 4; }
+
+struct Own {}
+impl Src for Own { type Item = i32; fn get(&self) -> i32 { return 0; } }
+impl Own { fn st() -> i32 { return 9; } }
+test "the type's own static comes first" { assert Own::st() == 9; }
+
+__DATA__
+{"test": {}}
