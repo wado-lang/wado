@@ -26,7 +26,7 @@ impl IndexRefMut<i32> for Store {
     type Output = Kept;
 
     fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
-        return &mut self.kept;
+        yield &mut self.kept;
     }
 }
 
@@ -47,7 +47,7 @@ impl IndexRef<i32> for Lent {
     type Output = &Shown;
 
     fn index_ref(&self, _index: i32) -> &&Shown {
-        return &&self.shown;
+        yield &&self.shown;
     }
 }
 
@@ -61,7 +61,7 @@ impl IndexRefMut<i32> for Kiosk {
     type Output = Kept;
 
     fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
-        return &mut self.kept;
+        yield &mut self.kept;
     }
 }
 
@@ -94,7 +94,7 @@ impl<T> IndexRefMut<i32> for Crate<T> {
     type Output = Kept;
 
     fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
-        return &mut self.kept;
+        yield &mut self.kept;
     }
 }
 

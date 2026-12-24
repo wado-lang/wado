@@ -1,9 +1,10 @@
 use { Stdout, println } from "core:cli";
+use { Command } from "wasi:cli";
 use { IpSocketAddress, Ipv4SocketAddress, TcpSocket } from "wasi:sockets";
 use { MonotonicClock } from "wasi:clocks";
 use { listen } from "wado-lang:websocket";
 
-export fn run() with (Stdout, TcpSocket, MonotonicClock) {
+export(Command::run) fn run() with (Stdout, TcpSocket, MonotonicClock) {
     let address = IpSocketAddress::Ipv4(Ipv4SocketAddress {
         port: 8080,
         address: [127, 0, 0, 1],

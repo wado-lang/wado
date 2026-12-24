@@ -18,13 +18,13 @@ impl<T> IndexRefMut<i32> for Holder<T> {
     type Output = Cell;
 
     fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
-        return &mut self.cell;
+        yield &mut self.cell;
     }
 }
 
 test "an assignment through the reference an accessor hands out writes the element" {
     let mut h = Holder { item: 1, cell: Cell { n: 1 } };
-    *h.index_ref_mut(0) = Cell { n: 5 };
+    h.index_ref_mut(0) = Cell { n: 5 };
     assert h.cell.n == 5;
 }
 
@@ -36,7 +36,7 @@ impl IndexRefMut<i32> for Outer {
     type Output = Holder<i32>;
 
     fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
-        return &mut self.inner;
+        yield &mut self.inner;
     }
 }
 
@@ -76,7 +76,7 @@ impl IndexRefMut<i32> for Bag {
     type Output = Slot;
 
     fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
-        return &mut self.slot;
+        yield &mut self.slot;
     }
 }
 

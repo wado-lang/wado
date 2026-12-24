@@ -542,10 +542,9 @@ internal variant LrRestBody {
 impl LrAlt {
     /// `second_tokens` for `token`, which the suffix must start with.
     pub fn second_token(&self, token: i32) -> &List<i32> {
-        let at = self
-            .suffix_first
-            .iter()
-            .position(|first| first == token)
+        let at = self.suffix_first
+            .iter_ref()
+            .position(|first| *first == token)
             .expect("a second token is asked only for a token the suffix starts with");
         yield &self.second_tokens[at];
     }

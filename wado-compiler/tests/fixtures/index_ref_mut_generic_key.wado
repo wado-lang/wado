@@ -8,7 +8,7 @@ impl Cell { fn bump(&mut self) { self.n += 1; } }
 struct C { cells: List<Cell> }
 impl<I: Key> IndexRefMut<I> for C {
     type Output = Cell;
-    fn index_ref_mut(&mut self, index: I) -> &mut Cell { return &mut self.cells[index.at()]; }
+    fn index_ref_mut(&mut self, index: I) -> &mut Cell { yield &mut self.cells[index.at()]; }
 }
 test {
     let mut c = C { cells: [Cell { n: 1 }] };

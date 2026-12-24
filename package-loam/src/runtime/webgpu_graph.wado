@@ -1226,7 +1226,7 @@ fn kept_on_host(kind: ElementKind, k: KeptWeight) -> Any<WebGpuBackend> {
 
 /// What `Cpu` computed, which is never a weight it keeps.
 fn hosted<E: Element, Axes>(t: CpuTensor<E, Axes>) -> Placed<E, Axes> {
-    return Placed::Host(*t.value());
+    return Placed::Host(t.value());
 }
 
 /// The products of each `Joined` and `Paired` launch `recorded` plans into,
@@ -1366,7 +1366,7 @@ fn kept_splat(
 fn kept_plain(g: &mut WebGpuBackend, w: &HostWeight) -> Any<WebGpuBackend> with (GpuDevice, GpuQueue, GpuBuffer) {
     if w.kind matches { _::U8 } {
         let bytes = g.reserved_bytes(w.extents, true);
-        g.write_linear(bytes.slot, 0, w.bytes());
+        g.write_linear(bytes.slot, 0, &w.bytes());
         return Any::U8(Placed::Device(bytes));
     }
     if w.kind.is_signed_integer() {
@@ -1399,12 +1399,12 @@ fn rows_laid<Er>(
         if paired {
             assert part.extents == extents, "a pair's weights are of one shape";
             for let r of 0..<part.extents[0] {
-                bytes.copy_from((2 * r + j) * row, part.bytes(), r * row, row);
+                bytes.copy_from((2 * r + j) * row, &part.bytes(), r * row, row);
             }
         } else {
             let end = bytes.len();
             bytes.lengthen(end + part.bytes().len());
-            bytes.copy_from(end, part.bytes(), 0, part.bytes().len());
+            bytes.copy_from(end, &part.bytes(), 0, part.bytes().len());
         }
         rows.push(part.extents[0]);
     }
@@ -1539,7 +1539,7 @@ fn launched(
                 || paired_result(g, &state.values, recorded, p),
             ),
             Case([id, first, second]) => {
-                let pred = *bools(&state.values[recorded.nodes[*id].operands[0]]);
+                let pred = bools(&state.values[recorded.nodes[*id].operands[0]]);
                 let yielded = g.conditional::<Untyped, List<Any<WebGpuBackend>>>(
                     &pred,
                     || launched(g, state, program, first),

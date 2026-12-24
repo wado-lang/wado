@@ -35,6 +35,7 @@ use crate::tir::{
     TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern,
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
+use crate::tir_ownership::held_elsewhere;
 use crate::tir_place::{
     Step, field_root, hoist_place, mut_ref_detaches, past_reinterprets_mut, slots_mut, step,
     step_mut,
@@ -1548,8 +1549,10 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             let mut elaborated = expr;
             elab_expr(&mut elaborated, tail != Tail::Referenced, cx);
             // An assignment is typed as the value it stores, which its target
-            // now owns: nothing is discarded.
-            let discards = !matches!(elaborated.kind, TirExprKind::Assign { .. });
+            // now owns, and a lent place stays its owner's: nothing is
+            // discarded.
+            let discards = !matches!(elaborated.kind, TirExprKind::Assign { .. })
+                && !held_elsewhere(&elaborated);
             if tail == Tail::Discarded && discards && cx.carries_affine(elaborated.type_id) {
                 out.extend(drop_discarded(elaborated, cx));
             } else {

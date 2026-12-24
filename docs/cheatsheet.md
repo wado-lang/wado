@@ -697,8 +697,25 @@ Key differences from Rust:
 - No borrow checker: multiple mutable references allowed
 - A `&T` refuses a write anywhere along its path: through `h: &Holder`,
   `h.r.f = 1` is an error even where `r` is a `&mut`, and `h.r` reads as a `&`
-- Can return references to local variables
 - No lifetime annotations needed
+
+### Projections
+
+A function whose result is written `&T` or `&mut T` lends a place, and ends in
+`yield` instead of `return`. See [the spec](./spec-functions.md#projections).
+
+```wado
+impl<T> Stack<T> {
+    fn last_mut(&mut self) -> &mut T {
+        yield &mut self.items[self.items.len() - 1];
+        self.uses += 1;             // runs once the caller's use has ended
+    }
+}
+
+stack.last_mut().count += 1;        // written in place
+let top = stack.last_mut();         // a copy
+bump(&mut stack.last_mut());        // lent on
+```
 
 ### Shared Cells
 

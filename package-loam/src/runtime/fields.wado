@@ -30,7 +30,7 @@ impl<affine G: Graph, E: Erasable, Axes> Field<G> for G::Tensor<E, Axes> {
     }
 
     fn restored(g: &G, a: &Any<G>) -> G::Tensor<E, Axes> {
-        return g.relabeled::<E, Untyped, Axes>(E::of_any::<G>(a));
+        return g.relabeled::<E, Untyped, Axes>(&E::of_any::<G>(a));
     }
 
     fn zeros(g: &mut G, extents: &List<i32>) -> G::Tensor<E, Axes> with _ {
@@ -154,7 +154,7 @@ pub fn written_fields<affine G: Graph, S: ReflectStruct<FieldTypes = [..F], Fiel
 {
     assert g.extents_of(at) == [1], "one slot is written at a time";
     return ReflectStruct::<S>::from_fields(
-        [for let f of ReflectStruct::<S>::members() { f.get_ref(into).written(g, f.get_ref(from), axes[f.index()], at) }],
+        [for let f of ReflectStruct::<S>::members() { f.get_ref(into).written(g, &f.get_ref(from), axes[f.index()], at) }],
     );
 }
 

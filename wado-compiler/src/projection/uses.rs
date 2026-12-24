@@ -54,7 +54,7 @@ pub(super) fn finish_uses(
         Diagnostic {
             severity: Severity::Error,
             code: Code::ProjectionInvalid,
-            message: "this `&mut` ends with the statement that takes it: the projection \
+            message: "this borrow ends with the statement that takes it: the projection \
                       lending it has work left past its `yield`. Lend it where it is used"
                 .to_string(),
             span: Some(DiagnosticSpan::from_span(&span, None)),
@@ -95,7 +95,7 @@ struct Uses<'a, 'l> {
     /// Outermost first.
     open: Vec<Open<'a>>,
     targets: Vec<Target>,
-    /// The first `&mut` kept past the use that lent it.
+    /// The first borrow kept past the use that lent it.
     kept: Option<Span>,
 }
 
@@ -259,10 +259,11 @@ impl Uses<'_, '_> {
         }
     }
 
-    /// Refuse `expr`, a borrow some open projection lent, where writes may
-    /// still go through it after the use.
+    /// Refuse `expr`, a borrow some open projection lent, which would outlive
+    /// the use: a write through it would be lost, and a read would see what
+    /// the rest of the projection left.
     fn refuse_kept(&mut self, expr: &TirExpr) {
-        if self.is_borrow(expr) && self.table.borrow().is_mut_ref(expr.type_id) {
+        if self.is_borrow(expr) {
             self.kept.get_or_insert(expr.span);
         }
     }
@@ -376,17 +377,36 @@ impl Uses<'_, '_> {
                     out.push(stmt);
                     return;
                 }
-                _ => self.place(expr),
+                _ => {
+                    let stored = match &expr.kind {
+                        TirExprKind::Assign { value, .. } if self.is_borrow(value) => {
+                            Some(value.span)
+                        }
+                        _ => None,
+                    };
+                    self.place(expr);
+                    if let Some(borrow) = stored
+                        && self.open.len() > outer
+                    {
+                        if stmt.source.is_none() {
+                            out.push(stmt);
+                            return;
+                        }
+                        self.kept.get_or_insert(borrow);
+                    }
+                }
             },
+            // A desugaring's temporary, here and above, stands for the borrow
+            // in the statements after it.
+            TirStmtKind::Let {
+                value: Some(value), ..
+            } if stmt.source.is_none() => {
+                self.value(value);
+                out.push(stmt);
+                return;
+            }
             TirStmtKind::Let { value, .. } => {
                 if let Some(value) = value {
-                    if stmt.source.is_none() {
-                        // A desugaring's temporary stands for the borrow in
-                        // the statements after it.
-                        self.value(value);
-                        out.push(stmt);
-                        return;
-                    }
                     self.place(value);
                     if self.open.len() > outer {
                         self.refuse_kept(value);

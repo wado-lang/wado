@@ -158,7 +158,7 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
     }
     let mut binding_reads: List<Option<List<String>>> = [];
     if settings.emit_actions {
-        let attrs = analysis.actions().rule_attrs();
+        let attrs = &analysis.actions().rule_attrs();
         binding_reads = attrs.iter_ref().map(|r| rule_binding_reads(r, attrs)).collect();
     }
     return ParserPlan {
@@ -190,7 +190,7 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
         // simulator's grammars also embed it.
         recovery: recovery_sets(atn, analysis.eof_kind_id()),
         rule_captures: if settings.emit_actions {
-            rule_captures_of(analysis.actions().rule_attrs(), lowered);
+            rule_captures_of(&analysis.actions().rule_attrs(), lowered);
         } else {
             HashMap::new();
         },
@@ -378,7 +378,7 @@ fn name_set(names: &List<String>) -> HashSet<String> {
 fn rule_captures_of(attrs: &List<RuleAttrs>, lowered: &LoweredGrammar) -> HashMap<String, RuleCaptures> {
     let mut captures: HashMap<String, RuleCaptures> = HashMap::new();
     for let mut i = 0; i < lowered.parser_rules.len(); i += 1 {
-        let header = rule_header(&lowered.parser_rules[i]);
+        let header = &rule_header(&lowered.parser_rules[i]);
         let bodies = attrs[i].action_bodies;
         if bodies.is_empty() {
             continue;

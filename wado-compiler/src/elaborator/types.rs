@@ -1698,6 +1698,15 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// A method that lends its result where the trait's declaration returns it,
+    /// or the other way round.
+    LendsUnlikeTrait {
+        trait_name: String,
+        method_name: String,
+        lends: bool,
+        span: Span,
+    },
+
     /// A handler method with a path that reaches its end without `resume`.
     MissingResume {
         function: String,
@@ -3523,6 +3532,25 @@ impl TypeError {
                     *span,
                 ),
             },
+            TypeError::LendsUnlikeTrait {
+                trait_name,
+                method_name,
+                lends,
+                span,
+            } => {
+                let (does, declares) = if *lends {
+                    ("lends its result", "returns it")
+                } else {
+                    ("returns its result", "lends it")
+                };
+                (
+                    Code::ProjectionInvalid,
+                    format!(
+                        "method `{method_name}` {does}, but `{trait_name}` {declares}"
+                    ),
+                    *span,
+                )
+            }
             TypeError::MissingResume { function, span } => (
                 Code::EffectHandlerInvalid,
                 format!("handler method `{function}` can reach its end without `resume`"),

@@ -479,6 +479,110 @@ test {
 }
 ```
 
+## Projections
+
+A function whose declared result is written `&T` or `&mut T` is a projection. It
+lends a place to its caller, and ends in `yield` instead of `return`:
+
+<!-- {"fixture":"projection_lends_a_place.wado", "assert": false} -->
+
+```wado
+impl Pair {
+    fn first(&self) -> &Point {
+        yield &self.a;
+    }
+
+    fn pick(&mut self, second: bool) -> &mut Point {
+        if second {
+            yield &mut self.b;
+        } else {
+            yield &mut self.a;
+        }
+    }
+}
+```
+
+A call of one is a place of type `T`, used as any other place is. Reading it
+copies, `&` and `&mut` lend it on, and a write lands in it:
+
+<!-- {"fixture":"projection_lends_a_place.wado"} -->
+
+```wado
+test "a read copies" {
+    let mut p = pair();
+    let copy = p.first();
+    p.pick(false).x = 7;
+    assert copy.x == 1;
+    assert p.first().x == 7;
+}
+
+test "a borrow lends the place" {
+    let mut p = pair();
+    assert weight(&p.first()) == 12;
+    bump(&mut p.pick(true));
+    assert p.b.y == 5;
+}
+```
+
+A statement that ignores the place takes nothing out of it.
+
+`yield` is a statement. Each path through the body yields exactly once or
+diverges, and neither `return` nor `?` may stand in the body. The place is
+yielded as `&` of it from a `&T` projection and as `&mut` of it from a `&mut T`
+one.
+
+The projection is lent its receiver and its arguments until the use of the place
+ends. It then resumes after its `yield` and runs to its end. The use ends with
+the call the place is lent to, with the read of it, or with the write into it.
+Leaving it by `return`, `break`, `continue` or `?` ends it too, and a trap does
+not.
+
+<!-- {"fixture":"projection_finishes_after_the_use.wado"} -->
+
+```wado
+test "after the call that borrows it, before the rest of the expression" {
+    let mut log = Log::new();
+    let sum = set(&mut log.lent("a"), 3) + log.entries.len();
+    assert sum == 8;
+    assert joined(&log) == "start a, end a: 0 -> 3";
+}
+```
+
+What is written through the place is in it by the time the projection resumes,
+whatever the type. A projection may lend a value it computed, and take it back:
+
+<!-- {"fixture":"projection_stores_a_scalar_back.wado", "assert": false} -->
+
+```wado
+fn doubled(&mut self) -> &mut i32 {
+    let mut twice = self.n * 2;
+    yield &mut twice;
+    self.n = twice / 2;
+    self.reads += 1;
+}
+```
+
+The locals of a projection drop once the use ends, the one it lends included.
+
+A `let` or an assignment cannot keep a borrow of a place whose projection has
+work left past its `yield`:
+
+<!-- {"fixture":"projection_kept_mut_error.wado"} -->
+
+```wado
+test {
+    let mut c = Cell { n: 1, log: [] };
+    let kept = &mut c.logged();
+    kept.push(1);
+}
+```
+
+A method of an `impl` lends its result exactly where the trait's declaration
+does. A result written as a type parameter, `Self` or an associated type is
+returned, whatever type it stands for.
+
+Rationale: [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md).
+
 ## Generic Functions
 
 A function declares type parameters in `<…>` after its name. The parameter

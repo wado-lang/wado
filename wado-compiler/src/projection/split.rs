@@ -675,7 +675,7 @@ fn finish(
     );
     finish.module_source = function.module_source.clone();
     finish.inline_hint = function.inline_hint;
-    finish.effects = function.effects.clone();
+    finish.effects.clone_from(&function.effects);
     finish.span = function.span;
     finish
 }

@@ -828,7 +828,7 @@ impl Erasable for f32 {
     }
 
     fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<f32, Untyped> {
-        return f32s(a);
+        yield &f32s(a);
     }
 }
 
@@ -841,7 +841,7 @@ impl Erasable for f16 {
         let F16(t) = a else {
             unreachable();
         };
-        return t;
+        yield t;
     }
 }
 
@@ -854,7 +854,7 @@ impl Erasable for bf16 {
         let BF16(t) = a else {
             unreachable();
         };
-        return t;
+        yield t;
     }
 }
 
@@ -867,7 +867,7 @@ impl Erasable for u8 {
         let U8(t) = a else {
             unreachable();
         };
-        return t;
+        yield t;
     }
 }
 
@@ -877,7 +877,7 @@ impl Erasable for i64 {
     }
 
     fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<i64, Untyped> {
-        return i64s(a);
+        yield &i64s(a);
     }
 }
 
@@ -890,7 +890,7 @@ impl Erasable for i32 {
         let I32(t) = a else {
             unreachable();
         };
-        return t;
+        yield t;
     }
 }
 
@@ -900,7 +900,7 @@ impl Erasable for bool {
     }
 
     fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<bool, Untyped> {
-        return bools(a);
+        yield &bools(a);
     }
 }
 
@@ -940,32 +940,32 @@ fn zeros_of<E: Erasable>(extents: List<i32>) -> Any<Cpu> {
 /// `value`, a value on the host, as `h` holds it for this pass.
 pub fn uploaded_any<affine H: Holds>(h: &mut H, value: &Any<Cpu>) -> Any<H> with _ {
     return match value {
-        F32(t) => Any::F32(h.upload(t.value())),
-        F16(t) => Any::F16(h.upload(t.value())),
-        BF16(t) => Any::BF16(h.upload(t.value())),
-        U8(t) => Any::U8(h.upload(t.value())),
-        I64(t) => Any::I64(h.upload(t.value())),
-        I32(t) => Any::I32(h.upload(t.value())),
-        Bool(t) => Any::Bool(h.upload(t.value())),
+        F32(t) => Any::F32(h.upload(&t.value())),
+        F16(t) => Any::F16(h.upload(&t.value())),
+        BF16(t) => Any::BF16(h.upload(&t.value())),
+        U8(t) => Any::U8(h.upload(&t.value())),
+        I64(t) => Any::I64(h.upload(&t.value())),
+        I32(t) => Any::I32(h.upload(&t.value())),
+        Bool(t) => Any::Bool(h.upload(&t.value())),
     };
 }
 
 /// `value`, a value on the host, as `h` keeps it.
 pub fn kept_any<affine H: Holds>(h: &mut H, value: &Any<Cpu>) -> Any<H> with _ {
     return match value {
-        F32(t) => Any::F32(h.keep(t.value())),
-        F16(t) => Any::F16(h.keep(t.value())),
-        BF16(t) => Any::BF16(h.keep(t.value())),
-        U8(t) => Any::U8(h.keep(t.value())),
-        I64(t) => Any::I64(h.keep(t.value())),
-        I32(t) => Any::I32(h.keep(t.value())),
-        Bool(t) => Any::Bool(h.keep(t.value())),
+        F32(t) => Any::F32(h.keep(&t.value())),
+        F16(t) => Any::F16(h.keep(&t.value())),
+        BF16(t) => Any::BF16(h.keep(&t.value())),
+        U8(t) => Any::U8(h.keep(&t.value())),
+        I64(t) => Any::I64(h.keep(&t.value())),
+        I32(t) => Any::I32(h.keep(&t.value())),
+        Bool(t) => Any::Bool(h.keep(&t.value())),
     };
 }
 
 /// `a`, which must hold `E`, under the axes `Axes`.
 pub fn typed<affine G: Graph, E: Erasable, Axes>(g: &G, a: &Any<G>) -> G::Tensor<E, Axes> {
-    return g.relabeled::<E, Untyped, Axes>(E::of_any::<G>(a));
+    return g.relabeled::<E, Untyped, Axes>(&E::of_any::<G>(a));
 }
 
 /// `a`'s extents.
@@ -1718,16 +1718,16 @@ impl<affine G: Graph> IndexRef<i32> for Values<G> {
 
     fn index_ref(&self, id: i32) -> &Any<G> {
         if let Some(value) = &self.at[id] {
-            return value;
-        }
-        if let Parameter(i) = &self.recorded.nodes[id].op {
+            yield value;
+        } else if let Parameter(i) = &self.recorded.nodes[id].op {
             let given = self.arguments.len();
-            return if *i < given { &self.arguments[*i] } else { &self.weights[*i - given] };
+            yield if *i < given { &self.arguments[*i] } else { &self.weights[*i - given] };
+        } else {
+            if !self.constants.contains_key(id) {
+                panic("loam: a node is read before it is computed");
+            }
+            yield &self.constants[id];
         }
-        if !self.constants.contains_key(id) {
-            panic("loam: a node is read before it is computed");
-        }
-        return &self.constants[id];
     }
 }
 
@@ -1735,7 +1735,7 @@ impl<affine G: Graph> IndexValue<i32> for Values<G> {
     type Output = Any<G>;
 
     fn index_value(&self, id: i32) -> Any<G> {
-        return *self.index_ref(id);
+        return self.index_ref(id);
     }
 }
 
@@ -1773,7 +1773,7 @@ impl<affine G: Graph> Run<G> {
         for let id of region.nodes {
             let node = &recorded.nodes[id];
             if let Case([first, second]) = &node.op {
-                let pred = *bools(&self.values[node.operands[0]]);
+                let pred = bools(&self.values[node.operands[0]]);
                 let yielded = g.conditional::<Untyped, List<Any<G>>>(
                     &pred,
                     || self.region(g, recorded, first),
@@ -1786,7 +1786,7 @@ impl<affine G: Graph> Run<G> {
             }
             if let Repeat(repeat) = &node.op {
                 let initial: List<Any<G>> = carried_starts(node).into_iter().map(|o| self.values[o]).collect();
-                let count = g.relabeled::<i64, Untyped, []>(i64s(&self.values[node.operands[0]]));
+                let count = g.relabeled::<i64, Untyped, []>(&i64s(&self.values[node.operands[0]]));
                 let last = g.repeated(&count, &initial, |step, state| {
                     self.values[repeat.step] = Any::I64(g.relabeled::<i64, [], Untyped>(step));
                     for let [k, carried] of repeat.carried.into_iter().enumerate() {
@@ -1824,17 +1824,17 @@ impl<affine G: Graph> Run<G> {
     }
 
     fn operand(&self, node: &RecordedNode, i: i32) -> &Any<G> {
-        return &self.values[node.operands[i]];
+        yield &self.values[node.operands[i]];
     }
 
     /// The `i`th operand, of the element `E`.
     fn of<E: Erasable>(&self, node: &RecordedNode, i: i32) -> &G::Tensor<E, Untyped> {
-        return E::of_any::<G>(self.operand(node, i));
+        yield &E::of_any::<G>(&self.operand(node, i));
     }
 
     /// The `i`th operand under the axes the composite's signature spells.
     fn at<E: Erasable, Axes>(&self, g: &G, node: &RecordedNode, i: i32) -> G::Tensor<E, Axes> {
-        return g.relabeled::<E, Untyped, Axes>(self.of::<E>(node, i));
+        return g.relabeled::<E, Untyped, Axes>(&self.of::<E>(node, i));
     }
 
     /// The element type is settled once a node, here: by what the node
@@ -1852,9 +1852,9 @@ impl<affine G: Graph> Run<G> {
             };
         }
         let over = match &node.op {
-            _::Convert | Compare(_) | ArgMax(_) => kind_of(self.operand(node, 0)),
+            _::Convert | Compare(_) | ArgMax(_) => kind_of(&self.operand(node, 0)),
             // The first projection's scales, in the element its pools hold.
-            ExpertMixture(_) => kind_of(self.operand(node, MIXTURE_PROJECTIONS + 1)),
+            ExpertMixture(_) => kind_of(&self.operand(node, MIXTURE_PROJECTIONS + 1)),
             _ => node.kind,
         };
         if node.op matches { Unary(_) | DotGeneral(_) | Convolution(_) | ReduceWindow(_) | ArgMax(_) | Attention(_) | QuantizedProduct(_) | QuantizedGather(_) | ExpertMixture(_) | Routing(_) } {
@@ -1881,45 +1881,45 @@ impl<affine G: Graph> Run<G> {
         return match &node.op {
             Iota(dimension) => E::any::<G>(g.iota::<E, Untyped>(node.extents, *dimension)),
             _::Convert => match node.kind {
-                _::F32 => Any::F32(g.convert::<E, f32, Untyped>(self.of::<E>(node, 0))),
-                _::F16 => Any::F16(g.convert::<E, f16, Untyped>(self.of::<E>(node, 0))),
-                _::BF16 => Any::BF16(g.convert::<E, bf16, Untyped>(self.of::<E>(node, 0))),
-                _::U8 => Any::U8(g.convert::<E, u8, Untyped>(self.of::<E>(node, 0))),
-                _::I64 => Any::I64(g.convert::<E, i64, Untyped>(self.of::<E>(node, 0))),
-                _::I32 => Any::I32(g.convert::<E, i32, Untyped>(self.of::<E>(node, 0))),
-                _::Bool => Any::Bool(g.convert::<E, bool, Untyped>(self.of::<E>(node, 0))),
+                _::F32 => Any::F32(g.convert::<E, f32, Untyped>(&self.of::<E>(node, 0))),
+                _::F16 => Any::F16(g.convert::<E, f16, Untyped>(&self.of::<E>(node, 0))),
+                _::BF16 => Any::BF16(g.convert::<E, bf16, Untyped>(&self.of::<E>(node, 0))),
+                _::U8 => Any::U8(g.convert::<E, u8, Untyped>(&self.of::<E>(node, 0))),
+                _::I64 => Any::I64(g.convert::<E, i64, Untyped>(&self.of::<E>(node, 0))),
+                _::I32 => Any::I32(g.convert::<E, i32, Untyped>(&self.of::<E>(node, 0))),
+                _::Bool => Any::Bool(g.convert::<E, bool, Untyped>(&self.of::<E>(node, 0))),
             },
-            Reduce([fold, dims]) => E::any::<G>(g.reduce::<E, Untyped, Untyped>(self.of::<E>(node, 0), *fold, *dims)),
-            Binary(op) => E::any::<G>(g.binary::<E, Untyped>(*op, self.of::<E>(node, 0), self.of::<E>(node, 1))),
+            Reduce([fold, dims]) => E::any::<G>(g.reduce::<E, Untyped, Untyped>(&self.of::<E>(node, 0), *fold, *dims)),
+            Binary(op) => E::any::<G>(g.binary::<E, Untyped>(*op, &self.of::<E>(node, 0), &self.of::<E>(node, 1))),
             Compare(direction) => Any::Bool(g.compare::<E, Untyped>(
                 *direction,
-                self.of::<E>(node, 0),
-                self.of::<E>(node, 1),
+                &self.of::<E>(node, 0),
+                &self.of::<E>(node, 1),
             )),
             _::Select => E::any::<G>(g.select::<E, Untyped>(
-                bools(self.operand(node, 0)),
-                self.of::<E>(node, 1),
-                self.of::<E>(node, 2),
+                &bools(&self.operand(node, 0)),
+                &self.of::<E>(node, 1),
+                &self.of::<E>(node, 2),
             )),
             BroadcastInDim(_) | _::Reshape | Transpose(_) | Slice(_) | Reverse(_) => E::any::<G>(regrouped::<G, E>(
                 g,
                 node,
-                self.of::<E>(node, 0),
+                &self.of::<E>(node, 0),
             )),
             Concatenate(dimension) => E::any::<G>(g.concatenate::<E, Untyped, Untyped, Untyped>(
-                self.of::<E>(node, 0),
-                self.of::<E>(node, 1),
+                &self.of::<E>(node, 0),
+                &self.of::<E>(node, 1),
                 *dimension,
             )),
             Gather(dims) => E::any::<G>(g.gather::<E, Untyped, Untyped, Untyped>(
-                self.of::<E>(node, 0),
-                i64s(self.operand(node, 1)),
+                &self.of::<E>(node, 0),
+                &i64s(&self.operand(node, 1)),
                 dims,
             )),
             Scatter(dims) => E::any::<G>(g.scatter::<E, Untyped, Untyped, Untyped>(
-                self.of::<E>(node, 0),
-                i64s(self.operand(node, 1)),
-                self.of::<E>(node, 2),
+                &self.of::<E>(node, 0),
+                &i64s(&self.operand(node, 1)),
+                &self.of::<E>(node, 2),
                 dims,
             )),
             _ => unreachable(),
@@ -1929,23 +1929,23 @@ impl<affine G: Graph> Run<G> {
     /// A node only a float computes, in `E`.
     fn computed_in<E: Erasable + Float>(&mut self, g: &mut G, id: i32, node: &RecordedNode) -> Any<G> with _ {
         return match &node.op {
-            Unary(op) => E::any::<G>(g.unary::<E, Untyped>(*op, self.of::<E>(node, 0))),
+            Unary(op) => E::any::<G>(g.unary::<E, Untyped>(*op, &self.of::<E>(node, 0))),
             DotGeneral(dims) => E::any::<G>(g.dot_general::<E, Untyped, Untyped, Untyped>(
-                self.of::<E>(node, 0),
-                self.of::<E>(node, 1),
+                &self.of::<E>(node, 0),
+                &self.of::<E>(node, 1),
                 dims,
             )),
             Convolution(conv) => E::any::<G>(g.convolution::<E, Untyped, Untyped, Untyped>(
-                self.of::<E>(node, 0),
-                self.of::<E>(node, 1),
+                &self.of::<E>(node, 0),
+                &self.of::<E>(node, 1),
                 conv,
             )),
             ReduceWindow([fold, window]) => E::any::<G>(g.reduce_window::<E, Untyped, Untyped>(
-                self.of::<E>(node, 0),
+                &self.of::<E>(node, 0),
                 *fold,
                 window,
             )),
-            ArgMax(axis) => Any::I64(g.arg_max::<E, Untyped>(self.of::<E>(node, 0), *axis)),
+            ArgMax(axis) => Any::I64(g.arg_max::<E, Untyped>(&self.of::<E>(node, 0), *axis)),
             Attention(attention) => {
                 let [attended, present_k, present_v] = self.attended::<E>(g, node, attention);
                 self.parts[id] = [present_k, present_v];
@@ -1953,7 +1953,7 @@ impl<affine G: Graph> Run<G> {
             },
             QuantizedProduct(q) => E::any::<G>(
                 g.quantized_product::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
-                    self.of::<E>(node, 0),
+                    &self.of::<E>(node, 0),
                     &self.weight_at(g, node, 1, q),
                     &q.quantized,
                 ),
@@ -1961,7 +1961,7 @@ impl<affine G: Graph> Run<G> {
             QuantizedGather(q) => E::any::<G>(
                 g.quantized_gather::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
                     &self.weight_at(g, node, 0, q),
-                    i64s(self.operand(node, 1)),
+                    &i64s(&self.operand(node, 1)),
                     &q.quantized,
                 ),
             ),
@@ -2055,7 +2055,7 @@ impl<affine G: Graph> Run<G> {
             return null;
         }
         *next += 1;
-        return Option::Some(typed::<G, i64, [Slots]>(g, self.operand(node, *next - 1)));
+        return Option::Some(typed::<G, i64, [Slots]>(g, &self.operand(node, *next - 1)));
     }
 
     /// An attention node's attended queries and presents, by `g`'s
@@ -2116,21 +2116,21 @@ fn f32s<affine G: Holds>(a: &Any<G>) -> &G::Tensor<f32, Untyped> {
     let F32(t) = a else {
         unreachable();
     };
-    return t;
+    yield t;
 }
 
 fn i64s<affine G: Holds>(a: &Any<G>) -> &G::Tensor<i64, Untyped> {
     let I64(t) = a else {
         unreachable();
     };
-    return t;
+    yield t;
 }
 
 internal fn bools<affine G: Holds>(a: &Any<G>) -> &G::Tensor<bool, Untyped> {
     let Bool(t) = a else {
         unreachable();
     };
-    return t;
+    yield t;
 }
 
 /// A node that moves its one operand's elements, over `t`.

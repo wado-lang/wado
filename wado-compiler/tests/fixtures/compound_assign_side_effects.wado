@@ -168,7 +168,7 @@ impl IndexRefMut<i32> for Rack {
 
     fn index_ref_mut(&mut self, i: i32) -> &mut Cell {
         LEND_CALLS += 1;
-        return self.cells.index_ref_mut(i);
+        yield &mut self.cells.index_ref_mut(i);
     }
 }
 

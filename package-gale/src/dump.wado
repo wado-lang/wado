@@ -89,7 +89,7 @@ internal fn render_dump(grammar: &Grammar, lowered: &LoweredGrammar, ctx: &mut L
 }
 
 fn render_rule(out: &mut String, rule: &Rule, grammar: &Grammar, lowered: &LoweredGrammar, ctx: &mut LowerContext) {
-    let header = rule_header(rule);
+    let header = &rule_header(rule);
 
     out.push_str("rule ");
     out.push_str(&header.name);
@@ -216,7 +216,7 @@ fn render_lr_loop_entry(out: &mut String, l: &LeftRecursiveRule, analysis: &Gram
 /// Render each multi-alt overlap group's prediction tree inline, off the
 /// partition lowering decided and the tree builder it ran.
 fn render_prediction(out: &mut String, rule: &Rule, grammar: &Grammar, ctx: &mut LowerContext) {
-    let header = rule_header(rule);
+    let header = &rule_header(rule);
     let surface = grammar.parser_rules.iter_ref().find(|r| r.name == header.name);
     let surface = match surface {
         Some(r) => r,
@@ -228,7 +228,7 @@ fn render_prediction(out: &mut String, rule: &Rule, grammar: &Grammar, ctx: &mut
     if rule matches { Simple(_) } {
         return;
     }
-    let RuleDecision { non_lr_indices, first_sets, groups, end_follow, .. } = *rule_decision(rule);
+    let RuleDecision { non_lr_indices, first_sets, groups, end_follow, .. } = rule_decision(rule);
     if non_lr_indices.len() < 2 {
         return;
     }

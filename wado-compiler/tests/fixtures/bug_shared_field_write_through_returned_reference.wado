@@ -7,18 +7,18 @@ struct Holder {
 impl Holder {
     #[inline("never")]
     fn get(&mut self) -> &mut List<i32> {
-        return &mut self.items;
+        yield &mut self.items;
     }
 
     #[inline("never")]
     fn push_through(&mut self) {
-        let p = self.get();
+        let p = &mut self.get();
         p.push(99);
     }
 
     #[inline("never")]
     fn replace_through(&mut self) {
-        let p = self.get();
+        let p = &mut self.get();
         *p = [9, 9];
     }
 

@@ -306,10 +306,7 @@ impl TypeSystem {
             return true;
         };
         let into = match destination {
-            ParamDestination::Result => match decl.return_type {
-                Some(ret) => ret,
-                None => return false,
-            },
+            ParamDestination::Result => decl.written_return(&self.type_table),
             // A parameter declared `&` takes no write, whatever the caller
             // passed it.
             ParamDestination::Through(target) => match param(target) {

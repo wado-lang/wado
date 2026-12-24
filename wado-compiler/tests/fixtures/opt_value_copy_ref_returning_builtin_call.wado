@@ -9,7 +9,7 @@ use { println, Stdout } from "core:cli";
 struct Item { tags: List<String> }
 
 fn peek(names: &List<String>) -> &String {
-    return names.index_ref(0);
+    yield &names.index_ref(0);
 }
 
 fn make(i: i32) -> Item {
@@ -21,7 +21,7 @@ fn build(n: i32) -> i32 {
     let mut total = 0;
     for let mut i = 0; i < n; i += 1 {
         let it = make(i);
-        let s = peek(&it.tags);
+        let s = &peek(&it.tags);
         out.push(it);
         total += s.len();
     }

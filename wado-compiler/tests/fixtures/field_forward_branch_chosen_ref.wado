@@ -12,9 +12,10 @@ affine struct Holder { s: &mut S }
 #[inline(never)]
 fn pick(a: &mut S, b: &mut S, first: bool) -> &mut S {
     if first {
-        return a;
+        yield a;
+    } else {
+        yield b;
     }
-    return b;
 }
 
 fn via_if() with Stdout {
@@ -74,7 +75,7 @@ fn via_black_box() with Stdout {
 fn via_call() with Stdout {
     let mut o = S { f: 3 };
     let mut p = S { f: 4 };
-    let q = pick(&mut o, &mut p, builtin::black_box(false));
+    let q = &mut pick(&mut o, &mut p, builtin::black_box(false));
     q.f = 9;
     println(`call: o.f = ${o.f} p.f = ${p.f}`);
 }

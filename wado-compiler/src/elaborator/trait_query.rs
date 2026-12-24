@@ -860,6 +860,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 )))
                 .chain(closure_bounds);
             self.report_signature_mismatches(&header.name, method, positions);
+            if declared.sig.decl.lends.is_some() != written.decl.lends.is_some() {
+                let _ = self.emit(TypeError::LendsUnlikeTrait {
+                    trait_name: header.name.clone(),
+                    method_name: method.name.clone(),
+                    lends: written.decl.lends.is_some(),
+                    span: method.name_span,
+                });
+            }
             self.enforce_impl_method_bounds(
                 method,
                 &declared.sig,

@@ -11,18 +11,18 @@ affine struct View {
 
 impl View {
     fn inner(&mut self) -> &mut List<i32> {
-        return self.repr;
+        yield self.repr;
     }
 
     /// Accessor over accessor: the path is `self.repr` one call further out.
     fn inner_via_call(&mut self) -> &mut List<i32> {
-        return self.inner();
+        yield &mut self.inner();
     }
 
     /// The same place, reached through a local.
     fn inner_via_local(&mut self) -> &mut List<i32> {
         let r: &mut List<i32> = self.repr;
-        return r;
+        yield r;
     }
 }
 

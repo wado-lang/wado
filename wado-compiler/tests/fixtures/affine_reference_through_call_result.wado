@@ -10,12 +10,12 @@ impl Drop for Tok {
 }
 
 fn id(t: &Tok) -> &i32 {
-    return &t.id;
+    yield &t.id;
 }
 
 test {
     let t = Tok { id: 1 };
-    let r = id(&t);
+    let r = &id(&t);
     let moved = move t;
     assert *r == 1;
 }

@@ -1,4 +1,5 @@
-// What a projection owns drops once the use of its call ends.
+// What a projection owns drops once the use of its call ends, what it lends
+// included.
 
 global mut dropped: i32 = 0;
 
@@ -28,11 +29,36 @@ fn seen(xs: &mut List<i32>) -> i32 {
     return dropped;
 }
 
-test {
+test "a local beside the place" {
+    dropped = 0;
     let mut d = Data { xs: [] };
     assert seen(&mut d.guarded(1)) == 0;
     assert dropped == 1;
     assert seen(&mut d.matched(2)) == 1;
     assert dropped == 12;
     assert d.xs.len() == 3 && d.xs[2] == 2;
+}
+
+fn local(id: i32) -> &Guard {
+    let guard = Guard { id };
+    yield &guard;
+}
+
+fn temporary(id: i32) -> &Guard {
+    yield &Guard { id };
+}
+
+fn seen_lent(guard: &Guard) -> i32 {
+    return dropped * 100 + guard.id;
+}
+
+test "the place itself" {
+    dropped = 0;
+    assert seen_lent(&local(3)) == 3;
+    assert dropped == 3;
+    let read = seen_lent(&temporary(4));
+    assert read == 304;
+    assert dropped == 34;
+    let id = local(5).id;
+    assert id == 5 && dropped == 345;
 }

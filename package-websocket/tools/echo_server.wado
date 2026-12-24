@@ -1,11 +1,12 @@
 //! Echoes every message on `ws://127.0.0.1:9001`, the server Autobahn's
 //! `fuzzingclient` judges.
 
+use { Command } from "wasi:cli";
 use { IpSocketAddress, Ipv4SocketAddress, TcpSocket } from "wasi:sockets";
 use { MonotonicClock } from "wasi:clocks";
 use { listen, Limits } from "../src/lib.wado";
 
-export fn run() with (TcpSocket, MonotonicClock) {
+export(Command::run) fn run() with (TcpSocket, MonotonicClock) {
     let address = IpSocketAddress::Ipv4(Ipv4SocketAddress {
         port: 9001,
         address: [127, 0, 0, 1],

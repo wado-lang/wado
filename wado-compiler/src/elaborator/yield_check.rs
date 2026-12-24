@@ -125,7 +125,10 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
                 self.repeat(&w.body, None, leaves, at)
             }
             Stmt::For(f) => {
-                let at = f.init.iter().fold(at, |at, init| self.stmt(init, at));
+                let at = match &f.init {
+                    Some(init) => self.stmt(init, at),
+                    None => at,
+                };
                 if let Some(condition) = &f.condition {
                     self.condition(condition, at);
                 }

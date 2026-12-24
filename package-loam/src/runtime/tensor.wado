@@ -1743,17 +1743,17 @@ impl<E: Element, Axes> CpuTensor<E, Axes> {
         let Value(t) = self else {
             panic("a kept weight is read through the Cpu that keeps it");
         };
-        return t;
+        yield t;
     }
 }
 
 impl Cpu {
     /// The elements of `t`: its value, or the weight decoded.
     pub fn held<E: Element, Axes>(&self, t: &CpuTensor<E, Axes>) -> &Tensor<E, Axes> {
-        return match t {
+        yield match t {
             Value(v) => v,
             Kept(k) => &Tensor {
-                data: E::loaded(self.weight(k).bytes(), 0, element_count(&k.extents)),
+                data: E::loaded(&self.weight(k).bytes(), 0, element_count(&k.extents)),
                 extents: k.extents,
             },
         };
@@ -1766,7 +1766,7 @@ impl Cpu {
         for let start of *starts {
             match t {
                 Value(v) => out.extend_from_slice(v.data.slice(start, start + run)),
-                Kept(k) => out.extend(&E::loaded(self.weight(k).bytes(), start, run)),
+                Kept(k) => out.extend(&E::loaded(&self.weight(k).bytes(), start, run)),
             }
         }
         return out;
@@ -1781,13 +1781,13 @@ impl Cpu {
 
     fn weight(&self, k: &KeptWeight) -> &HostWeight {
         assert k.cpu == self.id, "a kept weight is read by the Cpu that keeps it";
-        return &self.kept[k.at];
+        yield &self.kept[k.at];
     }
 
     /// The weight `k` names, which this keeps.
     pub fn kept_mut(&mut self, k: &KeptWeight) -> &mut HostWeight {
         assert k.cpu == self.id, "a kept weight is written by the Cpu that keeps it";
-        return &mut self.kept[k.at];
+        yield &mut self.kept[k.at];
     }
 }
 
@@ -1806,6 +1806,6 @@ impl Holds for Cpu {
     }
 
     fn download<E: Element, Axes>(&mut self, t: &CpuTensor<E, Axes>) -> Tensor<E, Axes> {
-        return *self.held(t);
+        return self.held(t);
     }
 }

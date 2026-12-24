@@ -3253,7 +3253,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Whether `expr` names storage: a variable, what a reference points to,
     /// and a field or element of either, the reference read implicitly or
-    /// not: `x`, `self.f`, `f().g[i]` where `f` returns a reference.
+    /// not, or the place a projection lends: `x`, `self.f`, `f().g[i]`.
     fn names_storage(&self, expr: &ast::Expr) -> bool {
         let projects_storage = |base: &ast::Expr| {
             self.names_storage(base)
@@ -3269,7 +3269,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ast::Expr::Unary(u) => u.op == ast::UnaryOp::Deref,
             ast::Expr::FieldAccess(fa) => projects_storage(&fa.expr),
             ast::Expr::Index(idx) => projects_storage(&idx.expr),
-            _ => false,
+            _ => self.call_lends(expr).is_some(),
         }
     }
 

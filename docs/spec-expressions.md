@@ -101,7 +101,7 @@ fn touch(h: &Holder) {
 
 ```wado
 fn inner(p: &Pair) -> &mut Inner {
-    return &mut p.inner;   // Error: `p.inner` is reached through `&Pair`
+    yield &mut p.inner;   // Error: `p.inner` is reached through `&Pair`
 }
 ```
 
@@ -112,7 +112,7 @@ For the same reason, a `&mut T` read through a `&` is a `&T`, as `*` on a
 
 ```wado
 fn target(h: &Holder) -> &mut S {
-    return h.r;   // Error: `h.r` is a `&S` here
+    yield h.r;   // Error: `h.r` is a `&S` here
 }
 ```
 

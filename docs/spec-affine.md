@@ -491,7 +491,7 @@ place (`spec-types.md` § Casts), so it is a temporary where its operand is one.
 
 ```wado
 test {
-    let r = id(&make(1));
+    let r = &id(&make(1));
     assert r.n == 1;
 }
 ```
@@ -500,7 +500,7 @@ test {
 
 ```wado
 fn tried() -> Result<i32, String> {
-    let r = id(&(make(1)? as Alias));
+    let r = &id(&(make(1)? as Alias));
     return Ok(r.n);
 }
 

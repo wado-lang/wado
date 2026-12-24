@@ -111,7 +111,7 @@ internal fn predicate_condition_for(
         let name = pred_fn_name(facts.predicate_fn_id(a.source.action_id));
         return Option::Some(GateCond::calling(name, `${name}(p)`));
     }
-    let rules = facts.rule_attrs();
+    let rules = &facts.rule_attrs();
     let rule = &rules[site.rule_index];
     return match translate_predicate(
         &settings.action_language,
