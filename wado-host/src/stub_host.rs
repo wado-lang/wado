@@ -457,6 +457,24 @@ mod tests {
         assert_eq!(reads.reads(), Some(vec![file_input(&file, Some(&source))]));
     }
 
+    /// The interface registry reads every binding, `use`d or not.
+    #[test]
+    fn a_compile_records_the_bindings_it_does_not_import() {
+        let reads = Arc::new(ReadLog::default());
+        let host = StubHost::new(PathBuf::new()).recording(Arc::clone(&reads));
+        current_thread_runtime()
+            .block_on(compile_with_options(
+                "export fn run() {}\n",
+                &host,
+                Some("entry.wado"),
+                CompilerOptions::default(),
+            ))
+            .expect("compiles");
+        let worlds = Path::new(DEV_STDLIB_ROOT).join("wasi/http/worlds.wado");
+        let worlds = file_input(&worlds, Some(&std::fs::read(&worlds).unwrap()));
+        assert!(reads.reads().expect("tracked").contains(&worlds));
+    }
+
     /// The asset fails the load after the loader took the module.
     #[test]
     fn a_stdlib_module_a_failed_load_took_is_recorded() {

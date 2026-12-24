@@ -7,6 +7,7 @@ use crate::ast::{
     UnaryExpr, UnaryOp, UseDecl, UseItem, Visibility, WithHandlerExpr,
 };
 use crate::attribute::COVERAGE;
+use crate::compiler_host::CompilerHost;
 use crate::component_model::{CmInterfaceRegistry, SourceInterfaceBatch};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
@@ -33,8 +34,9 @@ pub fn inject_kiln_request_adapter(
     entry_module: &ModuleSource,
     modules: &mut IndexMap<ModuleSource, Module>,
     source_interfaces: &mut SourceInterfaceBatch,
+    host: &impl CompilerHost,
 ) {
-    let (_, worlds) = CmInterfaceRegistry::build_from_stdlib();
+    let (_, worlds) = CmInterfaceRegistry::build_from_stdlib(host);
     if !target_world.is_some_and(|world| worlds.is_generator_world(world)) {
         return;
     }

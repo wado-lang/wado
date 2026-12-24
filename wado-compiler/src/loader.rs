@@ -1583,7 +1583,7 @@ fn cached_wasm_binding_module(import_path: &str, source: &str) -> Option<&'stati
 /// Compute the cache key string used by [`cached_stdlib_module`] for a
 /// `ModuleSource`. Returns `None` for variants that the stdlib cache
 /// never holds (Local / Remote / `EntryPoint` / Redirected / Wasm).
-fn stdlib_cache_key(ms: &ModuleSource) -> Option<String> {
+pub(crate) fn stdlib_cache_key(ms: &ModuleSource) -> Option<String> {
     match ms {
         ModuleSource::Core { name } => Some(format!("core:{name}")),
         ModuleSource::Binding {

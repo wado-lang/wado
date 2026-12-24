@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 use wado_host::engine::guest_store;
-use wado_host::fingerprint::{hash_field, hex32};
+use wado_host::fingerprint::hex32;
 use wado_host::input_cache::{
     InputCache, Lookup, component_imports, outcome_deciding_import, wado_env,
 };
@@ -1206,21 +1206,13 @@ fn run_fixture_test_with_opt(fixture_path: &Path, source: &str, opt_level: OptLe
 
 /// The passes of earlier runs of this very binary, known by its contents since
 /// CI hands it between jobs, which keeps no modification time. `None` where a
-/// variable asks for what only a run gives.
+/// variable changes what a run does or asks for what only a run gives: any
+/// `WADO_*` but the one CI sets for its scripts, and `cargo llvm-cov`'s, which
+/// counts what this process executes.
 fn pass_cache() -> Option<&'static InputCache> {
     static CACHE: LazyLock<Option<InputCache>> = LazyLock::new(|| {
-        let asks_for_a_run = [
-            "WADO_KEEP_WASM_DIR",
-            "WADO_E2E_WIR_PASS_SEARCH",
-            "WADO_TEST_FUEL_REPORT",
-            "WADO_TRACE",
-            "WADO_LIST_PASSES",
-            // `cargo llvm-cov` counts what this process executes.
-            "LLVM_PROFILE_FILE",
-        ];
-        if asks_for_a_run
-            .iter()
-            .any(|name| std::env::var_os(name).is_some())
+        if wado_env().iter().any(|(name, _)| name != "WADO_PREBUILT")
+            || std::env::var_os("LLVM_PROFILE_FILE").is_some()
         {
             return None;
         }
@@ -1235,19 +1227,11 @@ fn pass_cache() -> Option<&'static InputCache> {
 
 /// Where [`pass_cache`] keeps the pass of `fixture` at `opt_level`.
 fn pass_entry(fixture: &Path, opt_level: OptLevel) -> PathBuf {
-    let mut hasher = Sha256::new();
-    hash_field(
-        &mut hasher,
-        read_key(fixture).as_os_str().as_encoded_bytes(),
-    );
-    for (name, value) in wado_env() {
-        hash_field(&mut hasher, name.as_encoded_bytes());
-        hash_field(&mut hasher, value.as_encoded_bytes());
-    }
+    let name = Sha256::digest(read_key(fixture).as_os_str().as_encoded_bytes());
     Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("e2e-passes")
         .join(common::opt_level_name(opt_level))
-        .join(hex32(&hasher.finalize().into()))
+        .join(hex32(&name.into()))
         .with_extension("json")
 }
 
