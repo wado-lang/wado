@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798084992114,
+  "lastUpdate": 1798091249640,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99717,6 +99717,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/438bee80811d687bd33e21a76a7a33115727f376"
         },
         "date": 1798084991038,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25847,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3ff3fb7d34e62881fbf94f37a30f13744ee67d89",
+          "message": "Merge pull request #3222 from wado-lang/gfx/kind-davinci-ioxtxk\n\nperf(ci): skip an e2e fixture that passed while nothing it read has changed",
+          "timestamp": "2026-12-24T14:25:33+09:00",
+          "tree_id": "467694c46c8f52455fc5ee57574b24c13ad0495d",
+          "url": "https://github.com/wado-lang/wado/commit/3ff3fb7d34e62881fbf94f37a30f13744ee67d89"
+        },
+        "date": 1798091249244,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
