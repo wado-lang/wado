@@ -1138,7 +1138,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// whether it wrote the body or inherited it — and the declaration's own
     /// otherwise.
     fn callee_of_candidate(
-        &mut self,
+        &self,
         receiver: &ReceiverId,
         method_name: &str,
         candidate: &Candidate,
