@@ -1511,7 +1511,10 @@ impl Interpreter<'_> {
         self.call_stack.pop();
         if run.is_none() {
             self.trace_call(&key, "body did not reach a value");
-            self.record_call_miss(key, may_write, args);
+            let ran_short_inside_another = self.run_depth > 0 && self.step_budget == 0;
+            if !ran_short_inside_another {
+                self.record_call_miss(key, may_write, args);
+            }
         }
         run.map(|run| {
             let embeds_storage = may_embed_caller_storage
@@ -1714,9 +1717,10 @@ impl Interpreter<'_> {
     }
 
     /// Run `run` with `frame` installed, charging a step for the entry. A run
-    /// abandoned leaves the budget as it found it, or whether a later constant
-    /// folds would depend on what was tried before it. A run inside another
-    /// spends the outer one's budget either way, which bounds the outer one.
+    /// abandoned gives back what it spent, up to [`niri::MAX_REFUNDED_STEPS`] in one
+    /// function, or it would take the fold from a constant after it. A run
+    /// inside another spends the outer one's budget either way, which bounds
+    /// the outer one.
     fn attempt<T>(
         &mut self,
         frame: FrameState,
@@ -1730,7 +1734,9 @@ impl Interpreter<'_> {
         self.run_depth -= 1;
         self.swap_frame(caller);
         if result.is_none() && self.run_depth == 0 {
-            self.step_budget = budget;
+            let refund = (budget - self.step_budget).min(self.refundable_steps);
+            self.refundable_steps -= refund;
+            self.step_budget += refund;
         }
         result
     }

@@ -31,7 +31,7 @@ use wado_compiler::nir_arena::{
 use wado_compiler::nir_value_graph::ValueKind;
 use wado_compiler::niri::{
     BodySink, Callee, CalleeMap, CtfeBuiltin, CtfeBuiltinMap, DEFAULT_STEP_BUDGET, GlobalEnv,
-    GlobalFieldEnv, Interpreter, Lattice, is_ctfe_eligible,
+    GlobalFieldEnv, Interpreter, Lattice, MAX_REFUNDED_STEPS, is_ctfe_eligible,
 };
 use wado_compiler::primitive::PrimitiveType;
 use wado_compiler::symbol::{StructSymbol, SymbolKind, SymbolTable};
@@ -8228,6 +8228,73 @@ fn an_orphaned_ref_global_binding_does_not_vouch_for_a_live_local() {
         Lattice::Const(int(7)),
         "an orphaned binding must not vouch for the live one that replaced it",
     );
+}
+
+/// `fn tiny() { return 9; }` and `fn caller() { let a = 1; let b = 2; return
+/// tiny(); }`, whose run takes six steps, two of them `tiny`'s.
+fn tiny_and_its_caller() -> [NirFunction; 2] {
+    let tiny = make_pure_fn(
+        "tiny",
+        vec![],
+        TypeTable::I32,
+        return_stmt(int_lit(9, TypeTable::I32, "9")),
+    );
+    let caller = make_multi_stmt_fn(
+        "caller",
+        vec![],
+        TypeTable::I32,
+        &[("a", TypeTable::I32, false), ("b", TypeTable::I32, false)],
+        vec![
+            let_stmt_b("a", 0, TypeTable::I32, int_lit(1, TypeTable::I32, "1")),
+            let_stmt_b("b", 1, TypeTable::I32, int_lit(2, TypeTable::I32, "2")),
+            return_stmt(call_expr(&tiny, vec![])),
+        ],
+    );
+    [tiny, caller]
+}
+
+#[test]
+fn a_call_out_of_steps_inside_an_abandoned_run_folds_after_it() {
+    let funcs = tiny_and_its_caller();
+    let callees = build_callee_map_test(&funcs);
+    let [tiny, caller] = &funcs;
+    let table = TypeTable::new();
+    let mut interp = Interpreter::new(&table);
+    interp.with_callees(&callees).set_step_budget(5);
+
+    assert_eq!(flow_fold(&mut interp, &call_expr(caller, vec![])), None);
+    assert_eq!(flow_fold(&mut interp, &call_expr(tiny, vec![])), i32_of(9));
+}
+
+#[test]
+fn abandoned_runs_give_back_a_bounded_number_of_steps() {
+    // Each waster runs until the budget ends, so without a bound a body full
+    // of them costs a whole budget apiece.
+    let [tiny, _] = tiny_and_its_caller();
+    let wasters: Vec<NirFunction> = (0..=MAX_REFUNDED_STEPS / DEFAULT_STEP_BUDGET)
+        .map(|_| {
+            make_pure_fn_stmts(
+                "waster",
+                vec![],
+                TypeTable::I32,
+                vec![
+                    loop_stmt_b(vec![]),
+                    return_stmt(int_lit(0, TypeTable::I32, "0")),
+                ],
+            )
+        })
+        .collect();
+    let mut funcs = wasters.clone();
+    funcs.push(tiny.clone());
+    let callees = build_callee_map_test(&funcs);
+    let table = TypeTable::new();
+    let mut interp = Interpreter::new(&table);
+    interp.with_callees(&callees);
+
+    for waster in &wasters {
+        assert_eq!(flow_fold(&mut interp, &call_expr(waster, vec![])), None);
+    }
+    assert_eq!(flow_fold(&mut interp, &call_expr(&tiny, vec![])), None);
 }
 
 #[test]

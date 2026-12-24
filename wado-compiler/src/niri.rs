@@ -191,8 +191,14 @@ pub type GlobalFieldEnv = IndexMap<GlobalKey, IndexMap<String, Value>>;
 
 /// Ceiling on total CTFE work, charged per call entry, statement, and loop
 /// iteration. Reset per function so what one function spends cannot decide
-/// whether the next one folds, and given back by a run that is abandoned.
+/// whether the next one folds, and given back by a run that is abandoned, up to
+/// [`MAX_REFUNDED_STEPS`].
 pub const DEFAULT_STEP_BUDGET: u32 = 10_000;
+
+/// Ceiling on the steps a function's abandoned runs are given back. Without it
+/// a body of many loops, each too long to finish, spends a whole budget on
+/// every one.
+pub const MAX_REFUNDED_STEPS: u32 = 4 * DEFAULT_STEP_BUDGET;
 
 mod callee;
 mod frame;
@@ -687,6 +693,8 @@ pub struct Interpreter<'a> {
     /// Hard ceiling on CTFE work before bailing. On zero, further attempts
     /// return `Unevaluated`.
     step_budget: u32,
+    /// What is left of [`MAX_REFUNDED_STEPS`].
+    refundable_steps: u32,
     /// How many runs are in progress, one inside another.
     run_depth: u32,
     /// The callees whose bodies the engine is currently evaluating, in entry
@@ -698,7 +706,8 @@ pub struct Interpreter<'a> {
     /// Runs this walk abandoned. A run is a function of these three alone — a
     /// frame starts empty and the rest is fixed for the pass — so a failed one
     /// stays failed, and re-running it re-pays a whole-body copy for the same
-    /// refusal.
+    /// refusal. A run inside another that ended for want of steps is left out:
+    /// it had only what the outer one left it.
     call_misses: Vec<CallMiss>,
     /// [`ArenaReads::of`] the bodies trackability last read, by
     /// [`ArenaReads::key`], which a frame's copy of a body shares with its
@@ -768,6 +777,7 @@ impl<'a> Interpreter<'a> {
             frame: FrameState::default(),
             facts: ProgramFacts::default(),
             step_budget: DEFAULT_STEP_BUDGET,
+            refundable_steps: MAX_REFUNDED_STEPS,
             run_depth: 0,
             call_stack: Vec::new(),
             call_misses: Vec::new(),
