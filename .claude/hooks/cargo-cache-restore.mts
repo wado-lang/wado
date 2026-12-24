@@ -59,7 +59,7 @@ const LOCK_BUSY_EXIT = 42;
 const SCOPE = "https://www.googleapis.com/auth/devstorage.read_only";
 const TIMEOUT_MS = 60_000;
 // `AbortSignal.timeout` covers the streamed body, not just the response
-// headers, so this bounds the whole multi-gigabyte download.
+// headers, so this bounds the whole download.
 const DOWNLOAD_TIMEOUT_MS = 900_000;
 
 type ServiceAccountKey = { client_email: string; private_key: string; token_uri: string };
