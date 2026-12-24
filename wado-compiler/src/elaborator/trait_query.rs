@@ -29,7 +29,8 @@ use super::scope::{
     TraitCheckFrame, trait_params_from_impl,
 };
 use super::sem::decls::{Owed, OwedBounds, PendingBounds};
-use super::solver_bridge::OwedBody;
+use super::sig::HeaderFill;
+use super::solver_bridge::{ImplAsk, OwedBody};
 use super::trait_env::{
     ImplMethodHeader, InheritedBound, ViaClause, clause_writer, header_as_written,
     receiver_as_written,
@@ -2994,13 +2995,16 @@ impl TypeSystem {
             return None;
         }
         let names = ImplParamSlots::of(&header.ty, &header.type_params);
+        let unmet_at = |slots: TypeArgMap| {
+            let ask = ImplAsk::Positions(type_args.unwrap_or(&[]));
+            self.unmet_slot_bound(ctx, def, &self.header_fill(def, ask, slots), unsettled)
+        };
         let unmet = |param: &str, arg: TypeId| {
             let slot = TypeParamId {
                 owner: def,
                 index: names.of_name(param)?,
             };
-            let slots = TypeArgMap::from_iter([(slot, arg)]);
-            self.unmet_slot_bound(ctx, def, &slots, unsettled)
+            unmet_at(TypeArgMap::from_iter([(slot, arg)]))
         };
 
         // `impl<T: Bound> Trait for &T` writes no position, so `T` stands for
@@ -3019,7 +3023,7 @@ impl TypeSystem {
         let impl_ty = header.ty.referent();
         if let ast::Type::Generic(_) = impl_ty {
             let slots = self.impl_slots(ctx, def, type_args);
-            return self.unmet_slot_bound(ctx, def, &slots, unsettled);
+            return unmet_at(slots);
         }
         // Variadic tuple impl (`impl<..T: Trait> Trait for [..T]`, e.g.
         // `Eq`/`Ord` for tuples in core:prelude/tuple.wado): every entry in
@@ -3036,13 +3040,13 @@ impl TypeSystem {
         None
     }
 
-    /// The first bound or kind of `def`'s parameters that `slots`, what a use
-    /// settles them to, misses.
+    /// The first bound or kind of `def`'s parameters that `fill`, what a use
+    /// settles its header to, misses.
     pub(super) fn unmet_slot_bound(
         &self,
         ctx: &Scope,
         def: DefId,
-        slots: &TypeArgMap,
+        fill: &HeaderFill,
         unsettled: Unsettled,
     ) -> Option<UnmetImplBound> {
         let trait_env = self.trait_env.clone();
@@ -3052,7 +3056,7 @@ impl TypeSystem {
         // which means what the use settles that one to.
         let at: Vec<(FqTypeName, FqTypeName)> = {
             let tt = self.type_table.borrow();
-            slots
+            (fill.slots)
                 .iter()
                 .filter_map(|(slot, &arg)| {
                     let name = names.name_of(slot.index)?;
@@ -3062,7 +3066,7 @@ impl TypeSystem {
                 .collect()
         };
         let affine_params = ctx.trait_ctx.affine_params();
-        slots.iter().find_map(|(slot, &type_arg)| {
+        fill.slots.iter().find_map(|(slot, &type_arg)| {
             let param = names.name_of(slot.index)?;
             let is_pack = header
                 .type_params
@@ -3076,7 +3080,7 @@ impl TypeSystem {
                 param,
                 &subjects,
                 &affine_params,
-                slots,
+                fill,
                 &at,
                 unsettled,
             )
@@ -3087,7 +3091,7 @@ impl TypeSystem {
     /// `subjects`, each taken whole, misses. The bound's own site says which
     /// trait it names and what it writes for that trait's parameters, so the
     /// check compares declarations rather than the spelling the impl header
-    /// happened to write. `at` spells what `slots` settles the parameters to.
+    /// happened to write. `at` spells what `fill` settles the parameters to.
     fn unmet_param_bound(
         &self,
         ctx: &Scope,
@@ -3096,7 +3100,7 @@ impl TypeSystem {
         param: &str,
         subjects: &[TypeId],
         affine_params: &[TypeId],
-        slots: &TypeArgMap,
+        fill: &HeaderFill,
         at: &[(FqTypeName, FqTypeName)],
         unsettled: Unsettled,
     ) -> Option<UnmetImplBound> {
@@ -3124,7 +3128,7 @@ impl TypeSystem {
             .iter()
             .filter(|b| !b.reads_any(&unsettled_slots))
             .filter_map(|b| self.bound_written(b))
-            .map(|bound| spelled_at(&bound, at))
+            .map(|bound| spelled_at(&TypeTable::trait_at_rows(&bound, &fill.rows), at))
             .collect();
         subjects.iter().find_map(|&subject| {
             let missing = if !declared.is_affine && self.is_affine(subject, affine_params) {
@@ -3132,10 +3136,12 @@ impl TypeSystem {
             } else if let Some(trait_) = self.unmet_bound(ctx, subject, &bounds, unsettled) {
                 UnmetKind::Trait(trait_.clone())
             } else {
-                let refuted = (self.solver()).members_refuted(self, ctx, slot, slots, subject);
+                let refuted = self
+                    .solver()
+                    .members_refuted(self, ctx, slot, &fill.slots, subject);
                 refuted.then(|| UnmetKind::Members {
                     block: def,
-                    slots: slots.clone(),
+                    fill: fill.clone(),
                 })?
             };
             Some(UnmetImplBound {
@@ -3168,10 +3174,10 @@ pub(super) enum Unsettled {
 pub(super) enum UnmetKind {
     Trait(FqTraitName),
     /// The argument's impl binds an associated type a bound asks something else
-    /// of, `slots` being what the parameters of `block` stand for.
+    /// of, `fill` being what the header of `block` is settled to.
     Members {
         block: DefId,
-        slots: TypeArgMap,
+        fill: HeaderFill,
     },
     /// The parameter is not declared `affine`, and the argument is.
     Affine,

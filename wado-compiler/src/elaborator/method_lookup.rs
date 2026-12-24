@@ -38,7 +38,7 @@ use super::infer_hole::{BoundRows, BoundSite, MembersOwed, Obligation, SlotBound
 use super::instantiate::Instantiated;
 use super::operators::collect_compound_hoists;
 use super::operators::receiver_subscripts_of;
-use super::sig::{InstantiatedImplSig, InstantiatedSig, MethodSig, Param, ReceivedSig};
+use super::sig::{HeaderFill, InstantiatedImplSig, InstantiatedSig, MethodSig, Param, ReceivedSig};
 use super::solver_bridge::{FrameEnv, ImplAsk, ImplReach, SolverBridge};
 use super::synth::{ArgClass, ArgSource, KeyedAccess, OpaqueReason};
 use super::trait_env::{ImplHeader, ImplMethodHeader, TraitEnv, header_as_written};
@@ -109,6 +109,7 @@ struct ImplSite {
     self_binding: Option<SelfBinding>,
     /// The names a bound may write that stand for nothing here.
     unbound: Vec<String>,
+    rows: EffectRows,
 }
 
 /// The values [`TypeSystem::is_replace_on_assign_place_type`] answers for, which
@@ -473,6 +474,29 @@ impl TypeSystem {
         self.impl_reaches_at(ctx, def, ImplAsk::Positions(receiver_args))
     }
 
+    /// Impl block `def`'s header with its slots at `slots`, as a use at the
+    /// receiver `ask` names settles them. The receiver gives the row of each
+    /// effect parameter the block's target writes.
+    pub(super) fn header_fill(
+        &self,
+        def: DefId,
+        ask: ImplAsk<'_>,
+        slots: TypeArgMap,
+    ) -> HeaderFill {
+        let table = self.type_table.borrow();
+        let rows = match ask {
+            ImplAsk::Positions(args) => table.impl_effect_binding(def, args),
+            // A target naming no declaration writes no row.
+            ImplAsk::Whole { receiver, .. } => receiver
+                .zip(table.impl_target_decl(def))
+                .and_then(|(receiver, decl)| table.args_at_decl(receiver, decl))
+                .map_or_else(EffectRows::default, |args| {
+                    table.impl_effect_binding(def, &args)
+                }),
+        };
+        HeaderFill { slots, rows }
+    }
+
     /// Whether the impl block `def`'s target, matched whole, reaches the
     /// receiver type `receiver` itself.
     pub(super) fn impl_reaches_whole(&self, ctx: &Scope, def: DefId, receiver: TypeId) -> bool {
@@ -707,14 +731,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             {
                 continue;
             }
+            let fill = self.tysys.header_fill(
+                impl_ref.0,
+                ImplAsk::Positions(concrete_type_args),
+                (self.tysys).impl_slots(ctx, impl_ref.0, concrete_type_args),
+            );
             let impl_sig = self
                 .tysys
                 .signatures
                 .impl_sig(impl_ref.0)
-                .instantiate_slots(
-                    &self.tysys.type_table,
-                    &self.tysys.impl_slots(ctx, impl_ref.0, concrete_type_args),
-                );
+                .instantiate(&self.tysys.type_table, &fill);
             if let Some(result) = project(self, impl_ref, &impl_sig) {
                 return Some(result);
             }
@@ -1318,7 +1344,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// [`Self::require_selected_impl_bounds`] at the receiver `ask` names.
     ///
     /// Each bound is owed where `ask` names a variable, an answered one
-    /// included: the selection asked in three values wherever one did.
+    /// included: the selection asked in three values wherever one did. It read
+    /// an effect parameter of the header as any row, so a header writing one
+    /// owes its bounds too.
     pub(super) fn require_impl_bounds_at(&mut self, def: DefId, ask: ImplAsk<'_>, span: Span) {
         let names_var = |&ty: &TypeId| self.tysys.type_table.borrow().contains_infer_var(ty);
         let open = match ask {
@@ -1328,12 +1356,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 trait_args,
             } => receiver.iter().chain(trait_args).any(names_var),
         };
-        if !open {
+        if !open && (self.tysys.type_table.borrow().impl_effect_params(def)).is_empty() {
             return;
         }
         let binding = self.tysys.impl_open_binding(&self.annotate_ctx, def, ask);
         if let Some(binding) = binding {
-            self.defer_impl_bounds(def, &binding.slots, &binding.slots, span, OwedBounds::All);
+            let fill = self.tysys.header_fill(def, ask, binding.slots);
+            self.defer_impl_bounds(def, &fill, &fill.slots, span, OwedBounds::All);
         }
     }
 
@@ -1455,12 +1484,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &param,
                 span,
             ),
-            UnmetKind::Members { block, slots } => {
+            UnmetKind::Members { block, fill } => {
                 let trait_env = Arc::clone(&self.tysys.trait_env);
                 let header = impl_header(&trait_env, &ImplBlockRef(block));
                 let declared = param_decl(&header.type_params, &param)
                     .expect("the block declares the parameter that missed its bound");
-                let site = self.impl_site(block, &slots);
+                let site = self.impl_site(block, &fill);
                 (self.impl_member_bounds(declared, &site).iter())
                     .any(|bound| !self.enforce_members(type_arg, bound, span))
             }
@@ -1560,7 +1589,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for (&var, &answer) in &binding.answers {
             self.equate(var, answer);
         }
-        self.defer_impl_bounds(def, &binding.slots, &binding.slots, span, OwedBounds::Open);
+        let fill = (self.tysys).header_fill(def, ImplAsk::receiver(base), binding.slots);
+        self.defer_impl_bounds(def, &fill, &fill.slots, span, OwedBounds::Open);
         true
     }
 
@@ -1620,7 +1650,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn settle_open_slots_by_sole_impl(
         &mut self,
         def: DefId,
-        given: &TypeArgMap,
+        given: &HeaderFill,
         open: &TypeArgMap,
     ) {
         if open.is_empty() {
@@ -1629,9 +1659,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let header = impl_header(&trait_env, &ImplBlockRef(def));
         let mut space = given.clone();
-        space.extend(open);
+        space.slots.extend(open);
         let site = self.impl_site(def, &space);
-        for (param, arg) in &self.impl_param_space(def, given) {
+        for (param, arg) in &self.impl_param_space(def, &given.slots) {
             let Some(declared) = header.type_params.iter().find(|p| p.name == param.name) else {
                 continue;
             };
@@ -1650,7 +1680,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn defer_impl_bounds(
         &mut self,
         def: DefId,
-        space: &TypeArgMap,
+        space: &HeaderFill,
         slots: &TypeArgMap,
         span: Span,
         owed: OwedBounds,
@@ -1699,7 +1729,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // frame as the trait bounds are.
                 if let Some(sig) = param.fn_bound() {
                     let bound = self.at_impl_site(&site, |e| {
-                        e.resolve_type(&ast::Type::Function(Box::new(sig.clone())))
+                        let ty = e.resolve_type(&ast::Type::Function(Box::new(sig.clone())));
+                        (e.tysys.type_table.borrow_mut()).substitute_effect_rows(ty, &site.rows)
                     });
                     self.attach_fn_bound(*arg, bound, span);
                 }
@@ -1707,8 +1738,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Impl `def` where `slots` settles its parameters.
-    fn impl_site(&self, def: DefId, slots: &TypeArgMap) -> ImplSite {
+    /// Impl `def` where `fill` settles its parameters.
+    fn impl_site(&self, def: DefId, fill: &HeaderFill) -> ImplSite {
+        let HeaderFill { slots, rows } = fill;
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let header = impl_header(&trait_env, &ImplBlockRef(def));
         let params = self.impl_param_space(def, slots);
@@ -1734,6 +1766,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 )
             }),
             unbound,
+            rows: rows.clone(),
         }
     }
 
@@ -1758,7 +1791,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 BoundSite {
                     self_binding: site.self_binding,
                     impl_args: &site.params,
-                    rows: BoundRows::AsWritten,
+                    rows: BoundRows::All(&site.rows),
                 },
             )
         })
@@ -1778,7 +1811,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .filter(|bound| {
                     !bound.reads_any(&site.unbound) && !bound.members_read_any(&site.unbound)
                 })
-                .filter_map(|bound| e.declared_bound(bound))
+                .filter_map(|bound| {
+                    let bound = e.declared_bound(bound)?;
+                    let mut table = e.tysys.type_table.borrow_mut();
+                    BoundRows::All(&site.rows).bound_at(&mut table, &bound)
+                })
                 .collect()
         })
     }
@@ -1829,14 +1866,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The slots of `block` a call on `receiver` settles: `impl_slot_args`,
+    /// What a call on `receiver` settles `block`'s header to: `impl_slot_args`,
     /// and a blanket's receiver slot, which its instance is keyed without.
-    pub(super) fn receiver_slots(
+    pub(super) fn receiver_fill(
         &self,
         block: DefId,
         impl_slot_args: &[TypeId],
         receiver: TypeId,
-    ) -> TypeArgMap {
+    ) -> HeaderFill {
         let mut slots = slots_from_impl_args(block, impl_slot_args);
         let trait_env = Arc::clone(&self.tysys.trait_env);
         if let Some(blanket) = trait_env.blanket_of_block(block) {
@@ -1847,17 +1884,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &mut self.tysys.type_table.borrow_mut(),
             ));
         }
-        slots
+        self.tysys
+            .header_fill(block, ImplAsk::receiver(receiver), slots)
     }
 
-    /// Whether `block`'s bounds hold at `slots`, a slot the use has not
-    /// settled yet read as holding.
-    pub(super) fn slot_bounds_hold(&self, block: DefId, slots: &TypeArgMap) -> bool {
-        let settled: TypeArgMap = slots
+    /// Whether `block`'s bounds hold at `fill`, a slot the use has not settled
+    /// yet read as holding.
+    pub(super) fn slot_bounds_hold(&self, block: DefId, fill: &HeaderFill) -> bool {
+        let slots: TypeArgMap = (fill.slots)
             .iter()
             .map(|(&slot, &arg)| (slot, self.apply_infer_holes(arg)))
             .filter(|&(_, arg)| !self.type_has_infer_hole(arg))
             .collect();
+        let settled = HeaderFill {
+            slots,
+            rows: fill.rows.clone(),
+        };
         self.tysys
             .unmet_slot_bound(&self.annotate_ctx, block, &settled, Unsettled::Fails)
             .is_none()
@@ -1870,7 +1912,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn settle_trait_arg_slots(
         &mut self,
         block: DefId,
-        given: &TypeArgMap,
+        given: &HeaderFill,
         inferred: &TypeArgMap,
         params: &mut [TypeId],
         args: &[TypeId],
@@ -1910,7 +1952,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn owe_trait_arg_bounds(
         &mut self,
         block: DefId,
-        given: &TypeArgMap,
+        given: &HeaderFill,
         inferred: &TypeArgMap,
         span: Span,
     ) {
@@ -1919,7 +1961,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // A bound reads the receiver's slots too: `B: Rel<A>` in
         // `impl<A, B: Rel<A>> Put<B> for Boxed<A>`.
         let mut space = given.clone();
-        space.extend(inferred);
+        space.slots.extend(inferred);
         self.defer_impl_bounds(block, &space, inferred, span, OwedBounds::All);
         // And a bound on the receiver's own slot reads these: `T: Source<A>`
         // in `impl<A, T: Source<A>> Tag<A> for T`, which selecting the block
@@ -1932,7 +1974,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let reads_inferred = |bound: &ast::TraitBound| {
             bound.reads_any(&inferred_names) || bound.members_read_any(&inferred_names)
         };
-        let reading: TypeArgMap = given
+        let reading: TypeArgMap = (given.slots)
             .iter()
             .filter(|(slot, _)| {
                 names.name_of(slot.index).is_some_and(|name| {
@@ -1975,7 +2017,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn slot_instance_args(
         &mut self,
         block: DefId,
-        given: TypeArgMap,
+        given: HeaderFill,
         params: &mut [TypeId],
         args: &[TypeId],
         return_type: &mut TypeId,
@@ -1984,7 +2026,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !self.tysys.type_table.borrow().impl_trait_sets_params(block) {
             return None;
         }
-        let inferred = self.mint_trait_arg_slots(block, &given);
+        let inferred = self.mint_trait_arg_slots(block, &given.slots);
         {
             let mut table = self.tysys.type_table.borrow_mut();
             for param in params.iter_mut() {
@@ -1993,7 +2035,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             *return_type = table.substitute_type_params(*return_type, &inferred);
         }
         self.settle_trait_arg_slots(block, &given, &inferred, params, args, return_type, span);
-        Some(self.impl_instance_args(block, given, &inferred))
+        Some(self.impl_instance_args(block, given.slots, &inferred))
     }
 
     /// What `block`'s instance is keyed by: every slot in slot order, `given`
@@ -3143,8 +3185,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // One the call names none for (`T` in `impl<T> Tr<T> for X`) is the
         // call's to infer, as a method's own parameter is.
-        let bound = Self::frame_slots(&scope, impl_ref.0);
-        let inferred_impl_slots = scope.mint_trait_arg_slots(impl_ref.0, &bound);
+        let bound = scope.tysys.header_fill(
+            impl_ref.0,
+            ImplAsk::Positions(receiver_type_args.unwrap_or(&[])),
+            Self::frame_slots(&scope, impl_ref.0),
+        );
+        let inferred_impl_slots = scope.mint_trait_arg_slots(impl_ref.0, &bound.slots);
         scope.settle_open_slots_by_sole_impl(impl_ref.0, &bound, &inferred_impl_slots);
         for (slot, &var) in &inferred_impl_slots {
             let name = param_slots
@@ -3179,7 +3225,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // shape (generic, ref, blanket, variadic) — which a flat positional
         // list cannot express. Method-level slots stay abstract: inference
         // solves them at the call site.
-        let impl_slots = Self::frame_slots(&scope, impl_ref.0);
+        let fill = HeaderFill {
+            slots: Self::frame_slots(&scope, impl_ref.0),
+            rows: bound.rows,
+        };
         // The same frame under the names the block wrote, which is what a
         // parameter default naming one (`v: T = T::default()`) spells. Taken
         // before the method's own parameters join the frame: those are still
@@ -3203,7 +3252,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let signatures = Rc::clone(&scope.tysys.signatures);
         let impl_sig = signatures
             .impl_sig(impl_ref.0)
-            .instantiate_slots(&scope.tysys.type_table, &impl_slots);
+            .instantiate(&scope.tysys.type_table, &fill);
         scope
             .annotate_ctx
             .trait_ctx
@@ -3275,18 +3324,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(method_sig) = method_sig {
             // `Self` needs no special handling: the canonical frame bound it
             // to the impl target, so filling the slots with the receiver's
-            // arguments yields the concrete receiver. The impl's effect
-            // parameters are the receiver's rows at the same places.
-            let effect_binding = scope
-                .tysys
-                .type_table
-                .borrow()
-                .impl_effect_binding(impl_ref.0, receiver_type_args.unwrap_or(&[]));
+            // arguments yields the concrete receiver.
             let instantiated = method_sig.instantiate_received(
                 &scope.tysys.type_table,
-                &impl_slots,
+                &fill.slots,
                 &SlotProjections::default(),
-                &effect_binding,
+                &fill.rows,
             );
 
             found_traits.push(TraitMethodMatch {
@@ -3640,10 +3683,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 narrow_to_reaching(&mut admitted, |&i| {
                     let found = &found_traits[i];
                     let block = slot_leaving_block(found);
-                    let mut slots =
-                        self.receiver_slots(block, &found.method_info.impl_slot_args, receiver);
-                    slots.extend(&found.method_info.inferred_impl_slots);
-                    self.slot_bounds_hold(block, &slots)
+                    let mut fill =
+                        self.receiver_fill(block, &found.method_info.impl_slot_args, receiver);
+                    (fill.slots).extend(&found.method_info.inferred_impl_slots);
+                    self.slot_bounds_hold(block, &fill)
                 });
                 // Two impls each leaving a slot to the call cover the same
                 // function where both bounds hold, and no argument can tell
@@ -4053,8 +4096,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let tt = self.tysys.type_table.borrow();
             slots.retain(|_, &mut ty| !tt.contains_type_param(ty));
         }
+        // A head meets another's, and no receiver gives a row.
+        let fill = HeaderFill {
+            slots,
+            rows: EffectRows::default(),
+        };
         self.tysys
-            .unmet_slot_bound(&self.annotate_ctx, block, &slots, unsettled)
+            .unmet_slot_bound(&self.annotate_ctx, block, &fill, unsettled)
             .is_none()
     }
 
@@ -4214,6 +4262,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
+    /// What the subscript `info` answers settles its impl's header to.
+    fn subscript_fill(&self, info: &IndexingTraitInfo) -> HeaderFill {
+        self.tysys.header_fill(
+            info.impl_def,
+            ImplAsk::receiver(info.container),
+            info.trait_arg_slots.clone(),
+        )
+    }
+
     /// The `method` of the impl `info` found, as a dispatch names it.
     pub(super) fn indexing_function_ref(
         &mut self,
@@ -4230,13 +4287,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.report_blocks_tied(&blocks, &key, &container, span);
         }
         self.require_selected_impl_bounds(info.impl_def, info.container, span);
-        self.defer_impl_bounds(
-            info.impl_def,
-            &info.trait_arg_slots,
-            &info.trait_arg_slots,
-            span,
-            OwedBounds::All,
-        );
+        let fill = self.subscript_fill(info);
+        self.defer_impl_bounds(info.impl_def, &fill, &fill.slots, span, OwedBounds::All);
         let name = MethodName::format_local(&info.receiver, Some(&info.trait_name), method);
         FunctionRef {
             module_source: info.impl_module_source.clone(),
@@ -4446,7 +4498,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     impl_ref.0,
                     Some(receiver),
                     Some(&concrete_type_args),
-                    Unsettled::Fails,
+                    Unsettled::MayHold,
                 ) {
                     return None;
                 }
@@ -4472,6 +4524,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         slots = TypeArgMap::from_iter([(id, pointee)]);
                     }
                 }
+                let ask = ImplAsk::Positions(&concrete_type_args);
+                let fill = s.tysys.header_fill(impl_ref.0, ask, slots);
 
                 let method_header = header.methods.iter().find(|m| m.name == method_name)?;
                 let method_sig = s.tysys.signatures.method_sig(method_header.def)?;
@@ -4479,7 +4533,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let rhs_index = usize::from(self_kind != ast::SelfKind::None);
                 let rhs_type = method_sig
                     .decl
-                    .instantiate_slots(&s.tysys.type_table, &slots)
+                    .instantiate_bound(
+                        &s.tysys.type_table,
+                        &fill.slots,
+                        &SlotProjections::default(),
+                        &fill.rows,
+                    )
                     .param_types
                     .get(rhs_index)
                     .copied();
@@ -4501,7 +4560,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     s.tysys
                         .signatures
                         .impl_sig(impl_ref.0)
-                        .instantiate_slots(&s.tysys.type_table, &slots)
+                        .instantiate(&s.tysys.type_table, &fill)
                 });
                 let output_type = ref_sig
                     .as_ref()
@@ -4571,7 +4630,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return Some(impls.swap_remove(written));
         }
         narrow_to_reaching(&mut impls, |i| {
-            self.slot_bounds_hold(i.impl_def, &i.trait_arg_slots)
+            self.slot_bounds_hold(i.impl_def, &self.subscript_fill(i))
         });
         let mut impls = impls.into_iter();
         let mut pick = impls.next()?;
@@ -4678,12 +4737,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         trait_args: &[key],
                     };
                     let slots = s.tysys.impl_slots_asked(&s.annotate_ctx, block, ask);
+                    let fill = s.tysys.header_fill(block, ask, slots);
                     let settled = s
                         .tysys
                         .signatures
                         .impl_sig(block)
-                        .instantiate_slots(&s.tysys.type_table, &slots);
-                    (Cow::Owned(settled), slots)
+                        .instantiate(&s.tysys.type_table, &fill);
+                    (Cow::Owned(settled), fill.slots)
                 } else {
                     (Cow::Borrowed(impl_sig), TypeArgMap::default())
                 };
@@ -4784,18 +4844,20 @@ impl TypeSystem {
         let sig = self.signatures.method_sig(method_header.def)?;
         let receiver_type_args = receiver_type_args.unwrap_or(&[]);
         let slots = self.impl_slots(ctx, impl_ref.0, receiver_type_args);
-        let effect_binding = self
-            .type_table
-            .borrow()
-            .impl_effect_binding(impl_ref.0, receiver_type_args);
+        let ask = ImplAsk::Positions(receiver_type_args);
+        let fill = self.header_fill(impl_ref.0, ask, slots);
         let instantiated = sig.instantiate_received(
             &self.type_table,
-            &slots,
+            &fill.slots,
             &SlotProjections::default(),
-            &effect_binding,
+            &fill.rows,
         );
         Some(MethodInfo {
-            impl_type_bindings: impl_slot_bindings(&self.type_table.borrow(), impl_ref.0, &slots),
+            impl_type_bindings: impl_slot_bindings(
+                &self.type_table.borrow(),
+                impl_ref.0,
+                &fill.slots,
+            ),
             impl_block: Some(impl_ref.0),
             impl_module: Some(self.impl_block_module_source(impl_ref)),
             from_concrete_impl: self

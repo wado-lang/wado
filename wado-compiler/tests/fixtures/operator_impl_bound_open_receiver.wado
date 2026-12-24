@@ -1,0 +1,26 @@
+// An operator on a receiver whose arguments are still open selects an impl by
+// what its bounds may yet hold of, and owes them once the arguments settle.
+struct S<T> { n: i32, xs: List<T> }
+trait Tagged with () { fn tag(&self) -> i32; }
+impl<T> Tagged for S<T> { fn tag(&self) -> i32 { return self.n; } }
+struct Wrap<H> { h: H }
+impl<H: Tagged> Add for Wrap<H> {
+    type Output = i32;
+    fn add(&self, rhs: &Self) -> i32 { return self.h.tag() + rhs.h.tag(); }
+}
+impl<H: Tagged> Neg for Wrap<H> {
+    type Output = i32;
+    fn neg(&self) -> i32 { return -self.h.tag(); }
+}
+fn tagged<T>(xs: List<T>) -> S<T> { return S { n: 4, xs }; }
+fn takes_ints(_xs: &List<i32>) {}
+
+test {
+    let w = Wrap { h: tagged([]) };
+    assert w + w == 8;
+    assert -w == -4;
+    takes_ints(&w.h.xs);
+}
+
+__DATA__
+{"test": {}}

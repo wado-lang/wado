@@ -237,7 +237,12 @@ identifier
 // only once bound; it is `resume value;` only where a statement begins.
 name
     : IDENTIFIER
-    | 'resume'
+    | 'resume' | clauseKeyword
+    ;
+
+// A keyword only where a declaration or a clause reads it, and a name elsewhere.
+clauseKeyword
+    : 'from' | 'of' | 'type' | 'flags' | 'extends'
     ;
 
 bindingName
@@ -353,7 +358,7 @@ resourceDecl
 
 // A trait method's contract binds every implementation, so it needs no body.
 traitMember
-    : attribute* 'affine'? 'type' name genericParams? (':' traitBounds)? ';'
+    : attribute* 'affine'? 'type' typeName genericParams? (':' traitBounds)? ';'
     | attribute* 'fn' methodHead returnType? withClause? contractClause* (block | ';')
     ;
 
@@ -380,7 +385,7 @@ implTargetArgs
     ;
 
 implTargetArg
-    : IDENTIFIER ':' traitBounds
+    : name ':' traitBounds
     | typeRef
     ;
 
@@ -389,7 +394,7 @@ implMember
     ;
 
 implMemberBody
-    : 'type' name genericParams? '=' typeRef ';'
+    : 'type' typeName genericParams? '=' typeRef ';'
     | '..' ('trap' | 'forward')
     | 'export' 'async'? 'fn' methodSig
     | ('pub' | internalReach)? implPubMember
@@ -430,8 +435,8 @@ boundArgs
     ;
 
 assocArg
-    : IDENTIFIER '=' typeRef
-    | IDENTIFIER ':' traitBounds
+    : name '=' typeRef
+    | name ':' traitBounds
     ;
 
 fnType
@@ -466,7 +471,7 @@ typeArgs
     ;
 
 path
-    : (IDENTIFIER | 'Self') ('::' IDENTIFIER)*
+    : (IDENTIFIER | clauseKeyword | 'Self') ('::' name)*
     ;
 
 // `memberName` is the token set. Each use site wraps it in a rule naming what

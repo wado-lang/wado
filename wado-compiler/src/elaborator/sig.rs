@@ -625,28 +625,40 @@ pub(crate) struct ImplSig {
     pub(crate) param_bounds: Vec<Vec<DeclaredBound>>,
 }
 
+/// What a use settles an impl block's header to, which everything the block
+/// declares is read at ([`TypeSystem::header_fill`]).
+#[derive(Clone)]
+pub(crate) struct HeaderFill {
+    /// The type each of the block's slots takes.
+    pub(crate) slots: TypeArgMap,
+    /// The row each effect parameter the block's target writes stands for.
+    pub(crate) rows: EffectRows,
+}
+
 impl ImplSig {
-    /// Fill the block's slots as `slots` binds them — the one way a use site
-    /// reads an [`ImplSig`], mirroring [`DeclSig::instantiate`]. The caller
-    /// asks [`TypeSystem::impl_slots`] what a receiver binds.
-    pub(crate) fn instantiate_slots(
+    /// The signature at `fill` — the one way a use site reads an [`ImplSig`],
+    /// mirroring [`DeclSig::instantiate`].
+    pub(crate) fn instantiate(
         &self,
         type_table: &RefCell<TypeTable>,
-        slots: &TypeArgMap,
+        fill: &HeaderFill,
     ) -> InstantiatedImplSig {
         let mut table = type_table.borrow_mut();
+        // The rows first: what fills a slot may name the use site's own.
+        let mut at_fill = |ty| {
+            let ty = table.substitute_effect_rows(ty, &fill.rows);
+            table.substitute_type_params(ty, &fill.slots)
+        };
         InstantiatedImplSig {
             trait_type_args: self
                 .trait_type_args
                 .iter()
-                .map(|&arg| table.substitute_type_params(arg, slots))
+                .map(|&arg| at_fill(arg))
                 .collect(),
             associated_types: self
                 .associated_types
                 .iter()
-                .map(|(name, &binding)| {
-                    (name.clone(), table.substitute_type_params(binding, slots))
-                })
+                .map(|(name, &binding)| (name.clone(), at_fill(binding)))
                 .collect(),
         }
     }
@@ -900,7 +912,7 @@ mod tests {
     }
 
     #[test]
-    fn instantiate_slots_takes_the_alignment_the_caller_holds() {
+    fn an_impl_signature_takes_the_alignment_the_caller_holds() {
         let table = RefCell::new(TypeTable::new());
         let sig = partially_concrete_impl(&table);
 
@@ -908,7 +920,11 @@ mod tests {
             owner: partially_concrete_block(),
             index: 1,
         };
-        let inst = sig.instantiate_slots(&table, &TypeArgMap::from_iter([(v, TypeTable::BOOL)]));
+        let fill = HeaderFill {
+            slots: TypeArgMap::from_iter([(v, TypeTable::BOOL)]),
+            rows: EffectRows::default(),
+        };
+        let inst = sig.instantiate(&table, &fill);
 
         assert_eq!(inst.associated_types.get("Output"), Some(&TypeTable::BOOL));
         assert_eq!(inst.associated_types.get("Item"), None);

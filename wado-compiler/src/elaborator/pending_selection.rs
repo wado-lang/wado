@@ -736,7 +736,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return_type = frame.to_newtype(&self.tysys, return_type);
         }
         if let Some(block) = info.impl_block {
-            let given = self.receiver_slots(block, &info.impl_slot_args, receiver);
+            let given = self.receiver_fill(block, &info.impl_slot_args, receiver);
             self.settle_trait_arg_slots(
                 block,
                 &given,

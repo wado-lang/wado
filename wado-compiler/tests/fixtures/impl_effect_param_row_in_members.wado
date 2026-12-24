@@ -1,0 +1,52 @@
+// What an impl declares beside its header names the header's effect parameter,
+// and a use reads it as the row the receiver has: an operator's right operand,
+// an associated type, and the trait's own arguments.
+use { println, eprintln, Stdout, Stderr } from "core:cli";
+
+struct Job<F> { run: F, n: i32 }
+
+impl<effect E> Add for Job<fn() with E> {
+    type Output = Job<fn() with E>;
+    fn add(&self, rhs: &Self) -> Job<fn() with E> {
+        return Job { run: self.run, n: self.n + rhs.n };
+    }
+}
+
+impl<effect E> IndexValue<i32> for Job<fn() with E> {
+    type Output = fn() with E;
+    fn index_value(&self, _index: i32) -> fn() with E { return self.run; }
+}
+
+trait Runner with () { type Run; fn runner(&self) -> Self::Run; }
+impl<effect E> Runner for Job<fn() with E> {
+    type Run = fn() with E;
+    fn runner(&self) -> fn() with E { return self.run; }
+}
+
+fn started<R: Runner<Run = fn() with Stdout>>(r: &R) with Stdout {
+    (r.runner())();
+}
+
+fn quiet(job: &Job<fn()>) -> i32 {
+    let run = (*job + *job)[0];
+    run();
+    return (*job + *job).n;
+}
+
+test {
+    let out = Job { run: || { println("out"); }, n: 1 };
+    let sum: Job<fn() with Stdout> = out + out;
+    assert sum.n == 2;
+    let run: fn() with Stdout = sum[0];
+    run();
+    started(&sum);
+
+    let err = Job { run: || { eprintln("err"); }, n: 3 };
+    let run_err: fn() with Stderr = (err + err)[0];
+    run_err();
+
+    assert quiet(&Job { run: || {}, n: 4 }) == 8;
+}
+
+__DATA__
+{"test": {}}

@@ -1258,7 +1258,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             solved
         };
         if let Some(block) = dispatched_impl_block {
-            let given = self.receiver_slots(block, &impl_slot_args, base_type_id);
+            let given = self.receiver_fill(block, &impl_slot_args, base_type_id);
             self.settle_trait_arg_slots(
                 block,
                 &given,

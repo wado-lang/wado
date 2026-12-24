@@ -88,6 +88,27 @@ struct Noted {
     stand_ins: IndexMap<TypeId, Var>,
 }
 
+impl Noted {
+    /// Each of a frame's `binders`, which the solver says by position.
+    fn of_binders(table: &TypeTable, binders: &[TypeId]) -> Self {
+        let mut noted = Self::default();
+        for (at, &binder) in (0..).zip(binders) {
+            noted.note_binder(table, binder, at);
+        }
+        noted
+    }
+
+    /// The parameter `ty`, which the solver says as the one at `at`.
+    fn note_binder(&mut self, table: &TypeTable, ty: TypeId, at: u32) {
+        let said = if table.is_type_pack(ty) {
+            SolverType::Pack(at)
+        } else {
+            SolverType::Param(at)
+        };
+        self.parts.entry(said).or_insert(ty);
+    }
+}
+
 /// Why the lowering states nothing about a type, most telling first: a type
 /// holding several reasons answers to the first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -2459,14 +2480,12 @@ impl SolverBridge {
             return asked.clone();
         };
         let mut table = tysys.type_table.borrow_mut();
+        let noted = Noted::of_binders(&table, &binder_types(ctx));
         let args = (asked.args().iter().zip(q.args.iter()))
             .map(|(written, read)| {
                 written
                     .mentions(&|head| matches!(head, TypeHead::Projection(_)))
-                    .then(|| {
-                        self.readback(&q.env, &Noted::default(), &[])
-                            .raise(read, &mut table)
-                    })
+                    .then(|| self.readback(&q.env, &noted, &[]).raise(read, &mut table))
                     .flatten()
                     .map_or_else(|| written.clone(), |read| table.fq_type_name(read))
             })
@@ -2510,9 +2529,10 @@ impl SolverBridge {
         Some(met.map_err(|actual| {
             // A member the bounds leave standing reads back as no type.
             let mut table = tysys.type_table.borrow_mut();
+            let noted = Noted::of_binders(&table, &binder_types(ctx));
             (!matches!(actual, SolverType::Projection { .. }))
                 .then(|| {
-                    self.readback(&q.env, &Noted::default(), &[])
+                    self.readback(&q.env, &noted, &[])
                         .raise(&actual, &mut table)
                 })
                 .flatten()
@@ -3605,12 +3625,7 @@ impl SolverBridge {
                     };
                     let at = place(Binder::Param(id))?;
                     if let Some(ty) = table.param_type(id) {
-                        let spelled = if table.is_type_pack(ty) {
-                            SolverType::Pack(at)
-                        } else {
-                            SolverType::Param(at)
-                        };
-                        ask.noted.borrow_mut().parts.entry(spelled).or_insert(ty);
+                        ask.noted.borrow_mut().note_binder(table, ty, at);
                     }
                     Some(at)
                 };

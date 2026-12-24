@@ -23,7 +23,7 @@ use super::infer_hole::{BoundRows, BoundSite, PinnedMember, uninferable_type_par
 use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, static_slot_owner};
 use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
 use super::method_lookup::settled_args;
-use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope};
+use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams};
 use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
 use super::sig::{DeclSig, MethodSig, Param};
 use super::static_call::ReceiverId;
@@ -4001,12 +4001,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             for (own_idx, param) in params.iter().enumerate() {
                 let owner_idx = offset + own_idx;
                 let owner_ty = args[owner_idx];
-                let forwarded = scope_params.owns(&self.tysys.type_table.borrow(), owner_ty);
-                if !forwarded && self.tysys.is_unbound_type_param(owner_ty) {
+                if self.is_open_slot(owner_ty, &scope_params) {
                     continue;
                 }
                 for bound in &param.bounds {
-                    progressed |= self.answer_pinned_slots(bound, owner_ty, names, args);
+                    progressed |=
+                        self.answer_pinned_slots(bound, owner_ty, names, args, &scope_params);
                 }
             }
             if !progressed {
@@ -4023,10 +4023,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         owner: TypeId,
         names: &[ParamRef],
         args: &mut [TypeId],
+        scope_params: &ScopeParams,
     ) -> bool {
         let open = |e: &Self, pin: &ast::AssocTypeBound, args: &[TypeId]| {
             assoc_target_slot(pin, names, &e.tysys.resolutions)
-                .filter(|&slot| e.tysys.is_unbound_type_param(args[slot]))
+                .filter(|&slot| e.is_open_slot(args[slot], scope_params))
         };
         if (bound.pins().iter()).all(|pin| open(self, pin, args).is_none()) {
             return false;
@@ -4047,8 +4048,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 continue;
             };
             // One answer settles the slot, and the pin's check holds the others
-            // to it. A forwarded owner may answer with one of the caller's
-            // parameters, which still reads as open.
+            // to it.
             let answers = self.bound_projections(owner, &trait_, &PinnedMember::of(pin));
             if let Some(&resolved) = answers.first() {
                 progressed |= resolved != args[slot];
@@ -4062,7 +4062,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             };
             for member in self.bound_projections(owner, &trait_, &member) {
                 for bound in &asked.bounds {
-                    progressed |= self.answer_pinned_slots(bound, member, names, args);
+                    progressed |=
+                        self.answer_pinned_slots(bound, member, names, args, scope_params);
                 }
             }
         }
@@ -4306,10 +4307,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let scope = self.scope_type_param_ids();
         for (i, owner) in real.iter().enumerate() {
-            let owner_open = type_args.get(i).is_none_or(|&t| {
-                !scope.owns(&self.tysys.type_table.borrow(), t)
-                    && self.tysys.is_unbound_type_param(t)
-            });
+            let owner_open = (type_args.get(i)).is_none_or(|&t| self.is_open_slot(t, &scope));
             if !owner_open {
                 continue;
             }
@@ -4344,9 +4342,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .filter(|&i| unreached(i))
             .filter(|&i| {
                 let arg = type_args[i];
-                let table = self.tysys.type_table.borrow();
-                (self.tysys.is_unbound_type_param(arg) && !scope.owns(&table, arg))
-                    || scope.spreads_foreign_pack(&table, arg)
+                self.is_open_slot(arg, &scope)
+                    || scope.spreads_foreign_pack(&self.tysys.type_table.borrow(), arg)
             })
             .collect();
         for pack_pos in unanswered {

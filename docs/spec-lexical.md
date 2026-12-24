@@ -33,6 +33,13 @@ handler installation. It adds no entry.
 <!-- {"fixture":"spec_lexical_trailing_comma.wado"} -->
 
 ```wado
+interface Counter { fn next() -> i32; }
+interface Gauge { fn read() -> i32; }
+
+struct Both { n: i32 }
+impl Counter for Both { fn next(&mut self,) -> i32 { self.n += 1; resume self.n; } }
+impl Gauge for Both { fn read(&mut self) -> i32 { resume self.n; } }
+
 fn nested(lists: Option<List<i32,>>,) -> i32 {
     return match lists { Some(list,) => list.len(), _ => 0, };
 }

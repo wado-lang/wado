@@ -1,0 +1,82 @@
+// A bound of an impl header reads the header's effect parameter as the row the
+// receiver has where the target writes it.
+use { println, Stdout } from "core:cli";
+
+trait Uses<F> with () { fn tag(&self) -> i32; }
+trait Holder with () { type Item; fn held(&self) -> Self::Item; }
+
+struct S<T> { n: i32, xs: List<T> }
+impl<T> Uses<fn() with Stdout> for S<T> { fn tag(&self) -> i32 { return self.n; } }
+
+struct Held<T> { n: i32, xs: List<T> }
+impl<T> Holder for Held<T> {
+    type Item = S<T>;
+    fn held(&self) -> S<T> { return S { n: self.n, xs: self.xs }; }
+}
+
+struct Wrap<F, H> { f: F, h: H }
+
+impl<effect E, H: Uses<fn() with E>> Wrap<fn() with E, H> {
+    fn go(&self) -> i32 { return self.h.tag(); }
+    fn made(_f: fn() with E, h: H) -> i32 { return h.tag(); }
+}
+
+impl<effect E, H: Holder<Item: Uses<fn() with E>>> Wrap<fn() with E, H> {
+    fn go_held(&self) -> i32 { return self.h.held().tag(); }
+}
+
+trait Go with () { fn went(&self) -> i32; }
+impl<effect E, H: Uses<fn() with E>> Go for Wrap<fn() with E, H> {
+    fn went(&self) -> i32 { return self.h.tag(); }
+}
+
+impl<effect E, H: Uses<fn() with E>> Add for Wrap<fn() with E, H> {
+    type Output = i32;
+    fn add(&self, _rhs: &Self) -> i32 { return self.h.tag(); }
+}
+
+impl<effect E, H: Uses<fn() with E>> IndexValue<i32> for Wrap<fn() with E, H> {
+    type Output = i32;
+    fn index_value(&self, index: i32) -> i32 { return self.h.tag() + index; }
+}
+
+fn settled(w: &Wrap<fn() with Stdout, S<i32>>) -> i32 {
+    return w.go() + w.went();
+}
+
+fn uses<T>(xs: List<T>) -> S<T> { return S { n: 4, xs }; }
+fn holds<T>(xs: List<T>) -> Held<T> { return Held { n: 5, xs }; }
+fn takes_ints(_xs: &List<i32>) {}
+
+test "a settled receiver" {
+    let w = Wrap { f: || { println("x"); }, h: S::<i32> { n: 4, xs: [] } };
+    assert settled(&w) == 8;
+    assert w + w == 4;
+    assert w[1] == 5;
+}
+
+test "a receiver with a variable still open" {
+    let w = Wrap { f: || { println("x"); }, h: uses([]) };
+    assert w.go() == 4;
+    assert w.went() == 4;
+    assert w + w == 4;
+    assert w[1] == 5;
+    takes_ints(&w.h.xs);
+}
+
+test "a static call" {
+    let h = uses([]);
+    assert Wrap::made(|| { println("x"); }, h) == 4;
+    takes_ints(&h.xs);
+}
+
+test "a bound on an associated type" {
+    let settled = Wrap { f: || { println("x"); }, h: Held::<i32> { n: 5, xs: [] } };
+    assert settled.go_held() == 5;
+    let open = Wrap { f: || { println("x"); }, h: holds([]) };
+    assert open.go_held() == 5;
+    takes_ints(&open.h.xs);
+}
+
+__DATA__
+{"test": {}}

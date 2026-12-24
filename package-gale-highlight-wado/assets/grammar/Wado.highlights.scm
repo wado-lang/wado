@@ -65,12 +65,32 @@
 ; context-free grammar has. `mise run check-highlight` reports what stays
 ; uncoloured, by the kind the compiler resolved it to.
 (typeAtom (IDENTIFIER) @type)
+(typeAtom "from" @type)
+(typeAtom "of" @type)
+(typeAtom "type" @type)
+(typeAtom "flags" @type)
+(typeAtom "extends" @type)
 (typeAtom "resume" @type)
 (traitBound (IDENTIFIER) @type)
+(traitBound "from" @type)
+(traitBound "of" @type)
+(traitBound "type" @type)
+(traitBound "flags" @type)
+(traitBound "extends" @type)
 (traitBound "resume" @type)
 (implTarget (IDENTIFIER) @type)
+(implTarget "from" @type)
+(implTarget "of" @type)
+(implTarget "type" @type)
+(implTarget "flags" @type)
+(implTarget "extends" @type)
 (implTarget "resume" @type)
 (genericParam (IDENTIFIER) @type)
+(genericParam "from" @type)
+(genericParam "of" @type)
+(genericParam "type" @type)
+(genericParam "flags" @type)
+(genericParam "extends" @type)
 (genericParam "resume" @type)
 ; `.method()`, and `.field` with a field's name wherever it is declared or
 ; written. A member name is a name whichever word it is, `self` and `Self`
@@ -124,6 +144,13 @@
 (withItem "resume" @type)
 (name "resume" @variable)
 (bindingName "resume" @variable)
+; A type's name can be a clause's keyword, and so can any other `name`.
+(typeName "from" @type)
+(typeName "of" @type)
+(typeName "type" @type)
+(typeName "flags" @type)
+(typeName "extends" @type)
+(clauseKeyword) @variable
 
 ; Operators, matching the compiler's `is_highlight_operator` set. `&` / `|`
 ; (references, unions, closure params) and `::` / `?` / `..` / `...` double as

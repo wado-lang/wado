@@ -7432,6 +7432,12 @@ impl TypeTable {
         })
     }
 
+    /// Whether `a` and `b` are one type once each row reads as it is solved.
+    #[must_use]
+    pub fn same_type(&self, a: TypeId, b: TypeId) -> bool {
+        self.agree(a, b, RowBinders::Neither)
+    }
+
     /// Whether two receiver-side types are one.
     fn agree(&self, a: TypeId, b: TypeId, binders: RowBinders) -> bool {
         a == b

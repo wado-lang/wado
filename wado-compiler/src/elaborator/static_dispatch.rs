@@ -1180,8 +1180,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // leaves out, by the one inference both spellings share.
             let inferred = lookup_receiver.as_ref().map(|receiver| {
                 self.infer_static_method_type_args(
+                    StaticCallee {
+                        receiver,
+                        method_name: &static_call.method,
+                    },
                     receiver,
-                    &static_call.method,
                     &static_call.args,
                     &at_base,
                     expected_at_base,

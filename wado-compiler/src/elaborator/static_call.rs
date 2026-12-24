@@ -1516,7 +1516,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         let mut reaching: Vec<usize> = (0..candidates.len()).collect();
         narrow_to_reaching(&mut reaching, |&i| {
-            self.slot_bounds_hold(blocks[i], &settled[i])
+            let ask = ImplAsk::Positions(declaring_args);
+            let fill = (self.tysys).header_fill(blocks[i], ask, settled[i].clone());
+            self.slot_bounds_hold(blocks[i], &fill)
         });
         if let [first, _, ..] = reaching.as_slice() {
             let trait_args = self

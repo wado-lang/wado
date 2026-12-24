@@ -14,8 +14,10 @@ use super::method_call::UnappliedStatic;
 use super::method_lookup::MethodInferenceInput;
 use super::method_lookup::settled_args;
 use super::sem::types::StaticMethodDispatch;
+use super::sig::HeaderFill;
 use super::sig::MethodSig;
 use super::sig::Param;
+use super::solver_bridge::ImplAsk;
 use super::static_call::ReceiverId;
 use super::static_call::StaticLookup;
 use super::static_call::StaticQuery;
@@ -88,9 +90,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     })
             })
             .filter(|(blanket, _)| {
-                let slots = self.blanket_block_slots(blanket.def, receiver_type_id, &[]);
+                let fill = self.blanket_fill(blanket.def, receiver_type_id);
                 self.tysys
-                    .unmet_slot_bound(&self.annotate_ctx, blanket.def, &slots, Unsettled::MayHold)
+                    .unmet_slot_bound(&self.annotate_ctx, blanket.def, &fill, Unsettled::MayHold)
                     .is_none()
             })
             .filter_map(|(blanket, sig)| Some((self.blanket_static(blanket)?, sig)))
@@ -187,6 +189,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
+    /// What `receiver_type_id` alone settles the blanket's header to.
+    fn blanket_fill(&self, blanket: DefId, receiver_type_id: TypeId) -> HeaderFill {
+        let slots = self.blanket_block_slots(blanket, receiver_type_id, &[]);
+        self.tysys
+            .header_fill(blanket, ImplAsk::receiver(receiver_type_id), slots)
+    }
+
     /// The blanket's block parameters `receiver_type_id` settles: by itself,
     /// or by the one impl it has of a bound reading them (`A` in
     /// `impl<A, T: Src<A>> Tag<A> for T`, where it is a `Src` once).
@@ -195,16 +204,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         blanket: DefId,
         receiver_type_id: TypeId,
     ) -> TypeArgMap {
-        let mut settled = self.blanket_block_slots(blanket, receiver_type_id, &[]);
-        let open = self.mint_trait_arg_slots(blanket, &settled);
+        let mut settled = self.blanket_fill(blanket, receiver_type_id);
+        let open = self.mint_trait_arg_slots(blanket, &settled.slots);
         self.settle_open_slots_by_sole_impl(blanket, &settled, &open);
         for (slot, var) in open {
             let answer = self.apply_infer_holes(var);
             if !self.tysys.type_table.borrow().is_infer_var(answer) {
-                settled.insert(slot, answer);
+                settled.slots.insert(slot, answer);
             }
         }
-        settled
+        settled.slots
     }
 
     /// [`Self::blanket_static_in`] for the blanket a resolution picked, at
@@ -381,10 +390,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let block_slots = self.blanket_block_slots(blanket_def, receiver_type_id, &trait_args);
         if sets_params {
-            let from_receiver = self.blanket_block_slots(blanket_def, receiver_type_id, &[]);
+            let from_receiver = self.blanket_fill(blanket_def, receiver_type_id);
             let from_trait_args: TypeArgMap = block_slots
                 .iter()
-                .filter(|(slot, _)| !from_receiver.contains_key(*slot))
+                .filter(|(slot, _)| !from_receiver.slots.contains_key(*slot))
                 .map(|(&slot, &arg)| (slot, arg))
                 .collect();
             self.owe_trait_arg_bounds(blanket_def, &from_receiver, &from_trait_args, span);

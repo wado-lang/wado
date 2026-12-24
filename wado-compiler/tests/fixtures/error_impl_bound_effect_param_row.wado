@@ -1,0 +1,38 @@
+// The receiver's row is what the header's effect parameter stands for in a
+// bound, so an impl at another row does not meet it.
+use { eprintln, Stdout, Stderr } from "core:cli";
+
+trait Uses<F> with () { fn tag(&self) -> i32; }
+trait Holder with () { type Item; }
+
+struct S { n: i32 }
+impl Uses<fn() with Stdout> for S { fn tag(&self) -> i32 { return self.n; } }
+impl Holder for S { type Item = S; }
+
+struct Wrap<F, H> { f: F, h: H }
+
+impl<effect E, H: Uses<fn() with E>> Wrap<fn() with E, H> {
+    fn go(&self) {}
+}
+
+impl<effect E, H: Holder<Item: Uses<fn() with E>>> Wrap<fn() with E, H> {
+    fn go_held(&self) {}
+}
+
+fn settled(w: &Wrap<fn() with Stderr, S>) {
+    w.go();
+    w.go_held();
+}
+
+test {
+    let w = Wrap { f: || { eprintln("x"); }, h: S { n: 1 } };
+    w.go();
+    w.go_held();
+}
+
+__DATA__
+{
+    "test": {
+        "compile_error": ":23:5: analysis error: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'H'; 24:5: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'Holder::Item'; 29:5: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'H'; 30:5: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'Holder::Item'"
+    }
+}
