@@ -980,16 +980,39 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let written_vars: Vec<TypeId> = (receiver_holes.iter().copied())
             .chain(self.vars_holding_written_holes(required_args))
             .collect();
-        // Impls the preselect leaves apart are told apart by the arguments
-        // typed on their own.
+        // Resolve method-level type arguments
+        let mut method_type_args: Vec<TypeId> = self.resolve_turbofish_args(&static_call.type_args);
+        let qualified = |this: &Self, receiver: &ReceiverId| {
+            let head = receiver.spelled(this.tysys.resolutions.defs());
+            format!("{head}::{}", static_call.method)
+        };
+        // Impls the preselect leaves apart are told apart by the arguments'
+        // types, read before one is chosen.
         let mut pretyped_args = None;
         if matches!(resolved, StaticLookup::Overloaded { .. })
             && let Some(receiver) = &typed_receiver
         {
-            let inst = Instantiated::of_vars(written_vars.clone());
-            let shape = preselected.as_deref().unwrap_or_default();
-            let args =
-                self.resolve_args_against_params(&static_call.args, ctx, shape, Some(&inst), None);
+            let site = ArgsSite {
+                args: &static_call.args,
+                type_args: method_type_args.clone(),
+                span: static_call.span,
+                name: &qualified(self, receiver),
+                expected_type,
+                receiver: StaticArgsReceiver::Param,
+                self_type: Some(target_type_id),
+            };
+            let method = &static_call.method;
+            let args = match self.type_overloaded_args(&resolved, method, required_args, site, ctx)
+            {
+                ControlFlow::Continue(Some(args)) => args,
+                ControlFlow::Continue(None) => {
+                    let inst = Instantiated::of_vars(written_vars.clone());
+                    let shape = preselected.as_deref().unwrap_or_default();
+                    let args = &static_call.args;
+                    self.resolve_args_against_params(args, ctx, shape, Some(&inst), None)
+                }
+                ControlFlow::Break(reported) => return reported,
+            };
             resolved = self.static_callee_params(
                 receiver,
                 &static_call.method,
@@ -1039,7 +1062,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (signature, settled) = match (&callee_sig, blanket) {
             (Some(sig), _) => (
                 Some(CalleeSignature::of_method(sig, self.sig_slots(sig))),
-                self.settled_by_spelling(sig, link, required_args),
+                self.settled_by_spelling(
+                    sig,
+                    link,
+                    &static_call.method,
+                    required_args,
+                    static_call.args.len(),
+                ),
             ),
             (None, Some(blanket)) => {
                 let method = &static_call.method;
@@ -1066,10 +1095,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
         });
 
-        // Resolve method-level type arguments
-        let mut method_type_args: Vec<TypeId> = self.resolve_turbofish_args(&static_call.type_args);
-        // Before anything counts slots, since a pack's arguments are one per
-        // element until they are grouped.
+        // Before anything counts the turbofish's slots, since a pack's
+        // arguments are one per element until they are grouped.
         if let Some(sig) = callee_sig.as_ref() {
             let own_params = sig.own_params.clone();
             if self.group_variadic_type_args_of(
@@ -1093,17 +1120,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut slots = Vec::new();
         let mut inst = None;
         let mut args = if signature.is_some() {
-            let prefix = (lookup_receiver.as_ref())
-                .expect("a callee is found by its receiver")
-                .spelled(self.tysys.resolutions.defs())
-                .to_string();
+            let receiver = (lookup_receiver.as_ref()).expect("a callee is found by its receiver");
             let resolved_args = match self.resolve_args_against(
                 signature,
                 ArgsSite {
                     args: &static_call.args,
                     type_args: method_type_args.clone(),
                     span: static_call.span,
-                    name: &format!("{prefix}::{}", static_call.method),
+                    name: &qualified(self, receiver),
                     expected_type: expected_at_base,
                     receiver: StaticArgsReceiver::Written(WrittenStatic {
                         settled: &settled,

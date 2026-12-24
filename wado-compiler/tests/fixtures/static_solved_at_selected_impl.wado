@@ -54,4 +54,68 @@ test "an inherited default beside a written one" {
     assert P::pick(opaque(3)) == 2;
     assert Off::<u8>::pick(opaque("a")) == 1;
     assert Off::<u8>::pick(opaque(3)) == 2;
+    assert Pick::<_, Self = P>::pick(opaque("a")) == 1;
+    assert Pick::<_, Self = Off<u8>>::pick(opaque("a")) == 1;
+    assert Pick::<_, Self = Off<u8>>::pick(opaque(3)) == 2;
+}
+
+trait Sole<A> with () { fn sole(a: A) -> A; }
+impl Sole<i64> for P { fn sole(a: i64) -> i64 { return a; } }
+
+test "an argument settles the trait's `_`" {
+    assert Pick::<_, Self = P>::pick("a") == 1;
+    assert Pick::<_, Self = P>::pick(3) == 2;
+    assert Pick::<_, Self = Off<u8>>::pick(3) == 2;
+    assert Sole::<_, Self = P>::sole(5_000_000_000) == 5_000_000_000;
+}
+
+// The trait's declaration types the arguments the impls are told apart by, so
+// a closure reads what the others settled of it.
+trait Run<A> with () { fn run<F: fn(A) -> i32>(a: A, f: F) -> i32 { return f(a); } }
+impl Run<i32> for P { fn run<F: fn(i32) -> i32>(a: i32, f: F) -> i32 { return f(a) + 100; } }
+impl Run<String> for P {}
+impl<T> Run<i32> for Off<T> { fn run<F: fn(i32) -> i32>(a: i32, f: F) -> i32 { return f(a) + 100; } }
+impl<T> Run<String> for Off<T> { fn run<F: fn(String) -> i32>(a: String, f: F) -> i32 { return f(a) + 200; } }
+type NewP = P;
+type OffByte = Off<u8>;
+
+test "a closure beside an argument only its expression types" {
+    assert P::run(opaque(3), |y| y + 1) == 104;
+    assert P::run(opaque("a"), |s| s.len()) == 1;
+    assert Off::<u8>::run(opaque(3), |y| y + 1) == 104;
+    assert Off::<u8>::run(opaque("a"), |s| s.len()) == 201;
+    assert Off::<u8>::run::<fn(String) -> i32>(opaque("a"), |s| s.len()) == 201;
+    assert NewP::run(opaque("a"), |s| s.len()) == 1;
+    assert OffByte::run(opaque(3), |y| y + 1) == 104;
+    assert Run::<_, Self = P>::run(opaque(3), |y| y + 1) == 104;
+    assert Run::<_, Self = Off<u8>>::run(opaque("a"), |s| s.len()) == 201;
+    assert Run::<String, Self = P>::run(opaque("a"), |s| s.len()) == 1;
+}
+
+trait Shape<A> with () {
+    type I;
+    fn item<F: fn(Self::I) -> i32>(a: A, i: Self::I, f: F) -> i32;
+    fn made<U: Default>(_a: A) -> U { return U::default(); }
+    fn back(n: i32) -> A;
+}
+impl Shape<i32> for P {
+    type I = u8;
+    fn item<F: fn(u8) -> i32>(_a: i32, i: u8, f: F) -> i32 { return f(i); }
+    fn back(n: i32) -> i32 { return n; }
+}
+impl Shape<String> for P {
+    type I = i64;
+    fn item<F: fn(i64) -> i32>(_a: String, i: i64, f: F) -> i32 { return f(i) + 50; }
+    fn back(_n: i32) -> String { return "r"; }
+}
+
+test "what the trait's declaration leaves to the impl or the site" {
+    let i: u8 = 7;
+    let j: i64 = 7;
+    assert P::item(opaque(3), i, |y| y as i32 + 1) == 8;
+    assert P::item(opaque("a"), j, |y| y as i32 + 1) == 58;
+    assert P::made::<i64>(opaque("a")) == 0;
+    assert Shape::<_, Self = P>::made::<i64>(opaque(3)) == 0;
+    let s: String = P::back(1);
+    assert s == "r";
 }

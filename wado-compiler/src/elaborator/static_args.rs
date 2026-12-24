@@ -3,13 +3,16 @@
 
 use super::Elaborator;
 use super::call::ArgSite;
+use super::call::ArgsSite;
 use super::call::CallSolve;
+use super::call::CalleeSignature;
 use super::call::GivenSlots;
 use super::call::InheritedStatic;
 use super::call::SettledFrame;
 use super::call::SigChoice;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
+use super::call::slot_names;
 use super::infer_hole::{BoundRows, BoundSite};
 use super::instantiate::InstanceKind;
 use super::instantiate::Instantiation;
@@ -43,6 +46,8 @@ use crate::tir::TypeArgMap;
 use crate::tir::TypeId;
 use crate::token;
 use crate::type_table::TypeTable;
+use std::ops::ControlFlow;
+use std::sync::Arc;
 
 /// A static call as [`Elaborator::solve_static_slots`] reads it.
 pub(super) struct StaticSolve<'a> {
@@ -611,13 +616,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// What writing `link`, the receiver at the link declaring `sig`, and
     /// `trait_args` on its trait settles of `sig`: each type of its frame with
     /// the written one standing for it. A trait argument the block writes
-    /// without its parameters settles nothing, a `_` included: another impl may
-    /// write another.
+    /// without its parameters settles a `_` only where one of the call's
+    /// `arg_count` arguments reads it, and so chose the impl by it: another
+    /// impl may write another.
     pub(super) fn settled_by_spelling(
         &self,
         sig: &MethodSig,
         link: TypeId,
+        method_name: &str,
         trait_args: &[TypeId],
+        arg_count: usize,
     ) -> Vec<(TypeId, TypeId)> {
         let table = self.tysys.type_table.borrow();
         let Some(block) = sig.declaring_impl else {
@@ -625,12 +633,49 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let slots = sig.declaring_type_params().iter().map(|&(_, slot)| slot);
             return slots.zip(args).collect();
         };
+        let read = self.trait_args_read(block, method_name, arg_count);
         let on_trait = (table.impl_trait_args(block).iter().copied())
             .zip(trait_args.iter().copied())
-            .filter(|&(declared, _)| table.contains_type_param(declared));
+            .enumerate()
+            .filter(|&(i, (declared, _))| table.contains_type_param(declared) || read.contains(&i))
+            .map(|(_, pair)| pair);
         std::iter::once((table.impl_target_whole(block), link))
             .chain(on_trait)
             .collect()
+    }
+
+    /// The positions among the arguments of `block`'s trait that the first
+    /// `arg_count` parameters of its `method_name` mention. None for a trait
+    /// taking a pack, whose run no one position stands for.
+    fn trait_args_read(&self, block: DefId, method_name: &str, arg_count: usize) -> Vec<usize> {
+        let Some(trait_decl) = self.tysys.signatures.impl_trait(block) else {
+            return Vec::new();
+        };
+        let table = self.tysys.type_table.borrow();
+        let frame = table
+            .trait_frame(trait_decl)
+            .expect("a trait an impl names has its frame");
+        if frame.pack.is_some() {
+            return Vec::new();
+        }
+        let params = &self
+            .trait_static_sig(trait_decl, method_name)
+            .decl
+            .param_types;
+        let read = |slot: TypeId| {
+            (params.iter().take(arg_count)).any(|&param| table.mentions_any(param, &[slot]))
+        };
+        (0..frame.params.len())
+            .filter(|&i| frame.params[i].is_some_and(read))
+            .collect()
+    }
+
+    /// `method_name` as `trait_decl` declares it, for an impl offering it.
+    fn trait_static_sig(&self, trait_decl: DefId, method_name: &str) -> &MethodSig {
+        let sig = self.tysys.signatures.trait_sig(trait_decl);
+        &sig.and_then(|sig| sig.method(method_name))
+            .expect("a trait's impls offer the methods it declares")
+            .sig
     }
 
     /// The type parameters of the block `declaring_impl` as `receiver_args`,
@@ -811,14 +856,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // here rather than asked of every caller: it costs a scope, and the
         // returns above are the calls that never survey (WEP: "Resolving is not
         // free").
-        let receiver_type = match recv.receiver.ty() {
-            Some(ty) => Some(ty),
-            None => self
-                .declared_type_at_variables(recv.receiver.key())
-                .map(|(instance, _)| instance)
-                .or_else(|| self.static_receiver_type(recv.receiver)),
-        };
-        let Some(receiver_type) = receiver_type else {
+        let Some(receiver_type) = self.static_receiver_instance(recv.receiver) else {
             return PreselectedArg::Undecided;
         };
         let typed = recv.receiver.at_type(Some(receiver_type));
@@ -842,6 +880,75 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             ArgPreselect::Pass => PreselectedArg::Undecided,
         }
+    }
+
+    /// The type of a static's receiver, at variables where it is spelled
+    /// without its arguments.
+    pub(super) fn static_receiver_instance(&mut self, receiver: &ReceiverId) -> Option<TypeId> {
+        if let Some(ty) = receiver.ty() {
+            return Some(ty);
+        }
+        self.declared_type_at_variables(receiver.key())
+            .map(|(instance, _)| instance)
+            .or_else(|| self.static_receiver_type(receiver))
+    }
+
+    /// The types of the arguments of `site`, a call `lookup` leaves several
+    /// impls of one trait to, read against the trait's own declaration of
+    /// `method_name` at `trait_args`, open where none are written. The impls
+    /// share that declaration, so what an argument settles of it types the
+    /// others before any impl is chosen. `None` where `lookup` leaves no such
+    /// choice, or the trait takes a pack, whose run no one variable stands for.
+    pub(super) fn type_overloaded_args(
+        &mut self,
+        lookup: &StaticLookup,
+        method_name: &str,
+        trait_args: &[TypeId],
+        mut site: ArgsSite<'_>,
+        ctx: &mut FunctionContext,
+    ) -> ControlFlow<TypeId, Option<Vec<TypeId>>> {
+        let StaticLookup::Overloaded {
+            trait_decl: Some(trait_decl),
+            ..
+        } = lookup
+        else {
+            return ControlFlow::Continue(None);
+        };
+        let frame = Arc::clone(
+            (self.tysys.type_table.borrow().trait_frame(*trait_decl))
+                .expect("a trait an impl names has its frame"),
+        );
+        let (None, Some(self_type)) = (frame.pack, site.self_type) else {
+            return ControlFlow::Continue(None);
+        };
+        let trait_args: Vec<TypeId> = if trait_args.is_empty() {
+            frame.params.iter().map(|_| self.mint_infer_var()).collect()
+        } else {
+            trait_args.to_vec()
+        };
+        let mut sig = self.trait_static_sig(*trait_decl, method_name).clone();
+        sig.trait_frame =
+            (self.tysys.type_table.borrow_mut()).frame_slots(&frame, self_type, &trait_args);
+        let at_frame = (sig.decl).instantiate_slots(&self.tysys.type_table, &sig.trait_frame);
+        if self.group_variadic_type_args_of(
+            method_name,
+            &sig.own_params,
+            &mut site.type_args,
+            site.span,
+        ) {
+            return ControlFlow::Break(TypeTable::ERROR);
+        }
+        let slot_names = slot_names(&sig.own_params, &self.tysys.resolutions);
+        let signature = CalleeSignature {
+            param_types: at_frame.param_types,
+            slots: sig.own_type_param_ids(),
+            declaring_slot_count: 0,
+            return_type: sig.decl.return_type.map(|_| at_frame.return_type),
+            slot_decls: (slot_names, sig.own_params),
+            trait_frame: sig.trait_frame,
+        };
+        let resolved = self.resolve_args_against(Some(signature), site, None, ctx)?;
+        ControlFlow::Continue(Some(resolved.args))
     }
 
     /// Whether an inherent impl (`impl Type { … }`) declares a no-self method

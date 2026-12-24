@@ -25,6 +25,7 @@ use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope};
 use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
 use super::sig::{DeclSig, MethodSig, Param};
 use super::static_call::ReceiverId;
+use super::static_call::StaticQuery;
 use super::trait_env;
 use super::trait_env::ImplTargetKey;
 use super::trait_query::DerivedAt;
@@ -2343,7 +2344,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         signature: Option<CalleeSignature>,
         site: ArgsSite<'_>,
-        pretyped_args: Option<Vec<TypeId>>,
+        mut pretyped_args: Option<Vec<TypeId>>,
         ctx: &mut FunctionContext,
     ) -> ControlFlow<TypeId, ResolvedArgs> {
         let ArgsSite {
@@ -2477,8 +2478,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             // A known signature's parameters are this call's variables, which
             // the picked impl's own rigid ones would drop.
-            if !signature_known && let Some(picked) = preselected.picked() {
-                PreselectedArg::shape(&mut param_types, &picked);
+            if !signature_known {
+                if let Some(picked) = preselected.picked() {
+                    PreselectedArg::shape(&mut param_types, &picked);
+                } else if pretyped_args.is_none() && !raw_args.is_empty() {
+                    let lookup = self.resolve_static_callee(StaticQuery {
+                        expected_return: expected_type,
+                        ..StaticQuery::of(receiver, method_name)
+                    });
+                    let site = ArgsSite {
+                        args: raw_args,
+                        type_args: type_args.clone(),
+                        span,
+                        name: effective_name,
+                        expected_type,
+                        receiver: StaticArgsReceiver::Param,
+                        self_type: self.static_receiver_instance(receiver),
+                    };
+                    pretyped_args =
+                        self.type_overloaded_args(&lookup, method_name, &[], site, ctx)?;
+                }
             }
         }
 

@@ -132,6 +132,12 @@ before it is a receiver's.
 What remains is one declaration, or several of one trait that no argument
 separated: the overload.
 
+A call whose arguments are not typed yet skips step 4 where the parameter lists
+differ, which leaves the overload. Its arguments are then typed against the
+trait's own declaration, the trait's parameters open. The impls share that
+declaration, so what `make(3)` settles in `P::run(make(3), |y| y + 1)` types
+`y`, and the typed arguments select the impl.
+
 Steps 3 and 4 are in that order because a written body the argument rejects is
 not an answer. `impl Conv<i32> for M {}` beside
 `impl Conv<String> for M { fn make(…) }` answers `M::make(5)` from the inherited

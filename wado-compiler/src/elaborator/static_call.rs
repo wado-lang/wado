@@ -172,9 +172,11 @@ pub(super) enum StaticLookup {
     /// picked, so there is no identity to mangle and no list to check; the
     /// return type still answers where every candidate agrees. Once the
     /// arguments are elaborated, the call site reports `traits`, each impl's
-    /// trait reference; none at `!`, where no impl answers.
+    /// reference to `trait_decl`. Neither is there where the receiver's own
+    /// blocks, reported already, declare one instance twice.
     Overloaded {
         return_type: TypeId,
+        trait_decl: Option<DefId>,
         traits: Vec<String>,
     },
     /// Several traits supply the name, which no argument can separate. The
@@ -259,9 +261,9 @@ enum Selection {
     /// Several traits supply the name, which no argument separates: impls of
     /// different traits share no contract.
     Ambiguous(Vec<String>),
-    /// One trait, several impls, and no argument to tell them apart: each
-    /// impl's trait reference, spelled.
-    Overloaded(Vec<String>),
+    /// One trait, several impls, and no argument to tell them apart: the trait,
+    /// and each impl's reference to it, spelled.
+    Overloaded(DefId, Vec<String>),
     /// Impls each leaving a slot to the call reach it at `trait_args`, their
     /// bounds all holding there.
     Tied {
@@ -767,8 +769,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // list to check. `i32::from(b)` names one `From` impl per source
             // type, and the call site's own preselect is what reads the
             // argument.
-            Selection::Overloaded(traits) => {
-                Some(self.overloaded_callee(&receiver.key, method_name, traits))
+            Selection::Overloaded(trait_decl, traits) => {
+                Some(self.overloaded_callee(&receiver.key, method_name, Some(trait_decl), traits))
             }
             Selection::Tied { blocks, trait_args } => Some(StaticLookup::Tied {
                 receiver: self.receiver_display(receiver),
@@ -1439,12 +1441,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             _ if candidates.iter().all(|c| c.supply.is_none()) => Selection::Unseparated,
             // One trait, several impls, and no argument that separated them.
-            _ => Selection::Overloaded(
-                candidates
-                    .iter()
-                    .filter_map(|c| Some(c.supply.as_ref()?.trait_name.to_display()))
-                    .collect(),
-            ),
+            _ => {
+                let supplies: Vec<&TraitSupply> = (candidates.iter())
+                    .filter_map(|c| c.supply.as_ref())
+                    .collect();
+                Selection::Overloaded(
+                    supplies[0].trait_decl,
+                    supplies.iter().map(|s| s.trait_name.to_display()).collect(),
+                )
+            }
         }
     }
 
@@ -1590,6 +1595,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &self,
         key: &ImplTargetKey,
         method_name: &str,
+        trait_decl: Option<DefId>,
         traits: Vec<String>,
     ) -> StaticLookup {
         let mut returns = self
@@ -1602,6 +1608,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .unwrap_or(TypeTable::UNKNOWN);
         StaticLookup::Overloaded {
             return_type: agreed,
+            trait_decl,
             traits,
         }
     }
@@ -1637,7 +1644,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.logger.has_errors(),
                 "two inherent blocks reaching one instance are reported where declared"
             );
-            return self.overloaded_callee(&receiver.key, method_name, Vec::new());
+            return self.overloaded_callee(&receiver.key, method_name, None, Vec::new());
         }
         let head = receiver.spelled(self.tysys.resolutions.defs());
         StaticLookup::Unseparated {
