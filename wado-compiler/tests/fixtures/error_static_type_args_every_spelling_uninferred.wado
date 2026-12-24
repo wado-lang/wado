@@ -1,0 +1,29 @@
+// A parameter nothing settles is named however the receiver is written.
+
+trait Tag<A> with () {
+    type I;
+    fn arg<F: fn(A) -> i32>(a: A, f: F) -> i32 { return f(a); }
+    fn item<F: fn(Self::I) -> i32>(i: Self::I, f: F) -> i32 { return f(i); }
+}
+
+struct Off<T> { t: T }
+impl<A, T> Tag<A> for Off<T> { type I = T; }
+
+test {
+    let b: u8 = 7;
+    assert Off::arg(700, |y| y + 1) == 701;                        // T
+    assert Off::<_>::arg(700, |y| y + 1) == 701;                   // T
+    assert Off::<u8>::item(b, |y| y as i32) == 7;                  // A
+    assert Tag::<_, Self = Off<u8>>::item(b, |y| y as i32) == 7;   // A
+}
+
+__DATA__
+{
+  "compile_error": ":14:12: analysis error: cannot infer type parameter `T` of `Off::arg`",
+  "compile_error_count": 4,
+  "compile_errors_contains": [
+    ":15:12: analysis error: cannot infer type parameter `T` of `Off::arg`",
+    ":16:12: analysis error: cannot infer type parameter `A` of `Off::item`",
+    ":17:12: analysis error: cannot infer type parameter `A` of `Off::item`"
+  ]
+}

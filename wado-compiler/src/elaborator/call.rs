@@ -146,11 +146,28 @@ pub(super) enum StaticArgsReceiver<'a> {
     Named(&'a ReceiverId),
     /// A type parameter, which declares nothing itself.
     Param,
+    /// The receiver as written, whose static the call has selected.
+    Written(WrittenStatic<'a>),
+}
+
+/// What a spelling writing a static's receiver or its trait says of the
+/// signature selected for it.
+#[derive(Clone, Copy)]
+pub(super) struct WrittenStatic<'a> {
+    /// Each type of the signature's frame a written one settles, paired with
+    /// it: the block's target with the receiver, the arguments the block gives
+    /// its trait with those written on the trait.
+    pub(super) settled: &'a [(TypeId, TypeId)],
+    pub(super) inherited: Option<InheritedStatic>,
 }
 
 /// The call [`Elaborator::resolve_args_against`] types the arguments of.
 pub(super) struct ArgsSite<'a> {
-    pub(super) call: &'a ast::CallExpr,
+    pub(super) args: &'a [Expr],
+    /// The turbofish on the method, a pack's arguments grouped where the
+    /// caller knows the declaration.
+    pub(super) type_args: Vec<TypeId>,
+    pub(super) span: Span,
     /// The callee as diagnostics name it.
     pub(super) name: &'a str,
     pub(super) expected_type: Option<TypeId>,
@@ -760,7 +777,7 @@ pub(super) struct ResolvedArgs {
     /// The turbofish as written, until the call settles what it left open.
     pub(super) type_args: Vec<TypeId>,
     /// The callee's parameter types, its slots instantiated.
-    param_types: Vec<TypeId>,
+    pub(super) param_types: Vec<TypeId>,
     /// The declaration's own frame, before instantiation replaced its slots
     /// with inference variables. Inferred type arguments substitute into
     /// these, not into the variables.
@@ -895,10 +912,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inst: Option<&Instantiated>,
         ret: Option<ExpectedReturn>,
     ) -> Vec<TypeId> {
-        // A `_` the turbofish wrote is this call's to settle, as an omitted
-        // argument is: a literal under it waits for the expected type.
+        // A `_` the call wrote is its own to settle, as an omitted argument
+        // is: a literal under it waits for the expected type.
         let own_vars: Vec<TypeId> = inst.map_or_else(Vec::new, |inst| {
-            let written = inst.vars.iter().flat_map(|&v| self.written_holes_in(v));
+            let written = self.apply_infer_holes_each(&inst.vars);
+            let table = self.tysys.type_table.borrow();
+            let written = written.into_iter().flat_map(|ty| table.infer_vars_in(ty));
             inst.vars.iter().copied().chain(written).collect()
         });
         let own_vars = &own_vars[..];
@@ -2298,10 +2317,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             effect_op,
             callee_site,
         );
+        let type_args = self.resolve_turbofish_args(&call.type_args);
         self.resolve_args_against(
             signature,
             ArgsSite {
-                call,
+                args: &call.args,
+                type_args,
+                span: call.span,
                 name: effective_name,
                 expected_type,
                 receiver: match &static_method_receiver {
@@ -2325,7 +2347,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> ControlFlow<TypeId, ResolvedArgs> {
         let ArgsSite {
-            call,
+            args: raw_args,
+            type_args,
+            span,
             name: effective_name,
             expected_type,
             receiver,
@@ -2333,7 +2357,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } = site;
         let static_method_receiver = match receiver {
             StaticArgsReceiver::Named(receiver) => Some(receiver),
-            StaticArgsReceiver::None | StaticArgsReceiver::Param => None,
+            StaticArgsReceiver::None
+            | StaticArgsReceiver::Param
+            | StaticArgsReceiver::Written(_) => None,
         };
         let signature_known = signature.is_some();
         let CalleeSignature {
@@ -2346,9 +2372,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } = signature.unwrap_or_default();
         let declared_param_types = param_types.clone();
 
-        // Read before the instantiation below, which answers a named slot with
-        // it.
-        let type_args: Vec<TypeId> = self.resolve_turbofish_args(&call.type_args);
         // The turbofish names the method's own slots, after the declaring
         // block's, which the arguments answer.
         let slot_args: Vec<TypeId> = if type_args.is_empty() {
@@ -2365,7 +2388,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // every element as heterogeneous; against `List<?0>` the check defers
         // and the elements decide what `?0` is.
         let kind = match receiver {
-            StaticArgsReceiver::Named(_) | StaticArgsReceiver::Param => InstanceKind::Static {
+            StaticArgsReceiver::Named(_)
+            | StaticArgsReceiver::Param
+            | StaticArgsReceiver::Written(_) => InstanceKind::Static {
                 declaring: declaring_slot_count,
             },
             StaticArgsReceiver::None => InstanceKind::Function,
@@ -2376,7 +2401,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &Instantiation {
                     type_args: &slot_args,
                     trait_frame: Some(&trait_frame),
-                    ..Instantiation::of(kind, effective_name, call.span)
+                    ..Instantiation::of(kind, effective_name, span)
                 },
             )
         });
@@ -2391,8 +2416,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 names: names.clone(),
                 impl_args,
                 self_binding: self_type.map(|receiver| SelfBinding::of_static(receiver, None)),
-                span: call.span,
+                span,
             });
+        }
+        if let StaticArgsReceiver::Written(WrittenStatic { settled, inherited }) = receiver {
+            for &(declared, written) in settled {
+                let declared = match &slot_instantiation {
+                    Some(inst) => self.instantiate_type(declared, inst),
+                    None => declared,
+                };
+                self.equate(declared, written);
+            }
+            param_types = self.apply_infer_holes_each(&param_types);
+            self.retype_inherited(inherited, &mut param_types);
+            self.answer_frame_projections_in(&mut param_types);
         }
         let static_method = |receiver| {
             let (_, method_name) = effective_name
@@ -2431,8 +2468,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     ..StaticReceiver::of(receiver)
                 },
                 method_name,
-                &call.args,
-                call.span,
+                raw_args,
+                span,
                 ctx,
             );
             if matches!(preselected, PreselectedArg::Reported) {
@@ -2457,7 +2494,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 args
             }
             None => self.resolve_args_against_params(
-                &call.args,
+                raw_args,
                 ctx,
                 &param_types,
                 slot_instantiation.as_ref(),

@@ -347,20 +347,6 @@ pub(super) fn own_params_of(type_params: &[GenericParam]) -> Vec<GenericParam> {
 }
 
 impl MethodSig {
-    /// Read the declaring block's parameters in `slots` as what they stand
-    /// for: a spelling wrote the trait arguments that settle them.
-    pub(super) fn settle_slots(&mut self, table: &mut TypeTable, slots: &TypeArgMap) {
-        let types = self
-            .decl
-            .param_types
-            .iter_mut()
-            .chain(&mut self.decl.return_type)
-            .chain(self.trait_frame.values_mut());
-        for ty in types {
-            *ty = table.substitute_type_params(*ty, slots);
-        }
-    }
-
     /// Index of the first non-receiver parameter in `decl.param_types`.
     pub(crate) fn first_value_param(&self) -> usize {
         usize::from(self.self_kind != SelfKind::None)

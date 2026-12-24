@@ -1,0 +1,84 @@
+// A static's type arguments are settled the same way however the receiver is
+// written: bare, with its arguments, with a `_` among them, through a newtype,
+// and headed by the trait. The impl's own parameter `A` is one no receiver
+// writes, so the arguments settle it in each.
+
+trait Tag<A> with () {
+    type I;
+    fn one(a: A) -> A { return a; }
+    fn arg<F: fn(A) -> i32>(a: A, f: F) -> i32 { return f(a); }
+    fn own<U: Default + Eq>(_a: A, u: U) -> bool { return u == U::default(); }
+    fn item<F: fn(Self::I) -> i32>(_a: A, i: Self::I, f: F) -> i32 { return f(i); }
+    fn dflt(_a: A, n: i32 = 4) -> i32 { return n; }
+}
+
+struct Off<T> { t: T }
+impl<A, T> Tag<A> for Off<T> { type I = T; }
+impl<T> Off<T> {
+    fn inh<F: fn(T) -> i32>(a: T, f: F) -> i32 { return f(a); }
+    fn mk(a: T) -> Off<T> { return Off { t: a }; }
+}
+type OffByte = Off<u8>;
+type OffOf<T> = Off<T>;
+
+trait Marked with () {}
+struct Bl<T> { t: T }
+impl<T> Marked for Bl<T> {}
+impl<A, T: Marked> Tag<A> for T { type I = u8; }
+
+test "arguments written" {
+    let x = 700;
+    assert Off::<u8>::one(700) == x;
+    assert Off::<u8>::one("a") == "a";
+    assert Off::<u8>::arg(x, |y| y + 1) == 701;
+    assert Off::<u8>::arg(700, |y| y + 1) == 701;
+    assert Off::<u8>::arg("abc", |s| s.len()) == 3;
+    assert Off::<u8>::own(x, "");
+    assert Off::<u8>::own::<i64>("a", 0);
+    assert Off::<u8>::item(x, 7, |y| y as i32 + 1) == 8;
+    assert Off::<u8>::dflt(x) == 4;
+    assert Off::<u8>::dflt("a", 5) == 5;
+    assert Off::<u8>::inh(7, |y| y as i32 + 1) == 8;
+}
+
+test "a `_` written" {
+    let b: u8 = 7;
+    assert Off::<_>::inh(b, |y| y as i32 + 1) == 8;
+    assert Off::<_>::inh(7, |y| y + 1) == 8;
+    assert Off::<_>::mk(b).t == b;
+    assert Off::<_>::item(700, b, |y| y as i32 + 1) == 8;
+    assert OffOf::<_>::inh(b, |y| y as i32 + 1) == 8;
+}
+
+test "through a newtype" {
+    let x = 700;
+    assert OffByte::arg(x, |y| y + 1) == 701;
+    assert OffByte::arg("abc", |s| s.len()) == 3;
+    assert OffByte::item(x, 7, |y| y as i32 + 1) == 8;
+    assert OffOf::<u8>::arg(700, |y| y + 1) == 701;
+    assert OffOf::<u8>::item(x, 7, |y| y as i32 + 1) == 8;
+    assert OffOf::<u8>::own::<i64>("a", 0);
+}
+
+test "headed by the trait" {
+    let x = 700;
+    assert Tag::<_, Self = Off<u8>>::one(x) == 700;
+    assert Tag::<_, Self = Off<u8>>::one(700) == 700;
+    assert Tag::<_, Self = Off<u8>>::arg("abc", |s| s.len()) == 3;
+    assert Tag::<i64, Self = Off<u8>>::arg(700, |y| y as i32 + 1) == 701;
+    assert Tag::<_, Self = Off<u8>>::own::<i64>("a", 0);
+    assert Tag::<_, Self = Off<u8>>::item(x, 7, |y| y as i32 + 1) == 8;
+    assert Tag::<_, Self = Off<u8>>::dflt(700) == 4;
+}
+
+test "through a value blanket" {
+    let x = 700;
+    assert Bl::<u8>::arg(x, |y| y + 1) == 701;
+    assert Bl::<u8>::arg("abc", |s| s.len()) == 3;
+    assert Bl::<u8>::item(x, 7, |y| y as i32 + 1) == 8;
+    assert Tag::<_, Self = Bl<u8>>::one(700) == 700;
+    assert Tag::<_, Self = Bl<u8>>::arg(700, |y| y + 1) == 701;
+    assert Tag::<_, Self = Bl<u8>>::own::<i64>("a", 0);
+    assert Tag::<_, Self = Bl<u8>>::dflt("a", 5) == 5;
+    assert Tag::<i64, Self = Bl<u8>>::arg(700, |y| y as i32 + 1) == 701;
+}

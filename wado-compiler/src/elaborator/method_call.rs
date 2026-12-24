@@ -2546,25 +2546,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// `written`, the arguments `target` spells, as the block declaring `sig`
-    /// names its receiver: a newtype calling its base's static passes the
-    /// base's, which a re-shaping one (`type Wl<T> = Wrap<List<T>>`) does not
-    /// share with its own.
-    pub(super) fn args_at_callee(
-        &mut self,
-        target: TypeId,
-        written: &[TypeId],
-        sig: Option<&MethodSig>,
-    ) -> Vec<TypeId> {
-        if written.is_empty() || !self.applies_written_args(target) {
-            return written.to_vec();
-        }
-        let receiver = self.with_written_args(target, written, None);
-        self.tysys
-            .receiver_args_at_impl(Some(receiver), &[], sig.and_then(|s| s.declaring_impl))
-            .unwrap_or_else(|| written.to_vec())
-    }
-
     /// Whether `target` is a generic declaration applied to arguments, which
     /// [`Self::with_written_args`] can apply to others.
     pub(super) fn applies_written_args(&self, target: TypeId) -> bool {

@@ -508,28 +508,6 @@ impl TypeSystem {
         }
     }
 
-    /// The slots of impl block `def` only its trait arguments determine, as a
-    /// spelling writing `trait_args` at `receiver` settles them.
-    pub(super) fn written_trait_arg_slots(
-        &self,
-        ctx: &Scope,
-        def: DefId,
-        receiver: TypeId,
-        trait_args: &[TypeId],
-    ) -> TypeArgMap {
-        let ask = ImplAsk::Whole {
-            receiver: Some(receiver),
-            trait_args,
-        };
-        let slots = self.impl_slots_asked(ctx, def, ask);
-        let table = self.type_table.borrow();
-        let determined = table.impl_trait_arg_slots(def);
-        slots
-            .into_iter()
-            .filter(|(slot, _)| determined.contains(slot))
-            .collect()
-    }
-
     /// The slots impl block `def` binds at a receiver with `receiver_args`,
     /// as the solver binds them in `ctx`.
     pub(super) fn impl_slots(
