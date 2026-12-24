@@ -6,10 +6,8 @@ set -euo pipefail
 
 [[ "${CLAUDE_CODE_REMOTE:-}" == "true" && -n "${GCP_SA_KEY_B64:-}" ]] || exit 0
 
-log() { echo "[gcloud-auth] $1" >&2; }
-
 if ! command -v gcloud >/dev/null; then
-    log "gcloud is not installed; skipping"
+    echo "[gcloud-auth] gcloud is not installed; skipping" >&2
     exit 0
 fi
 
