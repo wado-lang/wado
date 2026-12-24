@@ -119,3 +119,13 @@ test "what the trait's declaration leaves to the impl or the site" {
     let s: String = P::back(1);
     assert s == "r";
 }
+
+trait Count<A> with () { fn count(_a: A, n: u8, xs: List<u8>) -> i32 { return n as i32 + xs.len(); } }
+impl Count<i32> for P {}
+impl Count<String> for P { fn count(_a: String, n: u8, _xs: List<u8>) -> i32 { return n as i32 * 100; } }
+
+test "a literal every impl takes alike separates none" {
+    assert P::count(opaque("a"), 5, [1, 2]) == 500;
+    assert P::count(opaque(3), 5, [1, 2]) == 7;
+    assert Count::<_, Self = P>::count(opaque("a"), 5, [1, 2]) == 500;
+}

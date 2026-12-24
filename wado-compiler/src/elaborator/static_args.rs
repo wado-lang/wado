@@ -977,7 +977,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // An opaque argument admits every parameter, so the rest decide. Every
         // argument opaque selects nothing, and shapes the arguments only where
         // the impls all declare one parameter list.
-        let all_opaque = classes.iter().all(|c| matches!(c, ArgClass::Opaque(_)));
         let mut admitted: Vec<ArgCandidate> = self
             .static_arg_survey(recv, method_name)
             .candidates
@@ -1010,13 +1009,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             [only] => ArgPreselect::Selected(only.params.clone()),
             // A `Head` names a family, not a type — `Pair { a: 5 }` is a
             // `Pair` of something — so several same-head impls are the expected
-            // answer, not a tie. Only classes each denoting one type may call
-            // two candidates ambiguous; elaborating the arguments decides the
-            // rest.
-            _ if all_opaque || classes.iter().any(|c| matches!(c, ArgClass::Head(_))) => {
-                ArgPreselect::Pass
+            // answer, not a tie. A literal is one only where the impls take it
+            // at different types; elaborating the arguments decides the rest.
+            [first, rest @ ..] => {
+                let literal_separates = classes.iter().enumerate().any(|(i, class)| {
+                    class.is_literal() && rest.iter().any(|c| c.params[i] != first.params[i])
+                });
+                if !literal_separates || classes.iter().any(|c| matches!(c, ArgClass::Head(_))) {
+                    return ArgPreselect::Pass;
+                }
+                ArgPreselect::Ambiguous(admitted.into_iter().map(|c| c.spelling).collect())
             }
-            _ => ArgPreselect::Ambiguous(admitted.into_iter().map(|c| c.spelling).collect()),
         }
     }
 

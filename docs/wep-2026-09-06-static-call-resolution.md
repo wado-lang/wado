@@ -396,7 +396,9 @@ written for it, as the selection does. Reading argument zero alone shapes the
 first literal from the impl it picked and leaves the rest to their own defaults,
 so `M::make(0, 5)` types `5` as `i32` and matches no `Conv<i64>` impl. An
 argument whose type synthesis cannot produce admits every parameter, so one such
-argument among others does not stop the rest from deciding.
+argument among others does not stop the rest from deciding. A literal calls the
+impls ambiguous only where they take it at different types: one they take alike
+separates none, and the other arguments' types do.
 
 A spelling several traits answer is reported for the same reason, and before the
 overload an argument settles. Whether each trait declares a body or leaves its
