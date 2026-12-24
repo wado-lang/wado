@@ -10,15 +10,9 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-<<<<<<< HEAD
 use std::sync::{Arc, Mutex, OnceLock};
-||||||| 96f5bfe30b
-use std::sync::{Mutex, OnceLock};
-=======
-use std::sync::{Mutex, OnceLock};
 
 use mimalloc::MiMalloc;
->>>>>>> origin/main
 use wasmtime::component::{Component, ComponentExportIndex, Func, Instance, Linker, ResourceTable};
 use wasmtime::{
     AsContextMut, Config, Engine, InstanceAllocationStrategy, PoolingAllocationConfig, Store,
