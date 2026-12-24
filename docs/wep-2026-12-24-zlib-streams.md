@@ -13,15 +13,15 @@ buffers its input until `finish` compresses all of it at once.
 
 Each direction of a connection is a run of DEFLATE blocks cut into messages.
 
-| RFC 7692   | Rule                                                                                                                       | What `core:zlib` lacks                                                                             |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| §7.2.1     | A message ends with "an empty DEFLATE block with no compression", whose last 4 octets are removed                          | A block that is not final. Every writer sets BFINAL, but for `deflate_stored`'s blocks before last |
-| §7.2.1     | "the server MAY take over the LZ77 sliding window used to build the last compressed message"                               | Matches that reach back into earlier input                                                         |
-| §7.2.1     | "the server MUST NOT use an LZ77 sliding window longer than the w-th power of 2 bytes", `w` from 8 to 15                   | A window other than 32 KiB when compressing                                                        |
-| §7.2.2     | "the server MUST decompress each new message using the LZ77 sliding window used to process the last compressed message"    | A window kept between calls                                                                        |
-| §7.2.2     | A message is decompressed after appending `00 00 ff ff`, so its last block is not final                                    | Input that ends between blocks, which `decode` refuses                                             |
-| §7.2.1     | "An endpoint MAY use both DEFLATE blocks with the "BFINAL" bit set to 0 and DEFLATE blocks with the "BFINAL" bit set to 1" | Reading on after a final block with the window kept                                                |
-| 6455 §10.4 | A limit on the message, which has to hold for what it inflates to                                                          | A limit per call. `max_output` bounds a whole stream                                               |
+| RFC 7692   | Rule                                                                                                                       | What `core:zlib` lacks                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| §7.2.1     | A message ends with "an empty DEFLATE block with no compression", whose last 4 octets are removed                          | A block that is not final. Only `deflate_stored` writes one, and only before its last block |
+| §7.2.1     | "the server MAY take over the LZ77 sliding window used to build the last compressed message"                               | Matches that reach back into earlier input                                                  |
+| §7.2.1     | "the server MUST NOT use an LZ77 sliding window longer than the w-th power of 2 bytes", `w` from 8 to 15                   | A window other than 32 KiB when compressing                                                 |
+| §7.2.2     | "the server MUST decompress each new message using the LZ77 sliding window used to process the last compressed message"    | A window kept between calls                                                                 |
+| §7.2.2     | A message is decompressed after appending `00 00 ff ff`, so its last block is not final                                    | Input that ends between blocks, which `decode` refuses                                      |
+| §7.2.1     | "An endpoint MAY use both DEFLATE blocks with the "BFINAL" bit set to 0 and DEFLATE blocks with the "BFINAL" bit set to 1" | Reading on after a final block with the window kept                                         |
+| 6455 §10.4 | A limit on the message, which has to hold for what it inflates to                                                          | A limit per call. `max_output` bounds a whole stream                                        |
 
 The decoder already has one piece: `Output::window` refuses a distance past the
 window a zlib header declares.
@@ -65,9 +65,6 @@ from the differences between strategies on a 12-byte input:
 | Planning a dynamic block                                                                              |   11 |
 | Building tables that never change: the fixed codes, and those from a length or a distance to its code |    8 |
 | Clearing the hash chains                                                                              |    6 |
-
-A stream that keeps its chains is spared the last part, and making the
-unchanging tables globals spares every call the second.
 
 ## Decision
 
