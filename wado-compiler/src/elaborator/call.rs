@@ -194,6 +194,9 @@ pub(super) struct StaticTypeArgs {
     /// The method's own type parameters, `method_args` indexed alike.
     pub(super) params: Vec<ast::GenericParam>,
     pub(super) impl_args: Vec<TypeId>,
+    /// The declaring block's parameters, which the method's bounds may name,
+    /// each with its place in `impl_args`.
+    pub(super) impl_params: Vec<(ParamRef, usize)>,
     pub(super) method_args: Vec<TypeId>,
     /// What the call binds the method's own effect parameters to.
     pub(super) effect_rows: EffectRows,
@@ -3885,16 +3888,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             new_args.push(stand_in);
         }
         *type_args = new_args;
-        let owners: Vec<ast::GenericParam> = space.iter().map(|&p| p.clone()).collect();
-        let names = slot_names(&owners, &self.tysys.resolutions);
-        self.link_deferred_assoc_equalities(
-            &owners,
-            &names,
-            type_args,
-            None,
-            BoundRows::All(effect_rows),
-            span,
-        );
     }
 
     /// Shared core of bound-driven inference, used by both the free-function and

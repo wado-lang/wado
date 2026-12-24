@@ -22,6 +22,7 @@ use super::method_call::StaticReceiver;
 use super::method_call::render_type_list;
 use super::method_call::render_type_list_qualified;
 use super::method_lookup::MethodInferenceInput;
+use super::scope::ParamRef;
 use super::sig::MethodSig;
 use super::static_call::ReceiverId;
 use super::static_call::Selector;
@@ -77,20 +78,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the method's own slot count says nothing about.
         let expected_args =
             self.expected_receiver_args(callee.receiver, callee.method_name, expected_type);
-        let (method_def, [declaring_slots, own_slots], effect_rows) = self
+        let (method_def, impl_params, own_slots, effect_rows) = self
             .owner_static_sig(
                 callee.receiver,
                 callee.method_name,
                 SigChoice::Any,
                 &expected_args,
             )
-            .map_or((None, [0, 0], EffectRows::default()), |sig| {
+            .map_or((None, Vec::new(), 0, EffectRows::default()), |sig| {
+                let (names, _) = self.sig_slots(&sig);
+                let impl_params: Vec<(ParamRef, usize)> = (names.into_iter())
+                    .zip(sig.declaring_type_params())
+                    .map(|(name, &(_, slot))| (name, self.declared_slot(slot) as usize))
+                    .collect();
                 (
                     Some(sig.def),
-                    [
-                        sig.declaring_type_params().len(),
-                        sig.own_type_params().len(),
-                    ],
+                    impl_params,
+                    sig.own_type_params().len(),
                     self.tysys
                         .type_table
                         .borrow()
@@ -100,7 +104,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let names_own = !written.is_empty() && !self.turbofish_leaves_slot(&written, own_slots);
         // A turbofish names only the method's own slots, so the receiver's are
         // inferred wherever it declares any.
-        let (impl_args, mut method_args) = if names_own && declaring_slots == 0 {
+        let (impl_args, mut method_args) = if names_own && impl_params.is_empty() {
             (Vec::new(), written)
         } else {
             let (impl_args, inferred) = self.infer_static_method_type_args(
@@ -126,6 +130,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(StaticTypeArgs {
             params,
             impl_args,
+            impl_params,
             method_args,
             effect_rows,
         })
@@ -141,14 +146,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: token::Span,
     ) {
         let self_binding = receiver.map(|receiver| SelfBinding::of_static(receiver, None));
-        self.enforce_type_arg_bounds(
-            &type_args.params,
-            &type_args.method_args,
-            &[],
-            self_binding,
-            &type_args.effect_rows,
-            span,
-        );
+        let impl_args: Vec<(ParamRef, TypeId)> = (type_args.impl_params.iter())
+            .filter_map(|(param, at)| Some((param.clone(), *type_args.impl_args.get(*at)?)))
+            .collect();
+        self.with_type_params_bound(&impl_args, |e| {
+            e.enforce_type_arg_bounds(
+                &type_args.params,
+                &type_args.method_args,
+                &impl_args,
+                self_binding,
+                &type_args.effect_rows,
+                span,
+            );
+        });
     }
 
     /// Infer a generic static method's type arguments in the call's own
@@ -338,13 +348,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Defer the slots a static call left unanswered to the end of the body,
     /// as [`Self::defer_or_report_uninferred_fn_type_args`] does a free
     /// function's: a slot left as the callee's own binder would read as
-    /// whatever the caller declares under that name. `receiver` is what `Self`
-    /// means at the call.
+    /// whatever the caller declares under that name.
     pub(super) fn defer_uninferred_static_method_type_args(
         &mut self,
         callee: StaticCallee,
         type_args: &mut StaticTypeArgs,
-        receiver: Option<TypeId>,
         span: token::Span,
     ) {
         let StaticCallee {
@@ -414,30 +422,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.defer_slot(inferred, span, owner.clone(), name.clone(), bounds);
             }
         }
-        let (names, owners) = self.sig_slots(&sig);
-        let split = sig.declaring_split();
-        let args: Vec<TypeId> = sig
-            .decl
-            .type_params
-            .iter()
-            .enumerate()
-            .map(|(i, &(_, id))| {
-                if i < split {
-                    impl_type_args[self.declared_slot(id) as usize]
-                } else {
-                    method_type_args[i - split]
-                }
-            })
-            .collect();
-        let self_binding = receiver.map(|receiver| SelfBinding::of_static(receiver, None));
-        self.link_deferred_assoc_equalities(
-            &owners,
-            &names,
-            &args,
-            self_binding,
-            BoundRows::Unbound,
-            span,
-        );
     }
 
     /// The newtype a static call's receiver is, where it inherits the static

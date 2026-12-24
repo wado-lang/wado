@@ -18,6 +18,7 @@ use crate::tir::{ResolvedType, StructDef, TypeArgMap, TypeId, TypeParamId};
 use crate::token::Span;
 use crate::type_table::{DeclaredAsk, DeclaredBound, TypeTable};
 
+use super::call::slot_names;
 use super::callee::CalleeRef;
 use super::infer_hole::{
     BoundRows, MembersOwed, Obligation, PinnedMember, ProjectionLink, SlotBound,
@@ -3437,6 +3438,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let at_call = self.tysys.call_site_types(params, type_args, impl_args);
         let frame_binders = self.frame_binder_names();
         let site = ParamRef::space(params, type_args, &self.tysys.resolutions);
+        self.link_deferred_assoc_equalities(
+            params,
+            &slot_names(params, &self.tysys.resolutions),
+            type_args,
+            self_binding,
+            BoundRows::All(effect_rows),
+            span,
+        );
         self.owe_member_bounds(
             params,
             type_args,

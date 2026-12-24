@@ -923,6 +923,12 @@ impl Parser {
         }
     }
 
+    /// Whether an angle-bracket list ends here: at a `>`, or at a `>>`, which
+    /// [`Self::expect_gt`] splits.
+    fn at_closing_gt(&self) -> bool {
+        matches!(self.peek_kind(), TokenKind::Gt | TokenKind::GtGt)
+    }
+
     /// Expect a > token for closing generic type arguments.
     /// Handles the case where >> is lexed as `GtGt` instead of two separate Gt tokens.
     /// This is necessary for nested generics like List<Tuple<String, String>>.
@@ -6224,7 +6230,7 @@ impl Parser {
 
         let mut params = Vec::new();
 
-        while !self.check(&TokenKind::Gt) && !self.is_at_end() {
+        while !self.at_closing_gt() && !self.is_at_end() {
             let attrs = self.parse_attributes()?;
             let start_span = self.peek().span;
 
@@ -6380,7 +6386,7 @@ impl Parser {
         if self.check(&TokenKind::Lt) {
             self.advance();
             loop {
-                if self.check(&TokenKind::Gt) {
+                if self.at_closing_gt() {
                     break;
                 }
                 let arg_span = self.peek().span;
@@ -7067,7 +7073,7 @@ impl Parser {
         self.advance(); // consume '<'
 
         let mut args: Vec<Type> = Vec::new();
-        while !self.check(&TokenKind::Gt) && !self.is_at_end() {
+        while !self.at_closing_gt() && !self.is_at_end() {
             // Bounded type param: `ident : bounds`
             if matches!(self.peek_kind(), TokenKind::Ident(_))
                 && self.peek_nth(1).kind == TokenKind::Colon

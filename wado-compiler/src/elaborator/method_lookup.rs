@@ -30,7 +30,7 @@ use crate::type_table::{DeclaredBound, Meet, TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
-    CallSolve, DefaultTypeBinding, SettledAs, impl_slot_bindings, slot_names, slot_type_bindings,
+    CallSolve, DefaultTypeBinding, SettledAs, impl_slot_bindings, slot_type_bindings,
 };
 use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, MembersOwed, Obligation, SlotBound};
@@ -2319,7 +2319,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self_binding,
             declaring_module,
             inst,
-            span,
             ..
         } = input;
 
@@ -2374,20 +2373,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 *answer = inst.vars[i];
             }
         }
-        let names = slot_names(&method_type_params, &self.tysys.resolutions);
         // A slot the solver left as its own variable is unconstrained. The
         // variable already carries the "cannot infer" diagnostic and the
         // body's sweep, so nothing needs classifying here: what an
         // enclosing generic happens to be named cannot be confused with it.
         self.record_instantiation(inst, &inferred);
-        self.link_deferred_assoc_equalities(
-            &method_type_params,
-            &names,
-            &inferred,
-            Some(self_binding),
-            BoundRows::Unbound,
-            span,
-        );
         inferred
     }
 
