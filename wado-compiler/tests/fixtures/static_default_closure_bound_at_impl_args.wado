@@ -1,0 +1,62 @@
+// A closure bound of a trait default reads the trait's parameters and
+// `Self::I` as the block supplying the default settles them.
+struct Plus {}
+trait Tag<A> with () {
+    type I;
+    fn read<F: fn(Self::I) -> i32>(&self, i: Self::I, f: F) -> i32 { return f(i); }
+    fn item<F: fn(Self::I) -> i32>(i: Self::I, f: F) -> i32 { return f(i); }
+    fn arg<F: fn(A) -> i32>(a: A, f: F) -> i32 { return f(a); }
+}
+impl<A> Tag<A> for Plus { type I = i32; }
+struct Cell<T> { t: T }
+impl<A> Tag<A> for Cell<List<A>> { type I = A; }
+type Ints = Cell<List<i32>>;
+struct Off<T> { t: T }
+impl<A, T> Tag<A> for Off<T> { type I = T; }
+type OffInt = Off<i32>;
+
+struct One {}
+trait Src with () {
+    type I;
+    fn read<F: fn(Self::I) -> i32>(&self, i: Self::I, f: F) -> i32 { return f(i); }
+    fn item<F: fn(Self::I) -> i32>(i: Self::I, f: F) -> i32 { return f(i); }
+}
+impl Src for One { type I = i32; }
+
+trait Marked with () {}
+impl Marked for i32 {}
+trait Blanket with () {
+    type J;
+    fn over<F: fn(Self::J) -> i32>(j: Self::J, f: F) -> i32 { return f(j); }
+}
+impl<T: Marked> Blanket for T { type J = i32; }
+
+test "the receiver spelled" {
+    let x: i32 = 7;
+    assert Plus::arg(x, |x| x + 1) == 8;
+    assert Plus::arg(7, |x| x + 1) == 8;
+    assert One::item(7, |x| x + 1) == 8;
+    assert One {}.read(7, |x| x + 1) == 8;
+    assert i32::over(7, |x| x + 1) == 8;
+}
+
+test "a target nesting the block's parameter" {
+    let x: i32 = 7;
+    assert Cell::arg(x, |x| x + 1) == 8;
+    assert Ints::arg(x, |x| x + 1) == 8;
+    assert Ints::arg(7, |x| x + 1) == 8;
+    assert Ints::item(7, |x| x + 1) == 8;
+}
+
+test "a block parameter only the trait's arguments name" {
+    let x: i32 = 7;
+    assert OffInt::arg(x, |x| x + 1) == 8;
+}
+
+test "the trait's arguments spelled" {
+    assert Tag::<i32, Self = Plus>::arg(7, |x| x + 1) == 8;
+    assert Tag::<bool, Self = Plus>::item(7, |x| x + 1) == 8;
+}
+
+__DATA__
+{"test": {}}

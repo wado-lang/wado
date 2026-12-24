@@ -22,7 +22,7 @@ fn eat(t: Tok) -> i32 {
 
 test {
     let mut a = Tok { id: 1 };
-    eat(a);
+    eat(move a);
     a = Tok { id: 2 };
     let r = &a;
     assert r.id == 2;
@@ -30,7 +30,7 @@ test {
     let mut b = Tok { id: 3 };
     let s = &b;
     if builtin::black_box(false) {
-        eat(b);
+        eat(move b);
         b = Tok { id: 4 };
     } else {
         assert s.id == 3;
@@ -40,12 +40,12 @@ test {
     let mut c = Tok { id: 6 };
     let mut t = &z;
     if builtin::black_box(true) {
-        eat(c);
+        eat(move c);
         c = Tok { id: 7 };
-        eat(c);
+        eat(move c);
         c = Tok { id: 8 };
     } else {
-        eat(c);
+        eat(move c);
         c = Tok { id: 9 };
         t = &c;
     }
@@ -58,10 +58,7 @@ test {
 
     let mut o = Pair { x: Tok { id: 13 }, y: Tok { id: 14 } };
     let w = &o;
-    eat(o.x);
+    eat(move o.x);
     o = Pair { x: Tok { id: 15 }, y: Tok { id: 16 } };
     assert w.x.id == 15;
 }
-
-__DATA__
-{"test": {}}

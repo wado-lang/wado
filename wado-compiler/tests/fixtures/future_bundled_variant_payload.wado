@@ -11,9 +11,9 @@ use { ErrorCode } from "wasi:cli/types.wado";
 
 export fn run() with Stdout {
     let [rx, tx] = Future::<Result<i32, ErrorCode>>::new();
-    tx.write(Result::Ok(3));
+    (move tx).write(Result::Ok(3));
     println("built");
-    println(`${rx.read():?}`);
+    println(`${(move rx).read():?}`);
 }
 
 __DATA__

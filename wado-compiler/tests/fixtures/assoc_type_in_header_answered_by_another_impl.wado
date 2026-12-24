@@ -1,0 +1,107 @@
+// An impl's header, its bindings and a trait's defaults may name an associated
+// type another impl binds, whichever order the impls are written in.
+
+struct Bar {}
+
+type Items<S: Src> = List<S::Item>;
+
+trait Takes<A> with () {
+    type Out;
+    fn take(&self, a: A) -> Self::Out;
+}
+
+trait Follows<A> with () {
+    fn follow(&self, a: A) -> A;
+}
+
+// Names what the impl below binds, whose own header names what `Src` binds.
+impl Follows<Self::Out> for Bar {
+    fn follow(&self, a: bool) -> bool {
+        return !a;
+    }
+}
+
+impl Takes<Self::Item> for Bar {
+    type Out = bool;
+    fn take(&self, a: i32) -> bool {
+        return a > 0;
+    }
+}
+
+trait Derived: Src with () {
+    type Wrapped;
+    fn wrapped(&self) -> Self::Wrapped;
+}
+
+impl Derived for Bar {
+    type Wrapped = List<Self::Item>;
+    fn wrapped(&self) -> List<i32> {
+        return [1, 2, 3];
+    }
+}
+
+trait Tag<T> with () {
+    fn tag(&self, t: T) -> i32;
+}
+
+impl Tag<Items<Bar>> for Bar {
+    fn tag(&self, t: Items<Bar>) -> i32 {
+        return t.len() + t[0];
+    }
+}
+
+trait Total with () {
+    fn total(&self) -> i32;
+}
+
+impl Total for Items<Bar> {
+    fn total(&self) -> i32 {
+        return self[0] + self[1];
+    }
+}
+
+trait Defaulted<T = Items<Bar>> with () {
+    fn count(&self, t: T) -> i32;
+}
+
+impl Defaulted for Bar {
+    fn count(&self, t: Items<Bar>) -> i32 {
+        return t.len();
+    }
+}
+
+trait Src with () {
+    type Item;
+}
+
+impl Src for Bar {
+    type Item = i32;
+}
+
+fn wrapped_of<D: Derived>(d: &D) -> D::Wrapped {
+    return d.wrapped();
+}
+
+fn counted<X: Defaulted>(x: &X, t: Items<Bar>) -> i32 {
+    return x.count(t);
+}
+
+test "a trait argument names what a later impl binds" {
+    assert Bar {}.take(1);
+    assert Bar {}.follow(false);
+}
+
+test "a binding names an associated type of a supertrait" {
+    let wrapped: List<i32> = wrapped_of(&Bar {});
+    assert wrapped[1] == 2;
+}
+
+test "a header names an instance over an associated type" {
+    let xs: Items<Bar> = [3, 4];
+    assert Bar {}.tag(xs) == 5;
+    assert xs.total() == 7;
+}
+
+test "a trait default names an instance over an associated type" {
+    assert counted(&Bar {}, [1, 2]) == 2;
+}

@@ -25,22 +25,22 @@ impl Stream<u8> for Proxy {
 export fn run() with Stdout {
     let [inner_rx, inner_tx] = Stream::<u8>::new();
     let [outer_rx, outer_tx] = Stream::<u8>::new();
-    let mut proxy = Proxy { inner: Option::Some(inner_rx) };
+    let mut proxy = Proxy { inner: Option::Some(move inner_rx) };
     let got = with Stream<u8> => &mut proxy do {
         let mut set = Selector::<ReadCopy<u8>>::new();
-        set.insert(outer_rx.start_read(8));
-        let writing = inner_tx.start_write([4, 5, 6]);
+        set.insert((move outer_rx).start_read(8));
+        let writing = (move inner_tx).start_write([4, 5, 6]);
         let ready = set.wait();
-        let [rx, chunk] = ready.member.finish();
-        rx.drop();
-        let [tx, written] = writing.finish();
-        tx.drop();
+        let [rx, chunk] = (move ready.member).finish();
+        (move rx).drop();
+        let [tx, written] = (move writing).finish();
+        (move tx).drop();
         `${chunk.items:?} ${ready.event:?} written ${written.result:?}`
     };
     println(got);
-    outer_tx.drop();
+    (move outer_tx).drop();
     if let Some(inner) = proxy.inner.take() {
-        inner.drop();
+        (move inner).drop();
     }
 }
 

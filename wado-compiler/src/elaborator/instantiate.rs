@@ -14,9 +14,10 @@ use crate::type_table::TypeTable;
 use super::Elaborator;
 use super::call::slot_names;
 use super::coercion::ExpectedReturn;
-use super::infer_hole::{BoundRows, DeclaredBound};
+use super::infer_hole::{BoundRows, BoundSite, DeclaredBound};
 use super::scope::ParamRef;
 use super::trait_query::{SelfBinding, spelled_at};
+use super::type_resolution::ParamSpace;
 use super::types::{FunctionContext, TypeError};
 use crate::ast::{self, GenericParam};
 
@@ -108,6 +109,35 @@ pub(super) struct Instantiation<'a> {
     /// What the receiver settles the enclosing impl's parameters to, which a
     /// method's bound may name. Empty off a method.
     pub(super) impl_args: &'a [(ParamRef, TypeId)],
+    /// [`MethodSig::trait_frame`](super::sig::MethodSig::trait_frame) of the
+    /// signature the slots are read off, which their closure bounds are written
+    /// in. `None` where they are written in the signature's own frame.
+    pub(super) trait_frame: Option<&'a TypeArgMap>,
+}
+
+impl<'a> Instantiation<'a> {
+    /// The declaration `name` alone: no turbofish, and nothing enclosing it
+    /// settled.
+    pub(super) fn of(kind: InstanceKind, name: &'a str, span: Span) -> Self {
+        Self {
+            kind,
+            name,
+            span,
+            type_args: &[],
+            self_binding: None,
+            impl_args: &[],
+            trait_frame: None,
+        }
+    }
+
+    /// Where the slots' bounds are read before the arguments.
+    fn bound_site(&self) -> BoundSite<'a> {
+        BoundSite {
+            self_binding: self.self_binding,
+            impl_args: self.impl_args,
+            rows: BoundRows::Unbound,
+        }
+    }
 }
 
 /// A declaration's slots rewritten into one use site's variables.
@@ -131,8 +161,22 @@ pub(super) struct Instantiated {
 pub(super) struct SlotLinks {
     pub(super) owners: Vec<GenericParam>,
     pub(super) names: Vec<ParamRef>,
+    /// What the parameters enclosing the declaration stand for, where `owners`
+    /// does not hold them.
+    pub(super) impl_args: ParamSpace,
     pub(super) self_binding: Option<SelfBinding>,
     pub(super) span: Span,
+}
+
+impl SlotLinks {
+    /// Where the slots' bounds are read before the arguments.
+    pub(super) fn bound_site(&self) -> BoundSite<'_> {
+        BoundSite {
+            self_binding: self.self_binding,
+            impl_args: &self.impl_args,
+            rows: BoundRows::Unbound,
+        }
+    }
 }
 
 impl Instantiated {
@@ -225,6 +269,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         return None;
                     }
                     let bound = table.declared_fn_bound(table.type_param_id(slot)?)?;
+                    let bound = match of.trait_frame {
+                        Some(frame) => table.substitute_type_params(bound, frame),
+                        None => bound,
+                    };
                     let mut at_site = subst.clone();
                     for id in table.type_params_in(bound) {
                         let settled = of.impl_args.iter().find(|(param, _)| {
@@ -425,10 +473,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return (args, None);
         }
         let mut inst = self.instantiate(slots, of);
-        self.record_slot_bounds(&inst, own_params, of.self_binding, of.impl_args, of.span);
+        self.record_slot_bounds(&inst, own_params, of.bound_site(), of.span);
         inst.links = Some(SlotLinks {
             owners: own_params.to_vec(),
             names: slot_names(own_params, &self.tysys.resolutions),
+            impl_args: of.impl_args.to_vec(),
             self_binding: of.self_binding,
             span: of.span,
         });
@@ -467,8 +516,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         inst: &Instantiated,
         params: &[GenericParam],
-        self_binding: Option<SelfBinding>,
-        impl_args: &[(ParamRef, TypeId)],
+        site: BoundSite<'_>,
         span: Span,
     ) {
         let at_slots = self.tysys.call_site_types(params, &inst.vars, &[]);
@@ -476,8 +524,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !inferred {
                 continue;
             }
-            let bounds = self.slot_bounds(param, self_binding, impl_args, &at_slots);
+            let bounds = self.slot_bounds(param, site, &at_slots);
             self.attach_infer_var_bounds(var, param.name.clone(), bounds, span);
+        }
+    }
+
+    /// Hold the variable `args` gives each of the `opened` slots `params`
+    /// declares to that slot's bounds. A bound may name any other slot, so
+    /// this is asked once `args` answers them all.
+    pub(super) fn hold_opened_slots(
+        &mut self,
+        params: &[GenericParam],
+        args: &[TypeId],
+        opened: &[usize],
+        site: BoundSite<'_>,
+        span: Span,
+    ) {
+        let at_slots = self.tysys.call_site_types(params, args, &[]);
+        for &slot in opened {
+            let param = &params[slot];
+            let bounds = self.slot_bounds(param, site, &at_slots);
+            self.attach_infer_var_bounds(args[slot], param.name.clone(), bounds, span);
         }
     }
 
@@ -486,11 +553,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn slot_bounds(
         &mut self,
         param: &GenericParam,
-        self_binding: Option<SelfBinding>,
-        impl_args: &[(ParamRef, TypeId)],
+        site: BoundSite<'_>,
         at_slots: &[(FqTypeName, FqTypeName)],
     ) -> Vec<DeclaredBound> {
-        let mut bounds = self.declared_bounds(param, self_binding, impl_args, BoundRows::Unbound);
+        let mut bounds = self.declared_bounds(param, site);
         for bound in &mut bounds {
             bound.trait_ = spelled_at(&bound.trait_, at_slots);
         }
@@ -506,7 +572,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let at_slots = self.tysys.call_site_types(&links.owners, &inst.vars, &[]);
         for (&var, param) in inst.vars.iter().zip(&links.owners) {
-            for bound in self.slot_bounds(param, links.self_binding, &[], &at_slots) {
+            for bound in self.slot_bounds(param, links.bound_site(), &at_slots) {
                 self.settle_bound_args_by_sole_impl(var, &bound);
             }
         }

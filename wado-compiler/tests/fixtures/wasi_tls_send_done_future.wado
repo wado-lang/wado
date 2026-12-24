@@ -8,10 +8,10 @@ export fn run() with (Stdout, Connector, Error) {
     let conn = Connector::new();
 
     let [data_rx, data_tx] = Stream::<u8>::new();
-    let [tls_rx, send_done] = conn.send(data_rx);
-    data_tx.drop();
-    tls_rx.drop();
-    send_done.drop();
+    let [tls_rx, send_done] = conn.send(move data_rx);
+    (move data_tx).drop();
+    (move tls_rx).drop();
+    (move send_done).drop();
 
     println("send future dropped");
 }

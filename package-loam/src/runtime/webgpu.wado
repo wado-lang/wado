@@ -240,10 +240,10 @@ impl<affine T: RefMut> Places<T> {
     /// `value`'s place.
     fn put(&mut self, value: T) -> i32 {
         let Some(at) = self.vacant.pop() else {
-            self.held.push(Option::Some(value));
+            self.held.push(Option::Some(move value));
             return self.held.len() - 1;
         };
-        self.held[at] = Option::Some(value);
+        self.held[at] = Option::Some(move value);
         return at;
     }
 
@@ -823,11 +823,11 @@ impl WebGpuBackend {
         );
         let descriptor = GpuDeviceDescriptor {
             required_features: Option::Some(features),
-            required_limits: Option::Some(required),
+            required_limits: Option::Some(move required),
             default_queue: null,
             label: null,
         };
-        let Ok(device) = adapter.request_device(Option::Some(descriptor)).wait() else {
+        let Ok(device) = adapter.request_device(Option::Some(move descriptor)).wait() else {
             return null;
         };
         // What the device grants, which a binding must keep to.
@@ -838,8 +838,8 @@ impl WebGpuBackend {
         let queue = device.queue();
         watched(&device);
         return Option::Some(WebGpuBackend {
-            device,
-            queue,
+            device: move device,
+            queue: move queue,
             pipelines: [],
             compiled: HashMap::new(),
             held: HashMap::new(),
@@ -994,7 +994,13 @@ impl WebGpuBackend {
             mapped_at_creation: null,
             label: null,
         });
-        self.profiler = Option::Some(Profiler { queries, resolved, readable, timed: [], spent: HashMap::new() });
+        self.profiler = Option::Some(Profiler {
+            queries: move queries,
+            resolved: move resolved,
+            readable: move readable,
+            timed: [],
+            spent: HashMap::new(),
+        });
         return true;
     }
 
@@ -1437,11 +1443,11 @@ impl WebGpuBackend {
             if error matches { Some(_) } {
                 size /= 2;
             } else {
-                made.push(buffer);
+                made.push(move buffer);
                 bytes += size;
             }
         }
-        builtin::drop(made);
+        builtin::drop(move made);
         self.queue.on_submitted_work_done().wait();
         return bytes;
     }
@@ -1454,7 +1460,7 @@ impl WebGpuBackend {
             label: null,
         });
         self.next_id += 1;
-        return Slot { buffer, words: count, id: self.next_id, maker: null };
+        return Slot { buffer: move buffer, words: count, id: self.next_id, maker: null };
     }
 
     /// The slot the pass's next buffer takes.
@@ -1529,7 +1535,7 @@ impl WebGpuBackend {
             for let i of at..<end {
                 words[i - at] = word(i);
             }
-            self.written_bytes(slot, 4 * at as i64, &words.cast::<u8>());
+            self.written_bytes(slot, 4 * at as i64, &(move words).cast::<u8>());
         }
     }
 
@@ -1853,7 +1859,7 @@ impl WebGpuBackend {
         ts: &List<DeviceTensor>,
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let queued = self.read_queued(ts);
-        self.read_waited(queued);
+        self.read_waited(move queued);
     }
 
     /// [`Self::read_together`] begun: everything recorded submitted, then the
@@ -1901,7 +1907,7 @@ impl WebGpuBackend {
         };
         if counts.into_iter().all(|c| c == 0) {
             queued.ready = (*ts).into_iter().map(|t| [t, []] as [DeviceTensor, List<f32>]).collect();
-            return queued;
+            return move queued;
         }
         self.read_backs += 1;
         // Each view's bytes as stored: from the word its first element is in,
@@ -1922,7 +1928,7 @@ impl WebGpuBackend {
             at += sizes[i];
         }
         let Readback { buffer: readback, bytes: held } = match self.readback.take() {
-            Some(r) && r.bytes >= at as i64 => r,
+            Some(r) && r.bytes >= at as i64 => move r,
             _ => {
                 let bytes = (at as i64).div_ceil(READBACK_GRAIN) * READBACK_GRAIN;
                 Readback {
@@ -1952,7 +1958,7 @@ impl WebGpuBackend {
         self.queue.submit([&commands]);
         queued.starts = (0..<starts.len()).into_iter().map(|i| starts[i] + skips[i]).collect();
         queued.bytes = at;
-        self.readback = Option::Some(Readback { buffer: readback, bytes: held });
+        self.readback = Option::Some(Readback { buffer: move readback, bytes: held });
         // Asked now, the map waits for the copies' submission alone, not for
         // what is submitted while it waits.
         let Some(r) = &self.readback else {
@@ -1960,20 +1966,20 @@ impl WebGpuBackend {
         };
         queued.mapped = Option::Some(r.buffer.map_async(GpuMapMode::Read, null, Option::Some(at as u64 as GpuSize64)));
         self.mapping = true;
-        return queued;
+        return move queued;
     }
 
     /// The values `queued` read, once the commands before its copies have run,
     /// kept in `read` as [`Self::read_together`] keeps them.
     internal fn read_waited(&mut self, queued: QueuedRead) with (GpuDevice, GpuQueue, GpuBuffer) {
-        let QueuedRead { views, packed: halves, counts, starts, mapped, bytes: at, ready } = queued;
-        let Some(mapped) = mapped else {
+        let QueuedRead { views, packed: halves, counts, starts, mapped, bytes: at, ready } = move queued;
+        let Some(mapped) = move mapped else {
             self.read = ready;
             return;
         };
         let mut read: List<[DeviceTensor, List<f32>]> = [];
         self.checked();
-        if mapped.wait().is_err() {
+        if (move mapped).wait().is_err() {
             panic("loam: a device buffer did not map for reading");
         }
         let Some(r) = &self.readback else {
@@ -2016,7 +2022,7 @@ impl WebGpuBackend {
     ) with (GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBindGroup, GpuBuffer, GpuComputePassEncoder) {
         self.write_parameters();
         if let Some(r) = self.recording.pop() {
-            let Recording { encoder, pass } = r;
+            let Recording { encoder, pass } = move r;
             pass.end();
             let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
             self.queue.submit([&commands]);
@@ -2077,7 +2083,7 @@ impl WebGpuBackend {
         });
         let at = self.pipelines.len();
         let layout = pipeline.get_bind_group_layout(0);
-        self.pipelines.push(Pipeline { compiled: pipeline, layout, kernel: shader.key.kind() });
+        self.pipelines.push(Pipeline { compiled: move pipeline, layout: move layout, kernel: shader.key.kind() });
         self.compiled[*shader] = at;
         return at;
     }
@@ -2216,7 +2222,7 @@ impl WebGpuBackend {
                 timestamp_writes,
                 label: null,
             }));
-            self.recording.push(Recording { encoder, pass });
+            self.recording.push(Recording { encoder: move encoder, pass: move pass });
         }
         let pass = &self.recording[0].pass;
         pass.set_pipeline(&self.pipelines[pipeline].compiled);
@@ -2287,7 +2293,7 @@ impl WebGpuBackend {
             entries,
             label: null,
         });
-        let at = self.groups.put(CachedGroup { group, key, used: self.passes });
+        let at = self.groups.put(CachedGroup { group: move group, key, used: self.passes });
         self.group_at[key] = at;
         return at;
     }

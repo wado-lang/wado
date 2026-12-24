@@ -183,6 +183,7 @@ keyword_registry! {
     "matches" => Matches : Operator,
     "unchecked" => Unchecked : Operator,
     "vouched" => Vouched : Operator,
+    "move" => Move : Operator,
 }
 
 operator_registry! {

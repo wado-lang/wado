@@ -8,7 +8,7 @@ export fn run() with (Stdout, Stdin) {
 
     // Read chunks from stdin
     let total = stdin_stream.read_to_end().len();
-    stdin_stream.drop();
+    (move stdin_stream).drop();
 
     println(`read ${total} bytes`);
 }

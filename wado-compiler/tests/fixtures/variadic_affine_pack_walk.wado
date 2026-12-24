@@ -18,9 +18,9 @@ fn keep<affine V>(v: V) -> i32 {
 
 fn count<affine ..V>(t: [..V]) -> i32 {
     let mut n = 0;
-    for let v of t {
+    for let v of move t {
         log_stdout("step");
-        n += keep(v);
+        n += keep(move v);
     }
     return n;
 }

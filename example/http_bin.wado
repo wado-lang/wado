@@ -195,10 +195,10 @@ fn parse_url(request: &Request) -> Url with Request {
 fn read_body_from_request(request: Request) -> Result<String, RouteResponse> with Request {
     let coding = field_list(&request.get_headers(), "content-encoding");
     let [res_future, res_tx] = Future::<Result<(), ErrorCode>>::new();
-    let [body_stream, _trailers] = Request::consume_body(request, res_future);
+    let [body_stream, _trailers] = Request::consume_body(move request, move res_future);
     let buf = body_stream.read_to_end_bytes();
-    body_stream.drop();
-    res_tx.write(Result::Ok(()));
+    (move body_stream).drop();
+    (move res_tx).write(Result::Ok(()));
     return match decode_content(&coding, buf) {
         Ok(decoded) => Result::Ok(String::try_from_utf8(decoded).unwrap_or("")),
         Err(UnsupportedCoding(c)) => Result::Err(RouteResponse {
@@ -295,7 +295,7 @@ fn echo(request: Request, read_body: bool) -> RouteResponse with Request {
     let h = request.get_headers();
     let mut body: Option<String> = null;
     if read_body {
-        match read_body_from_request(request) {
+        match read_body_from_request(move request) {
             Ok(text) => body = Option::Some(text),
             Err(refusal) => {
                 return refusal;
@@ -372,7 +372,7 @@ fn respond_gzip(request: Request) -> RouteResponse with Request {
 
 fn respond_anything(request: Request) -> RouteResponse with Request {
     let method = request.get_method();
-    return echo(request, method matches { _::Post | _::Put | _::Patch });
+    return echo(move request, method matches { _::Post | _::Put | _::Patch });
 }
 
 fn format_allow(methods: &List<Method>) -> String {
@@ -383,19 +383,19 @@ fn format_allow(methods: &List<Method>) -> String {
 fn build_router() -> Router<Handler> {
     let mut r = Router::<Handler>::new();
     r.get("/", |_req, _p| respond_home());
-    r.get("/get", |req, _p| echo(req, false));
-    r.post("/post", |req, _p| echo(req, true));
-    r.put("/put", |req, _p| echo(req, true));
-    r.patch("/patch", |req, _p| echo(req, true));
-    r.delete("/delete", |req, _p| echo(req, false));
-    r.get("/headers", |req, _p| respond_headers(req));
-    r.get("/ip", |req, _p| respond_ip(req));
-    r.get("/user-agent", |req, _p| respond_user_agent(req));
+    r.get("/get", |req, _p| echo(move req, false));
+    r.post("/post", |req, _p| echo(move req, true));
+    r.put("/put", |req, _p| echo(move req, true));
+    r.patch("/patch", |req, _p| echo(move req, true));
+    r.delete("/delete", |req, _p| echo(move req, false));
+    r.get("/headers", |req, _p| respond_headers(move req));
+    r.get("/ip", |req, _p| respond_ip(move req));
+    r.get("/user-agent", |req, _p| respond_user_agent(move req));
     r.get("/status/:code", |_req, p| respond_status(p["code"]));
     r.get("/base64/:val", |_req, p| respond_base64(p["val"]));
-    r.get("/gzip", |req, _p| respond_gzip(req));
-    r.any("/anything", |req, _p| respond_anything(req));
-    r.any("/anything/*rest", |req, _p| respond_anything(req));
+    r.get("/gzip", |req, _p| respond_gzip(move req));
+    r.any("/anything", |req, _p| respond_anything(move req));
+    r.any("/anything/*rest", |req, _p| respond_anything(move req));
     return r;
 }
 
@@ -411,7 +411,7 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Mo
     let accepts_gzip = request_accepts_gzip(&h);
 
     let resp = if let Some(m) = ROUTER.match_request(&request) {
-        (m.handler)(request, m.params);
+        (m.handler)(move request, m.params);
     } else {
         let allowed = ROUTER.allowed_methods(&url.path);
         if !allowed.is_empty() {
@@ -450,14 +450,14 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Mo
     if gzip {
         resp_headers.append("content-encoding", "gzip".bytes().collect() as FieldValue);
     }
-    let [response, _response_tx] = Response::new(resp_headers, Option::Some(body_rx), trailers_future);
+    let [response, _response_tx] = Response::new(move resp_headers, Option::Some(move body_rx), move trailers_future);
     response.set_status_code(resp.status);
 
-    task return Result::Ok(response);
+    task return Result::Ok(move response);
 
     let body = if gzip { compress(&resp.body, Format::Gzip) } else { resp.body };
     body_tx.write_raw_all(body.as_slice());
-    body_tx.drop();
+    (move body_tx).drop();
 
     // Server-Timing trailer carries the handler's wall-clock time so curious
     // clients can see it without re-running. Only delivered to clients that
@@ -469,7 +469,7 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Mo
         "server-timing",
         `app;dur=${elapsed_ms:0.3f}`.bytes().collect() as FieldValue,
     );
-    trailers_tx.write(Result::Ok(Option::Some(trailers)));
+    (move trailers_tx).write(Result::Ok(Option::Some(move trailers)));
 
     log_stderr(json::to_string(&AccessLog {
         method: method_name(method),

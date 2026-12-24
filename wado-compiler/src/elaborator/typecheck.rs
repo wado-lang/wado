@@ -16,7 +16,6 @@ use crate::type_table::TypeTable;
 
 use super::Elaborator;
 use super::call::ArgSite;
-use super::coercion::is_literal_arithmetic;
 use super::infer_hole::{DeferredCheck, Obligation, says_nothing};
 use super::types::TypeError;
 use super::tysys::TypeSystem;
@@ -31,25 +30,6 @@ pub(super) enum TypeCheckResult {
     Deferred,
     /// Types are definitely incompatible.
     Incompatible,
-}
-
-/// Whether a value meeting its slot settles the variables either type holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Settles {
-    Variables,
-    /// A numeric literal's type is its default only until a later coercion
-    /// retypes it, so it settles nothing.
-    Nothing,
-}
-
-impl Settles {
-    pub(super) fn of(value: &Expr) -> Self {
-        if is_literal_arithmetic(value) {
-            Self::Nothing
-        } else {
-            Self::Variables
-        }
-    }
 }
 
 /// Whether a value of `type_id` may stand where a condition is read: a `bool`,
@@ -1016,22 +996,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `<H: CompilerHost>` plumbing to the `Elaborator` boundary so
     /// `TypeSystem` itself stays host-agnostic.
     pub(super) fn typecheck(&mut self, actual: TypeId, expected: TypeId, span: Span) {
-        self.typecheck_in(actual, expected, span, SlotFrame::Own, Settles::Variables);
+        self.typecheck_in(actual, expected, span, SlotFrame::Own);
     }
 
     /// [`Self::typecheck`] on `value` meeting its slot, recording the rebuild
     /// an `Option<!>` it holds needs there.
     pub(super) fn typecheck_value(&mut self, value: &Expr, actual: TypeId, expected: TypeId) {
-        let settles = Settles::of(value);
         let (span, borrows) = (value.span(), borrows(value));
-        self.typecheck_worded(
-            actual,
-            expected,
-            span,
-            SlotFrame::Own,
-            settles,
-            move |payload| payload.of_value(borrows).at(span),
-        );
+        self.typecheck_worded(actual, expected, span, SlotFrame::Own, move |payload| {
+            payload.of_value(borrows).at(span)
+        });
         self.record_widening(value.id(), actual, expected);
     }
 
@@ -1050,25 +1024,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// [`Self::typecheck`] on a value bound to a callee's parameter, whose type
     /// is written in the callee's frame.
-    pub(super) fn typecheck_into_callee(
-        &mut self,
-        actual: TypeId,
-        expected: TypeId,
-        span: Span,
-        settles: Settles,
-    ) {
-        self.typecheck_in(actual, expected, span, SlotFrame::Callee, settles);
+    pub(super) fn typecheck_into_callee(&mut self, actual: TypeId, expected: TypeId, span: Span) {
+        self.typecheck_in(actual, expected, span, SlotFrame::Callee);
     }
 
-    fn typecheck_in(
-        &mut self,
-        actual: TypeId,
-        expected: TypeId,
-        span: Span,
-        frame: SlotFrame,
-        settles: Settles,
-    ) {
-        self.typecheck_worded(actual, expected, span, frame, settles, move |payload| {
+    fn typecheck_in(&mut self, actual: TypeId, expected: TypeId, span: Span, frame: SlotFrame) {
+        self.typecheck_worded(actual, expected, span, frame, move |payload| {
             payload.at(span)
         });
     }
@@ -1081,7 +1042,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected,
             site.span(),
             SlotFrame::Callee,
-            site.settles(),
             move |payload| site.mismatch(payload),
         );
         if let ArgSite::Written { value, .. } = site {
@@ -1095,13 +1055,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         expected: TypeId,
         span: Span,
         frame: SlotFrame,
-        settles: Settles,
         mismatch: impl FnOnce(TypeMismatchPayload) -> TypeError + 'static,
     ) {
-        let [actual, expected] = match settles {
-            Settles::Variables => self.equated(actual, expected),
-            Settles::Nothing => [actual, expected],
-        };
+        let [actual, expected] = self.equated(actual, expected);
         if let Err(payload) = self.tysys.typecheck(actual, expected) {
             let _ = self.emit(mismatch(payload));
             return;

@@ -4595,6 +4595,7 @@ impl Parser {
             TokenKind::Tilde => Some(UnaryOp::BitNot),
             TokenKind::Star => Some(UnaryOp::Deref),
             TokenKind::Unchecked | TokenKind::Vouched => Some(UnaryOp::Vouched),
+            TokenKind::Move => Some(UnaryOp::Move),
             _ => None,
         };
 

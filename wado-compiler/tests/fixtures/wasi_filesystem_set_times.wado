@@ -26,14 +26,14 @@ export fn run() with (Stdout, Stderr, Preopens) {
         DescriptorFlags::Read | DescriptorFlags::Write,
     ).wait();
 
-    if let Ok(file) = file_result {
+    if let Ok(file) = move file_result {
         // Write some data so the file is not empty
         let [w_rx, w_tx] = Stream::<u8>::new();
-        let sub = file.write_via_stream(w_rx, 0 as Filesize);
+        let sub = file.write_via_stream(move w_rx, 0 as Filesize);
         let data: List<u8> = [104, 105]; // "hi"
         w_tx.write_all(data);
-        w_tx.drop();
-        sub.drop();
+        (move w_tx).drop();
+        (move sub).drop();
 
         // Test set_times on the open file descriptor
         let times_result = file.set_times(NewTimestamp::Now, NewTimestamp::Now).wait();

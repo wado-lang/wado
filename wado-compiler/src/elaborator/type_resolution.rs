@@ -374,6 +374,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !self.projects(namespaced) {
             return self.resolve_namespace_member(namespaced, list);
         }
+        let projected = self.resolve_written_projection(namespaced);
+        // The site is read again wherever its declaration is replayed, at the
+        // types of whoever replays it.
+        if projected != TypeTable::ERROR
+            && let Resolution::Projection(_) = self.tysys.resolutions.get(namespaced.id)
+            && self.annotate_ctx.trait_ctx.stands_on_its_own()
+        {
+            (self.tysys.type_table.borrow_mut()).declare_projection(namespaced.id, projected);
+        }
+        projected
+    }
+
+    /// The associated type `namespaced` names off `Self` or a type parameter.
+    fn resolve_written_projection(&mut self, namespaced: &NamespacedGenericType) -> TypeId {
         let Some(target) = self.assoc_target(namespaced) else {
             return TypeTable::ERROR;
         };
@@ -499,6 +513,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     owner: declared,
                     family,
                 });
+            }
+            // One it binds but cannot say yet is asked inside itself, which no
+            // impl elsewhere answers for it.
+            if (self.annotate_ctx.trait_ctx.assoc_type_bindings).binds(&namespaced.name) {
+                let _ = self.unknown_namespaced_type("Self", &namespaced.name, namespaced.span);
+                return None;
             }
             // Where the frame stands at the trait's arguments, the impl at those
             // answers: a type may implement the trait at others too.
@@ -1644,11 +1664,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The trait arguments `bound` writes, resolved in this frame.
     pub(super) fn written_bound_args(&mut self, bound: &ast::TraitBound) -> Vec<TypeId> {
-        bound
-            .type_args
-            .iter()
-            .map(|ty| self.resolve_type(ty))
-            .collect()
+        self.rereading_bound(|e| {
+            (bound.type_args.iter())
+                .map(|ty| e.resolve_type(ty))
+                .collect()
+        })
     }
 
     /// `owner` reached on `base` at `written`, defaults filling the rest. A
@@ -1737,7 +1757,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     continue;
                 }
             }
-            let resolved = self.in_bound_frame(bound, space, |e| e.resolve_type(&binding.ty));
+            let resolved = self.in_bound_frame(bound, space, |e| {
+                e.rereading_bound(|e| e.resolve_type(&binding.ty))
+            });
             return (resolved != TypeTable::UNKNOWN).then_some(resolved);
         }
         None
@@ -1911,7 +1933,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let self_binding = SelfBinding::of_static(site.base, Some(owning_trait));
         let resolved = self.with_type_params_bound(&declaring.space, |e| {
-            e.under_self_binding(Some(self_binding), |e| e.resolve_type(ty))
+            e.under_self_binding(Some(self_binding), |e| {
+                e.rereading_bound(|e| e.resolve_type(ty))
+            })
         });
         (resolved != TypeTable::UNKNOWN).then_some(resolved)
     }

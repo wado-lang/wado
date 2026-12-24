@@ -27,47 +27,47 @@ test {
 
 /// Writes a string to a StreamWritable<u8> with an optional newline, then drops it.
 pub fn write_to_stream(tx: StreamWritable<u8>, message: String, add_newline: bool) with StreamWritable {
-    write_string_to_stream(tx, message, add_newline);
+    write_string_to_stream(move tx, message, add_newline);
 }
 
 /// Prints a line to stdout (adds newline).
 pub fn println(message: String) with Stdout {
     let [rx, tx] = Stream::<u8>::new();
-    let handle = Stdout::write_via_stream(rx);
-    write_to_stream(tx, message, true);
-    handle.drop();
+    let handle = Stdout::write_via_stream(move rx);
+    write_to_stream(move tx, message, true);
+    (move handle).drop();
 }
 
 /// Prints a line to stderr (adds newline).
 pub fn eprintln(message: String) with Stderr {
     let [rx, tx] = Stream::<u8>::new();
-    let handle = Stderr::write_via_stream(rx);
-    write_to_stream(tx, message, true);
-    handle.drop();
+    let handle = Stderr::write_via_stream(move rx);
+    write_to_stream(move tx, message, true);
+    (move handle).drop();
 }
 
 /// Prints to stdout without a trailing newline.
 pub fn print(message: String) with Stdout {
     let [rx, tx] = Stream::<u8>::new();
-    let handle = Stdout::write_via_stream(rx);
-    write_to_stream(tx, message, false);
-    handle.drop();
+    let handle = Stdout::write_via_stream(move rx);
+    write_to_stream(move tx, message, false);
+    (move handle).drop();
 }
 
 /// Prints to stderr without a trailing newline.
 pub fn eprint(message: String) with Stderr {
     let [rx, tx] = Stream::<u8>::new();
-    let handle = Stderr::write_via_stream(rx);
-    write_to_stream(tx, message, false);
-    handle.drop();
+    let handle = Stderr::write_via_stream(move rx);
+    write_to_stream(move tx, message, false);
+    (move handle).drop();
 }
 
 /// Everything stdin holds, read to its end, or why reading it failed.
 pub fn read_stdin() -> Result<ByteList, ErrorCode> with Stdin {
     let [rx, done] = Stdin::read_via_stream();
     let bytes = rx.read_to_end_bytes();
-    rx.drop();
-    if let Some(Err(e)) = done.read() {
+    (move rx).drop();
+    if let Some(Err(e)) = (move done).read() {
         return Result::Err(e);
     }
     return Result::Ok(bytes);
@@ -76,10 +76,10 @@ pub fn read_stdin() -> Result<ByteList, ErrorCode> with Stdin {
 /// Writes raw bytes to stdout.
 pub fn print_bytes(data: List<u8>) with Stdout {
     let [rx, tx] = Stream::<u8>::new();
-    let handle = Stdout::write_via_stream(rx);
+    let handle = Stdout::write_via_stream(move rx);
     tx.write_raw_all(data.as_slice());
-    tx.drop();
-    handle.drop();
+    (move tx).drop();
+    (move handle).drop();
 }
 
 /// Returns the value of an environment variable by name.

@@ -3,8 +3,8 @@
 test {
     let [rx, tx] = Stream::<u8>::new();
     let take = |end: Stream<u8>| {
-        let held = end;
+        let held = move end;
     };
-    take(rx);
+    take(move rx);
     assert tx.write_all([1]) == CopyResult::Dropped;
 }

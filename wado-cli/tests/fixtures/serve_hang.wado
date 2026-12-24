@@ -16,7 +16,11 @@ export async fn handle(_request: Request) -> Result<Response, ErrorCode> with Re
     let [trailers_future, _trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [body_rx, _body_tx] = Stream::<u8>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, Option::<Stream<u8>>::Some(body_rx), trailers_future);
+    let [response, _tx_future] = Response::new(
+        move headers,
+        Option::<Stream<u8>>::Some(move body_rx),
+        move trailers_future,
+    );
     response.set_status_code(200);
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 }

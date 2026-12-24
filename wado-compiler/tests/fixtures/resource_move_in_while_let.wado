@@ -16,20 +16,20 @@ fn sift(from: &mut List<Holder>, keep: i32) -> List<Holder> {
     let mut kept: List<Holder> = [];
     while let Some(h) = from.pop() {
         if h.id == keep {
-            kept.push(h);
+            kept.push(move h);
         }
     }
-    return kept;
+    return move kept;
 }
 
 fn sift_if_let(from: &mut List<Holder>, keep: i32) -> List<Holder> {
     let mut kept: List<Holder> = [];
     for let _ of 0..<from.len() {
         if let Some(h) = from.pop() && h.id == keep {
-            kept.push(h);
+            kept.push(move h);
         }
     }
-    return kept;
+    return move kept;
 }
 
 fn sift_match(from: &mut List<Holder>, keep: i32) -> List<Holder> {
@@ -38,7 +38,7 @@ fn sift_match(from: &mut List<Holder>, keep: i32) -> List<Holder> {
         match from.pop() {
             Some(h) => {
                 if h.id == keep {
-                    kept.push(h);
+                    kept.push(move h);
                 }
             },
             null => {
@@ -46,7 +46,7 @@ fn sift_match(from: &mut List<Holder>, keep: i32) -> List<Holder> {
             },
         }
     }
-    return kept;
+    return move kept;
 }
 
 test "a binding moved in a loop body is a fresh one each iteration" {

@@ -192,7 +192,7 @@ impl<T: AnyBits> LinearArray<T> {
     {
         let bytes = len * builtin::size_of::<T>();
         let block = Block { ptr: builtin::realloc(0, 0, ALIGN, bytes), bytes };
-        return LinearArray::<T> { block, len };
+        return LinearArray::<T> { block: move block, len };
     }
 
     /// An array of `len` elements, each `value`.
@@ -201,7 +201,7 @@ impl<T: AnyBits> LinearArray<T> {
     {
         let mut array = vouched LinearArray::<T>::unwritten(len);
         if len == 0 {
-            return array;
+            return move array;
         }
         vouched array.set(0, value);
         // Each copy doubles the elements written, so a large array takes a
@@ -213,7 +213,7 @@ impl<T: AnyBits> LinearArray<T> {
             builtin::memory_copy(array.block.ptr + written, array.block.ptr, more);
             written += more;
         }
-        return array;
+        return move array;
     }
 
     /// An array holding a copy of each element of `source`.
@@ -222,7 +222,7 @@ impl<T: AnyBits> LinearArray<T> {
         for let i of 0..<source.len() {
             vouched array.set(i, vouched source.at(i));
         }
-        return array;
+        return move array;
     }
 
     pub fn len(&self) -> i32 {
@@ -251,7 +251,7 @@ impl<T: AnyBits> LinearArray<T> {
     pub fn duplicate(&self) -> LinearArray<T> {
         let copy = vouched LinearArray::<T>::unwritten(self.len);
         builtin::memory_copy(copy.block.ptr, self.block.ptr, copy.block.bytes);
-        return copy;
+        return move copy;
     }
 
     /// The elements, copied into a `List`.
@@ -264,9 +264,9 @@ impl<T: AnyBits> LinearArray<T> {
     pub fn cast<U: AnyBits>(self) -> LinearArray<U>
         contract self.len() * builtin::size_of::<T>() % builtin::size_of::<U>() == 0
     {
-        let LinearArray { block, len } = self;
+        let LinearArray { block, len } = move self;
         let cast_len = len * builtin::size_of::<T>() / builtin::size_of::<U>();
-        return LinearArray::<U> { block, len: cast_len };
+        return LinearArray::<U> { block: move block, len: cast_len };
     }
 }
 
@@ -305,7 +305,7 @@ impl LinearArray<u8> {
         let array = vouched LinearArray::<u8>::unwritten(len + zeros);
         gc_array_to_memory(view.internal_repr(), view.internal_start() + start, array.block.ptr, len);
         builtin::memory_fill(array.block.ptr + len, 0, zeros);
-        return array;
+        return move array;
     }
 
     /// Copies `bytes[start..<start + len]` to `self[at..<at + len]`.
@@ -372,7 +372,7 @@ impl LinearArray<u8> {
         array.len = 0;
         while array.read_more(stream) == CopyResult::Completed {
         }
-        return array;
+        return move array;
     }
 
     /// The first `len` bytes `stream` delivers, or every byte where it ends
@@ -400,11 +400,11 @@ impl LinearArray<u8> {
             if lens[i] > 0 {
                 set.insert(landing(streams[i], i, array.block.ptr, lens[i]));
             }
-            arrays.push(array);
+            arrays.push(move array);
         }
         while !set.is_empty() {
             let Landing { at, started, lending } = set.wait().member;
-            let mut settling = started;
+            let mut settling = move started;
             let packed = settling.buffer.settle();
             *lending = false;
             let landed = cm_packed_upper(packed);
@@ -421,7 +421,7 @@ impl LinearArray<u8> {
                 set.insert(landing(streams[at], at, array.block.ptr + array.len, lens[at] - array.len));
             }
         }
-        return arrays;
+        return move arrays;
     }
 
     /// One copy of what `stream` delivers next, appended. A host copy lands in
@@ -487,7 +487,7 @@ fn grown(block: &Block, len: i32, more: i32) -> Block {
     let bytes = grown_capacity(block.bytes, len + more);
     let moved = Block { ptr: builtin::realloc(0, 0, ALIGN, bytes), bytes };
     builtin::memory_copy(moved.ptr, block.ptr, len);
-    return moved;
+    return move moved;
 }
 
 /// The bytes of one page of Wasm memory.
@@ -602,7 +602,7 @@ impl<T: AnyBits> LinearArray64<T> {
     {
         let mut array = vouched LinearArray64::<T>::unwritten(len);
         if len == 0 {
-            return array;
+            return move array;
         }
         vouched array.set(0, value);
         // Each copy doubles the elements written, as `LinearArray::filled`'s do.
@@ -613,7 +613,7 @@ impl<T: AnyBits> LinearArray64<T> {
             builtin::memory64_copy(array.block.ptr + written, array.block.ptr, more);
             written += more;
         }
-        return array;
+        return move array;
     }
 
     pub fn len(&self) -> i64 {
@@ -642,9 +642,9 @@ impl<T: AnyBits> LinearArray64<T> {
     pub fn cast<U: AnyBits>(self) -> LinearArray64<U>
         contract self.len() * builtin::size_of::<T>() as i64 % builtin::size_of::<U>() as i64 == 0
     {
-        let LinearArray64 { block, len } = self;
+        let LinearArray64 { block, len } = move self;
         let cast_len = len * builtin::size_of::<T>() as i64 / builtin::size_of::<U>() as i64;
-        return LinearArray64::<U> { block, len: cast_len };
+        return LinearArray64::<U> { block: move block, len: cast_len };
     }
 }
 
@@ -706,7 +706,7 @@ pub affine struct LinearBuffer {
 impl LinearBuffer {
     /// A buffer holding `bytes` and nothing more to read.
     pub fn of(bytes: LinearArray<u8>) -> LinearBuffer {
-        return LinearBuffer { bytes, start: 0, source: null, dropped: 0 };
+        return LinearBuffer { bytes: move bytes, start: 0, source: null, dropped: 0 };
     }
 
     /// A buffer reading `stream`, which it drops once the stream ends or the
@@ -715,7 +715,7 @@ impl LinearBuffer {
         return LinearBuffer {
             bytes: LinearArray::<u8>::unwritten(0),
             start: 0,
-            source: Option::Some(stream),
+            source: Option::Some(move stream),
             dropped: 0,
         };
     }

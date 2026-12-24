@@ -10,7 +10,7 @@ global mut PENDING: Option<AsyncCall<i32>> = null;
 
 fn finish() -> i32 {
     if let Some(call) = PENDING.take() {
-        return call.wait();
+        return (move call).wait();
     }
     return 0;
 }

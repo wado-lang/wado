@@ -23,7 +23,7 @@ __DATA__
     "wir_expect:O2": ["\"wasi/stream-new\"()"],
     "wir_not_expect:O2": ["== 0) == 0 {", "struct.new \"core:prelude//$Resource\""],
     "wir_contrast": {"O2": [
-        {"    println(\"hi\");\n}\n\nexport": "    println(\"hi\");\n    let [rx, tx] = Stream::<u8>::new();\n    builtin::drop(rx);\n    if builtin::black_box(true) {\n        builtin::drop(tx);\n    }\n}\n\nexport"},
-        {"#[inline(\"never\")]\nfn greet() with Stdout {\n    println(\"hi\");": "affine struct Holder {\n    rx: Stream<u8>,\n}\n\n#[inline(\"never\")]\nfn greet() with Stdout {\n    let [rx, tx] = Stream::<u8>::new();\n    builtin::drop(tx);\n    let held = builtin::black_box(Holder { rx });\n    println(`${held.rx.read_to_end().len()}`);"}
+        {"    println(\"hi\");\n}\n\nexport": "    println(\"hi\");\n    let [rx, tx] = Stream::<u8>::new();\n    builtin::drop(move rx);\n    if builtin::black_box(true) {\n        builtin::drop(move tx);\n    }\n}\n\nexport"},
+        {"#[inline(\"never\")]\nfn greet() with Stdout {\n    println(\"hi\");": "affine struct Holder {\n    rx: Stream<u8>,\n}\n\n#[inline(\"never\")]\nfn greet() with Stdout {\n    let [rx, tx] = Stream::<u8>::new();\n    builtin::drop(move tx);\n    let held = builtin::black_box(Holder { rx: move rx });\n    println(`${held.rx.read_to_end().len()}`);"}
     ]}
 }

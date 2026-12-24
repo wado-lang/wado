@@ -21,7 +21,7 @@ export fn run() with Stdout {
     let r = &t;
     let read = || t.id;
     println(`${r.id} ${read()}`);
-    builtin::drop(t);
+    builtin::drop(move t);
 
     let mut toks: List<Tok> = [];
     toks.push(Tok { id: 2 });
@@ -35,7 +35,7 @@ export fn run() with Stdout {
         cur = &toks[i];
     }
     println(`${cur.id}`);
-    builtin::drop(toks);
+    builtin::drop(move toks);
 }
 
 __DATA__

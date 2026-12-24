@@ -395,7 +395,7 @@ mod tests {
 
 export fn generate(req: Request) -> Result<Response, Error> with Stream {
     let origin = req.origin();
-    let text = read_text(req.primary.content).unwrap();
+    let text = read_text(move req.primary.content).unwrap();
     return Result::Ok(Response {
         files: [OutputFile {
             path: "out.wado",

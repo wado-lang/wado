@@ -9,19 +9,19 @@ use { Request, Response, ErrorCode, Fields, Headers, Trailers } from "wasi:http"
 export async fn handle(_request: Request) -> Result<Response, ErrorCode> with Response {
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, null, trailers_future);
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
     response.set_status_code(200);
 
     let selector = 1;
     let _emitted: i32 = match selector {
         1 => {
-            task return Result::<Response, ErrorCode>::Ok(response);
+            task return Result::<Response, ErrorCode>::Ok(move response);
             1
         },
         _ => 0,
     };
 
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

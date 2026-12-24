@@ -182,12 +182,12 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [resp_rx, resp_tx] = Stream::<u8>::new();
     let resp_headers = Headers::new();
-    let [response, _tx_future] = Response::new(resp_headers, Option::<Stream<u8>>::Some(resp_rx), trailers_future);
+    let [response, _tx_future] = Response::new(move resp_headers, Option::<Stream<u8>>::Some(move resp_rx), move trailers_future);
 
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
     resp_tx.write_all("ok".bytes().collect());
-    resp_tx.drop();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move resp_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

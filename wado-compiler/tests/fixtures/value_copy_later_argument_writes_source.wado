@@ -104,10 +104,10 @@ export fn run() {
     assert two(w, then: { call(bump_w); w }) == 1011;
     let mut h = pair();
     let held = Holder { w: &mut h };
-    assert two(h, then: { bump_held(held); h }) == 1011;
+    assert two(h, then: { bump_held(move held); h }) == 1011;
     let mut k = pair();
     let kept = Holder { w: &mut k };
-    assert held_by_callee(k, kept) == 1;
+    assert held_by_callee(k, move kept) == 1;
     let mut l = pair();
     let rl = &mut l;
     assert aliased_params(rl, rl) == 1011;

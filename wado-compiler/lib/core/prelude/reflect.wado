@@ -256,7 +256,7 @@ impl<affine T, affine P> VariantCase<T, P> {
 
     /// Builds this case around `payload`.
     pub fn construct(&self, payload: P) -> T {
-        return builtin::variant_case_construct(payload, self.index);
+        return builtin::variant_case_construct(move payload, self.index);
     }
 
     /// Builds this case with no payload. Traps unless `is_unit()`.

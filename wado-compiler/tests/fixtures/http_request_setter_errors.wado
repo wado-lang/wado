@@ -14,7 +14,7 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode>
 {
     let headers = Headers::new();
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [out_req, _req_future] = Request::new(headers, null, trailers_future, null);
+    let [out_req, _req_future] = Request::new(move headers, null, move trailers_future, null);
 
     // set_path_with_query with valid path → Ok
     let ok_path = out_req.set_path_with_query(Option::<String>::Some("/valid"));
@@ -50,10 +50,10 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode>
     let _ = out_req.set_authority(Option::<String>::Some("localhost"));
     let _ = out_req.set_method(Method::Get);
 
-    let result = Client::send(out_req).wait();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let result = Client::send(move out_req).wait();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 
-    task return result;
+    task return move result;
 }
 
 __DATA__

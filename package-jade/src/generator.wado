@@ -21,13 +21,13 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
     let primary = input_uri(&req.primary.path);
     let stem = file_stem(&req.primary.path);
     let mut set = SchemaSet::new();
-    let mut pending: List<InputFile> = [req.primary];
-    for let input of req.inputs {
-        pending.push(input);
+    let mut pending: List<InputFile> = [move req.primary];
+    for let input of move req.inputs {
+        pending.push(move input);
     }
     while let Some(file) = pending.pop() {
         let path = file.path;
-        let text = match read_text(file.content) {
+        let text = match read_text(move file.content) {
             Ok(text) => text,
             Err(e) => {
                 return Result::Err(Error::InvalidSchema(`jade: '${path}' is not UTF-8: ${e}`));

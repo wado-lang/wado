@@ -5,30 +5,30 @@ use { Request, Response, ErrorCode, Fields, Headers, Trailers } from "wasi:http"
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Request, Response) {
     // Consume the request body
     let [res_future, res_tx] = Future::<Result<(), ErrorCode>>::new();
-    let [body_stream, _trailers] = Request::consume_body(request, res_future);
+    let [body_stream, _trailers] = Request::consume_body(move request, move res_future);
 
     // Read the entire request body
     let total_len = body_stream.read_to_end().len();
-    body_stream.drop();
-    res_tx.write(Result::<(), ErrorCode>::Ok(()));
+    (move body_stream).drop();
+    (move res_tx).write(Result::<(), ErrorCode>::Ok(()));
 
     // Build response with body length as body text
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [resp_body_rx, resp_body_tx] = Stream::<u8>::new();
 
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, Option::<Stream<u8>>::Some(resp_body_rx), trailers_future);
+    let [response, _tx_future] = Response::new(move headers, Option::<Stream<u8>>::Some(move resp_body_rx), move trailers_future);
 
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     // Write the length as response body bytes
     // For "Hello" (5 bytes), write "5"
     let len_byte = (total_len + 48) as u8;  // ASCII digit
     let body_data: List<u8> = [len_byte];
     resp_body_tx.write_all(body_data);
-    resp_body_tx.drop();
+    (move resp_body_tx).drop();
 
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

@@ -11,7 +11,7 @@ struct Counter {
 #[inline(never)]
 fn sneaky(c: &mut Counter) {
     c.y += 1;
-    let r = if c.y > 0 { c } else { c };
+    let r = if c.y > 0 { move c } else { move c };
     r.x = r.x * 2;
 }
 

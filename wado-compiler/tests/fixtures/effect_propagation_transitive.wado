@@ -11,8 +11,8 @@ use { println, Stdout } from "core:cli";
 pub fn writes_via_stdout() with Stdout {
     let [rx, tx] = Stream::<u8>::new();
     tx.write_all([42 as u8]);
-    tx.drop();
-    rx.drop();
+    (move tx).drop();
+    (move rx).drop();
 }
 
 export fn run() with Stdout {

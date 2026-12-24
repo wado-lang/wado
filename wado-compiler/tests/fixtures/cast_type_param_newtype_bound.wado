@@ -63,7 +63,7 @@ test "newtype steps over a half and a wide integer" {
 
 // The step holds behind a reference, which `&mut` narrows to `&` across.
 fn peek_base<N: ReflectNewtype<Base = f64>>(n: &mut N) -> f64 {
-    let base = n as &f64;
+    let base = move n as &f64;
     return *base;
 }
 

@@ -13,14 +13,14 @@ struct DnsErrorPayload {
 
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with Response {
     let [rx, tx] = Future::<DnsErrorPayload>::new();
-    tx.write(DnsErrorPayload { x: 1.0, y: 2.0 });
-    rx.drop();
+    (move tx).write(DnsErrorPayload { x: 1.0, y: 2.0 });
+    (move rx).drop();
 
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, null, trailers_future);
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
-    task return Result::<Response, ErrorCode>::Ok(response);
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    task return Result::<Response, ErrorCode>::Ok(move response);
 }
 
 __DATA__

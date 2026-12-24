@@ -28,10 +28,10 @@ theorem new_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) 
       mem'.blocks = (Q, 5800) :: mem.blocks ∧ mem.bytes.size ≤ mem'.bytes.size ∧
       (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ Q ∨ Q + 5800 ≤ q) ∧ mem'.cells = mem.cells ∧
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
-      KeepsOthers mem mem' Q := by
-  obtain ⟨mem', Q, bs', bins', fr', hf, r1, r2, r3, r4, r5, r6, r7, r8, -⟩ :=
+      KeepsOthers mem mem' Q ∧ ((∃ b ∈ bs, b.used = false ∧ wide 5800 ≤ b.size) → fr' = fr) := by
+  obtain ⟨mem', Q, bs', bins', fr', hf, r1, r2, r3, r4, r5, r6, r7, r8, -, r9⟩ :=
     filled_ok mem F 1450 0 h (by decide) (by decide) hF hF2 hroom
-  refine ⟨mem', Q, bs', bins', fr', ?_, r1, r2, r3, r4, r5, r6, r7, r8⟩
+  refine ⟨mem', Q, bs', bins', fr', ?_, r1, r2, r3, r4, r5, r6, r7, r8, r9⟩
   have hf' : «core:linear/core:linear/LinearArray<i32>::filled» (Int32.ofNat (852 + 598)) (Int32.ofNat 0) mem F =
       .ok (codesAt Q, mem') := hf
   simp only [«core:deflate/core:deflate/InflateState::new», «core:deflate/ENOUGH», «core:deflate/$init$ENOUGH»,

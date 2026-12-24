@@ -15,9 +15,9 @@ fn eat(t: Tok) -> i32 {
 test {
     let k = Tok { id: 1 };
     let o: Option<i32> = Some(3);
-    let b = o matches { Some(x) && eat(k) > x };
+    let b = o matches { Some(x) && eat(move k) > x };
     let again = k;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":19:17: analysis error: affine value `k` used after it was moved (moved at 18:40)"}
+{"test": {}, "compile_error": ":19:17: analysis error: affine value `k` used after it was moved (moved at 18:45)"}

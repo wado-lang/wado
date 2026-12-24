@@ -121,7 +121,7 @@ theorem decode_left (mem : Mem) (hm : mem = default ∨ RoomyHeap mem) (out : By
   rcases hm with rfl | ⟨bs, bins, fr, h, hfr⟩
   · obtain ⟨-, fr1, hfr1, hst⟩ := fresh_started out D hr mx F hmx (by omega)
     exact decode_started out D hr fmt _ _ mx F _ hmx hF' hS hL hnone (fun h0 => absurd h0 (by omega)) Q hreach
-      default _ fr1 hst hfr1 (by show D.size + 8 * min mx res.size + 2 ^ 16 < 2 ^ 32; omega)
+      default _ fr1 _ hst hfr1 (by show D.size + 8 * min mx res.size + 2 ^ 16 < 2 ^ 32; omega)
   · exact decode_from mem mem F (fun _ _ _ _ => rfl) h out D hr hpos fmt _ _ mx res.size hmx
       (by show fr + D.size + 8 * min mx res.size + 2 ^ 16 < 2 ^ 32; omega) hF' hS hL
       Q hreach

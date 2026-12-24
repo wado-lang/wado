@@ -11,7 +11,7 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
     ];
 
     let result = Fields::from_list(entries);
-    if let Ok(fields) = result {
+    if let Ok(fields) = move result {
         assert fields.has("x-one" as FieldName);
     } else {
         panic("from_list failed");
@@ -19,9 +19,9 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
 
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, null, trailers_future);
-    task return Result::<Response, ErrorCode>::Ok(response);
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

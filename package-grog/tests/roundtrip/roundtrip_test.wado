@@ -172,10 +172,10 @@ test "a repeated message is read one value at a time off a stream" {
         scores: [1, -1, 300],
     };
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: grog::encode(&account), at: 0 };
     let read: List<Result<AccountAddress, grog::DecodeError>> = with &mut source do {
-        Account::history_of(LinearBuffer::of_stream(rx)).collect();
+        Account::history_of(LinearBuffer::of_stream(move rx)).collect();
     };
     assert read.len() == 2;
     assert read[0].unwrap() == account.history[0];
@@ -200,10 +200,10 @@ test "a repeated message read one at a time stops at a malformed input" {
 
 test "a value cut short off a stream is refused where it starts, as a decode refuses it" {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: unhex("720210017205100110"), at: 0 };
     let read: List<Result<AccountAddress, grog::DecodeError>> = with &mut source do {
-        Account::history_of(LinearBuffer::of_stream(rx)).collect();
+        Account::history_of(LinearBuffer::of_stream(move rx)).collect();
     };
     assert read.len() == 2;
     assert read[1] matches { Err(e) && e.offset == 6 };
@@ -215,10 +215,10 @@ test "a value cut short after a read compacts the buffer is refused where it sta
     let mut input = unhex("72021001727f");
     input.extend(&b"\x00".repeat(40));
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: input, at: 0, step: 24 };
     let read: List<Result<AccountAddress, grog::DecodeError>> = with &mut source do {
-        Account::history_of(LinearBuffer::of_stream(rx)).collect();
+        Account::history_of(LinearBuffer::of_stream(move rx)).collect();
     };
     assert read.len() == 2;
     assert read[1] matches { Err(e) && e.offset == 6 };
@@ -226,20 +226,20 @@ test "a value cut short after a read compacts the buffer is refused where it sta
 
 test "a value off a stream is read no further than it runs" {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: unhex("72021001"), at: 0, open: true };
     let first = with &mut source do {
-        Account::history_of(LinearBuffer::of_stream(rx)).next();
+        Account::history_of(LinearBuffer::of_stream(move rx)).next();
     };
     assert first matches { Some(Ok(a)) && a.zip == 1 };
 }
 
 test "a message behind its length off a stream is read no further than it runs" {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: grog::encode_delimited(&AccountAddress { zip: 1 }), at: 0, open: true };
     let first = with &mut source do {
-        grog::delimited::<AccountAddress>(LinearBuffer::of_stream(rx)).next();
+        grog::delimited::<AccountAddress>(LinearBuffer::of_stream(move rx)).next();
     };
     assert first matches { Some(Ok(a)) && a.zip == 1 };
 }
@@ -247,10 +247,10 @@ test "a message behind its length off a stream is read no further than it runs" 
 test "a group closed by another number's end tag is refused without reading on" {
     // Group 8 opens and an end-group tag for 9 follows.
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: unhex("434c"), at: 0, open: true };
     let first = with &mut source do {
-        legacy::Record::tag_of(LinearBuffer::of_stream(rx)).next();
+        legacy::Record::tag_of(LinearBuffer::of_stream(move rx)).next();
     };
     assert first matches { Some(Err(_)) };
 }
@@ -258,10 +258,10 @@ test "a group closed by another number's end tag is refused without reading on" 
 test "a nested group closed by another number's end tag is refused without reading on" {
     // Group 8 opens, group 10 opens inside it, and an end-group tag for 9 follows.
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: unhex("43534c"), at: 0, open: true };
     let first = with &mut source do {
-        legacy::Record::tag_of(LinearBuffer::of_stream(rx)).next();
+        legacy::Record::tag_of(LinearBuffer::of_stream(move rx)).next();
     };
     assert first matches { Some(Err(e)) && e.offset == 3 };
 }
@@ -275,10 +275,10 @@ test "a group of another field is dropped as it is read, never held whole" {
         ],
     };
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: grog::encode(&record), at: 0, step: i32::MAX };
     let read: List<Result<legacy::RecordTag, grog::DecodeError>> = with &mut source do {
-        legacy::Record::tag_of(LinearBuffer::of_stream(rx)).collect();
+        legacy::Record::tag_of(LinearBuffer::of_stream(move rx)).collect();
     };
     assert read.len() == 1;
     assert read[0].unwrap() == record.tag[0];
@@ -304,10 +304,10 @@ test "a value of another field is dropped as it is read, never held whole" {
         ],
     };
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: grog::encode(&account), at: 0, step: i32::MAX };
     let read: List<Result<AccountAddress, grog::DecodeError>> = with &mut source do {
-        Account::history_of(LinearBuffer::of_stream(rx)).collect();
+        Account::history_of(LinearBuffer::of_stream(move rx)).collect();
     };
     assert read.len() == 1;
     assert read[0].unwrap().zip == 1;
@@ -325,10 +325,10 @@ test "messages one after another are read each behind its length" {
     input.extend(&grog::encode_delimited(&third));
     assert input.to_hex() == "070a054f73616b6100021001";
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: input, at: 0 };
     let read: List<Result<AccountAddress, grog::DecodeError>> = with &mut source do {
-        grog::delimited::<AccountAddress>(LinearBuffer::of_stream(rx)).collect();
+        grog::delimited::<AccountAddress>(LinearBuffer::of_stream(move rx)).collect();
     };
     assert read.len() == 3;
     assert read[0].unwrap() == first;
@@ -368,10 +368,10 @@ test "a repeated group is read one value at a time off a stream" {
         ],
     };
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut source = Trickle { content: grog::encode(&record), at: 0 };
     let read: List<Result<legacy::RecordTag, grog::DecodeError>> = with &mut source do {
-        legacy::Record::tag_of(LinearBuffer::of_stream(rx)).collect();
+        legacy::Record::tag_of(LinearBuffer::of_stream(move rx)).collect();
     };
     assert read.len() == 2;
     assert read[0].unwrap() == record.tag[0];

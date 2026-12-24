@@ -1,0 +1,24 @@
+// A signature reads a type's reflection where a field's type names what an
+// impl binds, whichever is written first.
+
+trait Src { type Item; }
+type ItemOf<S: Src> = S::Item;
+type Items<S: Src> = List<S::Item>;
+
+struct Bar {}
+struct Pt { a: ItemOf<Bar>, b: Items<Bar> }
+
+trait Shape { type Fields; }
+impl<T: ReflectStruct<FieldTypes = [..F]>, ..F> Shape for T { type Fields = [..F]; }
+type FieldsOf<T: Shape> = T::Fields;
+
+fn total(fields: FieldsOf<Pt>) -> i32 {
+    return fields.0 as i32 + fields.1[0];
+}
+
+impl Src for Bar { type Item = i32; }
+
+test { assert total([7, [8]]) == 15; }
+
+__DATA__
+{"test": {}}

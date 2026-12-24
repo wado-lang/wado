@@ -1,0 +1,58 @@
+// A handler answers the body alone: a handler expression holds nothing its
+// `with` installs, whichever binding does.
+interface Seed { fn seed() -> i32; }
+interface Roll { fn roll() -> i32; }
+
+struct Fixed { n: i32 }
+
+impl Seed for Fixed {
+    fn seed(&mut self) -> i32 { resume self.n }
+}
+
+impl Roll for Fixed {
+    fn roll(&mut self) -> i32 { resume self.n }
+}
+
+fn seeded() -> Fixed with Seed {
+    return Fixed { n: Seed::seed() };
+}
+
+fn own() {
+    with Seed => seeded() do { Seed::seed(); }
+}
+
+fn earlier() {
+    with Seed => Fixed { n: 1 }, Roll => seeded() do { Roll::roll(); }
+}
+
+fn later() {
+    with Roll => seeded(), Seed => Fixed { n: 1 } do { Roll::roll(); }
+}
+
+fn defaulted(
+    x: i32 = v: {
+        let mut n = 0;
+        with Seed => Fixed { n: 1 }, Roll => seeded() do { n = Roll::roll(); }
+        n
+    },
+) -> i32 {
+    return x;
+}
+
+test {
+    own();
+    earlier();
+    later();
+    defaulted();
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":21:18: analysis error: missing effect 'Seed' required by 'seeded'",
+    "compile_errors_contains": [
+        ":25:42: analysis error: missing effect 'Seed' required by 'seeded'",
+        ":29:18: analysis error: missing effect 'Seed' required by 'seeded'",
+        ":35:46: analysis error: default value expression cannot perform effects, but calls effectful function 'seeded'"
+    ]
+}

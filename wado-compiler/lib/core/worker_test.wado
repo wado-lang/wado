@@ -105,19 +105,19 @@ test "closing a worker returns once it has ended" {
     let worker = spawn(doubled).unwrap();
     let first = worker.request(encode(&21).unwrap()).wait().unwrap();
     assert decode::<[i32, i32]>(&first) matches { Ok([42, 1]) };
-    Responder::close(worker).wait();
+    Responder::close(move worker).wait();
 }
 
 test "closing a worker that trapped returns" {
     let worker = spawn(doubled).unwrap();
     assert worker.request(encode(&-1).unwrap()).wait() matches { Err(_::Trapped(_)) };
-    Responder::close(worker).wait();
+    Responder::close(move worker).wait();
 }
 
 test "closing a typed worker returns once it has ended" {
     let worker = spawn_typed(counted).unwrap();
     assert worker.request(&1).wait() matches { Ok(_) };
-    worker.close();
+    (move worker).close();
 }
 
 test "a worker answers every request sent before it answered any" {
@@ -128,8 +128,8 @@ test "a worker answers every request sent before it answered any" {
     }
     let mut counts: List<i32> = [];
     let mut sent = 1;
-    for let call of pending {
-        let [twice, answered] = decode::<[i32, i32]>(&call.wait().unwrap()).unwrap();
+    for let call of move pending {
+        let [twice, answered] = decode::<[i32, i32]>(&(move call).wait().unwrap()).unwrap();
         assert twice == sent * 2;
         counts.push(answered);
         sent += 1;
@@ -143,8 +143,8 @@ test "workers answer apart" {
     let b = spawn(doubled).unwrap();
     let to_a = a.request(encode(&1).unwrap());
     let to_b = b.request(encode(&2).unwrap());
-    assert decode::<[i32, i32]>(&to_b.wait().unwrap()) matches { Ok([4, 1]) };
-    assert decode::<[i32, i32]>(&to_a.wait().unwrap()) matches { Ok([2, 1]) };
+    assert decode::<[i32, i32]>(&(move to_b).wait().unwrap()) matches { Ok([4, 1]) };
+    assert decode::<[i32, i32]>(&(move to_a).wait().unwrap()) matches { Ok([2, 1]) };
 }
 
 test "each worker runs the entry it was started with" {
@@ -173,7 +173,7 @@ test "a message carries its buffers both ways" {
         bytes: encode(&3).unwrap().bytes,
         buffers: [SharedBytes::new(b"abc" as List<u8>)],
     };
-    let reply = worker.request(sent).wait().unwrap();
+    let reply = worker.request(move sent).wait().unwrap();
     assert reply.buffers.len() == 1;
     assert reply.buffers[0].read(0, 3) == b"abc";
 }
@@ -263,7 +263,7 @@ test "a typed entry started through a reference to spawn_typed is an entry" {
 
 /// An entry the program declares generically, started at one instance.
 fn returned<T>(request: Message) -> Message {
-    return request;
+    return move request;
 }
 
 test "a generic function's instance is an entry" {

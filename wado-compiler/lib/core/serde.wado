@@ -671,8 +671,8 @@ pub affine trait Deserialize with () {
     /// Used by variadic tuple deserialization via type pack expansion.
     fn deserialize_next_element_from_seq<affine S: DeserializeSeq>(seq: &mut S) -> Result<Self, DeserializeError> {
         let opt = seq.next_element()?;
-        if let Some(v) = opt {
-            return Result::Ok(v);
+        if let Some(v) = move opt {
+            return Result::Ok(move v);
         }
         return Result::Err(DeserializeError::eof(-1));
     }
@@ -1550,7 +1550,7 @@ impl<affine S: Serializer> Serializer for TaggedCaseSerializer<S> {
     fn begin_struct<T: AsStrSlice>(&mut self, name: T, fields: i32) -> Result<S::StructSerializer, SerializeError> {
         let mut st = self.inner.begin_struct(name, fields + 1)?;
         st.field(&self.tag, &self.case_name)?;
-        return Result::Ok(st);
+        return Result::Ok(move st);
     }
 
     fn serialize_unit_variant<T: AsStrSlice, T1: AsStrSlice>(
@@ -1894,7 +1894,7 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Deserialize> Deserialize for 
                         sd.end()?;
                         return Result::Ok(case.make());
                     }
-                    let payload = P::deserialize(&mut TaggedCaseDeserializer { access: Some(sd), on_duplicate })?;
+                    let payload = P::deserialize(&mut TaggedCaseDeserializer { access: Some(move sd), on_duplicate })?;
                     return Result::Ok(case.construct(payload));
                 }
             }

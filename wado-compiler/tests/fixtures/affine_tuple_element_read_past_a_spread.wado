@@ -14,7 +14,7 @@ fn second<..T>(rest: [..T]) -> i32 {
     let d = Tok { id: 4 };
     let p = [&c, &c, ..rest];
     let t = [..p, &d];
-    builtin::drop(c);
+    builtin::drop(move c);
     return t.1.id;
 }
 
@@ -23,4 +23,4 @@ test {
 }
 
 __DATA__
-{"test": {}, "compile_error": ":18:12: analysis error: `t` refers into `c`, which moved at 17:19"}
+{"test": {}, "compile_error": ":18:12: analysis error: `t` refers into `c`, which moved at 17:24"}

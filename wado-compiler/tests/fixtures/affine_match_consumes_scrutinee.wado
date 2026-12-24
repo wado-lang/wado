@@ -11,8 +11,8 @@ fn eat(f: Fields) {
 }
 
 fn take(s: Slot) {
-    match s {
-        Held(f) => eat(f),
+    match move s {
+        Held(f) => eat(move f),
         _::Empty => {},
     }
     let _ = s;
@@ -22,4 +22,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error": ":18:13: analysis error: affine value `s` used after it was moved (moved at 14:11)"}
+{"compile_error": ":18:13: analysis error: affine value `s` used after it was moved (moved at 14:16)"}

@@ -450,7 +450,7 @@ impl TirMutVisitor for Rewriter<'_, '_> {
             let ref_type = self.type_table.make_ref(capture.type_id);
             let mut_ref_type = self.type_table.make_mut_ref(capture.type_id);
             let proxy_name = capture_ref_name(&name);
-            let proxy = self.locals.alloc(proxy_name.clone(), ref_type);
+            let proxy = self.locals.alloc(proxy_name.clone(), ref_type, false);
             self.address_taken.insert(local);
             // A capture names the variable, where a `&` of its type would copy
             // the value: the `&mut` names the place, and the cast keeps it.

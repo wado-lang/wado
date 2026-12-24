@@ -12,14 +12,14 @@ export fn run() with (Stdout, Connector, Error) {
     let conn = Connector::new();
 
     let [data_rx, data_tx] = Stream::<u8>::new();
-    let [_tls_tx, _send_done] = conn.send(data_rx);
-    data_tx.drop();
+    let [_tls_tx, _send_done] = conn.send(move data_rx);
+    (move data_tx).drop();
 
     let [cipher_rx, cipher_tx] = Stream::<u8>::new();
-    let [_tls_rx, _recv_done] = conn.receive(cipher_rx);
-    cipher_tx.drop();
+    let [_tls_rx, _recv_done] = conn.receive(move cipher_rx);
+    (move cipher_tx).drop();
 
-    match Connector::connect(conn, "mock.example").wait() {
+    match Connector::connect(move conn, "mock.example").wait() {
         Ok(_) => println("connected"),
         Err(e) => println(`failed: ${e.to_debug_string()}`),
     }

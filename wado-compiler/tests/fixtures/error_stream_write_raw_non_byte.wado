@@ -6,10 +6,10 @@ use { println, Stdout } from "core:cli";
 
 export fn run() with Stdout {
     let [rx, tx] = Stream::<u32>::new();
-    rx.drop();
+    (move rx).drop();
     let data: List<u32> = [1, 2, 3];
     tx.write_raw_all(data.as_slice());
-    tx.drop();
+    (move tx).drop();
     println("unreachable");
 }
 

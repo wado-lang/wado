@@ -26,10 +26,10 @@ export fn run() with (Preopens, Stdout) {
         DescriptorFlags::Read | DescriptorFlags::Write,
     ).wait().unwrap();
     let [wrx, wtx] = Stream::<u8>::new();
-    let wsub = wfile.write_via_stream(wrx, 0 as Filesize);
+    let wsub = wfile.write_via_stream(move wrx, 0 as Filesize);
     wtx.write_all([65 as u8, 66 as u8, 67 as u8]);
-    wtx.drop();
-    match wsub.read() {
+    (move wtx).drop();
+    match (move wsub).read() {
         Some(Ok(_)) => {
             println("write-ok");
         },
@@ -49,8 +49,8 @@ export fn run() with (Preopens, Stdout) {
     ).wait().unwrap();
     let [rstream, rdone] = rfile.read_via_stream(0 as Filesize);
     let n = rstream.read_to_end().len();
-    rstream.drop();
-    match rdone.read() {
+    (move rstream).drop();
+    match (move rdone).read() {
         Some(Ok(_)) => {
             println(`read-ok n=${n}`);
         },
@@ -69,10 +69,10 @@ export fn run() with (Preopens, Stdout) {
         DescriptorFlags::Read,
     ).wait().unwrap();
     let [erx, etx] = Stream::<u8>::new();
-    let esub = rofile.write_via_stream(erx, 0 as Filesize);
+    let esub = rofile.write_via_stream(move erx, 0 as Filesize);
     etx.write_all([88 as u8]);
-    etx.drop();
-    match esub.read() {
+    (move etx).drop();
+    match (move esub).read() {
         Some(Ok(_)) => {
             println("ewrite-ok");
         },

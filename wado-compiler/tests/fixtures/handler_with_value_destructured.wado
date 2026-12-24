@@ -30,8 +30,8 @@ impl Token {
 
 fn token() -> Token with Stream {
     let [r, w] = Stream::<u8>::new();
-    r.drop();
-    return Token { end: w, v: 3 };
+    (move r).drop();
+    return Token { end: move w, v: 3 };
 }
 
 test "a with block's tuple destructures" {
@@ -41,6 +41,3 @@ test "a with block's tuple destructures" {
     };
     assert a + b == 4;
 }
-
-__DATA__
-{"test": {}}

@@ -3313,6 +3313,7 @@ impl<'a> Analyzer<'a> {
     ) {
         let after = live.clone();
         let scrut_root = root_local(scrut);
+        let is_place = scrut_root.is_some() || referenced_place(scrut).is_some();
         let arm_binds: Vec<IndexSet<u32>> = arms
             .iter()
             .map(|arm| {
@@ -3333,12 +3334,31 @@ impl<'a> Analyzer<'a> {
                 });
             }
         }
+        // What the arms walked so far, the ones after this, read.
         let mut merged: IndexSet<u32> = IndexSet::default();
-        for (arm, binds) in arms.iter().zip(&arm_binds) {
+        for (arm, binds) in arms.iter().zip(&arm_binds).rev() {
             let mut arm_live = after.clone();
             self.walk_expr(&arm.body, &mut arm_live, record);
             if let Some(guard) = &arm.guard {
-                self.walk_expr(guard, &mut arm_live, record);
+                arm_live = union(&arm_live, &merged);
+                // The arms after match the storage this one's bindings name.
+                for b in binds {
+                    self.mark_read(*b, None, &mut arm_live);
+                }
+                if record {
+                    // They read the scrutinee again too. That is live in the
+                    // guard alone: the body may take what its bindings name.
+                    let mut guard_live = arm_live.clone();
+                    if is_place {
+                        self.walk_scrutinee(scrut, &[], &mut guard_live, false);
+                    }
+                    let start = self.mutations.len();
+                    self.walk_expr(guard, &mut guard_live, true);
+                    let written = self.mutations[start..].iter().map(|m| m.path.root);
+                    self.aliases_live
+                        .extend(written.filter(|root| binds.contains(root)));
+                }
+                self.walk_expr(guard, &mut arm_live, false);
             }
             // The binding holds its scrutinee's storage under a second name, so
             // it aliases storage something still reads when the scrutinee's chain

@@ -54,7 +54,7 @@ test {
     let result = client.request("/items", {
         query: { limit: "10" },
     });
-    match result {
+    match move result {
         Ok(mut res) => {
             let items = res.json::<List<Item>>();
             assert res.ok() && items.is_ok();
@@ -188,7 +188,7 @@ impl HttpClient {
         if let Some(bytes) = body {
             pending.write_body(bytes);
         }
-        return pending.finish(init.trailers);
+        return (move pending).finish(init.trailers);
     }
 
     /// `request` with a body `write` streams, called once the send has
@@ -211,7 +211,7 @@ impl HttpClient {
         for let field of write(tx) {
             trailers.push(field);
         }
-        return pending.finish(trailers);
+        return (move pending).finish(trailers);
     }
 
     fn start<P: AsStrSlice>(
@@ -230,25 +230,30 @@ impl HttpClient {
         let [body_rx, body_tx] = if has_body {
             let [rx, tx] = Stream::<u8>::new();
             [
-                Option::Some(rx),
-                Option::Some(tx),
+                Option::Some(move rx),
+                Option::Some(move tx),
             ];
         } else {
             [Option::<Stream<u8>>::None, Option::<StreamWritable<u8>>::None];
         };
         let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-        let [req, sent] = Request::new(headers as Headers, body_rx, trailers_rx, options);
+        let [req, sent] = Request::new(move headers as Headers, move body_rx, move trailers_rx, move options);
         if let Err(e) = self.address(&req, init.method, target) {
             // With the request gone, nothing reads the trailers, so the write
             // an unwritten end requires returns at once.
-            builtin::drop(req);
-            let _ = trailers_tx.write(Err(ErrorCode::InternalError(null)));
+            builtin::drop(move req);
+            let _ = (move trailers_tx).write(Err(ErrorCode::InternalError(null)));
             return Err(e);
         }
         // The host reads the body only once the send has started, so the body
         // is written between `send` and `wait`.
-        let call = Client::send(req);
-        return Ok(PendingRequest { call, body_tx, trailers_tx, sent });
+        let call = Client::send(move req);
+        return Ok(PendingRequest {
+            call: move call,
+            body_tx: move body_tx,
+            trailers_tx: move trailers_tx,
+            sent: move sent,
+        });
     }
 
     /// Set where `req` goes. A setter the host refuses leaves its default in
@@ -298,7 +303,7 @@ impl HttpClient {
         if self.between_bytes_timeout matches { Some(_) } {
             options.set_between_bytes_timeout(self.between_bytes_timeout).map_err(|e| HttpError::UnsupportedOption(e))?;
         }
-        return Ok(Option::Some(options));
+        return Ok(Option::Some(move options));
     }
 }
 
@@ -328,34 +333,34 @@ impl PendingRequest {
     }
 
     fn finish(self, trailers: List<[String, String]>) -> Result<HttpResponse, HttpError> with Client {
-        let PendingRequest { call, body_tx, trailers_tx, sent } = self;
-        if let Some(tx) = body_tx {
-            tx.drop();
+        let PendingRequest { call, body_tx, trailers_tx, sent } = move self;
+        if let Some(tx) = move body_tx {
+            (move tx).drop();
         }
         let trailer_fields: Option<Trailers> = if trailers.is_empty() {
             null;
         } else {
             match to_fields(&trailers) {
-                Ok(fields) => Option::Some(fields as Trailers),
+                Ok(fields) => Option::Some(move fields as Trailers),
                 Err(e) => {
-                    trailers_tx.write(Err(ErrorCode::InternalError(Option::Some(`${e}`))));
-                    let _ = call.wait();
-                    sent.drop();
+                    (move trailers_tx).write(Err(ErrorCode::InternalError(Option::Some(`${e}`))));
+                    let _ = (move call).wait();
+                    (move sent).drop();
                     return Err(e);
                 },
             }
         };
-        trailers_tx.write(Ok(trailer_fields));
-        let response = match call.wait() {
-            Ok(response) => response,
+        (move trailers_tx).write(Ok(move trailer_fields));
+        let response = match (move call).wait() {
+            Ok(response) => move response,
             Err(code) => {
-                let _ = sent.read();
+                let _ = (move sent).read();
                 return Err(HttpError::Transport([Stage::Request, code]));
             },
         };
         // The host resolves `sent` only once the connection is done with, which
         // takes the response body drained, so it is read after the body.
-        return Ok(HttpResponse::received(response, sent));
+        return Ok(HttpResponse::received(move response, move sent));
     }
 }
 
@@ -466,10 +471,10 @@ impl HttpResponse {
             status: response.get_status_code() as u16,
             headers: HttpFields::of(&(response.get_headers() as Fields)),
             read: false,
-            unread: Option::Some(response),
+            unread: Option::Some(move response),
             reader: null,
             trailers: null,
-            sent: Option::Some(sent),
+            sent: Option::Some(move sent),
         };
     }
 
@@ -522,24 +527,24 @@ impl HttpResponse {
     pub fn body(self) -> BodyChunks
         contract !self.read, "a body is read once"
     {
-        let mut response = self;
+        let mut response = move self;
         response.read = true;
-        return BodyChunks { response };
+        return BodyChunks { response: move response };
     }
 
     /// The body as Server-Sent Events.
     pub fn events(self) -> EventStream
         contract !self.read, "a body is read once"
     {
-        let mut response = self;
+        let mut response = move self;
         response.read = true;
-        return EventStream { response, parser: SseParser::new(), failed: false };
+        return EventStream { response: move response, parser: SseParser::new(), failed: false };
     }
 
     /// The next chunk of the body, or `None` once it ended whole.
     fn next_chunk(&mut self) -> Result<Option<ByteList>, HttpError> with Client {
         if let Some(response) = self.unread.take() {
-            self.reader = Option::Some(BodyReader::open(response));
+            self.reader = Option::Some(BodyReader::open(move response));
         }
         let Some(reader) = &mut self.reader else {
             return Ok(null);
@@ -572,11 +577,11 @@ affine struct BodyReader {
 impl BodyReader {
     fn open(response: Response) -> BodyReader with Client {
         let [done_rx, done_tx] = Future::<Result<(), ErrorCode>>::new();
-        let [stream, outcome] = Response::consume_body(response, done_rx);
+        let [stream, outcome] = Response::consume_body(move response, move done_rx);
         return BodyReader {
-            stream: Option::Some(stream),
-            outcome: Option::Some(outcome),
-            done_tx: Option::Some(done_tx),
+            stream: Option::Some(move stream),
+            outcome: Option::Some(move outcome),
+            done_tx: Option::Some(move done_tx),
         };
     }
 
@@ -586,11 +591,11 @@ impl BodyReader {
         let Some(stream) = self.stream.take() else {
             return null;
         };
-        let [stream, chunk] = stream.start_read(STREAM_CHUNK_BYTES).finish();
+        let [stream, chunk] = (move stream).start_read(STREAM_CHUNK_BYTES).finish();
         if chunk.result == CopyResult::Completed {
-            self.stream = Option::Some(stream);
+            self.stream = Option::Some(move stream);
         } else {
-            stream.drop();
+            (move stream).drop();
             if chunk.items.is_empty() {
                 return null;
             }
@@ -601,10 +606,10 @@ impl BodyReader {
     /// The trailers, read once the stream closed: an error where the body
     /// did not arrive whole.
     fn finish(self) -> Result<HttpFields, HttpError> with Client {
-        let mut reader = self;
+        let mut reader = move self;
         let outcome = reader.outcome.take().unwrap().read();
-        let result: Result<HttpFields, HttpError> = match outcome {
-            Some(Ok(Some(trailers))) => Ok(HttpFields::of(&(trailers as Fields))),
+        let result: Result<HttpFields, HttpError> = match move outcome {
+            Some(Ok(Some(trailers))) => Ok(HttpFields::of(&(move trailers as Fields))),
             Some(Ok(null)) => Ok(HttpFields::empty()),
             Some(Err(code)) => Err(HttpError::Transport([Stage::ResponseBody, code])),
             null => Err(HttpError::Transport([Stage::ResponseBody, ErrorCode::HttpResponseIncomplete])),
@@ -616,14 +621,14 @@ impl BodyReader {
 
 impl Drop for BodyReader {
     fn drop(self) {
-        if let Some(stream) = self.stream {
-            stream.drop();
+        if let Some(stream) = move self.stream {
+            (move stream).drop();
         }
-        if let Some(outcome) = self.outcome {
-            outcome.drop();
+        if let Some(outcome) = move self.outcome {
+            (move outcome).drop();
         }
-        if let Some(done_tx) = self.done_tx {
-            done_tx.write(Err(ErrorCode::InternalError(Option::Some("the body was not read to its end"))));
+        if let Some(done_tx) = move self.done_tx {
+            (move done_tx).write(Err(ErrorCode::InternalError(Option::Some("the body was not read to its end"))));
         }
     }
 }

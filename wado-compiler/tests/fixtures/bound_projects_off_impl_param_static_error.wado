@@ -1,0 +1,35 @@
+// A static method's bound reading its impl's associated type is enforced.
+
+trait Src with () {
+    type Item;
+}
+
+trait Conv<T> with () {
+    fn conv(&self, v: T) -> i32;
+}
+
+struct Ints {}
+
+impl Src for Ints {
+    type Item = i32;
+}
+
+struct Not {}
+
+struct Maker<K> {
+    k: K,
+}
+
+impl<K: Src> Maker<K> {
+    fn tag<E: Conv<K::Item>>(_e: E) -> i32 { return 7; }
+    fn with<E: Conv<K::Item>>(&self, _e: E) -> i32 { return 7; }
+}
+
+fn go() -> i32 {
+    return Maker::<Ints>::tag::<Not>(Not {});
+}
+
+test {}
+
+__DATA__
+{"compile_error": "type 'Not' does not implement trait 'Conv<i32>' required by bound on 'E'"}

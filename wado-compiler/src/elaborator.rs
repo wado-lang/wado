@@ -343,7 +343,7 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
         // Between the names and the rest of their bounds: the target is
         // resolved from the names, and a bound's `Self::Assoc` projects off the
         // target. What the target owes is asked once the bounds are in force.
-        let (implementing, held) = self.holding_bounds(|this| {
+        let (implementing, mut held) = self.holding_bounds(|this| {
             this.impl_self_binding(&impl_block.ty, impl_block.trait_type.as_ref())
         });
         self.set_self_binding(implementing);
@@ -354,7 +354,11 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
         }
         // Once every bound is in force, which a closure bound may project
         // off: `F: fn mut(I::Item) -> U`.
-        self.record_fn_bounds(&impl_block.type_params);
+        let ((), owed_by_bounds) = self.holding_bounds(|this| {
+            this.resolve_frame_bounds();
+            this.record_fn_bounds(&impl_block.type_params);
+        });
+        held.extend(owed_by_bounds);
         self.release_bounds_here(held);
         self.check_bound_trait_args(owed);
     }
@@ -1690,6 +1694,25 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
+    /// What [`SolverBridge::build`] reads of the declarations of `module`: its
+    /// types, its impl headers and its traits.
+    fn annotate_module_headers(&mut self, module: &Module, module_source: ModuleSource) {
+        self.current_module_source = module_source;
+        self.collect_types(module);
+        self.record_impl_block_sigs(module);
+        self.resolve_trait_decls(module);
+        self.register_trait_types(module);
+    }
+
+    fn resolve_trait_decls(&mut self, module: &Module) {
+        self.sem.decls.trait_sigs.clear();
+        for item in &module.items {
+            if let Item::Trait(trait_decl) = item {
+                self.resolve_trait_decl(trait_decl);
+            }
+        }
+    }
+
     /// Per-module declaration pass: types, signatures, globals and associated
     /// constants. Runs for every module before any [`Self::annotate_module_bodies`].
     pub fn annotate_module_decls(&mut self, module: &'a Module, module_source: ModuleSource) {
@@ -1781,18 +1804,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         // Must stay in the decl pass: `Signatures` is assembled once every
         // module's has run, so a body-pass record is invisible to every query.
-        self.sem.decls.trait_sigs.clear();
-        let trait_decls: Vec<ast::TraitDecl> = module
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                Item::Trait(decl) => Some(decl.clone()),
-                _ => None,
-            })
-            .collect();
-        for trait_decl in &trait_decls {
-            self.resolve_trait_decl(trait_decl);
-        }
+        self.resolve_trait_decls(module);
         // What the effect index reads before any impl walks a body: every
         // method's signature, which a dispatch through a bound instantiates
         // with no impl to read.

@@ -22,7 +22,7 @@ use { Client } from "wasi:http";
 // for its reader, so it is written once the message is done.
 
 fn end_trailers(end: FutureWritable<Result<Option<Trailers>, ErrorCode>>) with FutureWritable {
-    end.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move end).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 // A tiny gateway: `/status` reports the upstream health-check status in an
@@ -38,13 +38,13 @@ fn gateway(req: Request) -> [Response, FutureWritable<Result<Option<Trailers>, E
     }
 
     let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [out_req, _req_future] = Request::new(Headers::new(), null, trailers_rx, null);
+    let [out_req, _req_future] = Request::new(Headers::new(), null, move trailers_rx, null);
     out_req.set_authority(Option::<String>::Some("upstream.internal"));
     out_req.set_path_with_query(Option::<String>::Some("/health"));
 
-    let sent = Client::send(out_req).wait();
-    end_trailers(trailers_tx);
-    return match sent {
+    let sent = Client::send(move out_req).wait();
+    end_trailers(move trailers_tx);
+    return match move sent {
         Ok(upstream) => {
             let status = upstream.get_status_code() as i32;
             respond(200, [
@@ -64,18 +64,18 @@ fn respond(
         let _ = fields.append(name as FieldName, value.bytes().collect() as FieldValue);
     }
     let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [resp, _tx_future] = Response::new(fields, null, trailers_rx);
+    let [resp, _tx_future] = Response::new(move fields, null, move trailers_rx);
     let _ = resp.set_status_code(status);
-    return [resp, trailers_tx];
+    return [move resp, move trailers_tx];
 }
 
 // A Wado call runs the handler to its end, where it writes the trailers nothing
 // reads yet, so the tests call `gateway` rather than this.
 
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with Client {
-    let [response, trailers] = gateway(request);
-    task return Result::<Response, ErrorCode>::Ok(response);
-    end_trailers(trailers);
+    let [response, trailers] = gateway(move request);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    end_trailers(move trailers);
 }
 
 // Send-side mock: records every outgoing request path and replays a canned
@@ -91,7 +91,7 @@ affine struct MockUpstream {
 impl MockUpstream {
     fn end_writes(&mut self) with FutureWritable {
         while let Some(end) = self.ends.pop() {
-            end_trailers(end);
+            end_trailers(move end);
         }
     }
 }
@@ -104,8 +104,8 @@ impl Client for MockUpstream {
         };
         self.hits.push(path);
         let [resp, end] = respond(self.status, []);
-        self.ends.push(end);
-        resume Result::<Response, ErrorCode>::Ok(resp);
+        self.ends.push(move end);
+        resume Result::<Response, ErrorCode>::Ok(move resp);
     }
 }
 
@@ -116,7 +116,7 @@ struct DeadUpstream {
 
 impl Client for DeadUpstream {
     fn send(&self, request: Request) -> Result<Response, ErrorCode> {
-        let _ = request;
+        let _ = move request;
         resume Result::<Response, ErrorCode>::Err(ErrorCode::ConnectionRefused);
     }
 }
@@ -126,9 +126,9 @@ impl Client for DeadUpstream {
 
 fn get(path: String) -> [Request, FutureWritable<Result<Option<Trailers>, ErrorCode>>] with Request {
     let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [req, _req_future] = Request::new(Headers::new(), null, trailers_rx, null);
+    let [req, _req_future] = Request::new(Headers::new(), null, move trailers_rx, null);
     req.set_path_with_query(Option::<String>::Some(path));
-    return [req, trailers_tx];
+    return [move req, move trailers_tx];
 }
 
 // Drops a response the gateway answered, then ends what nothing reads any more.
@@ -137,10 +137,10 @@ fn finish(
     answer: [Response, FutureWritable<Result<Option<Trailers>, ErrorCode>>],
     request_end: FutureWritable<Result<Option<Trailers>, ErrorCode>>,
 ) with FutureWritable {
-    let [response, response_end] = answer;
-    builtin::drop(response);
-    end_trailers(response_end);
-    end_trailers(request_end);
+    let [response, response_end] = move answer;
+    builtin::drop(move response);
+    end_trailers(move response_end);
+    end_trailers(move request_end);
 }
 
 fn header_text(resp: &Response, name: String) -> String with Response {
@@ -153,13 +153,13 @@ test "/status pings the upstream and reports its status" {
     let mut upstream = MockUpstream { status: 204 };
     let [req, req_end] = get("/status");
     let answer = with Client => &mut upstream do {
-        gateway(req);
+        gateway(move req);
     };
     assert answer.0.get_status_code() == 200;
     assert header_text(&answer.0, "x-upstream-status") == "204";
     let hits: List<String> = ["/health"];
     assert upstream.hits == hits;
-    finish(answer, req_end);
+    finish(move answer, move req_end);
     upstream.end_writes();
 }
 
@@ -167,21 +167,21 @@ test "unknown path is 404 and never touches the upstream" {
     let mut upstream = MockUpstream {};
     let [req, req_end] = get("/nope");
     let answer = with Client => &mut upstream do {
-        gateway(req);
+        gateway(move req);
     };
     assert answer.0.get_status_code() == 404;
     assert upstream.hits.is_empty();
-    finish(answer, req_end);
+    finish(move answer, move req_end);
 }
 
 test "upstream connection failure maps to 502" {
     let dead = DeadUpstream {};
     let [req, req_end] = get("/status");
     let answer = with Client => &dead do {
-        gateway(req);
+        gateway(move req);
     };
     assert answer.0.get_status_code() == 502;
-    finish(answer, req_end);
+    finish(move answer, move req_end);
 }
 
 test "each request hits the upstream once" {
@@ -189,7 +189,7 @@ test "each request hits the upstream once" {
     with Client => &mut upstream do {
         for let _ of 0..<2 {
             let [req, req_end] = get("/status");
-            finish(gateway(req), req_end);
+            finish(gateway(move req), move req_end);
         }
     };
     let hits: List<String> = ["/health", "/health"];

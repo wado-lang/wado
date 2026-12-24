@@ -259,6 +259,11 @@ copyable value can be used once too, so every type is an `affine T` and
 
 ### What a body may do with an affine value
 
+> Superseded by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md) in
+> two rules: every move out of a place is written `move x`, and a scrutinee
+> written so is given away even where no pattern matches.
+
 A binding of an affine type, or of an `affine` parameter, may be:
 
 - moved: a `let`, a by-value argument, a `return`, a place in an aggregate, a

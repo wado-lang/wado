@@ -20,6 +20,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
@@ -1105,7 +1106,18 @@ fn run_fixture_test_with_opt(fixture_path: &Path, source: &str, opt_level: OptLe
     // instantiate, executing its `test` blocks). The latter lets a published
     // library double as a fixture verbatim — see `cm_catalog.wado`.
     let spec: TestSpec = match data_section(source) {
-        Some(data_section) => common::parse_data_section(data_section, &test_id),
+        Some(data_section) => {
+            let data: serde_json::Value = common::parse_data_section(data_section, &test_id);
+            if data == serde_json::json!({"test": {}}) && !source.contains("#data") {
+                // libtest shows what `eprintln!` prints only where a test fails.
+                writeln!(
+                    std::io::stderr(),
+                    "warning: [{test_id}] `\"test\": {{}}` alone is what no __DATA__ means: drop the section"
+                )
+                .expect("stderr is writable");
+            }
+            common::parse_data_section(data_section, &test_id)
+        }
         None => TestSpec {
             test_world: Some(TestWorldSpec::default()),
             ..Default::default()
@@ -1836,7 +1848,6 @@ fn search_wir_passes(
     level: OptLevel,
     test_id: &str,
 ) {
-    use std::io::Write as _;
     let candidates: Vec<String> = std::env::var("WADO_E2E_WIR_PASS_CANDIDATES")
         .expect("WADO_E2E_WIR_PASS_CANDIDATES lists the passes to try")
         .split(',')
@@ -2132,9 +2143,6 @@ fn module_todo_with_passing_test_hard_fails() {
 test "passes unexpectedly" {
     assert true;
 }
-
-__DATA__
-{"test": {}}
 "#;
     run_fixture_test_with_opt(
         std::path::Path::new("synthetic_module_todo.wado"),

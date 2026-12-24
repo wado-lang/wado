@@ -32,14 +32,14 @@ impl MockStdio {
     /// Ends each future a handler handed out, since an end dropped unwritten traps.
     fn end_writes(&mut self) with FutureWritable {
         while let Some(end) = self.ends.pop() {
-            end.write(Result::Ok(()));
+            (move end).write(Result::Ok(()));
         }
     }
 
     fn pending(&mut self) -> Future<Result<(), ErrorCode>> with Future {
         let [future, end] = Future::<Result<(), ErrorCode>>::new();
-        self.ends.push(end);
-        return future;
+        self.ends.push(move end);
+        return move future;
     }
 }
 
@@ -60,8 +60,8 @@ impl Stderr for MockStdio {
 impl Stdin for MockStdio {
     fn read_via_stream(&mut self) -> [Stream<u8>, Future<Result<(), ErrorCode>>] {
         let [rx, tx] = Stream::<u8>::new();
-        tx.drop();
-        resume [rx, self.pending()];
+        (move tx).drop();
+        resume [move rx, self.pending()];
     }
 }
 
@@ -116,8 +116,8 @@ fn greet(name: String) with (Stdout, Stderr) {
 fn read_all_stdin() -> String with Stdin {
     let [rx, done] = Stdin::read_via_stream();
     let buf = rx.read_to_end_bytes();
-    rx.drop();
-    done.drop();
+    (move rx).drop();
+    (move done).drop();
     return String::from_utf8_lossy(buf);
 }
 

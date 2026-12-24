@@ -1,0 +1,24 @@
+// A bound's pin naming the function's effect parameter is asked at the effects
+// the call binds it to, written on the bound or inherited through it.
+use { println, Stdout } from "core:cli";
+
+trait Super with () { type Out; fn sup(&self) -> i32; }
+trait Sub<F>: Super<Out = F> with () {}
+
+struct S {}
+impl Super for S {
+    type Out = fn() with Stdout;
+    fn sup(&self) -> i32 { return 1; }
+}
+impl Sub<fn() with Stdout> for S {}
+
+fn direct<effect E, T: Super<Out = fn() with E>>(g: fn() with E, t: T) -> i32 { return t.sup(); }
+fn inherited<effect E, T: Sub<fn() with E>>(g: fn() with E, t: T) -> i32 { return t.sup(); }
+
+test {
+    assert direct(|| { println("x"); }, S {}) == 1;
+    assert inherited(|| { println("x"); }, S {}) == 1;
+}
+
+__DATA__
+{"test": {}}

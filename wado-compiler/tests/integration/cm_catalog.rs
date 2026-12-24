@@ -868,28 +868,28 @@ fn run_round_trips(opt_level: OptLevel) {
 const PRODUCER_SOURCE: &str = r#"
 export fn mk_future_string(s: String) -> Future<String> with Future {
     let [rx, tx] = Future::<String>::new();
-    tx.write(s);
-    return rx;
+    (move tx).write(s);
+    return move rx;
 }
 export fn mk_future_option(v: Option<u32>) -> Future<Option<u32>> with Future {
     let [rx, tx] = Future::<Option<u32>>::new();
-    tx.write(v);
-    return rx;
+    (move tx).write(v);
+    return move rx;
 }
 export fn mk_future_result(v: Result<u32, String>) -> Future<Result<u32, String>> with Future {
     let [rx, tx] = Future::<Result<u32, String>>::new();
-    tx.write(v);
-    return rx;
+    (move tx).write(v);
+    return move rx;
 }
 export fn mk_future_list(v: List<u32>) -> Future<List<u32>> with Future {
     let [rx, tx] = Future::<List<u32>>::new();
-    tx.write(v);
-    return rx;
+    (move tx).write(v);
+    return move rx;
 }
 export fn mk_future_tuple(v: [u32, String]) -> Future<[u32, String]> with Future {
     let [rx, tx] = Future::<[u32, String]>::new();
-    tx.write(v);
-    return rx;
+    (move tx).write(v);
+    return move rx;
 }
 "#;
 
@@ -1049,9 +1049,9 @@ fn cm_future_aggregate_producer_o2() {
 const STREAM_PRODUCER_SOURCE: &str = r#"
 export async fn mk_stream_u32(data: List<u32>) -> Stream<u32> with Stream {
     let [rx, tx] = Stream::<u32>::new();
-    task return rx;
+    task return move rx;
     tx.write_all(data);
-    tx.drop();
+    (move tx).drop();
 }
 "#;
 
@@ -1161,11 +1161,11 @@ fn cm_stream_scalar_producer_o2() {
 fn future_identity_source(ty: &str, name: &str) -> String {
     format!(
         "export async fn {name}(v: Future<{ty}>) -> Future<{ty}> with Future {{\n\
-         \x20   let value = v.read();\n\
+         \x20   let value = (move v).read();\n\
          \x20   let [rx, tx] = Future::<{ty}>::new();\n\
-         \x20   task return rx;\n\
+         \x20   task return move rx;\n\
          \x20   if let Some(x) = value {{\n\
-         \x20       tx.write(x);\n\
+         \x20       (move tx).write(x);\n\
          \x20   }}\n\
          }}\n"
     )
@@ -1272,11 +1272,11 @@ export struct Point {
     pub y: f64,
 }
 export async fn id_future_point(v: Future<Point>) -> Future<Point> with Future {
-    let value = v.read();
+    let value = (move v).read();
     let [rx, tx] = Future::<Point>::new();
-    task return rx;
+    task return move rx;
     if let Some(x) = value {
-        tx.write(x);
+        (move tx).write(x);
     }
 }
 "#;
@@ -1332,17 +1332,17 @@ export struct Point {
 }
 export async fn id_stream_point(mut v: Stream<Point>) -> Stream<Point> with Stream {
     let [rx, tx] = Stream::<Point>::new();
-    task return rx;
+    task return move rx;
     loop {
-        let [end, chunk] = v.start_read(16).finish();
-        v = end;
+        let [end, chunk] = (move v).start_read(16).finish();
+        v = move end;
         tx.write_all(chunk.items);
         if chunk.result != CopyResult::Completed {
             break;
         }
     }
-    v.drop();
-    tx.drop();
+    (move v).drop();
+    (move tx).drop();
 }
 "#;
 
@@ -1460,70 +1460,70 @@ export flags Perms {
     Execute,
 }
 export async fn id_future_color(v: Future<Color>) -> Future<Color> with Future {
-    let value = v.read();
+    let value = (move v).read();
     let [rx, tx] = Future::<Color>::new();
-    task return rx;
+    task return move rx;
     if let Some(x) = value {
-        tx.write(x);
+        (move tx).write(x);
     }
 }
 export async fn id_future_shape(v: Future<Shape>) -> Future<Shape> with Future {
-    let value = v.read();
+    let value = (move v).read();
     let [rx, tx] = Future::<Shape>::new();
-    task return rx;
+    task return move rx;
     if let Some(x) = value {
-        tx.write(x);
+        (move tx).write(x);
     }
 }
 export async fn id_future_perms(v: Future<Perms>) -> Future<Perms> with Future {
-    let value = v.read();
+    let value = (move v).read();
     let [rx, tx] = Future::<Perms>::new();
-    task return rx;
+    task return move rx;
     if let Some(x) = value {
-        tx.write(x);
+        (move tx).write(x);
     }
 }
 export async fn id_stream_color(mut v: Stream<Color>) -> Stream<Color> with Stream {
     let [rx, tx] = Stream::<Color>::new();
-    task return rx;
+    task return move rx;
     loop {
-        let [end, chunk] = v.start_read(16).finish();
-        v = end;
+        let [end, chunk] = (move v).start_read(16).finish();
+        v = move end;
         tx.write_all(chunk.items);
         if chunk.result != CopyResult::Completed {
             break;
         }
     }
-    v.drop();
-    tx.drop();
+    (move v).drop();
+    (move tx).drop();
 }
 export async fn id_stream_shape(mut v: Stream<Shape>) -> Stream<Shape> with Stream {
     let [rx, tx] = Stream::<Shape>::new();
-    task return rx;
+    task return move rx;
     loop {
-        let [end, chunk] = v.start_read(16).finish();
-        v = end;
+        let [end, chunk] = (move v).start_read(16).finish();
+        v = move end;
         tx.write_all(chunk.items);
         if chunk.result != CopyResult::Completed {
             break;
         }
     }
-    v.drop();
-    tx.drop();
+    (move v).drop();
+    (move tx).drop();
 }
 export async fn id_stream_perms(mut v: Stream<Perms>) -> Stream<Perms> with Stream {
     let [rx, tx] = Stream::<Perms>::new();
-    task return rx;
+    task return move rx;
     loop {
-        let [end, chunk] = v.start_read(16).finish();
-        v = end;
+        let [end, chunk] = (move v).start_read(16).finish();
+        v = move end;
         tx.write_all(chunk.items);
         if chunk.result != CopyResult::Completed {
             break;
         }
     }
-    v.drop();
-    tx.drop();
+    (move v).drop();
+    (move tx).drop();
 }
 "#;
 
@@ -1691,17 +1691,17 @@ fn stream_identity_source(ty: &str, name: &str) -> String {
     format!(
         "export async fn {name}(mut v: Stream<{ty}>) -> Stream<{ty}> with Stream {{\n\
          \x20   let [rx, tx] = Stream::<{ty}>::new();\n\
-         \x20   task return rx;\n\
+         \x20   task return move rx;\n\
          \x20   loop {{\n\
-         \x20       let [end, chunk] = v.start_read(16).finish();\n\
-         \x20       v = end;\n\
+         \x20       let [end, chunk] = (move v).start_read(16).finish();\n\
+         \x20       v = move end;\n\
          \x20       tx.write_all(chunk.items);\n\
          \x20       if chunk.result != CopyResult::Completed {{\n\
          \x20           break;\n\
          \x20       }}\n\
          \x20   }}\n\
-         \x20   v.drop();\n\
-         \x20   tx.drop();\n\
+         \x20   (move v).drop();\n\
+         \x20   (move tx).drop();\n\
          }}\n"
     )
 }
@@ -1798,9 +1798,10 @@ fn try_compile_lib(source: &str) -> Result<(), String> {
 /// boundary *value* is not enough: `()` is one, with no payload type.
 #[test]
 fn cm_lib_rejects_an_unclassifiable_future_payload() {
-    let err =
-        try_compile_lib("export fn id_unit(v: Future<()>) -> Future<()> {\n    return v;\n}\n")
-            .expect_err("`future<()>` export should fail to compile");
+    let err = try_compile_lib(
+        "export fn id_unit(v: Future<()>) -> Future<()> {\n    return move v;\n}\n",
+    )
+    .expect_err("`future<()>` export should fail to compile");
     assert!(
         err.contains("future") && err.contains("Component Model"),
         "expected a future-payload diagnostic, got: {err}"
@@ -1813,9 +1814,9 @@ fn cm_lib_rejects_an_unclassifiable_future_new() {
     // The parameter brings the `Future` resource into the world.
     let err = try_compile_lib(
         "export fn make(v: Future<u32>) -> u32 with Future {\n    \
-         v.drop();\n    \
+         (move v).drop();\n    \
          let [rx, tx] = Future::<()>::new();\n    \
-         rx.drop();\n    tx.drop();\n    return 1;\n}\n",
+         (move rx).drop();\n    (move tx).drop();\n    return 1;\n}\n",
     )
     .expect_err("`Future::<()>::new()` should fail to compile");
     assert!(
@@ -1831,10 +1832,10 @@ fn cm_lib_accepts_newtype_future_payloads() {
         let source = format!(
             "export type Meters = f64;\n\
              export async fn id(v: Future<{ty}>) -> Future<{ty}> with Future {{\n    \
-             let value = v.read();\n    \
+             let value = (move v).read();\n    \
              let [rx, tx] = Future::<{ty}>::new();\n    \
-             task return rx;\n    \
-             if let Some(x) = value {{\n        tx.write(x);\n    }}\n}}\n"
+             task return move rx;\n    \
+             if let Some(x) = value {{\n        (move tx).write(x);\n    }}\n}}\n"
         );
         try_compile_lib(&source).unwrap_or_else(|e| panic!("`Future<{ty}>` should compile: {e}"));
     }
@@ -1847,10 +1848,10 @@ fn cm_lib_builds_a_type_whose_cm_name_collides_with_wasi() {
     try_compile_lib(
         "export enum ErrorCode {\n    Io,\n    Timeout,\n}\n\
          export async fn id(v: Future<ErrorCode>) -> Future<ErrorCode> with Future {\n    \
-         let value = v.read();\n    \
+         let value = (move v).read();\n    \
          let [rx, tx] = Future::<ErrorCode>::new();\n    \
-         task return rx;\n    \
-         if let Some(x) = value {\n        tx.write(x);\n    }\n}\n",
+         task return move rx;\n    \
+         if let Some(x) = value {\n        (move tx).write(x);\n    }\n}\n",
     )
     .expect("a lib-local `ErrorCode` future payload should compile");
 }

@@ -7,18 +7,18 @@ use { Request, Response, ErrorCode, Fields, Headers, Trailers } from "wasi:http"
 
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with Response {
     let [future_rx, future_tx] = Future::<i32>::new();
-    future_tx.write(42);
+    (move future_tx).write(42);
 
     // Qualified with the receiver as the first argument, where `read` declares
     // `self`. The static `new` above shares this path and keeps its binding.
-    let result = Future::<i32>::read(future_rx);
+    let result = Future::<i32>::read(move future_rx);
     assert result == Option::Some(42);
 
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, null, trailers_future);
-    task return Result::<Response, ErrorCode>::Ok(response);
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

@@ -479,7 +479,7 @@ memberKeyword
     | 'import' | 'export' | 'assert' | 'global' | 'const' | 'matches'
     | 'true' | 'false' | 'null' | 'trap' | 'forward' | 'Self'
     | 'test' | 'do' | 'task' | 'extends' | 'internal' | 'resume' | 'self'
-    | 'contract' | 'unchecked' | 'vouched' | 'affine'
+    | 'contract' | 'unchecked' | 'vouched' | 'move' | 'affine'
     ;
 
 // A lone `;` is an empty statement.
@@ -725,7 +725,7 @@ mulOp
     ;
 
 prefixOp
-    : '-' | '~' | ('&' | '&&') 'mut'? | '*' | 'vouched'
+    : '-' | '~' | ('&' | '&&') 'mut'? | '*' | 'vouched' | 'move'
     ;
 
 unary
@@ -926,6 +926,16 @@ primaryNoStruct
     | ifExpr
     | matchExpr
     | labeledBlock
+    | withExprNoStruct
+    ;
+
+withExprNoStruct
+    : 'with' withBindingNoStruct (',' withBindingNoStruct)* 'do' block
+    ;
+
+withBindingNoStruct
+    : typeRef '=>' exprNoStruct
+    | exprNoStruct
     ;
 
 structLiteral

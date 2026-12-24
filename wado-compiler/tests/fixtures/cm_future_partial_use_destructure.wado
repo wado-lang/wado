@@ -13,14 +13,14 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
     // Regression case: only the writable end is used; `_rx` is unused.
     // The i32 future's tx.write doesn't block, so the handler completes.
     let [_rx, tx] = Future::<i32>::new();
-    tx.write(42);
+    (move tx).write(42);
 
     // Standard response with trailers (both ends used so the response completes).
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, null, trailers_future);
-    task return Result::<Response, ErrorCode>::Ok(response);
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__
@@ -30,6 +30,6 @@ __DATA__
     "wir_expect:O2": ["wasi/future-new:s32"],
     "wir_pass": {"O2": ["nir/sroa"]},
     "wir_contrast": {"O2": [
-        {"    let [_rx, tx] = Future::<i32>::new();\n    tx.write(42);\n": ""}
+        {"    let [_rx, tx] = Future::<i32>::new();\n    (move tx).write(42);\n": ""}
     ]}
 }

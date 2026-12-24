@@ -1,0 +1,38 @@
+// Nothing moves out of what the body does not own: a lent name, an element, a
+// global, or a closure's capture (WEP: Second-Class References).
+
+struct Named {
+    name: String,
+}
+
+global WORDS: List<String> = ["a"];
+
+fn count(s: String) -> i32 {
+    return s.len();
+}
+
+fn lent(n: &Named) -> i32 {
+    return count(move n.name);
+}
+
+test {
+    lent(&Named { name: "a" });
+    let xs: List<String> = ["a"];
+    count(move xs[0]);
+    let words = move WORDS;
+    let s = "a";
+    let f = || count(move s);
+    f();
+    words.len();
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":15:23: analysis error: cannot move `String` out of a reference",
+    "compile_errors_contains": [
+        ":21:16: analysis error: cannot move `String` out of a reference",
+        "cannot move global `WORDS`",
+        "a closure captures `s` by reference, so its body cannot move it"
+    ]
+}

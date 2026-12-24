@@ -9,7 +9,7 @@ global RELAY: fn(Message) -> Message with (Worker, Responder) = relayed;
 
 fn relayed(request: Message) -> Message with (Worker, Responder) {
     if request.bytes.is_empty() {
-        return request;
+        return move request;
     }
     return spawn(RELAY).unwrap().request(Message { bytes: [], buffers: [] }).wait().unwrap();
 }

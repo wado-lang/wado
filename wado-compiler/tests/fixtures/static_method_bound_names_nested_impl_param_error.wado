@@ -1,0 +1,21 @@
+// A type that takes the whole `List<T>` does not meet a bound naming `T`.
+trait Uses<X> with () { fn uses(&self) -> i32; }
+struct Not {}
+impl Uses<List<i32>> for Not { fn uses(&self) -> i32 { return 5; } }
+
+struct Bx<T> { t: T }
+impl<T> Bx<List<T>> {
+    fn tag<U: Uses<T>>(_t: List<T>, u: U) -> i32 { return u.uses(); }
+}
+
+test {
+    let xs: List<i32> = [1];
+    assert Bx::tag(xs, Not {}) == 5;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":13:12: analysis error: type 'Not' does not implement trait 'Uses<i32>' required by bound on 'U'",
+    "compile_error_count": 1
+}
