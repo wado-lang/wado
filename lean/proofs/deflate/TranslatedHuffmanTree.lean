@@ -267,7 +267,7 @@ theorem ints_get (l : Ints) (v : Nat → Int32) (M : Nat) (h : IntsHold l v M) (
   have hg := h.get x hx
   rw [getElem!_pos l.repr x (by omega)] at hg
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$unchecked», Builtin.array_get_ref,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», h.used, Builtin.array_get_value,
     Int32.toInt_ofNat_of_lt (show x < 2 ^ 31 by omega), Int.toNat_natCast, getElem?_pos l.repr x (by omega), hg,
     i32_lit, i32_le 0 x (by omega) (by omega), i32_lt x M (by omega) (by omega), Nat.zero_le, hx, decide_true,
@@ -425,7 +425,7 @@ theorem merged_get (l : Pairs) (S t : Nat) (h : MergedHold l S t) (q : Nat) (hq 
   obtain ⟨f, hf⟩ := h.get q hq
   refine ⟨f, ?_⟩
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/Index<i32>::index»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/Index<i32>::index$unchecked», Builtin.array_get_ref,
+    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     merged_len l S t h, Builtin.array_get_value, Int32.toInt_ofNat_of_lt (show q < 2 ^ 31 by omega), Int.toNat_natCast,
     hf, i32_lit, i32_le 0 q (by omega) (by omega), i32_lt q t (by omega) (by omega), Nat.zero_le, hq, decide_true,
     Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, i32_lt q 0 (by omega) (by omega),
@@ -806,7 +806,7 @@ theorem dad_init (M : Nat) (hM : M < 2 ^ 30) :
 
 /-- The queue of merged nodes starts empty. -/
 theorem merged_init (S : Nat) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from» #[] =
+    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from» #[] =
       pure ⟨#[], 0⟩ ∧ MergedHold ⟨#[], 0⟩ S 0 :=
   ⟨rfl, ⟨rfl, Nat.le_refl _, by simp, fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
 

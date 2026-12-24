@@ -178,7 +178,7 @@ theorem ints_has_get (l : Ints) (vs : List Int32) (h : IntsHas l vs) (x : Nat) (
   have hg := h.get x hx
   rw [getElem!_pos l.repr x (by omega)] at hg
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$unchecked», Builtin.array_get_ref,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», h.used, Builtin.array_get_value,
     Int32.toInt_ofNat_of_lt (show x < 2 ^ 31 by omega), Int.toNat_natCast, getElem?_pos l.repr x (by omega), hg,
     i32_lit, i32_le 0 x (by omega) (by omega), i32_lt x vs.length (by omega) (by omega), Nat.zero_le, hx,
@@ -720,9 +720,9 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
       have hcl_len : ((List.range T).map C).length = T := by simp
       have hcl_get : ∀ j, j < T → ((List.range T).map C)[j]? = some (C j) := fun j hj => by simp [hj]
       generalize hcl : (List.range T).map C = cl at hcl_len hcl_get
-      have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»
+      have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from»
           #[] = pure ⟨#[], 0⟩ := rfl
-      have he0 : «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»
+      have he0 : «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from»
           #[] = pure ⟨#[], 0⟩ := rfl
       rw [hr0, pure_bind, he0, pure_bind]
       refine loop_bind_measure (⟨#[], 0⟩, ⟨#[], 0⟩, Int32.ofNat 0) _ _

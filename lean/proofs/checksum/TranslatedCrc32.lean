@@ -30,7 +30,7 @@ theorem get_yields (r : Array UInt32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 
       r[i]! H := by
   simp (disch := omega) only [
     «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$unchecked», Builtin.array_get_ref,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     «core:prelude/list.wado/core:prelude/list.wado/List<u32>::len», i32_lit, i32_lt, i32_le,
     Nat.zero_le, hi, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
@@ -140,7 +140,7 @@ theorem init_yields (F : Nat) (hF : 256 < F) : Yields F init () := by
     «core:zlib/CODE_LENGTH_ORDER», «core:zlib/$init$CODE_LENGTH_ORDER», «core:zlib/CRC_TABLE», «core:zlib/$init$CRC_TABLE»,
     «core:zlib/LENGTH_EXTRA», «core:zlib/$init$LENGTH_EXTRA», «core:zlib/DIST_EXTRA», «core:zlib/$init$DIST_EXTRA»,
     «core:zlib/LENGTH_BASE», «core:zlib/$init$LENGTH_BASE», «core:zlib/DIST_BASE», «core:zlib/$init$DIST_BASE»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from»,
     Builtin.array_len, pure_bind]
   exact Yields.bind (table_yields F hF _) (Yields.pure _ _ _)
 

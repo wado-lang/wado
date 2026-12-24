@@ -204,7 +204,7 @@ theorem clamped_depths_ok (leaves : Rows) (vs : List Row) (hr : RowsHold leaves 
       RowsHold rl (rankRows vs e vs.length)) ∧ Yields F («core:zlib/clamped_depths» leaves dl (Int32.ofNat m)) b H by
     obtain ⟨_, ⟨cl, rl, rfl, h1, h2⟩, hy⟩ := hs
     exact ⟨cl, rl, hy, h1, h2⟩
-  have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from» #[] =
+  have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from» #[] =
       pure ⟨#[], 0⟩ := rfl
   have hI0 : RowsHold ⟨#[], 0⟩ (rankRows vs e 0) :=
     ⟨rfl, by simp [rankRows], by simp [rankRows], fun k hk => absurd hk (by simp [rankRows])⟩
@@ -268,7 +268,7 @@ theorem u8_index (l : «core:prelude/list.wado/List<u8>») (S k : Nat) (hu : l.u
       l (Int32.ofNat k) = pure l.repr[k]! := by
   simp (disch := omega) only [
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$unchecked», Builtin.array_get_ref,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, i32_lit, i32_lt, i32_le,
     Nat.zero_le, hk, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,

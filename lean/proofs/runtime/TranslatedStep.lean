@@ -155,7 +155,7 @@ theorem slice_len (r : Array UInt8) (a b : Nat) (_hab : a ≤ b) (_hb : b < 2 ^ 
 theorem slice_at_unchecked (r : Array UInt8) (a b k : Nat) (hk : a + k < r.size) (hk31 : a + k < 2 ^ 31) :
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$unchecked»
       ({ repr := r, start := Int32.ofNat a, «end» := Int32.ofNat b } : Slice8) (Int32.ofNat k) = pure r[a + k]! := by
-  wado_step [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$unchecked», Builtin.array_get_ref,
+  wado_step [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     get_u8]
 
 @[wado_step]

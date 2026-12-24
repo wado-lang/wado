@@ -51,7 +51,7 @@ theorem tok_get (l : TranslatedTokens.Ints) (vs : List Nat) (h : TranslatedToken
   have hg := h.get k hk
   rw [getElem!_pos l.repr k (by omega)] at hg
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$unchecked», Builtin.array_get_ref,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», h.used, Builtin.array_get_value,
     Int32.toInt_ofNat_of_lt (show k < 2 ^ 31 by omega), Int.toNat_natCast, getElem?_pos l.repr k (by omega), hg,
     i32_lit, i32_le 0 k (by omega) (by omega), i32_lt k vs.length (by omega) (by omega), Nat.zero_le, hk,
