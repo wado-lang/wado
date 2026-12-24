@@ -264,25 +264,11 @@ def MemberOk (R : Except Error (ByteArray × Nat)) (data : ByteArray) (Pi mx bas
     o.«$moved» = false ∧ OutG base 0 .empty [(Pi, data.size)] E (Holds Pi data 0 data.size) o.bytes out mem
 
 /-- A member decoder that failed with `e`: `OutputExceedsMax` where the spec
-<<<<<<< HEAD
-succeeds. The output's array holds what was decoded. -/
-def MemberErr (R : Except Error (ByteArray × Nat)) (data : ByteArray) (Pi mx base : Nat) (e : «core:deflate/DeflateError»)
-    (o : Output) (mem : Mem) : Prop :=
-  (∀ r, R = .ok r → mx < r.1.size ∧ e = .OutputExceedsMax) ∧
-    ∃ out, OutG base 0 .empty [(Pi, data.size)] (Holds Pi data 0 data.size) o.bytes out mem
-||||||| 3ff3fb7d3
-succeeds. The output's array holds what was decoded. -/
-def MemberErr (R : Except Error (ByteArray × Nat)) (data : ByteArray) (Pi mx base : Nat) (e : «core:zlib/ZlibError»)
-    (o : Output) (mem : Mem) : Prop :=
-  (∀ r, R = .ok r → mx < r.1.size ∧ e = .OutputExceedsMax) ∧
-    ∃ out, OutG base 0 .empty [(Pi, data.size)] (Holds Pi data 0 data.size) o.bytes out mem
-=======
 succeeds. The output, not moved out, holds what was decoded. -/
 def MemberErr (R : Except Error (ByteArray × Nat)) (data : ByteArray) (Pi mx base : Nat) (E : List (Nat × Nat))
-    (e : «core:zlib/ZlibError») (o : Output) (mem : Mem) : Prop :=
+    (e : «core:deflate/DeflateError») (o : Output) (mem : Mem) : Prop :=
   (∀ r, R = .ok r → mx < r.1.size ∧ e = .OutputExceedsMax) ∧ o.«$moved» = false ∧
     ∃ out, OutG base 0 .empty [(Pi, data.size)] E (Holds Pi data 0 data.size) o.bytes out mem
->>>>>>> origin/main
 
 /-- What `zlib_at` returns for the zlib stream at the start of `data`. -/
 def ZPost (data : ByteArray) (Pi mx base : Nat) (E : List (Nat × Nat)) : ZRes → Mem → Prop
@@ -296,19 +282,9 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
     (hPi : Pi + data.size < 2 ^ 32) (hmx : mx + 273 < 2 ^ 31)
     (hmem : base + wide 5800 + 8 * (min mx (peak data) + 273) + 1024 < 2 ^ 32)
     (hF : 2 ^ 28 < F) (hFd : data.size * 8 + 2 ^ 16 < F) :
-<<<<<<< HEAD
     Reaches F («core:deflate/zlib_at» (sliceOf inp) linear 0 (newOut mx))
-      (OutG base 0 .empty [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty)
-      (ZPost data Pi mx (base + wide 5800)) := by
-||||||| 3ff3fb7d3
-    Reaches F («core:zlib/zlib_at» (sliceOf inp) linear 0 (newOut mx))
-      (OutG base 0 .empty [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty)
-      (ZPost data Pi mx (base + wide 5800)) := by
-=======
-    Reaches F («core:zlib/zlib_at» (sliceOf inp) linear 0 (newOut mx))
       (OutG base 0 .empty [(Pi, data.size)] E (Holds Pi data 0 data.size) (newOut mx).bytes .empty)
       (ZPost data Pi mx (base + wide 5800) E) := by
->>>>>>> origin/main
   intro mem hO
   have h30 := hr.h30
   -- `omega` exceeds the recursion depth on this one.
@@ -676,16 +652,8 @@ def LPost (W : Except Error (ByteArray × Nat)) (data : ByteArray) (p mx : Nat) 
 /-- What `decompress` does past its first `decode_at`, for the spec's result
 `W`: on an error, the output in a block of the heap; otherwise its loop ends as
 `LPost` says. -/
-<<<<<<< HEAD
-def Cont (W : Except Error (ByteArray × Nat)) (data : ByteArray) (p mx : Nat) (bytes : «core:prelude/slice.wado/Slice<u8>»)
-    (fmt : «core:deflate/Format») (F : Nat) : DRes → Mem → Prop
-||||||| 3ff3fb7d3
-def Cont (W : Except Error (ByteArray × Nat)) (data : ByteArray) (p mx : Nat) (bytes : «core:prelude/slice.wado/Slice<u8>»)
-    (fmt : «core:zlib/Format») (F : Nat) : DRes → Mem → Prop
-=======
 def Cont (W : Except Error (ByteArray × Nat)) (data : ByteArray) (p mx : Nat) (E : List (Nat × Nat))
-    (bytes : «core:prelude/slice.wado/Slice<u8>») (fmt : «core:zlib/Format») (F : Nat) : DRes → Mem → Prop
->>>>>>> origin/main
+    (bytes : «core:prelude/slice.wado/Slice<u8>») (fmt : «core:deflate/Format») (F : Nat) : DRes → Mem → Prop
   | (.Ok (k, _), o), mem => ∃ r mem', Wado.loop (linAt p data.size, o, k, default) (memberPass bytes fmt) mem F =
       .ok (r, mem') ∧ LPost W data p mx E r mem'
   | (.Err e, o), mem => (∀ r, W = .ok r → mx < r.1.size ∧ e = .OutputExceedsMax) ∧ o.«$moved» = false ∧
@@ -704,22 +672,10 @@ def DPost (M : Except Error (ByteArray × Nat)) (data : ByteArray) (p mx base : 
   | (.Err e, o), mem => (∀ r, M = .ok r → mx < r.1.size ∧ e = .OutputExceedsMax) ∧ o.«$moved» = false ∧
       ∃ out, OutG base 0 .empty [(p, data.size)] E (Holds p data 0 data.size) o.bytes out mem
 
-<<<<<<< HEAD
-/-- On an empty input, `decode_at` fails from a fresh output, whatever it took
-from the heap and gave back. -/
-def EmptyFails (input : Bytes) (data : ByteArray) (fmt : «core:deflate/Format») (mx F : Nat) : Prop :=
-  data.size = 0 → Reaches F («core:deflate/decode_at» (sliceOf input) (linAt 0 0) 0 fmt (newOut (clampMax mx)))
-||||||| 3ff3fb7d3
-/-- On an empty input, `decode_at` fails from a fresh output, whatever it took
-from the heap and gave back. -/
-def EmptyFails (input : Bytes) (data : ByteArray) (fmt : «core:zlib/Format») (mx F : Nat) : Prop :=
-  data.size = 0 → Reaches F («core:zlib/decode_at» (sliceOf input) (linAt 0 0) 0 fmt (newOut (clampMax mx)))
-=======
 /-- On an empty input, `decode_at` fails from a fresh output, giving back what
 it took from the heap. -/
-def EmptyFails (input : Bytes) (data : ByteArray) (fmt : «core:zlib/Format») (mx F : Nat) : Prop :=
-  data.size = 0 → Reaches F («core:zlib/decode_at» (sliceOf input) (linAt 0 0) 0 fmt (newOut (clampMax mx)))
->>>>>>> origin/main
+def EmptyFails (input : Bytes) (data : ByteArray) (fmt : «core:deflate/Format») (mx F : Nat) : Prop :=
+  data.size = 0 → Reaches F («core:deflate/decode_at» (sliceOf input) (linAt 0 0) 0 fmt (newOut (clampMax mx)))
     (fun m => ∃ bins fr, Heap [] bins fr m ∧ fr + wide 5800 < 2 ^ 32)
     (fun r m => ∃ e, r = (.Err e, newOut (clampMax mx)) ∧ (∃ bs bins fr, Heap bs bins fr m) ∧ m.blocks = [])
 
@@ -730,36 +686,16 @@ def FirstReaches (input : Bytes) (data : ByteArray) (fmt : «core:deflate/Format
     (M : Except Error (ByteArray × Nat)) (mx F K L : Nat) (Q : Output → Prop) (Hd : HdrOpt → Prop) : Prop :=
   ∀ E p fr, 0 < data.size → p + data.size < 2 ^ 32 →
     fr + K + wide 5800 + 8 * (min (clampMax mx) L + 273) + 1024 < 2 ^ 32 →
-<<<<<<< HEAD
     Reaches F («core:deflate/decode_at» (sliceOf input) (linAt p data.size) 0 fmt (newOut (clampMax mx)))
-      (OutG fr 0 .empty [(p, data.size)] (Holds p data 0 data.size) (newOut (clampMax mx)).bytes .empty)
-      (DPost M data p (clampMax mx) (fr + wide 5800) Q Hd)
-||||||| 3ff3fb7d3
-    Reaches F («core:zlib/decode_at» (sliceOf input) (linAt p data.size) 0 fmt (newOut (clampMax mx)))
-      (OutG fr 0 .empty [(p, data.size)] (Holds p data 0 data.size) (newOut (clampMax mx)).bytes .empty)
-      (DPost M data p (clampMax mx) (fr + wide 5800) Q Hd)
-=======
-    Reaches F («core:zlib/decode_at» (sliceOf input) (linAt p data.size) 0 fmt (newOut (clampMax mx)))
       (OutG fr 0 .empty [(p, data.size)] E (Holds p data 0 data.size) (newOut (clampMax mx)).bytes .empty)
       (DPost M data p (clampMax mx) (fr + wide 5800) E Q Hd)
->>>>>>> origin/main
 
 /-- In a format of one stream, `decompress`'s loop over the members after the
 first leaves on its first pass. -/
 theorem cont_single {W : Except Error (ByteArray × Nat)} {data : ByteArray} {p mx base F : Nat}
-<<<<<<< HEAD
     {Q : Output → Prop} {Hd : HdrOpt → Prop} {bytes : «core:prelude/slice.wado/Slice<u8>»} {fmt : «core:deflate/Format»}
-    (hg : (fmt == .Gzip) = false) (hF : 0 < F) (r : DRes) (mem : Mem) (h : DPost W data p mx base Q Hd r mem) :
-    Cont W data p mx bytes fmt F r mem := by
-||||||| 3ff3fb7d3
-    {Q : Output → Prop} {Hd : HdrOpt → Prop} {bytes : «core:prelude/slice.wado/Slice<u8>»} {fmt : «core:zlib/Format»}
-    (hg : (fmt == .Gzip) = false) (hF : 0 < F) (r : DRes) (mem : Mem) (h : DPost W data p mx base Q Hd r mem) :
-    Cont W data p mx bytes fmt F r mem := by
-=======
-    {Q : Output → Prop} {Hd : HdrOpt → Prop} {bytes : «core:prelude/slice.wado/Slice<u8>»} {fmt : «core:zlib/Format»}
     (hg : (fmt == .Gzip) = false) (hF : 0 < F) (r : DRes) (mem : Mem) (h : DPost W data p mx base E Q Hd r mem) :
     Cont W data p mx E bytes fmt F r mem := by
->>>>>>> origin/main
   obtain ⟨⟨k, hdr⟩ | e, o⟩ := r
   · obtain ⟨out, t, hz, rfl, ht, hsz, hol, hmv, hO, -⟩ := h
     exact ⟨_, mem, loop_exits (H := fun _ => True) _ _ (fun _ => _) 0 F _ rfl hF
@@ -807,19 +743,9 @@ theorem fresh_input (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx
 /-- `Output::to_list` copies the output out of its block. -/
 theorem to_list_ok {base : Nat} {S : List (Nat × Nat)} {Fr : Mem → Prop} (o : Output) (out : ByteArray) (mem : Mem)
     (F : Nat) (hol : o.len = Int32.ofNat out.size) (hsz : out.size < 2 ^ 30) (hF : out.size < F)
-<<<<<<< HEAD
-    (hO : OutG base 0 .empty S Fr o.bytes out mem) :
-    «core:deflate/core:deflate/Output::to_list» o mem F = .ok ({ repr := out.data, used := Int32.ofNat out.size }, mem) := by
-  obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, -, -, hhold⟩ := hO
-||||||| 3ff3fb7d3
-    (hO : OutG base 0 .empty S Fr o.bytes out mem) :
-    «core:zlib/core:zlib/Output::to_list» o mem F = .ok ({ repr := out.data, used := Int32.ofNat out.size }, mem) := by
-  obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, -, -, hhold⟩ := hO
-=======
     (hO : OutG base 0 .empty S E Fr o.bytes out mem) :
-    «core:zlib/core:zlib/Output::to_list» o mem F = .ok ({ repr := out.data, used := Int32.ofNat out.size }, mem) := by
+    «core:deflate/core:deflate/Output::to_list» o mem F = .ok ({ repr := out.data, used := Int32.ofNat out.size }, mem) := by
   obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, -, -, -, hhold⟩ := hO
->>>>>>> origin/main
   have hassert : (decide ((0 : Int32) ≤ Int32.ofNat out.size) &&
       decide (Int32.ofNat out.size ≤ Int32.ofNat cap)) = true := by
     simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -916,22 +842,10 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     (Q : Output → Prop) {Hd : HdrOpt → Prop} (hreach : FirstReaches input data fmt M mx F K L Q Hd)
     (hcont : ∀ E p fr, 0 < data.size → p + data.size < 2 ^ 32 →
       fr + K + wide 5800 + 8 * (min (clampMax mx) L + 273) + 1024 < 2 ^ 32 → ∀ r mem,
-<<<<<<< HEAD
-      DPost M data p (clampMax mx) (fr + wide 5800) Q Hd r mem →
-      Cont W data p (clampMax mx) (sliceOf input) fmt F r mem) :
-    ∃ r mem', (init *> «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input fmt
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
-||||||| 3ff3fb7d3
-      DPost M data p (clampMax mx) (fr + wide 5800) Q Hd r mem →
-      Cont W data p (clampMax mx) (sliceOf input) fmt F r mem) :
-    ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input fmt
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
-=======
       DPost M data p (clampMax mx) (fr + wide 5800) E Q Hd r mem →
       Cont W data p (clampMax mx) E (sliceOf input) fmt F r mem) :
-    ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input fmt
+    ∃ r mem', (init *> «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input fmt
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧
->>>>>>> origin/main
       match S with
       | .ok out => r = if out.size ≤ mx then .Ok { repr := out.data, used := Int32.ofNat out.size }
           else .Err .OutputExceedsMax
@@ -1196,16 +1110,8 @@ theorem zlib_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx 
     refine ⟨_, mem, zlib_short input data hr _ _ mem F h6, ?_⟩
     exact ⟨fun r hz => by have := zlibAt_bounds data r.1 r.2 hz; omega, rfl, .empty,
       OutG.mono (Nat.le_add_right _ _) hO⟩
-<<<<<<< HEAD
   simp only [«core:deflate/decode_at»]
-  refine Reaches.bind (zlib_at_reaches input data hr (linAt p data.size) p (clampMax mx) fr F rfl rfl (by omega) hp32
-||||||| 3ff3fb7d3
-  simp only [«core:zlib/decode_at»]
-  refine Reaches.bind (zlib_at_reaches input data hr (linAt p data.size) p (clampMax mx) fr F rfl rfl (by omega) hp32
-=======
-  simp only [«core:zlib/decode_at»]
   refine Reaches.bind (zlib_at_reaches (E := E) input data hr (linAt p data.size) p (clampMax mx) fr F rfl rfl (by omega) hp32
->>>>>>> origin/main
     hcm hroom' hF1 hF2) ?_
   rintro ⟨r, o⟩
   rcases r with k | e
@@ -1219,16 +1125,8 @@ returns what `Zlib.decompress .zlib` does, an output past `max` as
 heap. -/
 theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
     (hmem : data.size + 8 * min mx (peak data) + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 30 + data.size * 8 < F) :
-<<<<<<< HEAD
     ∃ r mem', (init *> «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input .Zlib
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
-||||||| 3ff3fb7d3
-    ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input .Zlib
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
-=======
-    ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input .Zlib
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧
->>>>>>> origin/main
       match Zlib.decompress .zlib data with
       | .ok out => r = if out.size ≤ mx then .Ok { repr := out.data, used := Int32.ofNat out.size }
           else .Err .OutputExceedsMax

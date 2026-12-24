@@ -50,64 +50,26 @@ theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s mx
     Reaches F (slowPass input (seek st data pos b) (outWith o bytes (s + out.size)) default)
       (OutG base s pre S E Fr bytes out)
       (fun r mem => match r with
-<<<<<<< HEAD
-        | .next x => ∃ n', n' < n ∧ Inv st data o base s mx pre S Fr lt dt w R n' x mem
-        | .done e z => Exit st data o base s mx pre S Fr R (e, z) mem) := by
+        | .next x => ∃ n', n' < n ∧ Inv st data o base s mx pre S E Fr lt dt w R n' x mem
+        | .done e z => Exit st data o base s mx pre S E Fr R (e, z) mem) := by
   simp only [slowPass, «core:deflate/core:deflate/InflateState::position», pure_bind]
   refine Reaches.bind (pass_grows (fun o' => «core:deflate/inflate_symbol» (seek st data pos b) input o') o bytes out
-    (fun bytes' P B cap => SymPost st data (outWith o bytes' 0) s mx P cap (Around base S Fr pre P B) out
+    (fun bytes' P B cap => SymPost st data (outWith o bytes' 0) s mx P cap (Around base S E Fr pre P B) out
       (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm oq.hpre
     (Nat.le_min.mpr ⟨hs, hR.cap hc⟩)
     (fun o2 mem1 mem2 h1 h2 => symbol_moved input _ _ o2 mem1 mem2 F h1 h2)
     (fun bytes' P B cap hb' hc hroom hcB hB31 => symbol_reaches (cc.frame fun _ h => h.1)
       (oq.outp hb' hc (by omega) (Around.framed rm.hFr hcB)) pos b F out hf hb hs hroom
       (by have := rm.hF; omega))) ?_
-  rintro ⟨r, st', o'⟩ mem ⟨bytes', P, B, cap, hb', hc, hroom, hcB, hB31, hB4, hq⟩
-||||||| 3ff3fb7d3
-        | .next x => ∃ n', n' < n ∧ Inv st data o base s mx pre S Fr lt dt w R n' x mem
-        | .done e z => Exit st data o base s mx pre S Fr R (e, z) mem) := by
-  intro mem hm
-  obtain ⟨a, mem', e, bytes', P, B, cap, hb', hc, hroom, hcB, hB31, hB4, hq⟩ :=
-    pass_grows (fun o' => slowPass input (seek st data pos b) o' default) o bytes out
-      (fun bytes' P B cap => SymPost st data (outWith o bytes' 0) s mx P cap (Around base S Fr pre P B) default out
-        (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm oq.hpre
-      (Nat.le_min.mpr ⟨hs, hR.cap hc⟩)
-      (fun o2 mem1 mem2 h1 h2 => slowPass_moved input _ _ o2 default mem1 mem2 F h1 h2)
-      (fun bytes' P B cap hb' hc hroom hcB hB31 => slow_pass (cc.frame fun _ h => h.1)
-        (oq.outp hb' hc (by omega) (Around.framed rm.hFr hcB)) pos b F out hf hb hs hroom
-        (by have := rm.hF; omega) default)
-      mem hm
-  refine ⟨a, mem', e, ?_⟩
-=======
-        | .next x => ∃ n', n' < n ∧ Inv st data o base s mx pre S E Fr lt dt w R n' x mem
-        | .done e z => Exit st data o base s mx pre S E Fr R (e, z) mem) := by
-  intro mem hm
-  obtain ⟨a, mem', e, bytes', P, B, cap, hb', hc, hroom, hcB, hB31, hB4, hmvb, hq⟩ :=
-    pass_grows (fun o' => slowPass input (seek st data pos b) o' default) o bytes out
-      (fun bytes' P B cap => SymPost st data (outWith o bytes' 0) s mx P cap (Around base S E Fr pre P B) default out
-        (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm oq.hpre
-      (Nat.le_min.mpr ⟨hs, hR.cap hc⟩)
-      (fun o2 mem1 mem2 h1 h2 => slowPass_moved input _ _ o2 default mem1 mem2 F h1 h2)
-      (fun bytes' P B cap hb' hc hroom hcB hB31 => slow_pass (cc.frame fun _ h => h.1)
-        (oq.outp hb' hc (by omega) (Around.framed rm.hFr hcB)) pos b F out hf hb hs hroom
-        (by have := rm.hF; omega) default)
-      mem hm
-  refine ⟨a, mem', e, ?_⟩
->>>>>>> origin/main
+  rintro ⟨r, st', o'⟩ mem ⟨bytes', P, B, cap, hb', hc, hroom, hcB, hB31, hB4, hmvb, hq⟩
   cases hsym : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ with
   | error err _ =>
     rw [hsym] at hq
     obtain ⟨e', hx, hk, hO'⟩ := hq
     simp only at hx
     subst hx
-<<<<<<< HEAD
     exact ⟨_, mem, rfl, rfl, hR.err hsym s mx e', bytes', out, ⟨hk.1, hk.2.1, hk.2.2⟩, P, B, cap, hb', hc, by omega,
-      hcB, hB31, hB4, hO'⟩
-||||||| 3ff3fb7d3
-    exact ⟨rfl, hR.err hsym s mx e', bytes', out, hk, P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hO'⟩
-=======
-    exact ⟨rfl, hR.err hsym s mx e', bytes', out, hk, P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hmvb, hO'⟩
->>>>>>> origin/main
+      hcB, hB31, hB4, hmvb, hO'⟩
   | ok ended st' =>
     obtain ⟨pos', out'⟩ := st'
     have hmv := symbol_moves lt.lens dt.lens data w pos out ended _ hsym
@@ -116,52 +78,22 @@ theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s mx
     cases ended with
     | false =>
       by_cases hmx : s + out'.size ≤ mx
-<<<<<<< HEAD
       · obtain ⟨b', hf', hb'', hr, hO'⟩ := hq.1 hmx
         cases hr
         exact ⟨_, mem, rfl, data.size * 8 - pos', by omega, pos', b', out', bytes', rfl, hf', hb'',
           hmx, ⟨P, B, cap, hb', hc, by omega, hcB, hB31,
-            Nat.le_trans hB4 (Nat.mul_le_mul_left 4 (Nat.add_le_add_right (Nat.add_le_add_left hmv.1 s) 273)), hO'⟩,
-||||||| 3ff3fb7d3
-      · obtain ⟨b', hf', hb'', rfl, hO'⟩ := hq.1 hmx
-        exact ⟨data.size * 8 - pos', by omega, pos', b', out', bytes', rfl, hf', hb'', hmx,
-          ⟨P, B, cap, hb', hc, by omega, hcB, hB31,
-            Nat.le_trans hB4 (Nat.mul_le_mul_left 4 (Nat.add_le_add_right (Nat.add_le_add_left hmv.1 s) 273)), hO'⟩,
-=======
-      · obtain ⟨b', hf', hb'', rfl, hO'⟩ := hq.1 hmx
-        exact ⟨data.size * 8 - pos', by omega, pos', b', out', bytes', rfl, hf', hb'', hmx,
-          ⟨P, B, cap, hb', hc, by omega, hcB, hB31,
             Nat.le_trans hB4 (Nat.mul_le_mul_left 4 (Nat.add_le_add_right (Nat.add_le_add_left hmv.1 s) 273)), hmvb, hO'⟩,
->>>>>>> origin/main
           hR.next hsym, rfl⟩
       · obtain ⟨hx, hk, hO'⟩ := hq.2 (by omega)
         simp only at hx
         subst hx
-<<<<<<< HEAD
         exact ⟨_, mem, rfl, rfl, (hR.next hsym).full (by simp only; omega), bytes', out,
-          ⟨hk.1, hk.2.1, hk.2.2⟩, P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hO'⟩
-||||||| 3ff3fb7d3
-        exact ⟨rfl, (hR.next hsym).full (by simp only; omega), bytes', out, hk, P, B, cap, hb', hc, by omega, hcB, hB31,
-          hB4, hO'⟩
-=======
-        exact ⟨rfl, (hR.next hsym).full (by simp only; omega), bytes', out, hk, P, B, cap, hb', hc, by omega, hcB, hB31,
-          hB4, hmvb, hO'⟩
->>>>>>> origin/main
+          ⟨hk.1, hk.2.1, hk.2.2⟩, P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hmvb, hO'⟩
     | true =>
-<<<<<<< HEAD
       obtain ⟨rfl, b', hf', hb'', hr, hO'⟩ := hq
       cases hr
       exact ⟨_, mem, rfl, rfl, pos', out', hR.stop hsym, hs, b', bytes', hf', hb'', rfl, rfl,
-        ⟨P, B, cap, hb', hc, by omega, hcB, hB31, by omega, hO'⟩⟩
-||||||| 3ff3fb7d3
-      obtain ⟨rfl, b', hf', hb'', rfl, hO'⟩ := hq
-      exact ⟨rfl, pos', out', hR.stop hsym, hs, b', bytes', hf', hb'', rfl, rfl,
-        ⟨P, B, cap, hb', hc, by omega, hcB, hB31, by omega, hO'⟩⟩
-=======
-      obtain ⟨rfl, b', hf', hb'', rfl, hO'⟩ := hq
-      exact ⟨rfl, pos', out', hR.stop hsym, hs, b', bytes', hf', hb'', rfl, rfl,
         ⟨P, B, cap, hb', hc, by omega, hcB, hB31, by omega, hmvb, hO'⟩⟩
->>>>>>> origin/main
 
 /-- A pass of `inflate_codes`' loop. -/
 theorem codes_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s mx w)
@@ -203,19 +135,9 @@ theorem codes_runs (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s m
     (rm : Room base (min mx Lc) F S Fr) (pos b fuel : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b)
     (hb : b < 8) (hs : s + out.size ≤ mx) (hfu : data.size * 8 - pos < fuel)
     (hc : CapOk (codes lt.huff dt.huff fuel ⟨data, w⟩ ⟨pos, out⟩) s Lc) (hF : data.size * 8 + 258 < F) :
-<<<<<<< HEAD
     Reaches F («core:deflate/inflate_codes» (seek st data pos b) input (outWith o bytes (s + out.size)))
-      (OutG base s pre S Fr bytes out)
-      (fun r => CodesPost st data o base s mx pre S Fr (codes lt.huff dt.huff fuel ⟨data, w⟩ ⟨pos, out⟩) r) := by
-||||||| 3ff3fb7d3
-    Reaches F («core:zlib/inflate_codes» (seek st data pos b) input (outWith o bytes (s + out.size)))
-      (OutG base s pre S Fr bytes out)
-      (fun r => CodesPost st data o base s mx pre S Fr (codes lt.huff dt.huff fuel ⟨data, w⟩ ⟨pos, out⟩) r) := by
-=======
-    Reaches F («core:zlib/inflate_codes» (seek st data pos b) input (outWith o bytes (s + out.size)))
       (OutG base s pre S E Fr bytes out)
       (fun r => CodesPost st data o base s mx pre S E Fr (codes lt.huff dt.huff fuel ⟨data, w⟩ ⟨pos, out⟩) r) := by
->>>>>>> origin/main
   rw [codes_eq]
   let R := codes lt.huff dt.huff fuel ⟨data, w⟩ ⟨pos, out⟩
   refine Reaches.bind ((loop_measure (codesPass input) (Inv st data o base s mx pre S E Fr lt dt w R)

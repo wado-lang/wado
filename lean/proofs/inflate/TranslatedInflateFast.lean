@@ -623,16 +623,8 @@ theorem fast_runs {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     {pre : ByteArray} {S : List (Nat × Nat)} (oq : Outq o pre s mx w) (rm : Room base (min mx Lc) F S Fr)
     (R : Zlib.Result Unit) (hc : CapOk R s Lc) (pos b : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b) (hb : b < 40) (hs : s + out.size ≤ mx)
     (hF : data.size * 8 + 258 < F) (hR : Rel lt dt data w R pos out) :
-<<<<<<< HEAD
     Reaches F («core:deflate/inflate_fast» (seek st data pos b) input (outWith o bytes (s + out.size)))
-      (OutG base s pre S Fr bytes out) (FastRes st data o base s mx pre S Fr lt dt w R pos) := by
-||||||| 3ff3fb7d3
-    Reaches F («core:zlib/inflate_fast» (seek st data pos b) input (outWith o bytes (s + out.size)))
-      (OutG base s pre S Fr bytes out) (FastRes st data o base s mx pre S Fr lt dt w R pos) := by
-=======
-    Reaches F («core:zlib/inflate_fast» (seek st data pos b) input (outWith o bytes (s + out.size)))
       (OutG base s pre S E Fr bytes out) (FastRes st data o base s mx pre S E Fr lt dt w R pos) := by
->>>>>>> origin/main
   obtain ⟨hsz, h8, hpb, hb64⟩ := hf
   rw [fast_eq]
   simp (disch := omega) only [seek_bits, i32_lit, i32_lt, show b < 64 by omega, decide_true, Bool.not_true,

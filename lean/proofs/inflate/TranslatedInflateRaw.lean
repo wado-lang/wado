@@ -17,27 +17,13 @@ once it has dropped the table block it took. -/
 theorem raw_empty (input : Input) (o : Output) {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
     (hpi : input.block.ptr = Int32.ofNat 0) (h : Heap [] bins fr mem) (hF : 2 ^ 16 < F)
     (hroom : fr + wide 5800 < 2 ^ 32) :
-<<<<<<< HEAD
     ∃ e mem' bs' bins' fr', «core:deflate/inflate_raw_ex» input (Int32.ofNat 0) (Int32.ofNat 0) o mem F =
-      .ok ((.Err e, { o with start := o.len }), mem') ∧ Heap bs' bins' fr' mem' := by
-||||||| 3ff3fb7d3
-    ∃ e mem' bs' bins' fr', «core:zlib/inflate_raw_ex» input (Int32.ofNat 0) (Int32.ofNat 0) o mem F =
-      .ok ((.Err e, { o with start := o.len }), mem') ∧ Heap bs' bins' fr' mem' := by
-=======
-    ∃ e mem' bs' bins' fr', «core:zlib/inflate_raw_ex» input (Int32.ofNat 0) (Int32.ofNat 0) o mem F =
       .ok ((.Err e, { o with start := o.len }), mem') ∧ Heap bs' bins' fr' mem' ∧ mem'.blocks = [] := by
->>>>>>> origin/main
   obtain ⟨mem1, Q, bs1, bins1, fr1, hnew, hh1, -, hbl, -⟩ := TranslatedInflateNew.new_ok mem F (Int32.ofNat 0)
     (Int32.ofNat 0 + Int32.ofNat 0) h (by simp; omega) (by omega) hroom
   obtain ⟨mem2, bs2, bins2, hfree, hh2, hbl2, -⟩ :=
     realloc_free_ok mem1 F Q 5800 hh1 (by rw [hbl]; exact List.mem_cons_self) (Int32.ofNat 5800) 16
-<<<<<<< HEAD
-  refine ⟨.TruncatedDeflateData, mem2, bs2, bins2, fr1, ?_, hh2⟩
-||||||| 3ff3fb7d3
-  refine ⟨.InvalidDeflateData, mem2, bs2, bins2, fr1, ?_, hh2⟩
-=======
-  refine ⟨.InvalidDeflateData, mem2, bs2, bins2, fr1, ?_, hh2, by simp [hbl2, hbl, h.nil_blocks]⟩
->>>>>>> origin/main
+  refine ⟨.TruncatedDeflateData, mem2, bs2, bins2, fr1, ?_, hh2, by simp [hbl2, hbl, h.nil_blocks]⟩
   rw [raw_eq, bind_ok _ _ _ _ _ _ hnew]
   let st := TranslatedInflateNew.newState (Int32.ofNat 0) (Int32.ofNat 0 + Int32.ofNat 0) Q
   have hy := need_bits_checked_yields st .empty input 0 0 0 3 F hpi ⟨by decide, rfl, Nat.le_refl _, by decide⟩
@@ -117,19 +103,9 @@ theorem lin_len (p n : Nat) : «core:linear/core:linear/LinearArray<u8>::len» (
 theorem raw_empty_fails (input : Bytes) (data : ByteArray) (mx F : Nat) (hF : 2 ^ 16 < F) :
     EmptyFails input data .Raw mx F := by
   intro _ m ⟨bins, fr, hh, hroom⟩
-<<<<<<< HEAD
-  obtain ⟨e, m', bs', bins', fr', he, hh'⟩ := raw_empty (linAt 0 0) (newOut (clampMax mx)) m F rfl hh hF hroom
-  refine ⟨_, m', ?_, e, rfl, bs', bins', fr', hh'⟩
-  simp only [«core:deflate/decode_at», lin_len, pure_bind]
-||||||| 3ff3fb7d3
-  obtain ⟨e, m', bs', bins', fr', he, hh'⟩ := raw_empty (linAt 0 0) (newOut (clampMax mx)) m F rfl hh hF hroom
-  refine ⟨_, m', ?_, e, rfl, bs', bins', fr', hh'⟩
-  simp only [«core:zlib/decode_at», lin_len, pure_bind]
-=======
   obtain ⟨e, m', bs', bins', fr', he, hh', hbl⟩ := raw_empty (linAt 0 0) (newOut (clampMax mx)) m F rfl hh hF hroom
   refine ⟨_, m', ?_, e, rfl, ⟨bs', bins', fr', hh'⟩, hbl⟩
-  simp only [«core:zlib/decode_at», lin_len, pure_bind]
->>>>>>> origin/main
+  simp only [«core:deflate/decode_at», lin_len, pure_bind]
   rw [show (0 : Int32) = Int32.ofNat 0 from rfl, i32_sub _ _ (Nat.le_refl _), bind_ok _ _ _ _ _ _ he]
   rfl
 
@@ -179,16 +155,8 @@ heap. -/
 theorem decompress_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
     (hmem : data.size + 8 * min mx (rawPeak data) + 2 ^ 16 < 2 ^ 32)
     (hF : 2 ^ 30 + data.size * 8 < F) :
-<<<<<<< HEAD
     ∃ r mem', (init *> «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input .Raw
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
-||||||| 3ff3fb7d3
-    ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input .Raw
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
-=======
-    ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input .Raw
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧
->>>>>>> origin/main
       match Zlib.decompress .raw data with
       | .ok out => r = if out.size ≤ mx then .Ok { repr := out.data, used := Int32.ofNat out.size }
           else .Err .OutputExceedsMax

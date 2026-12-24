@@ -201,16 +201,8 @@ theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (pre : ByteAr
 theorem reserve_reaches (o : Output) (bytes : Arr) (base s n F : Nat) (pre : ByteArray) (S : List (Nat × Nat))
     (Fr : Mem → Prop) (out : ByteArray) (hFr : Supported Fr S) (hpre : pre.size ≤ s)
     (hmem : base + 8 * (s + out.size + n) + 1024 < 2 ^ 32) (hF : 2 ^ 27 + 33 < F) :
-<<<<<<< HEAD
     Reaches F («core:deflate/core:deflate/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat n))
-      (OutG base s pre S Fr bytes out)
-||||||| 3ff3fb7d3
-    Reaches F («core:zlib/core:zlib/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat n))
-      (OutG base s pre S Fr bytes out)
-=======
-    Reaches F («core:zlib/core:zlib/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat n))
       (OutG base s pre S E Fr bytes out)
->>>>>>> origin/main
       (fun r mem => ∃ bytes' P B cap, r = ((), outWith o bytes' (s + out.size)) ∧
         bytes'.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧ bytes'.len = Int32.ofNat cap ∧
         s + out.size + n ≤ cap ∧ cap ≤ B ∧ B < 2 ^ 31 ∧

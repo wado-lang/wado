@@ -397,16 +397,8 @@ theorem exit_err (L : Loop input data Pi mi Q o base s mx Lc w F pre) {R : Zlib.
     (he : ErrOk R s mx e) :
     Reaches F («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop» (codesAt Q).block >>= fun _ =>
         pure (Step.done 1 (outWith o bytes (s + out.size), st',
-<<<<<<< HEAD
           «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Err e)))
-      (OutG base s pre (blks Pi mi Q) (Holds Pi data 0 data.size) bytes out) (fun r mem => match r with
-||||||| 3ff3fb7d3
-          «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Err e)))
-      (OutG base s pre (blks Pi mi Q) (Holds Pi data 0 data.size) bytes out) (fun r mem => match r with
-=======
-          «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Err e)))
       (OutG base s pre (blks Pi mi Q) E (Holds Pi data 0 data.size) bytes out) (fun r mem => match r with
->>>>>>> origin/main
         | .next x' => N x' mem
         | .done e z => Done data Pi mi Q o base s mx pre E R (e, z) mem) :=
   (drop_reaches _ L.oq.hpre (holds_supported Pi mi data L.hdi) L.hPQ).mono (fun _ h => h)
@@ -565,20 +557,10 @@ theorem codes_tail (L : Loop input data Pi mi Q o base s mx Lc w F pre) {R : Zli
     (hlc : TranslatedInflateDecode.Complete 1 lt.R0 lt.la lt.lo lt.n lt.wa) (hdc : DistOk dt.R0 dt.la dt.lo dt.n dt.wa)
     (hlo : lt.ts = 0) (hlb : lb = Int32.ofNat lt.root) (hdo : dO = Int32.ofNat dt.ts) (hdb : db = Int32.ofNat dt.droot)
     (hts : dt.ts ≤ 852) (hf : Fits data pos' b') (hb : b' < 8) (hs : s + out.size ≤ mx) (hc : CapOk R s Lc) :
-<<<<<<< HEAD
     Reaches F («core:deflate/inflate_codes» (seek (setTabs st la wr lb dO db) data pos' b') input
         (outWith o bytes (s + out.size)) >>=
         tailOf (Int32.ofNat fin != 0))
-      (OutG base s pre (blks Pi mi Q)
-||||||| 3ff3fb7d3
-    Reaches F («core:zlib/inflate_codes» (seek (setTabs st la wr lb dO db) data pos' b') input
-        (outWith o bytes (s + out.size)) >>= tailOf fin)
-      (OutG base s pre (blks Pi mi Q)
-=======
-    Reaches F («core:zlib/inflate_codes» (seek (setTabs st la wr lb dO db) data pos' b') input
-        (outWith o bytes (s + out.size)) >>= tailOf fin)
       (OutG base s pre (blks Pi mi Q) E
->>>>>>> origin/main
         (fun m => Holds Pi data 0 data.size m ∧ Words Q (lt.words 1) m ∧ Words Q dt.dwords m) bytes out)
       (fun r mem => match r with
         | .next x' => ∃ n', n' < f + 1 ∧ At data Pi mi Q o base s mx w pre E R n' x' mem
@@ -692,20 +674,10 @@ theorem raw_step (L : Loop input data Pi mi Q o base s mx Lc w F pre) (R : Zlib.
   intro mem hA
   obtain ⟨st, pos, b, out, bytes, rfl, hB, hf, hb, hs, hO, hR, hn⟩ := hA
   revert mem
-<<<<<<< HEAD
-  have hH : ∀ mem, OutG base s pre (blks Pi mi Q) (Holds Pi data 0 data.size) bytes out mem →
-      Holds Pi data 0 data.size mem := fun mem ⟨_, _, _, _, _, _, _, _, _, h, _⟩ => h.2.2.2.1
-  rw [raw_opens]
-  simp only [«core:deflate/open_block», bind_assoc]
-||||||| 3ff3fb7d3
-  have hH : ∀ mem, OutG base s pre (blks Pi mi Q) (Holds Pi data 0 data.size) bytes out mem →
-      Holds Pi data 0 data.size mem := fun mem ⟨_, _, _, _, _, _, _, _, _, h, _⟩ => h.2.2.2.1
-  simp only [rawBody]
-=======
   have hH : ∀ mem, OutG base s pre (blks Pi mi Q) E (Holds Pi data 0 data.size) bytes out mem →
       Holds Pi data 0 data.size mem := fun mem ⟨_, _, _, _, _, _, _, _, _, _, h, _⟩ => h.2.2.2.1
-  simp only [rawBody]
->>>>>>> origin/main
+  rw [raw_opens]
+  simp only [«core:deflate/open_block», bind_assoc]
   refine Reaches.bind_yields (need_bits_checked_yields st data input Pi pos b 3 F L.hpi hf hB.he (by decide)
     (by have := L.hFd; omega)) hH ?_
   by_cases hp : pos + 3 ≤ data.size * 8
@@ -773,7 +745,6 @@ theorem raw_step (L : Loop input data Pi mi Q o base s mx Lc w F pre) (R : Zlib.
         ⟨L.hpi, L.hil, hB.he, L.oq.hm, by have := L.oq.hmx; omega, fun _ h => h, L.hPi⟩
       have rm : Room base (min mx Lc) F (blks Pi mi Q) (Holds Pi data 0 data.size) :=
         ⟨Supported.mono (holds_supported Pi mi data L.hdi) (by simp [blks]), L.hmem, L.hF⟩
-<<<<<<< HEAD
       have hcap := cap_of (stage_grows hR hn hp hspec) hc
       rw [ByteArray.size_append, hsz] at hcap
       have hq4 : (q * 8 + 32) / 8 = q + 4 := by omega
@@ -783,65 +754,6 @@ theorem raw_step (L : Loop input data Pi mi Q o base s mx Lc w F pre) (R : Zlib.
       rintro a mem ⟨bytes', rfl, hO'⟩
       exact ok_tail hR hn hp hfin hspec hB ⟨g1, by omega, by omega, by omega⟩ (by omega)
         (by rw [ByteArray.size_append, hsz]; omega) mem hO'
-||||||| 3ff3fb7d3
-      by_cases hgood : ∃ pos' out', Zlib.stored ⟨data, w⟩ ⟨pos + 3, out⟩ = .ok () ⟨pos', out'⟩ ∧
-          s + out'.size ≤ mx
-      · obtain ⟨pos', out', hok, hmx⟩ := hgood
-        have hend := stored_end (by omega) hok
-        refine Reaches.bind (stored_ok c rm L.oq.hpre w (pos + 3) (b1 - 3) bytes out out' pos' hf3 (by omega) hok hmx
-          (Nat.le_min.mpr ⟨hmx, cap_of (stage_grows hR hn hp hok) hc⟩)) ?_
-        rintro a mem ⟨bytes', rfl, hO'⟩
-        refine (?_ : Reaches F _ (OutG base s pre (blks Pi mi Q) (Holds Pi data 0 data.size) bytes' out') _) mem hO'
-        dsimp only
-        exact ok_tail hR hn hp hfin hok hB ⟨g1, by omega, hend.2.1, by omega⟩ (by omega) hmx
-      · have hbad : ∀ pos' out', Zlib.stored ⟨data, w⟩ ⟨pos + 3, out⟩ = .ok () ⟨pos', out'⟩ →
-            mx < s + out'.size := fun pos' out' h => Nat.lt_of_not_le fun hle => hgood ⟨pos', out', h, hle⟩
-        have c' : TranslatedInflateStored.Ctx st input (outWith o bytes (s + out.size)) data Pi mx
-            (Holds Pi data 0 data.size) := { c with hm := L.oq.hm }
-        obtain ⟨e, p', b', hy, he⟩ := stored_err c' w (pos + 3) (b1 - 3) F out hf3 (by omega) rfl hs
-          (by have := L.hF; omega) hbad
-        refine Reaches.bind_yields hy hH ?_
-        dsimp only
-        simp only [seek_moved, seek_codes, hB.hm, hB.hc, codesAt_moved, Bool.not_false,
-          ↓reduceIte]
-        refine exit_err L _ bytes out e (errOk_stage hR hn hp ?_)
-        show ErrOk (Zlib.stored ⟨data, w⟩ ⟨pos + 3, out⟩) s mx e
-        rcases hst : Zlib.stored ⟨data, w⟩ ⟨pos + 3, out⟩ with ⟨⟨⟩, ⟨p2, o2⟩⟩ | ⟨err, st'⟩
-        · refine ⟨hbad _ _ hst, ?_⟩
-          rcases he with he | ⟨e', _, he'⟩
-          · exact he
-          · rw [hst] at he'; cases he'
-        · trivial
-=======
-      by_cases hgood : ∃ pos' out', Zlib.stored ⟨data, w⟩ ⟨pos + 3, out⟩ = .ok () ⟨pos', out'⟩ ∧
-          s + out'.size ≤ mx
-      · obtain ⟨pos', out', hok, hmx⟩ := hgood
-        have hend := stored_end (by omega) hok
-        refine Reaches.bind (stored_ok c rm L.oq.hpre w (pos + 3) (b1 - 3) bytes out out' pos' hf3 (by omega) hok hmx
-          (Nat.le_min.mpr ⟨hmx, cap_of (stage_grows hR hn hp hok) hc⟩)) ?_
-        rintro a mem ⟨bytes', rfl, hO'⟩
-        refine (?_ : Reaches F _ (OutG base s pre (blks Pi mi Q) E (Holds Pi data 0 data.size) bytes' out') _) mem hO'
-        dsimp only
-        exact ok_tail hR hn hp hfin hok hB ⟨g1, by omega, hend.2.1, by omega⟩ (by omega) hmx
-      · have hbad : ∀ pos' out', Zlib.stored ⟨data, w⟩ ⟨pos + 3, out⟩ = .ok () ⟨pos', out'⟩ →
-            mx < s + out'.size := fun pos' out' h => Nat.lt_of_not_le fun hle => hgood ⟨pos', out', h, hle⟩
-        have c' : TranslatedInflateStored.Ctx st input (outWith o bytes (s + out.size)) data Pi mx
-            (Holds Pi data 0 data.size) := { c with hm := L.oq.hm }
-        obtain ⟨e, p', b', hy, he⟩ := stored_err c' w (pos + 3) (b1 - 3) F out hf3 (by omega) rfl hs
-          (by have := L.hF; omega) hbad
-        refine Reaches.bind_yields hy hH ?_
-        dsimp only
-        simp only [seek_moved, seek_codes, hB.hm, hB.hc, codesAt_moved, Bool.not_false,
-          ↓reduceIte]
-        refine exit_err L _ bytes out e (errOk_stage hR hn hp ?_)
-        show ErrOk (Zlib.stored ⟨data, w⟩ ⟨pos + 3, out⟩) s mx e
-        rcases hst : Zlib.stored ⟨data, w⟩ ⟨pos + 3, out⟩ with ⟨⟨⟩, ⟨p2, o2⟩⟩ | ⟨err, st'⟩
-        · refine ⟨hbad _ _ hst, ?_⟩
-          rcases he with he | ⟨e', _, he'⟩
-          · exact he
-          · rw [hst] at he'; cases he'
-        · trivial
->>>>>>> origin/main
     · simp only [show (Int32.ofNat 1 == 0) = false by decide, show (Int32.ofNat 1 == 1) = true by decide,
         Bool.false_eq_true, ↓reduceIte, bind_assoc]
       show Reaches F («core:deflate/core:deflate/InflateState::load_fixed_tables» (seek st data (pos + 3) (b1 - 3)) >>=
@@ -927,19 +839,9 @@ theorem raw_runs (input : Input) (data : ByteArray) (Pi mi start : Nat) (o : Out
     (hmem : base + wide 5800 + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32) (hF : 2 ^ 27 + 33 < F)
     (hFd : data.size * 8 + 2 ^ 16 < F)
     (hc : CapOk (blocks (data.size * 8 + 1) ⟨data, w⟩ ⟨start * 8, .empty⟩) s Lc) :
-<<<<<<< HEAD
     Reaches F («core:deflate/inflate_raw_ex» input (Int32.ofNat start) (Int32.ofNat (data.size - start)) o)
-      (OutG base s pre [(Pi, mi)] (Holds Pi data 0 data.size) bytes .empty)
-      (RawPost data Pi mi { o with start := o.len } (base + wide 5800) s mx start pre
-||||||| 3ff3fb7d3
-    Reaches F («core:zlib/inflate_raw_ex» input (Int32.ofNat start) (Int32.ofNat (data.size - start)) o)
-      (OutG base s pre [(Pi, mi)] (Holds Pi data 0 data.size) bytes .empty)
-      (RawPost data Pi mi { o with start := o.len } (base + wide 5800) s mx start pre
-=======
-    Reaches F («core:zlib/inflate_raw_ex» input (Int32.ofNat start) (Int32.ofNat (data.size - start)) o)
       (fun m => OutG base s pre [(Pi, mi)] E (Holds Pi data 0 data.size) bytes .empty m ∧ TabRoom t m)
       (RawPost data Pi mi { o with start := o.len } (base + t) s mx start pre E
->>>>>>> origin/main
         (blocks (data.size * 8 + 1) ⟨data, w⟩ ⟨start * 8, .empty⟩)) := by
   rw [raw_eq]
   intro mem ⟨hO, ht⟩
@@ -987,16 +889,8 @@ theorem raw_runs (input : Input) (data : ByteArray) (Pi mi start : Nat) (o : Out
     simp only [seek_moved, seek_codes, hB'.hm, hB'.hc, codesAt_moved, Bool.not_false,
       ↓reduceIte]
     intro m3 hO3
-<<<<<<< HEAD
-    obtain ⟨r, m4, hr, rfl, hO4⟩ := drop_reaches (base := base + wide 5800) (s := s)
-      («core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Ok
-||||||| 3ff3fb7d3
-    obtain ⟨r, m4, hr, rfl, hO4⟩ := drop_reaches (base := base + wide 5800) (s := s)
-      («core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Ok
-=======
     obtain ⟨r, m4, hr, rfl, hO4, hsp⟩ := drop_reaches (base := base + t) (s := s)
-      («core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Ok
->>>>>>> origin/main
+      («core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Ok
         ((seek st data ((pos + 7) / 8 * 8) (b - b % 8)).next - Int32.ofNat start),
         outWith { o with start := o.len } bytes' (s + out.size)) oq.hpre (holds_supported Pi mi data hdi) hPQ m3 hO3
     refine ⟨_, m4, hr, pos, out, bytes', hR, by have := hf.2.2.1; omega, hs, ?_, rfl, hO4, hsp⟩
