@@ -36,9 +36,7 @@ use super::{AbstractSelections, Elaborator};
 use crate::ast::{AssociatedTypeDecl, AstId, AstVisitor, Attribute, walk_expr, walk_stmt};
 use crate::compiler_item::TraitAssocType;
 use crate::defs::{DefId, DefKind};
-use crate::elaborator::method_lookup::{
-    ImplParamSlots, impl_target_args, impl_target_head_args, impl_target_written_args,
-};
+use crate::elaborator::method_lookup::{ImplParamSlots, impl_target_args, impl_target_head_args};
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames, site_params};
 use crate::elaborator::sig;
@@ -1016,12 +1014,13 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
 impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// The type arguments a head writes, resolved in the current frame — the
     /// reading the impl frame binds through, so a block's recorded arguments
-    /// and its bound parameters share one set of positions.
+    /// and its bound parameters share one set of positions. `[..T]` writes
+    /// none, since its pack takes every element of the receiver.
     pub(super) fn resolve_written_type_args(&mut self, ty: &Type) -> Vec<TypeId> {
-        // Peeled as the frame peels it.
-        let Some(args) = impl_target_written_args(ty.referent()) else {
+        let args = impl_target_args(ty).unwrap_or_default();
+        if matches!(args, [Type::TypePackSpread(_)]) {
             return Vec::new();
-        };
+        }
         args.iter().map(|arg| self.resolve_type(arg)).collect()
     }
 

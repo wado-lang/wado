@@ -254,21 +254,14 @@ pub(super) struct MethodInferenceInput<'a> {
     pub span: Span,
 }
 
-/// The positions an `impl` target writes, `None` for a target writing none.
-/// Naming and matching both read it here, so neither pins a position the
-/// other leaves free (WEP 2026-08-12).
+/// The positions an `impl` target writes, `None` for a target writing none: a
+/// head's own arguments, a tuple's elements, or a function type, which names no
+/// head, as its one position. Naming and matching both read it here, so
+/// neither pins a position the other leaves free (WEP 2026-08-12).
 pub(super) fn impl_target_args(impl_ty: &Type) -> Option<&[Type]> {
     match impl_ty.referent() {
         Type::Tuple(elems) => Some(elems),
-        other => impl_target_written_args(other),
-    }
-}
-
-/// [`impl_target_args`] minus the tuple target: a head's own arguments, or a
-/// function type, which names no head, as its one position.
-pub(super) fn impl_target_written_args(impl_ty: &Type) -> Option<&[Type]> {
-    match impl_ty {
-        Type::Function(_) => Some(std::slice::from_ref(impl_ty)),
+        function @ Type::Function(_) => Some(std::slice::from_ref(function)),
         other => impl_target_head_args(other),
     }
 }

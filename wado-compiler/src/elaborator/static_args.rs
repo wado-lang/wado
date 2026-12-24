@@ -67,10 +67,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// level inferred from the receiver, and the `written` turbofish with
     /// inference filling each `_`. One function, so the bare and namespaced
     /// spellings cannot drift apart. `None` once a pack's grouping is reported.
+    /// `picked` is the declaration the call reaches; where it is none yet, any
+    /// of the name's stands in, and says nothing of its own block's slots.
     #[expect(clippy::too_many_arguments)]
     pub(super) fn static_call_type_args(
         &mut self,
         callee: StaticCallee<'_>,
+        picked: Option<&MethodSig>,
         raw_args: &[Expr],
         args: &[TypeId],
         expected_type: Option<TypeId>,
@@ -94,12 +97,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the method's own slot count says nothing about.
         let expected_args =
             self.expected_receiver_args(callee.receiver, callee.method_name, expected_type);
-        let sig = self.owner_static_sig(
-            callee.receiver,
-            callee.method_name,
-            SigChoice::Any,
-            &expected_args,
-        );
+        let sig = picked.cloned().or_else(|| {
+            self.owner_static_sig(
+                callee.receiver,
+                callee.method_name,
+                SigChoice::Any,
+                &expected_args,
+            )
+        });
         let own_slots = sig.as_ref().map_or(0, |sig| sig.own_type_params().len());
         let block_declares_none =
             (sig.as_ref()).is_none_or(|sig| sig.declaring_type_params().is_empty());
@@ -109,15 +114,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let solved = if names_own && block_declares_none {
             (Vec::new(), written)
         } else {
-            let (impl_args, inferred) = self.infer_static_method_type_args(
+            let (mut impl_args, inferred) = self.infer_static_method_type_args(
                 callee.receiver,
                 callee.method_name,
+                picked,
                 raw_args,
                 args,
                 expected_type,
                 span,
                 given,
             );
+            if picked.is_none()
+                && let Some(block) = sig.as_ref().and_then(|sig| sig.declaring_impl)
+            {
+                let table = self.tysys.type_table.borrow();
+                impl_args.truncate(table.impl_target_args(block).len());
+            }
             if !names_own {
                 self.merge_turbofish_type_args(&mut written, &inferred);
             }
@@ -185,12 +197,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// before its arguments resolved, fresh ones otherwise. Returns
     /// `(declaring_args, method_args)` — the first from `impl Container<T>`, the
     /// second from `fn make<U>()` — either possibly empty. A slot nothing
-    /// answers comes back as the declaration's own parameter.
+    /// answers comes back as the declaration's own parameter. `picked` is as
+    /// [`Self::static_call_type_args`] takes it.
     #[expect(clippy::too_many_arguments)]
-    pub(super) fn infer_static_method_type_args(
+    fn infer_static_method_type_args(
         &mut self,
         receiver: &ReceiverId,
         method_name: &str,
+        picked: Option<&MethodSig>,
         raw_args: &[Expr],
         args: &[TypeId],
         expected_type: Option<TypeId>,
@@ -208,6 +222,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 key,
                 owner,
                 method_name,
+                picked,
                 raw_args,
                 args,
                 expected_type,
@@ -215,9 +230,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 given,
             );
         }
-        let Some(sig) =
+        let Some(sig) = picked.cloned().or_else(|| {
             self.static_call_sig_or_inherited(key, method_name, SigChoice::Any, &expected_args)
-        else {
+        }) else {
             return (self.derived_impl_args(key, method_name, args), vec![]);
         };
         self.solve_static_slots(
@@ -366,6 +381,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         key: &ImplTargetKey,
         base_key: ImplTargetKey,
         method_name: &str,
+        picked: Option<&MethodSig>,
         raw_args: &[Expr],
         args: &[TypeId],
         expected_type: Option<TypeId>,
@@ -381,6 +397,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (inferred, method_args) = self.infer_static_method_type_args(
             &base,
             method_name,
+            picked,
             raw_args,
             &base_args,
             expected_at_base,
@@ -571,7 +588,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// What writing `link`, the receiver at the link declaring `sig`, and
     /// `trait_args` on its trait settles of `sig`: each type of its frame with
-    /// the written one standing for it.
+    /// the written one standing for it. A trait argument the block writes
+    /// without its parameters settles nothing, a `_` included: another impl may
+    /// write another.
     pub(super) fn settled_by_spelling(
         &self,
         sig: &MethodSig,
@@ -584,10 +603,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let slots = sig.declaring_type_params().iter().map(|&(_, slot)| slot);
             return slots.zip(args).collect();
         };
+        let on_trait = (table.impl_trait_args(block).iter().copied())
+            .zip(trait_args.iter().copied())
+            .filter(|&(declared, _)| table.contains_type_param(declared));
         std::iter::once((table.impl_target_whole(block), link))
-            .chain(
-                (table.impl_trait_args(block).iter().copied()).zip(trait_args.iter().copied()),
-            )
+            .chain(on_trait)
             .collect()
     }
 
@@ -1023,12 +1043,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The key of the instance a static call reaches in `block` at
     /// `positions`, what the call settled its slots to, its bounds enforced
     /// there. A slot past them is settled by the call's `args`
-    /// ([`Self::slot_instance_args`]). `return_type` comes back with the
-    /// caller's projections answered, as the parameters already are.
+    /// ([`Self::slot_instance_args`]). A block whose target places every slot
+    /// is keyed by `receiver_args`, what the receiver's type holds, which for a
+    /// tuple are its elements and not the slots. `return_type` comes back with
+    /// the caller's projections answered, as the parameters already are.
+    #[expect(clippy::too_many_arguments)]
     pub(super) fn static_instance_args(
         &mut self,
         block: Option<DefId>,
         positions: &[TypeId],
+        receiver_args: &[TypeId],
         params: &mut [TypeId],
         args: &[TypeId],
         return_type: &mut TypeId,
@@ -1040,7 +1064,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let given = (self.tysys).impl_spelled_slots(&self.annotate_ctx, block, positions);
                 self.slot_instance_args(block, given, params, args, return_type, span)
             })
-            .unwrap_or_else(|| positions.to_vec());
+            .unwrap_or_else(|| receiver_args.to_vec());
         *return_type = self.answer_frame_projections(*return_type);
         instance_args
     }

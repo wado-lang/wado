@@ -431,6 +431,20 @@ impl StaticLookup {
         }
     }
 
+    fn trait_ref(self) -> StaticTraitRef {
+        let method_ref = self.found().map(|callee| callee.method_ref.clone());
+        let return_type = self.return_type();
+        let blanket = self.blanket();
+        let (params, _) = self.params();
+        StaticTraitRef {
+            declaration: (method_ref.as_ref()).and_then(|method_ref| method_ref.method_id),
+            selected: method_ref.filter(|method_ref| method_ref.trait_name.is_some()),
+            return_type,
+            params,
+            blanket,
+        }
+    }
+
     /// The parameters to check and pad against, and whether a declaration
     /// answered at all. A callee no declaration names — a variant case, a flags
     /// member — counts its own arguments in its own arm.
@@ -1205,31 +1219,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             required_trait: query.required_trait,
             ..StaticReceiver::of(receiver)
         };
-        let lookup = self.resolve_static_callee(query);
-        let return_type = lookup.return_type();
-        let declaration = lookup
-            .found()
-            .and_then(|callee| callee.method_ref.method_id);
-        let selected = lookup
-            .found()
-            .map(|callee| callee.method_ref.clone())
-            .filter(|method_ref| method_ref.trait_name.is_some());
-        if selected.is_none()
+        let resolution = self.resolve_static_callee(query).trait_ref();
+        if resolution.selected.is_none()
             && !arg_types.is_empty()
             && !self.has_inherent_static_method(&receiver.key, method_name)
             && self.report_unmatched_static_arg(recv, method_name, arg_types, span)
         {
             return Err(Reported);
         }
-        let blanket = lookup.blanket();
-        let (params, _) = lookup.params();
-        Ok(StaticTraitRef {
-            selected,
-            declaration,
-            return_type,
-            params,
-            blanket,
-        })
+        Ok(resolution)
+    }
+
+    /// [`Self::static_trait_ref`] for a call that already selected
+    /// `method_ref`, whose signature is `sig`: read at the type arguments the
+    /// call settled, and selected no second time.
+    pub(super) fn selected_trait_ref(
+        &self,
+        sig: &MethodSig,
+        method_ref: StaticMethodRef,
+        receiver_type: Option<TypeId>,
+        args: (&[TypeId], &[TypeId]),
+    ) -> StaticTraitRef {
+        self.callee_of_signature(sig.clone(), method_ref, receiver_type, args)
+            .trait_ref()
     }
 
     /// Report a spelling that names a static no trait answers: several traits

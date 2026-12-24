@@ -160,8 +160,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             receiver,
             method_name: suffix,
         };
+        // The declaration the call reaches: the one selected, else the only one
+        // of the name.
+        let picked = (resolved.found())
+            .and_then(|callee| self.selected_static_sig(&callee.method_ref))
+            .or_else(|| self.owner_static_sig(receiver, suffix, SigChoice::Unique, &[]));
         let Some(mut static_args) = self.static_call_type_args(
             callee,
+            picked.as_ref(),
             &call.args,
             args,
             expected_type,
@@ -173,10 +179,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         // Before the record, which then holds what stands in for a slot
         // deferred.
-        let unique = self.owner_static_sig(receiver, suffix, SigChoice::Unique, &[]);
         self.defer_uninferred_static_method_type_args(
             callee,
-            unique.as_ref(),
+            picked.as_ref(),
             &mut static_args,
             Some(receiver_type),
             call.span,
@@ -959,7 +964,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // which admits every candidate.
         let arg_types: Vec<TypeId> = preselected.clone().unwrap_or_default();
 
-        let resolved = match &typed_receiver {
+        let mut resolved = match &typed_receiver {
             Some(receiver) => self.static_callee_params(
                 receiver,
                 &static_call.method,
@@ -969,6 +974,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ),
             None => StaticLookup::NotStatic,
         };
+        // The variables of the `_`s written, which no signature answers yet.
+        let written_vars: Vec<TypeId> = (receiver_holes.iter().copied())
+            .chain(self.vars_holding_written_holes(required_args))
+            .collect();
+        // Impls the preselect leaves apart are told apart by the arguments
+        // typed on their own.
+        let mut pretyped_args = None;
+        if matches!(resolved, StaticLookup::Overloaded { .. })
+            && let Some(receiver) = &typed_receiver
+        {
+            let inst = Instantiated::of_vars(written_vars.clone());
+            let shape = preselected.as_deref().unwrap_or_default();
+            let args =
+                self.resolve_args_against_params(&static_call.args, ctx, shape, Some(&inst), None);
+            resolved = self.static_callee_params(
+                receiver,
+                &static_call.method,
+                &args,
+                (required_trait, required_args),
+                expected_type,
+            );
+            pretyped_args = Some(args);
+        }
         if self.report_unanswered_static(&resolved, &static_call.method, static_call.span) {
             return TypeTable::ERROR;
         }
@@ -1002,6 +1030,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         });
         let link = inherited.map_or(target_type_id, |inherited| inherited.base);
         let blanket = resolved.blanket();
+        let found = resolved.found().map(|callee| callee.method_ref.clone());
         let (callee_params, declares_params) = resolved.params();
         let CalleeParams {
             param_is_mut,
@@ -1090,7 +1119,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     }),
                     self_type: Some(target_type_id),
                 },
-                None,
+                pretyped_args,
                 ctx,
             ) {
                 ControlFlow::Continue(resolved) => resolved,
@@ -1100,10 +1129,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             slots = resolved_args.callee_slots;
             inst = resolved_args.slot_instantiation;
             resolved_args.args
+        } else if let Some(args) = pretyped_args {
+            args
         } else {
-            let written_vars = (receiver_holes.iter().copied())
-                .chain(self.vars_holding_written_holes(required_args))
-                .collect();
             let inst = Instantiated::of_vars(written_vars);
             self.resolve_args_against_params(
                 &static_call.args,
@@ -1296,19 +1324,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // A trait impl's static is mangled with its trait, so WIR resolves it.
         let receiver = self.receiver_of(target_type_id);
-        let Ok(resolution) = self.static_trait_ref(
-            StaticQuery {
-                arg_types: &args,
-                receiver_args: &impl_args,
-                method_args: &method_type_args,
-                required_trait,
-                required_args,
-                expected_return: expected_type,
-                ..StaticQuery::of(&receiver, &static_call.method)
-            },
-            static_call.span,
-        ) else {
-            return TypeTable::ERROR;
+        let resolution = if let (Some(method_ref), Some(sig)) = (found, &callee_sig) {
+            let settled = (&impl_args[..], &method_type_args[..]);
+            self.selected_trait_ref(sig, method_ref, receiver.ty(), settled)
+        } else {
+            let Ok(resolution) = self.static_trait_ref(
+                StaticQuery {
+                    arg_types: &args,
+                    method_args: &method_type_args,
+                    required_trait,
+                    required_args,
+                    expected_return: expected_type,
+                    ..StaticQuery::of(&receiver, &static_call.method)
+                },
+                static_call.span,
+            ) else {
+                return TypeTable::ERROR;
+            };
+            resolution
         };
         let selected = resolution.selected;
         let declaration = resolution.declaration;
@@ -1407,6 +1440,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let instance_args = self.static_instance_args(
             block,
             positions,
+            &struct_type_args,
             &mut param_types,
             &args,
             &mut return_type,
@@ -1648,6 +1682,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut callee_params = resolution.params;
         let instance_args = self.static_instance_args(
             block,
+            impl_type_args,
             impl_type_args,
             &mut callee_params.param_types,
             args,

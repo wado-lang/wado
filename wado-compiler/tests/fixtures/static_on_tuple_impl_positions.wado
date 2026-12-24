@@ -1,0 +1,78 @@
+// An impl for a tuple numbers its parameters past the tuple's elements, a
+// concrete element included, so one only the trait's arguments name is still
+// the call's to settle.
+
+trait Mk<A, B> with () {
+    fn mk(a: A) -> B;
+    fn d() -> i32 { return 7; }
+}
+
+impl<A, B: Default> Mk<A, B> for [A, i32] {
+    fn mk(_a: A) -> B { return B::default(); }
+}
+impl<A, B: Default> Mk<A, B> for [A, String] {
+    fn mk(_a: A) -> B { return B::default(); }
+}
+
+test "a parameter only the trait names" {
+    let n: u8 = Mk::<_, _, Self = [bool, i32]>::mk(true);
+    assert n == 0;
+    let s: String = Mk::<_, _, Self = [bool, String]>::mk(true);
+    assert s == "";
+    assert Mk::<bool, u8, Self = [bool, String]>::d() == 7;
+}
+
+trait N with () { fn n() -> i32; }
+impl N for bool { fn n() -> i32 { return 1; } }
+impl N for String { fn n() -> i32 { return 2; } }
+
+trait Tr with () {
+    fn k() -> i32 { return 4; }
+    fn j() -> i32;
+}
+
+impl Tr for [bool, i32] {
+    fn j() -> i32 { return 50; }
+}
+impl<T: N> Tr for [String, T] {
+    fn j() -> i32 { return 20 + T::n(); }
+}
+impl<T: N> Tr for [u8, List<T>] {
+    fn j() -> i32 { return 30 + T::n(); }
+}
+
+test "concrete elements" {
+    assert Tr::<Self = [bool, i32]>::j() == 50;
+    assert Tr::<Self = [bool, i32]>::k() == 4;
+}
+
+test "a parameter past a concrete element" {
+    assert Tr::<Self = [String, bool]>::j() == 21;
+    assert Tr::<Self = [String, bool]>::k() == 4;
+}
+
+test "a parameter nested in an element" {
+    assert Tr::<Self = [u8, List<String>]>::j() == 32;
+    assert Tr::<Self = [u8, List<String>]>::k() == 4;
+}
+
+struct Pair<A, B> { a: A, b: B }
+
+impl<T: N> Tr for &Pair<List<T>, i32> {
+    fn j() -> i32 { return 40 + T::n(); }
+}
+
+test "a parameter nested behind a reference" {
+    assert Tr::<Self = &Pair<List<String>, i32>>::j() == 42;
+    assert Tr::<Self = &Pair<List<String>, i32>>::k() == 4;
+}
+
+trait Size with () { fn size(&self) -> i32; }
+impl<T: N> Size for [u8, List<T>] {
+    fn size(&self) -> i32 { return self.1.len() + T::n(); }
+}
+
+test "a method of such an impl" {
+    let t: [u8, List<String>] = [1, ["a", "b"]];
+    assert t.size() == 4;
+}
