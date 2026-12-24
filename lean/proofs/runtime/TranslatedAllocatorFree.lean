@@ -5,8 +5,9 @@ import TranslatedAllocatorAlloc
 
 `fl_free`, run on a heap the records hold, frees a block in use and keeps the
 records, the other blocks in use and their words. The proof follows its merge
-with the free blocks on either side, but the theorem does not state the
-merged layout: the records do not require free blocks to be merged.
+with the free blocks on either side. The theorem states only that some free
+block is at least as large as the freed one, not where it lies or the merged
+layout: the records do not require free blocks to be merged.
 -/
 
 namespace TranslatedAllocator
@@ -33,10 +34,6 @@ theorem erased_sub {j i k x : Nat} {bins : Nat → List Nat}
   by_cases hkj : k = j
   · subst hkj; simp only [↓reduceIte] at hx; exact List.mem_of_mem_eraseIdx hx
   · simp only [hkj, ↓reduceIte] at hx; exact hx
-
-theorem nth_index {l : List Nat} {x : Nat} (hx : x ∈ l) : ∃ i, i < l.length ∧ nth l i = x := by
-  obtain ⟨i, hi, he⟩ := List.getElem_of_mem hx
-  exact ⟨i, hi, by rw [nth_lt hi, he]⟩
 
 /-- `A` holds `W`'s words but at `x`. -/
 def Near (A W : Nat → Nat) (x : Nat) : Prop := ∀ y, y ≠ x → A y = W y
@@ -138,7 +135,7 @@ theorem merge_prev_ok {pre R post : List Blk} {B : Blk} {xs : List Nat} (mem : M
           pure () : M Unit) mem F = .ok ((), mem') ∧ Same mem mem' ∧
       ∃ bs' bins', Core bs' bins' fr [] (wd mem') ∧
         (∀ b, b ∈ bs' ∧ b.used = true ↔ b ∈ pre ++ post ∧ b.used = true) ∧
-        Untouched (pre ++ post) W (wd mem') := by
+        Untouched (pre ++ post) W (wd mem') ∧ ∃ b ∈ bs', b.used = false ∧ sz ≤ b.size := by
   have hB : B ∈ pre ++ B :: (R ++ post) := by simp
   have hal := h.align hB
   have hle := Tiles.le hR
@@ -162,7 +159,8 @@ theorem merge_prev_ok {pre R post : List Blk} {B : Blk} {xs : List Nat} (mem : M
   have whole : ∃ mem', («core:allocator/fl_set_tags» (UInt32.ofNat B.addr) (UInt32.ofNat sz) (UInt32.ofNat 0) >>=
         fun _ => «core:allocator/fl_push» (UInt32.ofNat B.addr) (UInt32.ofNat sz) >>= fun _ => pure ()) mem F =
         .ok ((), mem') ∧ Same mem mem' ∧ ∃ bs' bins', Core bs' bins' fr [] (wd mem') ∧
-        (∀ b, b ∈ bs' ∧ b.used = true ↔ b ∈ pre ++ post ∧ b.used = true) ∧ Untouched (pre ++ post) W (wd mem') := by
+        (∀ b, b ∈ bs' ∧ b.used = true ↔ b ∈ pre ++ post ∧ b.used = true) ∧ Untouched (pre ++ post) W (wd mem') ∧
+        ∃ b ∈ bs', b.used = false ∧ sz ≤ b.size := by
     have hc : Core (pre ++ (B :: R) ++ post) bins fr xs W := by simpa using h
     obtain ⟨m1, m2, e1, e2, hs, bins', hc', hu'⟩ := release_ok mem F W A hc hA
       (fun y _ hy => hnear y (by omega)) hBR (by simp)
@@ -171,7 +169,8 @@ theorem merge_prev_ok {pre R post : List Blk} {B : Blk} {xs : List Nat} (mem : M
         · exact hBout k
         · exact hRin m hm k) (fun z hz => by have := hxs z hz; omega) hfr h32
     rw [show B.addr + sz - B.addr = sz by omega] at e1 e2
-    refine ⟨m2, ?_, hs, _, bins', hc', usedIff pre _ rfl (fun b hb _ => hb) (fun b hb => hb), hu'⟩
+    refine ⟨m2, ?_, hs, _, bins', hc', usedIff pre _ rfl (fun b hb _ => hb) (fun b hb => hb), hu',
+      ⟨B.addr, B.addr + sz - B.addr, false, 0⟩, by simp, rfl, by dsimp only; omega⟩
     rw [bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ e2]
     rfl
   simp only [Builtin.heap_base, pure_bind, heap_base_cast, UInt32.zero_add, GT.gt,
@@ -220,7 +219,7 @@ theorem merge_prev_ok {pre R post : List Blk} {B : Blk} {xs : List Nat} (mem : M
         · have := hxs z hz; omega) (by rw [hs1.1]; exact hfr) (by rw [hs1.1]; exact h32)
     rw [show B.addr + sz - P.addr = sz + P.size by omega] at e2 e3
     refine ⟨m3, ?_, hs1.trans hs, _, bins', hc', usedIff pre' _ rfl (fun b hb hu => ?_) (fun b hb => by simp [hb]),
-      fun b hb hu => ?_⟩
+      fun b hb hu => ?_, ⟨P.addr, B.addr + sz - P.addr, false, 0⟩, by simp, rfl, by dsimp only; omega⟩
     · rw [bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ e2, bind_ok _ _ _ _ _ _ e3]
       rfl
     · rcases List.mem_append.mp hb with hb | hb
@@ -251,7 +250,7 @@ theorem cast_i32_u32_bits (n : Nat) : (Wado.cast (Int32.ofNat n) : UInt32) = UIn
   omega
 
 /-- `fl_free` of a block in use leaves records whose blocks in use are the
-others, and their words as they were. -/
+others, and their words as they were, and a free block at least as large. -/
 theorem free_ok {pre post : List Blk} {B : Blk} (mem : Mem) (F : Nat)
     (h : Core (pre ++ B :: post) bins fr [] (wd mem)) (hBu : B.used = true)
     (hoff : mem.globals.lookup "core:allocator/heap_offset" = some (fr : Int)) (hfr : fr ≤ mem.bytes.size)
@@ -259,7 +258,7 @@ theorem free_ok {pre post : List Blk} {B : Blk} (mem : Mem) (F : Nat)
     ∃ mem', «core:allocator/fl_free» (Int32.ofNat (B.addr + 8)) mem F = .ok ((), mem') ∧ Same mem mem' ∧
       ∃ bs' bins', Core bs' bins' fr [] (wd mem') ∧
         (∀ b, b ∈ bs' ∧ b.used = true ↔ b ∈ pre ++ post ∧ b.used = true) ∧
-        Untouched (pre ++ post) (wd mem) (wd mem') := by
+        Untouched (pre ++ post) (wd mem) (wd mem') ∧ ∃ b ∈ bs', b.used = false ∧ B.size ≤ b.size := by
   have hB : B ∈ pre ++ B :: post := by simp
   have hal := h.align hB
   have hfr32 := h.hfr32
@@ -302,7 +301,7 @@ theorem free_ok {pre post : List Blk} {B : Blk} (mem : Mem) (F : Nat)
           pure () : M Unit) m0 F = .ok ((), mem') ∧ Same mem mem' ∧
       ∃ bs' bins', Core bs' bins' fr [] (wd mem') ∧
         (∀ b, b ∈ bs' ∧ b.used = true ↔ b ∈ pre ++ post ∧ b.used = true) ∧
-        Untouched (pre ++ post) (wd mem) (wd mem') := by
+        Untouched (pre ++ post) (wd mem) (wd mem') ∧ ∃ b ∈ bs', b.used = false ∧ B.size ≤ b.size := by
     obtain ⟨mem', e, hs, rest⟩ := merge_prev_ok (R := []) m0 F (wd mem) _ B.size (by simpa using h) hBu rfl
       (fun _ h => absurd h List.not_mem_nil) (fun _ h => absurd h List.not_mem_nil) hA0 hnear0 hfr0 h320
     exact ⟨mem', e, hs0.trans hs, rest⟩
@@ -331,12 +330,14 @@ theorem free_ok {pre post : List Blk} {B : Blk} (mem : Mem) (F : Nat)
     have hc1 := h.unlink _ i hk hi
     rw [hia] at hc1
     have hc1' := (show pre ++ B :: N :: post' = pre ++ B :: ([N] ++ post') by simp) ▸ hc1
-    obtain ⟨mem', e, hs, bs', bins', hc', hiff, hu'⟩ := merge_prev_ok (R := [N]) m1 F _ _ (B.size + N.size) hc1' hBu
+    obtain ⟨mem', e, hs, bs', bins', hc', hiff, hu', M, hM, hMu, hMs⟩ :=
+      merge_prev_ok (R := [N]) m1 F _ _ (B.size + N.size) hc1' hBu
       ⟨hNa, hN32, hN16, show B.addr + B.size + N.size = B.addr + (B.size + N.size) by omega⟩
       (fun r hr k => by simp only [List.mem_singleton] at hr; subst hr; rw [← hia]; exact h.unlinked _ i hi k)
       (fun z hz => by simp only [List.mem_singleton] at hz; omega) hW1 (hnear0.eraseW _ _ _)
       (by rw [hs1.1]; exact hfr0) (by rw [hs1.1]; exact h320)
-    refine ⟨mem', ?_, hs0.trans (hs1.trans hs), bs', bins', hc', fun b => ?_, fun b hb hu => ?_⟩
+    refine ⟨mem', ?_, hs0.trans (hs1.trans hs), bs', bins', hc', fun b => ?_, fun b hb hu => ?_, M, hM, hMu,
+      by omega⟩
     · simp only [bind_ok _ _ _ _ _ _ e1, fl_size_ok N.size (by omega), pure_bind,
         show 8 * (N.size / 8) = N.size by omega, u32_add]
       exact e
