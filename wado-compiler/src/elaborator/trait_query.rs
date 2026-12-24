@@ -31,10 +31,7 @@ use super::scope::{
 use super::sem::decls::{Owed, OwedBounds, PendingBounds};
 use super::sig::HeaderFill;
 use super::solver_bridge::{ImplAsk, OwedBody};
-use super::trait_env::{
-    ImplMethodHeader, InheritedBound, ViaClause, clause_writer, header_as_written,
-    receiver_as_written,
-};
+use super::trait_env::{ImplMethodHeader, InheritedBound, header_as_written, receiver_as_written};
 use super::type_resolution::ParamSpace;
 use super::types::{
     MethodInfo, MethodOwner, OperatorImpl, OverloadedCallForm, ParamList, ResolvedTraitMethod,
@@ -573,7 +570,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .supertrait_closure(&trait_decl)
             .to_vec();
         for clause in clauses {
-            let owed = self.clause_at(trait_decl, &arg_ids, &clause, self_type);
+            let Some(owed) = self.clause_at(trait_decl, &arg_ids, &clause, self_type) else {
+                continue;
+            };
             let asked = self.tysys.type_table.borrow().trait_ref_name(&owed.trait_);
             // The clause's pins are owed as its arguments are:
             // `Mul<Output = Self>` asks `Output` to be the target.
@@ -602,42 +601,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 span: impl_block.span,
             });
         }
-    }
-
-    /// What `clause` asks of `subject`, which meets `root` at `args`.
-    fn clause_at(
-        &mut self,
-        root: DefId,
-        args: &[TypeId],
-        clause: &InheritedBound,
-        subject: TypeId,
-    ) -> DeclaredBound {
-        self.in_clause_space(root, args, &clause.via, subject, |e, _| {
-            e.rereading_bound(|e| e.declared_bound(&clause.bound))
-                .expect("a supertrait clause names a trait")
-        })
-    }
-
-    /// Run `body` where a clause `subject` owes is read: `root`'s parameters at
-    /// `args`, each step of `via` resolved in turn, and `Self` the `subject` as
-    /// the trait writing the clause sees it: `X::Item` under `X = Feed` is what
-    /// `impl Src for Feed` binds it to, and a default left to the trait reads
-    /// `Self` as the target (`Add<Rhs = Self>` at `impl Add for P` is `Add<P>`).
-    fn in_clause_space<R>(
-        &mut self,
-        root: DefId,
-        args: &[TypeId],
-        via: &[ViaClause],
-        subject: TypeId,
-        body: impl FnOnce(&mut Self, SelfBinding) -> R,
-    ) -> R {
-        let space = self.inherited_space(root, args, via, subject);
-        let binding = self
-            .tysys
-            .clause_self_binding(subject, clause_writer(root, via), &space);
-        self.with_type_params_bound(&space, |e| {
-            e.with_self_binding(binding, |e| body(e, binding))
-        })
     }
 
     /// Require each method an impl writes for its trait to take and return
@@ -811,18 +774,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         let impl_params = sig::own_params_of(&method.type_params);
         let ids = written.own_type_param_ids();
-        let mut space = header_space.clone();
-        space.extend(ParamRef::space(
-            &declared.own_params,
-            &ids,
-            &self.tysys.resolutions,
-        ));
         let self_binding = self.self_binding();
         let at = self.decl_use(
-            &space,
+            &declared.own_params,
+            &ids,
             BoundSite {
                 self_binding,
-                impl_args: &[],
+                impl_args: header_space,
                 rows: BoundRows::All(renamed),
             },
         );
@@ -3249,12 +3207,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         implementing: Option<SelfBinding>,
         span: Span,
     ) {
-        let own = ParamRef::space(params, type_args, &self.tysys.resolutions);
         let site = BoundSite {
             self_binding: implementing,
             ..BoundSite::AS_WRITTEN
         };
-        let at = self.decl_use(&own, site);
+        let at = self.decl_use(params, type_args, site);
         for (param, &type_arg) in params.iter().zip(type_args) {
             if !self.is_settled(type_arg) || self.tysys.type_table.borrow().mentions_error(type_arg)
             {
@@ -3278,8 +3235,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: BoundSite<'_>,
         span: Span,
     ) {
-        let own = ParamRef::space(params, type_args, &self.tysys.resolutions);
-        let at = self.decl_use(&own, site);
+        let at = self.decl_use(params, type_args, site);
         self.owe_member_bounds(params, type_args, site, span);
         for (param, &type_arg) in params.iter().zip(type_args) {
             let subjects = self.tysys.bound_subjects(param.is_pack, type_arg);
@@ -3356,7 +3312,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     continue;
                 };
                 for &subject in &subjects {
-                    let owed = self.clause_at(root, &direct.trait_.args, &clause, subject);
+                    let args = &direct.trait_.args;
+                    let Some(owed) = self.clause_at(root, args, &clause, subject) else {
+                        continue;
+                    };
                     if self.asks_here(&owed.trait_) == Some(true) {
                         let asked = (self.tysys.type_table.borrow()).trait_ref_name(&owed.trait_);
                         // Asking records an on-demand derivation request.

@@ -1470,8 +1470,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: BoundSite<'_>,
         span: Span,
     ) {
-        let own = ParamRef::space(params, args, &self.tysys.resolutions);
-        let at = self.decl_use(&own, site);
+        let at = self.decl_use(params, args, site);
         for (param, &owner) in params.iter().zip(args) {
             for bound in self.bounds_at_use(param, &at) {
                 self.owe_members(MembersOwed {
@@ -1556,7 +1555,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Ask `owed` at what its variables settled to: itself back where its owner
-    /// or an argument of its trait is still open, and with the pins alone that
+    /// or an argument of its trait is still open, and with the members alone that
     /// are not decided where those are. An owner that does not meet the bound
     /// has no such members, and is reported where the bound is asked, as one
     /// naming the error type has been.

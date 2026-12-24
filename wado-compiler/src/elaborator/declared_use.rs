@@ -7,6 +7,7 @@
 //! an argument to are one reading of it.
 
 use std::iter;
+use std::rc::Rc;
 
 use crate::ast::GenericParam;
 use crate::compiler_host::CompilerHost;
@@ -18,6 +19,7 @@ use super::Elaborator;
 use super::infer_hole::{BoundRows, BoundSite, SlotBound};
 use super::scope::ParamRef;
 use super::sig::HeaderFill;
+use super::trait_env::InheritedBound;
 use super::tysys::TypeSystem;
 
 /// What a use fills the parameters a declaration's bounds may name with.
@@ -135,14 +137,15 @@ fn declared_id(table: &TypeTable, param: &ParamRef) -> Option<TypeParamId> {
 }
 
 impl<H: CompilerHost> Elaborator<'_, H> {
-    /// The use giving the parameters of a declaration what `own` pairs them
-    /// with, at `site`.
+    /// The use giving `params`, a declaration's own, `args` at `site`.
     pub(super) fn decl_use<'s>(
         &mut self,
-        own: &[(ParamRef, TypeId)],
+        params: &[GenericParam],
+        args: &[TypeId],
         site: BoundSite<'s>,
     ) -> DeclUse<'s> {
-        let mut slots = self.tysys.slots_of(own);
+        let own = ParamRef::space(params, args, &self.tysys.resolutions);
+        let mut slots = self.tysys.slots_of(&own);
         for (id, arg) in self.tysys.slots_of(site.impl_args) {
             slots.entry(id).or_insert(arg);
         }
@@ -208,6 +211,46 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         .run(&mut table, &[whole])?[0];
         (target != receiver).then_some((target, receiver))
+    }
+
+    /// What `clause` asks of `subject`, which meets `root` at `args`: each
+    /// clause leading to it is read at what the one before it answered. `None`
+    /// where an argument on the way was left out and has no default, which is
+    /// reported where it is written.
+    pub(super) fn clause_at(
+        &mut self,
+        root: DefId,
+        args: &[TypeId],
+        clause: &InheritedBound,
+        subject: TypeId,
+    ) -> Option<DeclaredBound> {
+        let mut at = TraitRef::new(root, args.to_vec());
+        for step in &clause.via {
+            at = self.supertrait_at(&at, step.decl, subject)?.trait_;
+        }
+        self.supertrait_at(&at, clause.decl, subject)
+    }
+
+    /// The clause of `of` listing `supertrait`, as `subject` owes it.
+    fn supertrait_at(
+        &mut self,
+        of: &TraitRef,
+        supertrait: DefId,
+        subject: TypeId,
+    ) -> Option<DeclaredBound> {
+        let args = self.trait_args_at(of.decl, subject, &of.args)?;
+        let frame = self.trait_frame(of.decl)?;
+        let signatures = Rc::clone(&self.tysys.signatures);
+        let mut listed = signatures.trait_sig(of.decl)?.supertraits.iter();
+        let clause = listed.find(|clause| clause.trait_.decl == supertrait)?;
+        let clause = {
+            let mut table = self.tysys.type_table.borrow_mut();
+            let slots = table.frame_slots(&frame, subject, &args);
+            let rows = BoundRows::AsWritten;
+            let slots = &slots;
+            Fill { slots, rows }.bound(&mut table, clause)?
+        };
+        Some(clause.map_types(&mut |ty| self.answer_frame_projections(ty)))
     }
 
     /// The bounds `param` declares, as `at` reads them. A projection one writes

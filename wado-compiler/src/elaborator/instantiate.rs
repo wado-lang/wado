@@ -516,8 +516,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: BoundSite<'_>,
         span: Span,
     ) {
-        let own = ParamRef::space(params, &inst.vars, &self.tysys.resolutions);
-        let at = self.decl_use(&own, site);
+        let at = self.decl_use(params, &inst.vars, site);
         for ((&var, param), &inferred) in inst.vars.iter().zip(params).zip(&inst.inferred) {
             if !inferred {
                 continue;
@@ -538,8 +537,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: BoundSite<'_>,
         span: Span,
     ) {
-        let own = ParamRef::space(params, args, &self.tysys.resolutions);
-        let at = self.decl_use(&own, site);
+        let at = self.decl_use(params, args, site);
         for &slot in opened {
             let param = &params[slot];
             let bounds = self.slot_bounds(param, &at);
@@ -563,8 +561,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(links) = &inst.links else {
             return;
         };
-        let own = ParamRef::space(&links.owners, &inst.vars, &self.tysys.resolutions);
-        let at = self.decl_use(&own, links.bound_site());
+        let at = self.decl_use(&links.owners, &inst.vars, links.bound_site());
         for (&var, param) in inst.vars.iter().zip(&links.owners) {
             for bound in self.slot_bounds(param, &at) {
                 self.settle_bound_args_by_sole_impl(var, &bound);

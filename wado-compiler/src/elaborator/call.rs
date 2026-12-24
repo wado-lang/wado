@@ -3923,8 +3923,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if self.is_open_slot(owner, &scope_params) {
                     continue;
                 }
-                let own = ParamRef::space(params, args, &self.tysys.resolutions);
-                let at = self.decl_use(&own, BoundSite::AS_WRITTEN);
+                let at = self.decl_use(params, args, BoundSite::AS_WRITTEN);
                 for bound in self.bounds_at_use(param, &at) {
                     progressed |= self.answer_pinned_slots(&bound, owner, args, &scope_params);
                 }
