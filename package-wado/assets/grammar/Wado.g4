@@ -274,7 +274,7 @@ returnType
     ;
 
 withClause
-    : 'with' ('(' (withItem (',' withItem)*)? ')' | withItem)
+    : 'with' ('(' (withItem (',' withItem)* ','?)? ')' | withItem)
     ;
 
 withItem
@@ -327,7 +327,7 @@ variantCaseList
     ;
 
 variantCase
-    : attribute* memberDeclName ('(' typeRef (',' typeRef)* ')')?
+    : attribute* memberDeclName ('(' typeRef ','? ')')?
     ;
 
 traitDecl
@@ -370,7 +370,18 @@ implBlock
 // A type or one reference to it, never a reference to a reference.
 implTarget
     : '&' 'mut'? typeAtom
+    | name implTargetArgs
     | typeAtom
+    ;
+
+// `impl MyArray<T: Ord>` declares `T` where the target writes it.
+implTargetArgs
+    : '<' (implTargetArg (',' implTargetArg)* ','?)? '>'
+    ;
+
+implTargetArg
+    : IDENTIFIER ':' traitBounds
+    | typeRef
     ;
 
 implMember
@@ -403,7 +414,28 @@ genericParam
     ;
 
 traitBounds
-    : typeRef ('+' typeRef)*
+    : traitBound ('+' traitBound)*
+    ;
+
+traitBound
+    : fnType
+    | name ('::' name)? boundArgs?
+    ;
+
+// Unlike `typeArgs`, a bound's list may be empty, and what it says of
+// associated types closes the trait's own arguments.
+boundArgs
+    : '<' (typeRef (',' typeRef)* (',' assocArg)* ','?)? '>'
+    | '<' assocArg (',' assocArg)* ','? '>'
+    ;
+
+assocArg
+    : IDENTIFIER '=' typeRef
+    | IDENTIFIER ':' traitBounds
+    ;
+
+fnType
+    : 'fn' 'mut'? '(' (typeRef (',' typeRef)* ','?)? ')' returnType? withClause?
     ;
 
 typeRef
@@ -414,9 +446,9 @@ typeRef
 typeAtom
     : '!'
     | '_'
-    | '(' (typeRef (',' typeRef)*)? ')'
-    | '[' (typeElement (',' typeElement)*)? ']'
-    | 'fn' 'mut'? '(' (typeRef (',' typeRef)*)? ')' returnType? withClause?
+    | '(' typeRef? ')'
+    | '[' (typeElement (',' typeElement)* ','?)? ']'
+    | fnType
     | typePath typeArgs?
     ;
 
@@ -430,13 +462,7 @@ typeElement
     ;
 
 typeArgs
-    : '<' typeArg (',' typeArg)* '>'
-    ;
-
-typeArg
-    : IDENTIFIER '=' typeRef
-    | IDENTIFIER ':' traitBounds
-    | typeRef
+    : '<' typeRef (',' typeRef)* ','? '>'
     ;
 
 path
@@ -788,7 +814,7 @@ atom
     ;
 
 withExpr
-    : 'with' withBinding (',' withBinding)* 'do' block
+    : 'with' withBinding (',' withBinding)* ','? 'do' block
     ;
 
 withBinding
@@ -810,7 +836,7 @@ exprPath
 // method. The binding closes the trait's own arguments, and a call follows. A
 // namespace is as much qualification as the trait takes.
 selfBoundCall
-    : identifier ('::' pathSegment)? '::' '<' (typeRef ',')* 'Self' '=' typeRef '>'
+    : identifier ('::' pathSegment)? '::' '<' (typeRef ',')* 'Self' '=' typeRef ','? '>'
       '::' pathSegment ('::' typeArgs)? '(' argumentList? ')'
     ;
 
@@ -855,7 +881,7 @@ pathSegment
 // parsed by the compiler.
 compileTimeExpr
     : '#' ( IDENTIFIER { p.token_text(p.lt(-1)) matches { "include_str" | "include_bytes" } }?
-            '(' STRING_LITERAL ')'
+            '(' STRING_LITERAL ','? ')'
           | IDENTIFIER { p.token_text(p.lt(-1)) matches { "file" | "line" | "function" | "data" } }?
           )
     ;
@@ -930,7 +956,7 @@ primaryNoStruct
     ;
 
 withExprNoStruct
-    : 'with' withBindingNoStruct (',' withBindingNoStruct)* 'do' block
+    : 'with' withBindingNoStruct (',' withBindingNoStruct)* ','? 'do' block
     ;
 
 withBindingNoStruct
@@ -1043,15 +1069,15 @@ patternRange
     ;
 
 patternPrimary
-    : '_' '::' pathSegment ('(' (pattern (',' pattern)*)? ')')?
+    : '_' '::' pathSegment ('(' (pattern (',' pattern)* ','?)? ')')?
     | '==' patternPath
     | '_'
     | 'mut'? bindingName
     | literal
     | '-' number
-    | 'mut'? patternPath ('(' (pattern (',' pattern)*)? ')')?
+    | 'mut'? patternPath ('(' (pattern (',' pattern)* ','?)? ')')?
     | 'mut'? path? '{' patternFieldList? '}'
-    | 'mut'? '(' (pattern (',' pattern)*)? ')'
+    | 'mut'? '(' (pattern (',' pattern)* ','?)? ')'
     | 'mut'? '[' patternElements? ']'
     ;
 
@@ -1060,12 +1086,12 @@ patternPath
     ;
 
 patternElements
-    : '..'
+    : '..' ','?
     | pattern (',' pattern)* (',' '..')? ','?
     ;
 
 patternFieldList
-    : '..'
+    : '..' ','?
     | patternField (',' patternField)* (',' '..')? ','?
     ;
 

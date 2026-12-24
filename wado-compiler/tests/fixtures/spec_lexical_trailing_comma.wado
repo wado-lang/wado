@@ -1,0 +1,70 @@
+// A comma may close every list something else closes, whatever the list holds.
+use { println, Stdout, Stderr, } from "core:cli";
+
+trait Holder<T,> with () {
+    type Item;
+    fn held(&self,) -> T;
+    fn made() -> i32;
+}
+
+struct Num { n: i32, }
+
+impl Holder<i32,> for Num {
+    type Item = i32;
+    fn held(&self,) -> i32 { return self.n; }
+    fn made() -> i32 { return 7; }
+}
+
+struct Pair<A, B,> { a: A, b: B, }
+
+variant Shape { Dot, Line([i32, i32,],), }
+
+interface Counter { fn next() -> i32; }
+interface Gauge { fn read() -> i32; }
+
+struct Both { n: i32 }
+impl Counter for Both { fn next(&mut self,) -> i32 { self.n += 1; resume self.n; } }
+impl Gauge for Both { fn read(&mut self) -> i32 { resume self.n; } }
+
+fn nested(lists: Option<List<i32,>>,) -> i32 {
+    return match lists { Some(list,) => list.len(), _ => 0, };
+}
+
+fn bounded<T: Holder<i32, Item = i32,>,>(t: &T,) -> i32 { return t.held(); }
+
+fn applied(f: fn(i32, i32,) -> i32, pair: [i32, i32,],) -> i32 {
+    let [x, y,] = pair;
+    let [..,] = pair;
+    let { n: only, ..,} = Both { n: 1 };
+    return f(x, y,) * only;
+}
+
+fn both() with (Stdout, Stderr,) { println("ok",); }
+
+fn count() -> i32 {
+    let mut first = Both { n: 0 };
+    let mut second = Both { n: 40 };
+    return with
+        Counter => &mut first,
+        Gauge => &mut second,
+    do { Counter::next() + Gauge::read() };
+}
+
+test "a trailing comma" {
+    let none = Pair::<i32, Option<List<i32,>>,> { a: 1, b: null, };
+    assert nested(none.b) == 0;
+    assert nested(Some([1, 2, 3,],)) == 3;
+    assert List::<i32,>::with_capacity(4,).len() == 0;
+    assert ([1, 2,] as List<i32,>).len() == 2;
+    assert bounded::<Num,>(&Num { n: 5, }) == 5;
+    assert Holder::<i32, Self = Num,>::made() == 7;
+    assert Holder::<i32, Self = Num,>::held(&Num { n: 6 }) == 6;
+    assert applied(|a, b,| a - b, [5, 2,]) == 3;
+    assert Shape::Line([1, 2,],) matches { Line([1, 2,],) };
+    assert #include_str("./testdata/hello.txt",).len() > 0;
+    assert count() == 41;
+    both();
+}
+
+__DATA__
+{"test": {}}

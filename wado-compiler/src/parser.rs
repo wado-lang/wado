@@ -1191,13 +1191,19 @@ impl Parser {
         self.skipped_span(before)
     }
 
-    /// Consume the `,` separating two entries of an angle-bracket list.
-    fn eat_angle_list_comma(&mut self) -> bool {
-        if !self.check(&TokenKind::Comma) {
-            return false;
+    /// Consume a `,`. Whether one was there.
+    fn eat_comma(&mut self) -> bool {
+        let comma = self.check(&TokenKind::Comma);
+        if comma {
+            self.advance();
         }
-        self.advance();
-        true
+        comma
+    }
+
+    /// Consume the `,` after an entry of an angle-bracket list. Whether another
+    /// entry follows, rather than the `>` a trailing comma stands before.
+    fn another_angle_entry(&mut self) -> bool {
+        self.eat_comma() && !self.at_closing_gt()
     }
 
     /// Parse a comma-separated type list inside angle brackets, the opening `<`
@@ -1217,7 +1223,7 @@ impl Parser {
                     args.push(Type::Error(span));
                 }
             }
-            if self.eat_angle_list_comma() {
+            if self.another_angle_entry() {
                 continue;
             }
             break;
@@ -3970,28 +3976,14 @@ impl Parser {
             self.advance();
             let mut patterns = Vec::new();
             let mut has_rest = false;
-            if !self.check(&TokenKind::RBracket) {
-                if self.check_dot_dot_or_ellipsis() {
-                    self.consume_dot_dot()?;
+            while !self.check(&TokenKind::RBracket) {
+                if self.eat_rest()? {
                     has_rest = true;
-                    // Rest-only: [..] — consume and produce empty pattern list
-                } else {
-                    patterns.push(self.parse_pattern()?);
-                    while self.check(&TokenKind::Comma) {
-                        self.advance();
-                        if self.check(&TokenKind::RBracket) {
-                            break;
-                        }
-                        if self.check_dot_dot_or_ellipsis() {
-                            self.consume_dot_dot()?;
-                            has_rest = true;
-                            if self.check(&TokenKind::Comma) {
-                                self.advance();
-                            }
-                            break;
-                        }
-                        patterns.push(self.parse_pattern()?);
-                    }
+                    break;
+                }
+                patterns.push(self.parse_pattern()?);
+                if !self.eat_comma() {
+                    break;
                 }
             }
             self.expect(&TokenKind::RBracket)?;
@@ -4104,6 +4096,17 @@ impl Parser {
         }
     }
 
+    /// Consume the `..` closing a pattern's list, with a trailing comma. Whether
+    /// one was there.
+    fn eat_rest(&mut self) -> ParseResult<bool> {
+        if !self.check_dot_dot_or_ellipsis() {
+            return Ok(false);
+        }
+        self.consume_dot_dot()?;
+        self.eat_comma();
+        Ok(true)
+    }
+
     /// Parse `{ field, field: pattern, .. }` for struct destructuring.
     /// The `{` token must be the current token.
     fn parse_struct_pattern_fields(&mut self, type_name: Option<String>) -> ParseResult<Pattern> {
@@ -4114,66 +4117,43 @@ impl Parser {
         let mut fields = Vec::new();
         let mut has_rest = false;
 
-        if !self.check(&TokenKind::RBrace) {
-            // Check for leading `..`
-            if self.check_dot_dot_or_ellipsis() {
-                self.consume_dot_dot()?;
+        while !self.check(&TokenKind::RBrace) {
+            if self.eat_rest()? {
                 has_rest = true;
+                break;
+            }
+
+            // Alloc-at-start (like every other node) so a leading
+            // comment attaches here and allocation order matches the
+            // order `visit_pattern` walks.
+            let field_id = self.alloc_ast_id();
+            let field_span = self.peek().span;
+            let (field_name, quoted) = self.take_field_name()?;
+
+            // Check for `: pattern` (rename/nested)
+            let pattern = if self.check(&TokenKind::Colon) {
+                self.advance();
+                self.parse_pattern()?
             } else {
-                loop {
-                    // Check for `..` (rest pattern)
-                    if self.check_dot_dot_or_ellipsis() {
-                        self.consume_dot_dot()?;
-                        has_rest = true;
-                        // Trailing comma after `..` is optional
-                        if self.check(&TokenKind::Comma) {
-                            self.advance();
-                        }
-                        break;
-                    }
-
-                    // Alloc-at-start (like every other node) so a leading
-                    // comment attaches here and allocation order matches the
-                    // order `visit_pattern` walks.
-                    let field_id = self.alloc_ast_id();
-                    let field_span = self.peek().span;
-                    let (field_name, quoted) = self.take_field_name()?;
-
-                    // Check for `: pattern` (rename/nested)
-                    let pattern = if self.check(&TokenKind::Colon) {
-                        self.advance();
-                        self.parse_pattern()?
-                    } else {
-                        // Shorthand: `{ x }` means `{ x: x }`
-                        self.check_shorthand_name(
-                            &field_name,
-                            quoted.as_ref(),
-                            field_span,
-                            "name",
-                        )?;
-                        Pattern::Ident {
-                            id: self.alloc_ast_id(),
-                            name: field_name.clone(),
-                            span: field_span,
-                        }
-                    };
-
-                    fields.push(StructPatternField {
-                        id: field_id,
-                        field_name,
-                        quoted,
-                        pattern,
-                        span: field_span,
-                    });
-
-                    if !self.check(&TokenKind::Comma) {
-                        break;
-                    }
-                    self.advance();
-                    if self.check(&TokenKind::RBrace) {
-                        break;
-                    }
+                // Shorthand: `{ x }` means `{ x: x }`
+                self.check_shorthand_name(&field_name, quoted.as_ref(), field_span, "name")?;
+                Pattern::Ident {
+                    id: self.alloc_ast_id(),
+                    name: field_name.clone(),
+                    span: field_span,
                 }
+            };
+
+            fields.push(StructPatternField {
+                id: field_id,
+                field_name,
+                quoted,
+                pattern,
+                span: field_span,
+            });
+
+            if !self.eat_comma() {
+                break;
             }
         }
 
@@ -4996,13 +4976,16 @@ impl Parser {
                     Ok(t) => self_type = Some((t, start)),
                     Err(_) => spec_ok = false,
                 }
+                if self.another_angle_entry() {
+                    spec_ok = false;
+                }
                 break;
             }
             match self.parse_type() {
                 Ok(t) => type_args.push(t),
                 Err(_) => spec_ok = false,
             }
-            if !(spec_ok && self.eat_angle_list_comma()) {
+            if !(spec_ok && self.another_angle_entry()) {
                 break;
             }
         }
@@ -5475,6 +5458,7 @@ impl Parser {
                     ));
                 }
             };
+            self.eat_comma();
             let close_span = self.expect(&TokenKind::RParen)?.span;
             self.include_paths
                 .entry(path.value.clone())
@@ -5543,21 +5527,21 @@ impl Parser {
         self.expect(&TokenKind::With)?;
         let id = self.alloc_ast_id();
 
+        // `do` is a contextual keyword: lex returns it as an Ident.
+        let at_do = |p: &Self| matches!(p.peek_kind(), TokenKind::Ident(name) if name == "do");
         let mut handlers = Vec::new();
         loop {
             handlers.push(self.parse_effect_handler_binding()?);
-            if !self.check(&TokenKind::Comma) {
+            if !self.eat_comma() {
                 break;
             }
-            self.advance(); // consume `,`
+            // A trailing comma: a `do` that opens a block names no effect.
+            if at_do(self) && self.peek_nth(1).kind == TokenKind::LBrace {
+                break;
+            }
         }
 
-        // `do` is a contextual keyword: lex returns it as an Ident.
-        let is_do = matches!(
-            self.peek_kind(),
-            TokenKind::Ident(name) if name == "do"
-        );
-        if !is_do {
+        if !at_do(self) {
             return Err(self.error_at_span(
                 self.peek().span,
                 &format!(
@@ -6319,7 +6303,7 @@ impl Parser {
             });
             self.bound_generic_params(&params, start_span)?;
 
-            if !self.eat_angle_list_comma() {
+            if !self.another_angle_entry() {
                 break;
             }
         }
@@ -6385,10 +6369,7 @@ impl Parser {
         let mut assoc_bounds = Vec::new();
         if self.check(&TokenKind::Lt) {
             self.advance();
-            loop {
-                if self.at_closing_gt() {
-                    break;
-                }
+            while !self.at_closing_gt() {
                 let arg_span = self.peek().span;
                 // `Name =` binds an associated type and `Name:` bounds one;
                 // anything else is the trait's own argument, positionally.
@@ -6421,7 +6402,7 @@ impl Parser {
                         "a trait argument cannot follow an associated type",
                     ));
                 }
-                if !self.eat_angle_list_comma() {
+                if !self.another_angle_entry() {
                     break;
                 }
             }
@@ -6751,10 +6732,9 @@ impl Parser {
         let payload = if self.check(&TokenKind::LParen) {
             self.advance();
             let payload_type = self.parse_type()?;
-            // Reject implicit tuple expansion: `Name(T, U)` is now invalid
-            if self.check(&TokenKind::Comma) {
+            if self.eat_comma() && !self.check(&TokenKind::RParen) {
                 return Err(self.error_at_span(
-                    self.peek().span,
+                    self.previous().span,
                     "variant case payload must be a single type; use explicit tuple syntax like `Name([T, U])` for multiple values",
                 ));
             }
@@ -7106,7 +7086,7 @@ impl Parser {
                 args.push(self.parse_type()?);
             }
 
-            if !self.eat_angle_list_comma() {
+            if !self.another_angle_entry() {
                 break;
             }
         }

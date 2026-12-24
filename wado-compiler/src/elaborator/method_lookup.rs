@@ -2319,9 +2319,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             impl_args,
             rows: BoundRows::All(&effect_rows),
         };
-        let mut type_args = self.with_type_params_bound(impl_args, |e| {
-            e.resolve_method_type_args(explicit, input)
-        });
+        let mut type_args =
+            self.with_type_params_bound(impl_args, |e| e.resolve_method_type_args(explicit, input));
         self.settle_unreached_packs(own_params, slots, &mut type_args, &reached);
         let subst = self
             .tysys

@@ -56,15 +56,20 @@
 ; a rule nested inside another is listed above it.
 ;
 ; Only a rule whose whole subtree is of one nature can carry an override.
-; `typeAtom` and `genericParam` hold nothing but types. For a member name the
-; subtree is whatever `postfixOp` holds beside it, so `Wado.g4` wraps each use
-; site in a one-token rule and those carry the captures instead.
+; `typeAtom`, `traitBound`, `implTarget` and `genericParam` hold nothing but
+; types. For a member name the subtree is whatever `postfixOp` holds beside it,
+; so `Wado.g4` wraps each use site in a one-token rule and those carry the
+; captures instead.
 ;
 ; Telling a function from a variable takes name resolution, which no
 ; context-free grammar has. `mise run check-highlight` reports what stays
 ; uncoloured, by the kind the compiler resolved it to.
 (typeAtom (IDENTIFIER) @type)
 (typeAtom "resume" @type)
+(traitBound (IDENTIFIER) @type)
+(traitBound "resume" @type)
+(implTarget (IDENTIFIER) @type)
+(implTarget "resume" @type)
 (genericParam (IDENTIFIER) @type)
 (genericParam "resume" @type)
 ; `.method()`, and `.field` with a field's name wherever it is declared or
