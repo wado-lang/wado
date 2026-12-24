@@ -165,8 +165,8 @@ pub fn read<S: AsStrSlice>(path: S) -> Result<ByteList, FsError> with Preopens {
     let path = Path::parse(path)?;
     let [stream, done, expected] = open_read(&path)?;
     let bytes = stream.read_to_end_bytes_sized(expected);
-    stream.drop();
-    finish(&path, done)?;
+    (move stream).drop();
+    finish(&path, move done)?;
     return Result::Ok(bytes);
 }
 
@@ -177,9 +177,9 @@ pub fn read_linear<S: AsStrSlice>(path: S) -> Result<LinearArray<u8>, FsError> w
     let path = Path::parse(path)?;
     let [stream, done, expected] = open_read(&path)?;
     let array = LinearArray::<u8>::read_stream(&stream, expected);
-    stream.drop();
-    finish(&path, done)?;
-    return Result::Ok(array);
+    (move stream).drop();
+    finish(&path, move done)?;
+    return Result::Ok(move array);
 }
 
 /// The `len` bytes of the regular file at `path` from byte `start` on, in
@@ -217,26 +217,26 @@ pub fn read_linear_ranges(ranges: &List<FileRange>) -> Result<List<LinearArray<u
         let path = Path::parse(&r.path)?;
         let [stream, done] = open_regular(&path)?.read_via_stream(r.start as Filesize);
         paths.push(path);
-        streams.push(stream);
-        ends.push(done);
+        streams.push(move stream);
+        ends.push(move done);
     }
     let mut reading: List<&Stream<u8>> = [];
     for let i of 0..<streams.len() {
         reading.push(&streams[i]);
     }
     let arrays = LinearArray::read_streams_prefix(&reading, &ranges.into_iter().map(|r| r.len).collect());
-    for let stream of streams {
-        stream.drop();
+    for let stream of move streams {
+        (move stream).drop();
     }
     let mut at = 0;
-    for let done of ends {
-        finish(&paths[at], done)?;
+    for let done of move ends {
+        finish(&paths[at], move done)?;
         if arrays[at].len() < ranges[at].len {
             return Result::Err(FsError { path: paths[at].to_string(), kind: FsErrorKind::PastEnd });
         }
         at += 1;
     }
-    return Result::Ok(arrays);
+    return Result::Ok(move arrays);
 }
 
 /// The read stream of the regular file at `path`, the future it reports its
@@ -249,7 +249,7 @@ fn open_read(path: &Path) -> Result<[Stream<u8>, Future<Result<(), ErrorCode>>, 
         Err(_) => 0,
     };
     let [stream, done] = file.read_via_stream(0 as Filesize);
-    return Result::Ok([stream, done, expected]);
+    return Result::Ok([move stream, move done, expected]);
 }
 
 /// The regular file at `path`, opened to read.
@@ -269,7 +269,7 @@ fn open_regular(path: &Path) -> Result<Descriptor, FsError> with Preopens {
             return Result::Err(failure(path, e));
         },
     }
-    return Result::Ok(file);
+    return Result::Ok(move file);
 }
 
 /// The whole content of `path` as text, or `NotUtf8` if it is not UTF-8.
@@ -294,7 +294,7 @@ pub fn read_to_string<S: AsStrSlice>(path: S) -> Result<String, FsError> with Pr
 pub fn write<T: AsByteSlice, S: AsStrSlice>(path: S, data: &T) -> Result<(), FsError> with Preopens {
     let path = Path::parse(path)?;
     let [file, temp] = open_temp(&path)?;
-    let placed: Result<(), FsError> = match stream_out(&path, file, data) {
+    let placed: Result<(), FsError> = match stream_out(&path, move file, data) {
         Ok(_) => replace_file(&temp, &path),
         Err(e) => Result::Err(e),
     };
@@ -337,7 +337,7 @@ fn replace_file(temp: &Path, path: &Path) -> Result<(), FsError> with Preopens {
 pub fn write_in_place<T: AsByteSlice, S: AsStrSlice>(path: S, data: &T) -> Result<(), FsError> with Preopens {
     let path = Path::parse(path)?;
     let file = open(&path, OpenFlags::Create | OpenFlags::Truncate, DescriptorFlags::Write)?;
-    return stream_out(&path, file, data);
+    return stream_out(&path, move file, data);
 }
 
 /// Move what `from` names to `to`, replacing what `to` names. Both paths
@@ -600,8 +600,8 @@ pub fn read_dir<S: AsStrSlice>(path: S) -> Result<List<DirEntry>, FsError> with 
     let dir = open_dir(&path)?;
     let [stream, done] = dir.read_directory();
     let raw = stream.read_to_end();
-    stream.drop();
-    finish(&path, done)?;
+    (move stream).drop();
+    finish(&path, move done)?;
     let mut out: List<DirEntry> = List::with_capacity(raw.len());
     for let entry of raw {
         out.push(DirEntry { name: entry.name, type: file_type(entry.type) });
@@ -1088,9 +1088,9 @@ fn open_temp(target: &Path) -> Result<[Descriptor, Path], FsError> with Preopens
                 DescriptorFlags::Write,
             )
             .wait();
-        match opened {
+        match move opened {
             Ok(file) => {
-                return Result::Ok([file, candidate]);
+                return Result::Ok([move file, candidate]);
             },
             Err(e) => {
                 // `Exist` says another writer holds the name; take the next.
@@ -1112,10 +1112,10 @@ fn open_temp(target: &Path) -> Result<[Descriptor, Path], FsError> with Preopens
 /// answered rather than what the first call did.
 fn stream_out<T: AsByteSlice>(path: &Path, file: Descriptor, data: &T) -> Result<(), FsError> with Descriptor {
     let [rx, tx] = Stream::<u8>::new();
-    let done = file.write_via_stream(rx, 0 as Filesize);
+    let done = file.write_via_stream(move rx, 0 as Filesize);
     tx.write_raw_all(data.as_byte_slice() as Slice<u8>);
-    tx.drop();
-    return finish(path, done);
+    (move tx).drop();
+    return finish(path, move done);
 }
 
 /// `NotPermitted` where `path` is the preopen, which is the root every path
@@ -1153,7 +1153,7 @@ fn open_dir(path: &Path) -> Result<Descriptor, FsError> with Preopens {
 fn open(path: &Path, open_flags: OpenFlags, flags: DescriptorFlags) -> Result<Descriptor, FsError> with Preopens {
     let dir = root()?;
     return match dir.open_at(PathFlags::none(), path.to_string(), open_flags, flags).wait() {
-        Ok(opened) => Result::Ok(opened),
+        Ok(opened) => Result::Ok(move opened),
         Err(e) => Result::Err(failure(path, e)),
     };
 }
@@ -1161,7 +1161,7 @@ fn open(path: &Path, open_flags: OpenFlags, flags: DescriptorFlags) -> Result<De
 /// A stream ends on an I/O error the same way it ends on the last byte, so a
 /// transfer that skips this future reports a truncated file as a whole one.
 fn finish<S: AsStrSlice>(path: S, done: Future<Result<(), ErrorCode>>) -> Result<(), FsError> with Future {
-    let finished = done.read();
+    let finished = (move done).read();
     if let Some(Err(e)) = finished {
         return Result::Err(failure(path, e));
     }

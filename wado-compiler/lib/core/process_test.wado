@@ -136,7 +136,7 @@ test "wait_timeout reports a child still running, and its end once it comes" {
     child.kill();
     assert child.wait_timeout(10_000_000_000).unwrap() == Option::Some(ExitStatus::Signaled(9));
     assert child.wait_timeout(0).unwrap() == Option::Some(ExitStatus::Signaled(9));
-    assert child.wait().unwrap() == ExitStatus::Signaled(9);
+    assert (move child).wait().unwrap() == ExitStatus::Signaled(9);
 }
 
 test "stop asks first, and kills a child that does not listen" {
@@ -150,7 +150,7 @@ test "stop asks first, and kills a child that does not listen" {
     let mut deaf = cmd`sh -c ${script}`.stdout_piped().spawn().unwrap();
     let [_, said] = deaf.stdout.take().unwrap().start_read(6).finish();
     assert said.items == b"ready\n";
-    assert deaf.stop(100_000_000).unwrap() == ExitStatus::Signaled(9);
+    assert (move deaf).stop(100_000_000).unwrap() == ExitStatus::Signaled(9);
 }
 
 test "a piped stderr reaches the guest" {
@@ -160,7 +160,7 @@ test "a piped stderr reaches the guest" {
     let script = "printf err >&2";
     let mut child = Command::new("sh").args(["-c", script]).stderr_piped().spawn().unwrap();
     assert child.stderr.take().unwrap().read_to_end_bytes() == b"err";
-    assert child.wait().unwrap() == ExitStatus::Exited(0);
+    assert (move child).wait().unwrap() == ExitStatus::Exited(0);
 }
 
 test "an inherited stream is the guest's own" {
@@ -195,10 +195,10 @@ test "a piped child reads what the guest writes" {
     let mut child = Command::new("cat").stdin_piped().stdout_piped().spawn().unwrap();
     let stdin = child.stdin.take().unwrap();
     assert stdin.write_all(b"ping") == CopyResult::Completed;
-    builtin::drop(stdin);
+    builtin::drop(move stdin);
     let stdout = child.stdout.take().unwrap();
     assert stdout.read_to_end_bytes() == b"ping";
-    assert child.wait().unwrap() == ExitStatus::Exited(0);
+    assert (move child).wait().unwrap() == ExitStatus::Exited(0);
 }
 
 test "output and status close a piped stdin nobody can write" {
@@ -224,7 +224,7 @@ test "wait closes a stdin the guest kept" {
         return;
     }
     let child = Command::new("cat").stdin_piped().spawn().unwrap();
-    assert child.wait().unwrap() == ExitStatus::Exited(0);
+    assert (move child).wait().unwrap() == ExitStatus::Exited(0);
 }
 
 test "the child sees only the guest's grants" {

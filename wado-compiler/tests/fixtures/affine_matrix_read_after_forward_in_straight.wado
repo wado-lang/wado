@@ -39,7 +39,7 @@ fn make(id: i32) -> Tok {
 fn keep<affine T>(x: T) {}
 
 fn pass<affine T>(x: T) -> T {
-    return x;
+    return move x;
 }
 
 interface Ask {
@@ -120,7 +120,7 @@ fn case_0(flag: bool) {
     log_stdout("case 0");
     let t = Tok { id: 0 };
     log_stdout("before");
-    let mut sink = Sink { n: 0 }; with SinkTok => &mut sink do { let _ = SinkTok::put(t); }
+    let mut sink = Sink { n: 0 }; with SinkTok => &mut sink do { let _ = SinkTok::put(move t); }
     log_stdout("after");
     look_tok(&t);
 }

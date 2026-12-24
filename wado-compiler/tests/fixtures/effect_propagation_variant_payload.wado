@@ -20,8 +20,8 @@ interface MyFutures {
 
 pub fn uses_variant() with MyFutures {
     let [future_rx, future_tx] = Future::<i32>::new();
-    future_tx.drop();
-    future_rx.drop();
+    (move future_tx).drop();
+    (move future_rx).drop();
 }
 
 export fn run() with Stdout {

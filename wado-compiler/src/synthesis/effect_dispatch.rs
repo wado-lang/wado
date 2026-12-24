@@ -1554,11 +1554,11 @@ impl TirRefVisitor for LocalIndexBound {
 }
 
 /// Replace a `WithHandler { bindings, body }` in place with the dispatch
-/// protocol: per binding, in source order, bind the handler, save the global,
-/// build a `$Dispatch_<E>` whose `outer` is the saved value and whose op fields
-/// forward to the handler's methods, and install it — then restore in reverse
-/// order after the body. A binding with no matching plan panics: annotate and
-/// this pass are out of sync.
+/// protocol: bind every handler, none of which its bindings answer, then per
+/// binding, in source order, save the global, build a `$Dispatch_<E>` whose
+/// `outer` is the saved value and whose op fields forward to the handler's
+/// methods, and install it — then restore in reverse order after the body. A
+/// binding with no matching plan panics: annotate and this pass are out of sync.
 fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCtx) {
     let span = expr.span;
     let result_type = expr.type_id;
@@ -1570,7 +1570,8 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
         return;
     };
 
-    let mut prelude: Vec<TirStmt> = Vec::new();
+    let mut handlers: Vec<TirStmt> = Vec::new();
+    let mut install: Vec<TirStmt> = Vec::new();
     let mut restore: Vec<TirStmt> = Vec::new();
     // bundle_group id -> (h_local, h_name). Bindings expanded from one
     // bundled `with &mut h do` clause share a single `$h_<bundle>` local
@@ -1634,7 +1635,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
                         minted_name("hv_bundle", group_id),
                     ],
                     ctx,
-                    &mut prelude,
+                    &mut handlers,
                 );
                 bundle_locals.insert(group_id, bound.clone());
                 bound
@@ -1645,7 +1646,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
                 handler_type,
                 [minted_name("h", &label), minted_name("hv", &label)],
                 ctx,
-                &mut prelude,
+                &mut handlers,
             )
         };
 
@@ -1660,7 +1661,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             plan.nullable_ref_type_id,
             span,
         );
-        prelude.push(TirStmt::new(
+        install.push(TirStmt::new(
             TirStmtKind::Let {
                 name: save_name.clone(),
                 local_index: save_local,
@@ -1732,7 +1733,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             plan.struct_type_id,
             span,
         );
-        prelude.push(TirStmt::new(
+        install.push(TirStmt::new(
             TirStmtKind::Let {
                 name: d_name.clone(),
                 local_index: d_local,
@@ -1758,18 +1759,21 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             let tt = env.type_table.borrow();
             option_some(d_ref, plan.nullable_ref_type_id, tt.compiler_items())
         };
-        prelude.push(TirStmt::new(
-            TirStmtKind::Expr(TirExpr::new(
-                TirExprKind::GlobalVarSet {
-                    module_source: env.entry_source.clone(),
-                    name: plan.global_name.clone(),
-                    value: Box::new(some_d_ref),
-                },
-                TypeTable::UNIT,
+        let set_global = |value: TirExpr| {
+            TirStmt::new(
+                TirStmtKind::Expr(TirExpr::new(
+                    TirExprKind::GlobalVarSet {
+                        module_source: env.entry_source.clone(),
+                        name: plan.global_name.clone(),
+                        value: Box::new(value),
+                    },
+                    TypeTable::UNIT,
+                    span,
+                )),
                 span,
-            )),
-            span,
-        ));
+            )
+        };
+        install.push(set_global(some_d_ref));
 
         // Queue restore (will be applied in reverse install order).
         let saved_expr = TirExpr::new(
@@ -1780,18 +1784,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             plan.nullable_ref_type_id,
             span,
         );
-        restore.push(TirStmt::new(
-            TirStmtKind::Expr(TirExpr::new(
-                TirExprKind::GlobalVarSet {
-                    module_source: env.entry_source.clone(),
-                    name: plan.global_name.clone(),
-                    value: Box::new(saved_expr),
-                },
-                TypeTable::UNIT,
-                span,
-            )),
-            span,
-        ));
+        restore.push(set_global(saved_expr));
     }
 
     // The body runs in a labeled block, and every jump out of the `with` leaves
@@ -1809,7 +1802,8 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
     let result_slot = (result_type != TypeTable::UNIT && !is_never)
         .then(|| ExitSlot::new(result_type, "with_result", &env.type_table, ctx));
 
-    let mut stmts = prelude;
+    let mut stmts = handlers;
+    stmts.extend(install);
     for slot in result_slot
         .iter()
         .chain(exits.iter().map(|exit| &exit.slot))

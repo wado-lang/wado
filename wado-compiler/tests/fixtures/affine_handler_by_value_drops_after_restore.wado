@@ -43,13 +43,13 @@ impl Stream<u8> for Outer {
 }
 
 fn falls_through(rx: Stream<u8>) with Stream {
-    with Holder { rx } do {
+    with Holder { rx: move rx } do {
         let _ = Ask::ask();
     }
 }
 
 fn returns_early(rx: Stream<u8>) with Stream {
-    with Holder { rx } do {
+    with Holder { rx: move rx } do {
         let _ = Ask::ask();
         return;
     }
@@ -57,7 +57,7 @@ fn returns_early(rx: Stream<u8>) with Stream {
 
 fn breaks_out(rx: Stream<u8>) with Stream {
     out: {
-        with Holder { rx } do {
+        with Holder { rx: move rx } do {
             let _ = Ask::ask();
             break out;
         }
@@ -65,7 +65,7 @@ fn breaks_out(rx: Stream<u8>) with Stream {
 }
 
 fn generic<T>(rx: Stream<u8>, _: T) with Stream {
-    with Holder { rx } do {
+    with Holder { rx: move rx } do {
         let _ = Ask::ask();
         return;
     }
@@ -74,17 +74,17 @@ fn generic<T>(rx: Stream<u8>, _: T) with Stream {
 // The body's own locals drop while `Holder` is installed, the ones outside it
 // after the restore.
 fn scoped_locals(outer: Stream<u8>, inner: Stream<u8>) with Stream {
-    let kept = outer;
+    let kept = move outer;
     with Holder { rx: closed_stream() } do {
-        let local = inner;
+        let local = move inner;
         let _ = Ask::ask();
     }
 }
 
 fn scoped_locals_returning(outer: Stream<u8>, inner: Stream<u8>) with Stream {
-    let kept = outer;
+    let kept = move outer;
     with Holder { rx: closed_stream() } do {
-        let local = inner;
+        let local = move inner;
         let _ = Ask::ask();
         return;
     }
@@ -92,8 +92,8 @@ fn scoped_locals_returning(outer: Stream<u8>, inner: Stream<u8>) with Stream {
 
 fn closed_stream() -> Stream<u8> with Stream {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
-    return rx;
+    (move tx).drop();
+    return move rx;
 }
 
 export fn run() with Stdout {

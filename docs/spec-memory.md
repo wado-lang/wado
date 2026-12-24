@@ -166,8 +166,9 @@ of a method taking `self`. A scrutinee, the value of a `let` whose pattern
 destructures, and a `for`'s iterable reborrow too, since a pattern or a loop
 reaches through the `&mut` rather than taking it. The `&mut` an `if`, a `match`
 or a block yields is reborrowed where the expression is reborrowed, or where a
-field is read or written through it. `let b = a;` moves `a`, and
-`let b: &mut T = a;` reborrows it, as in Rust.
+field is read or written through it. A `let` without an annotation takes the
+`&mut` itself, so it is written `let b = move a;`, and `let b: &mut T = a;`
+reborrows it.
 
 <!-- {"fixture":"mut_ref_affine_reborrow.wado"} -->
 

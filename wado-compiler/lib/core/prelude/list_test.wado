@@ -843,7 +843,7 @@ test "for-of moves affine elements out and drops the ones a break skips" {
         ListTestToken { id: 3 },
     ];
     let mut seen = 0;
-    for let t of tokens {
+    for let t of move tokens {
         seen += t.id;
         if t.id == 2 {
             break;
@@ -856,7 +856,7 @@ test "for-of moves affine elements out and drops the ones a break skips" {
         ListTestToken { id: 4 },
         ListTestToken { id: 5 },
     ];
-    for let t of more {
+    for let t of move more {
         seen += t.id;
     }
     assert seen == 12;
@@ -869,7 +869,7 @@ test "for-of moves affine elements out of an array" {
     tokens[1] = ListTestToken { id: 2 };
     let before = LIST_TEST_DROPS;
     let mut seen = 0;
-    for let t of tokens {
+    for let t of move tokens {
         seen += t.id;
         break;
     }
@@ -891,7 +891,7 @@ impl Ord for ListTestToken {
 
 fn token_ids(tokens: List<ListTestToken>) -> List<i32> {
     let mut ids: List<i32> = [];
-    for let t of tokens {
+    for let t of move tokens {
         ids.push(t.id);
     }
     return ids;
@@ -908,7 +908,7 @@ test "sort and sort_by move affine elements, copying none" {
     assert LIST_TEST_DROPS == before;
     tokens.sort_by(|a: &ListTestToken, b: &ListTestToken| b.id.cmp(&a.id));
     assert LIST_TEST_DROPS == before;
-    assert token_ids(tokens) == [3, 2, 1];
+    assert token_ids(move tokens) == [3, 2, 1];
     assert LIST_TEST_DROPS == before + 3;
 }
 

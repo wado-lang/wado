@@ -133,7 +133,7 @@ export fn run() with Stdout {
 
     // Test sequence serialization
     let mut seq = ser.begin_seq(3);
-    if let Ok(mut s) = seq {
+    if let Ok(mut s) = move seq {
         let a = 1;
         s.element::<i32>(&a);
         let b = 2;
@@ -147,7 +147,7 @@ export fn run() with Stdout {
     // Test struct serialization
     ser.buf = "";
     let mut st = ser.begin_struct(&"User", 2);
-    if let Ok(mut s) = st {
+    if let Ok(mut s) = move st {
         let name = "Alice";
         s.field::<String>(&"name", &name);
         let age = 30;

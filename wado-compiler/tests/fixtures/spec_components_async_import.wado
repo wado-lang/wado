@@ -5,9 +5,9 @@ use { Headers, Trailers } from "wasi:http";
 use { Client, Request, Response, ErrorCode } from "wasi:http";
 
 fn fetch(req: Request) -> Result<Response, ErrorCode> with Client {
-    let call = Client::send(req);   // the request starts; nothing waits yet
+    let call = Client::send(move req);   // the request starts; nothing waits yet
     // ... work here runs while the host handles the request ...
-    return call.wait();             // blocks until the response arrives
+    return (move call).wait();             // blocks until the response arrives
 }
 
 test {
@@ -26,21 +26,21 @@ affine struct MockClient {
 impl MockClient {
     fn new_request(&mut self) -> Request with Request {
         let [trailers, end] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-        self.ends.push(end);
-        let [req, _done] = Request::new(Headers::new(), null, trailers, null);
-        return req;
+        self.ends.push(move end);
+        let [req, _done] = Request::new(Headers::new(), null, move trailers, null);
+        return move req;
     }
 
     fn canned_response(&mut self) -> Response with Response {
         let [trailers, end] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-        self.ends.push(end);
-        let [resp, _done] = Response::new(Headers::new(), null, trailers);
-        return resp;
+        self.ends.push(move end);
+        let [resp, _done] = Response::new(Headers::new(), null, move trailers);
+        return move resp;
     }
 
     fn end_writes(&mut self) with FutureWritable {
         while let Some(end) = self.ends.pop() {
-            end.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+            (move end).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
         }
     }
 }
@@ -55,10 +55,7 @@ test {
     let mut mock = MockClient {};
     with Client => &mut mock do {
         let call = Client::send(mock.new_request());
-        assert call.wait() matches { Ok(_) };   // completed already
+        assert (move call).wait() matches { Ok(_) };   // completed already
     };
     mock.end_writes();
 }
-
-__DATA__
-{"test": {}}

@@ -42,8 +42,8 @@ The Wado compiler crate. The standard library under `lib/` has its own
   whatever nests inside it (issue #1987).
 - A declaration is identified by its `DefId`, never by its name. See
   [WEP: Declaration Identity](../docs/wep-2026-08-12-declaration-identity.md).
-- Walk IR through the visitor utilities, and answer a question with one resolver
-  over the IR rather than partial walkers, which each miss a different shape.
+- Walk IR through the visitor utilities rather than partial walkers, which each
+  miss a different shape.
 - Optimize to the limit correctness allows, and nothing short of it. Wrong code
   is never a trade for speed. A conservatism is not caution but a defect:
   measure what it buys, and delete it when that is nothing.
@@ -82,6 +82,12 @@ directory. `tests/` is a package of its own, `wado-compiler-tests`; its
 - Run `touch tests/e2e.rs` after adding or removing a fixture, or after changing
   `WADO_FULL_TEST`. `datatest_mini` resolves fixtures at macro-expansion time and
   an incremental `cargo test` will not re-expand on its own.
+- A fixture that passed is skipped while the e2e binary and the files it read
+  are unchanged. One that runs a Kiln generator, or whose program imports an
+  effect that can answer otherwise, runs every time, and so does everything
+  under a `WADO_*` variable no script reads.
+  `--nocapture` prints why each fixture ran. The passes are in
+  `target/tmp/e2e-passes/`; remove it to run everything.
 - A fixture's `-O2` run rewrites its WIR golden in `tests/generated/fixtures/`,
   and `prune_orphan_wir_goldens` removes the goldens no fixture writes.
   `mise run update-golden-fixtures` regenerates them all without running the

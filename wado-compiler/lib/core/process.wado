@@ -238,7 +238,7 @@ impl Command {
         let limit = self.capture_limit;
         let mut child = self.start(unhanded(self.stdin), Stdio::Piped, Stdio::Piped)?;
         let captured = capture(&mut child, limit);
-        let status = child.wait()?;
+        let status = (move child).wait()?;
         if captured.too_large {
             return Result::Err(child_error(&self.program, ProcessErrorKind::OutputTooLarge));
         }
@@ -248,7 +248,7 @@ impl Command {
     /// Run the child to its end and return how it ended.
     pub fn status(&self) -> Result<ExitStatus, ProcessError> with Process {
         let child = self.start(unhanded(self.stdin), unhanded(self.stdout), unhanded(self.stderr))?;
-        return child.wait();
+        return (move child).wait();
     }
 
     /// Run the child to its end and return its stdout. Any end but
@@ -269,32 +269,32 @@ impl Command {
             _::Inherit => Input::Inherit,
             _::Piped => {
                 let [rx, tx] = Stream::<u8>::new();
-                writer = Option::Some(tx);
-                Input::Piped(rx);
+                writer = Option::Some(move tx);
+                Input::Piped(move rx);
             },
         };
         let spec = types::Command {
             program: self.program,
             args: self.args,
             env: self.env,
-            stdin: input,
+            stdin: move input,
             stdout: output_mode(out),
             stderr: output_mode(err),
             grants: self.grants,
         };
-        let Spawned { child, stdout, stderr, exit } = match Process::spawn(spec, null) {
-            Ok(spawned) => spawned,
+        let Spawned { child, stdout, stderr, exit } = match Process::spawn(move spec, null) {
+            Ok(spawned) => move spawned,
             Err(code) => {
                 return Result::Err(child_error(&self.program, ProcessErrorKind::Spawn(code)));
             },
         };
         return Result::Ok(Child {
-            stdin: writer,
-            stdout,
-            stderr,
+            stdin: move writer,
+            stdout: move stdout,
+            stderr: move stderr,
             program: self.program,
-            exit: Option::Some(Exit::Running(exit.start_read())),
-            resource: child,
+            exit: Option::Some(Exit::Running((move exit).start_read())),
+            resource: move child,
         });
     }
 }
@@ -344,7 +344,7 @@ affine variant Exit {
 fn exit_of(
     read: FutureReadCopy<Result<ExitStatus, ErrorCode>>,
 ) -> Result<ExitStatus, ErrorCode> with (Future, WaitableSet) {
-    return read.finish().expect("a host reports how every child ended");
+    return (move read).finish().expect("a host reports how every child ended");
 }
 
 affine variant Race {
@@ -359,12 +359,12 @@ impl Child {
     /// `Child` once it is waited on, so `wait` closes each first: take a piped
     /// stream out to use it.
     pub fn wait(self) -> Result<ExitStatus, ProcessError> with Process {
-        let mut child = self;
+        let mut child = move self;
         builtin::drop(child.stdin.take());
         builtin::drop(child.stdout.take());
         builtin::drop(child.stderr.take());
         let ended = match child.exit.take().unwrap() {
-            Running(read) => exit_of(read),
+            Running(read) => exit_of(move read),
             Ended(ended) => ended,
         };
         return child.status(ended);
@@ -381,15 +381,15 @@ impl Child {
             Ended(ended) => ended,
             Running(read) => {
                 let mut set = Selector::<Race>::new();
-                set.insert(Race::Read(read));
+                set.insert(Race::Read(move read));
                 set.insert(Race::Timer(MonotonicClock::wait_for(how_long)));
                 if let Read(read) = set.wait().member {
-                    exit_of(read);
+                    exit_of(move read);
                 } else {
                     let Read(read) = set.drain().pop().unwrap() else {
                         unreachable();
                     };
-                    self.exit = Option::Some(Exit::Running(read));
+                    self.exit = Option::Some(Exit::Running(move read));
                     return Result::Ok(null);
                 }
             },
@@ -411,13 +411,13 @@ impl Child {
 
     /// Ask the child to end, and end it if it has not after `grace`.
     pub fn stop(self, grace: Duration) -> Result<ExitStatus, ProcessError> with (Process, MonotonicClock) {
-        let mut child = self;
+        let mut child = move self;
         child.terminate();
         if let Some(status) = child.wait_timeout(grace)? {
             return Result::Ok(status);
         }
         child.kill();
-        return child.wait();
+        return (move child).wait();
     }
 
     fn status(&self, ended: Result<ExitStatus, ErrorCode>) -> Result<ExitStatus, ProcessError> {
@@ -458,25 +458,25 @@ fn capture(child: &mut Child, limit: i32) -> Captured with Process {
     while !set.is_empty() {
         match set.wait().member {
             Out(copy) => {
-                let [end, chunk] = copy.finish();
+                let [end, chunk] = (move copy).finish();
                 captured.stdout.extend(&(chunk.items as ByteList));
                 if captured.stdout.len() > limit {
                     captured.too_large = true;
                     captured.stdout = [];
                     child.kill();
                 } else if chunk.result == CopyResult::Completed {
-                    set.insert(Pipe::Out(end.start_read(STREAM_CHUNK_BYTES)));
+                    set.insert(Pipe::Out((move end).start_read(STREAM_CHUNK_BYTES)));
                 }
             },
             Err(copy) => {
-                let [end, chunk] = copy.finish();
+                let [end, chunk] = (move copy).finish();
                 captured.stderr.extend(&(chunk.items as ByteList));
                 // Trimming copies the tail, so it waits for a second limit's worth.
                 if captured.stderr.len() - limit > limit {
                     keep_tail(&mut captured.stderr, limit);
                 }
                 if chunk.result == CopyResult::Completed {
-                    set.insert(Pipe::Err(end.start_read(STREAM_CHUNK_BYTES)));
+                    set.insert(Pipe::Err((move end).start_read(STREAM_CHUNK_BYTES)));
                 }
             },
         }

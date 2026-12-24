@@ -7,13 +7,13 @@ use { Request, Response, ErrorCode, Fields, Headers, Trailers } from "wasi:http"
 
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Request, Response) {
     let [res_future, res_tx] = Future::<Result<(), ErrorCode>>::new();
-    let [body_stream, _trailers] = Request::consume_body(request, res_future);
+    let [body_stream, _trailers] = Request::consume_body(move request, move res_future);
 
     let mut body: List<u8> = [];
-    let mut body_stream = body_stream;
+    let mut body_stream = move body_stream;
     loop {
-        let [end, chunk] = body_stream.start_read(1).finish();
-        body_stream = end;
+        let [end, chunk] = (move body_stream).start_read(1).finish();
+        body_stream = move end;
         for let byte of chunk.items {
             body.push(byte);
         }
@@ -21,22 +21,22 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Re
             break;
         }
     }
-    body_stream.drop();
-    res_tx.write(Result::<(), ErrorCode>::Ok(()));
+    (move body_stream).drop();
+    (move res_tx).write(Result::<(), ErrorCode>::Ok(()));
 
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [resp_rx, resp_tx] = Stream::<u8>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, Option::<Stream<u8>>::Some(resp_rx), trailers_future);
+    let [response, _tx_future] = Response::new(move headers, Option::<Stream<u8>>::Some(move resp_rx), move trailers_future);
 
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     for let byte of body {
         let one: List<u8> = [byte];
         resp_tx.write_all(one);
     }
-    resp_tx.drop();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move resp_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

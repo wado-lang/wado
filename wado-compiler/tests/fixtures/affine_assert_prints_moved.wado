@@ -1,5 +1,5 @@
-// An `assert` prints an affine operand the condition moved as moved, where
-// reading it would reach an emptied place (WEP: Affine Types).
+// An `assert` prints an affine operand the condition went on to move as moved,
+// where reading it would reach an emptied place (WEP: Affine Types).
 
 affine struct Tok {
     n: i32,
@@ -9,21 +9,25 @@ impl Drop for Tok {
     fn drop(self) {}
 }
 
+fn peek(t: &Tok) -> i32 {
+    return t.n;
+}
+
 fn eat(t: Tok) -> i32 {
     return t.n;
 }
 
 export fn run() {
     let t = Tok { n: 1 };
-    assert eat(t) == 2;
+    assert peek(&t) + eat(move t) == 3;
 }
 
 __DATA__
 {
     "trapped": true,
     "stderr_contains": [
-        "condition: eat(t) == 2",
+        "condition: peek(&t) + eat(move t) == 3",
         "t: <moved>",
-        "eat(t): 1"
+        "eat(move t): 1"
     ]
 }

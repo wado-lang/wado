@@ -1775,7 +1775,7 @@ impl Cpu {
     /// `w`, kept for as long as this lives.
     pub fn kept_weight(&mut self, w: HostWeight) -> KeptWeight {
         let extents = w.extents;
-        self.kept.push(w);
+        self.kept.push(move w);
         return KeptWeight { cpu: self.id, at: self.kept.len() - 1, extents };
     }
 

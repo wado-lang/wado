@@ -185,6 +185,60 @@ pub(super) fn is_literal_arithmetic(expr: &Expr) -> bool {
     literal_operands(expr).is_some()
 }
 
+/// How much a value says of its own type, the most first. The less it says, the
+/// more it takes from its context: with `xs: List<i32>`, the `[2, 3]` of
+/// `f([[2, 3]], xs)` is a list because `xs` is one.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Evidence {
+    /// The value has a type of its own.
+    Typed,
+    /// A sequence or unnamed struct literal holding such a value.
+    HoldsTyped,
+    /// A number, a string, a character, a `bool` or a `null`.
+    Literal,
+    /// A sequence or unnamed struct literal of literals alone.
+    HoldsLiterals,
+    /// A closure, whose parameters read what everything else answered.
+    Closure,
+}
+
+impl Evidence {
+    pub(super) const ALL: [Self; 5] = [
+        Self::Typed,
+        Self::HoldsTyped,
+        Self::Literal,
+        Self::HoldsLiterals,
+        Self::Closure,
+    ];
+
+    pub(super) fn of(value: &Expr) -> Self {
+        match value {
+            Expr::Closure(_) => Self::Closure,
+            Expr::Literal(_) => Self::Literal,
+            Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef) => {
+                Self::of(&unary.expr)
+            }
+            Expr::Spread(inner, _) => Self::of(inner),
+            Expr::TupleLiteral(tuple) => Self::of_parts(tuple.elements.iter()),
+            Expr::StructLiteral(lit) if lit.name.is_none() => Self::of_parts(
+                (lit.fields.iter().map(|field| &field.value))
+                    .chain(lit.spreads.iter().map(|spread| &*spread.expr)),
+            ),
+            _ if is_literal_arithmetic(value) => Self::Literal,
+            _ => Self::Typed,
+        }
+    }
+
+    fn of_parts<'a>(mut parts: impl Iterator<Item = &'a Expr>) -> Self {
+        let literal = |part: &Expr| matches!(Self::of(part), Self::Literal | Self::HoldsLiterals);
+        if parts.all(literal) {
+            Self::HoldsLiterals
+        } else {
+            Self::HoldsTyped
+        }
+    }
+}
+
 /// Whether a call argument takes its type from its context: a numeric literal,
 /// an operation over such ([`is_literal_arithmetic`]), or `null`. Inference
 /// defers it, so the other arguments bind the parameter first.
@@ -318,6 +372,14 @@ impl Scope {
 pub(super) struct ExpectedReturn {
     pub(super) declared: TypeId,
     pub(super) expected: TypeId,
+}
+
+/// A generic struct literal whose fields are resolved and whose variables are
+/// not answered yet.
+pub(super) struct OpenStructLiteral {
+    pub(super) inst: Instantiated,
+    pub(super) pending: PendingLiterals,
+    pub(super) ret: Option<ExpectedReturn>,
 }
 
 /// What a call's site expects of its own variables, substituted into an
@@ -978,41 +1040,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.apply_infer_holes(projected)
     }
 
-    /// Resolve a generic struct literal naming none of its parameters over a
-    /// variable for each, as a call's are, where its literals can wait: it is
-    /// a projection's receiver, or meets a pending call's bare variable.
-    /// `Box { v: 1 }.v` and `same(Box { v: 1 }, x)` then wait as `wrap(1).v`
-    /// and `same(wrap(1), x)` do.
-    pub(super) fn resolve_open_struct_literal(
+    /// Resolve the fields of a literal of the generic struct `def` over the
+    /// variables of `inst`, as a call's arguments are: a numeric literal in
+    /// them waits, and [`Self::infer_struct_type_args`] answers it last.
+    pub(super) fn resolve_open_struct_fields<R>(
         &mut self,
-        struct_lit: &ast::StructLiteralExpr,
-        ctx: &mut FunctionContext,
+        def: DefId,
+        inst: Instantiated,
         expected: Option<TypeId>,
-    ) -> Option<TypeId> {
-        let waits = match expected {
-            None => self
-                .annotate_ctx
-                .pending_literals
-                .last()
-                .is_some_and(|pending| pending.awaits_receiver),
-            Some(expected) => self.is_open_pending_var(expected),
-        };
-        if !waits {
-            return None;
-        }
-        let (open, inst) = self.open_struct_literal_instance(struct_lit)?;
-        let ret = expected.map(|expected| ExpectedReturn {
-            declared: open,
-            expected,
-        });
-        self.chain_expected_return(&inst.vars, ret);
-        let collection = PendingLiterals::of_call(&inst.vars);
-        let (resolved, pending) = self.collecting_pending_literals(collection, |this| {
-            this.resolve_struct_literal(struct_lit, ctx, Some(open))
-        });
-        self.equate(resolved, open);
-        self.settle_pending_literals(pending, &[], None, ret, ctx);
-        Some(self.apply_infer_holes(resolved))
+        resolve: impl FnOnce(&mut Self) -> R,
+    ) -> (R, OpenStructLiteral) {
+        let declared = self
+            .tysys
+            .type_table
+            .borrow_mut()
+            .make_generic_instance(def, inst.vars.clone());
+        let ret = expected.map(|expected| ExpectedReturn { declared, expected });
+        // A `_` the turbofish or the annotation wrote is this literal's to
+        // settle, as an omitted argument is.
+        let written = [Some(declared), expected]
+            .into_iter()
+            .flatten()
+            .flat_map(|ty| self.written_holes_in(ty));
+        let own_vars: Vec<TypeId> = inst.vars.iter().copied().chain(written).collect();
+        self.chain_expected_return(&own_vars, ret);
+        let (resolved, pending) =
+            self.collecting_pending_literals(PendingLiterals::of_call(&own_vars), resolve);
+        (resolved, OpenStructLiteral { inst, pending, ret })
     }
 
     /// Answer now the literals the projection's receiver holds.
@@ -1125,7 +1179,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             for expr in &literals {
                 let ty = self.resolve_expr(expr, ctx, Some(answer));
-                if !yields_to_return && ty != answer && !is_arg(expr) {
+                // A variable answered with `error` was reported already.
+                let mismatched = ty != answer && answer != TypeTable::ERROR;
+                if !yields_to_return && mismatched && !is_arg(expr) {
                     let _ = self.emit(self.tysys.mismatch(answer, ty, expr.span()));
                 }
                 settled.insert(expr.id(), ty);

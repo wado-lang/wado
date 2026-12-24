@@ -24,17 +24,17 @@ affine struct Ticket {
 
 impl Ticket {
     fn spend(self) -> i32 {
-        return self.seat.spend() + 1;
+        return (move self.seat).spend() + 1;
     }
 }
 
 export fn run() with Stdout {
     for let x of [1, "two"] {
         let token = Token { id: 10 };
-        println(`${x}: ${token.spend()}`);
+        println(`${x}: ${(move token).spend()}`);
     }
     for let held of [Token { id: 20 }, Ticket { seat: Token { id: 30 } }] {
-        println(`${held.spend()}`);
+        println(`${(move held).spend()}`);
     }
 }
 

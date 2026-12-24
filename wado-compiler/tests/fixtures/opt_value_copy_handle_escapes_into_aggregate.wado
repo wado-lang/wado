@@ -24,7 +24,7 @@ impl Holder {
     #[inline("never")]
     fn bump_via_destructure(&mut self) {
         let v = View { repr: &mut self.rows, tag: 0 };
-        let View { repr, tag } = v;
+        let View { repr, tag } = move v;
         repr.push(9);
     }
 }
@@ -53,9 +53,4 @@ test "a copy survives a write through a destructured handle" {
     let mut h = Holder { rows: [1, 2, 3], tick: 0 };
     assert len_across_destructure(&mut h) == 3;
     assert h.rows.len() == 4;
-}
-
-__DATA__
-{
-    "test": {}
 }

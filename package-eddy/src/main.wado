@@ -155,7 +155,7 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process, Clie
 ${commits.trim()}`;
 
     let tree = match hold_tree() {
-        Ok(tree) => tree,
+        Ok(tree) => move tree,
         Err(e) => fail(e),
     };
     let root = tree.check_out(&head, !options.no_run);

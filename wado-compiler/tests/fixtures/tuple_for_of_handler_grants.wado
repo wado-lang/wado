@@ -37,8 +37,8 @@ struct L {}
 impl Left for L {
     fn left() -> Stream<u8> {
         let [rx, tx] = Stream::<u8>::new();
-        tx.drop();
-        resume rx;
+        (move tx).drop();
+        resume move rx;
     }
 }
 
@@ -47,8 +47,8 @@ struct R {}
 impl Right for R {
     fn right() -> Stream<u8> {
         let [rx, tx] = Stream::<u8>::new();
-        tx.drop();
-        resume rx;
+        (move tx).drop();
+        resume move rx;
     }
 }
 
@@ -57,8 +57,8 @@ fn streams_made() -> i32 {
     for let mut side of [L {}, R {}] {
         with &mut side do {
             let [rx, tx] = Stream::<u8>::new();
-            rx.drop();
-            tx.drop();
+            (move rx).drop();
+            (move tx).drop();
             made += 1;
         }
     }

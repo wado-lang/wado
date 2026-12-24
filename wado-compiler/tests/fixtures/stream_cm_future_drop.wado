@@ -9,12 +9,12 @@ use { Request, Response, ErrorCode, Fields, Headers, Trailers } from "wasi:http"
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with Response {
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, null, trailers_future);
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
 
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     // Drop the trailers future instead of writing to it
-    trailers_tx.drop();
+    (move trailers_tx).drop();
 }
 
 __DATA__

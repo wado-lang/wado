@@ -3,11 +3,11 @@
 // copy propagation used to read the emptied `tx` in place of the moved value.
 #[inline(never)]
 fn finish(tx: StreamWritable<u8>) {
-    tx.drop();
+    (move tx).drop();
 }
 
 test {
     let [rx, tx] = Stream::<u8>::new();
-    finish(tx);
-    assert rx.start_read(1).finish().1.result == CopyResult::Dropped;
+    finish(move tx);
+    assert (move rx).start_read(1).finish().1.result == CopyResult::Dropped;
 }

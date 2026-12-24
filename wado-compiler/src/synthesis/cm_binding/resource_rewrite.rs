@@ -1846,7 +1846,7 @@ impl CmMethodRewriter<'_> {
             unreachable!("a stream or future constructor returns its two ends");
         };
         let name = minted_name("cm_pair", self.frame.next_index());
-        let packed = self.frame.alloc(name.clone(), TypeTable::I64);
+        let packed = self.frame.alloc(name.clone(), TypeTable::I64, false);
         let half = |shift: i64, end: TypeId| {
             let packed = local_ref(packed, &name, TypeTable::I64);
             let bits = if shift == 0 {

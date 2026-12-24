@@ -1550,7 +1550,7 @@ impl Backend for Cpu {
         for let at of 0..<count {
             let w = load(at)?;
             let kind = w.kind;
-            kept.push(kept_any_of(kind, self.kept_weight(w)));
+            kept.push(kept_any_of(kind, self.kept_weight(move w)));
         }
         return Result::Ok(kept);
     }

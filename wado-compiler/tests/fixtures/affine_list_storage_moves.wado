@@ -5,12 +5,12 @@ test "remove leaves no copy for the drop" {
     let [a, ta] = Stream::<u8>::new();
     let [b, tb] = Stream::<u8>::new();
     let mut ends: List<Stream<u8>> = [];
-    ends.push(a);
-    ends.push(b);
+    ends.push(move a);
+    ends.push(move b);
     let first = ends.remove(0);
-    first.drop();
+    (move first).drop();
     assert ta.write_all([1]) == CopyResult::Dropped;
-    builtin::drop(ends);
+    builtin::drop(move ends);
     assert tb.write_all([1]) == CopyResult::Dropped;
 }
 
@@ -18,13 +18,13 @@ test "insert shifts without a copy" {
     let [a, ta] = Stream::<u8>::new();
     let [b, tb] = Stream::<u8>::new();
     let mut ends: List<Stream<u8>> = [];
-    ends.push(a);
-    ends.insert(0, b);
+    ends.push(move a);
+    ends.insert(0, move b);
     assert ends.len() == 2;
     let last = ends.pop();
-    builtin::drop(last);
+    builtin::drop(move last);
     assert ta.write_all([1]) == CopyResult::Dropped;
-    builtin::drop(ends);
+    builtin::drop(move ends);
     assert tb.write_all([1]) == CopyResult::Dropped;
 }
 
@@ -32,8 +32,8 @@ test "truncate drops what it releases" {
     let [a, ta] = Stream::<u8>::new();
     let [b, tb] = Stream::<u8>::new();
     let mut ends: List<Stream<u8>> = [];
-    ends.push(a);
-    ends.push(b);
+    ends.push(move a);
+    ends.push(move b);
     ends.truncate(1);
     assert tb.write_all([1]) == CopyResult::Dropped;
     ends.clear();
@@ -44,10 +44,10 @@ test "a store drops what the slot held" {
     let [a, ta] = Stream::<u8>::new();
     let [b, tb] = Stream::<u8>::new();
     let mut ends: List<Stream<u8>> = [];
-    ends.push(a);
-    ends[0] = b;
+    ends.push(move a);
+    ends[0] = move b;
     assert ta.write_all([1]) == CopyResult::Dropped;
-    builtin::drop(ends);
+    builtin::drop(move ends);
     assert tb.write_all([1]) == CopyResult::Dropped;
 }
 
@@ -55,25 +55,25 @@ test "swap keeps both" {
     let [a, ta] = Stream::<u8>::new();
     let [b, tb] = Stream::<u8>::new();
     let mut ends: List<Stream<u8>> = [];
-    ends.push(a);
-    ends.push(b);
+    ends.push(move a);
+    ends.push(move b);
     ends.swap(0, 1);
     let last = ends.pop();
-    builtin::drop(last);
+    builtin::drop(move last);
     assert ta.write_all([1]) == CopyResult::Dropped;
-    builtin::drop(ends);
+    builtin::drop(move ends);
     assert tb.write_all([1]) == CopyResult::Dropped;
 }
 
 test "inspecting reads each element in place" {
     let [a, ta] = Stream::<u8>::new();
     let mut ends: List<Stream<u8>> = [];
-    ends.push(a);
+    ends.push(move a);
     let shown = `${ends:?}`;
     assert shown.starts_with("[Stream<u8>#0x");
     assert ends.len() == 1;
     let kept = ends.pop();
     assert kept matches { Some(_) };
-    builtin::drop(kept);
+    builtin::drop(move kept);
     assert ta.write_all([1]) == CopyResult::Dropped;
 }

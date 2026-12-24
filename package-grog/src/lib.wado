@@ -171,14 +171,14 @@ pub fn merge<M: Message, S: AsByteSlice>(message: &mut M, input: S) -> Result<()
 pub fn each<M: Message + Default>(input: LinearBuffer, number: i32, wire_type: WireType) -> Messages<M>
     contract wire_type == WireType::Len || wire_type == WireType::SGroup
 {
-    return Messages { input, framing: Framing::Field([number, wire_type]), done: false };
+    return Messages { input: move input, framing: Framing::Field([number, wire_type]), done: false };
 }
 
 /// The messages `input` holds or reads one after another, each behind its
 /// length as a varint: how a stream carries several messages, since an
 /// encoding has no end of its own. [`encode_delimited`] writes one.
 pub fn delimited<M: Message + Default>(input: LinearBuffer) -> Messages<M> {
-    return Messages { input, framing: Framing::Delimited, done: false };
+    return Messages { input: move input, framing: Framing::Delimited, done: false };
 }
 
 /// How the messages a [`Messages`] reads sit in its input.

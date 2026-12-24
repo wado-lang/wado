@@ -3,31 +3,31 @@
 use { println, Stdout } from "core:cli";
 
 fn settle<T>(f: Future<T>) -> Option<T> with Future {
-    return f.read();
+    return (move f).read();
 }
 
 fn outcome<E>(f: Future<Result<i32, E>>) -> i32 {
-    f.drop();
+    (move f).drop();
     return 1;
 }
 
 fn close<T>(s: Stream<T>) -> i32 {
-    s.drop();
+    (move s).drop();
     return 2;
 }
 
 export fn run() with Stdout {
     let [rx, tx] = Future::<i32>::new();
-    tx.write(42);
-    println(`${settle(rx):?}`);
+    (move tx).write(42);
+    println(`${settle(move rx):?}`);
 
     let [done_rx, done_tx] = Future::<Result<i32, String>>::new();
-    println(`${outcome(done_rx)}`);
-    done_tx.write(Result::Ok(7));
+    println(`${outcome(move done_rx)}`);
+    (move done_tx).write(Result::Ok(7));
 
     let [bytes_rx, bytes_tx] = Stream::<u8>::new();
-    bytes_tx.drop();
-    println(`${close(bytes_rx)}`);
+    (move bytes_tx).drop();
+    println(`${close(move bytes_rx)}`);
 }
 
 __DATA__

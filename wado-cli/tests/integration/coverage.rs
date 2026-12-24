@@ -253,14 +253,14 @@ fn a_worker_reports_every_request() {
          use { Message } from \"core:message\";\n\
          \n\
          fn echoed(request: Message) -> Message {\n\
-         \x20   return request;\n\
+         \x20   return move request;\n\
          }\n\
          \n\
          test \"echoes\" {\n\
          \x20   let worker = spawn(echoed).unwrap();\n\
          \x20   for let _i of 0..<3 {\n\
          \x20       let request = Message { bytes: [], buffers: [] };\n\
-         \x20       assert worker.request(request).wait() matches { Ok(_) };\n\
+         \x20       assert worker.request(move request).wait() matches { Ok(_) };\n\
          \x20   }\n\
          }\n",
     )
@@ -333,7 +333,7 @@ fn a_worker_reports_what_it_ran_before_its_test_timed_out() {
          \n\
          fn stalled(request: Message) -> Message with Process {\n\
          \x20   let _ = cmd`sleep 30`.status();\n\
-         \x20   return request;\n\
+         \x20   return move request;\n\
          }\n\
          \n\
          #[timeout(seconds = 1)]\n\

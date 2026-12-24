@@ -1,0 +1,53 @@
+// What a guard moves is gone in the arms after it, which run where it fails.
+fn count(xs: List<i32>) -> i32 {
+    return xs.len();
+}
+
+fn next_arm(o: Option<i32>, a: List<i32>) -> i32 {
+    return match o {
+        Some(v) && count(move a) > 100 => v,
+        _ => a.len(),
+    };
+}
+
+fn an_arm_further_on(o: Option<i32>, b: List<i32>) -> i32 {
+    return match o {
+        Some(v) && count(move b) > 100 => v,
+        Some(v) && v > 100 => v,
+        _ => b.len(),
+    };
+}
+
+fn a_later_guard(o: Option<i32>, c: List<i32>) -> i32 {
+    return match o {
+        Some(v) && count(move c) > 100 => v,
+        Some(v) && count(move c) > 10 => v,
+        _ => 0,
+    };
+}
+
+fn no_arm_reads_it(o: Option<i32>, d: List<i32>) -> i32 {
+    return match o {
+        Some(v) && count(move d) > 100 => v,
+        _ => 0,
+    };
+}
+
+fn an_arm_before(o: Option<i32>, e: List<i32>) -> i32 {
+    return match o {
+        null => e.len(),
+        Some(v) && count(move e) > 100 => v,
+        _ => 0,
+    };
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":9:14: analysis error: `a` used after it was moved (moved at 8:31)",
+    "compile_errors_contains": [
+        ":17:14: analysis error: `b` used after it was moved (moved at 15:31)",
+        ":24:31: analysis error: `c` used after it was moved (moved at 23:31)"
+    ],
+    "compile_errors_not_contains": ["`d`", "`e`"]
+}

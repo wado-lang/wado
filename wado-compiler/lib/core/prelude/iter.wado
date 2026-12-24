@@ -34,7 +34,7 @@ pub affine trait Iterator with _ {
 
     /// Transforms each element using a function.
     fn map<U, effect E, F: fn mut(Self::Item) -> U with E>(self, f: F) -> IterMap<Self, F> with () {
-        return IterMap { inner: self, f };
+        return IterMap { inner: move self, f };
     }
 
     /// Like `reduce`, but takes an explicit initial accumulator instead of using the first element.
@@ -137,39 +137,39 @@ pub affine trait Iterator with _ {
 
     /// Returns an adapter that skips elements for which `pred` returns false.
     fn filter<effect E, F: fn mut(Self::Item) -> bool with E>(self, pred: F) -> IterFilter<Self, F> with () {
-        return IterFilter { inner: self, pred };
+        return IterFilter { inner: move self, pred };
     }
 
     /// Returns an adapter that yields `[i, element]` tuples, where `i` starts at 0.
     fn enumerate(self) -> IterEnumerate<Self> with () {
-        return IterEnumerate { inner: self, count: 0 };
+        return IterEnumerate { inner: move self, count: 0 };
     }
 
     /// Returns an adapter that stops after yielding at most `n` elements.
     fn take(self, n: i32) -> IterTake<Self> with () {
-        return IterTake { inner: self, remaining: n };
+        return IterTake { inner: move self, remaining: n };
     }
 
     /// Returns an adapter that discards the first `n` elements before yielding the rest.
     fn skip(self, n: i32) -> IterSkip<Self> with () {
-        return IterSkip { inner: self, remaining: n };
+        return IterSkip { inner: move self, remaining: n };
     }
 
     /// Returns an adapter that yields the first element, then every `step`-th after it.
     fn step_by(self, step: i32) -> IterStepBy<Self> with ()
         contract step > 0
     {
-        return IterStepBy { inner: self, gap: step - 1, started: false };
+        return IterStepBy { inner: move self, gap: step - 1, started: false };
     }
 
     /// Returns an adapter that yields all elements of `self`, then all elements of `other`.
     fn chain<affine J: Iterator<Item = Self::Item>>(self, other: J) -> IterChain<Self, J> with () {
-        return IterChain { first: self, second: other, first_done: false };
+        return IterChain { first: move self, second: move other, first_done: false };
     }
 
     /// Returns an adapter that yields `[a, b]` pairs, stopping when either iterator is exhausted.
     fn zip<affine J: Iterator>(self, other: J) -> IterZip<Self, J> with () {
-        return IterZip { first: self, second: other };
+        return IterZip { first: move self, second: move other };
     }
 
     /// Adds the remaining elements. None for an empty iterator.

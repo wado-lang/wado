@@ -14,7 +14,7 @@ use crate::tir::{EffectRows, FunctionRef, ResolvedType, TypeArgMap, TypeId, Type
 use crate::type_table::TypeTable;
 
 use super::callee::CalleeRef;
-use super::coercion::{ExpectedReturn, PendingLiterals, ReturnHints, answers_last};
+use super::coercion::{Evidence, ExpectedReturn, PendingLiterals, ReturnHints, answers_last};
 use super::expr::BareCase;
 use super::infer::unify;
 use super::infer_hole::{BoundRows, uninferable_type_param};
@@ -910,26 +910,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let collection = PendingLiterals::of_call(own_vars);
         let (mut resolved, pending) = self.collecting_pending_literals(collection, |this| {
             let mut resolved: Vec<Option<TypeId>> = vec![None; args.len()];
-            let mut deferred: Vec<usize> = Vec::new();
-            for (i, arg) in args.iter().enumerate() {
-                let param = param_types.get(i).copied();
-                if matches!(arg, ast::Expr::Closure(_)) && this.param_still_open(param) {
-                    deferred.push(i);
-                    continue;
-                }
+            let sites: Vec<(&Expr, Option<TypeId>)> = args
+                .iter()
+                .enumerate()
+                .map(|(i, arg)| (arg, param_types.get(i).copied()))
+                .collect();
+            this.resolve_by_evidence(&sites, inst, |this, i| {
+                let (arg, param) = sites[i];
                 resolved[i] = Some(this.resolve_arg_against_param(arg, ctx, param, inst, &hints));
-            }
-            if let Some(inst) = inst {
-                this.link_slots(inst);
-            }
-            for i in deferred {
-                let param = param_types.get(i).copied();
-                resolved[i] =
-                    Some(this.resolve_arg_against_param(&args[i], ctx, param, inst, &hints));
-            }
+            });
             resolved
                 .into_iter()
-                .map(|r| r.expect("every argument is resolved in one of the two passes"))
+                .map(|r| r.expect("every argument is resolved"))
                 .collect::<Vec<TypeId>>()
         });
         let settled = self.settle_pending_literals(pending, args, inst, ret, ctx);
@@ -972,6 +964,36 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             links.span,
         );
         self.run_obligations();
+    }
+
+    /// Resolve each of `sites`, a value and the type it meets, by `resolve`,
+    /// which equates the two. Values that say most of their own type go first
+    /// ([`Evidence`]), so what they answer types the others whatever the order
+    /// written; one whose type is settled already waits for nothing. `inst`'s
+    /// equalities are linked before a closure reads its parameters.
+    pub(super) fn resolve_by_evidence(
+        &mut self,
+        sites: &[(&Expr, Option<TypeId>)],
+        inst: Option<&Instantiated>,
+        mut resolve: impl FnMut(&mut Self, usize),
+    ) {
+        let mut waiting: Vec<usize> = (0..sites.len()).collect();
+        for round in Evidence::ALL {
+            if round == Evidence::Closure
+                && let Some(inst) = inst
+            {
+                self.link_slots(inst);
+            }
+            waiting.retain(|&i| {
+                let (value, expected) = sites[i];
+                let waits = Evidence::of(value) > round && self.param_still_open(expected);
+                if !waits {
+                    resolve(self, i);
+                }
+                waits
+            });
+        }
+        assert!(waiting.is_empty(), "the last round takes every value");
     }
 
     /// Whether a parameter type still holds an unanswered variable.

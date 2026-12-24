@@ -53,7 +53,7 @@ export fn run() with (Stdout, IpNameLookup, TcpSocket, Connector, Error) {
 
     // Open a TCP connection to httpbin.org:443.
     let sock = match TcpSocket::create(family_of(&ip)) {
-        Ok(s) => s,
+        Ok(s) => move s,
         Err(_) => panic("TcpSocket::create failed"),
     };
     match sock.connect(socket_address(ip, port)).wait() {
@@ -66,15 +66,15 @@ export fn run() with (Stdout, IpNameLookup, TcpSocket, Connector, Error) {
 
     // Receive path: socket ciphertext -> TLS -> application cleartext.
     let [sock_rx, _sock_rx_fut] = sock.receive();
-    let [tls_rx, _tls_rx_fut] = conn.receive(sock_rx);
+    let [tls_rx, _tls_rx_fut] = conn.receive(move sock_rx);
 
     // Send path: application cleartext -> TLS -> socket ciphertext.
     let [data_rx, data_tx] = Stream::<u8>::new();
-    let [tls_tx, _tls_tx_fut] = conn.send(data_rx);
-    let _sock_tx_fut = sock.send(tls_tx);
+    let [tls_tx, _tls_tx_fut] = conn.send(move data_rx);
+    let _sock_tx_fut = sock.send(move tls_tx);
 
     // Both streams must be wired up before the handshake.
-    match Connector::connect(conn, domain).wait() {
+    match Connector::connect(move conn, domain).wait() {
         Ok(_) => {
         },
         Err(e) => panic(`TLS handshake failed: ${e.to_debug_string()}`),
@@ -98,8 +98,8 @@ export fn run() with (Stdout, IpNameLookup, TcpSocket, Connector, Error) {
 
     // Read until the peer closes the connection.
     let response = tls_rx.read_to_end_bytes();
-    tls_rx.drop();
-    data_tx.drop();
+    (move tls_rx).drop();
+    (move data_tx).drop();
 
     println(String::from_utf8_lossy(response));
 }

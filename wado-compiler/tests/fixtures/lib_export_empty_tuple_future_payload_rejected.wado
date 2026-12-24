@@ -3,8 +3,8 @@
 // the handle.
 export async fn f() -> Future<Result<[], String>> with Future {
     let [rx, tx] = Future::<Result<[], String>>::new();
-    tx.write(Result::<[], String>::Ok([]));
-    task return rx;
+    (move tx).write(Result::<[], String>::Ok([]));
+    task return move rx;
 }
 
 __DATA__

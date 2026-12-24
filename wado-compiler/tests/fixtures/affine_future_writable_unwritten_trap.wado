@@ -12,8 +12,8 @@ fn parse(text: String) -> Result<i32, String> {
 fn produce(text: String) -> Result<Future<i32>, String> with Future {
     let [rx, tx] = Future::<i32>::new();
     let value = parse(text)?;
-    tx.write(value);
-    return Result::Ok(rx);
+    (move tx).write(value);
+    return Result::Ok(move rx);
 }
 
 export fn run() with Future {

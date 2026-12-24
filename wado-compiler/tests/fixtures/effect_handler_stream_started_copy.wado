@@ -37,17 +37,17 @@ export fn run() with Stdout {
     with &mut scripted do {
         let [rx, tx] = Stream::<u8>::new();
         let mut set = Selector::<ReadCopy<u8>>::new();
-        set.insert(rx.start_read(2));
+        set.insert((move rx).start_read(2));
         let ready = set.wait();
-        let [reader, chunk] = ready.member.finish();
+        let [reader, chunk] = (move ready.member).finish();
         println(`first ${chunk.items:?} ${ready.event:?}`);
         println(`rest ${reader.read_to_end():?}`);
-        reader.drop();
+        (move reader).drop();
 
-        let [tx, written] = tx.start_write([9]).finish();
+        let [tx, written] = (move tx).start_write([9]).finish();
         println(`written ${written.result:?}`);
         println(`write_all ${tx.write_all([10, 11])}`);
-        tx.drop();
+        (move tx).drop();
     }
     println(`output ${scripted.output:?}`);
 }

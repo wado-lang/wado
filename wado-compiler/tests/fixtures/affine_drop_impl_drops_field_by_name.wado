@@ -22,7 +22,7 @@ affine struct Bag<affine T> {
 
 impl<affine T> Drop for Bag<T> {
     fn drop(self) {
-        builtin::drop(self.items);
+        builtin::drop(move self.items);
     }
 }
 
@@ -32,14 +32,14 @@ affine struct Box1 {
 
 impl Drop for Box1 {
     fn drop(self) {
-        builtin::drop(self.items);
+        builtin::drop(move self.items);
     }
 }
 
 fn stream() -> Stream<u8> with Stream {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
-    return rx;
+    (move tx).drop();
+    return move rx;
 }
 
 export fn run() with Stdout {
@@ -49,12 +49,12 @@ export fn run() with Stdout {
     let x = stream();
     with &mut c do {
         let mut items: List<Stream<u8>> = [];
-        items.push(a);
-        items.push(b);
-        let _bag = Bag { items };
+        items.push(move a);
+        items.push(move b);
+        let _bag = Bag { items: move items };
         let mut more: List<Stream<u8>> = [];
-        more.push(x);
-        let _box = Box1 { items: more };
+        more.push(move x);
+        let _box = Box1 { items: move more };
     }
     println(`drops=${c.drops}`);
 }

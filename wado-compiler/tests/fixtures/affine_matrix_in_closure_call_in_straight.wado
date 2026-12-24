@@ -39,7 +39,7 @@ fn make(id: i32) -> Tok {
 fn keep<affine T>(x: T) {}
 
 fn pass<affine T>(x: T) -> T {
-    return x;
+    return move x;
 }
 
 interface Ask {
@@ -121,7 +121,7 @@ fn case_0(flag: bool) {
     let t = Tok { id: 0 };
     log_stdout("before");
     let f = || {
-        eat_tok(t);
+        eat_tok(move t);
     };
     f();
     log_stdout("after");

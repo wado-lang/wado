@@ -30,7 +30,7 @@ global TENSOR_RAW_DATA: u64 = grog::tag_of(9, grog::WireType::Len);
 /// The model `content` holds, its weights' payloads left in the file. Drops
 /// `content`.
 pub fn leave_weights(content: Stream<u8>) -> Result<Slim, String> with Stream {
-    let mut c = Cursor { content: Option::Some(content), chunk: [], at: 0, before: 0, ended: false };
+    let mut c = Cursor { content: Option::Some(move content), chunk: [], at: 0, before: 0, ended: false };
     let walked = walk_model(&mut c);
     c.content.take().unwrap().drop();
     return walked;
@@ -167,7 +167,7 @@ impl Cursor {
     fn more(&mut self) -> bool with Stream {
         while self.at == self.chunk.len() && !self.ended {
             let [content, read] = self.content.take().unwrap().start_read(READ_CHUNK).finish();
-            self.content = Option::Some(content);
+            self.content = Option::Some(move content);
             self.before += self.chunk.len() as i64;
             self.chunk = read.items;
             self.at = 0;

@@ -15,9 +15,9 @@ impl Drop for Tok {
 fn hand_on(flag: bool) -> i32 {
     affine struct Holder { t: Tok }
     let h = Holder { t: Tok { id: 1 } };
-    let a = h;
+    let a = move h;
     if flag {
-        let b = a;
+        let b = move a;
         return 2;
     }
     return 1;

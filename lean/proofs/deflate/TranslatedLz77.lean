@@ -61,14 +61,14 @@ theorem of_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (
   have h32 := h.core.hfr32
   have hP := h.block hb
   simp only [wide] at hroom
-  obtain ⟨m1, Qh, bs1, bins1, fr1, hf1, h1, hfr1, hbl1, hsz1, hap1, -, -, hko1, hr1⟩ :=
+  obtain ⟨m1, Qh, bs1, bins1, fr1, hf1, h1, hfr1, hbl1, hsz1, hap1, -, -, hko1, hr1, -⟩ :=
     filled_ok mem F 32768 (-1) h (by decide) (by decide) (by omega) (by omega) (by simp only [wide]; omega)
   have hl1 := h1.core.tiles.length
   have h132 := h1.core.hfr32
   simp only [wide] at hfr1
   have hQh1 : (Qh, 131072) ∈ m1.blocks := by rw [hbl1]; exact List.mem_cons_self ..
   have hP1 : (P, data.size) ∈ m1.blocks := by rw [hbl1]; exact List.mem_cons_of_mem _ hb
-  obtain ⟨m2, Qp, bs2, bins2, fr2, hf2, h2, hfr2, hbl2, hsz2, hap2, -, -, hko2, hr2⟩ :=
+  obtain ⟨m2, Qp, bs2, bins2, fr2, hf2, h2, hfr2, hbl2, hsz2, hap2, -, -, hko2, hr2, -⟩ :=
     filled_ok m1 F 32768 (-1) h1 (by decide) (by decide) (by omega) (by omega) (by simp only [wide]; omega)
   have hQh2 : (Qh, 131072) ∈ m2.blocks := by rw [hbl2]; exact List.mem_cons_of_mem _ hQh1
   have hQp2 : (Qp, 131072) ∈ m2.blocks := by rw [hbl2]; exact List.mem_cons_self ..
@@ -143,8 +143,8 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
         { ptr := Int32.ofNat Qp, bytes := Int32.ofNat (32768 * 4) } m4 F = .ok ((), m5) := by
     intro m2 hm2
     obtain ⟨-, -, -, -, -, ⟨bs2, bins2, fr2, hh2, iP, iQh, iQp, ifr⟩, -⟩ := hm2
-    obtain ⟨m3, bs3, bins3, e3, hh3, hk3⟩ := drop_ok m2 F P data.size hh2 (Or.inl iP)
-    obtain ⟨m4, bs4, bins4, e4, hh4, hk4⟩ := drop_ok m3 F Qh (32768 * 4) hh3
+    obtain ⟨m3, bs3, bins3, e3, hh3, hk3, -⟩ := drop_ok m2 F P data.size hh2 (Or.inl iP)
+    obtain ⟨m4, bs4, bins4, e4, hh4, hk4, -⟩ := drop_ok m3 F Qh (32768 * 4) hh3
       (Or.inl (hk3 _ iQh (by show Qh ≠ P; omega)))
     obtain ⟨m5, bs5, bins5, e5, hh5, -⟩ := drop_ok m4 F Qp (32768 * 4) hh4
       (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))

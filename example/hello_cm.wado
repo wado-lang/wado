@@ -13,8 +13,8 @@ export fn run() with Stdout {
     // pair, hand the readable end to write_via_stream, push the bytes into the
     // writable end, then drop both ends to signal completion.
     let [rx, tx] = Stream::<u8>::new();
-    let pending = Stdout::write_via_stream(rx);
+    let pending = Stdout::write_via_stream(move rx);
     tx.write_all(message);
-    tx.drop();
-    pending.drop();
+    (move tx).drop();
+    (move pending).drop();
 }

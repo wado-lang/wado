@@ -77,11 +77,13 @@ global mut global:./affine_assert_prints_moved.wado::$const_obj_0: ref null "cor
 fn "./affine_assert_prints_moved.wado/$cm_export__run"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     if ref.is_null(global:./affine_assert_prints_moved.wado::$const_obj_0) {
-        global:./affine_assert_prints_moved.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./affine_assert_prints_moved.wado:18
-condition: eat(t) == 2
+        global:./affine_assert_prints_moved.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./affine_assert_prints_moved.wado:22
+condition: peek(&t) + eat(move t) == 3
 t: <moved>
-eat(t): 1
-"), used: 108 };
+peek(&t): 1
+eat(move t): 1
+peek(&t) + eat(move t): 2
+"), used: 167 };
     }
     "core:rt/panic"(local.tee $mv_arg_1(global:./affine_assert_prints_moved.wado::$const_obj_0).repr, $mv_arg_1.used);
     unreachable;

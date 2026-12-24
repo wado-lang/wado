@@ -8,7 +8,7 @@ use { TcpSocket, IpAddressFamily } from "wasi:sockets";
 export fn run() with (Stdout, TcpSocket) {
     let family = IpAddressFamily::Ipv4;
     let result = TcpSocket::create(family);
-    if let Ok(socket) = result {
+    if let Ok(socket) = move result {
         // Successfully extracted TcpSocket from Result<TcpSocket, ErrorCode>
         println("Resource extracted from Result");
     } else {

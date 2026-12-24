@@ -34,16 +34,16 @@ fn value_form<affine T>(x: T) -> T {
     let mut s = Total { n: 0 };
     let v = with Sink => &mut s do {
         Sink::put(Tok { id: 1 });
-        x
+        move x
     };
-    return v;
+    return move v;
 }
 
 fn early<affine T>(x: T) -> T {
     let mut s = Total { n: 0 };
     with Sink => &mut s do {
         Sink::put(Tok { id: 3 });
-        return x;
+        return move x;
     }
 }
 

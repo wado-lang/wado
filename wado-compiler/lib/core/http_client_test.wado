@@ -57,7 +57,7 @@ affine struct MockHost {
 impl MockHost {
     fn end_writes(&mut self) with FutureWritable {
         while let Some(end) = self.ends.pop() {
-            let _ = end.write(Ok(null));
+            let _ = (move end).write(Ok(null));
         }
     }
 }
@@ -97,10 +97,10 @@ impl Client for MockHost {
             resume Err(code);
         } else {
             let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-            self.ends.push(trailers_tx);
-            let [response, _sent] = Response::new(from_list(&self.headers) as Headers, null, trailers_rx);
+            self.ends.push(move trailers_tx);
+            let [response, _sent] = Response::new(from_list(&self.headers) as Headers, null, move trailers_rx);
             let _ = response.set_status_code(self.status as StatusCode);
-            resume Ok(response);
+            resume Ok(move response);
         }
     }
 }
@@ -229,8 +229,8 @@ impl FutureWritable<Result<Option<Trailers>, ErrorCode>> for MockHost {
         this: &FutureWritable<Result<Option<Trailers>, ErrorCode>>,
         value: Result<Option<Trailers>, ErrorCode>,
     ) -> FutureWrite<Result<Option<Trailers>, ErrorCode>> with Fields {
-        if let Ok(Some(trailers)) = value {
-            self.sent_trailers = to_list(&(trailers as Fields));
+        if let Ok(Some(trailers)) = move value {
+            self.sent_trailers = to_list(&(move trailers as Fields));
         }
         resume FutureWrite { rest: null, result: FutureWriteResult::Completed };
     }
@@ -274,7 +274,7 @@ test "a request goes to the base path, with the client's headers before its own"
         assert res.headers().header("Content-Type").unwrap() == Option::Some("text/plain".as_str_slice());
         assert res.text().unwrap() == "hello";
         assert res.trailers().header("x-none").unwrap() matches { null };
-        builtin::drop(res);
+        builtin::drop(move res);
     };
     host.end_writes();
     assert host.method matches { Some(_::Get) };
@@ -413,7 +413,7 @@ test "a body and its trailers go out after the headers" {
                 ],
             })
             .unwrap();
-        builtin::drop(res);
+        builtin::drop(move res);
     };
     host.end_writes();
     assert host.method matches { Some(_::Post) };
@@ -440,7 +440,7 @@ test "a streamed body is written by the function, whose trailers follow init's" 
                 ];
             })
             .unwrap();
-        builtin::drop(res);
+        builtin::drop(move res);
     };
     host.end_writes();
     assert host.sent_body == b"part1,part2";
@@ -465,7 +465,7 @@ test "trailers that follow the response body are read after its end" {
         }
         assert chunks == [b"abc"] as List<ByteList>;
         assert body.response().trailers().header("grpc-status").unwrap() == Option::Some("0".as_str_slice());
-        builtin::drop(body);
+        builtin::drop(move body);
     };
     host.end_writes();
 }
@@ -485,7 +485,7 @@ test "a status of 4xx is a response, not an error" {
         }
 
         assert res.json::<Problem>().unwrap().error == "missing";
-        builtin::drop(res);
+        builtin::drop(move res);
     };
     host.end_writes();
 }
@@ -495,7 +495,7 @@ test "a send the host refuses is a transport error before the response" {
     let result = with &mut host do {
         client().request("/");
     };
-    let Err(Transport([stage, code])) = result else {
+    let Err(Transport([stage, code])) = move result else {
         unreachable();
     };
     assert stage matches { _::Request };
@@ -517,7 +517,7 @@ test "a body cut short ends with an error, not with its end" {
         assert stage matches { _::ResponseBody };
         assert code matches { _::ConnectionTerminated };
         assert body.next() matches { null };
-        builtin::drop(body);
+        builtin::drop(move body);
     };
     host.end_writes();
 }
@@ -536,7 +536,7 @@ test "a whole read of a body cut short is an error, however it decodes" {
     let bytes = with &mut host do {
         let mut res = client().request("/").unwrap();
         let result = res.bytes();
-        builtin::drop(res);
+        builtin::drop(move res);
         result matches { Err(Transport([_::ResponseBody, _::ConnectionTerminated])) };
     };
     host.end_writes();
@@ -544,7 +544,7 @@ test "a whole read of a body cut short is an error, however it decodes" {
     let text = with &mut host do {
         let mut res = client().request("/").unwrap();
         let result = res.text();
-        builtin::drop(res);
+        builtin::drop(move res);
         result matches { Err(Transport([_::ResponseBody, _::ConnectionTerminated])) };
     };
     host.end_writes();
@@ -552,7 +552,7 @@ test "a whole read of a body cut short is an error, however it decodes" {
     let json = with &mut host do {
         let mut res = client().request("/").unwrap();
         let result = res.json::<i32>();
-        builtin::drop(res);
+        builtin::drop(move res);
         result matches { Err(Transport([_::ResponseBody, _::ConnectionTerminated])) };
     };
     host.end_writes();
@@ -569,7 +569,7 @@ test "a body that never says how it ended is cut short" {
         let mut body = client().request("/").unwrap().body();
         assert body.next() matches { Some(Ok(_)) };
         assert body.next() matches { Some(Err(Transport([_::ResponseBody, _::HttpResponseIncomplete]))) };
-        builtin::drop(body);
+        builtin::drop(move body);
     };
     host.end_writes();
 }
@@ -585,8 +585,8 @@ test "a body that is not text, or not the JSON asked for, is a decoding error" {
             as_text.text(),
             as_json.json::<i32>(),
         ];
-        builtin::drop(as_text);
-        builtin::drop(as_json);
+        builtin::drop(move as_text);
+        builtin::drop(move as_json);
         decoded;
     };
     host.end_writes();
@@ -601,7 +601,7 @@ test "a response dropped mid-body tells the host it was not read to its end" {
     with &mut host do {
         let mut body = client().request("/").unwrap().body();
         assert body.next() matches { Some(Ok(_)) };
-        builtin::drop(body);
+        builtin::drop(move body);
     };
     host.end_writes();
     assert host.done matches { Some(Err(_)) };
@@ -622,7 +622,7 @@ test "events arrive as the body does" {
             ]);
         }
         let retry = events.retry();
-        builtin::drop(events);
+        builtin::drop(move events);
         [got, retry];
     };
     host.end_writes();
@@ -651,7 +651,7 @@ test "a repeated header joins with a comma, and Set-Cookie is read value by valu
         assert cookies.len() == 2;
         assert cookies[0] == "a=1; Expires=Wed, 21 Oct 2026";
         assert cookies[1] == "b=2";
-        builtin::drop(res);
+        builtin::drop(move res);
     };
     host.end_writes();
 }
@@ -662,7 +662,7 @@ test "Set-Cookie cannot be read joined" {
     with &mut host do {
         let res = client().request("/").unwrap();
         let _ = res.headers().header("Set-Cookie");
-        builtin::drop(res);
+        builtin::drop(move res);
     };
 }
 
@@ -672,7 +672,7 @@ test "the trailers wait for the body's end" {
     with &mut host do {
         let res = client().request("/").unwrap();
         let _ = res.trailers();
-        builtin::drop(res);
+        builtin::drop(move res);
     };
 }
 
@@ -683,7 +683,7 @@ test "a body is read once" {
         let mut res = client().request("/").unwrap();
         let _ = res.bytes();
         let _ = res.bytes();
-        builtin::drop(res);
+        builtin::drop(move res);
     };
 }
 
@@ -698,9 +698,9 @@ test "a method, authority or path the host refuses fails the request rather than
             path matches { Err(InvalidUrl(_)) }, method matches { Err(InvalidMethod(_)) },
             authority matches { Err(InvalidUrl(_)) },
         ];
-        for let result of [path, method, authority] {
-            if let Ok(res) = result {
-                builtin::drop(res);
+        for let result of [move path, move method, move authority] {
+            if let Ok(res) = move result {
+                builtin::drop(move res);
             }
         }
         refused;
@@ -731,7 +731,7 @@ test "a root base URL leaves the path as given" {
     let mut host = MockHost {};
     with &mut host do {
         let res = HttpClient::new("http://localhost:8080").unwrap().request("/a").unwrap();
-        builtin::drop(res);
+        builtin::drop(move res);
     };
     host.end_writes();
     assert host.scheme matches { Some(_::Http) };
@@ -750,7 +750,7 @@ test "a header value that is not UTF-8 is read only as octets" {
         let header = res.headers().header("x-raw").is_err();
         let all = res.headers().headers_all("x-raw").is_err();
         let bytes = res.headers().header_bytes("x-raw").unwrap().to_list();
-        builtin::drop(res);
+        builtin::drop(move res);
         [header, all, bytes];
     };
     host.end_writes();
@@ -770,7 +770,7 @@ test "events end with the error that cut them short, and nothing after it" {
         let cut = events.next() matches { Some(Err(Transport(_))) };
         let after = events.next() matches { null };
         let status = events.response().status;
-        builtin::drop(events);
+        builtin::drop(move events);
         [first, cut, after, status];
     };
     host.end_writes();
@@ -786,7 +786,7 @@ test "an event line that is not UTF-8 ends the events with an error" {
         let mut events = client().request("/").unwrap().events();
         let bad = events.next() matches { Some(Err(NotUtf8(_))) };
         let after = events.next() matches { null };
-        builtin::drop(events);
+        builtin::drop(move events);
         [bad, after];
     };
     host.end_writes();
@@ -807,11 +807,11 @@ test "a header or trailer the host refuses fails the request" {
             ],
         });
         let results = [header matches { Err(InvalidField(_)) }, trailer matches { Err(InvalidField(_)) }];
-        if let Ok(res) = header {
-            builtin::drop(res);
+        if let Ok(res) = move header {
+            builtin::drop(move res);
         }
-        if let Ok(res) = trailer {
-            builtin::drop(res);
+        if let Ok(res) = move trailer {
+            builtin::drop(move res);
         }
         results;
     };
@@ -824,7 +824,7 @@ test "a request body the host failed to take is a transport error" {
     let result = with &mut host do {
         let mut res = client().request("/", { body: Option::Some(b"x".as_byte_slice()) }).unwrap();
         let result = res.bytes();
-        builtin::drop(res);
+        builtin::drop(move res);
         result;
     };
     host.end_writes();
@@ -836,8 +836,8 @@ test "a streamed request checks its path before writing" {
     let failed = with &mut host do {
         let result = client().request_streaming("no-slash", {}, |_tx| panic("a rejected path writes nothing"));
         let failed = result matches { Err(InvalidUrl(_)) };
-        if let Ok(res) = result {
-            builtin::drop(res);
+        if let Ok(res) = move result {
+            builtin::drop(move res);
         }
         failed;
     };
@@ -856,7 +856,7 @@ test "timeouts go to the host as request options" {
     let mut host = MockHost {};
     with &mut host do {
         let res = timed_client().request("/").unwrap();
-        builtin::drop(res);
+        builtin::drop(move res);
     };
     host.end_writes();
     assert host.timeouts == [
@@ -871,7 +871,7 @@ test "only the timeouts asked for are set" {
     with &mut host do {
         let client = HttpClient::new("https://example.com", { first_byte_timeout: Option::Some(2) }).unwrap();
         let res = client.request("/").unwrap();
-        builtin::drop(res);
+        builtin::drop(move res);
     };
     host.end_writes();
     assert host.timeouts == [Option::Some(2)] as List<Option<u64>>;
@@ -883,7 +883,7 @@ test "only the timeouts asked for are set" {
             between_bytes_timeout: Option::Some(3),
         }).unwrap();
         let res = client.request("/").unwrap();
-        builtin::drop(res);
+        builtin::drop(move res);
     };
     host.end_writes();
     assert host.timeouts == [
@@ -898,8 +898,8 @@ test "a timeout the host refuses fails the request before it is sent" {
         let failed = with &mut host do {
             let result = timed_client().request("/");
             let failed = result matches { Err(UnsupportedOption(_)) };
-            if let Ok(res) = result {
-                builtin::drop(res);
+            if let Ok(res) = move result {
+                builtin::drop(move res);
             }
             failed;
         };

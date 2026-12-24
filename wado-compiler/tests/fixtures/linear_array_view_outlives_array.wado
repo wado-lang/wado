@@ -9,9 +9,9 @@ fn lent(array: &LinearArray<u8>) -> ListView<u8> {
 test {
     let array = LinearArray::<u8>::filled(4, 1);
     let view = lent(&array);
-    builtin::drop(array);
+    builtin::drop(move array);
     assert view.at(0) == 1;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":13:12: analysis error: `view` refers into `array`, which moved at 12:19"}
+{"test": {}, "compile_error": ":13:12: analysis error: `view` refers into `array`, which moved at 12:24"}

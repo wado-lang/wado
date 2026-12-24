@@ -16,9 +16,9 @@ fn same<T>(t: T) -> T {
 test {
     let t = Tok { id: 1 };
     let r = same(&t);
-    let moved = t;
+    let moved = move t;
     assert r.id == 1;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":20:12: analysis error: `r` refers into `t`, which moved at 19:17"}
+{"test": {}, "compile_error": ":20:12: analysis error: `r` refers into `t`, which moved at 19:22"}

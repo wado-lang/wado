@@ -13,17 +13,17 @@ use { ErrorCode } from "wasi:filesystem/types.wado";
 
 fn write_bytes(file: &Descriptor, data: List<u8>) with Descriptor {
     let [write_rx, write_tx] = Stream::<u8>::new();
-    let subtask = file.write_via_stream(write_rx, 0 as Filesize);
+    let subtask = file.write_via_stream(move write_rx, 0 as Filesize);
     write_tx.write_all(data);
-    write_tx.drop();
-        let __f = subtask as Future<Result<(), ErrorCode>>; __f.drop();
+    (move write_tx).drop();
+        let __f = move subtask as Future<Result<(), ErrorCode>>; (move __f).drop();
 }
 
 fn read_all(file: &Descriptor) -> List<u8> with Descriptor {
     let [read_stream, read_future] = file.read_via_stream(0 as Filesize);
     let result = read_stream.read_to_end();
-    read_stream.drop();
-        read_future.drop();
+    (move read_stream).drop();
+        (move read_future).drop();
     return result;
 }
 
@@ -44,7 +44,7 @@ export fn run() with (Stdout, Stderr, Preopens, Descriptor) {
         DescriptorFlags::Read | DescriptorFlags::Write,
     ).wait();
 
-    if let Ok(file) = file_result {
+    if let Ok(file) = move file_result {
         // Write "ABCDEFGHIJ" (65-74)
         let data: List<u8> = [65, 66, 67, 68, 69, 70, 71, 72, 73, 74];
         write_bytes(&file, data);

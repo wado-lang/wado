@@ -443,17 +443,18 @@ global global:core:prelude/numeric.wado::$const_obj_15: ref "core:prelude/string
 global global:core:builtin::$shared$./affine_if_let_else_keeps_scrutinee.wado//Slot$0: ref "./affine_if_let_else_keeps_scrutinee.wado//Slot" = struct.new "./affine_if_let_else_keeps_scrutinee.wado//Slot" { 0 };
 
 fn "./affine_if_let_else_keeps_scrutinee.wado/count"(s) with Fields {
-    let f: ref null "core:prelude//$Resource";
+    let $drop_v_3: ref null "core:prelude//$Resource";
     let self: i32;
     let $cm_handle_4: i32;
     if ref.test "./affine_if_let_else_keeps_scrutinee.wado//Slot::Held"(s) {
-        self = "./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.copy-all"(local.tee f(ref.cast "./affine_if_let_else_keeps_scrutinee.wado//Slot::Held"(s).payload_0)).used;
-        if ref.is_null(f) == 0 {
-            if ref.is_null(f.backing) == 0 {
+        self = "./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.copy-all"(ref.cast "./affine_if_let_else_keeps_scrutinee.wado//Slot::Held"(s).payload_0).used;
+        if ref.is_null(s) == 0 {
+            if s.discriminant == 0 {
+            } else if ref.is_null(local.tee $drop_v_3(ref.cast "./affine_if_let_else_keeps_scrutinee.wado//Slot::Held"(s).payload_0).backing) == 0 {
             } else {
-                $cm_handle_4 = f.value;
-                f.value = 0;
-                f.backing = ref.null eq;
+                $cm_handle_4 = $drop_v_3.value;
+                $drop_v_3.value = 0;
+                $drop_v_3.backing = ref.null eq;
                 "wasi/resource-drop:wasi:http/types.wado#Fields"($cm_handle_4);
             }
         }
@@ -462,11 +463,11 @@ fn "./affine_if_let_else_keeps_scrutinee.wado/count"(s) with Fields {
         self = select i32(s.discriminant == 0, -1, -2);
         if ref.is_null(s) == 0 {
             if s.discriminant == 0 {
-            } else if ref.is_null(local.tee f(ref.cast "./affine_if_let_else_keeps_scrutinee.wado//Slot::Held"(s).payload_0).backing) == 0 {
+            } else if ref.is_null(local.tee $drop_v_3(ref.cast "./affine_if_let_else_keeps_scrutinee.wado//Slot::Held"(s).payload_0).backing) == 0 {
             } else {
-                $cm_handle_4 = f.value;
-                f.value = 0;
-                f.backing = ref.null eq;
+                $cm_handle_4 = $drop_v_3.value;
+                $drop_v_3.value = 0;
+                $drop_v_3.backing = ref.null eq;
                 "wasi/resource-drop:wasi:http/types.wado#Fields"($cm_handle_4);
             }
         }
@@ -520,9 +521,9 @@ fn "./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0
     $sroa_$result_repr_38 = builtin::array_new<ref "tuple//[core:prelude/string.wado/String, core:prelude/list.wado/List<u8>]">(local.tee $count_3(builtin::load_i32($outptr + 4)));
     $sroa_$result_used_39 = 0;
     $i = 0;
-    b12: block {
-        l13: loop {
-            break_if b12 $i >= $count_3;
+    b13: block {
+        l14: loop {
+            break_if b13 $i >= $count_3;
             $str_ptr = builtin::load_i32(local.tee $elem_addr($base_2 + ($i * 16)));
             "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_19(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32($elem_addr + 4)))), $str_ptr, $str_len);
             $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_19, used: $str_len };
@@ -544,7 +545,7 @@ fn "./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0
             builtin::array_set<ref "tuple//[core:prelude/string.wado/String, core:prelude/list.wado/List<u8>]">($sroa_$result_repr_38, $sroa_$result_used_39, value_30);
             $sroa_$result_used_39 = $sroa_$result_used_39 + 1;
             $i = $i + 1;
-            continue l13;
+            continue l14;
         };
     };
     if $count_3 > 0 {

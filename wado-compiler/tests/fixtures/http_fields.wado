@@ -52,9 +52,9 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
     // Return 200 OK
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let response_headers = Headers::new();
-    let [response, _tx_future] = Response::new(response_headers, null, trailers_future);
-    task return Result::<Response, ErrorCode>::Ok(response);
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let [response, _tx_future] = Response::new(move response_headers, null, move trailers_future);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

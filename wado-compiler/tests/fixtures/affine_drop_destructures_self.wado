@@ -22,10 +22,10 @@ affine struct Pair {
 
 impl Drop for Pair {
     fn drop(self) {
-        let Pair { left, right } = self;
+        let Pair { left, right } = move self;
         DROPS += 100;
-        builtin::drop(right);
-        builtin::drop(left);
+        builtin::drop(move right);
+        builtin::drop(move left);
     }
 }
 

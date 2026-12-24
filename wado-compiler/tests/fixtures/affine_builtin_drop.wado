@@ -3,6 +3,6 @@
 
 test {
     let [rx, tx] = Stream::<u8>::new();
-    builtin::drop(tx);
-    assert rx.start_read(1).finish().1.result == CopyResult::Dropped;
+    builtin::drop(move tx);
+    assert (move rx).start_read(1).finish().1.result == CopyResult::Dropped;
 }

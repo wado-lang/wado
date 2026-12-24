@@ -15,6 +15,7 @@ fn violations(source: &str) -> Vec<String> {
             | Impurity::Dispatch(name)
             | Impurity::Install(name)
             | Impurity::Mutate(name)
+            | Impurity::Move(name)
             | Impurity::CallValue(name) => name,
         })
         .collect()

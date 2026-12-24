@@ -35,19 +35,19 @@ impl Stream<u8> for Proxy {
 export fn run() with Stdout {
     let [inner_rx, inner_tx] = Stream::<u8>::new();
     let [outer_rx, outer_tx] = Stream::<u8>::new();
-    let mut proxy = Proxy { inner: Option::Some(inner_rx) };
+    let mut proxy = Proxy { inner: Option::Some(move inner_rx) };
     with Stream<u8> => &mut proxy do {
-        builtin::drop(outer_rx.start_read(8));
+        builtin::drop((move outer_rx).start_read(8));
     }
-    outer_tx.drop();
+    (move outer_tx).drop();
     println("dropped");
 
     // The cancel left the inner end usable.
-    let writing = inner_tx.start_write([4, 5]);
+    let writing = (move inner_tx).start_write([4, 5]);
     let [rx, chunk] = proxy.inner.take().unwrap().start_read(8).finish();
-    rx.drop();
-    let [tx, _] = writing.finish();
-    tx.drop();
+    (move rx).drop();
+    let [tx, _] = (move writing).finish();
+    (move tx).drop();
     println(`${chunk.items:?}`);
 }
 

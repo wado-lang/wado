@@ -9,8 +9,8 @@ export fn run() with Stdout {
     let [rx, tx] = Future::<u8>::new();
     println(`built`);
     tx.cancel_write();
-    rx.drop();
-    tx.write(1);
+    (move rx).drop();
+    (move tx).write(1);
 }
 
 __DATA__

@@ -385,11 +385,6 @@ theorem cast_pack (p len : Nat) :
   simp only [UInt32.ofInt, UInt32.toNat_ofNat']
   omega
 
-/-- The heap's records read no cell. -/
-theorem heap_recell {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem)
-    (c : Array Int) : Heap bs bins fr { mem with cells := c } :=
-  ⟨h.core, h.hoff, h.hfr, h.hsz, h.hpage, h.hwsz, h.req, h.live⟩
-
 /-- `lowered` copies the list's bytes into a block `realloc` hands out, and
 views them through a new live cell. -/
 theorem lowered_list_ok (l : Bytes) (D : ByteArray) (h : Filled l D) (h0 : 0 < D.size) {bs : List Blk}

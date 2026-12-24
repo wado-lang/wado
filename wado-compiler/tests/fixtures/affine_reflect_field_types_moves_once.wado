@@ -15,7 +15,7 @@ affine struct Holder {
 }
 
 fn dup<affine S: ReflectStruct>(x: S::FieldTypes) -> [S::FieldTypes, S::FieldTypes] {
-    return [x, x];
+    return [move x, x];
 }
 
 export fn run() {
@@ -23,4 +23,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error": ":18:16: analysis error: affine value `x` used after it was moved (moved at 18:13)"}
+{"compile_error": ":18:21: analysis error: affine value `x` used after it was moved (moved at 18:18)"}
