@@ -2308,7 +2308,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .map(|(param, arg)| (param, self.instantiate_type(arg, inst)))
                 .collect();
             inst.links = Some(SlotLinks {
-                owners: slot_decls.clone(),
+                owners: slot_decls,
                 impl_args,
                 self_binding: self_type.map(|receiver| SelfBinding::of_static(receiver, None)),
                 span: call.span,
