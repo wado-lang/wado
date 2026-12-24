@@ -3494,6 +3494,44 @@ impl<'a> Reify<'a> {
         (choice, None)
     }
 
+    /// The text of `pieces`, each hole rendered by itself and joined by
+    /// `core:rt::assert_slot`. One template over every hole would mint a type
+    /// and its functions per list of hole types, nearly one per assertion.
+    fn reify_assert_report(
+        &mut self,
+        pieces: TemplatePieces,
+        string_type: TypeId,
+        span: Span,
+        ctx: &mut FunctionContext,
+    ) -> TirExpr {
+        let TemplatePieces {
+            segments,
+            holes,
+            quote: _,
+        } = pieces;
+        let literal =
+            |text: String| TirExpr::new(TirExprKind::StringLiteral(text), string_type, span);
+        let mut texts = segments.into_iter().map(|[cooked, _]| cooked);
+        let mut report = literal(
+            texts
+                .next()
+                .expect("a template has one segment more than holes"),
+        );
+        for ((value, spec), after) in holes.into_iter().zip(texts) {
+            let mut slot = TemplatePieces::default();
+            slot.hole(value, spec);
+            let slot = self.reify_string_format(slot, span, ctx);
+            report = rt_call(
+                &self.tysys.type_table.borrow(),
+                CompilerItem::AssertSlot,
+                vec![report, slot, literal(after)],
+                string_type,
+                span,
+            );
+        }
+        report
+    }
+
     /// Reify `assert cond[, msg];` into the power-assert expansion, from the
     /// slots annotate recorded in [`super::sem::types::AssertCaptureInfo`].
     /// Mirrors [`super::Elaborator::desugar_assert`].
@@ -3703,7 +3741,7 @@ impl<'a> Reify<'a> {
             pieces.literal("\n");
         }
 
-        let template_tir = self.reify_string_format(pieces, span, ctx);
+        let report = self.reify_assert_report(pieces, string_type, span, ctx);
 
         // Emit `core:rt::assert_failed`, not `panic`: a distinct callee
         // lets `-f bare-asserts` (see `lower::bare_asserts`) replace assertion
@@ -3712,7 +3750,7 @@ impl<'a> Reify<'a> {
         let panic_call = rt_call(
             &self.tysys.type_table.borrow(),
             CompilerItem::AssertFailed,
-            template_tir,
+            vec![report],
             TypeTable::NEVER,
             span,
         );

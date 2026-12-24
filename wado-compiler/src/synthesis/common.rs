@@ -248,22 +248,33 @@ pub fn bare_cast(type_table: &TypeTable, expr: TirExpr, to: TypeId, span: Span) 
 
 /// A call of `func` on the one argument `arg`.
 pub fn unary_call(func: FunctionRef, arg: TirExpr, result_type: TypeId, span: Span) -> TirExpr {
+    free_call(func, vec![arg], result_type, span)
+}
+
+/// A call of `func`, which has no receiver, on `args`.
+fn free_call(
+    func: FunctionRef,
+    args: Vec<TirExpr>,
+    result_type: TypeId,
+    span: Span,
+) -> TirExpr {
+    let args = args.into_iter().map(|arg| CallArg::new(arg, false));
     TirExpr::new(
         TirExprKind::Call {
             func: Box::new(func),
             type_args: vec![],
-            args: CallArgs::free(vec![CallArg::new(arg, false)]),
+            args: CallArgs::free(args.collect()),
         },
         result_type,
         span,
     )
 }
 
-/// A call of the `core:rt` function `item` on `arg`.
+/// A call of the `core:rt` function `item` on `args`.
 pub fn rt_call(
     type_table: &TypeTable,
     item: CompilerItem,
-    arg: TirExpr,
+    args: Vec<TirExpr>,
     result_type: TypeId,
     span: Span,
 ) -> TirExpr {
@@ -275,7 +286,7 @@ pub fn rt_call(
         monomorph_info: None,
         method_info: None,
     };
-    unary_call(func, arg, result_type, span)
+    free_call(func, args, result_type, span)
 }
 
 /// Wrap an `Ord::cmp` call into a `bool` by comparing the returned `Ordering`

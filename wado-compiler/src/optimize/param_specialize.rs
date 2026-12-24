@@ -27,7 +27,7 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::arena_query::{MarkerBuiltins, RareRuns};
+use super::arena_query::{CalleeHeat, MarkerBuiltins, RareRuns, cold_functions};
 use super::body_memo::BodyMemo;
 use super::const_branch_prune::BranchPruneRule;
 use super::const_folding::ConstFoldRule;
@@ -1032,7 +1032,7 @@ fn struct_literal_under(body: &Body, value: Operand) -> Option<ExprId> {
 
 /// What a caller's body alone says about the constants it passes: its calls,
 /// the roots before the callee summaries narrow them, which
-/// [`CallerScan::roots`] does each round, and the calls a cold run holds.
+/// [`CallerScan::roots`] does each round, and what a cold run holds.
 #[derive(Debug, Default, PartialEq)]
 struct CallerScan {
     /// Every reachable call, in walk order.
@@ -1043,7 +1043,8 @@ struct CallerScan {
     /// The calls each root is passed to, whose callees may write its fields.
     forwards: IndexMap<u32, Vec<(FuncId, u32)>>,
     alias_of: IndexMap<u32, u32>,
-    cold_calls: IndexSet<ExprId>,
+    /// Every expression in a cold run.
+    cold: IndexSet<ExprId>,
 }
 
 impl CallerScan {
@@ -1083,7 +1084,7 @@ fn scan_caller(
         .into_iter()
         .filter(|&id| matches!(body.exprs[id].kind, ExprKind::Call { .. }))
         .collect();
-    let cold_calls = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
+    let cold = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
     let locals = &func.locals;
     let mut roots: IndexMap<u32, FieldConsts> = IndexMap::default();
     for param in &func.params {
@@ -1177,7 +1178,7 @@ fn scan_caller(
     if roots.is_empty() {
         return CallerScan {
             calls,
-            cold_calls,
+            cold,
             ..CallerScan::default()
         };
     }
@@ -1231,7 +1232,7 @@ fn scan_caller(
         roots,
         forwards,
         alias_of,
-        cold_calls,
+        cold,
     }
 }
 
@@ -1366,10 +1367,10 @@ struct Site {
     call: ExprId,
     callee: FuncId,
     bindings: Vec<Binding>,
-    /// In a cold run. Such a call is pointed at a clone
-    /// other calls pay for, and never has one minted for it: a clone for a call
-    /// that rarely runs buys no time for its size, unless it binds a field of
-    /// an object the hot path builds: see [`binds_hot_field`].
+    /// In a cold run, or in a function only cold runs reach. Such a call is
+    /// pointed at a clone other calls pay for, and never has one minted for it:
+    /// a clone for a call that rarely runs buys no time for its size, unless it
+    /// binds a field of an object the hot path builds: see [`binds_hot_field`].
     cold: bool,
     /// Returns `!`, so it runs at most once per call of its caller and never
     /// has a clone minted for it, whatever it binds.
@@ -1683,6 +1684,7 @@ struct RoundMemos {
     call_constants: BodyMemo<CallConsts>,
     param_uses: BodyMemo<Vec<(u32, ParamFacts)>>,
     callers: BodyMemo<CallerScan>,
+    callees: BodyMemo<CalleeHeat>,
 }
 
 /// One step deeper. `reachable` holds the callers whose arguments the call
@@ -1707,6 +1709,9 @@ fn specialize_round(
     };
     let facts = summarize_params(project, &signatures, &mut memos.param_uses, gate.exec());
     let markers = MarkerBuiltins::of(project);
+    let callees = memos
+        .callees
+        .refresh(project, gate.exec(), |func| CalleeHeat::of(func, markers));
     let per_caller = collect_sites(
         project,
         state,
@@ -1715,6 +1720,7 @@ fn specialize_round(
         &constants,
         markers,
         &mut memos.callers,
+        callees,
         gate.exec(),
     );
     if per_caller.is_empty() {
@@ -1859,6 +1865,7 @@ fn collect_sites(
     constants: &CallConsts,
     markers: MarkerBuiltins,
     memo: &mut BodyMemo<CallerScan>,
+    callees: &[CalleeHeat],
     exec: &Executor,
 ) -> Vec<(usize, Vec<Site>)> {
     let types = project.type_table.borrow();
@@ -1870,6 +1877,7 @@ fn collect_sites(
         scan_caller(func, types, signatures, seed, markers)
     });
     let functions = &project.functions;
+    let cold_functions = cold_functions(project, callees);
     exec.filter_map_indices(functions.len(), |index| {
         let func = functions[index].borrow();
         let body = func.body.as_ref().filter(|_| !func.is_dead)?;
@@ -1886,16 +1894,25 @@ fn collect_sites(
             constants,
             state,
         );
+        if sites.is_empty() {
+            return None;
+        }
+        let whole: IndexSet<ExprId>;
+        let cold = if cold_functions[index] {
+            whole = reachable_exprs(body).into_iter().collect();
+            &whole
+        } else {
+            &scan.cold
+        };
         let mut lets: Option<LetValues> = None;
         for site in &mut sites {
             site.diverges = types.is_never(body.exprs[site.call].type_id);
-            site.cold = scan.cold_calls.contains(&site.call) || site.diverges;
+            site.cold = cold.contains(&site.call) || site.diverges;
             if site.cold {
-                site.binds_hot_field =
-                    binds_hot_field(body, &scan.cold_calls, &mut lets, signatures, site);
+                site.binds_hot_field = binds_hot_field(body, cold, &mut lets, signatures, site);
             }
         }
-        (!sites.is_empty()).then_some((index, sites))
+        Some((index, sites))
     })
 }
 
