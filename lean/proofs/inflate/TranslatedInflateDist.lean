@@ -150,7 +150,7 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
         r = (.Ok (Int32.ofNat (decEnt 2 (distRoot R0 (cntOf la lo n)) (lensOf la lo n)[s]! s)),
           seek st data (pos + (lensOf la lo n)[s]!) (b + 8 * (((lensOf la lo n)[s]! - b + 7) / 8) - (lensOf la lo n)[s]!))) ∧
       ((∀ s st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok s st') →
-        r.1 = .Err .InvalidDeflateData ∨ r.1 = .Ok (Int32.ofNat invalid)) ∧
+        r.1 = .Err .TruncatedDeflateData ∨ r.1 = .Ok (Int32.ofNat invalid)) ∧
       ∃ p c, r.2 = seek st data p c := by
   rcases h with hc | hs
   · obtain ⟨hW, hR⟩ := hc.dist ts

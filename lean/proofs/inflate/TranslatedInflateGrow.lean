@@ -49,13 +49,12 @@ theorem bind_moved {m1 m2 : M α} {k : α → M β} {a : α} {mem1 mem2 : Mem} {
   show (do let (a, s) ← m1 mem1 F; k a s F : Except Trap (β × Mem)) = (do let (a, s) ← m2 mem2 F; k a s F)
   rw [h1, h2]
 
-/-- A slow pass from where its `reserve` moved the output to. -/
-theorem slowPass_moved (input : Input) (st : TranslatedInflateBits.State) (o1 o2 : Output) (ret : Unit')
-    (mem1 mem2 : Mem) (F : Nat)
+/-- `inflate_symbol` from where its `reserve` moved the output to. -/
+theorem symbol_moved (input : Input) (st : TranslatedInflateBits.State) (o1 o2 : Output) (mem1 mem2 : Mem) (F : Nat)
     (h1 : «core:deflate/core:deflate/Output::reserve» o1 (Int32.ofNat 273) mem1 F = .ok (((), o2), mem2))
     (h2 : «core:deflate/core:deflate/Output::reserve» o2 (Int32.ofNat 273) mem2 F = .ok (((), o2), mem2)) :
-    slowPass input st o1 ret mem1 F = slowPass input st o2 ret mem2 F := by
-  simp only [slowPass, symbol_room, pure_bind]
+    «core:deflate/inflate_symbol» st input o1 mem1 F = «core:deflate/inflate_symbol» st input o2 mem2 F := by
+  simp only [«core:deflate/inflate_symbol», symbol_room, pure_bind]
   exact bind_moved h1 h2
 
 /-- `Fr` reads only the bytes of the blocks `S`, in a memory no smaller. -/

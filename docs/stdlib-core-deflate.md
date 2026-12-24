@@ -37,6 +37,8 @@ Features:
 - zlib, gzip, and raw DEFLATE wrappers, chosen by `Format`
 - `DeflateStream`, which compresses input arriving in pieces, can flush
   after each, and keeps to a window of the size it is given
+- `InflateStream`, which decompresses raw DEFLATE arriving in pieces, cut
+  anywhere
 
 Each stream knows where it ends. `decode` reads one and returns the input
 after it, for the caller to read on, ignore or refuse; `decompress` asks for
@@ -342,6 +344,67 @@ block, whose last 4 bytes are `00 00 ff ff`. The window is kept.
 
 Writes the final block and the trailer.
 
+### `pub struct Inflated`
+
+What one `InflateStream::update` decoded, and how much input it took.
+
+#### `output: ByteList`
+
+#### `consumed: i32`
+
+How many bytes of the input the stream took: all of them, unless it
+ended before the input did.
+
+### `pub affine struct InflateStream`
+
+Decompresses input that arrives in pieces, as one stream of a format.
+
+`update` takes a piece cut anywhere, and returns all the output it allows.
+A match reaches back into earlier output.
+
+_Fields are private._
+
+#### `pub fn new(format: Format, window_bits: i32 = MAX_WINDOW_BITS) -> InflateStream`
+
+- `contract format == Format::Raw, "a stream of zlib or gzip is not supported"`
+- `contract 8 <= window_bits <= MAX_WINDOW_BITS`
+
+A match that reaches further back than 2^`window_bits` bytes is refused,
+and the memory the stream holds between calls scales with that.
+
+#### `pub fn update<B: AsByteSlice>(&mut self, input: B, max_output: i32 = i32::MAX) -> Result<Inflated, DeflateError>`
+
+- `contract max_output >= 0`
+- `contract !self.is_finished() && !self.is_failed()`
+
+Decodes as far as `input` allows. Output that would pass `max_output` in
+this call fails with `DeflateError::OutputExceedsMax`. An error loses
+what the call decoded.
+
+#### `pub fn is_flushed(&self) -> bool`
+
+Whether the input so far ends where `DeflateStream::flush` ends: at a
+byte boundary, between two blocks.
+
+#### `pub fn is_finished(&self) -> bool`
+
+Whether the stream's final block was read. `reset` and `next_stream`
+leave that state.
+
+#### `pub fn is_failed(&self) -> bool`
+
+Whether an `update` returned an error. Only `reset` leaves that state.
+
+#### `pub fn next_stream(&mut self)`
+
+- `contract self.is_finished()`
+
+Starts a stream whose matches may reach into this one's output.
+
+#### `pub fn reset(&mut self)`
+
+Starts a new stream with an empty window.
+
 ## Enums
 
 ### `pub enum DeflateError`
@@ -375,8 +438,12 @@ Error type for zlib/gzip decompression operations.
 #### `InvalidDeflateData`
 
 The DEFLATE stream itself is malformed: a reserved block type (RFC 1951
-section 3.2.3, BTYPE=11), an invalid Huffman code, a back-reference past
-the start of the output, or a stream that ends before its final block.
+section 3.2.3, BTYPE=11), an invalid Huffman code, or a back-reference
+past the start of the output or the window.
+
+#### `TruncatedDeflateData`
+
+The input ends before the DEFLATE stream's final block does.
 
 #### `TrailingData`
 

@@ -32,6 +32,8 @@
 //! - zlib, gzip, and raw DEFLATE wrappers, chosen by `Format`
 //! - `DeflateStream`, which compresses input arriving in pieces, can flush
 //!   after each, and keeps to a window of the size it is given
+//! - `InflateStream`, which decompresses raw DEFLATE arriving in pieces, cut
+//!   anywhere
 //!
 //! Each stream knows where it ends. `decode` reads one and returns the input
 //! after it, for the caller to read on, ignore or refuse; `decompress` asks for
@@ -82,9 +84,11 @@ pub enum DeflateError {
     IsizeMismatch,
     OutputExceedsMax,
     /// The DEFLATE stream itself is malformed: a reserved block type (RFC 1951
-    /// section 3.2.3, BTYPE=11), an invalid Huffman code, a back-reference past
-    /// the start of the output, or a stream that ends before its final block.
+    /// section 3.2.3, BTYPE=11), an invalid Huffman code, or a back-reference
+    /// past the start of the output or the window.
     InvalidDeflateData,
+    /// The input ends before the DEFLATE stream's final block does.
+    TruncatedDeflateData,
     /// Input continues after the stream, where `decompress` asks for the input
     /// to end; `decode` returns it instead.
     TrailingData,
@@ -106,6 +110,7 @@ impl Display for DeflateError {
             _::IsizeMismatch => "uncompressed size does not match the trailer",
             _::OutputExceedsMax => "output exceeds the maximum size",
             _::InvalidDeflateData => "malformed DEFLATE stream",
+            _::TruncatedDeflateData => "truncated DEFLATE stream",
             _::TrailingData => "input continues after the stream",
         };
         f.write_str(&message);
@@ -716,6 +721,12 @@ fn inflate_table(
 
 global CODE_LENGTH_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
+struct BitPosition {
+    next: i32,
+    hold: u64,
+    bits: i32,
+}
+
 affine struct InflateState {
     // input position, and where the input ends
 
@@ -796,8 +807,19 @@ impl InflateState {
         self.distbits = result2.1;
     }
 
-    // Pulls input bytes until at least `n` bits are held. The whole stream is at
-    // hand, so input that ends first is a stream cut short. The buffer holds 64
+    // Where the next bit is read from.
+
+    fn position(&self) -> BitPosition {
+        return BitPosition { next: self.next, hold: self.hold, bits: self.bits };
+    }
+
+    fn rewind(&mut self, to: BitPosition) {
+        self.next = to.next;
+        self.hold = to.hold;
+        self.bits = to.bits;
+    }
+
+    // Pulls input bytes until at least `n` bits are held. The buffer holds 64
     // bits, and a pull adds up to 7 past `n`.
 
     fn need_bits(&mut self, input: &LinearArray<u8>, n: i32) -> Result<(), DeflateError>
@@ -806,7 +828,7 @@ impl InflateState {
         while self.bits < n {
             if self.next == self.end {
                 builtin::cold_path();
-                return Result::Err(DeflateError::InvalidDeflateData);
+                return Result::Err(DeflateError::TruncatedDeflateData);
             }
             self.hold |= vouched input.at(self.next) as u64 << self.bits as u64;
             self.bits += 8;
@@ -915,6 +937,30 @@ impl Output {
     {
         let max = i32::min(max, i32::MAX - SYMBOL_ROOM);
         return Output { bytes: LinearArray::<u8>::filled(0, 0), start: 0, len: 0, max, window: WINDOW };
+    }
+
+    // Lets `more` bytes past `len` be written, as `new` bounds them.
+
+    fn allow(&mut self, more: i32) {
+        self.max = self.len + i32::min(more, i32::MAX - SYMBOL_ROOM - self.len);
+    }
+
+    // Forgets the output but for its last window, once it holds two, and gives
+    // back the room a large output took. What is left takes one more window
+    // without growing.
+
+    fn keep_window(&mut self) {
+        let kept = if self.len >= 2 * self.window { self.window } else { self.len };
+        let from = self.len - kept;
+        let idle = 3 * self.window + SYMBOL_ROOM;
+        if self.bytes.len() > idle {
+            let mut bytes = LinearArray::<u8>::unwritten(idle);
+            bytes.copy_from(0, &self.bytes, from, kept);
+            self.bytes = bytes;
+        } else if from > 0 {
+            self.bytes.copy_from(0, &self.bytes, from, kept);
+        }
+        self.len = kept;
     }
 
     // Grows the room past `len` to at least `n` bytes, doubling, so the output
@@ -1076,23 +1122,14 @@ fn inflate_raw_ex(
     output.start = output.len;
 
     loop {
-        state.need_bits(input, 3)?;
-        let last_block = state.take_bits(1) != 0;
-
-        // BTYPE (RFC 1951 section 3.2.3): 00 stored, 01 fixed Huffman, 10
-        // dynamic Huffman, 11 reserved (error).
-        let block_type = state.take_bits(2);
-        if block_type == 0 {
-            inflate_stored(&mut state, input, output)?;
-        } else {
-            if block_type == 1 {
-                state.load_fixed_tables();
-            } else if block_type == 2 {
-                read_dynamic_tables(&mut state, input)?;
-            } else {
+        let [last_block, stored] = open_block(&mut state, input)?;
+        if let Some(stored_len) = stored {
+            if stored_len > state.end - state.next {
                 builtin::cold_path();
-                return Result::Err(DeflateError::InvalidDeflateData);
+                return Result::Err(DeflateError::TruncatedDeflateData);
             }
+            inflate_stored(&mut state, input, output, stored_len)?;
+        } else {
             inflate_codes(&mut state, input, output)?;
         }
         if last_block {
@@ -1103,33 +1140,63 @@ fn inflate_raw_ex(
     return Result::Ok(state.next - input_offset);
 }
 
-// A stored block (RFC 1951 section 3.2.4): LEN then NLEN, the one's complement
-// of LEN, then LEN bytes copied from the input.
+// A block's header (RFC 1951 section 3.2.3): whether BFINAL is set, and LEN for
+// a stored block. The other types leave their tables in `state`.
 
-fn inflate_stored(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<(), DeflateError> {
+fn open_block(state: &mut InflateState, input: &LinearArray<u8>) -> Result<[bool, Option<i32>], DeflateError> {
+    state.need_bits(input, 3)?;
+    let last_block = state.take_bits(1) != 0;
+
+    // BTYPE: 00 stored, 01 fixed Huffman, 10 dynamic Huffman, 11 reserved
+    // (error).
+    let block_type = state.take_bits(2);
+    if block_type == 0 {
+        return Result::Ok([last_block, Some(stored_length(state, input)?)]);
+    }
+    if block_type == 1 {
+        state.load_fixed_tables();
+    } else if block_type == 2 {
+        read_dynamic_tables(state, input)?;
+    } else {
+        builtin::cold_path();
+        return Result::Err(DeflateError::InvalidDeflateData);
+    }
+    return Result::Ok([last_block, null]);
+}
+
+// A stored block's LEN, then NLEN, "the one's complement of LEN" (RFC 1951
+// section 3.2.4). It leaves no bit held, so the block's bytes start at
+// `state.next`.
+
+fn stored_length(state: &mut InflateState, input: &LinearArray<u8>) -> Result<i32, DeflateError> {
     state.drop_to_byte_boundary();
     state.need_bits(input, 32)?;
     let stored_len = state.take_bits(16);
     let stored_nlen = state.take_bits(16);
-    // The copy reads the block from the input, past the bit buffer.
     assert state.bits == 0;
     if stored_len != stored_nlen ^ 0xFFFF {
         builtin::cold_path();
         return Result::Err(DeflateError::InvalidDeflateData);
     }
-    let copy = i32::min(stored_len, state.end - state.next);
-    if copy > output.max - output.len {
+    return Result::Ok(stored_len);
+}
+
+// Copies a stored block's next `len` bytes, all of which the input has.
+
+fn inflate_stored(
+    state: &mut InflateState,
+    input: &LinearArray<u8>,
+    output: &mut Output,
+    len: i32,
+) -> Result<(), DeflateError> {
+    if len > output.max - output.len {
         builtin::cold_path();
         return Result::Err(DeflateError::OutputExceedsMax);
     }
-    if copy < stored_len {
-        builtin::cold_path();
-        return Result::Err(DeflateError::InvalidDeflateData);
-    }
-    output.reserve(copy);
-    output.bytes.copy_from(output.len, input, state.next, copy);
-    output.len += copy;
-    state.next += copy;
+    output.reserve(len);
+    output.bytes.copy_from(output.len, input, state.next, len);
+    output.len += len;
+    state.next += len;
     return Result::Ok(());
 }
 
@@ -1225,43 +1292,59 @@ fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Res
 }
 
 // A Huffman-coded block's literals and length/distance pairs, up to its
-// end-of-block code: `inflate_fast` while the input allows, then one code at a
-// time.
+// end-of-block code: `inflate_fast` while the input allows, then one symbol at a
+// time. Where the input ends first, `state` is at the start of the symbol cut
+// short.
 
 fn inflate_codes(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<(), DeflateError> {
     loop {
         if state.end - state.next >= FAST_INPUT_MIN && inflate_fast(state, input, output)? {
             return Result::Ok(());
         }
-        output.reserve(SYMBOL_ROOM);
-        let here = state.decode(input, state.lencode_off, state.lenbits)?;
-        let op = code_op(here);
-        if op == 0 {
-            output.literal(code_val(here))?;
-            continue;
+        let symbol = state.position();
+        let ended = inflate_symbol(state, input, output);
+        if ended matches { Err(_) } {
+            state.rewind(symbol);
         }
-        if op & 32 != 0 {
+        if ended? {
             return Result::Ok(());
         }
-        if op & 64 != 0 {
-            builtin::cold_path();
-            return Result::Err(DeflateError::InvalidDeflateData);
-        }
-        let length_extra = op & 15;
-        state.need_bits(input, length_extra)?;
-        let length = match_length(code_val(here), length_extra, state.take_bits(length_extra))?;
-
-        let dist_here = state.decode(input, state.distcode_off, state.distbits)?;
-        let dist_op = code_op(dist_here);
-        if dist_op & 64 != 0 {
-            builtin::cold_path();
-            return Result::Err(DeflateError::InvalidDeflateData);
-        }
-        let dist_extra = dist_op & 15;
-        state.need_bits(input, dist_extra)?;
-        let dist = code_val(dist_here) + state.take_bits(dist_extra);
-        output.copy_match(length, dist)?;
     }
+}
+
+// One literal or length/distance pair, or the end-of-block code, for which it
+// returns true. It writes only once it has read all of it.
+
+fn inflate_symbol(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<bool, DeflateError> {
+    output.reserve(SYMBOL_ROOM);
+    let here = state.decode(input, state.lencode_off, state.lenbits)?;
+    let op = code_op(here);
+    if op == 0 {
+        output.literal(code_val(here))?;
+        return Result::Ok(false);
+    }
+    if op & 32 != 0 {
+        return Result::Ok(true);
+    }
+    if op & 64 != 0 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::InvalidDeflateData);
+    }
+    let length_extra = op & 15;
+    state.need_bits(input, length_extra)?;
+    let length = match_length(code_val(here), length_extra, state.take_bits(length_extra))?;
+
+    let dist_here = state.decode(input, state.distcode_off, state.distbits)?;
+    let dist_op = code_op(dist_here);
+    if dist_op & 64 != 0 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::InvalidDeflateData);
+    }
+    let dist_extra = dist_op & 15;
+    state.need_bits(input, dist_extra)?;
+    let dist = code_val(dist_here) + state.take_bits(dist_extra);
+    output.copy_match(length, dist)?;
+    return Result::Ok(false);
 }
 
 /// One stream, decoded, and the input after it.
@@ -3210,6 +3293,178 @@ fn initial_checksum(format: Format) -> u32 {
         _::Zlib => adler32_init(),
         _::Gzip => crc32_init(),
     };
+}
+
+/// What one `InflateStream::update` decoded, and how much input it took.
+pub struct Inflated {
+    pub output: ByteList,
+    /// How many bytes of the input the stream took: all of them, unless it
+    /// ended before the input did.
+    pub consumed: i32,
+}
+
+/// Decompresses input that arrives in pieces, as one stream of a format.
+///
+/// `update` takes a piece cut anywhere, and returns all the output it allows.
+/// A match reaches back into earlier output.
+pub affine struct InflateStream {
+    state: InflateState,
+    /// The window of history, then what this `update` has decoded.
+    output: Output,
+    /// The input from the start of the block header or symbol cut short.
+    unread: ByteList,
+    /// Whether the open block, or the last one closed, is the final one.
+    last_block: bool,
+    block: OpenBlock,
+    finished: bool,
+    failed: bool,
+}
+
+variant OpenBlock {
+    None,
+    /// The bytes still to come.
+    Stored(i32),
+    Coded,
+}
+
+impl InflateStream {
+    /// A match that reaches further back than 2^`window_bits` bytes is refused,
+    /// and the memory the stream holds between calls scales with that.
+    pub fn new(format: Format, window_bits: i32 = MAX_WINDOW_BITS) -> InflateStream
+        contract format == Format::Raw, "a stream of zlib or gzip is not supported"
+        contract 8 <= window_bits <= MAX_WINDOW_BITS
+    {
+        let mut output = Output::new(0);
+        output.window = 1 << window_bits;
+        return InflateStream {
+            state: InflateState::new(0, 0),
+            output,
+            unread: [],
+            last_block: false,
+            block: OpenBlock::None,
+            finished: false,
+            failed: false,
+        };
+    }
+
+    /// Decodes as far as `input` allows. Output that would pass `max_output` in
+    /// this call fails with `DeflateError::OutputExceedsMax`. An error loses
+    /// what the call decoded.
+    pub fn update<B: AsByteSlice>(&mut self, input: B, max_output: i32 = i32::MAX) -> Result<Inflated, DeflateError>
+        contract max_output >= 0
+        contract !self.is_finished() && !self.is_failed()
+    {
+        let bytes = input.as_byte_slice();
+        let kept = self.unread.len();
+        let mut linear = LinearArray::<u8>::unwritten(kept + bytes.len());
+        linear.write_bytes(0, self.unread.as_byte_slice(), 0, kept);
+        linear.write_bytes(kept, bytes, 0, bytes.len());
+        self.state.next = 0;
+        self.state.end = linear.len();
+
+        let start = self.output.len;
+        self.output.allow(max_output);
+        let mut consumed = bytes.len();
+        match self.decode_blocks(&linear) {
+            Ok(_) => {
+                self.finished = true;
+                // What was kept was short of a whole header or symbol, so the
+                // stream ends past it.
+                consumed = self.state.next - kept;
+                self.unread = [];
+            },
+            Err(_::TruncatedDeflateData) => {
+                self.unread = linear.to_list_of::<u8>(self.state.next, self.state.end) as ByteList;
+            },
+            Err(e) => {
+                self.failed = true;
+                return Err(e);
+            },
+        }
+        let decoded = self.output.bytes.to_list_of::<u8>(start, self.output.len) as ByteList;
+        self.output.keep_window();
+        return Ok(Inflated { output: decoded, consumed });
+    }
+
+    /// Whether the input so far ends where `DeflateStream::flush` ends: at a
+    /// byte boundary, between two blocks.
+    pub fn is_flushed(&self) -> bool {
+        return self.block matches { _::None }
+            && !self.finished
+            && !self.failed
+            && self.state.bits == 0
+            && self.unread.is_empty();
+    }
+
+    /// Whether the stream's final block was read. `reset` and `next_stream`
+    /// leave that state.
+    pub fn is_finished(&self) -> bool {
+        return self.finished;
+    }
+
+    /// Whether an `update` returned an error. Only `reset` leaves that state.
+    pub fn is_failed(&self) -> bool {
+        return self.failed;
+    }
+
+    /// Starts a stream whose matches may reach into this one's output.
+    pub fn next_stream(&mut self)
+        contract self.is_finished()
+    {
+        self.finished = false;
+    }
+
+    /// Starts a new stream with an empty window.
+    pub fn reset(&mut self) {
+        self.state.rewind(BitPosition { next: 0, hold: 0, bits: 0 });
+        self.output.len = 0;
+        self.output.keep_window();
+        self.unread = [];
+        self.block = OpenBlock::None;
+        self.finished = false;
+        self.failed = false;
+    }
+
+    // Reads up to the end of the final block. `TruncatedDeflateData` where the
+    // input ends first, with `state` where the next input goes on.
+
+    fn decode_blocks(&mut self, input: &LinearArray<u8>) -> Result<(), DeflateError> {
+        loop {
+            match self.block {
+                _::None => {
+                    let header = self.state.position();
+                    let opened = open_block(&mut self.state, input);
+                    if opened matches { Err(_) } {
+                        self.state.rewind(header);
+                    }
+                    let [last_block, stored] = opened?;
+                    self.last_block = last_block;
+                    self.block = if let Some(len) = stored {
+                        OpenBlock::Stored(len);
+                    } else {
+                        OpenBlock::Coded;
+                    };
+                    continue;
+                },
+                Stored(len) => {
+                    let here = i32::min(len, self.state.end - self.state.next);
+                    inflate_stored(&mut self.state, input, &mut self.output, here)?;
+                    if here < len {
+                        self.block = OpenBlock::Stored(len - here);
+                        return Err(DeflateError::TruncatedDeflateData);
+                    }
+                },
+                _::Coded => {
+                    inflate_codes(&mut self.state, input, &mut self.output)?;
+                },
+            }
+            self.block = OpenBlock::None;
+            if self.last_block {
+                self.state.drop_to_byte_boundary();
+                return Ok(());
+            }
+        }
+    }
 }
 
 /// Finds the next DEFLATE sync point (`00 00 FF FF`) at or after `start`.

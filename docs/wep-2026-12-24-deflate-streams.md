@@ -1,7 +1,7 @@
 # DEFLATE Streams — Compressing and Decompressing a Piece at a Time
 
-Status: the names and `DeflateStream` are implemented. `InflateStream` is
-proposed, and not implemented.
+Status: the names, `DeflateStream`, and `InflateStream` for `Format::Raw` are
+implemented. `InflateStream` for the other formats is proposed.
 
 ## Context
 
@@ -136,11 +136,12 @@ it passes.
 ### `InflateStream`
 
 ```wado
-/// What one `update` decoded, and the input it left.
+/// What one `update` decoded, and how much input it took.
 pub struct Inflated {
     pub output: ByteList,
-    /// The input after the end of the stream: empty until the stream ends.
-    pub rest: ByteSlice,
+    /// How many bytes of the input the stream took: all of them, unless it
+    /// ended before the input did.
+    pub consumed: i32,
 }
 
 pub affine struct InflateStream { /* private */ }
@@ -166,7 +167,7 @@ impl InflateStream {
     /// Whether an `update` returned an error. Only `reset` leaves that state.
     pub fn is_failed(&self) -> bool;
 
-    /// Starts a raw stream whose matches may reach into this one's output.
+    /// Starts a stream whose matches may reach into this one's output.
     pub fn next_stream(&mut self)
         contract self.is_finished();
 
@@ -174,6 +175,11 @@ impl InflateStream {
     pub fn reset(&mut self);
 }
 ```
+
+`Inflated` counts the input it took, where `decode` returns the `rest` as a view.
+A view an affine value's method returns
+[may refer into that value](./spec-affine.md#references-into-affine-values), so
+the caller could not read `rest` once it called `next_stream`.
 
 `max_output` is per call rather than per stream, since a connection's stream has
 no end. A caller bounds a message by passing what the message has left.
@@ -192,8 +198,8 @@ the 4 octets.
 
 - Sending: `update`, then `flush`, then drop the last 4 bytes.
 - Receiving: `update` with each fragment's payload, then with `00 00 ff ff`.
-  While the stream is finished, call `next_stream` and `update` with `rest`. The
-  message is sound if the stream is flushed at the end.
+  While the stream is finished, call `next_stream` and `update` with the input
+  past `consumed`. The message is sound if the stream is flushed at the end.
 - `server_max_window_bits` and `client_max_window_bits` are the two
   `window_bits`.
 - `server_no_context_takeover` calls `DeflateStream::reset` before each message.
@@ -224,11 +230,12 @@ takes 3:
 
 | `window_bits` | Encoder | Decoder |
 | ------------: | ------: | ------: |
-|            15 | 352 KiB |  70 KiB |
-|            12 |  44 KiB |  14 KiB |
-|             9 | 5.5 KiB |   7 KiB |
+|            15 | 352 KiB | 102 KiB |
+|            12 |  44 KiB |  18 KiB |
+|             9 | 5.5 KiB | 7.5 KiB |
 
-The decoder's column is a buffer of twice the window and the 6 KiB code tables.
+The decoder's column is a buffer of three windows and the 6 KiB code tables: up
+to two windows of history, and room for one more of output before it grows.
 
 Four rules keep a call's cost in proportion to its input:
 
@@ -267,8 +274,9 @@ state for every point inside a unit, would put a dispatch into the decoder that
 `decode` also runs on.
 
 `inflate_fast` needs no change: it runs only while a whole unit is certain to be
-in the input. The slow path records where each unit starts. `decode` refuses a
-stream that is not finished when its input ends, as it does now.
+in the input. The slow path records where each unit starts. Input that ends
+inside a unit is `DeflateError::TruncatedDeflateData`, apart from malformed
+input. The stream goes back to the unit on it, and `decode` returns it.
 
 ### The proofs keep up
 
@@ -278,21 +286,18 @@ repairs it, since a pull request's CI runs no Lean.
 
 ## Roadmap
 
-1. `InflateStream` for `Format::Raw`. Done means: every example of RFC 7692
-   §7.2.3 decodes; a stream split at every byte gives what it gives whole; a
-   distance past the window is refused; `max_output` holds per call;
-   `benchmark-zlib` is no slower; `mise run lean-translate` passes. The
-   websocket package can start here.
-2. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
+1. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
    test passes for each header field and trailer.
-3. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
+2. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
    flushed streams with kept windows, and the Lean decoder reads them.
-4. The streams are proved. Done means: a theorem states that what
+3. The streams are proved. Done means: a theorem states that what
    `InflateStream` makes of what `DeflateStream` flushed is the input, for any
    sequence of messages.
 
 ## Known gaps
 
+- `InflateStream` takes only `Format::Raw`; a contract of `new` refuses the
+  others.
 - A preset dictionary (RFC 1950, FDICT) is still refused, though a stream's
   window could hold one.
 - `compress` writes one block however long its input is, so its codes do not

@@ -275,7 +275,7 @@ theorem decode_pass (st : TranslatedInflateBits.State) (data : ByteArray) (input
                 pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Err «$qm_e»)))
       (if L ≤ m then .done 1 (seek st data (pos + L) (m - L), .Ok (Int32.ofNat ent))
       else if pos + (m + 1) ≤ data.size * 8 then .next (seek st data pos (m + 8), ret)
-      else .done 1 (seek st data pos (data.size * 8 - pos), .Err .InvalidDeflateData)) H := by
+      else .done 1 (seek st data pos (data.size * 8 - pos), .Err .TruncatedDeflateData)) H := by
   have hm64 := hfm.2.2.2
   have hcodes : (seek st data pos m).codes = st.codes := rfl
   simp only [hcodes, seek_hold, seek_bits]
@@ -305,7 +305,7 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
        | .ok s _ =>
          (.Ok (Int32.ofNat (decEnt ct (rootOf R0 (cntOf la lo n)) (lensOf la lo n)[s]! s)),
            seek st data (pos + (lensOf la lo n)[s]!) (b + 8 * (((lensOf la lo n)[s]! - b + 7) / 8) - (lensOf la lo n)[s]!))
-       | .error _ _ => (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos))) H := by
+       | .error _ _ => (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos))) H := by
   simp only [«core:deflate/core:deflate/InflateState::decode»]
   have hHi : ∀ mem, H mem → Holds P data 0 data.size mem := fun mem hm => (hH mem hm).1
   have hHw : ∀ mem, H mem → Words Q (tabOf ct R0 ts la lo n wa0) mem := fun mem hm => (hH mem hm).2
@@ -374,7 +374,7 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
     have hfit : ∀ i, i ≤ k → Fits data pos (b + 8 * i) := fun i hi => ⟨hs31, by omega, by omega, by omega⟩
     dsimp only
     refine Yields.bind (loop_leaves (H := H) _ _ (fun i => (seek st data pos (b + 8 * i), default)) k F 1
-      (seek st data pos (data.size * 8 - pos), .Err .InvalidDeflateData) (by simp) (by omega) ?_ ?_) (Yields.pure _ _ _)
+      (seek st data pos (data.size * 8 - pos), .Err .TruncatedDeflateData) (by simp) (by omega) ?_ ?_) (Yields.pure _ _ _)
     · intro i hi
       obtain ⟨s', hs', hL1', hL15', hbits', hdec', hlook⟩ := lookup_yields h st.codes Q ts (lsb data pos (b + 8 * i)) F H hHw hq
       have hgt := hlong i (by omega) s' hs' hL1' hbits' hdec'

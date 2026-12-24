@@ -15,100 +15,30 @@ abbrev Output := «core:deflate/Output»
 
 set_option linter.unusedVariables false in
 /-- A pass of `inflate_codes`' loop past `inflate_fast`: one symbol, a byte
-at a time. -/
+at a time, the input going back to the symbol's start where it fails. -/
 def slowPass (input : Input) (state : TranslatedInflateBits.State) (output : Output) («$returned» : Unit') :
     Wado.M (Step (TranslatedInflateBits.State × Output × Unit')) := do
   let mut state := state
   let mut output := output
   let mut «$returned» := «$returned»
-  let («$result_6», «$lent_7») ← «core:deflate/core:deflate/Output::reserve» output (← «core:deflate/SYMBOL_ROOM»)
-  output := «$lent_7»
-  let («$result_8», «$lent_9») ← «core:deflate/core:deflate/InflateState::decode» state input state.lencode_off state.lenbits
-  state := «$lent_9»
-  let mut «$value_10» : Int32 := default
-  match «$result_8» with
-  | «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Ok («$qm_v$5») =>
-    «$value_10» := «$qm_v$5»
-  | «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Err («$qm_e$6») =>
-    «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$6»)
+  let symbol : «core:deflate/BitPosition» := (← «core:deflate/core:deflate/InflateState::position» state)
+  let («$result_6», «$lent_7», «$lent_8») ← «core:deflate/inflate_symbol» state input output
+  state := «$lent_7»
+  output := «$lent_8»
+  let ended : «core:prelude/option.wado/Result<bool,core:deflate/DeflateError>» := «$result_6»
+  if (match ended with | «core:prelude/option.wado/Result<bool,core:deflate/DeflateError>».Err (_) => true | _ => false) then
+    let («$result_9», «$lent_10») ← «core:deflate/core:deflate/InflateState::rewind» state symbol
+    state := «$lent_10»
+    pure ()
+  let mut «$value_11» : Bool := default
+  match ended with
+  | «core:prelude/option.wado/Result<bool,core:deflate/DeflateError>».Ok («$qm_v$7») =>
+    «$value_11» := «$qm_v$7»
+  | «core:prelude/option.wado/Result<bool,core:deflate/DeflateError>».Err («$qm_e$8») =>
+    «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$8»)
     return .done 1 (state, output, «$returned»)
-  let here : Int32 := «$value_10»
-  let op : Int32 := (← «core:deflate/code_op» here)
-  if (op == (0 : Int32)) then
-    let («$result_11», «$lent_12») ← «core:deflate/core:deflate/Output::literal» output (← «core:deflate/code_val» here)
-    output := «$lent_12»
-    match «$result_11» with
-    | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok =>
-      let «$qm_v$9» : Unit := ()
-      let _ := «$qm_v$9»
-    | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err («$qm_e$10») =>
-      «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$10»)
-      return .done 1 (state, output, «$returned»)
-    return .next (state, output, «$returned»)
-  if ((op &&& (32 : Int32)) != (0 : Int32)) then
+  if «$value_11» then
     «$returned» := «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok
-    return .done 1 (state, output, «$returned»)
-  if ((op &&& (64 : Int32)) != (0 : Int32)) then
-    «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData)
-    return .done 1 (state, output, «$returned»)
-  let length_extra : Int32 := (op &&& (15 : Int32))
-  let («$result_13», «$lent_14») ← «core:deflate/core:deflate/InflateState::need_bits» state input length_extra
-  state := «$lent_14»
-  match «$result_13» with
-  | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok =>
-    let «$qm_v$12» : Unit := ()
-    let _ := «$qm_v$12»
-  | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err («$qm_e$13») =>
-    «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$13»)
-    return .done 1 (state, output, «$returned»)
-  let «$arg_17» := (← «core:deflate/code_val» here)
-  let «$arg_18» := length_extra
-  let («$result_15», «$lent_16») ← «core:deflate/core:deflate/InflateState::take_bits» state length_extra
-  state := «$lent_16»
-  let mut «$value_19» : Int32 := default
-  match (← «core:deflate/match_length» «$arg_17» «$arg_18» «$result_15») with
-  | «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Ok («$qm_v$14») =>
-    «$value_19» := «$qm_v$14»
-  | «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Err («$qm_e$15») =>
-    «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$15»)
-    return .done 1 (state, output, «$returned»)
-  let length : Int32 := «$value_19»
-  let («$result_20», «$lent_21») ← «core:deflate/core:deflate/InflateState::decode» state input state.distcode_off state.distbits
-  state := «$lent_21»
-  let mut «$value_22» : Int32 := default
-  match «$result_20» with
-  | «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Ok («$qm_v$17») =>
-    «$value_22» := «$qm_v$17»
-  | «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Err («$qm_e$18») =>
-    «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$18»)
-    return .done 1 (state, output, «$returned»)
-  let dist_here : Int32 := «$value_22»
-  let dist_op : Int32 := (← «core:deflate/code_op» dist_here)
-  if ((dist_op &&& (64 : Int32)) != (0 : Int32)) then
-    «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData)
-    return .done 1 (state, output, «$returned»)
-  let dist_extra : Int32 := (dist_op &&& (15 : Int32))
-  let («$result_23», «$lent_24») ← «core:deflate/core:deflate/InflateState::need_bits» state input dist_extra
-  state := «$lent_24»
-  match «$result_23» with
-  | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok =>
-    let «$qm_v$22» : Unit := ()
-    let _ := «$qm_v$22»
-  | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err («$qm_e$23») =>
-    «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$23»)
-    return .done 1 (state, output, «$returned»)
-  let «$arg_27» := (← «core:deflate/code_val» dist_here)
-  let («$result_25», «$lent_26») ← «core:deflate/core:deflate/InflateState::take_bits» state dist_extra
-  state := «$lent_26»
-  let dist : Int32 := («$arg_27» + «$result_25»)
-  let («$result_28», «$lent_29») ← «core:deflate/core:deflate/Output::copy_match» output length dist
-  output := «$lent_29»
-  match «$result_28» with
-  | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok =>
-    let «$qm_v$25» : Unit := ()
-    let _ := «$qm_v$25»
-  | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err («$qm_e$26») =>
-    «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$26»)
     return .done 1 (state, output, «$returned»)
   return .next (state, output, «$returned»)
 
@@ -225,19 +155,19 @@ output `o` as they were. -/
 def Kept (st : TranslatedInflateBits.State) (o : Output) (x : TranslatedInflateBits.State × Output) : Prop :=
   x.1.codes = st.codes ∧ x.1.«$moved» = st.«$moved» ∧ x.2 = o
 
-/-- What a pass reading one symbol leaves, by what the spec's `symbol` does. -/
+/-- What `inflate_symbol` leaves, by what the spec's `symbol` does. -/
 def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (s mx P cap : Nat)
-    (Fr : Mem → Prop) (ret : Unit') (out : ByteArray) :
-    Zlib.Result Bool → Step (TranslatedInflateBits.State × Output × Unit') → Mem → Prop
+    (Fr : Mem → Prop) (out : ByteArray) : Zlib.Result Bool →
+    «core:prelude/option.wado/Result<bool,core:deflate/DeflateError>» × TranslatedInflateBits.State × Output →
+    Mem → Prop
   | .ok false ⟨pos', out'⟩, r, mem =>
     (s + out'.size ≤ mx → ∃ b', Fits data pos' b' ∧ b' < 8 ∧
-      r = .next (seek st data pos' b', outAt o (s + out'.size), ret) ∧ Outs P cap s out' Fr mem) ∧
-    (mx < s + out'.size → ∃ x, r = .done 1 x ∧ x.2.2 = .Err .OutputExceedsMax ∧
-      Kept st (outAt o (s + out.size)) (x.1, x.2.1) ∧ Outs P cap s out Fr mem)
+      r = (.Ok false, seek st data pos' b', outAt o (s + out'.size)) ∧ Outs P cap s out' Fr mem) ∧
+    (mx < s + out'.size → r.1 = .Err .OutputExceedsMax ∧ Kept st (outAt o (s + out.size)) r.2 ∧
+      Outs P cap s out Fr mem)
   | .ok true ⟨pos', out'⟩, r, mem => out' = out ∧ ∃ b', Fits data pos' b' ∧ b' < 8 ∧
-      r = .done 1 (seek st data pos' b', outAt o (s + out.size), .Ok) ∧ Outs P cap s out Fr mem
-  | .error _ _, r, mem => ∃ x e, r = .done 1 x ∧ x.2.2 = .Err e ∧ Kept st (outAt o (s + out.size)) (x.1, x.2.1) ∧
-      Outs P cap s out Fr mem
+      r = (.Ok true, seek st data pos' b', outAt o (s + out.size)) ∧ Outs P cap s out Fr mem
+  | .error _ _, r, mem => ∃ e, r.1 = .Err e ∧ Kept st (outAt o (s + out.size)) r.2 ∧ Outs P cap s out Fr mem
 
 @[simp] theorem seek_lencode_off (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
     (seek st data pos b).lencode_off = st.lencode_off := rfl
@@ -274,17 +204,18 @@ theorem extra_ops : ∀ e, e ≤ 13 →
     Int32.ofNat (e + 16) &&& Int32.ofNat 15 = Int32.ofNat e := by
   decide +kernel
 
-theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
+/-- `inflate_symbol` reads one of the spec's symbols. -/
+theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
     {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {P cap s mx w : Nat}
     (oc : Outp o P cap s mx w Fr) (pos b F : Nat) (out : ByteArray) (hf : Fits data pos b) (hb : b < 8)
-    (hs : s + out.size ≤ mx) (hsr : s + out.size + 273 ≤ cap) (hF : 258 < F) (ret : Unit') :
-    Reaches F (slowPass input (seek st data pos b) (outAt o (s + out.size)) ret) (Outs P cap s out Fr)
-      (SymPost st data o s mx P cap Fr ret out (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) := by
+    (hs : s + out.size ≤ mx) (hsr : s + out.size + 273 ≤ cap) (hF : 258 < F) :
+    Reaches F («core:deflate/inflate_symbol» (seek st data pos b) input (outAt o (s + out.size)))
+      (Outs P cap s out Fr) (SymPost st data o s mx P cap Fr out (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) := by
   have hmx31 : mx < 2 ^ 31 := by have := oc.hmx; omega
   have hH : ∀ mem, Outs P cap s out Fr mem →
       Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem :=
     fun mem h => cc.hW mem h.1.2.2.2
-  simp only [slowPass, symbol_room, pure_bind]
+  simp only [«core:deflate/inflate_symbol», symbol_room, pure_bind]
   refine Reaches.bind_yields (reserve_yields _ cap (s + out.size) 273 F _ oc.hcap rfl (by omega)
     oc.hcap31) (fun _ _ => trivial) ?_
   simp only [seek_lencode_off, seek_lenbits, cc.hlo, cc.hlb, Tab.root]
@@ -298,7 +229,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     refine Reaches.of_yields (Yields.pure _ _ _) (fun _ h => h) ?_
     intro mem hm
     rw [symbol_dec_err _ _ _ _ _ e hd]
-    exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+    exact ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
   | ok v st1 =>
     obtain ⟨hv, hL1, hL15, rfl, -, hin⟩ := Zlib.Canonical.decode_sound _ data pos out v st1 hd
     rw [hd] at hdy
@@ -333,7 +264,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       · refine Reaches.bind_yields (literal_full (outAt o (s + out.size)) v F mx (Outs P cap s out Fr)
           (by rw [outAt_len, show s + out.size = mx by omega]) oc.hm) (fun _ h => h) ?_
         refine Reaches.of_yields (Yields.pure _ _ _) (fun _ h => h) fun mem hm =>
-          ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩⟩
+          ⟨fun h => ?_, fun _ => ⟨rfl, ⟨rfl, rfl, rfl⟩, hm⟩⟩
         simp only [ByteArray.size_push] at h; omega
     by_cases hend : v = 256
     · subst hend
@@ -354,7 +285,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         show (Int32.ofNat 204 == Int32.ofNat 0) = false by decide,
         show (Int32.ofNat 204 &&& Int32.ofNat 32 != Int32.ofNat 0) = false by decide,
         show (Int32.ofNat 204 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, Bool.false_eq_true, ↓reduceIte] <;>
-      exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+      exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
     -- A length: its extra bits, then a distance.
     rw [symbol_len lt.huff dt.huff ⟨data, w⟩ _ _ v hd (by omega) (by omega)]
     obtain ⟨hlx, hlb, he5, hlen258, hhigh⟩ := len_rows (v - 257) (by omega)
@@ -386,7 +317,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         simp only [hh, ↓reduceIte] at hvr
         refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
         simp only [hvr, Dec.bind_run]
-        exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+        exact ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
       have hok : (if decide (row.low + x = 258) = true then decide (row.extra = 5) else false) = false := by
         by_cases h258 : row.low + x = 258
         · simp only [h258, decide_true, ↓reduceIte, decide_eq_false_iff_not]; omega
@@ -408,10 +339,10 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       | error e _ =>
         rcases hrno (fun s' st' h => by rw [hdd] at h; cases h) with h1 | h1 <;> obtain ⟨r1, r2⟩ := rd <;>
           dsimp only at h1 hrs <;> subst h1 hrs
-        · exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+        · exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
         · simp only [TranslatedInflateTableEdge.invalid, op_of_pack 64 1 0 (by decide),
             show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
-          exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+          exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
       | ok d st2 =>
         obtain ⟨hdv, hD1, hD15, rfl, -, hdin⟩ := Zlib.Canonical.decode_sound _ data _ out d st2 hdd
         rw [hrok d _ hdd]
@@ -459,7 +390,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
                 (by omega) hfar
               rw [hcb]
               refine Reaches.bind_yields hy (fun _ h => h) ?_
-              exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+              exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
             have hcb := copyBack_ok (drow.low + x2) (row.low + x) data w (pos + L + row.extra + L2 + drow.extra) out
               (by omega) (by omega)
             rw [hcb]
@@ -468,7 +399,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
                 out w _ oc.hs rfl oc.hm oc.hwin (by omega) (by omega) oc.hw31 hs hmx31 hfull (by omega))
                 (fun _ h => h) ?_
               refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm =>
-                ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩⟩
+                ⟨fun h => ?_, fun _ => ⟨rfl, ⟨rfl, rfl, rfl⟩, hm⟩⟩
               simp only [copied_size] at h; omega
             obtain ⟨-, hr⟩ := copy_match_runs (outAt o (s + out.size)) P cap s mx (row.low + x) (drow.low + x2) F out Fr
               data w (pos + L + row.extra + L2 + drow.extra) oc.hFr oc.hpo oc.hs rfl oc.hm oc.hwin (by omega)
@@ -480,16 +411,16 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
             · simp only [copied_size, ← Nat.add_assoc]; rfl
             · simp only [copied_size] at h; omega
           · simp only [ht2, ↓reduceIte, show data.size * 8 < pos + L + row.extra + L2 + drow.extra by omega]
-            exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+            exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
         · have hop : (symEnt 2 d).1 = 64 := by
             rcases show d = 30 ∨ d = 31 by omega with rfl | rfl <;> decide +kernel
           simp only [hop, show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
           refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
           simp only [hd30, ↓reduceIte]
-          exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+          exact ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
     · simp only [ht, ↓reduceIte, show data.size * 8 < pos + L + row.extra by omega] at hvr ⊢
       refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
       simp only [hvr, Dec.bind_run]
-      exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+      exact ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
 
 end TranslatedInflateCodes

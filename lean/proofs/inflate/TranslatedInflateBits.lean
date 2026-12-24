@@ -134,7 +134,7 @@ theorem need_bits_yields (st : State) (data : ByteArray) (input : Input) (P pos 
     (he : st.«end» = Int32.ofNat data.size) (hn : n ≤ 57) (hF : 8 < F) :
     Yields F («core:deflate/core:deflate/InflateState::need_bits$unchecked» (seek st data pos b) input (Int32.ofNat n))
       (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seek st data pos (b + 8 * ((n - b + 7) / 8)))
-       else (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos)))
+       else (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos)))
       (Holds P data 0 data.size) := by
   obtain ⟨hs, ha, hw, hb⟩ := hf
   simp only [«core:deflate/core:deflate/InflateState::need_bits$unchecked»,
@@ -144,7 +144,7 @@ theorem need_bits_yields (st : State) (data : ByteArray) (input : Input) (P pos 
     intro i hi; simp only [k] at hi; split at hi <;> omega
   refine Yields.bind (loop_leaves _ _ (fun i => (seek st data pos (b + 8 * i), default)) k F
     (if pos + n ≤ data.size * 8 then 0 else 1) (seek st data pos (b + 8 * k),
-      if pos + n ≤ data.size * 8 then default else .Err .InvalidDeflateData)
+      if pos + n ≤ data.size * 8 then default else .Err .TruncatedDeflateData)
     (by simp [seek]) (by simp only [k]; split <;> omega) ?_ ?_) ?_
   · intro i hi
     obtain ⟨hlt, hin⟩ := hk i hi
@@ -180,7 +180,7 @@ theorem need_bits_checked_yields (st : State) (data : ByteArray) (input : Input)
     (he : st.«end» = Int32.ofNat data.size) (hn : n ≤ 57) (hF : 8 < F) :
     Yields F («core:deflate/core:deflate/InflateState::need_bits» (seek st data pos b) input (Int32.ofNat n))
       (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seek st data pos (b + 8 * ((n - b + 7) / 8)))
-       else (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos)))
+       else (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos)))
       (Holds P data 0 data.size) := by
   simp (disch := omega) only [«core:deflate/core:deflate/InflateState::need_bits», i32_lit, i32_le, hn,
     decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]

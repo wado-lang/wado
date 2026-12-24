@@ -1,8 +1,8 @@
 # TODO
 
 - [ ] `wss://`, once `wasi:tls` offers a server.
-- [ ] permessage-deflate (RFC 7692), with and without context takeover, once
-  `core:deflate` has the streams of
+- [ ] permessage-deflate (RFC 7692), with and without context takeover, on
+  the streams of `core:deflate`:
   [WEP: DEFLATE Streams](../docs/wep-2026-12-24-deflate-streams.md). Done means: the server
   accepts every parameter of §7.1 a client offers; `max_message` bounds the
   inflated size; the per-client window memory is bounded by `Limits`; and

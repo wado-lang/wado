@@ -23,7 +23,7 @@ theorem raw_empty (input : Input) (o : Output) {bins : Nat → List Nat} {fr : N
     (Int32.ofNat 0 + Int32.ofNat 0) h (by simp; omega) (by omega) hroom
   obtain ⟨mem2, bs2, bins2, hfree, hh2, -⟩ :=
     realloc_free_ok mem1 F Q 5800 hh1 (by rw [hbl]; exact List.mem_cons_self) (Int32.ofNat 5800) 16
-  refine ⟨.InvalidDeflateData, mem2, bs2, bins2, fr1, ?_, hh2⟩
+  refine ⟨.TruncatedDeflateData, mem2, bs2, bins2, fr1, ?_, hh2⟩
   rw [raw_eq, bind_ok _ _ _ _ _ _ hnew]
   let st := TranslatedInflateNew.newState (Int32.ofNat 0) (Int32.ofNat 0 + Int32.ofNat 0) Q
   have hy := need_bits_checked_yields st .empty input 0 0 0 3 F hpi ⟨by decide, rfl, Nat.le_refl _, by decide⟩
@@ -33,12 +33,13 @@ theorem raw_empty (input : Input) (o : Output) {bins : Nat → List Nat} {fr : N
   have hdone : Runs F (rawBody input ({ o with start := o.len }, st, default))
       (.done 1 ({ o with start := o.len },
         { seek st .empty 0 0 with codes := { (default : «core:linear/LinearArray<i32>») with «$moved» := true } },
-        .Err .InvalidDeflateData)) (fun m => m = mem1) (fun m => m = mem2) := by
+        .Err .TruncatedDeflateData)) (fun m => m = mem1) (fun m => m = mem2) := by
     rintro m rfl
     refine ⟨mem2, ?_, rfl⟩
-    simp only [rawBody]
+    rw [raw_opens]
+    simp only [«core:deflate/open_block», bind_assoc]
     rw [show (3 : Int32) = Int32.ofNat 3 from rfl, bind_ok _ _ _ _ _ _ hy]
-    simp only [show ¬ (0 + 3 ≤ ByteArray.empty.size * 8) by decide, ↓reduceIte, seek_moved, seek_codes, st,
+    simp only [show ¬ (0 + 3 ≤ ByteArray.empty.size * 8) by decide, ↓reduceIte, pure_bind, opened, tailOf, seek_moved, seek_codes, st,
       TranslatedInflateNew.newState, codesAt_moved, Bool.not_false]
     simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN»,
       TranslatedInflateNew.codesAt]

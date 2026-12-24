@@ -248,7 +248,7 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflateBits`: the translated `InflateState` holds `b` bits from
   bit `pos` of its input, least significant first, in `hold`, with `next` at
   the byte after them (`seek`). `need_bits_checked_yields`: `need_bits` pulls
-  whole bytes until it holds `n` bits, or fails with `InvalidDeflateData`
+  whole bytes until it holds `n` bits, or fails with `TruncatedDeflateData`
   where the input ends first. `take_bits_yields` and
   `drop_to_byte_boundary_yields`: taking bits returns the next `n` and moves
   `pos` past them, and the boundary is where a stored block starts. `bits_run`:
@@ -307,7 +307,7 @@ toolchain that the libraries the task builds import, those included.
   a symbol, `decode` returns its entry (`decEnt`), with the bit position past
   its code, having pulled the bytes that code needs. Where the spec fails, the
   input ends before any code does, and `decode` fails with
-  `InvalidDeflateData`. `match_unique`: under Kraft's inequality, no bits start
+  `TruncatedDeflateData`. `match_unique`: under Kraft's inequality, no bits start
   with two codes, so the entry `decode` finds among the bits it holds is the
   spec's symbol. `decode` only reads memory.
 - `TranslatedInflateDecode.ddecode_yields`, in `TranslatedInflateDist.lean`: over the distance table of a code
@@ -326,14 +326,15 @@ toolchain that the libraries the task builds import, those included.
   (`copyFwd_runs`). `copy_match_far`: a distance past the output's start or
   the window fails in both. `literal_full` and `copy_match_full`: output past
   `max` fails with `OutputExceedsMax`, which the spec has no counterpart of.
-- `TranslatedInflateStored`: from a bit buffer of under 40 bits (`b < 40`, the
-  most `assert state.bits == 0` allows), the translated `inflate_stored` does
-  what `stored` does. `stored_ok`: where the spec appends a block within `max`,
-  the translation copies the same bytes past the output from the input, into
-  the block `reserve` leaves (`OutG`, below), and leaves the bit buffer empty
-  at the spec's position. `stored_err`: where the
-  spec fails, the translation fails before writing; where the spec's output
-  passes `max`, it fails with `OutputExceedsMax`.
+- `TranslatedInflateStored`: the two translated functions that read a stored
+  block, against what the spec's `stored` computes (`stored_spec`).
+  `length_yields`: from a bit buffer of under 40 bits (`b < 40`, the most
+  `assert state.bits == 0` allows), `stored_length` returns LEN and leaves the
+  bit buffer empty past NLEN, or fails where the input ends first or NLEN is
+  not LEN's complement. `stored_reaches`: `inflate_stored` appends the next `L`
+  bytes of the input, where it has them, to the output within `max`, into the
+  block `reserve` leaves (`OutG`, below). `stored_full`: where they pass `max`,
+  it fails with `OutputExceedsMax` before writing.
 - `TranslatedInflateCodesRun.codes_runs`: over a complete literal/length code
   and a distance code that is complete, empty or of one length-1 code
   (`Codes`, `DistOk`), from a bit buffer of under 8 bits and an output
@@ -356,8 +357,8 @@ toolchain that the libraries the task builds import, those included.
   bound covers every output on the way. `OutG` bounds the frontier by `base`, twice the
   block and 32 bytes for each growth, each at least doubling the block, so
   that room suffices however many times the block grows.
-  `slow_pass` and `fast_pass` read one symbol each, from a block with room
-  for it. `inflate_fast`'s refill ORs a word over bits it already holds, which the input agrees with
+  `symbol_reaches`, over `inflate_symbol`, and `fast_pass` read one symbol
+  each, from a block with room for it. `inflate_fast`'s refill ORs a word over bits it already holds, which the input agrees with
   (`lsb_or_overlap`), so its buffer holds the next 64 bits.
 - `TranslatedInflateDynamic.dyn_reaches`: from a fitting bit buffer of under
   8 bits, a lengths array of 320 entries and a work array of 288, an empty
