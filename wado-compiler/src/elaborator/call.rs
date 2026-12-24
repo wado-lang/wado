@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
+use std::sync::Arc;
 
 use crate::ast::{self, Expr, Type};
 use crate::compiler_host::CompilerHost;
@@ -1135,13 +1136,14 @@ impl TypeSystem {
         }
         let mut sig = declared.sig.clone();
         let own = sig.decl.type_params.split_off(sig.declaring_split());
-        // The trait's `Self`, then its arguments as the block writes them.
         sig.trait_frame = {
-            let table = self.type_table.borrow();
-            let frame: Vec<TypeId> = std::iter::once(table.impl_target_whole(impl_def))
-                .chain(self.signatures.impl_sig(impl_def).trait_type_args.clone())
-                .collect();
-            table.bind_params(&sig.decl.type_param_ids(), &frame)
+            let mut table = self.type_table.borrow_mut();
+            let frame = Arc::clone(
+                (table.trait_frame(trait_decl)).expect("a trait an impl names has its frame"),
+            );
+            let target = table.impl_target_whole(impl_def);
+            let trait_args = &self.signatures.impl_sig(impl_def).trait_type_args;
+            table.frame_slots(&frame, target, trait_args)
         };
         let in_frame = (sig.decl).instantiate_slots(&self.type_table, &sig.trait_frame);
         sig.decl.param_types = in_frame.param_types;
