@@ -16,6 +16,7 @@ use {
     POLICY_VIOLATION,
     server_sends,
 } from "./connection.wado";
+use { is_window_bits } from "./deflate.wado";
 use { MAX_CONTROL_PAYLOAD } from "./frame.wado";
 
 /// Bytes one read asks the host for.
@@ -63,7 +64,7 @@ pub variant ServerEvent<affine W: Waitable = Nothing> {
 
 /// Where a client's connection stands. A client leaves the server once both
 /// sides of its TCP connection are closed.
-variant Stage {
+affine variant Stage {
     /// Reading the request head, until the handshake deadline.
     Head(Head),
     /// The request, waiting for `accept` or `reject`, and the bytes that
@@ -93,7 +94,7 @@ struct Head {
     deadline: Mark,
 }
 
-struct Open {
+affine struct Open {
     connection: Connection,
     /// Once this end sent its Close, the client's must arrive by then.
     deadline: Option<Mark>,
@@ -204,6 +205,7 @@ pub fn listen<affine W: Waitable = Nothing>(
     contract limits.max_head > 0
     contract limits.max_frame >= MAX_CONTROL_PAYLOAD
     contract limits.max_message >= 0
+    contract !limits.deflate_window_bits matches { Some(bits) && !is_window_bits(bits) }
     contract limits.max_backlog >= 0
     contract limits.max_clients > 0
     contract limits.handshake_timeout <= MAX_TIMEOUT
@@ -332,17 +334,24 @@ impl<affine W: Waitable> Server<W> {
 
     /// Accepts a `Connecting` client's handshake, with `protocol` as the
     /// subprotocol: None, or one the request offers, as `Request::offers` says.
+    /// Accepts permessage-deflate too, where `Limits::deflate_window_bits` is
+    /// set and the client offers it.
     pub fn accept(&mut self, id: &ClientId, protocol: Option<String>) with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
     {
         let at = self.deciding(id);
-        let Deciding([request, rest]) = self.clients[at].stage else {
+        let Deciding([request, rest]) = &self.clients[at].stage else {
             unreachable();
         };
-        let _ = self.write(at, request.accept(protocol));
-        let mut connection = Connection::new(self.limits);
-        connection.push(&rest);
-        self.clients[at].stage = Stage::Open(Open { connection, deadline: null });
+        let deflate = if let Some(bits) = self.limits.deflate_window_bits {
+            request.negotiate_deflate(bits);
+        } else {
+            null;
+        };
+        let mut connection = Connection::new(self.limits, deflate);
+        connection.push(rest);
+        let _ = self.write(at, request.accept(protocol, deflate));
+        self.clients[at].stage = Stage::Open(Open { connection: move connection, deadline: null });
     }
 
     /// Refuses a `Connecting` client's handshake with an HTTP `status`, such

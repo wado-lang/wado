@@ -26,6 +26,10 @@ Each layer is usable without the one above it, and only the last does I/O.
    error (RFC 6455 §5.4, §5.5, §7).
 4. `server` moves bytes between the sockets and the connections.
 
+`deflate` holds the rules of permessage-deflate (RFC 7692). `handshake` asks it
+which parameters to accept, and `connection` has it compress and decompress each
+message.
+
 ## A Request Is Bytes
 
 RFC 9112 §2.2 requires a recipient to "parse an HTTP message as a sequence of
@@ -66,6 +70,34 @@ Every read and every write is in flight in one `Selector`, which `next`
 waits on. Nothing waits for one client alone, so a client that stops reading
 holds up no other.
 
+## permessage-deflate
+
+`Limits::deflate_window_bits` turns the extension on. It is off by default, for
+two reasons: a connection then keeps memory for its windows, and compressing a
+secret beside text an attacker chooses leaks the secret through the message's
+length, TLS or not (RFC 7692 §8).
+
+The server accepts the first offer that breaks no rule, with every parameter it
+carries. Its own bound goes into the answer only where the client lets it:
+
+- `server_max_window_bits` and `client_max_window_bits` are answered with the
+  smaller of the offer's value and the bound.
+- A client that does not offer `client_max_window_bits` may compress with a
+  window of 32 KiB. Under a smaller bound it is told
+  `client_no_context_takeover`, so that window lasts one message and is not kept.
+
+A connection makes each direction's stream at the first message that needs it,
+and drops it after a message whose window the next does not take over. So a
+connection that has carried no compressed message costs nothing, and one
+without context takeover costs nothing between messages.
+
+With context takeover every message is sent compressed. Without it, a message
+that compression would not shorten is sent as it is.
+
+Each fragment is decompressed as it arrives, so `max_message` bounds what a
+message decompresses to, and stops it there rather than after. A payload that
+does not decompress fails the connection with 1007.
+
 ## A Client Is One State
 
 A client's whole lifecycle is one enum, and each case holds exactly what that
@@ -92,7 +124,11 @@ or failed. An open client whose read ends is closing from then on.
   with 414 where the target is what is long, 501 where the method is, and 431
   otherwise.
 - `max_frame` and `max_message`: what a client may send (RFC 6455 §10.4). Past
-  either, the connection fails with 1009.
+  either, the connection fails with 1009. A compressed message counts by what
+  it decompresses to.
+- `deflate_window_bits`: the windows permessage-deflate keeps for a client
+  between messages. [WEP: DEFLATE Streams](../../docs/wep-2026-12-24-deflate-streams.md#the-encoder-keeps-its-hash-chains)
+  gives the memory each size takes.
 - `max_backlog`: what a client may leave unread. A send to a client already
   past it cuts the client off with 1008, or with the code its connection had
   closed with, whose Close then goes unsent. A single message larger than it is
@@ -129,8 +165,8 @@ it, since only then is the closing handshake complete (RFC 6455 §7.1.4).
 
 ## Conformance
 
-Every MUST and SHOULD a server is bound by in RFC 6455, and in RFC 9112 and
-RFC 9110 where they govern the request that opens the connection. A rule aimed
+Every MUST and SHOULD a server is bound by in RFC 6455 and RFC 7692, and in RFC
+9112 and RFC 9110 where they govern the request that opens the connection. A rule aimed
 only at clients or intermediaries is not listed. Each table holds the rules
 one layer decides, and each row names the test in `tests/<layer>_test.wado`
 that holds it.
@@ -162,7 +198,7 @@ that holds it.
 | 9110 §5.5                   | "A recipient SHOULD treat other allowed octets in field content (i.e., obs-text) as opaque data"                                                                      | a field value is bytes, with a text view                                                                                  |
 | 9110 §5.5                   | "a recipient of CR, LF, or NUL within a field value MUST either reject the message or replace each of those characters with SP"                                       | a field value is trimmed of whitespace, and refuses a control but keeps obs-text                                          |
 | 9110 §5.6.1.2               | "a recipient MUST parse and ignore a reasonable number of empty list elements"                                                                                        | Sec-WebSocket-Protocol is a token list, split across lines or not                                                         |
-| 9110 §5.6.4                 | "Recipients that process the value of a quoted-string MUST handle a quoted-pair as if it were replaced by the octet following the backslash"                          | Sec-WebSocket-Extensions is checked against its grammar, and none is accepted                                             |
+| 9110 §5.6.4                 | "Recipients that process the value of a quoted-string MUST handle a quoted-pair as if it were replaced by the octet following the backslash"                          | Sec-WebSocket-Extensions is checked against its grammar, and the answer lists none unasked                                |
 | 9110 §7.8                   | "recipients SHOULD use case-insensitive comparison when matching each protocol-name"                                                                                  | Upgrade and Connection are token lists, matched case-insensitively                                                        |
 | 9110 §7.8                   | "A server that sends a 101 (Switching Protocols) response MUST send an Upgrade header field"                                                                          | the handshake of RFC 6455 §1.2 is answered with a 101                                                                     |
 | 9110 §7.8                   | "A server MUST NOT switch to a protocol that was not indicated by the client"                                                                                         | a request that does not ask to upgrade to websocket is told to                                                            |
@@ -186,12 +222,12 @@ that holds it.
 | 6455 §4.2.2 /resource name/ | "If the requested service is not available, the server MUST send an appropriate HTTP error code (such as 404 Not Found)"                                              | a refusal the program chooses closes the connection                                                                       |
 | 6455 §4.2.2 /subprotocol/   | "The value chosen MUST be derived from the client's handshake"                                                                                                        | accepting with a subprotocol the client did not offer breaks the contract                                                 |
 | 6455 §4.2.2 /subprotocol/   | "if the server does not wish to agree to one of the suggested subprotocols, it MUST NOT send back a Sec-WebSocket-Protocol header field"                              | the handshake of RFC 6455 §1.2 is answered with a 101                                                                     |
-| 6455 §4.2.2 /extensions/    | "Extensions not listed by the client MUST NOT be listed"                                                                                                              | Sec-WebSocket-Extensions is checked against its grammar, and none is accepted                                             |
+| 6455 §4.2.2 /extensions/    | "Extensions not listed by the client MUST NOT be listed"                                                                                                              | Sec-WebSocket-Extensions is checked against its grammar, and the answer lists none unasked                                |
 | 6455 §4.2.2 ¶5              | the 101 response: status line, `Upgrade: websocket`, `Connection: Upgrade`, and `Sec-WebSocket-Accept`                                                                | the handshake of RFC 6455 §1.2 is answered with a 101                                                                     |
 | 6455 §4.3                   | `Sec-WebSocket-Protocol-Client = 1#token`                                                                                                                             | Sec-WebSocket-Protocol is a token list, split across lines or not                                                         |
 | 6455 §4.3                   | `version` is 0–255 "with no leading zeros"                                                                                                                            | a Sec-WebSocket-Version other than 13 is refused with the version served                                                  |
 | 6455 §4.4                   | "it MUST respond with a Sec-WebSocket-Version header field … containing all versions it is willing to use"                                                            | a Sec-WebSocket-Version other than 13 is refused with the version served                                                  |
-| 6455 §9.1                   | "If a value is received … that does not conform to the ABNF below, the recipient of such malformed data MUST immediately _Fail the WebSocket Connection_"             | Sec-WebSocket-Extensions is checked against its grammar, and none is accepted                                             |
+| 6455 §9.1                   | "If a value is received … that does not conform to the ABNF below, the recipient of such malformed data MUST immediately _Fail the WebSocket Connection_"             | Sec-WebSocket-Extensions is checked against its grammar, and the answer lists none unasked                                |
 | 6455 §10.7                  | "If the invalid data is sent during the WebSocket handshake, the server SHOULD return an appropriate HTTP [RFC2616] status code"                                      | a request line that breaks its grammar is malformed                                                                       |
 | 6455 §11.3.1                | "The Sec-WebSocket-Key header field MUST NOT appear more than once in an HTTP request"                                                                                | a Sec-WebSocket-Key that is missing, repeated or not 16 bytes of base64 is refused                                        |
 | 6455 §11.3.5                | "the Sec-WebSocket-Version header field MUST NOT appear more than once in an HTTP request"                                                                            | a Sec-WebSocket-Version other than 13 is refused with the version served                                                  |
@@ -237,6 +273,30 @@ that holds it.
 | 6455 §10.4      | a message past the size limit: "MUST protect themselves against exceeding those limits"; "SHOULD impose a limit"                                                                                               | a frame or message past the limits fails with 1009; a frame that would pass the message limit fails with 1009 once its header arrives                                                                                                                                                                                           |
 | 6455 §10.7      | "If the invalid data was received after a successful WebSocket handshake, the endpoint SHOULD send a Close frame with an appropriate status code"                                                              | text that is not UTF-8 fails the connection with 1007                                                                                                                                                                                                                                                                           |
 
+### `deflate`
+
+| §                    | Rule                                                                                                                                                          | Held by                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 7692 §5              | "A server declining all offered PMCEs MUST NOT include any element with PMCE names"                                                                           | an offer with a parameter that is unknown, invalid or repeated is declined                                          |
+| 7692 §6              | "An endpoint MUST NOT set the "Per-Message Compressed" bit of control frames and non-first fragments of a data message"                                       | control frames are never compressed                                                                                 |
+| 7692 §6              | "An endpoint receiving such a frame MUST _Fail the WebSocket Connection_"                                                                                     | RSV1 is refused where no compressed message may start                                                               |
+| 7692 §6.1            | to send a compressed message: compress its payload, "set the "Per-Message Compressed" bit of the first frame"                                                 | the server's messages are compressed, each with the window of the last                                              |
+| 7692 §6.1            | to send an uncompressed message: "unset the "Per-Message Compressed" bit"                                                                                     | without server context takeover each message stands alone, and goes as it is where that is shorter                  |
+| 7692 §6.2            | to receive a compressed message: "Concatenate the payload data portion of the received frames", then "Decompress the concatenation"                           | the compressed messages of RFC 7692 §7.2.3 are read; a compressed message fragmented anywhere arrives whole         |
+| 7692 §6.2            | an uncompressed message is delivered "as is"                                                                                                                  | an uncompressed message is read as it is, and leaves the window alone                                               |
+| 7692 §7              | "A server MUST decline an extension negotiation offer" with a parameter that is not defined, "with an invalid value" or "with the same name" as another       | an offer with a parameter that is unknown, invalid or repeated is declined                                          |
+| 7692 §7.1.1.1        | "It is RECOMMENDED that a server supports the "server_no_context_takeover" extension parameter"                                                               | each parameter a client offers is accepted                                                                          |
+| 7692 §7.1.2.1        | "server_max_window_bits" is answered "with the same or smaller value as the offer", "a decimal integer value without leading zeroes between 8 to 15"          | each parameter a client offers is accepted; the server's bound holds each window the client lets it bound           |
+| 7692 §7.1.2.2        | an offer without "client_max_window_bits": the response "MUST NOT include the "client_max_window_bits" extension parameter"                                   | the server's bound holds each window the client lets it bound                                                       |
+| 7692 §7.2.1          | to compress: "Remove 4 octets (that are 0x00 0x00 0xff 0xff) from the tail end"                                                                               | the server's messages are compressed, each with the window of the last                                              |
+| 7692 §7.2.1          | "server_no_context_takeover": "the server MUST start compressing each new message with an empty LZ77 sliding window"                                          | without server context takeover each message stands alone, and goes as it is where that is shorter                  |
+| 7692 §7.2.1          | "server_max_window_bits" of w: "the server MUST NOT use an LZ77 sliding window longer than the w-th power of 2 bytes"                                         | the server compresses within the window the client asked for                                                        |
+| 7692 §7.2.2          | without "client_no_context_takeover", "the server MUST decompress each new message using the LZ77 sliding window used to process the last compressed message" | the compressed messages of RFC 7692 §7.2.3 are read                                                                 |
+| 7692 §7.2.2          | without "client_max_window_bits", "the server MUST use a 32,768-byte LZ77 sliding window to decompress received messages"                                     | a client that did not agree to a smaller window may use one of 32 KiB                                               |
+| 6455 §8.1, 7692 §6.2 | "the payload data portion after decompression is subject to the constraints for the original data type again"                                                 | text is checked as UTF-8 once decompressed; a code point split across compressed fragments arrives whole            |
+| 6455 §10.4           | a message past the size limit, once decompressed                                                                                                              | a message past the limit once decompressed fails with 1009; the fragments of a message count together, decompressed |
+| 6455 §7.4.1, §10.7   | 1007 for "data within a message that was not consistent with the type of the message"                                                                         | a payload that does not decompress fails with 1007                                                                  |
+
 ### `server`
 
 | §           | Rule                                                                                                                                                                        | Held by                                                                                                                                                       |
@@ -252,5 +312,4 @@ that holds it.
 | §                     | Rule                                                                                                                         | Why                                                                                     |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | 6455 §4.2.2 ¶1, §10.6 | TLS: "all further communication … MUST run through the encrypted tunnel"; "WebSocket implementations MUST support TLS"       | `wasi:tls` has no server; a proxy in front terminates `wss://`.                         |
-| 6455 §9               | negotiating an extension                                                                                                     | No extension is offered, so the response lists none and the RSV bits are 0.             |
 | 6455 §10.2            | "Servers that are not intended to process input from any web page but only for certain sites SHOULD verify the Origin field" | The program verifies it with `Request::field`, since only it knows the sites it serves. |

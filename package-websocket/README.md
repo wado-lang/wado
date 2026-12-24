@@ -46,6 +46,10 @@ export fn run() with (Stdout, TcpSocket, MonotonicClock) {
 }
 ```
 
+`Limits { deflate_window_bits: Option::Some(12) }`, passed to `listen`, compresses
+messages for each client that offers permessage-deflate, as browsers do. It is
+off by default; [the security notes](#security-considerations) say what it costs.
+
 `Server::reject` refuses a handshake with an HTTP status instead, and
 `Limits` bounds what each client may cost. A program that waits on something of
 its own before answering, such as a lookup, hands it to `Server::wait_for`:
@@ -54,21 +58,23 @@ clients meanwhile.
 
 ## Protocol Conformance
 
-The server follows RFC 6455, and RFC 9112 and RFC 9110 for the request that
-opens a connection. [The design's conformance table](./docs/design.md#conformance)
+The server follows RFC 6455, RFC 7692 for permessage-deflate, and RFC 9112 and
+RFC 9110 for the request that opens a connection. [The design's conformance table](./docs/design.md#conformance)
 lists every MUST and SHOULD that binds a server, each with the test that holds
-it. Three are left out:
+it. Two are left out:
 
 - TLS. `wasi:tls` offers no server, so `wss://` takes a proxy in front.
-- Extensions. None is negotiated, permessage-deflate included, so a client that
-  asks for one is answered without it.
 - Verifying the `Origin`, which the program does, as
   [below](#security-considerations).
+
+No other extension is supported, so a client that asks for one is answered
+without it.
 
 [Autobahn|Testsuite](https://github.com/crossbario/autobahn-testsuite)'s
 `fuzzingclient` judges the server from outside, as the client. The run fails on
 any case it does not judge `OK` or `INFORMATIONAL`, so a `NON-STRICT` verdict
-fails it too. Cases 12 and 13 test permessage-deflate and are not run.
+fails it too. It has not yet judged cases 12 and 13, which test
+permessage-deflate.
 `mise run autobahn` in this directory runs it, in Docker. CI does not.
 
 Autobahn sends only well-formed handshakes, and one connection at a time. The
@@ -79,15 +85,17 @@ the deadlines, and closing the TCP connection.
 
 Each bound in `Limits` holds per client:
 
-| Threat                                         | Bound                                                           |
-| ---------------------------------------------- | --------------------------------------------------------------- |
-| A large frame or message                       | `max_frame`, checked at the frame's header, and `max_message`   |
-| A large request head                           | `max_head`                                                      |
-| A request head sent slowly, or never           | `handshake_timeout`                                             |
-| A client that does not read what it is sent    | `max_backlog`: the client is cut off with 1008                  |
-| A client that never answers the server's Close | `close_timeout`                                                 |
-| Too many connections                           | `max_clients`; the rest wait in the kernel's backlog            |
-| Request smuggling through the handshake        | content, `Transfer-Encoding`, bare CRs and folded lines refused |
+| Threat                                           | Bound                                                                |
+| ------------------------------------------------ | -------------------------------------------------------------------- |
+| A large frame or message                         | `max_frame`, checked at the frame's header, and `max_message`        |
+| A small message that decompresses to a large one | `max_message`, which counts what it decompresses to                  |
+| Windows kept for compression                     | `deflate_window_bits`: off, or 13 KiB a client at 9 to 454 KiB at 15 |
+| A large request head                             | `max_head`                                                           |
+| A request head sent slowly, or never             | `handshake_timeout`                                                  |
+| A client that does not read what it is sent      | `max_backlog`: the client is cut off with 1008                       |
+| A client that never answers the server's Close   | `close_timeout`                                                      |
+| Too many connections                             | `max_clients`; the rest wait in the kernel's backlog                 |
+| Request smuggling through the handshake          | content, `Transfer-Encoding`, bare CRs and folded lines refused      |
 
 These hold nothing back:
 
@@ -105,6 +113,9 @@ These hold nothing back:
   any server, sending the cookies it holds for that server, so a server that
   authenticates by cookie reads `request.field("origin")` and refuses an origin
   it does not serve with `Server::reject(&id, 403)` (RFC 6455 §10.2).
+- With permessage-deflate, a message's length says how well it compressed. Where
+  one connection carries a secret and text an attacker chooses, the lengths leak
+  the secret, through TLS too (RFC 7692 §8). Leave it off for such a server.
 - `ws://` is plaintext. Put a TLS proxy in front of a server that the internet
   reaches.
 - One program answers every event in turn, so a slow answer to one client

@@ -1,12 +1,8 @@
 # TODO
 
 - [ ] `wss://`, once `wasi:tls` offers a server.
-- [ ] permessage-deflate (RFC 7692), with and without context takeover, on
-  the streams of `core:deflate`:
-  [WEP: DEFLATE Streams](../docs/wep-2026-12-24-deflate-streams.md). Done means: the server
-  accepts every parameter of §7.1 a client offers; `max_message` bounds the
-  inflated size; the per-client window memory is bounded by `Limits`; and
-  Autobahn runs cases 12.\* and 13.\* with 0 failures.
+- [ ] Autobahn's verdict on permessage-deflate, which it has not given yet. Done
+  means: cases 12.\* and 13.\* run with 0 failures.
 - [ ] A handler per client, each run as its own Component Model async task, in
   place of one event loop the program drives through `Server::next`. Done
   means: a program writes how one client is served as straight-line code that

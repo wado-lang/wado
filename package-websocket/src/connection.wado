@@ -2,6 +2,8 @@
 //! events and bytes to send out. The opening handshake has already happened.
 
 use { Duration } from "wasi:clocks";
+use { DeflateError } from "core:deflate";
+use { DeflateParams, MessageDeflate } from "./deflate.wado";
 use { Frame, FrameDecoder, Opcode, Sender, MAX_CONTROL_PAYLOAD } from "./frame.wado";
 
 /// A message the client sent, reassembled from its fragments (§6.2).
@@ -84,8 +86,13 @@ pub struct Limits {
     /// The longest frame payload, in bytes: at least `MAX_CONTROL_PAYLOAD`,
     /// since every control frame must fit.
     pub max_frame: i32 = 1 << 20,
-    /// The longest message, all its fragments together, in bytes.
+    /// The longest message, all its fragments together and decompressed, in
+    /// bytes.
     pub max_message: i32 = 1 << 24,
+    /// Has a `Server` accept permessage-deflate from a client that offers it,
+    /// each end's window at most 2^this bytes: 8 to 15. A window is what a
+    /// client costs in memory between messages. None accepts it from none.
+    pub deflate_window_bits: Option<i32> = null,
     /// The most bytes a `Server` queues for a client beyond what its socket
     /// has taken. A client that reads too slowly to stay under it is cut off.
     pub max_backlog: i32 = 1 << 26,
@@ -98,6 +105,9 @@ pub struct Limits {
     /// close its side of the TCP connection, in nanoseconds.
     pub close_timeout: Duration = 5_000_000_000,
 }
+
+/// The reason a message past `Limits::max_message` closes the connection.
+global TOO_BIG: String = "the message is larger than the limit";
 
 enum State {
     Open,
@@ -134,15 +144,24 @@ impl Utf8Check {
     }
 }
 
+/// What the first frame of a message says of all of it.
+struct Kind {
+    opcode: Opcode,
+    /// Whether the fragments carry compressed data (RFC 7692 §6).
+    compressed: bool,
+}
+
 /// A server's end of one connection. Hand it what the client sends with
 /// `push`, take what that completed one event at a time with `next`, and
 /// write what `take_outgoing` returns to the client.
-pub struct Connection {
+pub affine struct Connection {
     decoder: FrameDecoder,
+    /// None where permessage-deflate was not negotiated.
+    deflate: Option<MessageDeflate>,
     max_message: i32,
-    /// The opcode of the message whose final fragment has not arrived.
-    partial: Option<Opcode>,
-    /// What its fragments carried so far. A field of its own, since a `&` of
+    /// The message whose final fragment has not arrived.
+    partial: Option<Kind>,
+    /// What its fragments carried so far, decompressed. A field of its own, since a `&` of
     /// an `Option` holding it would copy it for every fragment.
     data: ByteList,
     /// The text message being read, checked as far as it has arrived: the
@@ -155,9 +174,16 @@ pub struct Connection {
 }
 
 impl Connection {
-    pub fn new(limits: Limits) -> Connection {
+    /// `deflate` is what the response that opened the connection accepted, None
+    /// where it accepted no permessage-deflate.
+    pub fn new(limits: Limits, deflate: Option<DeflateParams> = null) -> Connection {
         return Connection {
-            decoder: FrameDecoder::new(Sender::Client, limits.max_frame),
+            decoder: FrameDecoder::new(Sender::Client, limits.max_frame, deflate matches { Some(_) }),
+            deflate: if let Some(params) = deflate {
+                Option::Some(MessageDeflate::new(params));
+            } else {
+                null;
+            },
             max_message: limits.max_message,
             partial: null,
             data: [],
@@ -250,15 +276,23 @@ impl Connection {
     }
 
     /// Queues a frame the program sends, unless a Close frame was sent or
-    /// received.
+    /// received. A message is compressed where that was negotiated (RFC 7692
+    /// §6.1).
     fn send(&mut self, opcode: Opcode, payload: ByteList) -> Result<(), SendError> {
         if self.state != State::Open {
             return Err(SendError::Closed);
         }
-        self.queue(opcode, payload);
+        let mut frame = Frame { fin: true, opcode, payload };
+        if !opcode.is_control()
+            && let Some(deflate) = &mut self.deflate
+            && let Some(compressed) = deflate.compress(&payload) {
+            frame = Frame { fin: true, opcode, payload: compressed, compressed: true };
+        }
+        self.outgoing.extend(&frame.encode());
         return Ok(());
     }
 
+    /// Queues a control frame that answers what the client sent.
     fn queue(&mut self, opcode: Opcode, payload: ByteList) {
         self.outgoing.extend(&Frame { fin: true, opcode, payload }.encode());
     }
@@ -280,7 +314,7 @@ impl Connection {
                 return Option::Some(self.on_close(frame.payload));
             },
             _::Continuation | _::Text | _::Binary => {
-                let kind = match self.admit(frame.opcode, frame.payload.len()) {
+                let kind = match self.admit(frame.opcode, frame.compressed, frame.payload.len()) {
                     Ok(kind) => kind,
                     Err(failed) => {
                         return Option::Some(failed);
@@ -289,16 +323,23 @@ impl Connection {
                 if frame.opcode != Opcode::Continuation && checked == 0 {
                     self.text = Utf8Check { tail: [] };
                 }
-                return self.add_fragment(kind, frame, checked);
+                if !kind.compressed {
+                    return self.add_fragment(kind, frame.fin, frame.payload, checked);
+                }
+                return match self.decompress(&frame) {
+                    Ok(data) => self.add_fragment(kind, frame.fin, data, 0),
+                    Err(failed) => Option::Some(failed),
+                };
             },
         }
     }
 
-    /// The opcode of the message a data frame of `opcode` with a `len`-byte
-    /// payload belongs to, or the failure the frame causes: a fragment out of
-    /// place (§5.4), or a message past `max_message` (§10.4).
-    fn admit(&mut self, opcode: Opcode, len: i32) -> Result<Opcode, Event> {
-        let mut kind = opcode;
+    /// The message a data frame of `opcode` with a `len`-byte payload belongs
+    /// to, or the failure the frame causes: a fragment out of place (§5.4), or
+    /// a message past `max_message` (§10.4). A compressed frame's length says
+    /// nothing of the message's; `decompress` holds that to the limit.
+    fn admit(&mut self, opcode: Opcode, compressed: bool, len: i32) -> Result<Kind, Event> {
+        let mut kind = Kind { opcode, compressed };
         if opcode == Opcode::Continuation {
             let Some(partial) = self.partial else {
                 return Err(self.fail(PROTOCOL_ERROR, "a continuation frame continues no message"));
@@ -307,29 +348,44 @@ impl Connection {
         } else if self.partial matches { Some(_) } {
             return Err(self.fail(PROTOCOL_ERROR, "a new message began before the last one ended"));
         }
-        if len > self.max_message - self.data.len() {
-            return Err(self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit"));
+        if !kind.compressed && len > self.max_message - self.data.len() {
+            return Err(self.fail(MESSAGE_TOO_BIG, TOO_BIG));
         }
         return Ok(kind);
     }
 
-    /// A fragment of a `kind` message arrived, its first `checked` bytes
-    /// already checked as text. Delivers the message if it was the final
-    /// fragment, and keeps it otherwise. Text that cannot become UTF-8 fails
-    /// the connection at the fragment that shows it (§8.1), not at the end.
-    fn add_fragment(&mut self, kind: Opcode, frame: Frame, checked: i32) -> Option<Event> {
-        if kind == Opcode::Text {
-            let rest = frame.payload.slice(checked, frame.payload.len()).to_list() as ByteList;
-            if !self.text.feed(&rest) || frame.fin && !self.text.is_whole() {
+    /// What the payload of a compressed message's frame decompresses to, or the
+    /// failure it causes: a message past `max_message`, or a payload that is
+    /// not "consistent with the type of the message" (§7.4.1).
+    fn decompress(&mut self, frame: &Frame) -> Result<ByteList, Event> {
+        let Some(deflate) = &mut self.deflate else {
+            unreachable();
+        };
+        return match deflate.decompress(&frame.payload, frame.fin, self.max_message - self.data.len()) {
+            Ok(data) => Ok(data),
+            Err(DeflateError::OutputExceedsMax) => Err(self.fail(MESSAGE_TOO_BIG, TOO_BIG)),
+            Err(error) => Err(self.fail(INVALID_PAYLOAD, `a message does not decompress: ${error}`)),
+        };
+    }
+
+    /// `payload`, a fragment of a `kind` message, arrived, its first `checked`
+    /// bytes already checked as text. Delivers the message if it was the final
+    /// fragment, `fin`, and keeps it otherwise. Text that cannot become UTF-8
+    /// fails the connection at the fragment that shows it (§8.1), not at the
+    /// end.
+    fn add_fragment(&mut self, kind: Kind, fin: bool, payload: ByteList, checked: i32) -> Option<Event> {
+        if kind.opcode == Opcode::Text {
+            let rest = payload.slice(checked, payload.len()).to_list() as ByteList;
+            if !self.text.feed(&rest) || fin && !self.text.is_whole() {
                 return Option::Some(self.fail(INVALID_PAYLOAD, "a text message is not UTF-8"));
             }
         }
         if self.data.is_empty() {
-            self.data = frame.payload;
+            self.data = payload;
         } else {
-            self.data.extend(&frame.payload);
+            self.data.extend(&payload);
         }
-        if !frame.fin {
+        if !fin {
             self.partial = Option::Some(kind);
             return null;
         }
@@ -337,7 +393,7 @@ impl Connection {
         // client's; they are delivered, and nothing more is sent.
         self.partial = null;
         let data = builtin::replace(&mut self.data, []);
-        let message = if kind == Opcode::Text {
+        let message = if kind.opcode == Opcode::Text {
             Message::Text(vouched String::from_utf8(data));
         } else {
             Message::Binary(data);
@@ -348,16 +404,16 @@ impl Connection {
     /// Checks a data frame whose payload has not all arrived: from its header,
     /// that its message may grow by it, and from what has arrived of a text
     /// frame, that it can become UTF-8, so the connection fails at the bytes
-    /// that show it (§8.1).
+    /// that show it (§8.1). A compressed frame is decompressed whole.
     fn check_arriving(&mut self) -> Option<Event> {
-        let Some([opcode, len]) = self.decoder.arriving() else {
+        let Some({ opcode, compressed, len }) = self.decoder.arriving() else {
             return null;
         };
         if opcode.is_control() {
             return null;
         }
-        match self.admit(opcode, len) {
-            Ok(kind) && kind == Opcode::Text => {
+        match self.admit(opcode, compressed, len) {
+            Ok(kind) && kind.opcode == Opcode::Text && !kind.compressed => {
             },
             Ok(_) => {
                 return null;
