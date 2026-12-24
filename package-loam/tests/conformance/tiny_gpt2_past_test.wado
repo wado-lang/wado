@@ -3,7 +3,7 @@
 //! taking it back, and one graph that branches on whether it is given a past.
 //! Each pass reproduces the logits onnxruntime computes for it.
 
-use { Cpu, CpuTensor, Holds, Tensor, capacity_of } from "wado-lang:loam";
+use { CpuBackend, CpuTensor, Holds, Tensor, capacity_of } from "wado-lang:loam";
 use { assert_close, ints_of, one_file, tensor_of } from "./oracle.wado";
 use prompt from "../models/tiny-gpt2/model.onnxtext"
     with {
@@ -47,12 +47,12 @@ use merged from "../models/tiny-gpt2/merged/model.onnx"
 /// The logits for `token` after the `past` positions `cache` holds, and the
 /// cache grown by its position.
 fn decode(
-    cpu: &mut Cpu,
+    cpu: &mut CpuBackend,
     token: i64,
     past: i32,
-    cache: &step::Cache<Cpu>,
-    model: &mut step::Model<Cpu>,
-) -> [Tensor<f32, [step::BatchSize, step::InputIds1, step::Logits2]>, step::Cache<Cpu>] {
+    cache: &step::Cache<CpuBackend>,
+    model: &mut step::Model<CpuBackend>,
+) -> [Tensor<f32, [step::BatchSize, step::InputIds1, step::Logits2]>, step::Cache<CpuBackend>] {
     let o = step::compute(
         cpu,
         &Tensor::<i64, [step::BatchSize, step::InputIds1]> {
@@ -69,21 +69,21 @@ fn decode(
     return [o.logits, o.cache];
 }
 
-fn step_model(cpu: &mut Cpu) -> step::Model<Cpu> {
+fn step_model(cpu: &mut CpuBackend) -> step::Model<CpuBackend> {
     return step::Model::new(step::Params::embedded(cpu));
 }
 
 /// `t` under the axes `B`, on `cpu`. The prompt's module names the presents it
 /// returns apart from the pasts the step's module reads.
-fn relabel<A, B>(cpu: &mut Cpu, t: &Tensor<f32, A>) -> CpuTensor<f32, B> {
+fn relabel<A, B>(cpu: &mut CpuBackend, t: &Tensor<f32, A>) -> CpuTensor<f32, B> {
     return cpu.upload(&Tensor::<f32, B> { data: t.data, extents: t.extents });
 }
 
 /// The prompt's logits, and the keys and values it leaves as the step's cache.
 fn prefill(
-    cpu: &mut Cpu,
+    cpu: &mut CpuBackend,
     input_ids: ByteList,
-) -> [Tensor<f32, [prompt::BatchSize, prompt::SequenceLength, prompt::Logits2]>, step::Cache<Cpu>] {
+) -> [Tensor<f32, [prompt::BatchSize, prompt::SequenceLength, prompt::Logits2]>, step::Cache<CpuBackend>] {
     let [ids, extents] = ints_of(input_ids);
     let weights = prompt::Params::load(
         cpu,
@@ -99,7 +99,7 @@ fn prefill(
         &mut prompt::Model::new(weights),
     );
     // A prompt's module has no past, so its presents are outputs like any.
-    let cache: step::Cache<Cpu> = step::Cache {
+    let cache: step::Cache<CpuBackend> = step::Cache {
         past_key_values_0_key: relabel(cpu, &o.present_0_key),
         past_key_values_0_value: relabel(cpu, &o.present_0_value),
         past_key_values_1_key: relabel(cpu, &o.present_1_key),
@@ -115,7 +115,7 @@ fn prefill(
 }
 
 test "the prompt returns the logits it did without the cache, and a key and value per layer" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let [logits, c] = prefill(&mut cpu, #include_bytes("../models/tiny-gpt2/test_data_set_0/input_0.pb"));
     let [want, want_extents] = tensor_of(#include_bytes("../models/tiny-gpt2/test_data_set_0/output_0.pb"));
     assert logits.extents == want_extents;
@@ -138,7 +138,7 @@ test "the prompt returns the logits it did without the cache, and a key and valu
 }
 
 test "each step after the prompt computes one position against the cache, as onnxruntime does" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let [_, prefilled] = prefill(&mut cpu, #include_bytes("../models/tiny-gpt2/test_data_set_0/input_0.pb"));
     let mut model = step_model(&mut cpu);
     let mut cache = prefilled;
@@ -169,7 +169,7 @@ test "each step after the prompt computes one position against the cache, as onn
 
 #[expect_trap]
 test "a mask longer than the prefilled cache's past and the step stops the step" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let [_, cache] = prefill(&mut cpu, #include_bytes("../models/tiny-gpt2/test_data_set_0/input_0.pb"));
     let mut model = step_model(&mut cpu);
     decode(&mut cpu, 11, 5, &cache, &mut model);
@@ -182,24 +182,24 @@ test "a mask longer than the prefilled cache's past and the step stops the step"
 /// The logits for `ids` after the `past_length` positions `cache` holds, and
 /// the cache grown by theirs. No past takes the branch without one.
 fn merged_run(
-    cpu: &mut Cpu,
+    cpu: &mut CpuBackend,
     ids: List<i64>,
     past_length: i32,
-    cache: &merged::Cache<Cpu>,
-    model: &mut merged::Model<Cpu>,
-) -> [Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<Cpu>] {
+    cache: &merged::Cache<CpuBackend>,
+    model: &mut merged::Model<CpuBackend>,
+) -> [Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>] {
     return merged_step(cpu, ids, past_length + ids.len(), past_length > 0, cache, model);
 }
 
 /// `merged_run` given the mask's length and the branch.
 fn merged_step(
-    cpu: &mut Cpu,
+    cpu: &mut CpuBackend,
     ids: List<i64>,
     mask_length: i32,
     use_cache: bool,
-    cache: &merged::Cache<Cpu>,
-    model: &mut merged::Model<Cpu>,
-) -> [Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<Cpu>] {
+    cache: &merged::Cache<CpuBackend>,
+    model: &mut merged::Model<CpuBackend>,
+) -> [Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>] {
     let o = merged::compute(
         cpu,
         &Tensor::<i64, [merged::BatchSize, merged::SequenceLength]> {
@@ -220,7 +220,7 @@ fn merged_step(
     return [o.logits, o.cache];
 }
 
-fn merged_model(cpu: &mut Cpu) -> merged::Model<Cpu> {
+fn merged_model(cpu: &mut CpuBackend) -> merged::Model<CpuBackend> {
     return merged::Model::new(merged::Params::embedded(cpu));
 }
 
@@ -239,7 +239,7 @@ test "the prompt and each step after it reproduce onnxruntime's logits through o
             #include_bytes("../models/tiny-gpt2/merged/test_data_set_2/output_0.pb"),
         ],
     ];
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = merged_model(&mut cpu);
     let mut cache = merged::Cache::empty(&mut cpu);
     let mut length = 0;
@@ -262,7 +262,7 @@ test "the prompt and each step after it reproduce onnxruntime's logits through o
 
 #[expect_trap]
 test "a mask longer than the step stops the step without a past" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = merged_model(&mut cpu);
     let empty = merged::Cache::empty(&mut cpu);
     merged_step(&mut cpu, [1, 5, 42, 7, 9], 6, false, &empty, &mut m);
@@ -272,7 +272,7 @@ test "a mask longer than the step stops the step without a past" {
 
 #[expect_trap]
 test "a mask longer than the cache's past and the step stops the step" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = merged_model(&mut cpu);
     let empty = merged::Cache::empty(&mut cpu);
     let [_, cache] = merged_run(&mut cpu, [1, 5, 42, 7], 0, &empty, &mut m);
@@ -283,7 +283,7 @@ test "a mask longer than the cache's past and the step stops the step" {
 
 #[expect_trap]
 test "a mask shorter than the step stops the step" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = merged_model(&mut cpu);
     let empty = merged::Cache::empty(&mut cpu);
     let [_, cache] = merged_run(&mut cpu, [1, 5, 42, 7], 0, &empty, &mut m);

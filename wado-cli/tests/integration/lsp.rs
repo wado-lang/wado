@@ -11,7 +11,7 @@ use std::time::Duration;
 use predicates::prelude::*;
 use serde_json::{Value, json};
 
-use crate::common::{project_root, wado, wado_in, wado_process};
+use crate::common::{kiln_consumer_fixture, project_root, wado, wado_in, wado_process};
 
 /// Cap on `read_message` so a regression that stops the LSP from
 /// responding fails the test in seconds rather than hanging until the
@@ -2758,50 +2758,6 @@ fn query_references_by_symbol_tolerates_unanalyzable_sibling() {
         .assert()
         .success()
         .stdout(predicate::str::contains("main.wado:2:26"));
-}
-
-/// Build a generator package + a consumer that routes a schema through it
-/// via an inline `with { generator }` clause. Returns the consumer dir.
-/// `wado compile` must be run in it to materialize the Kiln artifacts.
-fn kiln_consumer_fixture(root: &std::path::Path) -> std::path::PathBuf {
-    let gen_pkg = root.join("gen");
-    std::fs::create_dir_all(gen_pkg.join("src")).unwrap();
-    std::fs::write(
-        gen_pkg.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"gen\"\nversion = \"0.1.0\"\n\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n",
-    )
-    .unwrap();
-    std::fs::write(
-        gen_pkg.join("src/generator.wado"),
-        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
-
-export fn generate(req: Request) -> Result<Response, Error> {
-    return Result::Ok(Response {
-        files: [OutputFile {
-            path: "greeting.wado",
-            content: `${req.origin().header()}pub fn greeting() -> String { return "hi"; }`,
-            is_entry: true,
-        }],
-    });
-}
-"#,
-    )
-    .unwrap();
-
-    let app = root.join("app");
-    std::fs::create_dir_all(app.join("src")).unwrap();
-    std::fs::write(
-        app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n[build-dependencies]\n\"lib:gen\" = { path = \"../gen\" }\n",
-    )
-    .unwrap();
-    std::fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
-    std::fs::write(
-        app.join("src/main.wado"),
-        "use { println, Stdout } from \"core:cli\";\nuse { greeting } from \"./schema.idl\" with {\n    generator: { module: \"lib:gen\" },\n};\n\nexport fn run() with Stdout {\n    println(greeting());\n}\n",
-    )
-    .unwrap();
-    app
 }
 
 /// With the cache already warm from a prior `wado compile`, `wado query`

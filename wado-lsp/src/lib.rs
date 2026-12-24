@@ -184,27 +184,19 @@ struct Document {
     /// stale `Semantics` against changed imports.
     snapshot: RefCell<Option<Rc<Snapshot>>>,
     /// Precomputed kiln redirect index supplied by a runtime-backed host
-    /// (native `wado-cli`, which ran the generators via wasmtime). When
-    /// `Some`, [`build_semantics`] uses it verbatim instead of the
-    /// consume-only on-disk discovery (`kiln::prepare_invocations`); the
-    /// wasm32 LSP leaves it `None` and stays consume-only.
-    invocations: Option<InvocationIndex>,
+    /// (native `wado-cli`, which ran the generators via wasmtime). A clause it
+    /// leaves out is resolved from the outputs on disk
+    /// (`kiln::prepare_invocations`); the wasm32 LSP, which runs none, leaves
+    /// it empty.
+    invocations: InvocationIndex,
 }
 
 impl Document {
-    fn new(text: String) -> Self {
+    fn new(text: String, invocations: InvocationIndex) -> Self {
         Self {
             text,
             snapshot: RefCell::new(None),
-            invocations: None,
-        }
-    }
-
-    fn with_invocations(text: String, invocations: InvocationIndex) -> Self {
-        Self {
-            text,
-            snapshot: RefCell::new(None),
-            invocations: Some(invocations),
+            invocations,
         }
     }
 
@@ -214,7 +206,7 @@ impl Document {
         // The injected index was built for the old text; drop it so a
         // changed document falls back to consume-only rather than
         // redirecting against a stale invocation set.
-        self.invocations = None;
+        self.invocations = InvocationIndex::new();
     }
 }
 
@@ -250,8 +242,7 @@ impl Engine {
     }
 
     pub fn open_document(&mut self, uri: &str, text: String) {
-        self.invalidate_all_snapshots();
-        self.documents.insert(uri.to_string(), Document::new(text));
+        self.open_document_with_invocations(uri, text, InvocationIndex::new());
     }
 
     /// Open a document together with a precomputed kiln redirect index.
@@ -260,8 +251,8 @@ impl Engine {
     /// `wado-cli`): the resulting [`InvocationIndex`] redirects
     /// `use { ... } from "<schema>"` clauses to the freshly generated entry
     /// modules, so queries resolve generated symbols even when no on-disk
-    /// artifact existed beforehand. Without this, a document falls back to
-    /// consume-only on-disk discovery (see [`kiln::prepare_invocations`]).
+    /// artifact existed beforehand. A clause the index leaves out falls back
+    /// to consume-only on-disk discovery (see [`kiln::prepare_invocations`]).
     pub fn open_document_with_invocations(
         &mut self,
         uri: &str,
@@ -269,10 +260,8 @@ impl Engine {
         invocations: InvocationIndex,
     ) {
         self.invalidate_all_snapshots();
-        self.documents.insert(
-            uri.to_string(),
-            Document::with_invocations(text, invocations),
-        );
+        self.documents
+            .insert(uri.to_string(), Document::new(text, invocations));
     }
 
     /// Open a document of another language than Wado. Its text is what an
@@ -290,9 +279,7 @@ impl Engine {
         self.invalidate_all_snapshots();
         match self.documents.get_mut(uri) {
             Some(doc) => doc.replace_text(text),
-            None => {
-                self.documents.insert(uri.to_string(), Document::new(text));
-            }
+            None => self.open_document(uri, text),
         }
     }
 
@@ -368,6 +355,22 @@ impl Engine {
             errors.push(None);
         }
         errors
+    }
+
+    /// The file of each module analysing the open document `uri` loads as a
+    /// generator's output.
+    pub async fn generated_files<H: CompilerHost>(&self, uri: &str, host: &H) -> Vec<String> {
+        let snapshot = self
+            .snapshot(uri, host)
+            .await
+            .expect("an analysis probes an open document");
+        snapshot
+            .sem
+            .modules
+            .keys()
+            .filter(|module| matches!(module, ModuleSource::Redirected { .. }))
+            .filter_map(ModuleSource::file)
+            .collect()
     }
 
     /// Compute (or reuse) a [`Snapshot`] for the given document.
@@ -1088,11 +1091,8 @@ async fn package_texts<H: CompilerHost>(
 /// discovery between parse and load so the entry AST is shared instead
 /// of parsed twice.
 ///
-/// `override_invocations` short-circuits kiln discovery: a runtime-backed
-/// host (native `wado-cli`) supplies an [`InvocationIndex`] it built by
-/// running the generators, and it is used verbatim. When `None`, the
-/// consume-only on-disk discovery runs instead. Either way the clause and
-/// `options` checks in `kiln::prepare_invocations` still report on the source.
+/// `supplied` is the document's precomputed [`InvocationIndex`], which
+/// [`kiln::prepare_invocations`] completes from the outputs on disk.
 ///
 /// Every failure path emits its diagnostic directly through `host` and
 /// returns [`Semantics::empty`], so callers see a uniformly-shaped
@@ -1100,7 +1100,7 @@ async fn package_texts<H: CompilerHost>(
 async fn build_semantics<H: CompilerHost>(
     source: &str,
     filename: &str,
-    override_invocations: Option<InvocationIndex>,
+    supplied: InvocationIndex,
     host: &H,
 ) -> Semantics {
     let parsed = wado_compiler::parse(source);
@@ -1112,8 +1112,7 @@ async fn build_semantics<H: CompilerHost>(
     for d in parsed.diagnostics(Some(filename)) {
         host.emit_diagnostic(d);
     }
-    let invocations =
-        kiln::prepare_invocations(filename, &parsed.ast, override_invocations, host).await;
+    let invocations = kiln::prepare_invocations(filename, &parsed.ast, supplied, host).await;
     match wado_compiler::load(
         parsed,
         Some(filename),

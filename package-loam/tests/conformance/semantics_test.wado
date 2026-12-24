@@ -61,7 +61,7 @@ fn joined<T: Display>(values: List<T>) -> String {
 
 export fn run() with Stdout {
     for let n of ${LENGTHS:?} as List<i32> {
-        let mut cpu = Cpu {};
+        let mut cpu = CpuBackend {};
         let mut model = Model::new(Params::embedded(&mut cpu));
         let got = compute(&mut cpu, ${args}&mut model);
         println(\`N = \${n}: extents [\${joined(got.extents)}], data [\${joined(got.data)}]\`);

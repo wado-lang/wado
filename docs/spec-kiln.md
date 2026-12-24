@@ -646,7 +646,7 @@ use calc from "./grammars/calc_ll.g4"
 
 A file in the output directory that carries the header belongs to the
 invocation, and a later run may overwrite or remove it. A file without it is
-left alone.
+left alone, and a run whose output would replace it fails and writes nothing.
 
 ### Generator Errors
 
@@ -820,6 +820,7 @@ unchanged reuses its recorded outputs without running the generator.
 | Dependencies unchanged, outputs as recorded          | Skip the generator.                                                                |
 | Dependencies unchanged, an output was edited         | Skip the generator, warn (`KILN_GENERATED_MODIFIED`), and compile the edited file. |
 | Dependencies changed, an existing output now differs | Run the generator, warn (`KILN_GENERATED_REGENERATED`), and overwrite the file.    |
+| The generator runs, an output's file has no header   | Fail, and write nothing.                                                           |
 
 The record is a file beside the outputs. Losing it is never an error: the next
 compile runs the generator again.

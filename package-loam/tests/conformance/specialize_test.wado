@@ -1,6 +1,6 @@
 //! The `dims` and `outputs` options: without both, this graph stops the build.
 
-use { Cpu, Merged, Tensor } from "wado-lang:loam";
+use { CpuBackend, Merged, Tensor } from "wado-lang:loam";
 use { Model, N, Params, X1, X2, compute } from "./specialize.onnxtext"
     with {
         type: "onnxtext",
@@ -15,7 +15,7 @@ use { Model, N, Params, X1, X2, compute } from "./specialize.onnxtext"
 
 test "a fixed batch lets the kept output regroup" {
     let data: List<f32> = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0];
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = Model::new(Params::embedded(&mut cpu));
     let got: Tensor<f32, [N, Merged<[X1, X2]>]> = compute(
         &mut cpu,
