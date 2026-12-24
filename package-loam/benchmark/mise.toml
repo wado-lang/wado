@@ -129,7 +129,7 @@ wado_row 'Loam `Cpu`' "$wado_exe" run -O2 --no-spectre-mitigation --collector dr
 """
 
 [tasks.gemma3-270m-tpu]
-description = "Run Gemma 3 (270M) on a Cloud TPU VM, which costs money (--rehearse: on the CPU plugin of a cheap VM)"
+description = "Run Gemma 3 (270M) on a Cloud TPU VM (Loam vs JAX), which costs money (--rehearse: on the CPU plugin of a cheap VM)"
 run = """
 #!/usr/bin/env bash
 set -e
@@ -145,6 +145,7 @@ mkdir -p "$payload/model/build"
 ln -s "$(realpath $model/build/model.onnx_data)" "$payload/model/build/"
 cp $model/generate.json "$payload/model/"
 cp gemma3_270m/tpu_job.sh "$payload/job.sh"
+cp gemma3_270m/jax_gemma.py "$payload/"
 component() { "$wado" build --world wasi:cli/command --embed-entry -O2 -o - -- "$1"; }
 component gemma3_270m/gemma3_270m_pjrt.wado > "$payload/bench.wasm"
 (cd $model && component pjrt.wado) > "$payload/example.wasm"

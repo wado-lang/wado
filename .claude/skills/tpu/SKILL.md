@@ -67,6 +67,10 @@ and `package-loam/docs/devices.md`.
 
 ## Reading the result
 
-A figure alone does not say whether it is good. onnxruntime has no execution
-provider for a TPU, so set the figure against onnxruntime on another device and
-name both machines, or against another runtime on the same TPU.
+A figure alone does not say whether it is good. JAX is the runtime to set it
+against, on the same VM: it reaches the TPU through XLA as Loam does, while
+onnxruntime and llama.cpp reach none. Compare arms that compute in the same
+type, since a TPU runs bf16 far faster than f32. The `gemma` package computes in
+the type its weights are held in, bf16, unless they are cast.
+`package-loam/benchmark/gemma3_270m/jax_gemma.py` does that cast. JAX is run as a
+black box: read its documentation and docstrings, never its code.

@@ -1,6 +1,6 @@
 # Loam Benchmarks
 
-Loam's backends against onnxruntime, and on Gemma 3 against llama.cpp, in the
+Loam's backends against onnxruntime, and on Gemma 3 against llama.cpp and JAX, in the
 format of [`benchmark/`](../../benchmark/README.md): each arm records its
 throughput in the run's results file, which `benchmark/tools/` reads.
 
@@ -157,19 +157,34 @@ picks other tokens from the 19th on.
 
 ### On a TPU
 
-`mise run gemma3-270m-tpu` runs `gemma3_270m/gemma3_270m_pjrt.wado` on a Cloud
-TPU VM of one v5e chip, which costs money. `gcloud` must be signed in, as
-`../tools/tpu.sh` says. Both arms generated the tokens above. The table is
-written by hand, the best of the three runs the task prints, measured on
-2026-12-24:
+`mise run gemma3-270m-tpu` runs Loam against JAX on a Cloud TPU VM of one v5e
+chip, which costs money. `gcloud` must be signed in, as `../tools/tpu.sh` says.
+onnxruntime and llama.cpp run on no TPU, and JAX reaches one through XLA as Loam
+does, so the two differ in the program they give XLA and in the host.
 
-| Implementation                |      Throughput |    ms/iter |
-| ----------------------------- | --------------: | ---------: |
-| **Loam** `PjrtBackend` decode | 318.15 tokens/s | 100.581 ms |
-| **Loam** `PjrtBackend`        |  95.00 tokens/s | 336.850 ms |
+| Arm                       | Program                                                     |
+| ------------------------- | ----------------------------------------------------------- |
+| Loam `PjrtBackend`        | `gemma3_270m/gemma3_270m_pjrt.wado`                         |
+| Loam `PjrtBackend` decode | `gemma3_270m/gemma3_270m_pjrt.wado decode`                  |
+| JAX                       | `gemma3_270m/jax_gemma.py`, on Google's `gemma` package     |
+| JAX `Sampler`             | the package's own sampler as it comes, over 4,096 positions |
 
-onnxruntime has no execution provider for a TPU, so no row here is its. The
-table above holds it on another machine.
+The f32 arms hold the weights in bf16 and compute in f32, as Loam does. The bf16
+arms compute in bf16 too. Every arm but `Sampler` generated the tokens above.
+The table is written by hand, the best of the three runs the task prints,
+measured on 2026-12-24 with JAX 0.12.2:
+
+| Implementation                |       Throughput |    ms/iter | vs best |
+| ----------------------------- | ---------------: | ---------: | ------- |
+| JAX decode, bf16              | 1127.73 tokens/s |  28.376 ms | 1.00x   |
+| JAX decode, f32               |  395.49 tokens/s |  80.911 ms | 2.85x   |
+| JAX `Sampler`, bf16           |  319.47 tokens/s | 100.166 ms | 3.53x   |
+| **Loam** `PjrtBackend` decode |  317.48 tokens/s | 100.794 ms | 3.55x   |
+| JAX a step a call, f32        |  314.59 tokens/s | 101.719 ms | 3.58x   |
+| **Loam** `PjrtBackend`        |   95.38 tokens/s | 335.509 ms | 11.82x  |
+
+Loam ran on the `libtpu.so` the repository pins, and JAX on the newer one it
+brings. The task runs Loam on both, and they differed by less than 2%.
 
 ### The `q4` and `q4f16` exports
 

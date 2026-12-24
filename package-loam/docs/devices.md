@@ -648,6 +648,8 @@ three processes, on 2026-12-24:
 | 31 steps a call                           | 3.14 ms      |
 | the step's `optimal_seconds`, for a `v5e` | 0.862 ms     |
 
+[The benchmarks](../benchmark/README.md#on-a-tpu) time the same arms against JAX.
+
 ### gpt-oss-20b on the devices
 
 `example/gpt-oss-20b/` continues the two prompts `generate.json` records, its
@@ -753,6 +755,13 @@ chip: the plugin asks 34.74 GB of temporaries for that program, past its
   PJRT is not built, and neither is the backend's `precision_config` option.
 - `compute` fits a cache to a new capacity on the host, so on PJRT a step that
   crosses a capacity reads the cache back and uploads it.
+- On a TPU Loam is slower than JAX over the same weights and types, by more at a
+  step a call than in one loop
+  ([measured](../benchmark/README.md#on-a-tpu)). No profile says yet what the
+  time goes to.
+- `PjrtBackend` computes an f32 graph in f32. JAX computing Gemma 3 in bf16 on a
+  TPU picked the same tokens on the one prompt measured, and ran faster
+  ([measured](../benchmark/README.md#on-a-tpu)).
 - A model larger than one chip needs its weights split across several, and
   StableHLO states that through sharding. Nothing here places a tensor on more
   than one device.
