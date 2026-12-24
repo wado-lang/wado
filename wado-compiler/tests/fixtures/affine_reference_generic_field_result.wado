@@ -26,9 +26,9 @@ fn hold(owned: &Owned<i32>) -> Held<i32> {
 test {
     let owned = Owned::<i32> { tok: Tok { id: 1 } };
     let held = hold(&owned);
-    builtin::drop(owned);
+    builtin::drop(move owned);
     assert held.at.unwrap().tok.id == 1;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":30:12: analysis error: `held` refers into `owned`, which moved at 29:19"}
+{"test": {}, "compile_error": ":30:12: analysis error: `held` refers into `owned`, which moved at 29:24"}

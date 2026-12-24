@@ -12,7 +12,7 @@ impl Drop for Tok {
 
 test {
     let mut t = Tok { id: 1 };
-    builtin::drop(t);
+    builtin::drop(move t);
     let mut i = 0;
     while i < 2 {
         assert t.id >= 0;
@@ -22,4 +22,4 @@ test {
 }
 
 __DATA__
-{"test": {}, "compile_error": ":18:16: analysis error: affine value `t` used after it was moved (moved at 15:19)"}
+{"test": {}, "compile_error": ":18:16: analysis error: affine value `t` used after it was moved (moved at 15:24)"}

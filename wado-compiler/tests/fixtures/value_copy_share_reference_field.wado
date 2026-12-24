@@ -70,12 +70,9 @@ test "a write through a reference field is seen by a binding at the referent" {
 test "a read off a reference bound out of a reference field does not share" {
     let mut inner = builtin::black_box(Inner { f: [1, 2] });
     let h = Held { r: &mut inner };
-    let d = h.r;
+    let d = move h.r;
     let v = d.f;
     inner.f.push(999);
     assert v == [1, 2];
     assert inner.f == [1, 2, 999];
 }
-
-__DATA__
-{"test": {}}

@@ -41,8 +41,8 @@ export fn run() with Stdout {
     let mut c = Counter { stored: null, drops: 0 };
     with &mut c do {
         let [rx, tx] = Future::<i32>::new();
-        tx.write(7);
-        let _unread = rx;
+        (move tx).write(7);
+        let _unread = move rx;
     }
     println(`drops=${c.drops}`);
 }

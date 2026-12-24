@@ -1095,6 +1095,8 @@ impl MarkCell {
     const REPORTED: u16 = 2048;
     const ELEMENT_STORE: u16 = 4096;
     const SUBSCRIPT: u16 = 8192;
+    const UNWRITTEN: u16 = 16384;
+    const GUARD: u16 = 32768;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1112,6 +1114,8 @@ impl MarkCell {
             reported: bits & Self::REPORTED != 0,
             element_store: bits & Self::ELEMENT_STORE != 0,
             subscript: bits & Self::SUBSCRIPT != 0,
+            unwritten: bits & Self::UNWRITTEN != 0,
+            guard: bits & Self::GUARD != 0,
         }
     }
 
@@ -1131,6 +1135,8 @@ impl MarkCell {
             (marks.reported, Self::REPORTED),
             (marks.element_store, Self::ELEMENT_STORE),
             (marks.subscript, Self::SUBSCRIPT),
+            (marks.unwritten, Self::UNWRITTEN),
+            (marks.guard, Self::GUARD),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1225,6 +1231,12 @@ pub struct ExprMarks {
     /// place that reads through it (`tir_place::hoist_place`). It is still the
     /// subscript's, judged with the write through that place.
     pub subscript: bool,
+    /// A `Move` the ownership walk made of a read with no `move` written, which
+    /// the move check refuses of a binding the source declares.
+    pub unwritten: bool,
+    /// The guard of a `matches`, which stands as its arm's body. The move check
+    /// lends it what the pattern binds, as it does an arm's `guard`.
+    pub guard: bool,
 }
 
 impl TirExpr {
@@ -1888,13 +1900,15 @@ pub enum TirUnaryOp {
 #[derive(Debug, Clone)]
 pub struct TirMatchArm {
     pub pattern: TirPattern,
-    /// Optional guard expression (the condition after `&&`)
+    /// The condition after `&&`. Where it fails control goes on to the arms
+    /// after this one, which see what it moved and wrote.
     pub guard: Option<TirExpr>,
     pub body: TirExpr,
     pub span: Span,
-    /// Whether entering the arm consumes the scrutinee. Only the path a
-    /// refutable `let` takes when its pattern fails to match does not: it
-    /// leaves the scrutinee to its owner (WEP: Affine Types).
+    /// Whether entering the arm consumes the scrutinee. Without a written
+    /// `move`, two arms do not: a `matches`'s, and the one a refutable `let`
+    /// takes where its pattern fails, which leaves the scrutinee to its owner
+    /// (WEP: Affine Types).
     pub consumes: bool,
 }
 
@@ -2057,6 +2071,23 @@ impl PatternLiteral {
 }
 
 impl TirPattern {
+    /// Whether this pattern may fail to match a value of its type.
+    pub fn is_refutable(&self) -> bool {
+        match self {
+            TirPattern::Wildcard | TirPattern::Binding { .. } => false,
+            TirPattern::Literal(_)
+            | TirPattern::Variant { .. }
+            | TirPattern::Enum { .. }
+            | TirPattern::ConstantValue { .. }
+            | TirPattern::Narrow { .. }
+            | TirPattern::Range { .. }
+            | TirPattern::PerInstance { .. }
+            | TirPattern::Or(_) => true,
+            TirPattern::Tuple(elements, _) => elements.iter().any(Self::is_refutable),
+            TirPattern::Struct { fields, .. } => fields.iter().any(|f| f.pattern.is_refutable()),
+        }
+    }
+
     /// The local this pattern itself declares, with its type: a binding's, or
     /// the one a narrowing holds the scrutinee in. Sub-patterns are not asked.
     pub fn declared_local(&self) -> Option<(u32, TypeId)> {
@@ -4096,12 +4127,12 @@ impl FrameLocals<'_> {
         u32::try_from(next).unwrap()
     }
 
-    pub fn alloc(&mut self, name: String, type_id: TypeId) -> u32 {
+    pub fn alloc(&mut self, name: String, type_id: TypeId, is_mut: bool) -> u32 {
         let index = self.next_index();
         let local = TirLocal {
             name,
             type_id,
-            is_mut: false,
+            is_mut,
             span: Span::default(),
         };
         match self {

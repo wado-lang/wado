@@ -245,8 +245,8 @@ theorem realloc_alloc_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
       (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ p ∨ p + n ≤ q) ∧ (∀ j, p ≤ j → j < p + n → mem'.written[j]! = 0) ∧
       mem'.cells = mem.cells ∧
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
-      KeepsOthers mem mem' p := by
-  obtain ⟨m1, a, fr', ha, hfr', hk, bs', bins', s', hs, hc, hnew, hiff, hapart, hun⟩ :=
+      KeepsOthers mem mem' p ∧ ((∃ b ∈ bs, b.used = false ∧ wide n ≤ b.size) → fr' = fr) := by
+  obtain ⟨m1, a, fr', ha, hfr', hfit, hk, bs', bins', s', hs, hc, hnew, hiff, hapart, hun⟩ :=
     allocate_ok mem F n h.core h.hoff h.hfr h.hsz h.hpage hn0 hn hF hroom
   have hal := hc.align hnew
   simp only at hal
@@ -266,7 +266,7 @@ theorem realloc_alloc_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   refine ⟨m2, a + 8, bs', bins', fr', hr, ⟨hwd ▸ hc, hg ▸ hk.hoff, hb ▸ hk.hfr, hb ▸ hk.hsz, hb ▸ hk.hpage,
     hb ▸ hws ▸ hwsz, fun b hb' hbu => ?_, fun p m => ?_⟩, hfr', hbl ▸ hk.blocks ▸ rfl, by rw [hb]; omega,
     by rw [hb]; exact hk.size, fun q m hq => ?_, fun j h1 h2 => hw0 j h1 h2 (by omega) (by omega), hce ▸ hk.cells,
-    fun g hg' => hg ▸ hk.globals g hg', fun q m hq hqp j hj1 hj2 => ?_⟩
+    fun g hg' => hg ▸ hk.globals g hg', fun q m hq hqp j hj1 hj2 => ?_, hfit⟩
   · rcases (hiff b).mp ⟨hb', hbu⟩ with ⟨hbo, hbu'⟩ | rfl
     · exact h.req b hbo hbu'
     · exact ⟨hn0, by simp only; omega⟩
@@ -302,7 +302,7 @@ theorem realloc_free_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
         .ok (0, mem') ∧ Heap bs' bins' fr mem' ∧
       mem'.blocks = mem.blocks.filter (·.1 != p) ∧ mem'.bytes.size = mem.bytes.size ∧ mem'.cells = mem.cells ∧
       mem'.globals = mem.globals ∧ (∀ j, p ≤ j → j < p + m → mem'.written[j]! = 0) ∧
-      KeepsOthers mem mem' p := by
+      KeepsOthers mem mem' p ∧ ∃ b ∈ bs', b.used = false ∧ wide m ≤ b.size := by
   obtain ⟨B, hB, hBu, hBa, hBr⟩ := (h.live p m).mp hpm
   obtain ⟨pre, post, rfl⟩ := List.append_of_mem hB
   have hBal := h.core.align hB
@@ -317,7 +317,7 @@ theorem realloc_free_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
   have hB'B := h.core.tiles.inj B' hB' B hB (by omega)
   rw [hB'B, hBr] at hB'r
   subst hB'r
-  obtain ⟨m1, hf, hsame, bs', bins', hc, hiff, hun⟩ := free_ok mem F h.core hBu h.hoff hfr hsz
+  obtain ⟨m1, hf, hsame, bs', bins', hc, hiff, hun, M, hM, hMu, hMs⟩ := free_ok mem F h.core hBu h.hoff hfr hsz
   rw [hBa] at hf
   have hf' : «core:allocator/freelist_realloc» (Int32.ofNat p) os al 0 mem F = .ok (0, m1) := by
     rw [freelist_realloc_free mem F p h os al hp0]
@@ -337,7 +337,7 @@ theorem realloc_free_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
   refine ⟨m2, bs', bins', hr, ⟨hwd ▸ hc, hg ▸ s4 ▸ h.hoff, hb ▸ s1 ▸ hfr, hb ▸ s1 ▸ hsz, hb ▸ s1 ▸ h.hpage,
     by rw [hws, s2, hb, s1]; exact h.hwsz, fun b hb' hbu => ?_, fun q n => ?_⟩, hbl ▸ s3 ▸ rfl, hb ▸ s1,
     hce ▸ s5, hg ▸ s4, fun j h1 h2 => hw0 j h1 h2 (by omega) (by rw [s2, h.hwsz]; omega),
-    fun q n hq hqp j hj1 hj2 => ?_⟩
+    fun q n hq hqp j hj1 hj2 => ?_, M, hM, hMu, by simp only [wide]; omega⟩
   · exact h.req b (List.mem_append.mpr (by
       rcases List.mem_append.mp ((hiff b).mp ⟨hb', hbu⟩).1 with e | e
       · exact .inl e
@@ -364,5 +364,25 @@ theorem realloc_free_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
     · rw [hb]
       exact Untouched.byte hun hbo' hbu hbal.1 j hj1 (by omega)
     · rw [hwr j (by omega), s2]
+
+/-- The heap's records read no cell. -/
+theorem heap_recell {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem)
+    (c : Array Int) : Heap bs bins fr { mem with cells := c } :=
+  ⟨h.core, h.hoff, h.hfr, h.hsz, h.hpage, h.hwsz, h.req, h.live⟩
+
+/-- The frontier is the one `heap_offset` holds. -/
+theorem Heap.fr_eq {bs bs' : List Blk} {bins bins' : Nat → List Nat} {fr fr' : Nat} {mem : Mem}
+    (h : Heap bs bins fr mem) (h' : Heap bs' bins' fr' mem) : fr = fr' := by
+  have := Option.some.inj (h.hoff.symm.trans h'.hoff)
+  omega
+
+/-- The heap holds a free block of at least `wide n` bytes, so `realloc` of
+`n` bytes leaves the frontier where it is. -/
+def Spare (n : Nat) (mem : Mem) : Prop :=
+  ∃ bs bins fr, Heap bs bins fr mem ∧ ∃ b ∈ bs, b.used = false ∧ wide n ≤ b.size
+
+theorem Spare.recell {n : Nat} {mem : Mem} (h : Spare n mem) (c : Array Int) : Spare n { mem with cells := c } :=
+  let ⟨bs, bins, fr, hh, hb⟩ := h
+  ⟨bs, bins, fr, heap_recell hh c, hb⟩
 
 end TranslatedAllocator

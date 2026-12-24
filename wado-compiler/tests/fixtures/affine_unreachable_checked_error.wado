@@ -18,7 +18,7 @@ fn twice(flag: bool) {
     let u = Tok { id: 1 };
     if flag {
         panic("gone");
-        eat(u);
+        eat(move u);
         eat(u);
     }
 }
@@ -35,6 +35,6 @@ export fn run() {
 
 __DATA__
 {
-    "compile_error": ":22:13: analysis error: affine value `u` used after it was moved (moved at 21:13)",
+    "compile_error": ":22:13: analysis error: affine value `u` used after it was moved (moved at 21:18)",
     "compile_errors_contains": ["`Holder` holds an affine value in `t`, so it must be declared `affine struct`"]
 }

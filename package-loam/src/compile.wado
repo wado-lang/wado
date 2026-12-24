@@ -144,7 +144,7 @@ pub fn check_in_place(
     options: &Options,
 ) -> Result<Model, String> with Stream {
     if spelling matches { _::Text } {
-        content.drop();
+        (move content).drop();
         return Result::Err(
             at(
                 path,
@@ -152,7 +152,7 @@ pub fn check_in_place(
             ),
         );
     }
-    let slim = leave_weights(content).map_err(|e| at(path, &e))?;
+    let slim = leave_weights(move content).map_err(|e| at(path, &e))?;
     let model = check(path, spelling, slim.model, options)?;
     if slim.ranges.is_empty() {
         return Result::Ok(model);
@@ -290,14 +290,14 @@ pub fn opened(module: &ModuleSpec, body: String) -> String {
 pub fn read_header(mut content: Stream<u8>) -> ByteList with Stream {
     let mut prefix = ByteList::with_capacity(HEADER_CHUNK);
     loop {
-        let [end, chunk] = content.start_read(HEADER_CHUNK).finish();
-        content = end;
+        let [end, chunk] = (move content).start_read(HEADER_CHUNK).finish();
+        content = move end;
         prefix.extend(&(chunk.items as ByteList));
         if chunk.result != CopyResult::Completed || holds_header(&prefix) {
             break;
         }
     }
-    content.drop();
+    (move content).drop();
     return prefix;
 }
 
@@ -323,14 +323,14 @@ global HEADER_CHUNK: i32 = 65536;
 pub fn header_extent(mut content: Stream<u8>) -> u64 with Stream {
     let mut length = ByteList::with_capacity(8);
     loop {
-        let [end, chunk] = content.start_read(8 - length.len()).finish();
-        content = end;
+        let [end, chunk] = (move content).start_read(8 - length.len()).finish();
+        content = move end;
         length.extend(&(chunk.items as ByteList));
         if chunk.result != CopyResult::Completed || length.len() == 8 {
             break;
         }
     }
-    content.drop();
+    (move content).drop();
     if length.len() < 8 {
         return u64::MAX;
     }

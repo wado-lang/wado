@@ -1,0 +1,51 @@
+// A handler expression is evaluated outside the handlers it installs, so what
+// the call it is performs is demanded where the block is written.
+
+use { Random } from "wasi:random";
+
+interface Dice {
+    fn roll() -> u64;
+}
+
+struct Loaded {
+    face: u64,
+}
+
+impl Loaded {
+    fn reroll(&self) -> Loaded with Random {
+        return drawn();
+    }
+}
+
+impl Dice for Loaded {
+    fn roll(&self) -> u64 {
+        resume self.face;
+    }
+}
+
+fn drawn() -> Loaded with Random {
+    return Loaded { face: Random::get_random_u64() };
+}
+
+fn by_call() -> u64 {
+    return with Dice => drawn() do { Dice::roll() };
+}
+
+fn by_method(dice: &Loaded) -> u64 {
+    return with Dice => dice.reroll() do { Dice::roll() };
+}
+
+global SEED: u64 = with Dice => drawn() do { Dice::roll() };
+
+export fn run() {
+    let _ = by_call() + by_method(&Loaded { face: 1 }) + SEED;
+}
+
+__DATA__
+{
+  "compile_error": ":31:25: analysis error: missing effect 'Random' required by 'drawn'",
+  "compile_errors_contains": [
+    ":35:25: analysis error: missing effect 'Random' required by 'reroll'",
+    ":38:33: analysis error: global initializer cannot perform effects, but calls effectful function 'drawn'"
+  ]
+}

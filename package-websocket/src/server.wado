@@ -215,7 +215,7 @@ pub fn listen<affine W: Waitable = Nothing>(
     SERVERS += 1;
     let mut server = Server {
         serial: SERVERS,
-        listener,
+        listener: move listener,
         acceptor: Acceptor::Accepting,
         pending: Selector::<Pending<W>>::new(),
         clients: [],
@@ -227,8 +227,8 @@ pub fn listen<affine W: Waitable = Nothing>(
         timers: [],
         programs: 0,
     };
-    server.accept_from(accepted);
-    return Ok(server);
+    server.accept_from(move accepted);
+    return Ok(move server);
 }
 
 fn family_of(address: &IpSocketAddress) -> IpAddressFamily {
@@ -250,7 +250,7 @@ impl<affine W: Waitable> Server<W> {
     /// and the other clients are served meanwhile.
     pub fn wait_for(&mut self, waitable: W) with WaitableSet {
         self.programs += 1;
-        self.pending.insert(Pending::Program(waitable));
+        self.pending.insert(Pending::Program(move waitable));
     }
 
     /// Waits for what a client does next, or for a waitable of the program's
@@ -268,7 +268,7 @@ impl<affine W: Waitable> Server<W> {
                 self.ready.reverse();
             }
             if let Some(event) = self.ready.pop() {
-                return Option::Some(event);
+                return Option::Some(move event);
             }
             if self.pull() {
                 continue;
@@ -281,36 +281,36 @@ impl<affine W: Waitable> Server<W> {
             assert !self.pending.is_empty(), "a `Connecting` client is answered, or the program hands `wait_for` what it waits on first";
             match self.pending.wait().member {
                 Accept(copy) => {
-                    let [accepted, chunk] = copy.finish();
-                    for let socket of chunk.items {
-                        self.admit(socket);
+                    let [accepted, chunk] = (move copy).finish();
+                    for let socket of move chunk.items {
+                        self.admit(move socket);
                     }
                     // The listener's stream ends only on a fatal error.
                     if chunk.result == CopyResult::Completed {
-                        self.accept_from(accepted);
+                        self.accept_from(move accepted);
                     } else {
                         self.acceptor = Acceptor::Failed;
                     }
                 },
                 Read([copy, id]) => {
-                    let [end, chunk] = copy.finish();
+                    let [end, chunk] = (move copy).finish();
                     let at = self.client(&id);
                     let ended = chunk.result != CopyResult::Completed;
-                    self.clients[at].inlet = if ended { Inlet::Ended } else { Inlet::Paused(end) };
+                    self.clients[at].inlet = if ended { Inlet::Ended } else { Inlet::Paused(move end) };
                     self.on_read(at, chunk.items as ByteList, ended);
                 },
                 Write([copy, id]) => {
-                    let [end, written] = copy.finish();
+                    let [end, written] = (move copy).finish();
                     let at = self.client(&id);
                     if written.result == CopyResult::Completed {
-                        let Writing(offered) = builtin::replace(&mut self.clients[at].outlet, Outlet::Idle(end)) else {
+                        let Writing(offered) = builtin::replace(&mut self.clients[at].outlet, Outlet::Idle(move end)) else {
                             unreachable();
                         };
                         self.clients[at].sent += offered - written.rest.len();
                         self.send_queued(at);
                     } else {
                         // The client is gone; the read that ends says so.
-                        end.drop();
+                        (move end).drop();
                         self.clients[at].outlet = Outlet::Failed;
                         self.clients[at].outbox = [];
                         self.clients[at].sent = 0;
@@ -318,13 +318,13 @@ impl<affine W: Waitable> Server<W> {
                     }
                 },
                 Deadline([call, mark]) => {
-                    call.wait();
+                    (move call).wait();
                     let _ = self.timers.remove(self.timers.position(|timer| timer == mark).unwrap());
                     self.expire();
                 },
                 Program(waitable) => {
                     self.programs -= 1;
-                    return Option::Some(ServerEvent::Ready(waitable));
+                    return Option::Some(ServerEvent::Ready(move waitable));
                 },
             }
         }
@@ -434,24 +434,24 @@ impl<affine W: Waitable> Server<W> {
     fn accept_from(&mut self, accepted: Stream<TcpSocket>) with Stream {
         let room = self.limits.max_clients - self.clients.len();
         if room <= 0 {
-            self.acceptor = Acceptor::Full(accepted);
+            self.acceptor = Acceptor::Full(move accepted);
             return;
         }
         self.acceptor = Acceptor::Accepting;
-        self.pending.insert(Pending::Accept(accepted.start_read(i32::min(room, ACCEPT_BATCH))));
+        self.pending.insert(Pending::Accept((move accepted).start_read(i32::min(room, ACCEPT_BATCH))));
     }
 
     fn admit(&mut self, socket: TcpSocket) with (TcpSocket, Stream, MonotonicClock) {
         let [received, _received_end] = socket.receive();
         let [sent, writer] = Stream::<u8>::new();
-        let _sent_end = socket.send(sent);
+        let _sent_end = socket.send(move sent);
         self.serials += 1;
         let deadline = self.deadline(self.limits.handshake_timeout);
         self.clients.push(Client {
             id: ClientId { server: self.serial, serial: self.serials },
-            socket,
-            inlet: Inlet::Paused(received),
-            outlet: Outlet::Idle(writer),
+            socket: move socket,
+            inlet: Inlet::Paused(move received),
+            outlet: Outlet::Idle(move writer),
             outbox: [],
             sent: 0,
             stage: Stage::Head(Head { reader: RequestReader::new(self.limits.max_head), deadline }),
@@ -631,12 +631,12 @@ impl<affine W: Waitable> Server<W> {
             let end = i32::min(client.outbox.len(), client.sent + WRITE_CHUNK);
             client.outlet = Outlet::Writing(end - client.sent);
             let bytes = client.outbox.slice(client.sent, end).to_list();
-            self.pending.insert(Pending::Write([writer.start_write(bytes), client.id]));
+            self.pending.insert(Pending::Write([(move writer).start_write(bytes), client.id]));
         } else if client.stage matches { Closing(_) } {
-            writer.drop();
+            (move writer).drop();
             self.settle(at);
         } else {
-            client.outlet = Outlet::Idle(writer);
+            client.outlet = Outlet::Idle(move writer);
         }
     }
 
@@ -679,7 +679,7 @@ impl<affine W: Waitable> Server<W> {
         let Paused(end) = builtin::replace(&mut self.clients[at].inlet, Inlet::Reading) else {
             unreachable();
         };
-        self.pending.insert(Pending::Read([end.start_read(READ_CHUNK), self.clients[at].id]));
+        self.pending.insert(Pending::Read([(move end).start_read(READ_CHUNK), self.clients[at].id]));
     }
 
     /// The mark `timeout` from now, which `next` wakes at.
@@ -763,7 +763,7 @@ impl<affine W: Waitable> Server<W> {
             let Full(accepted) = builtin::replace(&mut self.acceptor, Acceptor::Accepting) else {
                 unreachable();
             };
-            self.accept_from(accepted);
+            self.accept_from(move accepted);
         }
     }
 
@@ -771,9 +771,9 @@ impl<affine W: Waitable> Server<W> {
     fn cancel(&mut self, unwanted: fn(&Pending<W>) -> bool) with WaitableSet {
         for let member of self.pending.drain() {
             if unwanted(&member) {
-                builtin::drop(member);
+                builtin::drop(move member);
             } else {
-                self.pending.insert(member);
+                self.pending.insert(move member);
             }
         }
     }

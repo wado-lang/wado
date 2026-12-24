@@ -26,7 +26,7 @@ export fn generate(req: Request) -> Result<Response, Error> with Stream {
     return Result::Ok(Response {
         files: [OutputFile {
             path: "out.wado",
-            content: `${origin.header()}${read_text(req.primary.content).unwrap()}`,
+            content: `${origin.header()}${read_text(move req.primary.content).unwrap()}`,
             is_entry: true,
         }],
     });
@@ -102,7 +102,7 @@ export fn generate(req: Request) -> Result<Response, Error> with Stream {
     return Result::Ok(Response {
         files: [OutputFile {
             path: "out.wado",
-            content: `${origin.header()}pub fn hello() -> i32 { return ${read_text(req.primary.content).unwrap().trim()}; }`,
+            content: `${origin.header()}pub fn hello() -> i32 { return ${read_text(move req.primary.content).unwrap().trim()}; }`,
             is_entry: true,
         }],
     });

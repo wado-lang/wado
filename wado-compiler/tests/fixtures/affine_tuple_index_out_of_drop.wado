@@ -20,8 +20,8 @@ impl Drop for H {
 
 test {
     let h = H { pair: [Tok { id: 1 }, 2] };
-    let a = h.pair[0];
+    let a = move h.pair[0];
 }
 
 __DATA__
-{"test": {}, "compile_error": ":23:13: analysis error: `H` implements `Drop`, so no field moves out of it: its `drop` relies on the fields it was built with"}
+{"test": {}, "compile_error": ":23:18: analysis error: `H` implements `Drop`, so no field moves out of it: its `drop` relies on the fields it was built with"}

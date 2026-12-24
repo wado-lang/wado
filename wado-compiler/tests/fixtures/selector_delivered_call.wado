@@ -12,9 +12,9 @@ fn delivered() -> AsyncCall<()> with MonotonicClock {
     loop {
         let ready = set.wait();
         if ready.event matches { Call(state) && state.is_resolved() } {
-            return ready.member;
+            return move ready.member;
         }
-        set.insert(ready.member);
+        set.insert(move ready.member);
     }
 }
 
@@ -32,19 +32,19 @@ export fn run() with (Stdout, MonotonicClock) {
     println("cancelled");
 
     let dropped = delivered();
-    builtin::drop(dropped);
+    builtin::drop(move dropped);
     println("dropped");
 
     let mut again = Selector::<AsyncCall<()>>::new();
     again.insert(delivered());
     let ready = again.wait();
-    ready.member.wait();
+    (move ready.member).wait();
     println(`inserted again, ${again.len()} left`);
 
     let mut timers = Selector::<Timer>::new();
     timers.insert(Timer::Only(MonotonicClock::wait_for(1_000_000)));
     let first = timers.wait();
-    builtin::drop(first);
+    builtin::drop(move first);
     println("wrapper dropped");
 }
 

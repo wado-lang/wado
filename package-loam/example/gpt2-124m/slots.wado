@@ -123,7 +123,7 @@ fn side_by_side<affine Bk: Backend>(
 /// Prints the tokens a second each number of `SLOTS` decodes, the second of two
 /// runs, whose programs the first compiled.
 pub fn measured<affine Bk: Backend>(backend: Bk) with (Stdout, Stderr, Preopens, MonotonicClock, _) {
-    let mut g = backend;
+    let mut g = move backend;
     let params = match gpt2::Params::load(&mut g, &FileSource { dir: "." }) {
         Ok(params) => params,
         Err(e) => {

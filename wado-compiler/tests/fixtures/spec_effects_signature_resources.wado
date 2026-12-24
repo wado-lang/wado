@@ -5,9 +5,9 @@ use { HashMap } from "core:collections";
 
 fn consume(s: Stream<u8>) with Stream {         // also holds StreamWritable
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
-    rx.drop();
-    s.drop();
+    (move tx).drop();
+    (move rx).drop();
+    (move s).drop();
 }
 
 fn make_pair() -> [Stream<u8>, StreamWritable<u8>] with Stream {
@@ -25,8 +25,8 @@ fn headers_to_map(headers: &Headers) -> HashMap<String, String> with Fields {
 
 test {
     let [rx, tx] = make_pair();
-    tx.drop();
-    consume(rx);
+    (move tx).drop();
+    consume(move rx);
     let headers = Headers::new();
     let _ = headers.append("x-id" as FieldName, [55]);
     assert headers_to_map(&headers)["x-id"] == "7";

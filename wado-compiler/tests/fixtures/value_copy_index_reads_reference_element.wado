@@ -27,7 +27,7 @@ fn build(g: &mut Graph, n: &mut Node) -> List<&mut Node> {
     let terms: List<&mut Node> = [&mut *n];
     g.keep_all(&terms);
     let out: List<&mut Node> = [n];
-    return out;
+    return move out;
 }
 
 #[inline(never)]
@@ -39,7 +39,7 @@ fn wrap(g: &mut Graph, n: &mut Node) -> List<&mut Node> {
 fn caller(g: &mut Graph, n: &mut Node) -> List<&mut Node> {
     let mut xs = wrap(g, n);
     xs.push(n);
-    return xs;
+    return move xs;
 }
 
 export fn run() with Stdout {

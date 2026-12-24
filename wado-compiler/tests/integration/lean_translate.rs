@@ -704,7 +704,7 @@ impl Drop for V { fn drop(self) {} }
 fn take(_v: V) {}
 pub fn run() {
     let v = V::A;
-    take(v);
+    take(move v);
 }
 "#;
     let error = translate(source, &["run"]).unwrap_err();

@@ -19,7 +19,7 @@ const FIXED_OUTPUT_GENERATOR: &str = r#"use { Request, Response, OutputFile, Err
 
 export fn generate(req: Request) -> Result<Response, Error> {
     let origin = req.origin();
-    let _ = req.primary.content;
+    let _ = move req.primary.content;
     return Result::Ok(Response {
         files: [OutputFile {
             path: "out.wado",

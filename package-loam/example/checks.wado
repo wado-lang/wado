@@ -32,7 +32,7 @@ pub fn recorded(json: String, logits: String) -> Option<[List<Generated>, Linear
     };
     return Option::Some([
         from_string::<Oracle>(&text).unwrap().generate,
-        bytes.cast::<f32>(),
+        (move bytes).cast::<f32>(),
     ]);
 }
 

@@ -1,0 +1,28 @@
+// A trait's default body stating a `contract` is judged with `Self` affine,
+// though an impl in the same module replays it for a copyable type
+// (WEP: Affine Types).
+
+affine trait Twice with () {
+    fn twice(self, n: i32) -> [Self, Self]
+        contract n > 0
+    {
+        return [move self, move self];
+    }
+}
+
+struct Plain {
+    n: i32,
+}
+
+impl Twice for Plain {}
+
+test {
+    let [a, _b] = Plain { n: 1 }.twice(1);
+    assert a.n == 1;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":9:33: analysis error: affine value `self` used after it was moved (moved at 9:22)"
+}

@@ -38,7 +38,7 @@ affine struct Giver {
 
 impl Drop for Giver {
     fn drop(self) {
-        give(self.inner);
+        give(move self.inner);
     }
 }
 
@@ -54,12 +54,12 @@ fn scope_exit() {
 
 fn moved_out() -> Guard {
     let g = Guard { id: 2 };
-    return g;
+    return move g;
 }
 
 fn by_name() {
     let g = Guard { id: 3 };
-    g.drop();
+    (move g).drop();
 }
 
 fn through_builtin() {
@@ -89,7 +89,7 @@ export fn run() with Stdout {
     report("scope exit");
     let kept = moved_out();
     report("moved out");
-    kept.drop();
+    (move kept).drop();
     report("kept");
     by_name();
     report("by name");

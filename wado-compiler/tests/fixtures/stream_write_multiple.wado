@@ -6,13 +6,13 @@ export fn run() with Stdout {
     let [rx, tx] = Stream::<u8>::new();
 
     // Close the reader first so the write sees DROPPED rather than BLOCKED
-    rx.drop();
+    (move rx).drop();
 
     let chunk: List<u8> = [65, 66, 67, 10];  // "ABC\n"
-    let [tx, written] = tx.start_write(chunk).finish();
+    let [tx, written] = (move tx).start_write(chunk).finish();
     assert written.result == CopyResult::Dropped;
     assert written.rest.len() == 4;
-    tx.drop();
+    (move tx).drop();
 
     println("multi write ok");
 }

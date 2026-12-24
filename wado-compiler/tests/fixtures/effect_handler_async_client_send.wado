@@ -18,7 +18,7 @@ affine struct MockClient {
 impl MockClient {
     fn end_writes(&mut self) with FutureWritable {
         while let Some(end) = self.ends.pop() {
-            end.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+            (move end).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
         }
     }
 }
@@ -30,22 +30,22 @@ impl Client for MockClient {
         self.calls += 1;
         assert request.get_path_with_query() matches { Some("/upstream") };
         let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-        self.ends.push(trailers_tx);
-        let [resp, _tx_future] = Response::new(Headers::new(), null, trailers_future);
+        self.ends.push(move trailers_tx);
+        let [resp, _tx_future] = Response::new(Headers::new(), null, move trailers_future);
         let _ = resp.set_status_code(201 as StatusCode);
-        resume Result::<Response, ErrorCode>::Ok(resp);
+        resume Result::<Response, ErrorCode>::Ok(move resp);
     }
 }
 
 fn fetch_upstream() -> Response with Client {
     let headers = Headers::new();
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [req, _req_future] = Request::new(headers, null, trailers_future, null);
+    let [req, _req_future] = Request::new(move headers, null, move trailers_future, null);
     req.set_path_with_query(Option::<String>::Some("/upstream"));
-    let result = Client::send(req).wait();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
-    return match result {
-        Ok(r) => r,
+    let result = Client::send(move req).wait();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    return match move result {
+        Ok(r) => move r,
         Err(_) => panic("mocked send returned Err"),
     };
 }
@@ -61,21 +61,21 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Re
         fetch_upstream();
     };
     assert mock.calls == 1;
-    let status = status_of(upstream);
+    let status = status_of(move upstream);
     mock.end_writes();
 
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [body_rx, body_tx] = Stream::<u8>::new();
     let [response, _tx_future] = Response::new(
         Headers::new(),
-        Option::<Stream<u8>>::Some(body_rx),
-        trailers_future,
+        Option::<Stream<u8>>::Some(move body_rx),
+        move trailers_future,
     );
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     body_tx.write_all(`upstream=${status}`.bytes().collect());
-    body_tx.drop();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move body_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

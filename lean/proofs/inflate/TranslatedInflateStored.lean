@@ -103,9 +103,9 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
     (hok : Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok () ⟨pos', out'⟩) (hmx : s + out'.size ≤ mx)
     (hM : s + out'.size ≤ M) :
     Reaches F («core:zlib/inflate_stored» (seek st data pos b) input (outWith o bytes (s + out.size)))
-      (OutG base s pre S Fr bytes out)
+      (OutG base s pre S E Fr bytes out)
       (fun r mem => ∃ bytes', r = (.Ok, seek st data pos' 0, outWith o bytes' (s + out'.size)) ∧
-        OutG base s pre S Fr bytes' out' mem) := by
+        OutG base s pre S E Fr bytes' out' mem) := by
   have hF := rm.hF
   obtain ⟨hs31, ha, hw, hb64⟩ := hf
   rw [stored_spec data w pos out (by omega)] at hok
@@ -126,8 +126,8 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
     rw [ByteArray.size_extract]; omega
   rw [ByteArray.size_append, hsz] at hmx hM ⊢
   have hfit : Fits data p (b - b % 8) := ⟨hs31, by omega, by omega, by omega⟩
-  have hH : ∀ mem, OutG base s pre S Fr bytes out mem → Holds Pi data 0 data.size mem :=
-    fun mem ⟨_, _, _, _, _, _, _, _, _, h, _⟩ => c.hFi mem h.2.2.2.1
+  have hH : ∀ mem, OutG base s pre S E Fr bytes out mem → Holds Pi data 0 data.size mem :=
+    fun mem ⟨_, _, _, _, _, _, _, _, _, _, h, _⟩ => c.hFi mem h.2.2.2.1
   simp only [«core:zlib/inflate_stored»]
   refine Reaches.bind_yields (drop_to_byte_boundary_yields st data pos b F _ ⟨hs31, ha, hw, hb64⟩) hH ?_
   rw [← hp]
@@ -152,12 +152,12 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
     ↓reduceIte]
   have hm0 : base + 8 * (M + 273) + 1024 < 2 ^ 32 := rm.hmem
   refine Reaches.bind (reserve_reaches o bytes base s L F pre S Fr out rm.hFr hpre (by omega) hF) ?_
-  rintro r mem ⟨bytes', P, B, cap, rfl, hb', hc, hroom, hcB, hB31, hB4, hO⟩
+  rintro r mem ⟨bytes', P, B, cap, rfl, hb', hc, hroom, hcB, hB31, hB4, hmv, hO⟩
   have hP : P + B < 2 ^ 32 := by
-    obtain ⟨⟨-, -, -, -, -, hown, -, bs, bins, fr, k, hh, -⟩, -⟩ := hO
+    obtain ⟨⟨-, -, -, -, -, hown, -, -, bs, bins, fr, k, hh, -⟩, -⟩ := hO
     exact (hown.bound hh).2
   revert mem
-  show Reaches F _ (Outs P cap s out (Around base S Fr pre P B)) _
+  show Reaches F _ (Outs P cap s out (Around base S E Fr pre P B)) _
   simp (disch := omega) only [outWith, «core:linear/core:linear/LinearArray<u8>::copy_from»,
     «core:linear/core:linear/LinearArray<u8>::len», c.hil, i32_le, i32_lit,
     show (p + 32) / 8 = p / 8 + 4 by omega, Nat.zero_le, decide_true, Bool.not_true, Bool.true_and, hc,
@@ -165,12 +165,12 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
     «core:linear/core:linear/LinearArray<u8>::copy_from$unchecked», hb', c.hpi, i32_add, bind_assoc,
     Bool.false_eq_true, ↓reduceIte]
   refine Reaches.bind_runs (copy_runs (P + (s + out.size)) Pi (p / 8 + 4) L F data
-    (Outs P cap s out (Around base S Fr pre P B))
+    (Outs P cap s out (Around base S E Fr pre P B))
     (fun mem h => ⟨c.hFi mem h.1.2.2.2.1, by have := h.1.1; omega, by have := h.1.2.1; omega⟩)
     (by omega) c.hPi (by omega)) ?_
   refine Reaches.of_runs (Runs.pure _ _ _) fun mem ⟨mem0, hm0, ht, hx⟩ => ⟨bytes', ?_, P, B, cap, hb', hc,
     by rw [ByteArray.size_append]; omega,
-    hcB, hB31, by rw [ByteArray.size_append, hsz]; omega, Outs.append (BlkFramed.mono (Around.framed rm.hFr hcB) hpre) hm0 (by rw [hsz]; exact ht) (by omega) (by rw [hsz]; exact hx)⟩
+    hcB, hB31, by rw [ByteArray.size_append, hsz]; omega, hmv, Outs.append (BlkFramed.mono (Around.framed rm.hFr hcB) hpre) hm0 (by rw [hsz]; exact ht) (by omega) (by rw [hsz]; exact hx)⟩
   simp only [seek, lsb, c.he, c.hm, Nat.add_assoc, Nat.add_zero, show (p + (32 + L * 8)) / 8 = p / 8 + (4 + L) by omega]
 
 /-- Where the spec fails, or its output passes `max`, the translation fails

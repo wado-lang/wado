@@ -3,14 +3,14 @@
 affine struct Pair { a: Stream<u8>, b: Stream<u8> }
 
 fn make(a: Stream<u8>, b: Stream<u8>) -> Pair {
-    return Pair { a, b };
+    return Pair { a: move a, b: move b };
 }
 
 test {
     let [ra, ta] = Stream::<u8>::new();
     let [rb, tb] = Stream::<u8>::new();
-    let a = make(ra, rb).a;
+    let a = make(move ra, move rb).a;
     assert tb.write_all([1]) == CopyResult::Dropped;
-    a.drop();
+    (move a).drop();
     assert ta.write_all([1]) == CopyResult::Dropped;
 }

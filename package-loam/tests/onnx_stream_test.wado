@@ -33,10 +33,10 @@ impl Stream<u8> for Trickle {
 fn walked(content: ByteList) -> Result<Slim, String> with (Stream, StreamWritable) {
     // Made before `Trickle` is installed, since it traps on `new`.
     let [stream, writer] = Stream::<u8>::new();
-    writer.drop();
+    (move writer).drop();
     let mut source = Trickle { content, at: 0 };
     return with &mut source do {
-        leave_weights(stream);
+        leave_weights(move stream);
     };
 }
 

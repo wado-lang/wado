@@ -12,9 +12,9 @@ impl Drop for Tok {
 test {
     let t = Tok { id: 7 };
     let r = &t;
-    builtin::drop(t);
+    builtin::drop(move t);
     assert r.id == 7;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":16:12: analysis error: `r` refers into `t`, which moved at 15:19"}
+{"test": {}, "compile_error": ":16:12: analysis error: `r` refers into `t`, which moved at 15:24"}

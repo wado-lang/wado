@@ -22,13 +22,13 @@ fn take(t: Tok) -> i32 {
 
 export fn run() {
     let p: P = { a: Tok { v: 1 }, b: Tok { v: 2 } };
-    let a = (p as Pair).a;
+    let a = (move p as Pair).a;
     let b = (p as Pair).b;
-    take(a);
-    take(b);
+    take(move a);
+    take(move b);
 }
 
 __DATA__
 {
-    "compile_error": ":26:14: analysis error: affine value `p` used after it was moved (moved at 25:14)"
+    "compile_error": ":26:14: analysis error: affine value `p` used after it was moved (moved at 25:19)"
 }

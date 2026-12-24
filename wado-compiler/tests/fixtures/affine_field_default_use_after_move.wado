@@ -13,7 +13,7 @@ impl Drop for Tok {
 struct Holder {
     n: i32 = init: {
         let t = Tok { id: 1 };
-        let _a = t;
+        let _a = move t;
         let _b = t;
         0
     },
@@ -24,7 +24,7 @@ export fn run() {
     struct Local {
         n: i32 = init: {
             let t = Tok { id: 2 };
-            let _a = t;
+            let _a = move t;
             let _b = t;
             0
         },
@@ -36,5 +36,5 @@ __DATA__
 {
   "compile_error": "affine value `t` used after it was moved",
   "compile_error_count": 2,
-  "compile_errors_contains": ["(moved at 16:18)", "(moved at 27:22)"]
+  "compile_errors_contains": ["(moved at 16:23)", "(moved at 27:27)"]
 }

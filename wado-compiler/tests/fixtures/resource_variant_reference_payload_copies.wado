@@ -21,9 +21,9 @@ fn twice() -> i32 with Fields {
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with Response {
     assert twice() == 2;
     let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [response, _sent] = Response::new(Headers::new(), null, trailers);
-    task return Result::<Response, ErrorCode>::Ok(response);
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let [response, _sent] = Response::new(Headers::new(), null, move trailers);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

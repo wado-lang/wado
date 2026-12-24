@@ -5345,6 +5345,28 @@ fn test_format_vouched_operator() {
     assert_format_preserves_ast(source);
 }
 
+/// `move` prints as the other prefix operators do, and a receiver keeps the
+/// parentheses that limit it to the variable.
+#[test]
+fn test_format_move_operator() {
+    let source = concat!(
+        "fn run(conn: Conn, opt: Option<Conn>) -> Conn {\n",
+        "    let a = Ctx { names: move names, depth: 0 };\n",
+        "    (move conn).close();\n",
+        "    peek(&move conn);\n",
+        "    let b = move n as i64;\n",
+        "    let c = (move r)?;\n",
+        "    if let Some(c) = move opt {\n",
+        "        return move c;\n",
+        "    }\n",
+        "    return move a.conn;\n",
+        "}\n",
+    );
+    let formatted = wado_compiler::format(source).expect("format failed");
+    assert_eq!(formatted, source);
+    assert_format_preserves_ast(source);
+}
+
 #[test]
 fn test_format_keeps_a_method_chain_on_one_line_while_it_fits() {
     let source = concat!(

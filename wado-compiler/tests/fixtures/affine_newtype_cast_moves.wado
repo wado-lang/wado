@@ -13,9 +13,9 @@ type Wrapped = Tok;
 
 test {
     let t = Tok { id: 1 };
-    let w = t as Wrapped;
+    let w = move t as Wrapped;
     assert t.id == 1;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":17:12: analysis error: affine value `t` used after it was moved (moved at 16:13)"}
+{"test": {}, "compile_error": ":17:12: analysis error: affine value `t` used after it was moved (moved at 16:18)"}

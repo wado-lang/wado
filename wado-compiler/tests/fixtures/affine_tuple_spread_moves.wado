@@ -11,9 +11,9 @@ impl Drop for Tok {
 
 test {
     let t = [Tok { id: 1 }];
-    let u = [..t, 2];
-    let v = [..t, 3];
+    let u = [..move t, 2];
+    let v = [..move t, 3];
 }
 
 __DATA__
-{"test": {}, "compile_error": ":15:16: analysis error: affine value `t` used after it was moved (moved at 14:16)"}
+{"test": {}, "compile_error": ":15:21: analysis error: affine value `t` used after it was moved (moved at 14:21)"}

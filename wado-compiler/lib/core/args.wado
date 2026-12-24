@@ -404,7 +404,7 @@ impl DeserializeSeq for ArgvSeqAccess {
             self.de.forced = Option::Some(value);
             self.cursor += 1;
             let v = T::deserialize(self.de)?;
-            return Result::Ok(Option::Some(v));
+            return Result::Ok(Option::Some(move v));
         }
         // A variadic positional stops at the next `--option` or end of input.
         self.de.skip_consumed();
@@ -416,7 +416,7 @@ impl DeserializeSeq for ArgvSeqAccess {
             return Result::Ok(null);
         }
         let v = T::deserialize(self.de)?;
-        return Result::Ok(Option::Some(v));
+        return Result::Ok(Option::Some(move v));
     }
 
     fn end(&mut self) -> Result<(), DeserializeError> {

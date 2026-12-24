@@ -1,0 +1,36 @@
+// A value holding an `Option<!>` widens to the type its target expects after
+// it moves, not before.
+affine struct Token {}
+
+impl Drop for Token {
+    fn drop(self) {}
+}
+
+affine struct Conn { id: i32, token: Token }
+
+struct Holder { opt: Option<i32> }
+
+fn give() -> Option<i32> {
+    let n = null;
+    return move n;
+}
+
+fn id(pair: [Option<i32>, Conn]) -> i32 { return pair.1.id; }
+
+test {
+    let a = null;
+    let opt: Option<i32> = move a;
+    assert opt matches { null };
+    let b = null;
+    let holder = Holder { opt: move b };
+    assert holder.opt matches { null };
+    assert give() matches { null };
+}
+
+test "a tuple holding an affine value" {
+    let p = [null, Conn { id: 3, token: Token {} }];
+    assert id(move p) == 3;
+    let q = [null, Conn { id: 4, token: Token {} }];
+    let typed: [Option<i32>, Conn] = move q;
+    assert typed.1.id == 4;
+}

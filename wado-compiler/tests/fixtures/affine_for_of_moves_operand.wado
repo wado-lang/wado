@@ -11,11 +11,11 @@ impl Drop for Token {
 
 export fn run() {
     let tokens: List<Token> = [Token { id: 1 }];
-    for let t of tokens {
-        builtin::drop(t);
+    for let t of move tokens {
+        builtin::drop(move t);
     }
     let n = tokens.len();
 }
 
 __DATA__
-{"compile_error": ":17:13: analysis error: affine value `tokens` used after it was moved (moved at 14:18)"}
+{"compile_error": ":17:13: analysis error: affine value `tokens` used after it was moved (moved at 14:23)"}

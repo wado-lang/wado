@@ -28,10 +28,10 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode>
     let _ = req_headers.append("content-type" as FieldName, "text/plain".bytes().collect() as FieldValue);
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [out_req, _req_future] = Request::new(
-        req_headers,
+        move req_headers,
         null,
-        trailers_future,
-        Option::<RequestOptions>::Some(opts),
+        move trailers_future,
+        Option::<RequestOptions>::Some(move opts),
     );
 
     // Test defaults before setting: all should be None
@@ -47,7 +47,7 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode>
 
     // Test get_options → Some(immutable RequestOptions)
     let req_opts = out_req.get_options();
-    if let Some(ro) = req_opts {
+    if let Some(ro) = move req_opts {
         // The returned options should have our timeout
         let ct = ro.get_connect_timeout();
         if let Some(d) = ct {
@@ -81,34 +81,34 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode>
     }
 
     // Send
-    let result = Client::send(out_req).wait();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let result = Client::send(move out_req).wait();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 
-    let upstream = match result {
-        Ok(r) => r,
+    let upstream = match move result {
+        Ok(r) => move r,
         Err(_) => panic("send failed"),
     };
 
     // Read upstream response body
     let [res_future, res_tx] = Future::<Result<(), ErrorCode>>::new();
-    let [body_stream, _upstream_trailers] = Response::consume_body(upstream, res_future);
+    let [body_stream, _upstream_trailers] = Response::consume_body(move upstream, move res_future);
     let body = match String::try_from_utf8(body_stream.read_to_end_bytes()) {
         Ok(s) => s,
         Err(_) => panic("invalid utf-8"),
     };
-    body_stream.drop();
-    res_tx.write(Result::<(), ErrorCode>::Ok(()));
+    (move body_stream).drop();
+    (move res_tx).write(Result::<(), ErrorCode>::Ok(()));
 
     // Build response
     let [resp_trailers_future, resp_trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [resp_rx, resp_tx] = Stream::<u8>::new();
     let resp_headers = Headers::new();
-    let [response, _tx_future] = Response::new(resp_headers, Option::<Stream<u8>>::Some(resp_rx), resp_trailers_future);
+    let [response, _tx_future] = Response::new(move resp_headers, Option::<Stream<u8>>::Some(move resp_rx), move resp_trailers_future);
 
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
     resp_tx.write_all(body.bytes().collect());
-    resp_tx.drop();
-    resp_trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move resp_tx).drop();
+    (move resp_trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

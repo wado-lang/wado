@@ -143,10 +143,10 @@ fn shifted(rows: i32, seed: i32) -> List<HostWeight> {
         }
     }
     return [
-        HostWeight::stored(ElementKind::U8, [2, rows, 2, 16], packed),
-        HostWeight::stored(ElementKind::U8, [2, rows, 1], zeros),
-        HostWeight::stored(ElementKind::U8, [2, rows, 2, 16], centered),
-        HostWeight::stored(ElementKind::F16, [2, rows, 2], scales),
+        HostWeight::stored(ElementKind::U8, [2, rows, 2, 16], move packed),
+        HostWeight::stored(ElementKind::U8, [2, rows, 1], move zeros),
+        HostWeight::stored(ElementKind::U8, [2, rows, 2, 16], move centered),
+        HostWeight::stored(ElementKind::F16, [2, rows, 2], move scales),
     ];
 }
 
@@ -224,8 +224,8 @@ fn made_up(rows: i32, blocks: i32, seed: i32) -> List<HostWeight> {
         }
     }
     return [
-        HostWeight::stored(ElementKind::U8, [2, rows, blocks, 16], packed),
-        HostWeight::stored(ElementKind::F16, [2, rows, blocks], scales),
+        HostWeight::stored(ElementKind::U8, [2, rows, blocks, 16], move packed),
+        HostWeight::stored(ElementKind::F16, [2, rows, blocks], move scales),
     ];
 }
 
@@ -273,7 +273,7 @@ fn held_beside_another(store: &mut ExpertsOnHost, layer: HostLayer, weights: &Li
         for let i of 0..<packed.len() {
             packed[i] = packed[i] ^ 0x5a;
         }
-        other[place] = HostWeight::stored(other[place].kind, other[place].extents, packed);
+        other[place] = HostWeight::stored(other[place].kind, other[place].extents, move packed);
     }
     for let place of 0..<weights.len() {
         store.held(layer, place, &weights[place]);
@@ -333,7 +333,7 @@ test "workers compute as one core does from shares larger than one read" {
     let [width, inner] = [1024, 1056];
     let mut weights = made_up(2 * inner, width / 32, 3);
     for let w of made_up(width, inner / 32, 5) {
-        weights.push(w);
+        weights.push(move w);
     }
     let up_at = ProjectionPlaces { packed: 0, scales: 1, bias: null, zero_points: null, end: 2 };
     let down_at = ProjectionPlaces { packed: 2, scales: 3, bias: null, zero_points: null, end: 4 };

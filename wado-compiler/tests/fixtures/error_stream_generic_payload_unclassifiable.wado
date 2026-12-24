@@ -10,9 +10,9 @@ struct Unrepresentable {
 fn roundtrip<T>(items: List<T>) -> List<T> with (Stream, StreamWritable) {
     let [rx, tx] = Stream::<T>::new();
     tx.write_all(items);
-    tx.drop();
+    (move tx).drop();
     let out = rx.read_to_end();
-    rx.drop();
+    (move rx).drop();
     return out;
 }
 

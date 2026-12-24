@@ -14,9 +14,9 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
     let value: List<u8> = [104 as u8, 101 as u8, 108 as u8, 108 as u8, 111 as u8];
     let _ = headers.append("x-wado" as FieldName, value as FieldValue);
 
-    let [response, _tx_future] = Response::new(headers, null, trailers_future);
-    task return Result::<Response, ErrorCode>::Ok(response);
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

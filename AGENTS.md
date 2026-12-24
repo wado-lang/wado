@@ -7,6 +7,7 @@ This document describes how to develop the Wado compiler toolchain.
 - Succinctly — say and write the least that fully conveys the point.
 - Fix-forward — fix the cause of a defect and move forward; never backtrack.
 - Fix the class — a defect is one instance; fix what admits the class.
+- One question, one answer — whatever the code must decide is decided in one place, and everything else asks it. Two answers disagree on some input, and that input is a bug.
 - Design is the user's call — a rule invented to soften a fix's side effect is a design decision: propose it with the trade-off.
 - A settled question is not asked — what a rule here already decides is done, not put to the user.
 - The long-term ideal is always an option. The options put to the user include the one that is ideal in the long run, however large the change. Every rule of the specification is provisional, so the ideal may change any of them. Recommend it in the words "The long-term ideal is X."

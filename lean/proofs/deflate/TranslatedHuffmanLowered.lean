@@ -209,8 +209,8 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   subst hm'
   obtain ⟨d1, d2, d3, -, -⟩ := hap
   obtain ⟨-, -, -, -, -, ⟨bs2, bins2, fr2, hh2, iP, iQh, iQp, ifr⟩, -⟩ := hmt'
-  obtain ⟨m3, bs3, bins3, e3, hh3, hk3⟩ := TranslatedLinear.drop_ok mem3 F P data.size hh2 (Or.inl iP)
-  obtain ⟨m4, bs4, bins4, e4, hh4, hk4⟩ := TranslatedLinear.drop_ok m3 F Qh (32768 * 4) hh3
+  obtain ⟨m3, bs3, bins3, e3, hh3, hk3, -⟩ := TranslatedLinear.drop_ok mem3 F P data.size hh2 (Or.inl iP)
+  obtain ⟨m4, bs4, bins4, e4, hh4, hk4, -⟩ := TranslatedLinear.drop_ok m3 F Qh (32768 * 4) hh3
     (Or.inl (hk3 _ iQh (by show Qh ≠ P; omega)))
   obtain ⟨m5, bs5, bins5, e5, hh5, -⟩ := TranslatedLinear.drop_ok m4 F Qp (32768 * 4) hh4
     (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))

@@ -1,0 +1,192 @@
+// A guard that fails hands control to the arms after it, so what it took by
+// value or wrote through a binding is a copy of what they read.
+struct Bag {
+    xs: List<i32>,
+    n: i32,
+}
+
+fn list(n: i32) -> List<i32> {
+    let mut xs: List<i32> = [];
+    for let i of 0..<n {
+        xs.push(i);
+    }
+    return xs;
+}
+
+fn some(n: i32) -> Option<List<i32>> {
+    return Option::Some(list(n));
+}
+
+fn some_bag(n: i32) -> Option<Bag> {
+    return Option::Some(Bag { xs: list(n), n });
+}
+
+fn grow(mut xs: List<i32>) -> i32 {
+    xs.push(9);
+    return xs.len();
+}
+
+fn grow_bag(mut bag: Bag) -> i32 {
+    bag.xs.push(9);
+    return bag.xs.len();
+}
+
+fn outer_local(o: Option<i32>) -> i32 {
+    let a = list(3);
+    return match o {
+        Some(v) && grow(a) > 100 => v,
+        _ => a.len(),
+    };
+}
+
+fn outer_field(o: Option<i32>) -> i32 {
+    let bag = Bag { xs: list(3), n: 0 };
+    return match o {
+        Some(v) && grow(bag.xs) > 100 => v,
+        _ => bag.xs.len(),
+    };
+}
+
+fn outer_local_two_arms_on(o: Option<i32>) -> i32 {
+    let a = list(3);
+    return match o {
+        Some(v) && grow(a) > 100 => v,
+        Some(v) && v > 100 => v,
+        _ => a.len(),
+    };
+}
+
+fn outer_local_in_a_later_guard(o: Option<i32>) -> i32 {
+    let a = list(3);
+    return match o {
+        Some(v) && grow(a) > 100 => v,
+        Some(_) && a.len() == 3 => 3,
+        _ => -1,
+    };
+}
+
+fn binding() -> i32 {
+    let o = some(3);
+    return match o {
+        Some(xs) && grow(xs) > 100 => 0,
+        Some(ys) => ys.len(),
+        null => -1,
+    };
+}
+
+fn binding_of_a_temporary() -> i32 {
+    return match some(3) {
+        Some(xs) && grow(xs) > 100 => 0,
+        Some(ys) => ys.len(),
+        null => -1,
+    };
+}
+
+fn field_of_a_binding() -> i32 {
+    return match some_bag(3) {
+        Some(b) && grow(b.xs) > 100 => 0,
+        Some(c) => c.xs.len(),
+        null => -1,
+    };
+}
+
+fn struct_binding() -> i32 {
+    return match some_bag(3) {
+        Some(b) && grow_bag(b) > 100 => 0,
+        Some({ xs, .. }) => xs.len(),
+        null => -1,
+    };
+}
+
+fn written_binding() -> i32 {
+    let o = some(3);
+    return match o {
+        Some(mut xs) && g: { xs.push(1); xs.len() > 100 } => 0,
+        Some(ys) => ys.len(),
+        null => -1,
+    };
+}
+
+fn written_binding_of_a_temporary() -> i32 {
+    return match some(3) {
+        Some(mut xs) && g: { xs.push(1); xs.len() > 100 } => 0,
+        Some(ys) => ys.len(),
+        null => -1,
+    };
+}
+
+fn grow_some(mut o: Option<Bag>) -> i32 {
+    if let Some(bag) = &mut o {
+        bag.xs.push(9);
+        return bag.xs.len();
+    }
+    return 0;
+}
+
+fn scrutinee() -> i32 {
+    let bag = Bag { xs: list(3), n: 0 };
+    return match bag {
+        _ && grow_bag(bag) > 100 => 0,
+        { xs, .. } => xs.len(),
+    };
+}
+
+fn scrutinee_of_a_variant() -> i32 {
+    let o = some_bag(3);
+    return match o {
+        Some(_) && grow_some(o) > 100 => 0,
+        Some(bag) => bag.xs.len(),
+        null => -1,
+    };
+}
+
+fn field_of_a_scrutinee() -> i32 {
+    let bag = Bag { xs: list(3), n: 0 };
+    return match bag {
+        _ && grow(bag.xs) > 100 => 0,
+        { xs, .. } => xs.len(),
+    };
+}
+
+fn lent_scrutinee() -> i32 {
+    let bag = Bag { xs: list(3), n: 0 };
+    return match &bag {
+        _ && grow_bag(bag) > 100 => 0,
+        { xs, .. } => xs.len(),
+    };
+}
+
+fn scrutinee_through_a_reference() -> i32 {
+    let bag = Bag { xs: list(3), n: 0 };
+    let r = &bag;
+    return match r {
+        _ && grow_bag(bag) > 100 => 0,
+        { xs, .. } => xs.len(),
+    };
+}
+
+fn own_body() -> i32 {
+    return match some(3) {
+        Some(xs) && grow(xs) > 1 => xs.len(),
+        _ => -1,
+    };
+}
+
+test {
+    assert outer_local(Option::Some(1)) == 3;
+    assert outer_field(Option::Some(1)) == 3;
+    assert outer_local_two_arms_on(Option::Some(1)) == 3;
+    assert outer_local_in_a_later_guard(Option::Some(1)) == 3;
+    assert binding() == 3;
+    assert binding_of_a_temporary() == 3;
+    assert field_of_a_binding() == 3;
+    assert struct_binding() == 3;
+    assert written_binding() == 3;
+    assert written_binding_of_a_temporary() == 3;
+    assert scrutinee() == 3;
+    assert scrutinee_of_a_variant() == 3;
+    assert field_of_a_scrutinee() == 3;
+    assert lent_scrutinee() == 3;
+    assert scrutinee_through_a_reference() == 3;
+    assert own_body() == 3;
+}

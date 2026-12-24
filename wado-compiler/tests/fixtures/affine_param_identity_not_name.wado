@@ -16,7 +16,7 @@ impl<affine T> Holder<T> {
 impl<T> Holder<T> {
     // `self.v` is the impl's unmarked `T`, though the method's `T` is `affine`.
     fn pair<#[allow(shadowed_name)] affine T>(&self, t: T) -> [T, i32] {
-        return [t, both(self.v, self.v)];
+        return [move t, both(self.v, self.v)];
     }
 }
 

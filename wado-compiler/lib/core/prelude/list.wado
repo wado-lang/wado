@@ -68,7 +68,7 @@ impl<affine T> List<T> {
         let new_capacity = grown_capacity(capacity, 4);
         let mut new_repr: Array<T> = builtin::array_new(new_capacity);
         builtin::array_move(&mut new_repr, 0, &self.repr, 0, self.used);
-        self.repr = new_repr;
+        self.repr = move new_repr;
     }
 
     fn grow_to(&mut self, min_capacity: i32) {
@@ -79,16 +79,16 @@ impl<affine T> List<T> {
         let new_capacity = grown_capacity(capacity, i32::max(min_capacity, 4));
         let mut new_repr: Array<T> = builtin::array_new(new_capacity);
         builtin::array_move(&mut new_repr, 0, &self.repr, 0, self.used);
-        self.repr = new_repr;
+        self.repr = move new_repr;
     }
 
     /// Collect a homogeneous tuple `[T, T, ...]` into a `List<T>`.
     pub fn from_tuple(elements: [..T]) -> List<T> {
         let mut out = List::<T>::with_capacity(elements.len());
         for let element of elements {
-            out.push(element);
+            out.push(move element);
         }
-        return out;
+        return move out;
     }
 
     #[compiler_item("list_len")]
@@ -110,7 +110,7 @@ impl<affine T> List<T> {
     }
 
     internal fn internal_from_raw(repr: Array<T>, used: i32) -> List<T> {
-        return List { repr, used };
+        return List { repr: move repr, used };
     }
 
     /// Appends a single element to the end.
@@ -122,7 +122,7 @@ impl<affine T> List<T> {
             builtin::cold_path();
             self.grow();
         }
-        self.repr[used] = value;
+        self.repr[used] = move value;
         self.used = used + 1;
     }
 
@@ -137,7 +137,7 @@ impl<affine T> List<T> {
         contract self.len() < self.capacity(), "capacity must be reserved before the push"
     {
         let used = self.used;
-        self.repr[used] = value;
+        self.repr[used] = move value;
         self.used = used + 1;
     }
 
@@ -160,7 +160,7 @@ impl<affine T> List<T> {
         }
         // Shift elements right
         builtin::array_move(&mut self.repr, index + 1, &self.repr, index, self.used - index);
-        self.repr[index] = value;
+        self.repr[index] = move value;
         self.used += 1;
     }
 
@@ -174,7 +174,7 @@ impl<affine T> List<T> {
         builtin::array_move(&mut self.repr, index, &self.repr, index + 1, self.used - 1 - index);
         self.used -= 1;
         builtin::array_release(&mut self.repr, self.used, 1);
-        return value;
+        return move value;
     }
 
     /// Swaps two elements by index.
@@ -217,7 +217,7 @@ impl<affine T> List<T> {
         if capacity > self.used {
             let mut new_repr: Array<T> = builtin::array_new(self.used);
             builtin::array_move(&mut new_repr, 0, &self.repr, 0, self.used);
-            self.repr = new_repr;
+            self.repr = move new_repr;
         }
     }
 
@@ -247,7 +247,7 @@ impl<affine T> List<T> {
         builtin::array_move(&mut repr, 0, &self.repr, at, n);
         builtin::array_release(&mut self.repr, at, n);
         self.used = at;
-        return List { repr, used: n };
+        return List { repr: move repr, used: n };
     }
 
     /// The elements, each by reference.
@@ -407,7 +407,7 @@ impl<affine T> IndexAssign<i32> for List<T> {
     #[optimizer_callee]
     fn index_assign(&mut self, index: i32, value: Self::Output) {
         assert 0 <= index < self.used;
-        self.repr[index] = value;
+        self.repr[index] = move value;
     }
 }
 
@@ -595,7 +595,7 @@ impl<affine T> ListCursor<T> {
         }
         let item = builtin::array_take(&mut self.list.repr, self.at);
         self.at += 1;
-        return Option::Some(item);
+        return Option::Some(move item);
     }
 }
 
@@ -604,7 +604,7 @@ impl<affine T> ForOf for List<T> {
     type State = ListCursor<T>;
 
     fn start(self) -> ListCursor<T> {
-        return ListCursor { list: self, at: 0 };
+        return ListCursor { list: move self, at: 0 };
     }
 }
 
@@ -615,7 +615,7 @@ impl<affine T> ForOf for Array<T> {
     fn start(self) -> ListCursor<T> {
         let used = builtin::array_len(&self);
         return ListCursor {
-            list: List { repr: self, used },
+            list: List { repr: move self, used },
             at: 0,
         };
     }
@@ -700,7 +700,7 @@ impl<affine T> From<Array<T>> for List<T> {
     #[optimizer_callee]
     fn from(elements: Array<T>) -> List<T> {
         let used = builtin::array_len(&elements);
-        return List { repr: elements, used };
+        return List { repr: move elements, used };
     }
 }
 

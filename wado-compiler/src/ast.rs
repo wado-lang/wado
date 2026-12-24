@@ -3602,6 +3602,11 @@ pub struct RangeExpr {
 }
 
 impl Expr {
+    /// Whether this is `move place`, which gives the place's value away.
+    pub fn is_move(&self) -> bool {
+        matches!(self, Expr::Unary(unary) if unary.op == UnaryOp::Move)
+    }
+
     /// The operand of every cast this expression starts with: `x` of
     /// `(x as T) as U`.
     pub fn past_casts(&self) -> &Expr {
@@ -4224,6 +4229,9 @@ pub enum UnaryOp {
     /// a build under `-f contract-checks` checks it. A marked subscript is
     /// [`IndexExpr::vouched`] instead.
     Vouched,
+    /// `move place`: the value of the place, given away (WEP: Second-Class
+    /// References).
+    Move,
 }
 
 #[derive(Debug, Clone)]

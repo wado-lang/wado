@@ -5,17 +5,17 @@
 use { println, Stdout } from "core:cli";
 
 pub fn needs_sw(tx: StreamWritable<u8>) with StreamWritable {
-    tx.drop();
+    (move tx).drop();
 }
 
 pub fn f(s: Stream<u8>, tx: StreamWritable<u8>) with Stream {
-    needs_sw(tx);
-    s.drop();
+    needs_sw(move tx);
+    (move s).drop();
 }
 
 export fn run() with Stdout {
     let [rx, tx] = Stream::<u8>::new();
-    f(rx, tx);
+    f(move rx, move tx);
     println("ok");
 }
 

@@ -44,8 +44,10 @@
 "self" @constant.builtin
 
 ; `matches` lexes as a keyword but is a binary pattern-test operator, and
-; `vouched` a prefix one, as is the reserved `unchecked` it parses in place of.
+; `vouched` and `move` prefix ones, as is the reserved `unchecked` it parses in
+; place of `vouched`.
 "matches" @operator
+"move" @operator
 "unchecked" @operator
 "vouched" @operator
 

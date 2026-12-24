@@ -27,11 +27,11 @@ fn take(h: H) -> i32 {
 
 export fn run() {
     let h: H = { t: Tok { v: 1 }, n: 0 };
-    bump(&mut (h as Holder).n);
+    bump(&mut (move h as Holder).n);
     take(h);
 }
 
 __DATA__
 {
-    "compile_error": ":31:10: analysis error: affine value `h` used after it was moved (moved at 30:16)"
+    "compile_error": ":31:10: analysis error: affine value `h` used after it was moved (moved at 30:21)"
 }

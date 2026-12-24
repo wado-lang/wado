@@ -2008,6 +2008,7 @@ fn build_after_load<H: CompilerHost>(
         &load_result.entry_module_source,
         &mut load_result.modules,
         &mut load_result.cm_source_interfaces,
+        logger.host(),
     );
 
     // Save wasm asset bytes before `semantics_with_logger` consumes the

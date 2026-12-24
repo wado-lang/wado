@@ -46,10 +46,10 @@ export fn run() with Stdout {
     println(`nested: ${DROPS}`);
     DROPS = 12;
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
+    (move tx).drop();
     let mut c = Counter { drops: 0 };
     with &mut c do {
-        let _w = Wrap { value: rx, id: 100 };
+        let _w = Wrap { value: move rx, id: 100 };
     }
     println(`field: ${DROPS} stream drops=${c.drops}`);
 }

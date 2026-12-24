@@ -97,8 +97,8 @@ pub affine struct PjrtBackend {
 /// `outcome`'s value. What a plugin refuses is a bug of the writer or of the
 /// plugin, and its message is the one thing that says which.
 fn done<affine T>(outcome: Result<T, String>) -> T {
-    return match outcome {
-        Ok(value) => value,
+    return match move outcome {
+        Ok(value) => move value,
         Err(message) => panic(message),
     };
 }
@@ -236,11 +236,11 @@ impl PjrtBackend {
 
     fn stored(&mut self, buffer: Buffer) -> i32 {
         let Some(slot) = self.free.pop() else {
-            self.buffers.push(Option::Some(buffer));
+            self.buffers.push(Option::Some(move buffer));
             self.generations.push(0);
             return self.buffers.len() - 1;
         };
-        self.buffers[slot] = Option::Some(buffer);
+        self.buffers[slot] = Option::Some(move buffer);
         return slot;
     }
 
@@ -297,11 +297,11 @@ impl PjrtBackend {
             return DeviceBuffer { slot: -1, generation: 0, extents: w.extents, halved };
         }
         let buffer = if halved {
-            done(PjrtHost::upload(ElementType::Bfloat16, buffer_extents(&w.extents), &halves.cast::<u8>()));
+            done(PjrtHost::upload(ElementType::Bfloat16, buffer_extents(&w.extents), &(move halves).cast::<u8>()));
         } else {
             done(PjrtHost::upload(ElementType::Float32, buffer_extents(&w.extents), w.bytes()));
         };
-        return self.device_buffer(self.stored(buffer), w.extents, halved);
+        return self.device_buffer(self.stored(move buffer), w.extents, halved);
     }
 
     /// `w` on the device as it is stored.
@@ -310,7 +310,7 @@ impl PjrtBackend {
             return shape_only(w.kind, w.extents);
         }
         let buffer = done(PjrtHost::upload(element_type(w.kind), buffer_extents(&w.extents), w.bytes()));
-        let d = self.device_buffer(self.stored(buffer), w.extents, false);
+        let d = self.device_buffer(self.stored(move buffer), w.extents, false);
         return match w.kind {
             _::F32 => Any::F32(Located::Device(d)),
             _::F16 => Any::F16(Located::Device(d)),
@@ -524,8 +524,8 @@ impl Backend for PjrtBackend {
         let results = done(self.executables[program.at].execute(held, kept));
         let mut values: List<Any<PjrtBackend>> = [];
         let mut result_slots: List<i32> = [];
-        for let result of results {
-            let slot = self.stored(result);
+        for let result of move results {
+            let slot = self.stored(move result);
             self.pass.push(slot);
             result_slots.push(slot);
             let returned = &program.returned[values.len()];
@@ -547,7 +547,7 @@ impl Backend for PjrtBackend {
         }
         let at = self.compiled_once(`zeros ${kind:?} ${extents:?}`, || zeros_pass(kind, extents));
         let zeros = done(self.executables[at].execute([], [])).pop().unwrap();
-        let on = self.device_buffer(self.stored(zeros), extents, false);
+        let on = self.device_buffer(self.stored(move zeros), extents, false);
         return returned_at(kind, on);
     }
 
@@ -567,7 +567,7 @@ impl Backend for PjrtBackend {
         let given = done(PjrtHost::upload(element_type(kind), buffer_extents(&one), row.bytes()));
         let index = done(PjrtHost::upload(ElementType::Int64, [1], le_bytes(&data_of(&([slot as i64] as List<i64>)))));
         let updated = done(self.executables[at].execute([self.buffer_at(held), &given, &index], [])).pop().unwrap();
-        self.buffers[held] = Option::Some(updated);
+        self.buffers[held] = Option::Some(move updated);
     }
 }
 

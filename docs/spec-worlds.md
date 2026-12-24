@@ -288,7 +288,7 @@ use { Stdin } from "wasi:cli";
 export fn run() with (Stdin, Stdout, Stderr) {
     let [input, _done] = Stdin::read_via_stream();
     let bytes = input.read_to_end_bytes();
-    input.drop();
+    (move input).drop();
     let text = String::from_utf8_lossy(bytes);
     assert text.lines().count() == 2;
     print(text.to_ascii_uppercase());
@@ -457,14 +457,14 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with Res
 
     let [body, body_tx] = Stream::<u8>::new();
     let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [response, _sent] = Response::new(headers, Some(body), trailers);
+    let [response, _sent] = Response::new(move headers, Some(move body), move trailers);
     assert response.set_status_code(201) matches { Ok(_) };
 
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     body_tx.write_all("created".bytes().collect());
-    body_tx.drop();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move body_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 ```
 
@@ -490,20 +490,20 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Re
     assert is_post && path == "/greet" && greetings.len() == 1;
 
     let [done, done_tx] = Future::<Result<(), ErrorCode>>::new();
-    let [request_body, _request_trailers] = Request::consume_body(request, done);
+    let [request_body, _request_trailers] = Request::consume_body(move request, move done);
     let name = String::from_utf8_lossy(request_body.read_to_end_bytes());
-    request_body.drop();
-    done_tx.write(Result::<(), ErrorCode>::Ok(()));
+    (move request_body).drop();
+    (move done_tx).write(Result::<(), ErrorCode>::Ok(()));
 
     let [body, body_tx] = Stream::<u8>::new();
     let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [response, _sent] = Response::new(Headers::new(), Some(body), trailers);
-    task return Result::<Response, ErrorCode>::Ok(response);
+    let [response, _sent] = Response::new(Headers::new(), Some(move body), move trailers);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     let greeting = String::from_utf8_lossy(greetings[0]);
     body_tx.write_all(`${greeting}, ${name}`.bytes().collect());
-    body_tx.drop();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move body_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 ```
 
@@ -554,11 +554,11 @@ trailers) or clean up.
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with Response {
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, null, trailers_future);
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
     assert response.get_status_code() == 200;  // the default status
 
-    task return Result::<Response, ErrorCode>::Ok(response); // deliver result; function continues
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null)); // fulfill trailers
+    task return Result::<Response, ErrorCode>::Ok(move response); // deliver result; function continues
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null)); // fulfill trailers
 }
 ```
 
@@ -660,23 +660,23 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Re
         task return Result::<Response, ErrorCode>::Err(ErrorCode::HttpRequestDenied);
     } else {
         let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-        let [response, _sent] = Response::new(Headers::new(), null, trailers);
-        task return Result::<Response, ErrorCode>::Ok(response);
-        trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+        let [response, _sent] = Response::new(Headers::new(), null, move trailers);
+        task return Result::<Response, ErrorCode>::Ok(move response);
+        (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
     }
 }
 
 fn request_for(path: String) -> [Request, FutureWritable<Result<Option<Trailers>, ErrorCode>>] with Request {
     let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [request, _sent] = Request::new(Headers::new(), null, trailers, null);
+    let [request, _sent] = Request::new(Headers::new(), null, move trailers, null);
     let _ = request.set_path_with_query(Some(path));
-    return [request, trailers_tx];
+    return [move request, move trailers_tx];
 }
 
 test "only the root is served" {
     let [request, trailers_tx] = request_for("/admin");
-    assert handle(request) matches { Err(_::HttpRequestDenied) };
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    assert handle(move request) matches { Err(_::HttpRequestDenied) };
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 ```
 

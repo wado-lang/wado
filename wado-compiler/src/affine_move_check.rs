@@ -29,11 +29,18 @@ pub struct AffineMoveError {
 
 #[derive(Debug, Clone)]
 enum MoveError {
-    /// A binding read after a by-value use moved it.
-    UseAfterMove { name: String, moved_at: Span },
-    /// An affine value read by value through a reference, which leaves it with
-    /// its owner: the read would be a second owner.
-    MoveOutOfReference { type_name: String },
+    /// A binding, named as `value`, read after a by-value use of an affine
+    /// value or a written `move` moved it.
+    UseAfterMove { value: String, moved_at: Span },
+    /// A value of the type named as `moved`, moved through a reference, which
+    /// leaves it with its owner: the read would be a second owner.
+    MoveOutOfReference { moved: String },
+    /// An affine value taken out of `place` with no `move` written.
+    UnwrittenMove { place: String },
+    /// A `move` of a value no variable holds.
+    MovesNoVariable,
+    /// A `move` of a global holding a copyable value.
+    MovesGlobal { name: String },
     /// A by-value `self` called on a `&mut` to a copyable value: the call
     /// would act on a copy, where `&mut` names the value itself.
     SelfCopiedOutOfMutReference { method: String, receiver: String },
@@ -85,16 +92,33 @@ enum MoveError {
 impl From<AffineMoveError> for Diagnostic {
     fn from(e: AffineMoveError) -> Self {
         let (code, message) = match e.kind {
-            MoveError::UseAfterMove { name, moved_at } => (
+            MoveError::UseAfterMove { value, moved_at } => (
                 Code::TypeMismatch,
                 format!(
-                    "affine value `{name}` used after it was moved (moved at {}:{})",
+                    "{value} used after it was moved (moved at {}:{})",
                     moved_at.line, moved_at.column,
                 ),
             ),
-            MoveError::MoveOutOfReference { type_name } => (
+            MoveError::MoveOutOfReference { moved } => (
                 Code::TypeMismatch,
-                format!("cannot move affine type `{type_name}` out of a reference"),
+                format!("cannot move {moved} out of a reference"),
+            ),
+            MoveError::UnwrittenMove { place } => (
+                Code::TypeMismatch,
+                format!(
+                    "`{place}` holds an affine value, which is not copied: write `move {place}` \
+                     to give it away, or `&{place}` to lend it"
+                ),
+            ),
+            MoveError::MovesNoVariable => (
+                Code::TypeMismatch,
+                "`move` takes a variable or a field of one, and this is neither: a value no \
+                 variable holds is given away as it is"
+                    .to_string(),
+            ),
+            MoveError::MovesGlobal { name } => (
+                Code::TypeMismatch,
+                format!("cannot move global `{name}`, which every body reads"),
             ),
             MoveError::SelfCopiedOutOfMutReference { method, receiver } => (
                 Code::ReceiverMismatch,

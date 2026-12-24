@@ -21,7 +21,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Stdin, Exit) {
 
     if paths.is_empty() {
         let [data, read_done] = Stdin::read_via_stream();
-        if let Err(problem) = copy_to_stdout(data, read_done) {
+        if let Err(problem) = copy_to_stdout(move data, move read_done) {
             eprintln(`cat: stdin: ${problem}`);
             exit_error();
         }
@@ -53,22 +53,22 @@ fn cat_file(dir: &Descriptor, path: String) -> Result<(), String> with (Stdout, 
     let open_result = dir
         .open_at(PathFlags::none(), path, OpenFlags::none(), DescriptorFlags::Read)
         .wait();
-    let file = match open_result {
-        Ok(f) => f,
+    let file = match move open_result {
+        Ok(f) => move f,
         Err(e) => {
             return Result::Err(`cannot open: ${e:?}`);
         },
     };
     let [data, read_done] = file.read_via_stream(0 as Filesize);
-    return copy_to_stdout(data, read_done);
+    return copy_to_stdout(move data, move read_done);
 }
 
 // The host copies the stream, so wait for it: returning first would cut it off.
 
 fn copy_to_stdout<E>(data: Stream<u8>, read_done: Future<Result<(), E>>) -> Result<(), String> with Stdout {
-    let copied = Stdout::write_via_stream(data);
-    let written = copied.read();
-    let read = read_done.read();
+    let copied = Stdout::write_via_stream(move data);
+    let written = (move copied).read();
+    let read = (move read_done).read();
     if let Some(Err(e)) = read {
         return Result::Err(`read failed: ${e:?}`);
     }

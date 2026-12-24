@@ -1,48 +1,20 @@
 //! The `wado test` result cache: a file whose tests all passed, or that runs
 //! none, is neither compiled nor run again while nothing it read has changed,
-//! an [`InputCache`] entry.
+//! an [`OwnedCache`] entry.
 //!
 //! It is stored only for a component whose outcome those files decide: one
-//! whose tests import an effect beyond [`OUTCOME_NEUTRAL_IMPORTS`] receives
-//! what no compile recorded, and runs every time.
+//! whose tests import an effect
+//! [`outcome_deciding_import`](wado_host::input_cache::outcome_deciding_import)
+//! names receives what no compile recorded, and runs every time.
 
 use std::fmt;
 use std::path::Path;
 
+use wado_host::fingerprint::Input;
+
 use crate::compile::CompileFlags;
-use crate::fingerprint::Input;
-use crate::input_cache::InputCache;
+use crate::input_cache::OwnedCache;
 use crate::knobs::RuntimeKnobs;
-
-/// The interfaces that hand a cached run nothing its key does not decide:
-/// output, its types, exit, insecure randomness, which a test answers the same
-/// on every run, and `core:fuel`, whose `spent` answers `None` since a metered
-/// run is never cached. Every other import is an effect whose answer can change
-/// between runs (a clock, secure randomness, a file, the network,
-/// `core:eval`), so it decides the outcome as much as the compile's inputs do.
-const OUTCOME_NEUTRAL_IMPORTS: &[&str] = &[
-    "wasi:cli/types",
-    "wasi:cli/stdout",
-    "wasi:cli/stderr",
-    "wasi:cli/exit",
-    "wasi:random/insecure",
-    "wasi:random/insecure-seed",
-    "core:fuel/fuel-host",
-];
-
-/// The first of `imports` whose answers can change between runs, so a
-/// component importing it cannot be cached; `None` where its tests depend on
-/// nothing beyond what its compile read.
-pub(crate) fn outcome_deciding_import<'a>(
-    mut imports: impl Iterator<Item = &'a str>,
-) -> Option<&'a str> {
-    imports.find(|name| {
-        let unversioned = name
-            .split_once('@')
-            .map_or(*name, |(interface, _)| interface);
-        !OUTCOME_NEUTRAL_IMPORTS.contains(&unversioned)
-    })
-}
 
 /// Why a file's outcome is not cached.
 pub(crate) enum Uncached {
@@ -95,7 +67,7 @@ impl Tally {
 }
 
 pub(crate) struct TestCache {
-    cache: InputCache,
+    cache: OwnedCache,
     /// `--explain-cache`: say on stderr why each file missed or was not
     /// stored.
     explain: bool,
@@ -103,7 +75,7 @@ pub(crate) struct TestCache {
 
 impl TestCache {
     pub(crate) fn new(flags: &CompileFlags, runtime_knobs: RuntimeKnobs, explain: bool) -> Self {
-        let cache = InputCache::new("test", flags, runtime_knobs);
+        let cache = OwnedCache::new("test", flags, runtime_knobs);
         if explain {
             eprintln!("test cache: {}", cache.identity());
         }

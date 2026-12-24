@@ -33,7 +33,7 @@ fn weight(kind: ElementKind, extents: List<i32>) -> HostWeight {
             bytes[i] = (i * 37 % 251) as u8;
         }
     }
-    return HostWeight::stored(kind, extents, bytes);
+    return HostWeight::stored(kind, extents, move bytes);
 }
 
 export(Command::run) fn run() with (Stdout, Environment, MonotonicClock, Worker, Responder) {

@@ -549,6 +549,12 @@ fn ref_cast_parens(x: i32) {
     let _ = &(x as i64);
 }
 
+/// `move` is a prefix operator: a receiver keeps its parens, a field path none
+fn moves(a: Conn, h: Holder) {
+    (move a).close();
+    take(move h.conn);
+}
+
 /// Deref with postfix: (*p)[i] and (*p).field must keep parens
 /// Method chains: one line while it fits, one call per line once broken
 fn method_chains(a: View, b: View) -> View {

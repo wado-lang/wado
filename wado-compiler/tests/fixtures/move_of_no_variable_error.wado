@@ -1,0 +1,34 @@
+// `move` takes a variable or a field of one. A value no variable holds is
+// handed over as it is, and a postfix operator binds tighter than `move`
+// (WEP: Second-Class References).
+
+struct Conn {
+    id: i32,
+}
+
+impl Conn {
+    fn close(self) -> i32 {
+        return self.id;
+    }
+}
+
+fn open() -> Conn {
+    return Conn { id: 1 };
+}
+
+test {
+    let a = move open();
+    let n = move a.close();
+    let one = move 1;
+    assert n == one;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":20:13: analysis error: `move` takes a variable or a field of one, and this is neither",
+    "compile_errors_contains": [
+        ":21:13: analysis error: `move` takes a variable or a field of one, and this is neither",
+        ":22:15: analysis error: `move` takes a variable or a field of one, and this is neither"
+    ]
+}

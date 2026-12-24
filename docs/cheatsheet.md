@@ -645,13 +645,16 @@ impl Drop for Conn {                    // optional; without it, fields drop in 
     fn drop(self) { log_stderr("closed"); }
 }
 
-let a = Conn { socket, retries: 0 };
-let b = a;                              // moves; `a` is unusable now
-builtin::drop(b);                       // drops here rather than at scope exit
+let a = Conn { socket: move socket, retries: 0 };
+let b = move a;                         // `a` is unusable now; `let b = a;` is an error
+builtin::drop(move b);                  // drops here rather than at scope exit
+(move conn).close();                    // a by-value `self` takes its receiver
+let n = count(move names);              // a copyable value may be given away too
 
 fn first<affine T>(xs: List<T>) -> Option<T> { ... }  // `affine T` admits one
 let t = slot.take();                    // `Option::take` moves out through `&mut`
-for let c of conns { ... }              // consumes the list; `&conns` borrows it
+for let c of move conns { ... }         // consumes the list; `&conns` borrows it
+match move opt { Some(c) => ..., null => ... }  // as `if let`; or `match &opt`
 ```
 
 ## References
@@ -665,7 +668,7 @@ let mut p = Point { x: 0, y: 0 };
 let mr = &mut p;      // mutable reference
 mr.x = 10;            // write through reference
 mr.reset();           // a call reborrows a `&mut`, so `mr` stays usable;
-let m2 = mr;          // a `&mut` is affine, so this moves `mr`
+let m2 = move mr;     // a `&mut` is affine, so a `let` takes it by `move`
 affine struct Cursor { at: &mut Point }   // as is a struct holding one
 
 let rr = &r;          // &&i32
@@ -1767,12 +1770,12 @@ use { Request, Response, ErrorCode, Headers, Trailers } from "wasi:http";
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with Response {
     let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let headers = Headers::new();
-    let [response, _tx_future] = Response::new(headers, null, trailers_rx);
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_rx);
 
     // task return: delivers result without ending the function
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 ```
 

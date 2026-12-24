@@ -681,6 +681,7 @@ fn wrap_moved(expr: &mut TirExpr) {
         TirExpr::new(TirExprKind::Unit, expr.type_id, expr.span),
     );
     *expr = read.moved();
+    expr.mark(|marks| marks.unwritten = true);
 }
 
 #[cfg(test)]

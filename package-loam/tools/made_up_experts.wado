@@ -32,7 +32,7 @@ pub fn weights(experts: i32, rows: i32, cols: i32) -> Weights {
     for let i of 0..<all {
         bias.store_at::<u16>(2 * i, ((0.01 * (i % 5) as f32) as f16).to_bits());
     }
-    return [packed, scales, bias];
+    return [move packed, move scales, move bias];
 }
 
 /// `w`, `rows` rows of `cols` values, as `expert_row` reads it.

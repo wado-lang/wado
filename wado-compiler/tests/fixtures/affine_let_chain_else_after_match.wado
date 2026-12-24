@@ -1,5 +1,5 @@
-// A `let` that matched before a later element of its chain failed has moved
-// its scrutinee into the binding, so the `else` no longer holds it.
+// An `if let` over `move s` takes `s` whether or not its chain holds, so the
+// `else` no longer has it.
 use { println, Stdout } from "core:cli";
 
 global mut DROPS: i32 = 0;
@@ -24,10 +24,10 @@ fn check() -> bool {
 }
 
 fn take(s: Slot) -> i32 {
-    if let Held(t) = s && check() {
+    if let Held(t) = move s && check() {
         return t.id;
     } else {
-        let again = s;
+        let again = move s;
         return if again matches { _::Empty } { -1 } else { -2 };
     }
 }
@@ -37,4 +37,4 @@ export fn run() with Stdout {
 }
 
 __DATA__
-{"compile_error": ":30:21: analysis error: affine value `s` used after it was moved (moved at 27:22)"}
+{"compile_error": ":30:26: analysis error: affine value `s` used after it was moved (moved at 27:27)"}

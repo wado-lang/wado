@@ -55,13 +55,13 @@ fn found(pairs: &List<[i32, Option<i64>]>, key: i32) -> i64 {
 }
 
 fn written(pair: Option<&mut [i32, Option<Pair>]>) {
-    if let Some([_, Some(p)]) = pair {
+    if let Some([_, Some(p)]) = move pair {
         p.id = 9;
     }
 }
 
 fn written_deep(pair: Option<&mut [i32, [i32, Option<Pair>]]>) {
-    if let Some([_, [_, Some(p)]]) = pair {
+    if let Some([_, [_, Some(p)]]) = move pair {
         p.id = 9;
     }
 }
@@ -71,7 +71,7 @@ struct Holder {
 }
 
 fn written_field(holder: Option<&mut Holder>) {
-    if let Some(Holder { pair: Some(p) }) = holder {
+    if let Some(Holder { pair: Some(p) }) = move holder {
         p.id = 9;
     }
 }

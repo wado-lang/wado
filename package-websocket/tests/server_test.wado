@@ -60,11 +60,11 @@ fn connect(port: u16) -> Peer with (TcpSocket, Stream) {
     socket.connect(loopback(port)).wait().unwrap();
     let [received, _received_end] = socket.receive();
     let [sent, writer] = Stream::<u8>::new();
-    let _sent_end = socket.send(sent);
+    let _sent_end = socket.send(move sent);
     return Peer {
-        socket,
-        received: Option::Some(received),
-        writer: Option::Some(writer),
+        socket: move socket,
+        received: Option::Some(move received),
+        writer: Option::Some(move writer),
         unread: [],
     };
 }
@@ -85,7 +85,7 @@ impl Peer {
     /// What one read brings, None once the server has closed its side.
     fn read_some(&mut self) -> Option<ByteList> with Stream {
         let [end, chunk] = self.received.take().unwrap().start_read(4096).finish();
-        self.received = Option::Some(end);
+        self.received = Option::Some(move end);
         if chunk.items.is_empty() {
             return null;
         }
@@ -234,7 +234,7 @@ test "a client's handshake, message, ping and close are each answered" {
     let worker = spawn_typed(client).unwrap();
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server) == ["connecting /chat", "text hello", "closed 1000 true"];
-    assert reply.wait().unwrap() == CHAT;
+    assert (move reply).wait().unwrap() == CHAT;
 }
 
 /// Connects to `server` by hand, and accepts the connection.
@@ -245,7 +245,7 @@ fn accept_stalled(server: &mut Server) -> [Peer, ClientId] with (TcpSocket, Stre
         unreachable();
     };
     server.accept(&id, null);
-    return [stalled, id];
+    return [move stalled, id];
 }
 
 test "a client that never reads stalls no other, and its cutoff ends its connection" {
@@ -258,7 +258,7 @@ test "a client that never reads stalls no other, and its cutoff ends its connect
     let worker = spawn_typed(client).unwrap();
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server) == ["connecting /chat", "text hello", "closed 1000 true"];
-    assert reply.wait().unwrap() == CHAT;
+    assert (move reply).wait().unwrap() == CHAT;
 
     // Past the backlog, behind the write waiting on the client: a message
     // that needs no answer still cuts it off.
@@ -322,7 +322,7 @@ test "a client cut off by a send is read until it closes its side" {
     assert server.next() matches { Some(Closed([closed, _])) && closed == id };
     stalled.send(masked(Opcode::Text, bytes("unread")));
     stalled.close_side();
-    builtin::drop(stalled);
+    builtin::drop(move stalled);
     // The drain sees the client's side close, so the client leaves long
     // before its close timeout, and makes room for the next.
     let next = connect(port_of(&server));
@@ -349,7 +349,7 @@ test "a client gone while a write to it is in flight is reported closed" {
         let [stalled, id] = accept_stalled(&mut server);
         server.send_binary(&id, ByteList::filled(4 << 20, 0)).unwrap();
         stalled.send(masked(Opcode::Text, bytes("last")));
-        builtin::drop(stalled);
+        builtin::drop(move stalled);
         let mut seen: List<String> = [];
         while let Some(event) = server.next() {
             match event {
@@ -384,7 +384,7 @@ test "a Close whose echo is never written is not a clean close" {
     server.send_binary(&id, ByteList::filled(16 << 20, 0)).unwrap();
     stalled.send(masked(Opcode::Close, [0x03, 0xe8]));
     stalled.close_side();
-    builtin::drop(stalled);
+    builtin::drop(move stalled);
     assert server.next() matches { Some(Closed([closed, closure])) && closed == id && !closure.clean };
 }
 
@@ -422,7 +422,7 @@ fn cut_off() -> [Server, ClientId] with (TcpSocket, Stream, StreamWritable, Mono
     let [_stalled, id] = accept_stalled(&mut server);
     while server.send_binary(&id, ByteList::filled(1 << 20, 0)) matches { Ok(_) } {
     }
-    return [server, id];
+    return [move server, id];
 }
 
 test "a client cut off is sent nothing more" {
@@ -487,7 +487,7 @@ test "a request head the client half-closes behind is answered" {
     let worker = spawn_typed(half_closed).unwrap();
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server) == ["connecting /half", "closed 1006 false"];
-    assert reply.wait().unwrap() == "HTTP/1.1 101 Switching Protocols";
+    assert (move reply).wait().unwrap() == "HTTP/1.1 101 Switching Protocols";
 }
 
 test "a request head past the limit is refused" {
@@ -495,7 +495,7 @@ test "a request head past the limit is refused" {
     let worker = spawn_typed(oversized).unwrap();
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server).is_empty();
-    assert reply.wait().unwrap() == "HTTP/1.1 431 Request Header Fields Too Large";
+    assert (move reply).wait().unwrap() == "HTTP/1.1 431 Request Header Fields Too Large";
 }
 
 test "a client that sends no request head in time is dropped unanswered" {
@@ -544,7 +544,7 @@ test "a client that never pauses holds back neither another client nor the progr
             match server.next().unwrap() {
                 Connecting([_, request]) => seen.push(request.target),
                 Ready(call) => {
-                    call.wait();
+                    (move call).wait();
                     seen.push("ready");
                 },
                 Message(_) => {
@@ -555,8 +555,8 @@ test "a client that never pauses holds back neither another client nor the progr
         seen.sort();
         assert seen == ["/other", "ready"];
     }
-    builtin::drop(server);
-    assert reply.wait() matches { Ok(_) };
+    builtin::drop(move server);
+    assert (move reply).wait() matches { Ok(_) };
 }
 
 /// Opens `/a`, then sends `/b`'s handshake while `/a` holds the only room,
@@ -581,7 +581,7 @@ test "a client past the most the server holds waits until one leaves" {
     let worker = spawn_typed(queued).unwrap();
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server) == ["connecting /a", "closed 1000 true", "connecting /b", "closed 1000 true"];
-    assert reply.wait().unwrap() == "HTTP/1.1 101 Switching Protocols";
+    assert (move reply).wait().unwrap() == "HTTP/1.1 101 Switching Protocols";
 }
 
 test "a client answered only once the program's own wait ends leaves the others served meanwhile" {
@@ -594,8 +594,8 @@ test "a client answered only once the program's own wait ends leaves the others 
     // The host refuses a future within one component a payload other than a
     // number.
     let [decided, decide] = Future::<u32>::new();
-    server.wait_for(decided.start_read());
-    let mut decide = Option::Some(decide);
+    server.wait_for((move decided).start_read());
+    let mut decide = Option::Some(move decide);
     let worker = spawn_typed(client).unwrap();
     let reply = worker.request(&port_of(&server));
     // The program decides on `/slow` once `/chat` has closed.
@@ -626,7 +626,7 @@ test "a client answered only once the program's own wait ends leaves the others 
                 let _ = decide.take().unwrap().write(1);
             },
             Ready(read) => {
-                assert read.finish() matches { Some(1) };
+                assert (move read).finish() matches { Some(1) };
                 server.accept(&slow_id, null);
                 events.push("ready");
                 finished += 1;
@@ -635,7 +635,7 @@ test "a client answered only once the program's own wait ends leaves the others 
         }
     }
     assert events == ["connecting /chat", "text hello", "closed 1000 true", "ready"];
-    assert reply.wait().unwrap() == CHAT;
+    assert (move reply).wait().unwrap() == CHAT;
     assert slow.read_head() == "HTTP/1.1 101 Switching Protocols";
 }
 
@@ -668,7 +668,7 @@ test "a request that expects 100-continue gets it before the 101" {
     let worker = spawn_typed(continued).unwrap();
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server) == ["connecting /chat", "closed 1000 true"];
-    assert reply.wait().unwrap() == ["HTTP/1.1 100 Continue", "HTTP/1.1 101 Switching Protocols"];
+    assert (move reply).wait().unwrap() == ["HTTP/1.1 100 Continue", "HTTP/1.1 101 Switching Protocols"];
 }
 
 /// Opens `/chat`, sends a Close frame right behind the handshake, a message
@@ -690,7 +690,7 @@ test "a client that closes its side right after its Close gets the echo, and wha
     let worker = spawn_typed(close_chat_at_once).unwrap();
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server) == ["connecting /chat", "closed 1000 true"];
-    assert reply.wait().unwrap() == ["HTTP/1.1 101 Switching Protocols", "Opcode::Close [3, 232] as ByteList"];
+    assert (move reply).wait().unwrap() == ["HTTP/1.1 101 Switching Protocols", "Opcode::Close [3, 232] as ByteList"];
 }
 
 /// Opens `/chat` and sends an unmasked frame, then says what came back.
@@ -718,7 +718,7 @@ test "a connection that fails is reported with its reason, and its TCP connectio
         && !closure.clean
         && !closure.reason.is_empty() };
     assert echo_until_done(&mut server).is_empty();
-    assert reply.wait().unwrap() == ["HTTP/1.1 101 Switching Protocols", "Opcode::Close [3, 234] as ByteList"];
+    assert (move reply).wait().unwrap() == ["HTTP/1.1 101 Switching Protocols", "Opcode::Close [3, 234] as ByteList"];
 }
 
 /// Opens `/big`, reads one message and closes, and says how long it was.
@@ -743,5 +743,5 @@ test "a message larger than the backlog goes out whole" {
     server.accept(&id, null);
     server.send_binary(&id, ByteList::filled(2 << 20, 0)).unwrap();
     assert echo_until_done(&mut server) == ["closed 1000 true"];
-    assert reply.wait().unwrap() == 2 << 20;
+    assert (move reply).wait().unwrap() == 2 << 20;
 }

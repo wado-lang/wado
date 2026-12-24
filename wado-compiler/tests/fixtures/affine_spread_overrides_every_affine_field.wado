@@ -21,10 +21,10 @@ affine struct Pair {
 
 export fn run() {
     let c = Pair { a: Tok { n: 1 }, n: 5 };
-    let d = Pair { ..c, a: Tok { n: 2 } };
+    let d = Pair { ..move c, a: Tok { n: 2 } };
     log_stdout(`d ${d.a.n} ${d.n}`);
     let e = Pair { a: Tok { n: 3 }, n: 6 };
-    let f = Pair { ..(if d.n > 0 { e } else { e }), a: Tok { n: 4 } };
+    let f = Pair { ..(if d.n > 0 { move e } else { move e }), a: Tok { n: 4 } };
     log_stdout(`f ${f.a.n} ${f.n}`);
 }
 

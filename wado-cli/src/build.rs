@@ -26,9 +26,7 @@ use wado_manifest::{DevDependencies, MetadataSection};
 use crate::args::{self, CliExit};
 use crate::cache::BuildOwner;
 use crate::compile::{self, Artifact, CompileFlags, CompileOptions, EntryPackage};
-use crate::fingerprint::Input;
-use crate::input_cache::{InputCache, Slot};
-use crate::kiln_provider::hex32;
+use crate::input_cache::{OwnedCache, Slot};
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, EmbedPolicy, GraphKnobOpt, GraphKnobs,
     HostKnobOpt, HostKnobs, cores,
@@ -36,6 +34,7 @@ use crate::knobs::{
 use crate::manifest::{self, EntryPointKind, openable_dir};
 use crate::metadata_embed::embed_metadata_sections;
 use wado_host::atomic_write::write_atomic;
+use wado_host::fingerprint::{Input, hex32};
 use wado_host::runner::ENTRY_SECTION;
 use wado_host::sync::joined;
 
@@ -598,7 +597,7 @@ async fn cached_build(
     metadata: String,
     build: impl Future<Output = Result<(Vec<u8>, Option<Vec<Input>>), CliExit>>,
 ) -> Result<Vec<u8>, CliExit> {
-    let cache = InputCache::new("run", flags, target_world);
+    let cache = OwnedCache::new("run", flags, target_world);
     let slot = cache.slot(Path::new(entry));
     if let Some(wasm) = slot
         .as_ref()
