@@ -1,16 +1,14 @@
-// A numeric literal argument settles no variable: its `i32` is a default a
-// later coercion may replace.
+// A numeric literal takes its default within its own statement, and no later
+// one retypes it (spec-literals.md § Where a literal's context ends).
 //
-// `make()` defers `T`. Answering it from `push(1)` would fix the list to
-// `List<i32>` and then push an `i64` into it; `push(y)` answers it instead.
-// The literal is then reported, since it is not yet a variable of its own
-// that `i64` could answer.
+// `make()` defers `T`. `push(1)` answers it `i32`, so `push(y)` is the
+// mismatch.
 
 fn make<T>() -> List<T> {
     return [];
 }
 
-test "an argument does not answer a hole the receiver deferred" {
+test "a literal argument answers a hole the receiver deferred" {
     let mut xs = make();
     xs.push(1);
     let y: i64 = 5;
@@ -19,4 +17,4 @@ test "an argument does not answer a hole the receiver deferred" {
 }
 
 __DATA__
-{"test": {}, "compile_error": ":15:13: analysis error: type mismatch: expected 'i64', found 'i32'"}
+{"test": {}, "compile_error": ":15:13: analysis error: type mismatch: expected 'i32', found 'i64'"}

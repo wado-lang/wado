@@ -314,11 +314,11 @@ In order:
   loop of a product indexing two arrays losing every check in its fast
   version.
 - [x] `fs::read_linear`.
-- [x] Loam's `Cpu` backend keeps `Packed` in a `LinearArray<f32x4>` and loads
+- [x] Loam's `CpuBackend` keeps `Packed` in a `LinearArray<f32x4>` and loads
   weights through `read_linear`. `Backend` declares
-  `affine type Rhs<K, N>`, so `Prepared<Cpu>` and `Model<Cpu>` become
-  affine by instantiation, as `Model<WebGpuBackend>` already is. Done when
-  Gemma 3's next token is measured against what it is now.
+  `affine type Rhs<K, N>`, so `Prepared<CpuBackend>` and
+  `Model<CpuBackend>` become affine by instantiation, as
+  `Model<WebGpuBackend>` already is. Done when Gemma 3's next token is measured against what it is now.
 
 - [x] A synchronous import's `list<T>` parameter is a `&ListView<T>`, which any
   `ListArg<T>` converts to, in the standard library's WIT bindings and in a
@@ -326,7 +326,7 @@ In order:
   `LinearArray` with no copy, and Gemma 3's load on WebGPU is measured against
   what it is now.
 
-Gemma 3 (270M) before and after the `Cpu` item, both run by one `wado` from
+Gemma 3 (270M) before and after the `CpuBackend` item, both run by one `wado` from
 `package-loam/example/gemma3-270m` with
 `wado run -O2 --collector <collector> gemma3.wado`. The two figures in a cell
 are the two prompts `generate.json` records.

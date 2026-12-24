@@ -1298,15 +1298,6 @@ impl TraitEnv {
         self.module_namespace_imports.get(module)
     }
 
-    /// Every trait's closure, each written in that trait's own parameter space,
-    /// which is what a caller stating declarations rather than reading a site
-    /// wants.
-    pub(super) fn supertrait_closures_in_own_space(
-        &self,
-    ) -> impl Iterator<Item = (&DefId, &Vec<InheritedBound>)> {
-        self.supertrait_closures.iter()
-    }
-
     /// The transitive supertraits of the trait `key` names, deduplicated by
     /// declaration and excluding the trait itself. Empty for a trait with no
     /// supertrait clause, and for a name that declares no trait.
@@ -1394,11 +1385,13 @@ impl TraitEnv {
 
     /// [`Self::fq_trait_named_by_impl`] for a bound, which writes its arguments
     /// itself. Naming the two alike is what lets a bound reach its impl.
+    /// `projected` names the projection a site among the arguments writes.
     pub(super) fn fq_trait_named_by_bound(
         &self,
         fq: name::FqTraitName,
         bound: &ast::TraitBound,
         resolutions: &Resolutions,
+        projected: &dyn Fn(ast::AstId) -> Option<name::FqTypeName>,
     ) -> name::FqTraitName {
         if bound.type_args.is_empty() {
             return fq;
@@ -1409,7 +1402,7 @@ impl TraitEnv {
         let written = bound
             .type_args
             .iter()
-            .map(|arg| written_type_arg(arg, resolutions))
+            .map(|arg| type_arg_named(arg, resolutions, projected))
             .collect();
         fq.with_args(header.defaults.without_restated(written, None))
     }
@@ -1933,28 +1926,10 @@ impl TraitEnv {
         assoc_name: &str,
         resolutions: &Resolutions,
     ) -> Option<(usize, DefId)> {
-        self.answering_assoc_type(&bound_decls(bounds, resolutions), assoc_name)
-    }
-
-    /// Which of `decls`, or of their supertraits, declares `assoc_name`.
-    pub(super) fn trait_among_declaring_assoc_type(
-        &self,
-        decls: &[DefId],
-        assoc_name: &str,
-    ) -> Option<DefId> {
-        let decls: Vec<(usize, DefId)> = decls.iter().copied().enumerate().collect();
-        self.answering_assoc_type(&decls, assoc_name)
-            .map(|(_, declaring)| declaring)
-    }
-
-    /// The one rule for which trait answers for a name: a trait declaring it
-    /// ahead of every trait inheriting it, whatever order they are written in,
-    /// so a trait redeclaring the name still wins for itself.
-    fn answering_assoc_type(
-        &self,
-        decls: &[(usize, DefId)],
-        assoc_name: &str,
-    ) -> Option<(usize, DefId)> {
+        // A trait declaring the name answers ahead of every trait inheriting
+        // it, whatever order they are written in, so a trait redeclaring the
+        // name still wins for itself.
+        let decls = bound_decls(bounds, resolutions);
         (decls.iter().copied())
             .find(|(_, decl)| self.declares_assoc_type(decl, assoc_name))
             .or_else(|| {
@@ -1962,26 +1937,6 @@ impl TraitEnv {
                     Some((*at, self.supertrait_declaring_assoc_type(decl, assoc_name)?))
                 })
             })
-    }
-
-    /// The trait of the one impl on `target` binding `assoc_name`: what
-    /// `Self::assoc_name` reads where the trait in hand declares none, as the
-    /// elaborator reads it.
-    pub(super) fn impl_trait_binding_assoc(
-        &self,
-        target: &ImplTargetKey,
-        assoc_name: &str,
-    ) -> Option<DefId> {
-        let mut binding = self.all_impl_index.get(target)?.iter().filter_map(|key| {
-            let header = &self.impl_headers[key];
-            header
-                .associated_types
-                .iter()
-                .any(|b| b.name == assoc_name)
-                .then_some(header)
-        });
-        let only = binding.next()?;
-        binding.next().is_none().then(|| only.trait_def())?
     }
 
     /// Produce a new `TraitEnv` carrying the synthesis-layer impls — every
@@ -2782,18 +2737,23 @@ pub(super) fn written_binder(
 /// [`name::TypeHead::Unresolved`], and so does a function type whose `with`
 /// clause names an effect that reaches none.
 pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> name::FqTypeName {
-    let nested = |args: &[ast::Type]| -> Vec<name::FqTypeName> {
-        args.iter()
-            .map(|arg| written_type_arg(arg, resolutions))
-            .collect()
-    };
+    type_arg_named(ty, resolutions, &|_| None)
+}
+
+/// [`written_type_arg`] with each projection named as `projected` answers for
+/// the site writing it.
+fn type_arg_named(
+    ty: &ast::Type,
+    resolutions: &Resolutions,
+    projected: &dyn Fn(ast::AstId) -> Option<name::FqTypeName>,
+) -> name::FqTypeName {
+    let named = |ty: &ast::Type| type_arg_named(ty, resolutions, projected);
+    let nested = |args: &[ast::Type]| -> Vec<name::FqTypeName> { args.iter().map(named).collect() };
     match ty {
         ast::Type::Reference(inner) => {
-            written_type_arg(inner, resolutions).with_reference(name::RefKind::ImmutableReference)
+            named(inner).with_reference(name::RefKind::ImmutableReference)
         }
-        ast::Type::MutReference(inner) => {
-            written_type_arg(inner, resolutions).with_reference(name::RefKind::Mut)
-        }
+        ast::Type::MutReference(inner) => named(inner).with_reference(name::RefKind::Mut),
         ast::Type::Tuple(elems) => name::FqTypeName::tuple(nested(elems)),
         ast::Type::TypePackSpread(spread) => {
             // A pack no item owns is a family's, rejected where it is declared.
@@ -2803,7 +2763,7 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
             };
             // `[..i32]` spreads the pack its signature mints, mapped to `i32`.
             if let Some(pack) = resolutions.repeat_pack(spread.id) {
-                let element = written_type_arg(&Type::Named(spread.clone()), resolutions);
+                let element = named(&Type::Named(spread.clone()));
                 return pack_of(pack, &name::repeat_pack_name(&spread.name))
                     .with_args(vec![element]);
             }
@@ -2825,7 +2785,7 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
             name::FqTypeName::function(
                 ft.is_mut,
                 nested(&ft.params),
-                written_type_arg(&ft.return_type, resolutions),
+                named(&ft.return_type),
                 with_clause,
             )
         }
@@ -2844,6 +2804,9 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
                     let ast::Type::NamespacedGeneric(ns) = ty else {
                         unreachable!("only `base::Assoc` resolves to a projection");
                     };
+                    if let Some(answer) = projected(ns.id) {
+                        return answer;
+                    }
                     name::FqTypeName::written_projection(
                         written_binder(base, &ns.namespace, resolutions),
                         &ns.name,

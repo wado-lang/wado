@@ -110,7 +110,7 @@ theorem skip_eq (data : ByteArray) (i k : Nat) (hik : i ≤ k) (hk : k ≤ data.
 
 /-- A gzip member's header (RFC 1952 section 2.3.1). An optional field FLG
 leaves out is `none`. FNAME and FCOMMENT are the bytes before their zero byte:
-the RFC names them ISO 8859-1, and `core:zlib` reads them as UTF-8
+the RFC names them ISO 8859-1, and `core:deflate` reads them as UTF-8
 (`Zlib/Utf8.lean`). XFL is not read: a decompressor "need not examine" it
 (section 2.3.1.2). -/
 structure GzipHeader where

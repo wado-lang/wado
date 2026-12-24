@@ -52,10 +52,18 @@ pub struct Frame {
     pub fin: bool,
     pub opcode: Opcode,
     pub payload: ByteList,
+    /// The "Per-Message Compressed" bit, RSV1 (RFC 7692 §6): the frame starts
+    /// a compressed message.
+    pub compressed: bool = false,
 }
 
 /// The largest payload a control frame may carry (§5.5).
 pub global MAX_CONTROL_PAYLOAD: i32 = 125;
+
+/// The reserved bits of a frame's first byte (§5.2), and the one of them RFC
+/// 7692 §6 defines.
+global RSV: u8 = 0x70;
+global RSV1: u8 = 0x40;
 
 impl Frame {
     /// The frame's bytes, unmasked, as a server sends it (§5.1).
@@ -83,7 +91,9 @@ impl Frame {
     fn header(&self, masked: bool) -> ByteList {
         let len = self.payload.len();
         let mut out = ByteList::with_capacity(14 + len);
-        out.push((if self.fin { 0x80 } else { 0x00 }) as u8 | self.opcode.bits());
+        let fin_bit: u8 = if self.fin { 0x80 } else { 0x00 };
+        let rsv1: u8 = if self.compressed { RSV1 } else { 0x00 };
+        out.push(fin_bit | rsv1 | self.opcode.bits());
         let mask_bit: u8 = if masked { 0x80 } else { 0x00 };
         if len < 126 {
             out.push(mask_bit | len as u8);
@@ -116,7 +126,7 @@ pub enum Sender {
 
 /// Why a frame could not be read. Each fails the connection (§7.1.7).
 pub variant FrameError {
-    /// A reserved bit is set, and no extension defines it (§5.2).
+    /// A reserved bit is set where no negotiated extension defines it (§5.2).
     ReservedBits,
     /// The opcode is one of the reserved values (§5.2).
     ReservedOpcode(u8),
@@ -152,6 +162,7 @@ impl Error for FrameError {
 struct Header {
     fin: bool,
     opcode: Opcode,
+    compressed: bool,
     /// Where the masking key is in the buffer, for a masked frame.
     mask: Option<i32>,
     /// The header's length in bytes, the masking key included.
@@ -160,11 +171,21 @@ struct Header {
     len: i32,
 }
 
+/// What the header of a frame says before all of its payload has arrived.
+pub struct Arriving {
+    pub opcode: Opcode,
+    /// As `Frame::compressed`.
+    pub compressed: bool,
+    /// The payload's length in bytes.
+    pub len: i32,
+}
+
 /// Reads frames out of bytes as they arrive, however the transport splits
 /// them.
 pub struct FrameDecoder {
     sender: Sender,
     max_payload: i32,
+    compression: bool,
     buffer: ByteList,
     /// Where the next frame starts in `buffer`.
     at: i32,
@@ -172,11 +193,12 @@ pub struct FrameDecoder {
 
 impl FrameDecoder {
     /// A decoder of the frames `sender` sends, refusing a payload longer
-    /// than `max_payload` bytes.
-    pub fn new(sender: Sender, max_payload: i32) -> FrameDecoder
+    /// than `max_payload` bytes. `compression` says whether permessage-deflate
+    /// was negotiated, so that a message may be compressed (RFC 7692 §6).
+    pub fn new(sender: Sender, max_payload: i32, compression: bool = false) -> FrameDecoder
         contract max_payload >= MAX_CONTROL_PAYLOAD
     {
-        return FrameDecoder { sender, max_payload, buffer: [], at: 0 };
+        return FrameDecoder { sender, max_payload, compression, buffer: [], at: 0 };
     }
 
     /// Appends bytes the transport delivered.
@@ -205,14 +227,14 @@ impl FrameDecoder {
         return Ok(Option::Some(frame));
     }
 
-    /// The opcode and payload length of the frame whose header has arrived
-    /// but not all of its payload, read without its payload. None where no
-    /// such frame is next, as for `partial`.
-    pub fn arriving(&self) -> Option<[Opcode, i32]> {
+    /// The frame whose header has arrived but not all of its payload, read
+    /// without its payload. None where no such frame is next, as for
+    /// `partial`.
+    pub fn arriving(&self) -> Option<Arriving> {
         let Some([header, _]) = self.incomplete() else {
             return null;
         };
-        return Option::Some([header.opcode, header.len]);
+        return Option::Some(Arriving { opcode: header.opcode, compressed: header.compressed, len: header.len });
     }
 
     /// The frame whose header has arrived but not all of its payload, with
@@ -249,12 +271,18 @@ impl FrameDecoder {
         }
         let first = self.buffer[self.at];
         let second = self.buffer[self.at + 1];
-        if first & 0x70 != 0 {
+        let opcode = Opcode::from_bits(first & 0x0F);
+        // RFC 7692 §6: control frames and "non-first fragments of a data
+        // message" never carry the bit.
+        let starts_message = opcode matches { Some(_::Text | _::Binary) };
+        let defined: u8 = if self.compression && starts_message { RSV1 } else { 0x00 };
+        if first & RSV & ~defined != 0 {
             return Err(FrameError::ReservedBits);
         }
-        let Some(opcode) = Opcode::from_bits(first & 0x0F) else {
+        let Some(opcode) = opcode else {
             return Err(FrameError::ReservedOpcode(first & 0x0F));
         };
+        let compressed = first & RSV1 != 0;
         let fin = first & 0x80 != 0;
         let masked = second & 0x80 != 0;
         if masked != (self.sender == Sender::Client) {
@@ -295,7 +323,7 @@ impl FrameDecoder {
                 return Ok(null);
             }
         }
-        return Ok(Option::Some(Header { fin, opcode, mask, size, len: len as i32 }));
+        return Ok(Option::Some(Header { fin, opcode, compressed, mask, size, len: len as i32 }));
     }
 
     /// The frame `header` heads, with its payload bytes `from` to `to`
@@ -307,7 +335,7 @@ impl FrameDecoder {
             let mask = self.buffer.slice(key, key + 4).to_list() as ByteList;
             apply_mask(&mut payload, 0, &mask, from);
         }
-        return Frame { fin: header.fin, opcode: header.opcode, payload };
+        return Frame { fin: header.fin, opcode: header.opcode, payload, compressed: header.compressed };
     }
 
     /// The `count`-byte big-endian number `offset` bytes into the frame.

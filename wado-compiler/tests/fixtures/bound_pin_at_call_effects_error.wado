@@ -1,0 +1,20 @@
+// The pin is held to the effects the call binds, so a pure closure names
+// another type than the one the impl binds.
+use { println, Stdout } from "core:cli";
+
+trait Super with () { type Out; fn sup(&self) -> i32; }
+
+struct S {}
+impl Super for S {
+    type Out = fn() with Stdout;
+    fn sup(&self) -> i32 { return 1; }
+}
+
+fn direct<effect E, T: Super<Out = fn() with E>>(g: fn() with E, t: T) -> i32 { return t.sup(); }
+
+test {
+    assert direct(|| {}, S {}) == 1;
+}
+
+__DATA__
+{"compile_error": "type 'S' does not satisfy the associated type 'Super::Out = fn() -> ()'"}

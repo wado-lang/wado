@@ -1,8 +1,5 @@
-use { Connection, Event, Frame, FrameDecoder, Limits, Opcode, Sender, is_sendable_code } from "../src/lib.wado";
-
-fn bytes(text: String) -> ByteList {
-    return text.bytes().collect();
-}
+use { Connection, Event, Frame, Limits, Opcode, is_sendable_code } from "../src/lib.wado";
+use { bytes, closed_with, receive, sent_frames } from "./support/connection.wado";
 
 fn from_client(fin: bool, opcode: Opcode, payload: ByteList) -> ByteList {
     return Frame { fin, opcode, payload }.encode_masked(0x12345678);
@@ -15,29 +12,9 @@ fn close_body(code: u16, reason: String) -> ByteList {
     return body;
 }
 
-/// Pushes `input`, and takes every event it completes.
-fn receive(connection: &mut Connection, input: &ByteList) -> List<Event> {
-    connection.push(input);
-    let mut events: List<Event> = [];
-    while let Some(event) = connection.next() {
-        events.push(event);
-    }
-    return events;
-}
-
 /// The frames the connection has queued for the client.
 fn sent(connection: &mut Connection) -> List<Frame> {
-    let mut decoder = FrameDecoder::new(Sender::Server, 1 << 20);
-    decoder.push(&connection.take_outgoing());
-    let mut frames: List<Frame> = [];
-    while let Some(frame) = decoder.next().unwrap() {
-        frames.push(frame);
-    }
-    return frames;
-}
-
-fn closed_with(events: &List<Event>, code: u16, clean: bool) -> bool {
-    return events.len() == 1 && events[0] matches { Closed(closure) && closure.code == code && closure.clean == clean };
+    return sent_frames(connection, false);
 }
 
 /// The code of the Close frame the connection sent, the only frame it sent.

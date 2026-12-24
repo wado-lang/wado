@@ -1,0 +1,34 @@
+//! What the tests share to drive a `Connection` by hand.
+
+use { Connection, Event, Frame, FrameDecoder, Sender } from "../../src/lib.wado";
+
+internal fn bytes(text: String) -> ByteList {
+    return text.bytes().collect();
+}
+
+/// Pushes `input`, and takes every event it completes.
+internal fn receive(connection: &mut Connection, input: &ByteList) -> List<Event> {
+    connection.push(input);
+    let mut events: List<Event> = [];
+    while let Some(event) = connection.next() {
+        events.push(event);
+    }
+    return events;
+}
+
+/// The frames the connection has queued for the client. `compression` says
+/// whether any may be compressed.
+internal fn sent_frames(connection: &mut Connection, compression: bool) -> List<Frame> {
+    let mut decoder = FrameDecoder::new(Sender::Server, 1 << 24, compression);
+    decoder.push(&connection.take_outgoing());
+    let mut frames: List<Frame> = [];
+    while let Some(frame) = decoder.next().unwrap() {
+        frames.push(frame);
+    }
+    return frames;
+}
+
+/// Whether `events` is only the end of the connection with `code`.
+internal fn closed_with(events: &List<Event>, code: u16, clean: bool) -> bool {
+    return events.len() == 1 && events[0] matches { Closed(closure) && closure.code == code && closure.clean == clean };
+}

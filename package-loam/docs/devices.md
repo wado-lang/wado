@@ -121,7 +121,7 @@ axes. A tensor is `G::Tensor<E, Axes>`, a node of the graph being built.
 - `Recorder`'s `Graph` records the nodes. The runtime runs `build` once per
   shape class into a `Recorder` and hands the recording to the backend, whose
   `Backend` trait compiles and runs it.
-- `Cpu`'s `Graph` computes each node as it is called. `Cpu` runs a recording
+- `CpuBackend`'s `Graph` computes each node as it is called. `CpuBackend` runs a recording
   node by node through it, so it runs the same recording as the devices and
   stays the reference they are held to.
 - `WebGpuBackend`'s `Graph` computes each node through its device kernels, and
@@ -160,7 +160,7 @@ into the operations above, as StableHLO's `composite` does. A device that has a
 kernel for the composite runs that kernel, and any other device runs the
 decomposition. In `Graph` a composite is a method whose default body is the
 decomposition, which a device with a kernel overrides. `PjrtBackend` runs
-every decomposition. `Cpu` runs each one except `quantized_product` and
+every decomposition. `CpuBackend` runs each one except `quantized_product` and
 `quantized_gather`, which it computes a row of the weight at a time, rounded as
 the decomposition rounds.
 
@@ -223,7 +223,7 @@ A matched subgraph is the composite's decomposition as it stands, with every
 choice it makes kept: a scale applied by `Div` or by `Mul`, a mask of f32's
 lowest value, as GPT-2's is, rather than negative infinity, and that mask before
 the bias rather than after it. A padded position reads negative infinity past
-the composite's `reach`, as the softmax of the parts does. So `Cpu` computes what
+the composite's `reach`, as the softmax of the parts does. So `CpuBackend` computes what
 the graph says. A kernel may differ from its decomposition only in what
 [WEP: Loam § Results Are Held to a Tolerance, Not to the Bit](../../docs/wep-2026-09-20-loam.md#results-are-held-to-a-tolerance-not-to-the-bit)
 already allows: the order of a sum, a fused multiply-add, and an online
@@ -461,7 +461,7 @@ and a program for each shape class it has met. The caller owns it, and
 - `Model` is shared by every request; `Cache` is one request's, or a row each
   in `Requests`. The experts a routing loads stay in the model, beside the
   source it reads them from.
-- On `Cpu` a program is the recording and the values of its nodes that read no
+- On `CpuBackend` a program is the recording and the values of its nodes that read no
   argument.
 
 ### What this changes
@@ -486,7 +486,7 @@ and a program for each shape class it has met. The caller owns it, and
 
 ### The graph on the CPU
 
-Gemma 3 (270M) picking 8 greedy tokens a prompt on `Cpu`, the test CPU time of
+Gemma 3 (270M) picking 8 greedy tokens a prompt on `CpuBackend`, the test CPU time of
 each entry, the weights' loading included:
 
 | Entry                                        | Ratio to `compute` |
@@ -726,13 +726,13 @@ chip: the plugin asks 34.74 GB of temporaries for that program, past its
   it. Where the CPU keeps a NaN, `Relu` among them, the device may give a number.
 - A loop on WebGPU copies what it carries to a new buffer of the pass at each
   step, and those stay until the pass's end. Each also takes a new bind group.
-- GPT-2 (124M)'s `compute` on `Cpu` takes 1.9 times the kernel pass's time a
+- GPT-2 (124M)'s `compute` on `CpuBackend` takes 1.9 times the kernel pass's time a
   token, and Gemma 3's 4 times
-  ([measured](./webgpu.md#measurements)). `Cpu` reads each weight from a
+  ([measured](./webgpu.md#measurements)). `CpuBackend` reads each weight from a
   `List`, where the kernel pass read packed vectors from linear memory.
-- On `Cpu` a pass still copies the cache it writes into, since `scatter`
+- On `CpuBackend` a pass still copies the cache it writes into, since `scatter`
   returns a new tensor.
-- On `Cpu` a step of `decode` also runs the sampler's graph, which a greedy
+- On `CpuBackend` a step of `decode` also runs the sampler's graph, which a greedy
   `compute` leaves to the host, so it takes longer than a `compute`
   ([measured](#the-graph-on-the-cpu)).
 - A pass on WebGPU holds every tensor it computes at once, and the device memory

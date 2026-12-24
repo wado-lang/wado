@@ -1,0 +1,42 @@
+// A blanket's bound is checked at the type a later use settles the receiver
+// to, whichever way the call leaves the argument open.
+
+struct Duo<A, B> {
+    a: List<A>,
+    b: List<B>,
+}
+
+trait Holds {}
+
+impl Holds for Duo<i32, bool> {}
+
+trait Build with () {
+    fn build() -> Option<Self>;
+}
+
+impl<X: Holds> Build for X {
+    fn build() -> Option<X> {
+        return null;
+    }
+}
+
+fn takes(d: Option<Duo<i32, u8>>) -> bool {
+    return d matches { null };
+}
+
+export fn run() {
+    let hole = Duo::<i32, _>::build();
+    let _ = takes(hole);
+    let bare = Duo::build();
+    let _ = takes(bare);
+}
+
+__DATA__
+{
+    "compile_error": "type 'Duo<i32, u8>' does not implement trait 'Holds' required by bound on 'X'",
+    "compile_errors_contains": [
+        ":28:16: analysis error: type 'Duo<i32, u8>' does not implement trait 'Holds' required by bound on 'X'",
+        ":30:16: analysis error: type 'Duo<i32, u8>' does not implement trait 'Holds' required by bound on 'X'"
+    ],
+    "compile_error_count": 2
+}

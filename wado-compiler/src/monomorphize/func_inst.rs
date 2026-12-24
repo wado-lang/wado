@@ -2971,16 +2971,8 @@ impl Monomorphizer {
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
         let referent = type_table.peel_spelled_refs(receiver);
         let mut slots = open_slots(&template, &receiver_args, type_table)?;
-        // A block on a reference is asked at that reference to the link of
-        // the referent's newtype chain the block names.
-        let link = type_table.link_at_impl_target(block, referent);
-        let asked_receiver = match type_table.get(type_table.impl_target_whole(block)) {
-            ResolvedType::Ref(_) => type_table.intern(ResolvedType::Ref(link)),
-            ResolvedType::MutRef(_) => type_table.intern(ResolvedType::MutRef(link)),
-            _ => referent,
-        };
         let ask = ImplAsk::Whole {
-            receiver: Some(asked_receiver),
+            receiver: Some(type_table.receiver_at_impl_target(block, referent)),
             trait_args: asked,
         };
         let solver = type_table.solver();

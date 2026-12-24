@@ -23,7 +23,7 @@ use {
     RecordOptionGpuSize64,
     Webgpu,
 } from "wasi:webgpu";
-use { Backend, Cpu, PjrtBackend, Tensor, WebGpuBackend } from "wado-lang:loam";
+use { Backend, CpuBackend, PjrtBackend, Tensor, WebGpuBackend } from "wado-lang:loam";
 use { PjrtHost } from "wado-lang:pjrt";
 use { EXACT, TOLERANCE, assert_close } from "./oracle.wado";
 
@@ -39,7 +39,7 @@ pub trait OperatorCase with _ {
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed;
 
     /// What `build` gives, each operation run as it is added.
-    fn built(cpu: &mut Cpu, inputs: &Inputs) -> Computed;
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed;
 }
 
 /// One tensor a case's text spells: its extents, and its elements as written,
@@ -155,11 +155,11 @@ fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, tolerance: f32,
     }
 }
 
-/// `Cpu` agrees both ways a module runs: through the program `compute`
+/// `CpuBackend` agrees both ways a module runs: through the program `compute`
 /// compiles, and as `build` adds each operation.
 pub fn agrees_on_cpu<C: OperatorCase>(tolerance: f32 = TOLERANCE) with _ {
     let [inputs, want] = stated::<C>();
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     assert_agrees::<C>(C::computed(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
     assert_agrees::<C>(C::built(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
 }

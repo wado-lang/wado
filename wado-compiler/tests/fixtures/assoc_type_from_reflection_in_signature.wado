@@ -1,0 +1,25 @@
+// A signature may name an associated type of a concrete type that only its
+// reflection answers: `Point: Shape` holds through the fields of `Point`.
+
+trait Shape with () {
+    type Fields;
+}
+
+impl<T: ReflectStruct<FieldTypes = [..F]>, ..F> Shape for T {
+    type Fields = [..F];
+}
+
+struct Point {
+    x: i32,
+    y: String,
+}
+
+type FieldsOf<S: Shape> = S::Fields;
+
+fn first_field(fields: FieldsOf<Point>) -> i32 {
+    return fields.0;
+}
+
+test "a signature reads what a type's reflection binds" {
+    assert first_field([7, "a"]) == 7;
+}

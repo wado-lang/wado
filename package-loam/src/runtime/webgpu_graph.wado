@@ -51,7 +51,7 @@ use {
 use {
     Attention,
     BinaryOp,
-    Cpu,
+    CpuBackend,
     CpuTensor,
     Element,
     Float,
@@ -1224,7 +1224,7 @@ fn kept_on_host(kind: ElementKind, k: KeptWeight) -> Any<WebGpuBackend> {
     };
 }
 
-/// What `Cpu` computed, which is never a weight it keeps.
+/// What `CpuBackend` computed, which is never a weight it keeps.
 fn hosted<E: Element, Axes>(t: CpuTensor<E, Axes>) -> Placed<E, Axes> {
     return Placed::Host(*t.value());
 }
@@ -1235,7 +1235,7 @@ fn hosted<E: Element, Axes>(t: CpuTensor<E, Axes>) -> Placed<E, Axes> {
 /// a product at a time.
 internal fn joined_products(recorded: &Recorded, words: i32) -> List<[List<Kernel>, bool]> {
     let mut joined: List<[List<Kernel>, bool]> = [];
-    for let launch of planned(recorded, &splats_of(&constants(&mut Cpu {}, recorded))).flattened() {
+    for let launch of planned(recorded, &splats_of(&constants(&mut CpuBackend {}, recorded))).flattened() {
         let [ks, paired] = match launch {
             Joined(ks) => [ks, false],
             Paired(p) => [[p.first, p.second] as List<Kernel>, true],
@@ -1350,7 +1350,7 @@ fn weight_rows(
 fn kept_splat(
     g: &mut WebGpuBackend,
     splat: f32,
-    value: &Any<Cpu>,
+    value: &Any<CpuBackend>,
 ) -> Any<WebGpuBackend> with (_, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
     let key = `${kind_of(value)} ${splat.to_bits()} ${extents_of_any(&g.cpu, value):?}`;
     if let Some(kept) = g.kept_splats.get(key) {
