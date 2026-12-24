@@ -10,7 +10,7 @@ use crate::defs::DefId;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::tir::{EffectRef, EffectRows, InferVarId, ResolvedType, StructDef, TypeId};
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredBound, TypeTable};
 
 use super::Elaborator;
 use super::call::assoc_target_slot;
@@ -28,7 +28,7 @@ use super::typecheck::{Dereference, SlotFrame, TypeCheckResult, check_assignable
 use super::types::TypeError;
 use super::tysys::TypeSystem;
 use super::util;
-use crate::ast::{AssocTypeBound, AstId, AstIdSpace, GenericParam};
+use crate::ast::{self, AstId, AstIdSpace, GenericParam};
 use crate::elaborator::sem::TypeAnnotations;
 use crate::elaborator::sem::types::{
     BodyFacts, BodyFactsLens, ClosureCaptureInfo, ForOfIteratorInfo, GenericInstantiation,
@@ -111,7 +111,7 @@ pub(super) enum Obligation {
     Bound {
         var: TypeId,
         param: String,
-        bound: DeclaredBound,
+        bound: SlotBound,
         span: Span,
     },
     /// `var`'s answer is a function type fitting under the closure type
@@ -133,6 +133,8 @@ pub(super) enum Obligation {
     },
     /// An associated-type equality of a bound on a slot a variable fills.
     Projection(ProjectionLink),
+    /// Bounds on the associated types of an argument still open.
+    Members(Box<MembersOwed>),
     /// An impl a call committed to while its receiver held variables. Asked
     /// only once the body ends: a reported error can be the very bound it
     /// left, so only a clean program owes the answer.
@@ -158,6 +160,17 @@ struct UnwalkedDefaults {
     message: String,
 }
 
+/// What a bound on an argument says of its trait's associated types
+/// (`H: Holder<Item: Ord>`), read once the argument is answered.
+pub(super) struct MembersOwed {
+    pub(super) owner: TypeId,
+    /// A pack's bound holds of each element of the tuple the pack answers.
+    pub(super) each_element: bool,
+    /// The bound as the call reads it.
+    pub(super) bound: DeclaredBound,
+    pub(super) span: Span,
+}
+
 /// An associated-type equality of a bound on a slot the call deferred
 /// (`S: ReflectStruct<FieldTypes = [..F]>`, `H: Holder<Item = i32>`): once the
 /// owner is answered, its projection answers the right side, or is held to it.
@@ -170,9 +183,29 @@ pub(super) struct ProjectionLink {
     pub(super) trait_: DefId,
     /// The bound's own arguments as the call read them.
     pub(super) written: Vec<TypeId>,
-    pub(super) assoc: AssocTypeBound,
+    pub(super) assoc: PinnedMember,
     pub(super) trait_name: String,
     pub(super) span: Span,
+}
+
+/// The associated type an equality in a bound pins.
+#[derive(Clone)]
+pub(super) struct PinnedMember {
+    pub(super) name: String,
+    /// The right side is a tuple a pack is spread in (`Items = [..F]`), which
+    /// takes the elements of a tuple alone.
+    pub(super) spreads_pack: bool,
+}
+
+impl PinnedMember {
+    pub(super) fn of(pin: &ast::AssocTypeBound) -> Self {
+        let spreads_pack = matches!(&pin.ty, ast::Type::Tuple(elements)
+            if elements.iter().any(|e| matches!(e, ast::Type::TypePackSpread(_))));
+        Self {
+            name: pin.name.clone(),
+            spreads_pack,
+        }
+    }
 }
 
 impl InferHoleTable {
@@ -222,6 +255,7 @@ impl InferHoleTable {
                 | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
                 | Obligation::Projection(_)
+                | Obligation::Members(_)
                 | Obligation::Selection(_)
                 | Obligation::Check(_) => unreachable!("partitioned to the pending ones"),
             })
@@ -289,7 +323,7 @@ impl Extent {
 /// A trait bound a slot declared: the trait its reference site names, with the
 /// arguments it writes, and the spelling that site wrote.
 #[derive(Clone, Debug)]
-pub(crate) struct DeclaredBound {
+pub(crate) struct SlotBound {
     pub(crate) trait_: FqTraitName,
     pub(crate) written: String,
     /// A pack's bound (`..F: Make`), which binds each element of the tuple
@@ -498,7 +532,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         owner: String,
         param_name: String,
-        bounds: Vec<DeclaredBound>,
+        bounds: Vec<SlotBound>,
     ) -> TypeId {
         let blame = Blame {
             span,
@@ -534,7 +568,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self_binding: Option<SelfBinding>,
         impl_args: &[(ParamRef, TypeId)],
         rows: BoundRows<'_>,
-    ) -> Vec<DeclaredBound> {
+    ) -> Vec<SlotBound> {
         // A variable stays named, for the re-check to read its answer; a
         // parameter is the body's, whose frame the re-check is asked in.
         let at_impl: Vec<(FqTypeName, FqTypeName)> = {
@@ -562,7 +596,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     Some(at) => TypeTable::trait_at_rows(&trait_, at),
                     None => trait_,
                 };
-                Some(DeclaredBound {
+                Some(SlotBound {
                     trait_: spelled_at(&trait_, &at_impl),
                     written: b.name,
                     each_element: param.is_pack,
@@ -639,6 +673,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Obligation::Bound { .. }
                 | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
+                | Obligation::Members(_)
                 | Obligation::Selection(_)
                 | Obligation::Check(_)
                 | Obligation::Pending(_) => false,
@@ -667,6 +702,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
                 | Obligation::Projection(_)
+                | Obligation::Members(_)
                 | Obligation::Selection(_)
                 | Obligation::Check(_)
                 | Obligation::Pending(_) => None,
@@ -838,7 +874,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         var: TypeId,
         param_name: String,
-        bounds: Vec<DeclaredBound>,
+        bounds: Vec<SlotBound>,
         span: Span,
     ) {
         if bounds.is_empty() {
@@ -864,7 +900,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         param: &GenericParam,
         type_arg: TypeId,
-        bounds: Vec<DeclaredBound>,
+        bounds: Vec<SlotBound>,
         span: Span,
     ) {
         if bounds.is_empty() {
@@ -1519,7 +1555,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             target,
                             trait_,
                             written: written.clone(),
-                            assoc: assoc.clone(),
+                            assoc: PinnedMember::of(assoc),
                             trait_name: bound.written_name(),
                             span,
                         }));
@@ -1565,9 +1601,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         var: TypeId,
         param: &str,
-        bound: DeclaredBound,
+        bound: SlotBound,
         span: Span,
-    ) -> Option<DeclaredBound> {
+    ) -> Option<SlotBound> {
         let Some(bound) = self.settled_bound(var, &bound) else {
             self.settle_bound_args_by_sole_impl(var, &bound);
             return Some(bound);
@@ -1594,6 +1630,38 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 span,
             );
         }
+        None
+    }
+
+    /// Ask `owed`, now where its owner is answered.
+    pub(super) fn owe_members(&mut self, owed: MembersOwed) {
+        if let Some(open) = self.ask_members(Box::new(owed)) {
+            self.infer_holes.require(Obligation::Members(open));
+        }
+    }
+
+    /// Ask `owed` at what its variables settled to, itself back where its owner
+    /// or an argument of its trait is still open. An owner that does not meet
+    /// the bound has no such members, and is reported where the bound is asked.
+    fn ask_members(&mut self, mut owed: Box<MembersOwed>) -> Option<Box<MembersOwed>> {
+        owed.owner = self.apply_infer_holes(owed.owner);
+        owed.bound = owed.bound.map_types(&mut |ty| self.apply_infer_holes(ty));
+        let trait_ = &owed.bound.trait_;
+        if !self.is_settled(owed.owner) || trait_.args.iter().any(|&arg| !self.is_settled(arg)) {
+            return Some(owed);
+        }
+        self.in_body_frame(|this| {
+            let asked = this
+                .tysys
+                .type_table
+                .borrow()
+                .trait_ref_name(&owed.bound.trait_);
+            for subject in this.tysys.bound_subjects(owed.each_element, owed.owner) {
+                if (this.tysys).type_implements_trait(&this.annotate_ctx, subject, &asked) {
+                    this.enforce_members(subject, &owed.bound, owed.span);
+                }
+            }
+        });
         None
     }
 
@@ -1659,6 +1727,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Obligation::Projection(link) => {
                 (!self.settle_projection_link(&link)).then_some(Obligation::Projection(link))
             }
+            Obligation::Members(owed) => self.ask_members(owed).map(Obligation::Members),
             Obligation::Selection(_) | Obligation::Pending(_) => Some(obligation),
             Obligation::Check(check) => {
                 let actual = self.apply_infer_holes(check.actual);
@@ -1688,7 +1757,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// `bound` with the variables its own arguments name answered
     /// (`T: Pick<U>` with `U` awaiting `1.5`), once they and `var` all are.
-    fn settled_bound(&self, var: TypeId, bound: &DeclaredBound) -> Option<DeclaredBound> {
+    fn settled_bound(&self, var: TypeId, bound: &SlotBound) -> Option<SlotBound> {
         if !self.is_settled(self.apply_infer_holes(var)) {
             return None;
         }
@@ -1702,7 +1771,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             _ => None,
         });
-        (!open.get()).then(|| DeclaredBound {
+        (!open.get()).then(|| SlotBound {
             trait_,
             written: bound.written.clone(),
             each_element: bound.each_element,
@@ -1713,7 +1782,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// its trait that `var`'s answer has: with `impl Source<i32> for One`
     /// alone, `One: Source<?A>` says `?A` is `i32`, as `one.first()` says.
     /// Several impls leave them to the rest of the body.
-    pub(super) fn settle_bound_args_by_sole_impl(&mut self, var: TypeId, bound: &DeclaredBound) {
+    pub(super) fn settle_bound_args_by_sole_impl(&mut self, var: TypeId, bound: &SlotBound) {
         let subject = self.apply_infer_holes(var);
         if bound.each_element || !self.is_settled(subject) {
             return;
@@ -1934,7 +2003,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .filter_map(|obligation| match obligation {
                 Obligation::Selection(commitment) => Some(commitment),
                 // An owner closed behind a report has no projection to give.
-                Obligation::Projection(_) => None,
+                Obligation::Projection(_) | Obligation::Members(_) => None,
                 Obligation::Bound { .. }
                 | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }

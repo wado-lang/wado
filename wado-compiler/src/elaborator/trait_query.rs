@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::hashmap::{IndexMap, IndexSet};
 
@@ -15,10 +16,10 @@ use crate::name::{FqTypeName, Receiver, TypeHead, display_generic_name};
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, StructDef, TypeArgMap, TypeId, TypeParamId};
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredAsk, DeclaredBound, TypeTable};
 
 use super::callee::CalleeRef;
-use super::infer_hole::{DeclaredBound, Obligation, ProjectionLink};
+use super::infer_hole::{MembersOwed, Obligation, PinnedMember, ProjectionLink, SlotBound};
 use super::method_lookup::ImplParamSlots;
 use super::scope::{
     BinderInScope, BoundSelf, BoundsOf, ElaboratedBound, FamilySite, ParamRef, ResolvedBound,
@@ -530,21 +531,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // the bounds the declaration gives them and nothing more.
             self.with_assoc_params(*owner, &decl.name, &decl.type_params, Some(site), |scope| {
                 let owed = scope.bounds_at(*owner, &decl.name, site, &sig.params);
-                scope.enforce_trait_refs(type_id, &owed, &binding.name, binding.span);
-                // A header whose arguments name no type is reported as such.
-                let Some(args) = &site.trait_args else {
-                    return;
-                };
-                scope.in_clause_space(*owner, args, &[], site.base, |e, self_binding| {
-                    for bound in &decl.bounds {
-                        e.enforce_assoc_type_bounds(
-                            type_id,
-                            bound,
-                            Some(self_binding),
-                            binding.span,
-                        );
-                    }
-                });
+                scope.enforce_declared_bounds(type_id, owed, &binding.name, binding.span);
             });
         }
     }
@@ -566,20 +553,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let agrees = decl.type_params.len() == binding.type_params.len()
             && (site.trait_args.is_none() || {
                 let declared = self.param_bounds_at(owning_trait, &decl.name, site, &sig.params);
-                let written: Vec<Vec<TraitRef>> = self.with_assoc_params(
+                let written = self.with_assoc_params(
                     owning_trait,
                     &decl.name,
                     &binding.type_params,
                     None,
                     |e| e.family_param_bounds(owning_trait, &decl.name, &binding.type_params),
                 );
-                declared.iter().zip(&written).all(|(d, w)| {
-                    d.len() == w.len()
-                        && d.iter().all(|bound| {
-                            w.iter()
-                                .any(|b| bound.decl == b.decl && bound.args == b.args)
-                        })
-                })
+                (declared.iter().zip(&written)).all(|(d, w)| DeclaredBound::all_same(d, w))
             });
         if agrees {
             return;
@@ -897,28 +878,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .real_bounds()
                     .iter()
                     .filter_map(|bound| {
-                        let named = self.tysys.bound_written(bound)?;
-                        let pick = vec![true; bound.type_args.len()];
-                        Some(self.with_type_params_bound(&space, |e| {
-                            let trait_ = e.trait_named_with_resolved_args(named, bound, &pick);
-                            let pins = bound
-                                .assoc_types
-                                .iter()
-                                .map(|pin| {
-                                    let ty = e.resolve_type(&pin.ty);
-                                    let ty = e
-                                        .tysys
-                                        .type_table
-                                        .borrow_mut()
-                                        .substitute_effect_rows(ty, renamed);
-                                    (pin.name.clone(), ty)
-                                })
-                                .collect();
-                            ResolvedBound {
-                                trait_: TypeTable::trait_at_rows(&trait_, renamed),
-                                pins,
-                            }
-                        }))
+                        self.with_type_params_bound(&space, |e| e.bound_at_rows(bound, renamed))
                     })
                     .collect()
             })
@@ -947,6 +907,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &EffectRows::default(),
             method.name_span,
         );
+    }
+
+    /// `bound` resolved in this frame, with the effect rows it writes as
+    /// `renamed` answers them. `None` for a bound naming no trait.
+    fn bound_at_rows(
+        &mut self,
+        bound: &ast::TraitBound,
+        renamed: &EffectRows,
+    ) -> Option<ResolvedBound> {
+        let named = self.tysys.bound_written(bound)?;
+        let decl = named.canonical()?;
+        let pick = vec![true; bound.type_args.len()];
+        let trait_ = self.trait_named_with_resolved_args(named, bound, &pick);
+        let trait_env = Arc::clone(&self.tysys.trait_env);
+        let pinned = |e: &mut Self, ty: &&ast::Type| {
+            let ty = e.resolve_type(ty);
+            let mut table = e.tysys.type_table.borrow_mut();
+            table.substitute_effect_rows(ty, renamed)
+        };
+        let members = (trait_env.asked_members(&decl, bound).iter())
+            .map(|member| member.read_in(self, pinned, |e, bound| e.bound_at_rows(bound, renamed)))
+            .collect();
+        Some(ResolvedBound {
+            trait_: TypeTable::trait_at_rows(&trait_, renamed),
+            members,
+        })
     }
 
     /// Require each handler method to take and return what its operation
@@ -3468,6 +3454,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 });
             }
+            self.owe_member_bounds(params, &site, param, type_arg, self_binding, span);
             for bound in &param.real_bounds() {
                 // `Self` where no receiver binds one was rejected where the
                 // bound was written, as `reject_self_in_bounds` reports.
@@ -3492,7 +3479,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if let Some(trait_) = &declared
                     && (!rigid || reads_open_slot(trait_, &at_call, &frame_binders))
                 {
-                    let owed = DeclaredBound {
+                    let owed = SlotBound {
                         trait_: spelled_at(trait_, &at_call),
                         written: bound.name.clone(),
                         each_element: param.is_pack,
@@ -3517,7 +3504,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // parameters, `N: ReflectNewtype<Base = B>`, which means
                     // what the call binds `B` to.
                     self.with_declared_params_bound(params, &site, self_binding, |e| {
-                        e.enforce_assoc_type_bounds(subject, bound, self_binding, span);
+                        e.enforce_pins(subject, bound, self_binding, span);
                     });
                 }
             }
@@ -3588,20 +3575,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.bound_args_where_written(&found, &ParamSpace::new())
     }
 
-    /// [`Self::enforce_single_bound_args`] for each of `refs`, bounds already
+    /// [`Self::enforce_declared_bound`] for each of `bounds`, already
     /// instantiated as types, owed by `param_name`.
-    pub(super) fn enforce_trait_refs(
+    pub(super) fn enforce_declared_bounds(
         &mut self,
         type_arg: TypeId,
-        refs: &[TraitRef],
+        bounds: Vec<DeclaredBound>,
         param_name: &str,
         span: Span,
     ) {
         self.owe_bounds(OwedBounds {
             span,
-            owed: Owed::TraitRefs {
+            owed: Owed::Bounds {
                 type_arg,
-                refs: refs.to_vec(),
+                bounds,
                 param_name: param_name.to_string(),
             },
         });
@@ -3670,11 +3657,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let written = self.bound_args_where_written(&bound, &ParamSpace::new());
                 self.check_trait_ref_arg_bounds(trait_, &written, subject, span);
             }
-            Owed::TraitRefs {
+            Owed::Bounds {
                 type_arg,
-                refs,
+                bounds,
                 param_name,
-            } => self.answer_trait_refs(type_arg, &refs, &param_name, span),
+            } => {
+                for bound in &bounds {
+                    self.enforce_declared_bound(type_arg, bound, &param_name, span);
+                }
+            }
         }
     }
 
@@ -3713,17 +3704,46 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    fn answer_trait_refs(&self, type_arg: TypeId, refs: &[TraitRef], param_name: &str, span: Span) {
-        for trait_ref in refs {
-            let (trait_name, trait_) = {
-                let table = self.tysys.type_table.borrow();
-                (
-                    table.decl_name(trait_ref.decl).to_string(),
-                    table.trait_ref_name(trait_ref),
-                )
-            };
-            self.enforce_single_bound_args(type_arg, &trait_name, Some(&trait_), param_name, span);
+    /// Hold `type_arg` to `bound`, owed by `param_name`: its trait, then what it
+    /// says of the trait's associated types. A bound reading an open variable
+    /// waits for its answer, and may settle it.
+    fn enforce_declared_bound(
+        &mut self,
+        type_arg: TypeId,
+        bound: &DeclaredBound,
+        param_name: &str,
+        span: Span,
+    ) {
+        let (written, trait_, open) = {
+            let table = self.tysys.type_table.borrow();
+            let args = bound.trait_.args.iter();
+            (
+                table.decl_name(bound.trait_.decl).to_string(),
+                table.trait_ref_name(&bound.trait_),
+                args.chain([&type_arg])
+                    .any(|&ty| table.contains_infer_var(ty)),
+            )
+        };
+        if !open {
+            if self.enforce_single_bound_args(type_arg, &written, Some(&trait_), param_name, span) {
+                self.enforce_members(type_arg, bound, span);
+            }
+            return;
         }
+        let witness = self.mint_infer_var();
+        self.equate(witness, type_arg);
+        let owed = SlotBound {
+            trait_,
+            written,
+            each_element: false,
+        };
+        self.attach_infer_var_bounds(witness, param_name.to_string(), vec![owed], span);
+        self.owe_members(MembersOwed {
+            owner: type_arg,
+            each_element: false,
+            bound: bound.clone(),
+            span,
+        });
     }
 
     /// Whether one concrete type argument meets one trait bound — the primitive
@@ -3900,10 +3920,135 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect()
     }
 
+    /// Owe of `type_arg`, given for `param`, what `param`'s bounds put on their
+    /// traits' associated types. `params` declare `param`, and the call stands
+    /// each at what `space` gives it.
+    pub(super) fn owe_member_bounds(
+        &mut self,
+        params: &[ast::GenericParam],
+        space: &[(ParamRef, TypeId)],
+        param: &ast::GenericParam,
+        type_arg: TypeId,
+        self_binding: Option<SelfBinding>,
+        span: Span,
+    ) {
+        for bound in &param.bounds {
+            let asked = self.with_declared_params_bound(params, space, self_binding, |e| {
+                e.asked_of_members(bound, self_binding)
+            });
+            if let Some(bound) = asked {
+                self.owe_members(MembersOwed {
+                    owner: type_arg,
+                    each_element: param.is_pack,
+                    bound,
+                    span,
+                });
+            }
+        }
+    }
+
+    /// `bound` resolved in this frame with the bounds it puts on its trait's
+    /// associated types, what it pins one to left out: that is
+    /// [`Self::enforce_pins`]'s to read. `None` where it puts none.
+    fn asked_of_members(
+        &mut self,
+        bound: &ast::TraitBound,
+        self_binding: Option<SelfBinding>,
+    ) -> Option<DeclaredBound> {
+        if bound.assoc_bounds.is_empty() {
+            return None;
+        }
+        let mut asking = bound.clone();
+        asking.assoc_types.clear();
+        self.under_self_binding(self_binding, |e| e.resolve_bound(&asking))
+    }
+
+    /// Hold `subject`, which meets `bound`, to what it says of its trait's
+    /// associated types: `T: Holder<Item: Ord>` asks `Ord` of what `T`'s impl
+    /// binds `Item` to.
+    pub(super) fn enforce_members(&mut self, subject: TypeId, bound: &DeclaredBound, span: Span) {
+        for member in &bound.members {
+            match &member.asks {
+                DeclaredAsk::Pin(expected) => {
+                    let pinned = PinnedMember {
+                        name: member.name.clone(),
+                        spreads_pack: false,
+                    };
+                    let trait_name = (self.tysys.type_table.borrow())
+                        .decl_name(bound.trait_.decl)
+                        .to_string();
+                    let expected = self.answer_frame_projections(*expected);
+                    self.enforce_pin(subject, &bound.trait_, &trait_name, pinned, expected, span);
+                }
+                DeclaredAsk::Bounds(bounds) => {
+                    let Some(ty) = self.member_on(subject, &bound.trait_, &member.name) else {
+                        continue;
+                    };
+                    let owed_by = {
+                        let table = self.tysys.type_table.borrow();
+                        format!("{}::{}", table.decl_name(bound.trait_.decl), member.name)
+                    };
+                    for bound in bounds {
+                        self.enforce_declared_bound(ty, bound, &owed_by, span);
+                    }
+                }
+            }
+        }
+    }
+
+    /// What `subject`, which meets `trait_`, has for the associated type `assoc`
+    /// it declares or inherits: what its impl binds, or for a type only bounds
+    /// describe, what they pin, else the projection. `None` where an argument
+    /// of the trait names no type, which is reported as such.
+    fn member_on(&mut self, subject: TypeId, trait_: &TraitRef, assoc: &str) -> Option<TypeId> {
+        let trait_args = self.bound_args_on(trait_, subject);
+        let answered = (self.tysys.type_table.borrow_mut()).answer_projection(
+            subject,
+            &trait_.decl,
+            trait_args.as_deref(),
+            assoc,
+            &[],
+        );
+        if let Some(member) =
+            answered.or_else(|| self.concrete_reflect_assoc_type(subject, trait_.decl, assoc))
+        {
+            return Some(member);
+        }
+        let trait_env = Arc::clone(&self.tysys.trait_env);
+        let declaring = trait_env
+            .trait_declaring_assoc_type(&trait_.decl, assoc)
+            .expect("a resolved bound names members its trait has");
+        let at = self.trait_args_at(trait_.decl, subject, &trait_.args)?;
+        let at = if declaring == trait_.decl {
+            at
+        } else {
+            self.args_inherited(trait_.decl, &at, subject, declaring)
+                .pop()?
+        };
+        let pinned =
+            self.frame_projection_of_trait(BoundsOf::Type(subject), declaring, Some(&at), assoc);
+        pinned.or_else(|| Some(self.make_projection_at(subject, at, declaring, assoc, &[])))
+    }
+
+    /// Check what `bound`, which `type_arg` meets, says of its trait's
+    /// associated types: what each is, and what each must implement.
+    fn enforce_assoc_type_bounds(
+        &mut self,
+        type_arg: TypeId,
+        bound: &ast::TraitBound,
+        self_binding: Option<SelfBinding>,
+        span: Span,
+    ) {
+        self.enforce_pins(type_arg, bound, self_binding, span);
+        if let Some(asked) = self.asked_of_members(bound, self_binding) {
+            self.enforce_members(type_arg, &asked, span);
+        }
+    }
+
     /// Check a bound's associated-type constraints (`T: Collect<Item = i32>`)
     /// against the type argument. Runs after [`Self::enforce_single_bound_args`],
     /// which is what registers the argument's bindings.
-    fn enforce_assoc_type_bounds(
+    fn enforce_pins(
         &mut self,
         type_arg: TypeId,
         bound: &ast::TraitBound,
@@ -3916,82 +4061,110 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(trait_) = self.tysys.resolutions.bound_decl(bound) else {
             return;
         };
-        // The bound's own arguments pick its impl: `Mix<String, Out = B>` is
-        // checked against `impl Mix<String>`, not whichever the trait's impls
-        // agree on, which is nothing when they differ.
-        let trait_args = self.bound_args_on(bound, trait_, type_arg, self_binding);
+        // One reading a `Self` no receiver binds says nothing here.
+        let args = if self_binding.is_none() && bound.type_args.iter().any(|ty| ty.mentions("Self"))
+        {
+            Vec::new()
+        } else {
+            self.under_self_binding(self_binding, |e| e.written_bound_args(bound))
+        };
+        let trait_ = TraitRef::new(trait_, args);
         for constraint in &bound.assoc_types {
-            let registered = self.tysys.type_table.borrow_mut().answer_projection(
-                type_arg,
-                &trait_,
-                trait_args.as_deref(),
-                &constraint.name,
-                &[],
-            );
             let Some(expected) = self.equality_requirement(&constraint.ty, self_binding) else {
                 continue;
             };
-            let undecided = self.tysys.type_table.borrow().contains_undecided(expected);
-            let instance = registered
-                .or_else(|| self.concrete_reflect_assoc_type(type_arg, trait_, &constraint.name));
-            let actual = match instance {
-                // A variable the requirement spells settles later, and the
-                // requirement is held to the answer then.
-                Some(_) if undecided => {
-                    let written =
-                        self.under_self_binding(self_binding, |e| e.written_bound_args(bound));
-                    self.infer_holes
-                        .require(Obligation::Projection(ProjectionLink {
-                            owner: type_arg,
-                            each_element: false,
-                            target: expected,
-                            trait_,
-                            written,
-                            assoc: constraint.clone(),
-                            trait_name: bound.written_name(),
-                            span,
-                        }));
-                    continue;
-                }
-                // A reference is not its referent: `from_iter` pushes the
-                // items it is handed.
-                Some(actual) if expected == actual || !self.decides_equality(expected, actual) => {
-                    continue;
-                }
-                Some(actual) => self.tysys.type_table.borrow().name(actual),
-                None if undecided => continue,
-                // No instance answers: a parameter's member is what the bounds
-                // in force say, and no other type where they say none.
-                None => match self.assoc_in_force(type_arg, bound, &constraint.name, expected) {
-                    Some(actual) => actual,
-                    None => continue,
-                },
-            };
-            let tt = self.tysys.type_table.borrow();
-            let (type_name, expected_name) = (tt.name(type_arg), tt.name(expected));
-            drop(tt);
-            let _ = self.emit(TypeError::AssocTypeBoundNotSatisfied {
-                type_name,
-                trait_name: bound.written_name(),
-                assoc_name: constraint.name.clone(),
-                expected: expected_name,
-                actual,
+            let pinned = PinnedMember::of(constraint);
+            self.enforce_pin(
+                type_arg,
+                &trait_,
+                &bound.written_name(),
+                pinned,
+                expected,
                 span,
-            });
+            );
         }
     }
 
-    /// The member `type_arg`'s `bound` binds `assoc` to as the solver reads
+    /// Hold the associated type `pinned` of `trait_`, which `type_arg` meets, to
+    /// `expected`. `trait_name` is the trait as the bound spells it.
+    fn enforce_pin(
+        &mut self,
+        type_arg: TypeId,
+        trait_: &TraitRef,
+        trait_name: &str,
+        pinned: PinnedMember,
+        expected: TypeId,
+        span: Span,
+    ) {
+        // The bound's own arguments pick its impl: `Mix<String, Out = B>` is
+        // checked against `impl Mix<String>`, not whichever the trait's impls
+        // agree on, which is nothing when they differ.
+        let trait_args = self.bound_args_on(trait_, type_arg);
+        let registered = self.tysys.type_table.borrow_mut().answer_projection(
+            type_arg,
+            &trait_.decl,
+            trait_args.as_deref(),
+            &pinned.name,
+            &[],
+        );
+        let undecided = self.tysys.type_table.borrow().contains_undecided(expected);
+        let instance = registered
+            .or_else(|| self.concrete_reflect_assoc_type(type_arg, trait_.decl, &pinned.name));
+        let actual = match instance {
+            // A variable the requirement spells settles later, and the
+            // requirement is held to the answer then.
+            Some(_) if undecided => {
+                self.infer_holes
+                    .require(Obligation::Projection(ProjectionLink {
+                        owner: type_arg,
+                        each_element: false,
+                        target: expected,
+                        trait_: trait_.decl,
+                        written: trait_.args.clone(),
+                        assoc: pinned,
+                        trait_name: trait_name.to_string(),
+                        span,
+                    }));
+                return;
+            }
+            // A reference is not its referent: `from_iter` pushes the items it
+            // is handed.
+            Some(actual) if expected == actual || !self.decides_equality(expected, actual) => {
+                return;
+            }
+            Some(actual) => self.tysys.type_table.borrow().name(actual),
+            None if undecided => return,
+            // No instance answers: a parameter's member is what the bounds in
+            // force say, and no other type where they say none.
+            None => match self.assoc_in_force(type_arg, trait_, &pinned.name, expected) {
+                Some(actual) => actual,
+                None => return,
+            },
+        };
+        let tt = self.tysys.type_table.borrow();
+        let (type_name, expected) = (tt.name(type_arg), tt.name(expected));
+        drop(tt);
+        let _ = self.emit(TypeError::AssocTypeBoundNotSatisfied {
+            type_name,
+            trait_name: trait_name.to_string(),
+            assoc_name: pinned.name,
+            expected,
+            actual,
+            span,
+        });
+    }
+
+    /// The member `type_arg`'s `trait_` binds `assoc` to as the solver reads
     /// the bounds in force, named, where that is not `expected`: the
     /// projection itself where they bind none.
     fn assoc_in_force(
         &self,
         type_arg: TypeId,
-        bound: &ast::TraitBound,
+        trait_: &TraitRef,
         assoc: &str,
         expected: TypeId,
     ) -> Option<String> {
-        let asked = self.tysys.bound_written(bound)?;
+        let asked = self.tysys.type_table.borrow().trait_ref_name(trait_);
         let solver = self.tysys.built_solver()?;
         let met = solver.assoc_is(
             &self.tysys,
@@ -4047,23 +4220,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// The arguments `bound` reaches `trait_` on `type_arg` at, resolved in
-    /// this frame, defaults filled. `None` where it writes none, where one
-    /// reads a `Self` no receiver binds, or where one names no type.
-    fn bound_args_on(
-        &mut self,
-        bound: &ast::TraitBound,
-        trait_: DefId,
-        type_arg: TypeId,
-        self_binding: Option<SelfBinding>,
-    ) -> Option<Vec<TypeId>> {
-        if bound.type_args.is_empty()
-            || (self_binding.is_none() && bound.type_args.iter().any(|ty| ty.mentions("Self")))
-        {
+    /// The arguments a bound writing `trait_` reaches it on `type_arg` at,
+    /// defaults filled. `None` where it writes none, or where one names no
+    /// type.
+    fn bound_args_on(&mut self, trait_: &TraitRef, type_arg: TypeId) -> Option<Vec<TypeId>> {
+        if trait_.args.is_empty() {
             return None;
         }
-        let written = self.under_self_binding(self_binding, |e| e.written_bound_args(bound));
-        self.trait_args_at(trait_, type_arg, &written)
+        self.trait_args_at(trait_.decl, type_arg, &trait_.args)
     }
 
     /// Whether every `Self::Assoc` written anywhere in `ty` projects off
@@ -4094,7 +4258,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// the unqualified rule answers where it declared the name but a
     /// supertrait's impl binds it. A receiver that is this frame's parameter
     /// declares it through its bounds.
-    fn self_declares(&self, binding: SelfBinding, assoc: &str) -> bool {
+    fn self_declares(&mut self, binding: SelfBinding, assoc: &str) -> bool {
         // The frame is the impl the binding stands on, which binds it itself.
         let trait_ctx = &self.annotate_ctx.trait_ctx;
         if trait_ctx.self_type == Some(binding.type_id)

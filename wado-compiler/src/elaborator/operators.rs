@@ -2402,7 +2402,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// `ty` as an operand its bounds give operators to: a type parameter, or a
     /// projection its trait bounds (`type Item: Eq`). `None` for any other type.
-    fn bounded_operand(&self, ty: TypeId) -> Option<BoundedOperand> {
+    fn bounded_operand(&mut self, ty: TypeId) -> Option<BoundedOperand> {
         let (receiver, spelled) = {
             let tt = self.tysys.type_table.borrow();
             let spelled = match bound_param_name(&tt, ty) {

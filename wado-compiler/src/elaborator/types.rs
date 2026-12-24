@@ -1380,8 +1380,8 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// A bound binds a generic associated type (`S: Store<Buf = X>`), which
-    /// names a family rather than a type until a projection gives it arguments.
+    /// A bound binds or bounds a generic associated type (`S: Store<Buf = X>`),
+    /// which names a family rather than a type until a projection gives it arguments.
     BoundBindsAssocFamily {
         assoc_name: String,
         span: Span,
@@ -3070,7 +3070,7 @@ impl TypeError {
             TypeError::BoundBindsAssocFamily { assoc_name, span } => (
                 Code::TraitDeclInvalid,
                 format!(
-                    "associated type `{assoc_name}` takes type parameters, so a bound cannot bind it to one type"
+                    "associated type `{assoc_name}` takes type parameters, so a bound names no one type by it"
                 ),
                 *span,
             ),

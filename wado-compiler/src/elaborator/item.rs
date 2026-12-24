@@ -20,7 +20,7 @@ use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
 };
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredBound, TypeTable};
 
 use super::held_mut_ref::Holder;
 use super::infer_hole::InferHoleTable;
@@ -42,7 +42,7 @@ use crate::elaborator::method_lookup::{
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames, site_params};
 use crate::elaborator::sig;
-use crate::elaborator::sig::{HeaderBound, ImplSig, TraitMethod, TraitSig, own_params_of};
+use crate::elaborator::sig::{ImplSig, TraitMethod, TraitSig, own_params_of};
 use crate::elaborator::trait_env::get_type_name_static;
 use crate::hashmap;
 use crate::name::{FqTraitName, test_function_name};
@@ -825,7 +825,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         let param_bounds = impl_block
             .type_params
             .iter()
-            .map(|param| scope.resolve_header_bounds(&param.bounds))
+            .map(|param| scope.resolve_bounds(&param.bounds))
             .collect();
         scope.tysys.type_table.borrow_mut().record_impl_target(
             impl_def,
@@ -1087,7 +1087,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 frame,
                 params: e.family_params(owning_trait, assoc),
                 param_bounds: e.family_param_bounds(owning_trait, assoc, &decl.type_params),
-                bounds: e.trait_refs_of(&decl.bounds),
+                bounds: e.resolve_bounds(&decl.bounds),
             }
         })
     }
@@ -1171,29 +1171,27 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         owning_trait: DefId,
         assoc: &str,
         written: &[ast::GenericParam],
-    ) -> Vec<Vec<TraitRef>> {
+    ) -> Vec<Vec<DeclaredBound>> {
         let params = self.family_params(owning_trait, assoc);
         let mut out = Vec::with_capacity(written.len());
         for (param, &id) in written.iter().zip(&params) {
-            let refs = self.trait_refs_of(&param.bounds);
-            self.give_assoc_param_bounds(id, &refs);
-            out.push(refs);
+            let bounds = self.resolve_bounds(&param.bounds);
+            self.give_assoc_param_bounds(id, &bounds);
+            out.push(bounds);
         }
         out
     }
 
-    /// Each of `bounds` naming a trait, at the arguments it writes, resolved in
-    /// this frame.
-    pub(super) fn trait_refs_of(&mut self, bounds: &[ast::TraitBound]) -> Vec<TraitRef> {
-        bounds
-            .iter()
-            .filter_map(|bound| self.trait_ref_of(bound))
+    /// Each of `bounds` naming a trait, resolved in this frame.
+    fn resolve_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<DeclaredBound> {
+        (bounds.iter())
+            .filter_map(|bound| self.resolve_bound(bound))
             .collect()
     }
 
     /// `bound` at the arguments it writes, resolved in this frame; `None` for
     /// one naming no trait.
-    fn trait_ref_of(&mut self, bound: &ast::TraitBound) -> Option<TraitRef> {
+    pub(super) fn trait_ref_of(&mut self, bound: &ast::TraitBound) -> Option<TraitRef> {
         if !bound.names_a_trait() {
             return None;
         }
@@ -1206,23 +1204,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         Some(TraitRef::new(decl, args))
     }
 
-    /// The `bounds` naming a trait among those a header writes, with the
-    /// associated types each pins, resolved in the header's frame.
-    fn resolve_header_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<HeaderBound> {
-        bounds
-            .iter()
-            .filter_map(|bound| {
-                let trait_ = self.trait_ref_of(bound)?;
-                let pins = bound
-                    .assoc_types
-                    .iter()
-                    .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
-                    .collect();
-                Some(HeaderBound { trait_, pins })
-            })
-            .collect()
-    }
-
     /// Report each of a generic associated type's `params` that is not a plain
     /// type parameter. A projection supplies one type per parameter, so a pack,
     /// an effect or a default has nothing to take.
@@ -1232,7 +1213,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         params: &[ast::GenericParam],
     ) {
         for param in params {
-            if param.is_pack || !param.is_real_type_param() || param.default.is_some() {
+            let bounded_by_traits = param.bounds.iter().all(ast::TraitBound::names_a_trait);
+            if param.is_pack
+                || !param.is_real_type_param()
+                || param.default.is_some()
+                || !bounded_by_traits
+            {
                 let _ = self.emit(TypeError::UnsupportedAssocTypeParam {
                     assoc_name: assoc_name.to_string(),
                     param_name: param.name.clone(),
@@ -2123,6 +2109,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     name_span: span,
                     type_args: Vec::new(),
                     assoc_types: Vec::new(),
+                    assoc_bounds: Vec::new(),
                     span,
                     fn_signature: None,
                     resolved: None,
@@ -2366,7 +2353,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if let ast::TraitHead::Fixed { effects, .. } = &trait_decl.head {
             scope.resolve_effects(effects);
         }
-        let supertraits = scope.resolve_header_bounds(&trait_decl.supertraits);
+        let supertraits = scope.resolve_bounds(&trait_decl.supertraits);
         let mut methods: hashmap::IndexMap<String, TraitMethod> = hashmap::IndexMap::default();
         for method in &trait_decl.methods {
             scope.reject_declaration_attrs_on_requirement(&trait_decl.name, method);

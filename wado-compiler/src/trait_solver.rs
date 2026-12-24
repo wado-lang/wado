@@ -23,9 +23,9 @@ pub use holds::{
     written_comparison,
 };
 pub use program::{
-    ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Declaration, DerivationRequest, Env, Fact,
-    FnBound, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound,
-    ParamDef, Pin, Program, RefRule, Said, SolverType, Source, TraitDeclId, TraitDef, TypeDeclId,
-    TypeDef, Var, WrittenArgs, args_per_param, param_runs,
+    ArgDefault, Asked, AssocId, CLAUSE_SELF, Declaration, DerivationRequest, Env, Fact, FnBound,
+    ImplDef, ImplId, ImplOrigin, MemberBound, MethodId, ModuleId, ModuleScope, ParamArgs,
+    ParamBound, ParamDef, Program, RefRule, Said, SolverType, Source, TraitDeclId, TraitDef,
+    TypeDeclId, TypeDef, Var, WrittenArgs, args_per_param, param_runs,
 };
 pub use rank::{Candidate, Generality, Selection, rank, rank_open};

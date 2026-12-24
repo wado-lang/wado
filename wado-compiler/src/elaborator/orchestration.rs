@@ -306,21 +306,23 @@ impl AstVisitor<'_> for BoundBindingsChecked<'_> {
             {
                 self.errors.push(miscount);
             }
-            for binding in &bound.assoc_types {
+            let pinned = bound.assoc_types.iter().map(|a| (&a.name, a.span));
+            let bounded = bound.assoc_bounds.iter().map(|a| (&a.name, a.span));
+            for (name, span) in pinned.chain(bounded) {
                 let declared = self
                     .trait_env
-                    .trait_declaring_assoc_type(&trait_, &binding.name)
-                    .and_then(|owner| self.trait_env.assoc_type_decl(&owner, &binding.name));
+                    .trait_declaring_assoc_type(&trait_, name)
+                    .and_then(|owner| self.trait_env.assoc_type_decl(&owner, name));
                 match declared {
                     None => self.errors.push(TypeError::AssocTypeNotInTrait {
                         trait_name: bound.written_name(),
-                        assoc_name: binding.name.clone(),
-                        span: binding.span,
+                        assoc_name: name.clone(),
+                        span,
                     }),
                     Some(decl) if !decl.type_params.is_empty() => {
                         self.errors.push(TypeError::BoundBindsAssocFamily {
-                            assoc_name: binding.name.clone(),
-                            span: binding.span,
+                            assoc_name: name.clone(),
+                            span,
                         });
                     }
                     Some(_) => {}

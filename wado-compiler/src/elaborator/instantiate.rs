@@ -14,7 +14,7 @@ use crate::type_table::TypeTable;
 use super::Elaborator;
 use super::call::slot_names;
 use super::coercion::ExpectedReturn;
-use super::infer_hole::{BoundRows, DeclaredBound};
+use super::infer_hole::{BoundRows, SlotBound};
 use super::scope::ParamRef;
 use super::trait_query::{SelfBinding, spelled_at};
 use super::types::{FunctionContext, TypeError};
@@ -489,7 +489,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self_binding: Option<SelfBinding>,
         impl_args: &[(ParamRef, TypeId)],
         at_slots: &[(FqTypeName, FqTypeName)],
-    ) -> Vec<DeclaredBound> {
+    ) -> Vec<SlotBound> {
         let mut bounds = self.declared_bounds(param, self_binding, impl_args, BoundRows::Unbound);
         for bound in &mut bounds {
             bound.trait_ = spelled_at(&bound.trait_, at_slots);

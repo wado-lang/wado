@@ -8,14 +8,14 @@ use crate::defs::{DefId, DefTable};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::tir::{EffectParam, EffectRows, RowVar, TemplateId, TypeArgMap, TypeId, TypeParamId};
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredBound, TypeTable};
 
 use super::sem::decls::FunctionSig;
 use crate::Span;
 use crate::ast;
 use crate::ast::SelfKind;
 use crate::name::FqTypeName;
-use crate::tir::{SlotProjections, TraitRef};
+use crate::tir::SlotProjections;
 
 /// What an `impl` block's `const NAME: T = expr;` declares.
 #[derive(Debug, Clone)]
@@ -538,7 +538,7 @@ pub(crate) struct TraitSig {
     /// The trait's methods, in declaration order, by name.
     pub(crate) methods: IndexMap<String, TraitMethod>,
     /// The supertraits the trait lists itself, resolved in its own frame.
-    pub(crate) supertraits: Vec<HeaderBound>,
+    pub(crate) supertraits: Vec<DeclaredBound>,
 }
 
 /// One method of a `trait` declaration.
@@ -602,15 +602,7 @@ pub(crate) struct ImplSig {
     pub(crate) trait_decl: Option<DefId>,
     /// Each of the block's declared parameters' trait bounds, in declaration
     /// order, resolved against the same slots.
-    pub(crate) param_bounds: Vec<Vec<HeaderBound>>,
-}
-
-/// A trait bound a header writes, on an `impl`'s parameter or as a `trait`'s
-/// supertrait, and the associated types it pins (`T: Iterator<Item = u8>`).
-#[derive(Clone, Debug)]
-pub(crate) struct HeaderBound {
-    pub(crate) trait_: TraitRef,
-    pub(crate) pins: Vec<(String, TypeId)>,
+    pub(crate) param_bounds: Vec<Vec<DeclaredBound>>,
 }
 
 impl ImplSig {

@@ -33,7 +33,7 @@ use super::call::{
     CallSolve, DefaultTypeBinding, SettledAs, impl_slot_bindings, slot_names, slot_type_bindings,
 };
 use super::infer::{infer_var_answers, unify};
-use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
+use super::infer_hole::{BoundRows, Obligation, SlotBound};
 use super::instantiate::Instantiated;
 use super::operators::collect_compound_hoists;
 use super::operators::receiver_subscripts_of;
@@ -1539,7 +1539,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .tysys
             .compiler_trait_def(item)
             .expect("a compiler trait item names a declaration");
-        let bound = DeclaredBound {
+        let bound = SlotBound {
             trait_: self
                 .tysys
                 .compiler_trait(item)
@@ -1628,7 +1628,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|p| p.binder(&self.tysys.resolutions))
             .collect();
         let reads_unbound =
-            |bound: &DeclaredBound| {
+            |bound: &SlotBound| {
                 bound.trait_.args().iter().any(|arg| {
                     arg.mentions(&|head| unbound.iter().any(|binder| binder.head() == head))
                 })

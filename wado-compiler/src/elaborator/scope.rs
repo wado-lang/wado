@@ -10,6 +10,7 @@ use std::hash::Hash;
 use std::mem::DropGuard;
 use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::ast;
 use crate::compiler_host::CompilerHost;
@@ -17,7 +18,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::tir::{TraitRef, TypeId, TypeParamId};
 use crate::trait_solver::param_runs;
-use crate::type_table::{DeclaredBound, DeclaredParam, TypeTable};
+use crate::type_table::{DeclaredBound, DeclaredMember, DeclaredParam, TypeTable};
 
 use super::coercion::PendingLiterals;
 use super::sem::decls::PendingBounds;
@@ -330,12 +331,31 @@ pub(super) struct FamilySite {
     pub(super) trait_args: Option<Vec<TypeId>>,
 }
 
-/// A bound resolved where it is read: the trait, and the type each of its
-/// associated types is pinned to (`Source<Item = i32>`).
+/// A bound resolved where it is read: the trait, and what it says of the
+/// trait's associated types (`Source<Item = i32>`, `Source<Item: Ord>`).
 #[derive(Clone, Debug)]
 pub(super) struct ResolvedBound {
     pub(super) trait_: FqTraitName,
-    pub(super) pins: Vec<(String, TypeId)>,
+    pub(super) members: Vec<DeclaredMember<TypeId, Self>>,
+}
+
+impl ResolvedBound {
+    /// `bound` with its traits named as `table` names them.
+    fn named(table: &TypeTable, bound: &DeclaredBound) -> Self {
+        let members = (bound.members.iter())
+            .map(|member| {
+                member.read_in(
+                    &mut (),
+                    |(), &ty| ty,
+                    |(), bound| Some(Self::named(table, bound)),
+                )
+            })
+            .collect();
+        Self {
+            trait_: table.trait_ref_name(&bound.trait_),
+            members,
+        }
+    }
 }
 
 /// A bound together with what `Self` means where it was written, which is not
@@ -1021,8 +1041,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// the traits it
     /// declares, read with `Self` the `self_binding`: a callee's `I: Src<Item
     /// = J::Item>` read at a call projects `J::Item` off what `J` stands for
-    /// through the `Src` `J` declares. The pins are left off: they are the
-    /// equalities the call links, not facts in force where it reads them.
+    /// through the `Src` `J` declares. What the bounds say of associated types
+    /// is left off: the call owes it, so it is no fact in force where it is
+    /// read.
     pub(super) fn with_declared_params_bound<R>(
         &mut self,
         declared: &[ast::GenericParam],
@@ -1038,6 +1059,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let mut bounds = ScopedBound::pin_declared(decl, self_binding);
             for bound in &mut bounds {
                 bound.bound.assoc_types.clear();
+                bound.bound.assoc_bounds.clear();
             }
             scope.bind_param(&param.name, binder, bounds);
         }
@@ -1275,6 +1297,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             if existing.bound.assoc_types.is_empty() {
                 existing.bound.assoc_types.clone_from(&bound.assoc_types);
             }
+            (existing.bound.assoc_bounds).extend(bound.assoc_bounds.iter().cloned());
             return;
         }
         out.push((entry(), decl));
@@ -1365,7 +1388,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let id = self.declared_param_id(&param.name);
             let affine = self.annotate_ctx.trait_ctx.type_params[&param.name].is_affine;
             let bounds = (param.real_bounds().iter())
-                .filter_map(|bound| self.declared_bound(bound))
+                .filter_map(|bound| self.resolve_bound(bound))
                 .collect();
             let declared = DeclaredParam { bounds, affine };
             self.tysys
@@ -1375,21 +1398,21 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
-    /// `bound` resolved in this frame: the trait at the arguments it writes,
-    /// and what it pins each associated type to. `None` for a bound naming no
-    /// trait, which is reported where it is written.
-    fn declared_bound(&mut self, bound: &ast::TraitBound) -> Option<DeclaredBound> {
-        let decl = self.tysys.bound_written(bound)?.canonical()?;
-        let args = (bound.type_args.iter())
-            .map(|arg| self.resolve_type(arg))
+    /// `bound` resolved in this frame. `None` for a bound naming no trait,
+    /// which is reported where it is written.
+    pub(super) fn resolve_bound(&mut self, bound: &ast::TraitBound) -> Option<DeclaredBound> {
+        let trait_ = self.trait_ref_of(bound)?;
+        let trait_env = Arc::clone(&self.tysys.trait_env);
+        let members = (trait_env.asked_members(&trait_.decl, bound).iter())
+            .map(|member| {
+                member.read_in(
+                    self,
+                    |e, ty| e.resolve_type(ty),
+                    |e, bound| e.resolve_bound(bound),
+                )
+            })
             .collect();
-        let pins = (bound.assoc_types.iter())
-            .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
-            .collect();
-        Some(DeclaredBound {
-            trait_: TraitRef::new(decl, args),
-            pins,
-        })
+        Some(DeclaredBound { trait_, members })
     }
 
     /// What `Self` means at this frame: the type it stands for and the trait
@@ -1502,16 +1525,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         body(&mut scope)
     }
 
-    /// Have the family parameter `param` carry `refs` in this frame, by its
+    /// Have the family parameter `param` carry `bounds` in this frame, by its
     /// identity.
-    pub(super) fn give_assoc_param_bounds(&mut self, param: TypeId, refs: &[TraitRef]) {
+    pub(super) fn give_assoc_param_bounds(&mut self, param: TypeId, bounds: &[DeclaredBound]) {
         let named: Vec<ResolvedBound> = {
             let table = RefCell::borrow(&self.tysys.type_table);
-            refs.iter()
-                .map(|r| ResolvedBound {
-                    trait_: table.trait_ref_name(r),
-                    pins: Vec::new(),
-                })
+            (bounds.iter())
+                .map(|bound| ResolvedBound::named(&table, bound))
                 .collect()
         };
         self.give_resolved_bounds(param, named);
@@ -1534,7 +1554,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         assoc: &str,
         site: &FamilySite,
         args: &[TypeId],
-    ) -> Vec<Vec<TraitRef>> {
+    ) -> Vec<Vec<DeclaredBound>> {
         // An impl may bind a name its trait does not declare, which is
         // reported where the two are compared. A family named in its own
         // declaration's bounds is asked while its signature is built, and the
@@ -1553,14 +1573,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let mut table = self.tysys.type_table.borrow_mut();
         sig.param_bounds
             .iter()
-            .map(|refs| {
-                table.instantiate_trait_refs(
-                    &sig,
-                    refs,
-                    site.base,
-                    site.trait_args.as_deref(),
-                    args,
-                )
+            .map(|bounds| {
+                table.instantiate_bounds(&sig, bounds, site.base, site.trait_args.as_deref(), args)
             })
             .collect()
     }
@@ -1574,12 +1588,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         assoc: &str,
         site: &FamilySite,
         args: &[TypeId],
-    ) -> Vec<TraitRef> {
+    ) -> Vec<DeclaredBound> {
         let sig = self.assoc_type_sig(owning_trait, assoc).unwrap_or_else(|| {
             panic!("associated type `{assoc}` of {owning_trait:?} has no signature")
         });
         let mut table = self.tysys.type_table.borrow_mut();
-        table.instantiate_trait_refs(
+        table.instantiate_bounds(
             &sig,
             &sig.bounds,
             site.base,

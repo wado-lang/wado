@@ -17,7 +17,7 @@ use super::callee::CalleeRef;
 use super::coercion::{Evidence, ExpectedReturn, PendingLiterals, ReturnHints, answers_last};
 use super::expr::BareCase;
 use super::infer::unify;
-use super::infer_hole::{BoundRows, uninferable_type_param};
+use super::infer_hole::{BoundRows, PinnedMember, uninferable_type_param};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, static_slot_owner};
 use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope};
@@ -949,7 +949,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Link `inst`'s associated-type equalities. An argument's own type
+    /// Link what `inst`'s bounds say of associated types. An argument's own type
     /// answers its slot ahead of a projection that names the slot, so a
     /// disagreement is the bound's to report; a literal still answers last.
     pub(super) fn link_slots(&mut self, inst: &Instantiated) {
@@ -963,6 +963,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             links.self_binding,
             links.span,
         );
+        let space = ParamRef::space(&links.owners, &inst.vars, &self.tysys.resolutions);
+        for (param, &var) in links.owners.iter().zip(&inst.vars) {
+            self.owe_member_bounds(
+                &links.owners,
+                &space,
+                param,
+                var,
+                links.self_binding,
+                links.span,
+            );
+        }
         self.run_obligations();
     }
 
@@ -3959,7 +3970,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             forwarded,
                             trait_,
                             trait_args.clone(),
-                            assoc,
+                            &PinnedMember::of(assoc),
                         ) && resolved != args[target_idx]
                         {
                             args[target_idx] = resolved;
@@ -3985,16 +3996,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         forwarded: bool,
         trait_: DefId,
         trait_args: Vec<TypeId>,
-        assoc: &ast::AssocTypeBound,
+        assoc: &PinnedMember,
     ) -> Option<TypeId> {
         let resolved = if forwarded {
             self.forwarded_projection(owner, trait_, trait_args, &assoc.name)
         } else {
             self.settled_projection(owner, trait_, &trait_args, &assoc.name)?
         };
-        let spreads_pack = matches!(&assoc.ty, Type::Tuple(elements)
-            if elements.iter().any(|e| matches!(e, Type::TypePackSpread(_))));
-        (!spreads_pack || self.tysys.type_table.borrow().is_tuple(resolved)).then_some(resolved)
+        (!assoc.spreads_pack || self.tysys.type_table.borrow().is_tuple(resolved))
+            .then_some(resolved)
     }
 
     /// `owner`'s `assoc` under `trait_` at `trait_args`, `owner` a type the

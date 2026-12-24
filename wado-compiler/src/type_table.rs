@@ -4130,55 +4130,44 @@ impl TypeTable {
         self.assoc_type_sigs.get(&owning_trait)?.get(assoc_name)
     }
 
-    /// `refs`, written in `sig`'s trait frame, at a site: `Self` standing for
+    /// `bounds`, written in `sig`'s trait frame, at a site: `Self` standing for
     /// `base`, each trait parameter for its argument in `trait_args`, the
     /// associated type's own parameters for `args`. Where the site does not
-    /// know the trait's arguments, a ref that reads one says nothing there and
+    /// know the trait's arguments, a bound that reads one says nothing there and
     /// is left out: kept bare, it would claim the trait's defaults.
-    pub fn instantiate_trait_refs(
+    pub fn instantiate_bounds(
         &mut self,
         sig: &AssocTypeSig,
-        refs: &[TraitRef],
+        bounds: &[DeclaredBound],
         base: TypeId,
         trait_args: Option<&[TypeId]>,
         args: &[TypeId],
-    ) -> Vec<TraitRef> {
+    ) -> Vec<DeclaredBound> {
         let frame = self.frame_slots(&sig.frame, base, trait_args.unwrap_or_default());
-        let said: Vec<&TraitRef> = refs
-            .iter()
-            .filter(|written| self.says_at(sig, written, trait_args.is_some()))
+        let said: Vec<&DeclaredBound> = (bounds.iter())
+            .filter(|written| trait_args.is_some() || !self.reads_trait_params(sig, written))
             .collect();
         said.into_iter()
             .map(|written| {
-                let at_site = written
-                    .args
-                    .iter()
-                    .map(|&arg| {
-                        let in_frame = self.substitute_type_params(arg, &frame);
-                        self.instantiate_family(sig.owning_trait, &sig.assoc_name, in_frame, args)
-                    })
-                    .collect();
-                TraitRef::new(written.decl, at_site)
+                written.map_types(&mut |ty| {
+                    let in_frame = self.substitute_type_params(ty, &frame);
+                    self.instantiate_family(sig.owning_trait, &sig.assoc_name, in_frame, args)
+                })
             })
             .collect()
     }
 
-    /// Whether `written`, one of `sig`'s refs, says anything at a site that
-    /// knows the trait's arguments where `trait_args_known`: one reading them
-    /// says nothing where they are not known. The one rule both readings of a
-    /// projection's bounds apply.
-    pub fn says_at(&self, sig: &AssocTypeSig, written: &TraitRef, trait_args_known: bool) -> bool {
-        trait_args_known || !self.reads_trait_params(sig, written)
-    }
-
-    /// Whether `written`, one of `sig`'s refs, reads a parameter of the trait
+    /// Whether `written`, one of `sig`'s bounds, reads a parameter of the trait
     /// declaring it, and so means nothing where its arguments are unknown.
-    fn reads_trait_params(&self, sig: &AssocTypeSig, written: &TraitRef) -> bool {
+    fn reads_trait_params(&self, sig: &AssocTypeSig, written: &DeclaredBound) -> bool {
         let params: Vec<TypeId> = sig.frame.params.iter().flatten().copied().collect();
-        written
-            .args
-            .iter()
-            .any(|&arg| self.mentions_any(arg, &params))
+        let mut reads = false;
+        let mut note = |ty| {
+            reads |= self.mentions_any(ty, &params);
+            ty
+        };
+        let _ = written.map_types(&mut note);
+        reads
     }
 
     /// The substitution reading `frame` at a reference: `Self` as `base`, each
@@ -7996,12 +7985,95 @@ impl MemberQuestion {
     }
 }
 
-/// A bound as a parameter's declaration writes it: the trait at the arguments
-/// it writes, and the type each associated type is pinned to.
+/// A bound as a declaration writes it: the trait at the arguments it writes,
+/// and what it says of the trait's associated types.
 #[derive(Clone, Debug)]
 pub struct DeclaredBound {
     pub trait_: TraitRef,
-    pub pins: Vec<(String, TypeId)>,
+    pub members: Vec<DeclaredMember<TypeId, Self>>,
+}
+
+impl DeclaredBound {
+    /// Whether `a` and `b` ask the same, in whatever order each is written.
+    #[must_use]
+    pub fn all_same(a: &[Self], b: &[Self]) -> bool {
+        a.len() == b.len() && a.iter().all(|a| b.iter().any(|b| a.is_same(b)))
+    }
+
+    fn is_same(&self, other: &Self) -> bool {
+        let same_member = |a: &DeclaredMember<TypeId, Self>, b: &DeclaredMember<TypeId, Self>| {
+            (a.declaring, &a.name) == (b.declaring, &b.name)
+                && match (&a.asks, &b.asks) {
+                    (DeclaredAsk::Pin(a), DeclaredAsk::Pin(b)) => a == b,
+                    (DeclaredAsk::Bounds(a), DeclaredAsk::Bounds(b)) => Self::all_same(a, b),
+                    (DeclaredAsk::Pin(_), DeclaredAsk::Bounds(_))
+                    | (DeclaredAsk::Bounds(_), DeclaredAsk::Pin(_)) => false,
+                }
+        };
+        (self.trait_.decl, &self.trait_.args) == (other.trait_.decl, &other.trait_.args)
+            && self.members.len() == other.members.len()
+            && (self.members.iter())
+                .all(|member| other.members.iter().any(|other| same_member(member, other)))
+    }
+
+    /// `self` with `each` applied to every type it writes.
+    #[must_use]
+    pub fn map_types(&self, each: &mut dyn FnMut(TypeId) -> TypeId) -> Self {
+        let args = self.trait_.args.iter().map(|&arg| each(arg)).collect();
+        let members = (self.members.iter())
+            .map(|member| {
+                member.read_in(
+                    each,
+                    |each, &ty| each(ty),
+                    |each, bound| Some(bound.map_types(each)),
+                )
+            })
+            .collect();
+        Self {
+            trait_: TraitRef::new(self.trait_.decl, args),
+            members,
+        }
+    }
+}
+
+/// The `Item = i32` in a bound `Holder<Item = i32>`, or the `Item: Ord` in
+/// `Holder<Item: Ord>`, its types and bounds read as `T` and `B`.
+#[derive(Clone, Debug)]
+pub struct DeclaredMember<T, B> {
+    /// The trait declaring the associated type: the bound's own, or a
+    /// supertrait of it.
+    pub declaring: DefId,
+    pub name: String,
+    pub asks: DeclaredAsk<T, B>,
+}
+
+impl<T, B> DeclaredMember<T, B> {
+    /// The same member with its type read by `pin` and its bounds by `bound`,
+    /// each in `cx`. A bound read as `None` is left out.
+    pub fn read_in<C: ?Sized, U, D>(
+        &self,
+        cx: &mut C,
+        pin: impl Fn(&mut C, &T) -> U,
+        bound: impl Fn(&mut C, &B) -> Option<D>,
+    ) -> DeclaredMember<U, D> {
+        let asks = match &self.asks {
+            DeclaredAsk::Pin(ty) => DeclaredAsk::Pin(pin(cx, ty)),
+            DeclaredAsk::Bounds(bounds) => {
+                DeclaredAsk::Bounds(bounds.iter().filter_map(|b| bound(cx, b)).collect())
+            }
+        };
+        DeclaredMember {
+            declaring: self.declaring,
+            name: self.name.clone(),
+            asks,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum DeclaredAsk<T, B> {
+    Pin(T),
+    Bounds(Vec<B>),
 }
 
 /// What a type parameter's declaration says of it: its trait bounds, and

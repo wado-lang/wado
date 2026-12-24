@@ -1421,6 +1421,10 @@ fn max<T: Ord>(a: T, b: T) -> T {
     return b;
 }
 
+// `=` pins an associated type and `:` bounds one, in any bound
+fn total<I: Iterator<Item = i32>>(it: I) -> i32 with _ { ... }
+fn join<I: Iterator<Item: Display>>(it: I) -> String with _ { ... }
+
 // An impl declares its type parameters in `impl<...>`, as Rust does. A name
 // the list does not hold is a type the module declares.
 impl<T> List<T> { ... }

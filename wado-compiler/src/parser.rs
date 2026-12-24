@@ -2,21 +2,21 @@
 // This module must be synchronized with syntax.rs (canonical syntax definition).
 
 use crate::ast::{
-    AssertStmt, AssignExpr, AssignTarget, AssocTypeBound, AssociatedConst, AssociatedTypeBinding,
-    AssociatedTypeDecl, AstId, AstIdSpace, AstVisitor, AttrArg, AttrEntry, AttrItem, AttrObject,
-    AttrValue, Attribute, BinaryExpr, BinaryOp, Block, BreakStmt, BuiltinTypeDecl, CallExpr,
-    CastExpr, ChainedComparison, ClosureExpr, ClosureParam, CmBoundary, CmImport,
-    CmResourceLinearity, ComparisonChainExpr, CompoundAssignExpr, CompoundAssignOp, Condition,
-    ConditionElement, ContinueStmt, EFFECT_HOLE, EXTERNREF_REPR, EffectHandlerBinding, EffectName,
-    EffectsSource, EnumCase, EnumDecl, ErrorExpr, ErrorItem, ErrorStmt, ExportTarget, Expr,
-    ExprStmt, FieldAccessExpr, FlagsDecl, FlagsVariant, ForOfStmt, ForStmt, FormatSpec, Function,
-    FunctionType, GenericParam, GenericType, GlobalDecl, HandleClasses, IdentExpr, IfExpr,
-    ImplBlock, ImportAttributes, IndexExpr, InnerAttribute, InterfaceDecl, Item, LabeledBlockExpr,
-    LabeledBlockStmt, LetStmt, Literal, LiteralExpr, LoopStmt, MAX_GENERIC_PARAMS, MatchArm,
-    MatchExpr, MatchesExpr, MethodCallExpr, Module, NamedType, NamespacedGenericType, Newtype,
-    Param, PathScope, PathScopes, PathSegment, Pattern, RangeExpr, RangeKind, ResourceDecl,
-    RestClause, RestClauseDecl, ReturnKeyword, ReturnStmt, ScopePath, SelfKind,
-    StaticMethodCallExpr, Stmt, StrLit, StructDecl, StructField, StructLiteralExpr,
+    AssertStmt, AssignExpr, AssignTarget, AssocTraitBounds, AssocTypeBound, AssociatedConst,
+    AssociatedTypeBinding, AssociatedTypeDecl, AstId, AstIdSpace, AstVisitor, AttrArg, AttrEntry,
+    AttrItem, AttrObject, AttrValue, Attribute, BinaryExpr, BinaryOp, Block, BreakStmt,
+    BuiltinTypeDecl, CallExpr, CastExpr, ChainedComparison, ClosureExpr, ClosureParam, CmBoundary,
+    CmImport, CmResourceLinearity, ComparisonChainExpr, CompoundAssignExpr, CompoundAssignOp,
+    Condition, ConditionElement, ContinueStmt, EFFECT_HOLE, EXTERNREF_REPR, EffectHandlerBinding,
+    EffectName, EffectsSource, EnumCase, EnumDecl, ErrorExpr, ErrorItem, ErrorStmt, ExportTarget,
+    Expr, ExprStmt, FieldAccessExpr, FlagsDecl, FlagsVariant, ForOfStmt, ForStmt, FormatSpec,
+    Function, FunctionType, GenericParam, GenericType, GlobalDecl, HandleClasses, IdentExpr,
+    IfExpr, ImplBlock, ImportAttributes, IndexExpr, InnerAttribute, InterfaceDecl, Item,
+    LabeledBlockExpr, LabeledBlockStmt, LetStmt, Literal, LiteralExpr, LoopStmt,
+    MAX_GENERIC_PARAMS, MatchArm, MatchExpr, MatchesExpr, MethodCallExpr, Module, NamedType,
+    NamespacedGenericType, Newtype, Param, PathScope, PathScopes, PathSegment, Pattern, RangeExpr,
+    RangeKind, ResourceDecl, RestClause, RestClauseDecl, ReturnKeyword, ReturnStmt, ScopePath,
+    SelfKind, StaticMethodCallExpr, Stmt, StrLit, StructDecl, StructField, StructLiteralExpr,
     StructLiteralField, StructLiteralSpread, StructPatternField, TaggedTemplateExpr,
     TaskReturnStmt, TemplatePart, TemplateStringExpr, TestDecl, TraitBound, TraitDecl, TraitHead,
     TryOpExpr, TupleComprehensionExpr, TupleLiteralExpr, TupleTypeDecl, Type, UnaryExpr, UnaryOp,
@@ -1252,6 +1252,21 @@ impl Parser {
             bounds.push(self.parse_trait_bound()?);
         }
         Ok(bounds)
+    }
+
+    /// [`Self::parse_trait_bounds`] for `position`, which an impl answers, so
+    /// each must be a trait a type can implement.
+    fn parse_implementable_bounds(&mut self, position: &str) -> ParseResult<Vec<TraitBound>> {
+        let bounds = self.parse_trait_bounds()?;
+        match bounds.iter().find(|bound| !bound.names_a_trait()) {
+            Some(bound) => Err(self.error_at_span(
+                bound.span,
+                &format!(
+                    "a `fn` signature cannot be {position}: only a trait a type can implement"
+                ),
+            )),
+            None => Ok(bounds),
+        }
     }
 
     /// Parse variant pattern bindings: `Name(pat1, pat2, ...)`
@@ -6329,6 +6344,7 @@ impl Parser {
                 name_span: span,
                 type_args: Vec::new(),
                 assoc_types: Vec::new(),
+                assoc_bounds: Vec::new(),
                 span,
                 fn_signature: Some(fn_signature),
                 resolved: None,
@@ -6345,6 +6361,7 @@ impl Parser {
         };
         let mut type_args = Vec::new();
         let mut assoc_types = Vec::new();
+        let mut assoc_bounds = Vec::new();
         if self.check(&TokenKind::Lt) {
             self.advance();
             loop {
@@ -6352,12 +6369,21 @@ impl Parser {
                     break;
                 }
                 let arg_span = self.peek().span;
-                // `Name =` binds an associated type; anything else is the
-                // trait's own argument, positionally. A binding closes the
-                // positional list, as a named argument does everywhere else.
-                if self.peek_kind().as_ident_name().is_some()
-                    && matches!(self.peek_nth(1).kind, TokenKind::Eq)
-                {
+                // `Name =` binds an associated type and `Name:` bounds one;
+                // anything else is the trait's own argument, positionally.
+                // Either closes the positional list, as a named argument does
+                // everywhere else.
+                let named = self.peek_kind().as_ident_name().is_some();
+                if named && matches!(self.peek_nth(1).kind, TokenKind::Colon) {
+                    let assoc_name = self.consume_ident()?;
+                    self.advance();
+                    assoc_bounds.push(AssocTraitBounds {
+                        id: self.alloc_ast_id(),
+                        name: assoc_name,
+                        bounds: self.parse_implementable_bounds("an associated type's bound")?,
+                        span: arg_span,
+                    });
+                } else if named && matches!(self.peek_nth(1).kind, TokenKind::Eq) {
                     let assoc_name = self.consume_ident()?;
                     self.advance();
                     assoc_types.push(AssocTypeBound {
@@ -6366,12 +6392,12 @@ impl Parser {
                         ty: self.parse_type()?,
                         span: arg_span,
                     });
-                } else if assoc_types.is_empty() {
+                } else if assoc_types.is_empty() && assoc_bounds.is_empty() {
                     type_args.push(self.parse_type()?);
                 } else {
                     return Err(self.error_at_span(
                         arg_span,
-                        "a trait argument cannot follow an associated type binding",
+                        "a trait argument cannot follow an associated type",
                     ));
                 }
                 if !self.eat_angle_list_comma() {
@@ -6387,6 +6413,7 @@ impl Parser {
             name_span,
             type_args,
             assoc_types,
+            assoc_bounds,
             span: span.merge(&name_span),
             fn_signature: None,
             resolved: None,
@@ -7093,14 +7120,7 @@ impl Parser {
 
         let supertraits = if self.check(&TokenKind::Colon) {
             self.advance();
-            let bounds = self.parse_trait_bounds()?;
-            if let Some(bound) = bounds.iter().find(|b| !b.names_a_trait()) {
-                return Err(self.error_at_span(
-                    bound.span,
-                    "a `fn` signature cannot be a supertrait: only a trait a type can implement",
-                ));
-            }
-            bounds
+            self.parse_implementable_bounds("a supertrait")?
         } else {
             Vec::new()
         };
@@ -7140,7 +7160,7 @@ impl Parser {
                 let type_params = self.parse_generic_params()?;
                 let bounds = if self.check(&TokenKind::Colon) {
                     self.advance();
-                    self.parse_trait_bounds()?
+                    self.parse_implementable_bounds("an associated type's bound")?
                 } else {
                     Vec::new()
                 };
@@ -11338,6 +11358,34 @@ line 2
             "unexpected message: {}",
             err.message
         );
+    }
+
+    #[test]
+    fn associated_type_bound_takes_only_implementable_traits() {
+        for source in [
+            "fn f<T: Shelf<Slot: fn(i32) -> i32>>(t: &T) {}",
+            "trait Shelf { type Slot: Eq + fn(i32) -> i32; }",
+        ] {
+            let err = parse(source).expect_err("no impl answers a callable signature");
+            assert!(
+                err.message.contains("an associated type's bound"),
+                "unexpected message: {}",
+                err.message
+            );
+        }
+        parse("fn f<T: Shelf<Slot: affine>>(t: &T) {}").expect_err("`affine` names no trait");
+    }
+
+    #[test]
+    fn positional_argument_after_an_associated_type_is_refused() {
+        for named in ["Item = i32", "Item: Eq"] {
+            let err = parse(&format!("fn f<T: Mix<{named}, i32>>(t: &T) {{}}"))
+                .expect_err("positional arguments come first");
+            assert_eq!(
+                err.message,
+                "a trait argument cannot follow an associated type"
+            );
+        }
     }
 
     fn parse_interface(source: &str) -> InterfaceDecl {

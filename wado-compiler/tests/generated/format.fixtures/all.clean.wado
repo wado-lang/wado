@@ -120,6 +120,11 @@ fn shown<T: geo::Show + Eq>(t: &T) -> String with _ {
     return t.show();
 }
 
+/// A bound pinning one associated type and bounding another
+fn paired<T: Pairing<bool, Left = i32, Right: Eq + geo::Show>>(t: &T) -> bool with _ {
+    return t.right(true) == t.right(false);
+}
+
 /// `&self` and `&mut self` receivers
 impl Point {
     fn get_x(&self) -> i32 {

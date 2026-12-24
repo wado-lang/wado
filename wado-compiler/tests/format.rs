@@ -1194,6 +1194,31 @@ fn test_format_supertrait_clause_roundtrips() {
     );
 }
 
+/// A bound on an associated type survives formatting, spaced like a bound list
+/// and in the order written beside pins.
+#[test]
+fn test_format_associated_type_bound_roundtrips() {
+    let source = concat!(
+        "trait Ranked<K>: Pairing<K, Left: Ord, Right = bool> {\n",
+        "    type Slot: Holder<Item: Eq + Display>;\n",
+        "}\n",
+        "\n",
+        "fn f<T: Shelf<Slot: Holder<Item: Ord>>>(t: &T) {\n",
+        "    g(t);\n",
+        "}\n",
+    );
+    let formatted = wado_compiler::format(source).expect("format failed");
+    assert_eq!(formatted, source);
+    assert_format_preserves_ast(source);
+
+    let dirty = "fn f<T:Pairing<bool,Left:Ord+Eq,Right=i32>>(t: &T) {}\n";
+    let expected = "fn f<T: Pairing<bool, Left: Ord + Eq, Right = i32>>(t: &T) {\n}\n";
+    assert_eq!(
+        wado_compiler::format(dirty).expect("format failed"),
+        expected
+    );
+}
+
 /// An associated type's own parameters survive formatting, in the trait and
 /// in the impl, bounds included.
 #[test]

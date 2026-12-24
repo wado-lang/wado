@@ -19,7 +19,7 @@ use crate::name;
 use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::tir::{TemplateId, TypeId};
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredAsk, DeclaredMember, TypeTable};
 use crate::unparse::{unparse_generic_params_into, unparse_type_into};
 
 /// Namespace-import alias (`use ns from "…"`) → the namespace's module.
@@ -1900,6 +1900,30 @@ impl TraitEnv {
         self.supertrait_declaring_assoc_type(key, assoc_name)
     }
 
+    /// What `bound`, on `trait_`, says of the trait's associated types. A name
+    /// the trait does not declare and a bound naming no trait are left out:
+    /// each is reported where it is written.
+    pub(super) fn asked_members<'b>(
+        &self,
+        trait_: &DefId,
+        bound: &'b ast::TraitBound,
+    ) -> Vec<DeclaredMember<&'b ast::Type, &'b ast::TraitBound>> {
+        let pins = (bound.assoc_types.iter()).map(|pin| (&pin.name, DeclaredAsk::Pin(&pin.ty)));
+        let bounds = (bound.assoc_bounds.iter()).map(|asked| {
+            let named = asked.bounds.iter().filter(|bound| bound.names_a_trait());
+            (&asked.name, DeclaredAsk::Bounds(named.collect()))
+        });
+        pins.chain(bounds)
+            .filter_map(|(name, asks)| {
+                Some(DeclaredMember {
+                    declaring: self.trait_declaring_assoc_type(trait_, name)?,
+                    name: name.clone(),
+                    asks,
+                })
+            })
+            .collect()
+    }
+
     /// Which of `bounds` declares `assoc_name`, making `T::assoc_name` mean
     /// `<T as ThatTrait>::assoc_name`.
     pub(super) fn bound_declaring_assoc_type<B: Borrow<ast::TraitBound>>(
@@ -2255,9 +2279,10 @@ fn push_unique_inherited(bounds: &mut Vec<InheritedBound>, bound: &InheritedBoun
         bounds.push(bound.clone());
         return;
     };
-    if existing.bound.assoc_types.is_empty() && !bound.bound.assoc_types.is_empty() {
-        *existing = bound.clone();
+    if existing.bound.assoc_types.is_empty() {
+        (existing.bound.assoc_types).clone_from(&bound.bound.assoc_types);
     }
+    (existing.bound.assoc_bounds).extend(bound.bound.assoc_bounds.iter().cloned());
 }
 
 /// An inherited bound with `direct` prepended to the chain that reaches it:

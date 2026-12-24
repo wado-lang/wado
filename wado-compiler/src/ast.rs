@@ -1313,6 +1313,10 @@ pub fn walk_trait_bounds<'ast, V: AstVisitor<'ast>>(v: &mut V, bounds: &'ast [Tr
             v.visit_id(assoc.id, assoc.span);
             v.visit_type(&assoc.ty);
         }
+        for assoc in &bound.assoc_bounds {
+            v.visit_id(assoc.id, assoc.span);
+            v.visit_trait_bounds(&assoc.bounds);
+        }
         if let Some(signature) = &bound.fn_signature {
             walk_function_type(v, signature);
         }
@@ -4970,6 +4974,17 @@ pub struct AssocTypeBound {
     pub span: Span,
 }
 
+/// Bounds on an associated type inside a trait bound, e.g. `Item: Ord + Eq` in
+/// `Holder<Item: Ord + Eq>`.
+#[derive(Debug, Clone)]
+pub struct AssocTraitBounds {
+    /// This reference's own id, as [`AssocTypeBound::id`] is.
+    pub id: AstId,
+    pub name: String,
+    pub bounds: Vec<TraitBound>,
+    pub span: Span,
+}
+
 /// A single trait bound on a generic parameter.
 /// Simple: `Ord`; with the trait's own arguments: `Add<String>`; with
 /// associated type bindings: `Builder<Output = T>`.
@@ -4991,7 +5006,10 @@ pub struct TraitBound {
     /// The trait's own arguments, positionally (`String` in `Add<String>`). A
     /// position the bound leaves out takes the trait's declared default.
     pub type_args: Vec<Type>,
+    /// What each associated type must be (`Output = T`).
     pub assoc_types: Vec<AssocTypeBound>,
+    /// What each associated type must implement (`Output: Ord`).
+    pub assoc_bounds: Vec<AssocTraitBounds>,
     pub span: Span,
     /// Set when the bound was written as `fn(...)` / `fn mut(...)` in source.
     /// Carries the parsed closure signature so the elaborator can constrain the
@@ -5049,6 +5067,40 @@ impl TraitBound {
         in_signature
             || self.type_args.iter().any(names)
             || self.assoc_types.iter().any(|c| names(&c.ty))
+            || (self.nested_bounds()).any(|bound| bound.names_self(projections))
+    }
+
+    /// The bounds it puts on its trait's associated types.
+    pub fn nested_bounds(&self) -> impl Iterator<Item = &Self> {
+        self.assoc_bounds.iter().flat_map(|assoc| &assoc.bounds)
+    }
+
+    /// [`Type::substituted`] applied to every type the bound writes.
+    fn substitute(&mut self, at: &dyn Fn(&NamedType) -> Option<Type>) {
+        for arg in &mut self.type_args {
+            *arg = arg.substituted(at);
+        }
+        for assoc in &mut self.assoc_types {
+            assoc.ty = assoc.ty.substituted(at);
+        }
+        for assoc in &mut self.assoc_bounds {
+            for bound in &mut assoc.bounds {
+                bound.substitute(at);
+            }
+        }
+        if let Some(signature) = &mut self.fn_signature {
+            **signature = signature.substituted(at);
+        }
+    }
+
+    /// Whether [`Type::any`] holds of a type the bound writes.
+    fn any_type<'a>(&'a self, pred: &mut impl FnMut(&'a Type) -> bool) -> bool {
+        self.type_args.iter().any(|arg| arg.any(pred))
+            || self.assoc_types.iter().any(|assoc| assoc.ty.any(pred))
+            || self.nested_bounds().any(|bound| bound.any_type(pred))
+            || self.fn_signature.as_ref().is_some_and(|signature| {
+                signature.params.iter().any(|p| p.any(pred)) || signature.return_type.any(pred)
+            })
     }
 }
 
@@ -5093,15 +5145,7 @@ impl GenericParam {
     pub fn substituted(&self, at: &dyn Fn(&NamedType) -> Option<Type>) -> Self {
         let mut param = self.clone();
         for bound in &mut param.bounds {
-            for arg in &mut bound.type_args {
-                *arg = arg.substituted(at);
-            }
-            for assoc in &mut bound.assoc_types {
-                assoc.ty = assoc.ty.substituted(at);
-            }
-            if let Some(signature) = &mut bound.fn_signature {
-                **signature = signature.substituted(at);
-            }
+            bound.substitute(at);
         }
         param.default = param.default.map(|ty| ty.substituted(at));
         param
@@ -5110,13 +5154,8 @@ impl GenericParam {
     /// Whether [`Type::any`] holds of a type its bounds or its default write.
     #[must_use]
     pub fn any_type<'a>(&'a self, pred: &mut impl FnMut(&'a Type) -> bool) -> bool {
-        self.bounds.iter().any(|bound| {
-            bound.type_args.iter().any(|arg| arg.any(pred))
-                || bound.assoc_types.iter().any(|assoc| assoc.ty.any(pred))
-                || bound.fn_signature.as_ref().is_some_and(|signature| {
-                    signature.params.iter().any(|p| p.any(pred)) || signature.return_type.any(pred)
-                })
-        }) || self.default.as_ref().is_some_and(|ty| ty.any(pred))
+        self.bounds.iter().any(|bound| bound.any_type(pred))
+            || self.default.as_ref().is_some_and(|ty| ty.any(pred))
     }
 
     /// The trait bounds this param declares. An `fn`-signature bound is
