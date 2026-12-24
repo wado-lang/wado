@@ -4892,6 +4892,77 @@ impl TypeTable {
         }
     }
 
+    /// [`Self::subst_rec`] over `run`, a tuple's elements or a trait's
+    /// arguments written flat: a pack in it splices what it stands for.
+    fn subst_run(&mut self, run: &[TypeId], leaves: &Leaves<'_>) -> Vec<TypeId> {
+        let mut out: Vec<TypeId> = Vec::with_capacity(run.len());
+        for &e in run {
+            if let ResolvedType::PackVar { var, mapped_elem } = *self.get(e)
+                && let Some(&answer) = leaves.vars.get(&var)
+            {
+                self.splice_pack_var(var, mapped_elem, answer, leaves, &mut out);
+                continue;
+            }
+            let bound_pack = match self.get(e) {
+                ResolvedType::TypePack {
+                    id, mapped_elem, ..
+                } => leaves
+                    .params
+                    .get(id)
+                    .map(|&pack_type| (*id, *mapped_elem, pack_type)),
+                _ => None,
+            };
+            let Some((pack, mapped_elem, pack_type)) = bound_pack else {
+                out.push(self.subst_rec(e, leaves));
+                continue;
+            };
+            // A use site's variable for the pack: the tuple it is
+            // answered with is spliced then.
+            if self.is_infer_var(pack_type) {
+                let mapped_elem = mapped_elem.map(|elem| {
+                    let mut elem_substitution = leaves.params.clone();
+                    elem_substitution.insert(pack, pack_type);
+                    self.subst_rec(
+                        elem,
+                        &Leaves {
+                            params: &elem_substitution,
+                            ..*leaves
+                        },
+                    )
+                });
+                out.push(self.make_pack_var(pack_type, mapped_elem));
+                continue;
+            }
+            match mapped_elem {
+                // Mapped pack: substitute the element once per source
+                // pack element, binding the pack param to that element
+                // — a constructor map `[..Case<T, P>]` yields
+                // `Case<T, P_k>` at position k; a pack-independent
+                // `..F::method()` repeats its return type `|F|` times.
+                // A pack nothing answered is as unknown mapped as
+                // spliced: no length to repeat.
+                Some(_) if pack_type == Self::UNKNOWN => {
+                    out.push(Self::UNKNOWN);
+                }
+                Some(elem) => {
+                    for pe in self.elem_types_or_self(pack_type) {
+                        let mut elem_substitution = leaves.params.clone();
+                        elem_substitution.insert(pack, pe);
+                        out.push(self.subst_rec(
+                            elem,
+                            &Leaves {
+                                params: &elem_substitution,
+                                ..*leaves
+                            },
+                        ));
+                    }
+                }
+                None => out.extend(self.elem_types_or_self(pack_type)),
+            }
+        }
+        out
+    }
+
     /// The shared traversal behind [`Self::substitute_type_params_with`],
     /// [`Self::substitute_infer_vars`] and [`Self::instantiate_family`].
     fn subst_rec(&mut self, type_id: TypeId, leaves: &Leaves<'_>) -> TypeId {
@@ -5020,73 +5091,8 @@ impl TypeTable {
                     self.make_function_with_mut(is_mut, new_params, new_return_type, new_effects)
                 }
             }
-            // A pack among the elements splices what it stands for.
             ResolvedType::Tuple(elems) => {
-                let mut new_elems: Vec<TypeId> = Vec::new();
-                for &e in &elems {
-                    if let ResolvedType::PackVar { var, mapped_elem } = *self.get(e)
-                        && let Some(&answer) = leaves.vars.get(&var)
-                    {
-                        self.splice_pack_var(var, mapped_elem, answer, leaves, &mut new_elems);
-                        continue;
-                    }
-                    let bound_pack = match self.get(e) {
-                        ResolvedType::TypePack {
-                            id, mapped_elem, ..
-                        } => leaves
-                            .params
-                            .get(id)
-                            .map(|&pack_type| (*id, *mapped_elem, pack_type)),
-                        _ => None,
-                    };
-                    let Some((pack, mapped_elem, pack_type)) = bound_pack else {
-                        new_elems.push(self.subst_rec(e, leaves));
-                        continue;
-                    };
-                    // A use site's variable for the pack: the tuple it is
-                    // answered with is spliced then.
-                    if self.is_infer_var(pack_type) {
-                        let mapped_elem = mapped_elem.map(|elem| {
-                            let mut elem_substitution = leaves.params.clone();
-                            elem_substitution.insert(pack, pack_type);
-                            self.subst_rec(
-                                elem,
-                                &Leaves {
-                                    params: &elem_substitution,
-                                    ..*leaves
-                                },
-                            )
-                        });
-                        new_elems.push(self.make_pack_var(pack_type, mapped_elem));
-                        continue;
-                    }
-                    match mapped_elem {
-                        // Mapped pack: substitute the element once per source
-                        // pack element, binding the pack param to that element
-                        // — a constructor map `[..Case<T, P>]` yields
-                        // `Case<T, P_k>` at position k; a pack-independent
-                        // `..F::method()` repeats its return type `|F|` times.
-                        // A pack nothing answered is as unknown mapped as
-                        // spliced: no length to repeat.
-                        Some(_) if pack_type == Self::UNKNOWN => {
-                            new_elems.push(Self::UNKNOWN);
-                        }
-                        Some(elem) => {
-                            for pe in self.elem_types_or_self(pack_type) {
-                                let mut elem_substitution = leaves.params.clone();
-                                elem_substitution.insert(pack, pe);
-                                new_elems.push(self.subst_rec(
-                                    elem,
-                                    &Leaves {
-                                        params: &elem_substitution,
-                                        ..*leaves
-                                    },
-                                ));
-                            }
-                        }
-                        None => new_elems.extend(self.elem_types_or_self(pack_type)),
-                    }
-                }
+                let new_elems = self.subst_run(&elems, leaves);
                 if new_elems == elems {
                     type_id
                 } else {
@@ -5119,10 +5125,7 @@ impl TypeTable {
             } => {
                 let new_args: Vec<TypeId> =
                     args.iter().map(|&a| self.subst_rec(a, leaves)).collect();
-                let new_trait_args: Vec<TypeId> = trait_args
-                    .iter()
-                    .map(|&a| self.subst_rec(a, leaves))
-                    .collect();
+                let new_trait_args = self.subst_run(&trait_args, leaves);
                 // The use site's answer wins: a rebuilt projection cannot
                 // re-derive what `Self::X` means there.
                 if let Some(slot) = self.type_param_id(param_id)
