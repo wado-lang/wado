@@ -668,6 +668,7 @@ const LEAN_RESERVED_WORDS: &str = include_str!("lean_reserved_words.txt");
 /// holds this to `lean/Wado/Prelude.lean`.
 pub const PRELUDE_BUILTINS: &[&str] = &[
     "array_get_value",
+    "array_get_ref",
     "array_len",
     "array_new",
     "array_set",

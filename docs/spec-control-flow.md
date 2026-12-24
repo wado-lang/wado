@@ -346,9 +346,8 @@ Over elements replaced on assignment, `for let x of &mut xs` binds a
 [scoped `&mut`](./spec-memory.md#mut-lasts-for-a-scope) instead. Where no
 `IntoIterator` answers for the `&mut` operand, the loop walks by index a
 [`Sequence`](./spec-standard-traits.md#sequence-and-asslice) that implements
-`IndexValue<i32>` and `IndexAssign<i32>`: a turn reads the element, binds it,
-and assigns it back when the turn ends. `List` and `Array` are such, and a map
-is not.
+`IndexMut<i32>`: a turn is lent the element until it ends. `List` and `Array`
+are such, and a map is not.
 
 > Not yet implemented: such a loop is a compile error. Each iteration binds it
 > anew, so a closure or a reference taken in one iteration keeps that

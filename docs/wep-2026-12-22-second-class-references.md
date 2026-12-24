@@ -432,7 +432,7 @@ examples there quote fixtures that compile.
 
 - [x] `move` is accepted, the corpus writes it, and then no variable moves
   without it.
-- [ ] Projections exist, and indexing goes through them.
+- [x] Projections exist, and indexing goes through them.
 - [ ] `Shared<T>` is a `struct` with `value`.
 - [ ] A closure copies what it reads and is lent what it writes, and `fn mut` is
   gone.
@@ -450,6 +450,13 @@ examples there quote fixtures that compile.
 
 ## Known gaps
 
+- One call lent the same place by two projections that each store a copy back
+  keeps only the later store. `f(&mut c[0], &mut c[0])` is refused where `c` is
+  a `List`, but not where the `IndexMut` is user-written. The roadmap's step
+  that makes a reference no type refuses it.
+- `for let v of &p()`, where `p` is a projection with statements past its
+  `yield`, runs those statements before the walk rather than after it. The
+  roadmap's step on iterators closes this.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.
@@ -479,6 +486,9 @@ Once the roadmap lands:
   of the variable itself, and `fn mut`.
 - [Indexing Traits Design](./wep-2026-01-20-indexing-traits.md): every trait but
   `IndexAssign`.
+- [Associated Type Bounds](./wep-2026-12-19-associated-type-bounds.md#the-indexing-traits-on-one-element-type):
+  its indexing traits. Every one of them now extends `Index`, whose `Output` they
+  share.
 - [String Views](./wep-2026-09-13-string-slice.md): that a view shares the
   string it was taken from.
 

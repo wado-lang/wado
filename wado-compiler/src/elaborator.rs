@@ -256,9 +256,6 @@ pub struct Elaborator<'a, H: CompilerHost> {
     /// What [`Self::as_body`] attributed to one body. Kept here rather than on
     /// `sem`, which a default method's walk borrows a stand-in for.
     pub(super) body_faults: BodyFaults,
-    /// The subscripts whose dispatch hands out a copy nothing stores back, so
-    /// a write that lands in one is lost. See [`Self::settle_store_back`].
-    pub(super) lost_writes: hashmap::IndexSet<ast::AstId>,
 }
 
 /// The errors the walk logged inside bodies, and the bodies it faulted.
@@ -1132,8 +1129,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// [`sem::types::TypeAnnotations::index_assign_dispatch`]. Reify
     /// reads this to emit `receiver.index_assign(idx, value)` for
     /// `arr[i] = v` and `arr[i] OP= v` shapes — separate from the
-    /// read-side `operator_dispatch` that carries the `IndexValue` /
-    /// `Index` dispatch keyed by the same `AstId`.
+    /// read-side `operator_dispatch` that carries the `Index` / `IndexMut`
+    /// dispatch keyed by the same `AstId`.
     pub(super) fn record_index_assign_dispatch(
         &mut self,
         ast_id: AstId,

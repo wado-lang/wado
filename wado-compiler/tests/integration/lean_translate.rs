@@ -441,8 +441,8 @@ pub fn run() -> i32 {
 fn a_reference_returned_through_a_struct_passed_by_value_is_refused() {
     let source = r#"
 struct P { x: i32 }
-fn own(p: P) -> &P { return &p; }
-pub fn run() -> i32 { let mut p = P { x: 1 }; let r = own(p); p.x = 2; return r.x; }
+fn own(p: P) -> &P { yield &p; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &own(p); p.x = 2; return r.x; }
 "#;
     let error = translate(source, &["run"]).unwrap_err();
     assert!(error.message.contains("`r`"), "{error}");
@@ -452,9 +452,9 @@ pub fn run() -> i32 { let mut p = P { x: 1 }; let r = own(p); p.x = 2; return r.
 fn a_struct_lent_and_passed_by_value_to_one_call_is_refused() {
     let source = r#"
 struct P { x: i32 }
-fn own(p: P) -> &P { return &p; }
+fn own(p: P) -> &P { yield &p; }
 fn lend(a: &mut P, b: &P) -> i32 { a.x = 9; return b.x; }
-pub fn run() -> i32 { let mut p = P { x: 1 }; return lend(&mut p, own(p)); }
+pub fn run() -> i32 { let mut p = P { x: 1 }; return lend(&mut p, &own(p)); }
 "#;
     let error = translate(source, &["run"]).unwrap_err();
     assert!(error.message.contains("lends `p`"), "{error}");
@@ -716,11 +716,11 @@ fn a_reference_a_lending_call_returns_is_refused_once_a_later_field_writes() {
     let source = r#"
 struct P { x: i32 }
 struct H { r: &P, n: i32 }
-fn view(p: &mut P) -> &P { return &*p; }
+fn view(p: &mut P) -> &P { yield &*p; }
 fn bump(p: &mut P) -> i32 { p.x += 1; return 0; }
 pub fn run() -> i32 {
     let mut p = P { x: 1 };
-    let h = H { r: view(&mut p), n: bump(&mut p) };
+    let h = H { r: &view(&mut p), n: bump(&mut p) };
     return h.r.x + h.n;
 }
 "#;
@@ -794,8 +794,8 @@ fn a_write_before_the_reference_is_taken_is_not_after_it() {
     let source = r#"
 struct P { x: i32 }
 fn bump(p: &mut P) -> i32 { p.x += 1; return 0; }
-fn pick(_n: i32, p: &P) -> &P { return p; }
-pub fn run() -> i32 { let mut p = P { x: 1 }; let r = pick(bump(&mut p), &p); return r.x; }
+fn pick(_n: i32, p: &P) -> &P { yield p; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &pick(bump(&mut p), &p); return r.x; }
 "#;
     translate(source, &["run"]).unwrap();
 }
@@ -823,10 +823,10 @@ pub fn run() -> i32 {
 fn a_returned_reference_a_later_argument_writes_is_refused() {
     let source = r#"
 struct P { x: i32 }
-fn keep(p: &P) -> &P { return p; }
+fn keep(p: &P) -> &P { yield p; }
 fn bump(p: &mut P) -> i32 { p.x = 2; return 0; }
 fn read(p: &P, _ignored: i32) -> i32 { return p.x; }
-pub fn run() -> i32 { let mut p = P { x: 1 }; return read(keep(&p), bump(&mut p)); }
+pub fn run() -> i32 { let mut p = P { x: 1 }; return read(&keep(&p), bump(&mut p)); }
 "#;
     let error = translate(source, &["run"]).unwrap_err();
     assert!(error.message.contains("`p`"), "{error}");

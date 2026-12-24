@@ -5,7 +5,7 @@
 // A view holds `&Array<T>` plus offsets, so it aliases the source until the
 // source replaces its buffer, after which it keeps the one it was built from.
 
-use { Ref, IndexValue, IndexRef, Eq, Ord, Ordering, Display, Inspect } from "core:prelude/traits.wado";
+use { Index, Eq, Ord, Ordering, Display, Inspect } from "core:prelude/traits.wado";
 use {
     Iterator,
     IntoIterator,
@@ -190,45 +190,34 @@ impl<T: Eq> Slice<T> {
     }
 }
 
-impl<T> IndexValue<i32> for Slice<T> {
+// A slice holds a shared `&Array<T>`, so it has no `IndexMut`.
+
+impl<T> Index<i32> for Slice<T> {
     type Output = T;
 
     /// Also the byte-read anchor for the synthesised `FieldSchema::lookup`
     /// (on `Slice<u8>`), as `len` is for byte length.
-    #[compiler_item("byte_slice_index_value")]
-    fn index_value(&self, index: i32) -> Self::Output
-        contract 0 <= index < self.len()
-    {
-        return builtin::array_get_value(self.repr, self.start + index);
-    }
-}
-
-// A slice holds a shared `&Array<T>`, so it can alias elements (`IndexRef`) but
-// cannot hand out `&mut` into the backing (no `IndexRefMut`).
-
-impl<T: Ref> IndexRef<i32> for Slice<T> {
-    type Output = T;
-
-    fn index_ref(&self, index: i32) -> &T
+    #[compiler_item("byte_slice_index")]
+    fn index(&self, index: i32) -> &T
         contract 0 <= index < self.len()
     {
         yield builtin::array_get_ref(self.repr, self.start + index);
     }
 }
 
-impl<T> IndexValue<RangeExclusive<i32>> for Slice<T> {
+impl<T> Index<RangeExclusive<i32>> for Slice<T> {
     type Output = Slice<T>;
 
-    fn index_value(&self, range: RangeExclusive<i32>) -> Slice<T> {
-        return self.slice(range.start, range.end);
+    fn index(&self, range: RangeExclusive<i32>) -> &Slice<T> {
+        yield &self.slice(range.start, range.end);
     }
 }
 
-impl<T> IndexValue<RangeInclusive<i32>> for Slice<T> {
+impl<T> Index<RangeInclusive<i32>> for Slice<T> {
     type Output = Slice<T>;
 
-    fn index_value(&self, range: RangeInclusive<i32>) -> Slice<T> {
-        return self.slice(range.start, range.end + 1);
+    fn index(&self, range: RangeInclusive<i32>) -> &Slice<T> {
+        yield &self.slice(range.start, range.end + 1);
     }
 }
 

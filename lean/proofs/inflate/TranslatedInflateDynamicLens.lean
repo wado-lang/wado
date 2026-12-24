@@ -17,12 +17,12 @@ abbrev L32 := «core:prelude/list.wado/List<i32>»
 theorem get_i32_yields (r : Array Int32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
     (hi : i < n) (H : Mem → Prop) :
     Yields F
-      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
         { repr := r, used := Int32.ofNat n } (Int32.ofNat i))
       r[i]! H := by
   simp (disch := omega) only [
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$unchecked», Builtin.array_get_ref,
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», i32_lit, i32_lt, i32_le,
     Nat.zero_le, hi, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,

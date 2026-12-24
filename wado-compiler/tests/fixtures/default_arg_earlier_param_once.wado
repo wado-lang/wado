@@ -303,12 +303,18 @@ struct Rack {
     pts: List<Pt>,
 }
 
-impl IndexRefMut<i32> for Rack {
+impl Index<i32> for Rack {
     type Output = Pt;
 
-    fn index_ref_mut(&mut self, index: i32) -> &mut Pt {
+    fn index(&self, index: i32) -> &Pt {
+        yield &self.pts[index];
+    }
+}
+
+impl IndexMut<i32> for Rack {
+    fn index_mut(&mut self, index: i32) -> &mut Pt {
         tick(9);
-        yield &mut self.pts.index_ref_mut(index);
+        yield &mut self.pts[index];
     }
 }
 

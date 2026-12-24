@@ -1713,10 +1713,10 @@ impl<affine G: Graph> Values<G> {
     }
 }
 
-impl<affine G: Graph> IndexRef<i32> for Values<G> {
+impl<affine G: Graph> Index<i32> for Values<G> {
     type Output = Any<G>;
 
-    fn index_ref(&self, id: i32) -> &Any<G> {
+    fn index(&self, id: i32) -> &Any<G> {
         if let Some(value) = &self.at[id] {
             yield value;
         } else if let Parameter(i) = &self.recorded.nodes[id].op {
@@ -1731,17 +1731,7 @@ impl<affine G: Graph> IndexRef<i32> for Values<G> {
     }
 }
 
-impl<affine G: Graph> IndexValue<i32> for Values<G> {
-    type Output = Any<G>;
-
-    fn index_value(&self, id: i32) -> Any<G> {
-        return self.index_ref(id);
-    }
-}
-
 impl<affine G: Graph> IndexAssign<i32> for Values<G> {
-    type Output = Any<G>;
-
     fn index_assign(&mut self, id: i32, value: Any<G>) {
         self.at[id] = Option::Some(value);
     }

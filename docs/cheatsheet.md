@@ -1388,10 +1388,9 @@ affine trait Default with () { fn default() -> Self; }
 
 // For [] operators. List's and Slice's impls require the index in range, so
 // `vouched xs[i]` on one skips the range check as a marked call does.
-affine trait IndexRef<I> with () { affine type Output: Ref; fn index_ref(&self, index: I) -> &Self::Output; }
-affine trait IndexRefMut<I> with () { affine type Output: RefMut; fn index_ref_mut(&mut self, index: I) -> &mut Self::Output; }
-affine trait IndexValue<I> with () { type Output; fn index_value(&self, index: I) -> Self::Output; }
-affine trait IndexAssign<I> with () { affine type Output; fn index_assign(&mut self, index: I, value: Self::Output); }
+affine trait Index<I> with () { affine type Output; fn index(&self, index: I) -> &Self::Output; }
+affine trait IndexMut<I>: Index<I> with () { fn index_mut(&mut self, index: I) -> &mut Self::Output; }
+affine trait IndexAssign<I>: Index<I> with () { fn index_assign(&mut self, index: I, value: Self::Output); }  // `c[i] = v`
 // `[c[i], c[j]] = [c[j], c[i]]` calls it: the elements move, affine ones too
 affine trait IndexSwap<I> with () { fn index_swap(&mut self, a: I, b: I); }
 

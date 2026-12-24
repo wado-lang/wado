@@ -128,7 +128,7 @@ theorem global_bind {β : Type} (g : Wado.M Ints) (rows : List Row) (n : Nat) (f
     (H : Mem → Prop) (k : Int32 → M β) (R : β → Prop)
     (hk : ∃ b, R b ∧ Yields F (k (Int32.ofNat (f (rowAt rows c)))) b H) :
     ∃ b, R b ∧ Yields F (g >>= fun t =>
-      «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
         t (Int32.ofNat c) >>= k) b H := by
   obtain ⟨G, rfl⟩ : ∃ G, F = G + 1 := ⟨F - 1, by omega⟩
   obtain ⟨b, hb, hy⟩ := hk

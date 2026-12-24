@@ -1406,7 +1406,7 @@ impl<'a> PatternLowerer<'a> {
                 .locals
                 .get(*index as usize)
                 .is_none_or(|local| local.is_mut),
-            // `xs[0]` is `xs.index_value(0)` by now, and such an accessor hands
+            // `xs[0]` is `xs.index(0)` by now, and such an accessor hands
             // back a piece of its receiver.
             TirExprKind::Call { func, args, .. }
                 if self

@@ -5,12 +5,17 @@
 //! ends. A call of one is spelled `*call`, the place it lends.
 //!
 //! - A projection with nothing left to do past its `yield` returns the
-//!   reference it lends, and its call needs no more than any other.
+//!   reference it lends, and its call needs no more than any other. Where the
+//!   reference is a copy anyway, it returns the value ([`by_value`]).
 //! - Any other returns a frame: the reference, and what the rest of its body
 //!   reads. The rest becomes a function of its own, its finish, which takes
 //!   the frame ([`split`]). Each use of such a call runs the finish on every
 //!   way out of it ([`uses`]).
+//!
+//! A projection writing `contract` clauses is its unchecked twin, which holds
+//! the body. The checked function hands on what the twin returns.
 
+mod by_value;
 mod split;
 mod uses;
 
@@ -20,7 +25,7 @@ use std::rc::Rc;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::{Bail, ErrorSink};
-use crate::name::{FunctionId, projection_finish_name, projection_frame_name};
+use crate::name::{FunctionId, checked_name, projection_finish_name, projection_frame_name};
 use crate::tir::{
     FunctionRef, StructDef, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
     TypeId,
@@ -38,8 +43,11 @@ struct Framed {
     finish: FunctionRef,
 }
 
-/// The projections that return a frame, by the function a call names.
+/// The projections that return a frame, by the function holding the body.
 type FramedIndex = IndexMap<FunctionId, Framed>;
+
+/// The function holding a projection's body, by its checked function's id.
+type CheckedIndex = IndexMap<FunctionId, FunctionId>;
 
 /// The name of a frame's field holding the reference lent.
 const LENT_FIELD: &str = "lent";
@@ -51,22 +59,68 @@ pub fn expand_projections(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Res
         .filter(|function| holds_yield(&function.borrow()))
         .map(|function| (function_id(&function.borrow()), Rc::clone(function)))
         .collect();
-    let framed = frames(flat, &projections);
+    let checked: CheckedIndex = projections
+        .iter()
+        .filter_map(|(id, projection)| {
+            let projection = projection.borrow();
+            let name = checked_name(&projection.name);
+            (name != projection.name).then(|| {
+                (
+                    FunctionId::free(&projection.module_source, name),
+                    id.clone(),
+                )
+            })
+        })
+        .collect();
+    let framed = frames(flat, &projections, &checked);
+    let mut by_value: IndexSet<FunctionId> = IndexSet::default();
     for (id, projection) in &projections {
-        if !framed.contains_key(id) {
-            split::return_at_yields(&mut projection.borrow_mut());
+        if framed.contains_key(id) {
+            continue;
+        }
+        let mut projection = projection.borrow_mut();
+        split::return_at_yields(&mut projection);
+        if flat.type_table.borrow().ref_is_copy(projection.return_type) {
+            by_value.insert(id.clone());
+        }
+    }
+    for (function, twin) in &checked {
+        if by_value.contains(twin) {
+            by_value.insert(function.clone());
+        }
+    }
+    if !by_value.is_empty() {
+        let table = flat.type_table.borrow();
+        for function in &flat.functions {
+            let mut function = function.borrow_mut();
+            let id = function_id(&function);
+            if let Some(body) = &mut function.body {
+                by_value::read_calls(body, &by_value, &table);
+            }
+            if by_value.contains(&id) {
+                by_value::return_values(&mut function, &table);
+            }
         }
     }
     if framed.is_empty() {
         return Ok(());
     }
     for function in &flat.functions {
-        uses::finish_uses(
-            &mut function.borrow_mut(),
-            &framed,
-            &flat.type_table,
-            errors,
-        )?;
+        let mut function = function.borrow_mut();
+        let of = checked.get(&function_id(&function));
+        let uses = uses::FramedCalls {
+            framed: &framed,
+            checked: &checked,
+        };
+        match of.and_then(|twin| framed.get(twin)) {
+            Some(own) => {
+                let forward = take_forward(&mut function, own);
+                uses::finish_uses(&mut function, uses, &flat.type_table, errors)?;
+                let body = function.body.as_mut().expect("it held the forward");
+                body.stmts.push(forward);
+            }
+            None => uses::finish_uses(&mut function, uses, &flat.type_table, errors)?,
+        }
     }
     for (id, framed) in &framed {
         let (frame, finish) =
@@ -75,6 +129,19 @@ pub fn expand_projections(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Res
         flat.functions.push(Rc::new(RefCell::new(finish)));
     }
     Ok(())
+}
+
+/// Take the last statement of `function`, the checked function of the
+/// projection `framed`: a `return` of the twin's call, whose frame it hands on.
+fn take_forward(function: &mut TirFunction, framed: &Framed) -> TirStmt {
+    function.return_type = framed.frame;
+    let body = (function.body.as_mut()).expect("a checked function has a body");
+    let mut forward = body.stmts.pop().expect("a checked function calls its twin");
+    let TirStmtKind::Return { value: Some(call) } = &mut forward.kind else {
+        unreachable!("a checked projection returns what its twin lends")
+    };
+    call.type_id = framed.frame;
+    forward
 }
 
 fn function_id(function: &TirFunction) -> FunctionId {
@@ -86,6 +153,7 @@ fn function_id(function: &TirFunction) -> FunctionId {
 fn frames(
     flat: &FlatPackage,
     projections: &IndexMap<FunctionId, Rc<RefCell<TirFunction>>>,
+    checked: &CheckedIndex,
 ) -> FramedIndex {
     let mut lends_through: IndexMap<FunctionId, IndexSet<FunctionId>> = IndexMap::default();
     let mut found: Vec<FunctionId> = Vec::new();
@@ -95,6 +163,7 @@ fn frames(
             found.push(id.clone());
         }
         for lender in called_in_yields(&projection) {
+            let lender = checked.get(&lender).cloned().unwrap_or(lender);
             if projections.contains_key(&lender) {
                 let through = lends_through.entry(lender).or_default();
                 through.insert(id.clone());

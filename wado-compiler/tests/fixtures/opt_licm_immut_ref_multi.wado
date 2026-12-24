@@ -2,8 +2,8 @@
 //
 // Field reads on multiple immutable ref locals hoist, here as one product, when
 // the locals are passed to different non-mutating functions in a loop. Each
-// reference names a list element, so no pass scalarizes the struct before LICM
-// sees the read.
+// reference names an element of an opaque list, so no pass scalarizes the struct
+// before LICM sees the read.
 
 use { println, Stdout } from "core:cli";
 
@@ -30,8 +30,8 @@ fn read_stats(s: &Stats) -> i32 {
 // Case: Multiple immutable ref locals, each passed to a function.
 // Both threshold and count field accesses should be hoisted.
 export fn run() with Stdout {
-    let configs: List<Config> = [Config { threshold: builtin::black_box(10), scale: 2 }];
-    let stats: List<Stats> = [Stats { count: builtin::black_box(5), total: 0 }];
+    let configs: List<Config> = builtin::black_box([Config { threshold: 10, scale: 2 }]);
+    let stats: List<Stats> = builtin::black_box([Stats { count: 5, total: 0 }]);
     let cr = &configs[0];
     let sr = &stats[0];
     let mut sum = 0;

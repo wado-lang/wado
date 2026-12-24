@@ -176,14 +176,18 @@ impl Interpreter<'_> {
 
     /// Whether `e` yields an object nothing else in the body reaches, so writing
     /// a literal over it keeps the program's identities. A call and a region
-    /// hand back what they built, and a literal is one already. A read of a
+    /// hand back what they built, an element read aside, and a literal is one
+    /// already. A read of a
     /// local does too while nothing else reaches what it holds: two reads, or a
     /// `&p` beside one, leave the program two objects where it had one, which
     /// `ref.eq` tells apart.
     fn yields_own_object(&self, body: &Body, e: ExprId) -> bool {
         match &body.exprs[e].kind {
-            ExprKind::Call { .. }
-            | ExprKind::StructLiteral { .. }
+            // An element read hands back the array's own object.
+            ExprKind::Call { func_id, .. } => {
+                self.facts.builtin(func_id) != Some(CtfeBuiltin::ArrayGet)
+            }
+            ExprKind::StructLiteral { .. }
             | ExprKind::TupleLiteral { .. }
             | ExprKind::ArrayLiteral { .. }
             | ExprKind::PackedArray(_)

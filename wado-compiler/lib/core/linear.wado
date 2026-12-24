@@ -103,13 +103,13 @@ impl<T: AnyBits> Drop for ListView<T> {
     }
 }
 
-impl<T: AnyBits> IndexValue<i32> for ListView<T> {
+impl<T: AnyBits> Index<i32> for ListView<T> {
     type Output = T;
 
-    fn index_value(&self, index: i32) -> Self::Output
+    fn index(&self, index: i32) -> &T
         contract 0 <= index < self.len
     {
-        return vouched self.at(index);
+        yield &vouched self.at(index);
     }
 }
 
@@ -770,19 +770,27 @@ impl LinearBuffer {
     }
 }
 
-impl<T: AnyBits> IndexValue<i32> for LinearArray<T> {
+impl<T: AnyBits> Index<i32> for LinearArray<T> {
     type Output = T;
 
-    fn index_value(&self, index: i32) -> Self::Output
+    fn index(&self, index: i32) -> &T
         contract 0 <= index < self.len()
     {
-        return vouched self.at(index);
+        yield &vouched self.at(index);
+    }
+}
+
+impl<T: AnyBits> IndexMut<i32> for LinearArray<T> {
+    fn index_mut(&mut self, index: i32) -> &mut T
+        contract 0 <= index < self.len()
+    {
+        let mut value = vouched self.at(index);
+        yield &mut value;
+        vouched self.set(index, value);
     }
 }
 
 impl<T: AnyBits> IndexAssign<i32> for LinearArray<T> {
-    type Output = T;
-
     fn index_assign(&mut self, index: i32, value: Self::Output)
         contract 0 <= index < self.len()
     {

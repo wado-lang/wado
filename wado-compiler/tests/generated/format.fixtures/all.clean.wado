@@ -550,7 +550,19 @@ fn moves(a: Conn, h: Holder) {
     take(move h.conn);
 }
 
-/// Deref with postfix: (*p)[i] and (*p).field must keep parens
+/// `yield` ends a projection, as an arm and as a statement
+fn projection(p: &mut Pair, first: bool) -> &mut i32 {
+    match first {
+        true => {
+            yield &mut p.a;
+        },
+        false => {
+            yield &mut p.b;
+        },
+    }
+    p.uses += 1;
+}
+
 /// Method chains: one line while it fits, one call per line once broken
 fn method_chains(a: View, b: View) -> View {
     let short = element("p").attribute("id", "x").child(a);
@@ -563,6 +575,7 @@ fn method_chains(a: View, b: View) -> View {
         .children([short, broken]);
 }
 
+/// Deref with postfix: (*p)[i] and (*p).field must keep parens
 fn deref_postfix_parens(data: &List<i32>, p: &List<i32>) {
     let _ = (*data)[0];
     let _ = (*p)[1];

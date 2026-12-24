@@ -1,6 +1,6 @@
-// A write through a subscript needs `IndexRefMut`, or `IndexAssign` to store
-// a copy back. A container offering only the copy `IndexValue` hands out has
-// neither: the write would land in the copy and be lost.
+// A write through a subscript needs `IndexMut`. A container offering only
+// `Index` lends its elements to be read, and one that computes them would lose
+// the write.
 
 struct Tally {
     n: i32,
@@ -16,41 +16,42 @@ struct Shelf {
     tally: Tally,
 }
 
-impl IndexValue<i32> for Shelf {
+impl Index<i32> for Shelf {
     type Output = Tally;
 
-    fn index_value(&self, _index: i32) -> Tally {
-        return self.tally;
+    fn index(&self, _index: i32) -> &Tally {
+        yield &self.tally;
     }
 }
 
 type Rack = Shelf;
 
-fn through_bound<B: IndexValue<i32, Output = Tally>>(mut shelf: B) {
+fn through_bound<B: Index<i32, Output = Tally>>(mut shelf: B) {
     shelf[0].n = 1;
 }
 
-fn call_through_bound<C: IndexValue<i32, Output = Tally>>(mut shelf: C) {
+fn call_through_bound<C: Index<i32, Output = Tally>>(mut shelf: C) {
     shelf[0].bump();
 }
 
-// An `IndexAssign` at another key cannot store back what was read at this one.
-fn other_key<D: IndexValue<i32, Output = Tally> + IndexAssign<i64, Output = Tally>>(mut shelf: D) {
+// An `IndexMut` at another key lends nothing at this one, and an `IndexAssign`
+// at this one only replaces.
+fn other_key<D: Index<i32, Output = Tally> + IndexAssign<i32> + IndexMut<i64>>(mut shelf: D) {
     let key: i32 = 0;
     shelf[key].n = 1;
 }
 
-// `&mut` writes the element's slot itself, so a cell element is no exception:
-// rebinding the slot would land in the copy. A write behind the cell lands.
+// `&mut` writes the element's slot itself, so a cell element is no exception.
+// A write behind the cell needs no `IndexMut`.
 struct Cells {
     tally: Shared<Tally>,
 }
 
-impl IndexValue<i32> for Cells {
+impl Index<i32> for Cells {
     type Output = Shared<Tally>;
 
-    fn index_value(&self, _index: i32) -> Shared<Tally> {
-        return self.tally;
+    fn index(&self, _index: i32) -> &Shared<Tally> {
+        yield &self.tally;
     }
 }
 
@@ -79,10 +80,10 @@ struct Hall {
     steps: Steps,
 }
 
-impl IndexRef<i32> for Hall {
+impl Index<i32> for Hall {
     type Output = Steps;
 
-    fn index_ref(&self, _index: i32) -> &Steps {
+    fn index(&self, _index: i32) -> &Steps {
         yield &self.steps;
     }
 }
@@ -95,11 +96,11 @@ struct Wings {
     wing: Wing,
 }
 
-impl IndexValue<i32> for Wings {
+impl Index<i32> for Wings {
     type Output = Wing;
 
-    fn index_value(&self, _index: i32) -> Wing {
-        return self.wing;
+    fn index(&self, _index: i32) -> &Wing {
+        yield &self.wing;
     }
 }
 
@@ -126,7 +127,7 @@ export fn run() {
 
 __DATA__
 {
-    "compile_error": ":30:5: analysis error: cannot write through an element of 'B': it has no IndexRefMut, and no IndexAssign to store the copy back",
+    "compile_error": ":30:5: analysis error: cannot write through an element of 'B': it has no IndexMut",
     "compile_errors_contains": [
         "cannot write through an element of 'C'",
         "cannot write through an element of 'Shelf'",

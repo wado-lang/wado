@@ -220,24 +220,24 @@ fn "./inline_loop_site_repeated.wado/decode_at"(bytes, pos) {
 fn "./inline_loop_site_repeated.wado/tally"(bytes, $mv$modes$repr, $mv$modes$used) {
     let pos: i32;
     let total: i32;
-    let ref_val: i32;
-    let $sroa_$iter_0_index_24: i32;
+    let $sroa_ref_val_value_20: i32;
+    let $sroa_$iter_0_index_25: i32;
     let $mv$$pattern_temp_0$1: i32;
     total = 0;
     pos = 0;
-    $sroa_$iter_0_index_24 = 0;
+    $sroa_$iter_0_index_25 = 0;
     b3: block {
         l4: loop {
-            break_if b3 $sroa_$iter_0_index_24 >= $mv$modes$used;
-            ref_val = builtin::array_get_value<i32>($mv$modes$repr, $sroa_$iter_0_index_24);
-            $sroa_$iter_0_index_24 = $sroa_$iter_0_index_24 + 1;
-            if ref_val == 0 {
-                multivalue_bind [ref_val, $mv$$pattern_temp_0$1] = "./inline_loop_site_repeated.wado/decode_at"(bytes, pos);
-                total = total + ref_val;
+            break_if b3 $sroa_$iter_0_index_25 >= $mv$modes$used;
+            $sroa_ref_val_value_20 = builtin::array_get_value<i32>($mv$modes$repr, $sroa_$iter_0_index_25);
+            $sroa_$iter_0_index_25 = $sroa_$iter_0_index_25 + 1;
+            if $sroa_ref_val_value_20 == 0 {
+                multivalue_bind [$sroa_ref_val_value_20, $mv$$pattern_temp_0$1] = "./inline_loop_site_repeated.wado/decode_at"(bytes, pos);
+                total = total + $sroa_ref_val_value_20;
                 pos = pos + $mv$$pattern_temp_0$1;
             } else {
-                multivalue_bind [ref_val, $mv$$pattern_temp_0$1] = "./inline_loop_site_repeated.wado/decode_at"(bytes, pos);
-                total = total - ref_val;
+                multivalue_bind [$sroa_ref_val_value_20, $mv$$pattern_temp_0$1] = "./inline_loop_site_repeated.wado/decode_at"(bytes, pos);
+                total = total - $sroa_ref_val_value_20;
                 pos = pos + $mv$$pattern_temp_0$1;
             }
             continue l4;

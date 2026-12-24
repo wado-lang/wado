@@ -1,5 +1,5 @@
 // A container that does not implement `IndexSwap` keeps the desugaring: it
-// reads both elements through `IndexValue`, then writes each through
+// reads both elements through `Index`, then writes each through
 // `IndexAssign`.
 
 use { println, Stdout } from "core:cli";
@@ -8,17 +8,15 @@ struct Shelf {
     books: List<String>,
 }
 
-impl IndexValue<i32> for Shelf {
+impl Index<i32> for Shelf {
     type Output = String;
 
-    fn index_value(&self, index: i32) -> String {
-        return self.books[index];
+    fn index(&self, index: i32) -> &String {
+        yield &self.books[index];
     }
 }
 
 impl IndexAssign<i32> for Shelf {
-    type Output = String;
-
     fn index_assign(&mut self, index: i32, value: String) {
         self.books[index] = value;
     }

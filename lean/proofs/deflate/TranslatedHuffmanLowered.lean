@@ -19,7 +19,7 @@ theorem end_block {β : Type} (lt : Ints) (hlt : TranslatedHuffmanTree.IntsHold 
     (hk : ∀ w', TranslatedGzipWrite.Filled w'.output (packBits (bs ++ codeBits (lensArr fixLit 288) 256)) →
       Reaches F (k ((), w')) Pre Q) :
     Reaches F
-      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
         lt (Int32.ofNat 256) >>= fun c => «core:zlib/core:zlib/BitWriter::write_code» w c >>= fun r =>
           «core:zlib/core:zlib/BitWriter::flush» r.snd >>= k) Pre Q := by
   have hc256 : HasCode (lensArr fixLit 288) 256 := by rw [lit_arr]; exact fixed_lit_code 256 (by decide)
@@ -41,9 +41,9 @@ theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : 
     (w : BW) (bs : List Bool) (hw : Holds w bs) (p : Nat) (hp : p < d.size)
     (hs : bs.length + 15 < 2 ^ 31) (F : Nat) (hF : 4 < F) (k : BW → σ) (H : Mem → Prop) :
     ∃ w', Holds w' (bs ++ codeBits (lensArr fixLit 288) d[p]!.toNat) ∧ Yields F (do
-        let b ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+        let b ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index»
           input (Int32.ofNat p)
-        let c ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+        let c ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
           lt (Wado.cast b)
         let r ← «core:zlib/core:zlib/BitWriter::write_code» w c
         pure (Step.next (k r.snd))) (Step.next (k w')) H := by
@@ -141,9 +141,9 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
       simp only [List.length_append, hhdr]; omega
     by_cases hpL' : p < L
     · have hlit : Reaches F (do
-          let b ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+          let b ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index»
             input (Int32.ofNat p)
-          let c ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+          let c ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
             lt (Wado.cast b)
           let r ← «core:zlib/core:zlib/BitWriter::write_code» w c
           pure (Step.next (r.snd, m, Int32.ofNat (p + 1)))) (MT P Qh Qp data)

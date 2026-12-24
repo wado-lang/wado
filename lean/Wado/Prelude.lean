@@ -279,6 +279,11 @@ def array_get_value {α β : Type} [Slot α β] (a : Array α) (i : Int32) : M �
   | some x => if i < 0 then throw .outOfBounds else Slot.read x
   | none => throw .outOfBounds
 
+/-- `builtin::array_get_ref(&a, i)`: a `&` to element `i`, which a translation
+writes as the element's value. -/
+abbrev array_get_ref {α β : Type} [Slot α β] (a : Array α) (i : Int32) : M β :=
+  array_get_value a i
+
 def array_len {α : Type} (a : Array α) : M Int32 := pure (Int32.ofNat a.size)
 
 /-- `builtin::array_new::<T>(n)`: `n` elements of `T`'s default, as Wasm's

@@ -143,9 +143,8 @@ fn poke(xs: &List<&mut S>) {
 }
 ```
 
-A container that indexes by `IndexRef` and has no `IndexAssign`, such as a
-`Slice<T>`, is a read-only view: `&mut` on an element is an error, since nothing
-stores the element back.
+A container that implements `Index` and not `IndexMut`, such as a `Slice<T>`, is
+a read-only view: `&mut` on an element is an error.
 
 <!-- {"fixture":"error_mut_subscript_of_read_only_view.wado"} -->
 

@@ -582,8 +582,8 @@ fn classify_token(
                 }
             }
 
-            // The mirror case: `test`, `do`, `resume`, `task`, `trap` and
-            // `forward` lex as identifiers and are read as keywords here.
+            // The mirror case: `test`, `do`, `resume`, `yield`, `task`, `trap`
+            // and `forward` lex as identifiers and are read as keywords here.
             TokenKind::Ident(_) if ast_spans.is_contextual(token.span.start) => KEYWORD,
 
             TokenKind::Ident(_) => classify_name(tokens, index, ast_spans, sem_classes),
@@ -1539,6 +1539,24 @@ mod tests {
         let tokens = compute(src, None);
         assert_eq!(kind_of(&tokens, src, 5, "resume"), token_type::KEYWORD);
         assert_eq!(kind_of(&tokens, src, 9, "do"), token_type::KEYWORD);
+    }
+
+    #[test]
+    fn yield_is_a_keyword_only_where_it_ends_a_projection() {
+        let src = concat!(
+            "struct P { x: i32 }\n",
+            "fn first(p: &P) -> &i32 {\n",
+            "    yield &p.x;\n",
+            "}\n",
+            "fn run() -> i32 {\n",
+            "    let yield = 1;\n",
+            "    return yield + 1;\n",
+            "}\n",
+        );
+        let tokens = compute(src, None);
+        assert_eq!(kind_of(&tokens, src, 2, "yield"), token_type::KEYWORD);
+        assert_eq!(kind_of(&tokens, src, 5, "yield"), token_type::VARIABLE);
+        assert_eq!(kind_of(&tokens, src, 6, "yield"), token_type::VARIABLE);
     }
 
     /// `type`, `from`, `of` and `flags` lex as *keyword* tokens, and the parse

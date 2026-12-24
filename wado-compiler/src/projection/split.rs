@@ -3,13 +3,13 @@
 
 use std::cell::RefCell;
 
-use super::{Framed, LENT_FIELD};
+use super::{Framed, LENT_FIELD, projection_frame_name};
 use crate::ast::Visibility;
 use crate::compiler_item::CompilerItem;
 use crate::hashmap::IndexSet;
 use crate::name::minted_name;
 use crate::synthesis::common::{
-    binary, block, break_stmt, expr_stmt, i32_const, if_stmt, local_ref, loop_stmt,
+    binary, block, break_stmt, builtin_call, expr_stmt, i32_const, if_stmt, local_ref, loop_stmt,
     make_synthetic_free_function, mut_ref_expr, option_none, option_some, param_local,
     struct_literal, synth_param, synth_span,
 };
@@ -90,7 +90,7 @@ pub(super) fn split(
     let frame = TirStruct {
         def: framed.def,
         type_args: Vec::new(),
-        name: super::projection_frame_name(&function.name),
+        name: projection_frame_name(&function.name),
         module_source: function.module_source.clone(),
         visibility: Visibility::Private,
         type_params: Vec::new(),
@@ -104,9 +104,15 @@ pub(super) fn split(
 }
 
 /// Whether lending `lent` lends a copy the projection stores back: a place of
-/// a type replaced on assignment, which no reference reaches.
+/// a type replaced on assignment, which no reference reaches, or an array's
+/// element of one.
 fn stores_back(lent: &TirExpr, table: &TypeTable) -> bool {
-    match &past_reinterprets(lent).kind {
+    let lent = past_reinterprets(lent);
+    match &lent.kind {
+        TirExprKind::Call { func, .. } if func.is_builtin_named("array_get_ref_mut") => {
+            let element = (table.referent(lent.type_id)).expect("the builtin lends an element");
+            table.is_boxed_reference_target(element) && !table.boxes_slot(element)
+        }
         TirExprKind::Unary {
             op: TirUnaryOp::MutRef,
             expr: place,
@@ -125,7 +131,8 @@ fn stores_back(lent: &TirExpr, table: &TypeTable) -> bool {
 }
 
 /// Spells `yield &mut place` of a type replaced on assignment as
-/// `let mut t = place; yield &mut t; place = t;`.
+/// `let mut t = place; yield &mut t; place = t;`, and an array's element
+/// likewise.
 struct StoreBack<'a> {
     function: &'a mut TirFunction,
     table: &'a RefCell<TypeTable>,
@@ -154,10 +161,6 @@ impl StoreBack<'_> {
             locals: &mut self.function.locals,
             local_count: &mut self.function.local_count,
         };
-        let TirExprKind::Unary { expr: place, .. } = &mut past_reinterprets_mut(&mut lent).kind
-        else {
-            unreachable!("`stores_back` answers a `&mut`")
-        };
         let bind: &mut PartBinder<'_> = &mut |part, storage| {
             let local = locals.next_index();
             let name = minted_name("lent_from", local);
@@ -166,18 +169,65 @@ impl StoreBack<'_> {
             let value = std::mem::replace(part, read);
             out.push(bind_local(local, name, value, false, storage));
         };
-        hoist_place(table, &slots, place, bind);
+        let reference = past_reinterprets_mut(&mut lent);
+        let place = match &mut reference.kind {
+            TirExprKind::Unary { expr: place, .. } => {
+                hoist_place(table, &slots, place, bind);
+                Place::Of(place.take())
+            }
+            TirExprKind::Call { args, .. } => {
+                bind(&mut args[0].expr, LetStorage::Aliased);
+                bind(&mut args[1].expr, LetStorage::Planned);
+                Place::Element {
+                    array: args[0].expr.take(),
+                    index: args[1].expr.take(),
+                }
+            }
+            _ => unreachable!("`stores_back` answers these two"),
+        };
+        let held_type = (table.referent(reference.type_id)).expect("a `yield` lends a reference");
         let local = locals.next_index();
         let name = minted_name("lent_copy", local);
-        locals.alloc(name.clone(), place.type_id, true);
+        locals.alloc(name.clone(), held_type, true);
         self.function.address_taken_locals.insert(local);
-        let copy = local_ref(local, &name, place.type_id);
-        let place = std::mem::replace(&mut **place, copy.clone());
+        let copy = local_ref(local, &name, held_type);
+        *reference = mut_ref_expr(copy.clone(), reference.type_id, span);
         // The place is written before anything reads it again.
-        let held = place.clone();
+        let held = place.read(held_type);
         out.push(bind_local(local, name, held, true, LetStorage::Taken));
         out.push(TirStmt::new(TirStmtKind::Yield { value: lent }, span));
-        out.push(expr_stmt(assign(place, copy, span)));
+        out.push(expr_stmt(place.write(copy)));
+    }
+}
+
+/// Where a copy lent goes back to.
+enum Place {
+    Of(TirExpr),
+    Element { array: TirExpr, index: TirExpr },
+}
+
+impl Place {
+    fn read(&self, type_id: TypeId) -> TirExpr {
+        match self {
+            Place::Of(place) => place.clone(),
+            Place::Element { array, index } => builtin_call(
+                "array_get_value",
+                vec![array.clone(), index.clone()],
+                type_id,
+            ),
+        }
+    }
+
+    fn write(self, value: TirExpr) -> TirExpr {
+        match self {
+            Place::Of(place) => {
+                let span = place.span;
+                assign(place, value, span)
+            }
+            Place::Element { array, index } => {
+                builtin_call("array_set", vec![array, index, value], TypeTable::UNIT)
+            }
+        }
     }
 }
 
@@ -558,7 +608,7 @@ impl Frames<'_> {
         }
         struct_literal(
             self.framed.frame,
-            super::projection_frame_name(&self.function.name),
+            projection_frame_name(&self.function.name),
             fields,
         )
     }

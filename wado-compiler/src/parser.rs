@@ -7030,9 +7030,9 @@ impl Parser {
         //   - A full type: `List<String>`, `i32`, `V`, etc. → parse with parse_type()
         //
         // Only bounded type params are added to type_params. Params without bounds are either
-        // concrete types (like `i32` in `impl IndexValue<i32>`) or bare type params handled by
+        // concrete types (like `i32` in `impl Index<i32>`) or bare type params handled by
         // the elaborator. Adding bare params would shift the index of real type params, breaking
-        // associated type resolution (e.g., `type Output = T` for `impl IndexValue<i32> for List<T>`).
+        // associated type resolution (e.g., `type Output = T` for `impl Index<i32> for List<T>`).
         let start_span = self.peek().span;
         let name = self.consume_ident()?;
         self.advance(); // consume '<'

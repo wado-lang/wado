@@ -980,6 +980,11 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             impl_is_concrete,
             impl_declared_params,
         );
+        let sig = self.tysys.signatures.impl_sig(impl_def);
+        if let Some(trait_decl) = sig.trait_decl {
+            let written = sig.trait_type_args.clone();
+            self.stand_at_trait_args(&TraitRef::new(trait_decl, written));
+        }
 
         self.reject_second_effect_param(&func.type_params);
         let declaring_type_params = impl_type_params
@@ -3250,17 +3255,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             );
         }
 
-        if abstract_selections.is_some()
-            && let Some(trait_decl) = trait_name.and_then(FqTraitName::canonical)
-        {
-            let written = scope
-                .tysys
-                .signatures
-                .impl_sig(impl_def)
-                .trait_type_args
-                .clone();
-            scope.stand_at_trait_args(&TraitRef::new(trait_decl, written));
-        }
         scope.annotate_ctx.trait_ctx.abstract_selections = abstract_selections;
 
         // From here on the method's own AST is read, which a trait's default

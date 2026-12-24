@@ -423,8 +423,8 @@ typeAtom
     | typePath typeArgs?
     ;
 
-// A type's path. Only `path`, which an expression can begin with, leaves `resume` and
-// `yield` out.
+// A type's path. Only `path`, which an expression can begin with, leaves
+// `resume` and `yield` out.
 typePath
     : (name | 'Self') ('::' name)*
     ;

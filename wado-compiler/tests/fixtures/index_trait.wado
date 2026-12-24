@@ -1,48 +1,22 @@
-// The four indexing traits on a user type: `IndexValue` / `IndexAssign` return
-// and take a value, `IndexRef` / `IndexRefMut` hand out a reference — so
-// `c[i].method()` mutates in place and `&mut c[i]` aliases the element.
+// The indexing traits on a user type: `Index` lends the element to be read,
+// `IndexMut` to be written, so `c[i].method()` mutates in place, and
+// `IndexAssign` takes a whole new value.
 use { TreeMap } from "core:collections";
-
-struct ReadOnlyBox {
-    value: i32,
-}
-
-impl IndexValue<i32> for ReadOnlyBox {
-    type Output = i32;
-
-    fn index_value(&self, _index: i32) -> Self::Output {
-        return self.value;
-    }
-}
-
-struct MutableBox {
-    value: i32,
-}
-
-impl IndexAssign<i32> for MutableBox {
-    type Output = i32;
-
-    fn index_assign(&mut self, _index: i32, value: Self::Output) {
-        self.value = value;
-    }
-}
 
 struct SlotPair {
     a: i32,
     b: i32,
 }
 
-impl IndexValue<i32> for SlotPair {
+impl Index<i32> for SlotPair {
     type Output = i32;
 
-    fn index_value(&self, _idx: i32) -> Self::Output {
-        return self.a;
+    fn index(&self, _idx: i32) -> &Self::Output {
+        yield &self.a;
     }
 }
 
 impl IndexAssign<i32> for SlotPair {
-    type Output = i32;
-
     fn index_assign(&mut self, _idx: i32, value: Self::Output) {
         self.a = value;
     }
@@ -60,16 +34,16 @@ impl IntStore {
     }
 }
 
-impl IndexValue<i32> for IntStore {
+impl Index<i32> for IntStore {
     type Output = i32;
 
-    fn index_value(&self, index: i32) -> Self::Output {
+    fn index(&self, index: i32) -> &Self::Output {
         if index == 0 {
-            return self.a;
+            yield &self.a;
         } else if index == 1 {
-            return self.b;
+            yield &self.b;
         } else {
-            return self.c;
+            yield &self.c;
         }
     }
 }
@@ -80,16 +54,16 @@ struct Triple<T> {
     third: T,
 }
 
-impl<T> IndexValue<i32> for Triple<T> {
+impl<T> Index<i32> for Triple<T> {
     type Output = T;
 
-    fn index_value(&self, index: i32) -> Self::Output {
+    fn index(&self, index: i32) -> &Self::Output {
         if index == 0 {
-            return self.first;
+            yield &self.first;
         } else if index == 1 {
-            return self.second;
+            yield &self.second;
         } else {
-            return self.third;
+            yield &self.third;
         }
     }
 }
@@ -98,14 +72,15 @@ struct OptBox<T> {
     value: T,
 }
 
-impl IndexValue<i32> for OptBox<i32> {
+impl Index<i32> for OptBox<i32> {
     type Output = Option<i32>;
 
-    fn index_value(&self, index: i32) -> Self::Output {
+    fn index(&self, index: i32) -> &Self::Output {
         if index == 0 {
-            return Option::<i32>::Some(self.value);
+            yield &Option::<i32>::Some(self.value);
+        } else {
+            yield &null;
         }
-        return null;
     }
 }
 
@@ -124,18 +99,16 @@ struct NumHolder {
     num: Number,
 }
 
-impl IndexRef<i32> for NumHolder {
+impl Index<i32> for NumHolder {
     type Output = Number;
 
-    fn index_ref(&self, _idx: i32) -> &Self::Output {
+    fn index(&self, _idx: i32) -> &Self::Output {
         yield &self.num;
     }
 }
 
-impl IndexRefMut<i32> for NumHolder {
-    type Output = Number;
-
-    fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
+impl IndexMut<i32> for NumHolder {
+    fn index_mut(&mut self, _idx: i32) -> &mut Self::Output {
         yield &mut self.num;
     }
 }
@@ -154,18 +127,6 @@ impl Tally {
     }
 }
 
-struct TallyBox {
-    item: Tally,
-}
-
-impl IndexRefMut<i32> for TallyBox {
-    type Output = Tally;
-
-    fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
-        yield &mut self.item;
-    }
-}
-
 struct Data {
     value: i32,
 }
@@ -180,46 +141,22 @@ struct DataHolder {
     data: Data,
 }
 
-impl IndexRef<i32> for DataHolder {
+impl Index<i32> for DataHolder {
     type Output = Data;
 
-    fn index_ref(&self, _idx: i32) -> &Self::Output {
+    fn index(&self, _idx: i32) -> &Self::Output {
         yield &self.data;
     }
 }
 
-impl IndexRefMut<i32> for DataHolder {
-    type Output = Data;
-
-    fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
+impl IndexMut<i32> for DataHolder {
+    fn index_mut(&mut self, _idx: i32) -> &mut Self::Output {
         yield &mut self.data;
     }
 }
 
 fn modify_holder(h: &mut DataHolder, new_value: i32) {
     h[0].set_value(new_value);
-}
-
-struct Accumulator {
-    sum: i32,
-}
-
-impl Accumulator {
-    fn add(&mut self, n: i32) {
-        self.sum = self.sum + n;
-    }
-}
-
-struct AccBox {
-    acc: Accumulator,
-}
-
-impl IndexRefMut<i32> for AccBox {
-    type Output = Accumulator;
-
-    fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
-        yield &mut self.acc;
-    }
 }
 
 struct Point {
@@ -238,67 +175,17 @@ struct PointHolder {
     point: Point,
 }
 
-impl IndexRef<i32> for PointHolder {
+impl Index<i32> for PointHolder {
     type Output = Point;
 
-    fn index_ref(&self, _idx: i32) -> &Self::Output {
+    fn index(&self, _idx: i32) -> &Self::Output {
         yield &self.point;
     }
 }
 
-impl IndexRefMut<i32> for PointHolder {
-    type Output = Point;
-
-    fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
+impl IndexMut<i32> for PointHolder {
+    fn index_mut(&mut self, _idx: i32) -> &mut Self::Output {
         yield &mut self.point;
-    }
-}
-
-struct Value {
-    n: i32,
-}
-
-impl Value {
-    fn new(n: i32) -> Value {
-        return Value { n };
-    }
-
-    fn double(&mut self) {
-        self.n = self.n * 2;
-    }
-}
-
-struct ValueBox {
-    item: Value,
-}
-
-impl ValueBox {
-    fn new() -> ValueBox {
-        return ValueBox { item: Value::new(10) };
-    }
-}
-
-impl IndexRef<i32> for ValueBox {
-    type Output = Value;
-
-    fn index_ref(&self, _idx: i32) -> &Self::Output {
-        yield &self.item;
-    }
-}
-
-impl IndexRefMut<i32> for ValueBox {
-    type Output = Value;
-
-    fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
-        yield &mut self.item;
-    }
-}
-
-impl IndexAssign<i32> for ValueBox {
-    type Output = Value;
-
-    fn index_assign(&mut self, _idx: i32, value: Self::Output) {
-        self.item = value;
     }
 }
 
@@ -306,20 +193,60 @@ struct Grid {
     data: List<i32>,
 }
 
-impl IndexValue<List<i32>> for Grid {
+impl Index<List<i32>> for Grid {
     type Output = i32;
 
-    fn index_value(&self, key: List<i32>) -> Self::Output {
-        return self.data[key[0]];
+    fn index(&self, key: List<i32>) -> &Self::Output {
+        yield &self.data[key[0]];
     }
 }
 
 impl IndexAssign<List<i32>> for Grid {
-    type Output = i32;
-
     fn index_assign(&mut self, key: List<i32>, v: Self::Output) {
         self.data[key[0]] = v;
     }
+}
+
+// A scalar element is lent to be written as any other is.
+struct Dials {
+    dials: List<i32>,
+    flag: bool,
+}
+
+impl Index<i32> for Dials {
+    type Output = i32;
+
+    fn index(&self, i: i32) -> &i32 {
+        yield &self.dials[i];
+    }
+}
+
+impl IndexMut<i32> for Dials {
+    fn index_mut(&mut self, i: i32) -> &mut i32 {
+        yield &mut self.dials[i];
+    }
+}
+
+impl Index<String> for Dials {
+    type Output = bool;
+
+    fn index(&self, _k: String) -> &bool {
+        yield &self.flag;
+    }
+}
+
+impl IndexMut<String> for Dials {
+    fn index_mut(&mut self, _k: String) -> &mut bool {
+        yield &mut self.flag;
+    }
+}
+
+fn double(n: &mut i32) {
+    *n *= 2;
+}
+
+fn flip(b: &mut bool) {
+    *b = !*b;
 }
 
 // An impl written at one instantiation generates that instance's own function,
@@ -329,25 +256,21 @@ struct Cell<T> {
     item: T,
 }
 
-impl IndexRef<i32> for Cell<Tally> {
+impl Index<i32> for Cell<Tally> {
     type Output = Tally;
 
-    fn index_ref(&self, _idx: i32) -> &Self::Output {
+    fn index(&self, _idx: i32) -> &Self::Output {
         yield &self.item;
     }
 }
 
-impl IndexRefMut<i32> for Cell<Tally> {
-    type Output = Tally;
-
-    fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
+impl IndexMut<i32> for Cell<Tally> {
+    fn index_mut(&mut self, _idx: i32) -> &mut Self::Output {
         yield &mut self.item;
     }
 }
 
 impl IndexAssign<i32> for Cell<Tally> {
-    type Output = Tally;
-
     fn index_assign(&mut self, _idx: i32, value: Self::Output) {
         self.item = value;
     }
@@ -374,18 +297,16 @@ struct CounterBox {
     item: Counter<i32>,
 }
 
-impl IndexRef<i32> for CounterBox {
+impl Index<i32> for CounterBox {
     type Output = Counter<i32>;
 
-    fn index_ref(&self, _idx: i32) -> &Self::Output {
+    fn index(&self, _idx: i32) -> &Self::Output {
         yield &self.item;
     }
 }
 
-impl IndexRefMut<i32> for CounterBox {
-    type Output = Counter<i32>;
-
-    fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
+impl IndexMut<i32> for CounterBox {
+    fn index_mut(&mut self, _idx: i32) -> &mut Self::Output {
         yield &mut self.item;
     }
 }
@@ -408,10 +329,7 @@ impl Bag {
     }
 }
 
-test "IndexValue serves the read operator" {
-    let b = ReadOnlyBox { value: 42 };
-    assert b[0] == 42;
-
+test "Index serves the read operator" {
     let store = IntStore::new(10, 20, 30);
     assert store[0] == 10;
     assert store[1] == 20;
@@ -421,18 +339,13 @@ test "IndexValue serves the read operator" {
 }
 
 test "IndexAssign serves the assignment operator" {
-    let mut b = MutableBox { value: 0 };
-    b[0] = 42;
-    assert b.value == 42;
-}
-
-test "one type may carry both IndexValue and IndexAssign" {
     let mut arr = SlotPair { a: 0, b: 0 };
     arr[0] = 42;
+    assert arr.a == 42;
     assert arr[0] == 42;
 }
 
-test "IndexValue on a generic container binds its type parameter" {
+test "Index on a generic container binds its type parameter" {
     let nums = Triple { first: 10, second: 20, third: 30 };
     assert nums[0] == 10;
     assert nums[1] == 20;
@@ -455,14 +368,7 @@ test "an Output of Option is recognised as one by if let" {
         got = val;
     }
     assert got == 42;
-}
-
-test "IndexRefMut lets `c[i].method()` mutate in place" {
-    let mut c = TallyBox { item: Tally { value: 0 } };
-    c[0].increment();
-    c[0].increment();
-    c[0].increment();
-    assert c.item.value == 3;
+    assert b[1] matches { null };
 }
 
 test "chained mutating calls through the index" {
@@ -473,8 +379,8 @@ test "chained mutating calls through the index" {
     assert h.num.n == 18;
 }
 
-test "the index in each branch of an if" {
-    let mut b = TallyBox { item: Tally { value: 10 } };
+test "the index in each branch of an if, and inside a loop" {
+    let mut b = Cell { item: Tally { value: 10 } };
     let condition = builtin::black_box(true);
     if condition {
         b[0].increment();
@@ -483,14 +389,10 @@ test "the index in each branch of an if" {
         b[0].decrement();
     }
     assert b.item.value == 12;
-}
-
-test "the index inside a loop" {
-    let mut w = AccBox { acc: Accumulator { sum: 0 } };
-    for let mut i = 1; i <= 5; i += 1 {
-        w[0].add(i);
+    for let _i of 0..<5 {
+        b[0].decrement();
     }
-    assert w.acc.sum == 15;
+    assert b.item.value == 7;
 }
 
 test "the index through a helper function taking &mut" {
@@ -510,13 +412,13 @@ test "several containers indexed side by side" {
     assert h2[0].y == 7;
 }
 
-test "read, mutate and assign through the three traits on one type" {
-    let mut c = ValueBox::new();
-    assert c[0].n == 10;
-    c[0].double();
-    assert c.item.n == 20;
-    c[0] = Value::new(100);
-    assert c.item.n == 100;
+test "a scalar element is written in place" {
+    let mut d = Dials { dials: [1, 2], flag: false };
+    double(&mut d[0]);
+    double(&mut d[1]);
+    assert d.dials == [2, 4];
+    flip(&mut d["on"]);
+    assert d["on"] && d.flag;
 }
 
 test "an impl at one instantiation serves every indexing trait" {
@@ -553,7 +455,7 @@ test "a reference-typed key coerces the subscript" {
     assert m[[1]] == 104;
 }
 
-test "TreeMap hands out &mut V for RefMut values" {
+test "TreeMap lends a value to be written" {
     let mut m: TreeMap<String, Bag> = TreeMap::new();
     m["a"] = Bag { items: [] };
 
@@ -567,9 +469,15 @@ test "TreeMap hands out &mut V for RefMut values" {
 
     let ref_bag = &m["a"];
     assert ref_bag.total() == 6;
+
+    let mut counts: TreeMap<String, i32> = TreeMap::new();
+    counts["a"] = 1;
+    double(&mut counts["a"]);
+    counts["a"] += 1;
+    assert counts["a"] == 3;
 }
 
-test "a Slice offers IndexRef but not IndexRefMut" {
+test "a Slice offers Index but not IndexMut" {
     let xs: List<Bag> = [Bag { items: [1, 2] }, Bag { items: [3] }];
     let s = xs.as_slice();
     assert s[0].total() == 3;

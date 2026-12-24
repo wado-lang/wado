@@ -357,7 +357,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slic
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(94)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(95)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(95)
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(96)
 
@@ -542,13 +542,13 @@ global global:core:prelude/array.wado::$const_obj_20: ref "core:prelude/string.w
 global global:core:prelude/array.wado::$const_obj_22: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 };
 global global:core:prelude/array.wado::$const_obj_23: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91, 93), used: 2 };
 global global:core:prelude/numeric.wado::$const_obj_36: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/traits.wado::$const_obj_40: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 };
-global global:core:prelude/traits.wado::$const_obj_41: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 111, 108, 111, 114), used: 5 };
-global global:core:prelude/traits.wado::$const_obj_44: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(71, 114, 101, 101, 110), used: 5 };
-global global:core:prelude/traits.wado::$const_obj_45: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(82, 101, 100), used: 3 };
-global global:core:prelude/traits.wado::$const_obj_46: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 };
-global global:core:prelude/traits.wado::$const_obj_47: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 };
-global global:core:prelude/traits.wado::$const_obj_49: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 };
+global global:core:prelude/traits.wado::$const_obj_40: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 };
+global global:core:prelude/traits.wado::$const_obj_41: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 };
+global global:core:prelude/traits.wado::$const_obj_43: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 };
+global global:core:prelude/traits.wado::$const_obj_45: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 };
+global global:core:prelude/traits.wado::$const_obj_46: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 111, 108, 111, 114), used: 5 };
+global global:core:prelude/traits.wado::$const_obj_49: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(71, 114, 101, 101, 110), used: 5 };
+global global:core:prelude/traits.wado::$const_obj_50: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(82, 101, 100), used: 3 };
 global global:core:prelude/traits.wado::$const_obj_52: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 112, 116, 105, 111, 110), used: 6 };
 global global:core:prelude/traits.wado::$const_obj_55: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_56: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
@@ -561,22 +561,20 @@ global global:core:builtin::$shared$./scoped_mut_ref_for_of.wado//Shape::Square$
 
 fn "./scoped_mut_ref_for_of.wado/$test_0_primitives"() {
     let $index_2_2: i32;
-    let $sroa_$held_3_value_55: i32;
-    let $licm_repr_61: ref Array<i32>;
-    let $licm_repr_62: ref Array<i32>;
+    let $sroa_$lent_copy_8_value_71: i32;
+    let $licm_repr_64: ref Array<i32>;
     let xs_0: ref "core:prelude/list.wado//List<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     xs_0 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 };
     $index_2_2 = 0;
-    $licm_repr_61 = xs_0.repr;
-    $licm_repr_62 = xs_0.repr;
+    $licm_repr_64 = xs_0.repr;
     b0: block {
         l1: loop {
             break_if b0 (builtin::i64_extend_i32_s($index_2_2) + 3_i64) >= 3_i64;
-            builtin::array_set<i32>($licm_repr_62, $index_2_2, builtin::array_get_value<i32>($licm_repr_61, $index_2_2) * 2);
-            builtin::array_set<i32>($licm_repr_62, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_61, $index_2_2) * 2);
-            builtin::array_set<i32>($licm_repr_62, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_61, $index_2_2) * 2);
-            builtin::array_set<i32>($licm_repr_62, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_61, $index_2_2) * 2);
+            builtin::array_set<i32>($licm_repr_64, $index_2_2, builtin::array_get_value<i32>($licm_repr_64, $index_2_2) * 2);
+            builtin::array_set<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_64, $index_2_2) * 2);
+            builtin::array_set<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_64, $index_2_2) * 2);
+            builtin::array_set<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_64, $index_2_2) * 2);
             $index_2_2 = $index_2_2 + 1;
             continue l1;
         };
@@ -584,28 +582,28 @@ fn "./scoped_mut_ref_for_of.wado/$test_0_primitives"() {
     b2: block {
         l3: loop {
             break_if b2 $index_2_2 >= 3;
-            builtin::array_set<i32>($licm_repr_62, $index_2_2, builtin::array_get_value<i32>($licm_repr_61, $index_2_2) * 2);
+            builtin::array_set<i32>($licm_repr_64, $index_2_2, builtin::array_get_value<i32>($licm_repr_64, $index_2_2) * 2);
             $index_2_2 = $index_2_2 + 1;
             continue l3;
         };
     };
-    if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: block -> bool {
+    if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_5: block -> bool {
         $index_2_2 = 0;
-        $licm_repr_61 = xs_0.repr;
+        $licm_repr_64 = xs_0.repr;
         b5: block {
             l6: loop {
                 break_if b5 (builtin::i64_extend_i32_s($index_2_2) + 3_i64) >= 3_i64;
-                if builtin::array_get_value<i32>($licm_repr_61, $index_2_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_1, $index_2_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
+                if builtin::array_get_value<i32>($licm_repr_64, $index_2_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_1, $index_2_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_5: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_61, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_1, $index_2_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
+                if builtin::array_get_value<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_1, $index_2_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_5: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_61, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_1, $index_2_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
+                if builtin::array_get_value<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_1, $index_2_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_5: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_61, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_1, $index_2_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
+                if builtin::array_get_value<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_1, $index_2_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_5: 0;
                 }
                 $index_2_2 = $index_2_2 + 1;
                 continue l6;
@@ -614,14 +612,14 @@ fn "./scoped_mut_ref_for_of.wado/$test_0_primitives"() {
         b11: block {
             l12: loop {
                 break_if b11 $index_2_2 >= 3;
-                if builtin::array_get_value<i32>($licm_repr_61, $index_2_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_1, $index_2_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
+                if builtin::array_get_value<i32>($licm_repr_64, $index_2_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_1, $index_2_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_5: 0;
                 }
                 $index_2_2 = $index_2_2 + 1;
                 continue l12;
             };
         };
-        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 1;
+        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_5: 1;
     } == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./scoped_mut_ref_for_of.wado/$tmpl$7ab51489603b688b,[core:prelude/list.wado/List<i32>]>"(struct.new "./scoped_mut_ref_for_of.wado//$tmpl$7ab51489603b688b" { h0: xs_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_primitives at ./scoped_mut_ref_for_of.wado:42
@@ -632,47 +630,47 @@ xs: "), used: 105 }, s1: struct.new "core:prelude/string.wado//String" { repr: a
         unreachable;
     }
     $index_2_2 = 0;
-    $sroa_$held_3_value_55 = xs_0.used;
-    $licm_repr_61 = xs_0.repr;
+    $sroa_$lent_copy_8_value_71 = xs_0.used;
+    $licm_repr_64 = xs_0.repr;
     b14: block {
         l15: loop {
-            break_if b14 (builtin::i64_extend_i32_s($index_2_2) + 3_i64) >= builtin::i64_extend_i32_s($sroa_$held_3_value_55);
-            builtin::array_set<i32>($licm_repr_61, $index_2_2, builtin::array_get_value<i32>($licm_repr_61, $index_2_2) + 1);
-            builtin::array_set<i32>($licm_repr_61, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_61, $index_2_2) + 1);
-            builtin::array_set<i32>($licm_repr_61, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_61, $index_2_2) + 1);
-            builtin::array_set<i32>($licm_repr_61, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_61, $index_2_2) + 1);
+            break_if b14 (builtin::i64_extend_i32_s($index_2_2) + 3_i64) >= builtin::i64_extend_i32_s($sroa_$lent_copy_8_value_71);
+            builtin::array_set<i32>($licm_repr_64, $index_2_2, builtin::array_get_value<i32>($licm_repr_64, $index_2_2) + 1);
+            builtin::array_set<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_64, $index_2_2) + 1);
+            builtin::array_set<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_64, $index_2_2) + 1);
+            builtin::array_set<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1), builtin::array_get_value<i32>($licm_repr_64, $index_2_2) + 1);
             $index_2_2 = $index_2_2 + 1;
             continue l15;
         };
     };
     b16: block {
         l17: loop {
-            break_if b16 $index_2_2 >= $sroa_$held_3_value_55;
-            builtin::array_set<i32>($licm_repr_61, $index_2_2, builtin::array_get_value<i32>($licm_repr_61, $index_2_2) + 1);
+            break_if b16 $index_2_2 >= $sroa_$lent_copy_8_value_71;
+            builtin::array_set<i32>($licm_repr_64, $index_2_2, builtin::array_get_value<i32>($licm_repr_64, $index_2_2) + 1);
             $index_2_2 = $index_2_2 + 1;
             continue l17;
         };
     };
-    if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: block -> bool {
-        if $sroa_$held_3_value_55 != 3 {
-            break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+    if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: block -> bool {
+        if $sroa_$lent_copy_8_value_71 != 3 {
+            break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
         }
         $index_2_2 = 0;
-        $licm_repr_61 = xs_0.repr;
+        $licm_repr_64 = xs_0.repr;
         b20: block {
             l21: loop {
-                break_if b20 (builtin::i64_extend_i32_s($index_2_2) + 3_i64) >= builtin::i64_extend_i32_s($sroa_$held_3_value_55);
-                if builtin::array_get_value<i32>($licm_repr_61, $index_2_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_0, $index_2_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+                break_if b20 (builtin::i64_extend_i32_s($index_2_2) + 3_i64) >= builtin::i64_extend_i32_s($sroa_$lent_copy_8_value_71);
+                if builtin::array_get_value<i32>($licm_repr_64, $index_2_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_0, $index_2_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_61, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_0, $index_2_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+                if builtin::array_get_value<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_0, $index_2_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_61, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_0, $index_2_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+                if builtin::array_get_value<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_0, $index_2_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_61, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_0, $index_2_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+                if builtin::array_get_value<i32>($licm_repr_64, local.tee $index_2_2($index_2_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_0, $index_2_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
                 }
                 $index_2_2 = $index_2_2 + 1;
                 continue l21;
@@ -680,15 +678,15 @@ xs: "), used: 105 }, s1: struct.new "core:prelude/string.wado//String" { repr: a
         };
         b26: block {
             l27: loop {
-                break_if b26 $index_2_2 >= $sroa_$held_3_value_55;
-                if builtin::array_get_value<i32>($licm_repr_61, $index_2_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_0, $index_2_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+                break_if b26 $index_2_2 >= $sroa_$lent_copy_8_value_71;
+                if builtin::array_get_value<i32>($licm_repr_64, $index_2_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_0, $index_2_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
                 }
                 $index_2_2 = $index_2_2 + 1;
                 continue l27;
             };
         };
-        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 1;
+        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 1;
     } == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./scoped_mut_ref_for_of.wado/$tmpl$7ab51489603b688b,[core:prelude/list.wado/List<i32>]>"(struct.new "./scoped_mut_ref_for_of.wado//$tmpl$7ab51489603b688b" { h0: xs_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_primitives at ./scoped_mut_ref_for_of.wado:44
@@ -702,50 +700,46 @@ xs: "), used: 105 }, s1: struct.new "core:prelude/string.wado//String" { repr: a
 
 fn "./scoped_mut_ref_for_of.wado/$test_1_continue_and_break_store_the_turn_back"() {
     let $index_2: i32;
-    let $sroa_$held_3_value_52: i32;
-    let $licm_repr_56: ref Array<i32>;
-    let $licm_repr_57: ref Array<i32>;
+    let $load_67: i32;
+    let $licm_repr_70: ref Array<i32>;
     let xs: ref "core:prelude/list.wado//List<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     xs = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3, 4, 5), used: 5 };
     $index_2 = 0;
-    $licm_repr_56 = xs.repr;
-    $licm_repr_57 = xs.repr;
+    $licm_repr_70 = xs.repr;
     b29: block {
         l30: loop {
             break_if b29 $index_2 >= 5;
-            $sroa_$held_3_value_52 = builtin::array_get_value<i32>($licm_repr_56, $index_2);
-            $for_4_body: block {
-                if local.tee $sroa_$held_3_value_52($sroa_$held_3_value_52 + 100) == 102 {
-                    break $for_4_body;
-                } else if $sroa_$held_3_value_52 == 104 {
-                    break b29: builtin::array_set<i32>($licm_repr_57, $index_2, $sroa_$held_3_value_52);
+            $for_3_body: block {
+                if local.tee $load_67(builtin::array_get_value<i32>($licm_repr_70, $index_2) + 100) == 102 {
+                    break $for_3_body: builtin::array_set<i32>($licm_repr_70, $index_2, $load_67);
+                } else if $load_67 == 104 {
+                    break b29: builtin::array_set<i32>($licm_repr_70, $index_2, $load_67);
                 } else {
                 }
-                $sroa_$held_3_value_52 = $sroa_$held_3_value_52 + 1000;
+                builtin::array_set<i32>($licm_repr_70, $index_2, $load_67 + 1000);
             };
-            builtin::array_set<i32>($licm_repr_57, $index_2, $sroa_$held_3_value_52);
             $index_2 = $index_2 + 1;
             continue l30;
         };
     };
-    if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: block -> bool {
+    if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: block -> bool {
         $index_2 = 0;
-        $licm_repr_56 = xs.repr;
+        $licm_repr_70 = xs.repr;
         b34: block {
             l35: loop {
                 break_if b34 (builtin::i64_extend_i32_s($index_2) + 3_i64) >= 5_i64;
-                if builtin::array_get_value<i32>($licm_repr_56, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_2, $index_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
+                if builtin::array_get_value<i32>($licm_repr_70, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_2, $index_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_56, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_2, $index_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
+                if builtin::array_get_value<i32>($licm_repr_70, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_2, $index_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_56, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_2, $index_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
+                if builtin::array_get_value<i32>($licm_repr_70, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_2, $index_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_56, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_2, $index_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
+                if builtin::array_get_value<i32>($licm_repr_70, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_2, $index_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: 0;
                 }
                 $index_2 = $index_2 + 1;
                 continue l35;
@@ -754,14 +748,14 @@ fn "./scoped_mut_ref_for_of.wado/$test_1_continue_and_break_store_the_turn_back"
         b40: block {
             l41: loop {
                 break_if b40 $index_2 >= 5;
-                if builtin::array_get_value<i32>($licm_repr_56, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_2, $index_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
+                if builtin::array_get_value<i32>($licm_repr_70, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_2, $index_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: 0;
                 }
                 $index_2 = $index_2 + 1;
                 continue l41;
             };
         };
-        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 1;
+        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: 1;
     } == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./scoped_mut_ref_for_of.wado/$tmpl$7ab51489603b688b,[core:prelude/list.wado/List<i32>]>"(struct.new "./scoped_mut_ref_for_of.wado//$tmpl$7ab51489603b688b" { h0: xs, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_continue_and_break_store_the_turn_back at ./scoped_mut_ref_for_of.wado:59
@@ -775,63 +769,63 @@ xs: "), used: 149 }, s1: struct.new "core:prelude/string.wado//String" { repr: a
 
 fn "./scoped_mut_ref_for_of.wado/$test_3_a_labeled_break_out_of_nested_walks"() {
     let $index_3: i32;
-    let $licm_used_86: i32;
-    let $sroa_$held_4_value_82: i32;
-    let $sroa_$iter_0_index_95: i32;
-    let $licm_repr_87: ref Array<i32>;
+    let $licm_used_91: i32;
+    let $load_90: i32;
+    let $sroa_$iter_0_index_86: i32;
     let $licm_repr_92: ref Array<i32>;
+    let $licm_repr_94: ref Array<i32>;
     let ref_val: ref "core:prelude/list.wado//List<i32>";
-    let other_73: ref "core:prelude/list.wado//List<i32>";
+    let other_76: ref "core:prelude/list.wado//List<i32>";
     let grid: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>";
-    let $sroa_$iter_0_repr_94: ref "Array<core:prelude/list.wado/List<i32>>";
+    let $sroa_$iter_0_repr_85: ref "Array<core:prelude/list.wado/List<i32>>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     grid = struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 }, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3, 4), used: 2 }), used: 2 };
     out: block {
-        $sroa_$iter_0_repr_94 = grid.repr;
-        $sroa_$iter_0_index_95 = 0;
+        $sroa_$iter_0_repr_85 = grid.repr;
+        $sroa_$iter_0_index_86 = 0;
         b43: block {
             l44: loop {
-                break_if b43 $sroa_$iter_0_index_95 >= 2;
-                ref_val = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$iter_0_repr_94, $sroa_$iter_0_index_95);
-                $sroa_$iter_0_index_95 = $sroa_$iter_0_index_95 + 1;
+                break_if b43 $sroa_$iter_0_index_86 >= 2;
+                ref_val = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$iter_0_repr_85, $sroa_$iter_0_index_86);
+                $sroa_$iter_0_index_86 = $sroa_$iter_0_index_86 + 1;
                 $index_3 = 0;
-                $licm_used_86 = ref_val.used;
-                $licm_repr_87 = ref_val.repr;
+                $licm_used_91 = ref_val.used;
+                $licm_repr_92 = ref_val.repr;
                 b45: block {
                     l46: loop {
-                        break_if b45 (builtin::i64_extend_i32_s($index_3) + 3_i64) >= builtin::i64_extend_i32_s($licm_used_86);
-                        if local.tee $sroa_$held_4_value_82(builtin::array_get_value<i32>($licm_repr_87, $index_3) + 10) == 13 {
-                            builtin::array_set<i32>($licm_repr_87, $index_3, $sroa_$held_4_value_82);
+                        break_if b45 (builtin::i64_extend_i32_s($index_3) + 3_i64) >= builtin::i64_extend_i32_s($licm_used_91);
+                        if local.tee $load_90(builtin::array_get_value<i32>($licm_repr_92, $index_3) + 10) == 13 {
+                            builtin::array_set<i32>($licm_repr_92, $index_3, $load_90);
                             break out;
                         }
-                        builtin::array_set<i32>($licm_repr_87, $index_3, $sroa_$held_4_value_82);
-                        if local.tee $sroa_$held_4_value_82(builtin::array_get_value<i32>($licm_repr_87, local.tee $index_3($index_3 + 1)) + 10) == 13 {
-                            builtin::array_set<i32>($licm_repr_87, $index_3, $sroa_$held_4_value_82);
+                        builtin::array_set<i32>($licm_repr_92, $index_3, $load_90);
+                        if local.tee $load_90(builtin::array_get_value<i32>($licm_repr_92, local.tee $index_3($index_3 + 1)) + 10) == 13 {
+                            builtin::array_set<i32>($licm_repr_92, $index_3, $load_90);
                             break out;
                         }
-                        builtin::array_set<i32>($licm_repr_87, $index_3, $sroa_$held_4_value_82);
-                        if local.tee $sroa_$held_4_value_82(builtin::array_get_value<i32>($licm_repr_87, local.tee $index_3($index_3 + 1)) + 10) == 13 {
-                            builtin::array_set<i32>($licm_repr_87, $index_3, $sroa_$held_4_value_82);
+                        builtin::array_set<i32>($licm_repr_92, $index_3, $load_90);
+                        if local.tee $load_90(builtin::array_get_value<i32>($licm_repr_92, local.tee $index_3($index_3 + 1)) + 10) == 13 {
+                            builtin::array_set<i32>($licm_repr_92, $index_3, $load_90);
                             break out;
                         }
-                        builtin::array_set<i32>($licm_repr_87, $index_3, $sroa_$held_4_value_82);
-                        if local.tee $sroa_$held_4_value_82(builtin::array_get_value<i32>($licm_repr_87, local.tee $index_3($index_3 + 1)) + 10) == 13 {
-                            builtin::array_set<i32>($licm_repr_87, $index_3, $sroa_$held_4_value_82);
+                        builtin::array_set<i32>($licm_repr_92, $index_3, $load_90);
+                        if local.tee $load_90(builtin::array_get_value<i32>($licm_repr_92, local.tee $index_3($index_3 + 1)) + 10) == 13 {
+                            builtin::array_set<i32>($licm_repr_92, $index_3, $load_90);
                             break out;
                         }
-                        builtin::array_set<i32>($licm_repr_87, $index_3, $sroa_$held_4_value_82);
+                        builtin::array_set<i32>($licm_repr_92, $index_3, $load_90);
                         $index_3 = $index_3 + 1;
                         continue l46;
                     };
                 };
                 b51: block {
                     l52: loop {
-                        break_if b51 $index_3 >= $licm_used_86;
-                        if local.tee $sroa_$held_4_value_82(builtin::array_get_value<i32>($licm_repr_87, $index_3) + 10) == 13 {
-                            builtin::array_set<i32>($licm_repr_87, $index_3, $sroa_$held_4_value_82);
+                        break_if b51 $index_3 >= $licm_used_91;
+                        if local.tee $load_90(builtin::array_get_value<i32>($licm_repr_92, $index_3) + 10) == 13 {
+                            builtin::array_set<i32>($licm_repr_92, $index_3, $load_90);
                             break out;
                         }
-                        builtin::array_set<i32>($licm_repr_87, $index_3, $sroa_$held_4_value_82);
+                        builtin::array_set<i32>($licm_repr_92, $index_3, $load_90);
                         $index_3 = $index_3 + 1;
                         continue l52;
                     };
@@ -840,59 +834,59 @@ fn "./scoped_mut_ref_for_of.wado/$test_3_a_labeled_break_out_of_nested_walks"() 
             };
         };
     };
-    if @unlikely($inline_core_prelude_list_wado_List_core_prelude_list_wado_List_i32___core_prelude_traits_wado_Eq__eq_15: block -> bool {
-        $sroa_$iter_0_index_95 = 0;
-        $sroa_$iter_0_repr_94 = grid.repr;
+    if @unlikely($inline_core_prelude_list_wado_List_core_prelude_list_wado_List_i32___core_prelude_traits_wado_Eq__eq_13: block -> bool {
+        $sroa_$iter_0_index_86 = 0;
+        $sroa_$iter_0_repr_85 = grid.repr;
         b55: block {
             l56: loop {
-                break_if b55 $sroa_$iter_0_index_95 >= 2;
-                if $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_20: block -> bool {
-                    ref_val = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$iter_0_repr_94, $sroa_$iter_0_index_95);
-                    other_73 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(global:./scoped_mut_ref_for_of.wado::$const_obj_3, $sroa_$iter_0_index_95);
-                    if local.tee $index_3(ref_val.used) != other_73.used {
-                        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_20: 0;
+                break_if b55 $sroa_$iter_0_index_86 >= 2;
+                if $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_18: block -> bool {
+                    ref_val = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$iter_0_repr_85, $sroa_$iter_0_index_86);
+                    other_76 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(global:./scoped_mut_ref_for_of.wado::$const_obj_3, $sroa_$iter_0_index_86);
+                    if local.tee $index_3(ref_val.used) != other_76.used {
+                        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_18: 0;
                     }
-                    $licm_used_86 = 0;
-                    $licm_repr_87 = ref_val.repr;
-                    $licm_repr_92 = other_73.repr;
+                    $licm_used_91 = 0;
+                    $licm_repr_92 = ref_val.repr;
+                    $licm_repr_94 = other_76.repr;
                     b59: block {
                         l60: loop {
-                            break_if b59 (builtin::i64_extend_i32_s($licm_used_86) + 3_i64) >= builtin::i64_extend_i32_s($index_3);
-                            if builtin::array_get_value<i32>($licm_repr_87, $licm_used_86) != builtin::array_get_value<i32>($licm_repr_92, $licm_used_86) {
-                                break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_20: 0;
+                            break_if b59 (builtin::i64_extend_i32_s($licm_used_91) + 3_i64) >= builtin::i64_extend_i32_s($index_3);
+                            if builtin::array_get_value<i32>($licm_repr_92, $licm_used_91) != builtin::array_get_value<i32>($licm_repr_94, $licm_used_91) {
+                                break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_18: 0;
                             }
-                            if builtin::array_get_value<i32>($licm_repr_87, local.tee $licm_used_86($licm_used_86 + 1)) != builtin::array_get_value<i32>($licm_repr_92, $licm_used_86) {
-                                break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_20: 0;
+                            if builtin::array_get_value<i32>($licm_repr_92, local.tee $licm_used_91($licm_used_91 + 1)) != builtin::array_get_value<i32>($licm_repr_94, $licm_used_91) {
+                                break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_18: 0;
                             }
-                            if builtin::array_get_value<i32>($licm_repr_87, local.tee $licm_used_86($licm_used_86 + 1)) != builtin::array_get_value<i32>($licm_repr_92, $licm_used_86) {
-                                break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_20: 0;
+                            if builtin::array_get_value<i32>($licm_repr_92, local.tee $licm_used_91($licm_used_91 + 1)) != builtin::array_get_value<i32>($licm_repr_94, $licm_used_91) {
+                                break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_18: 0;
                             }
-                            if builtin::array_get_value<i32>($licm_repr_87, local.tee $licm_used_86($licm_used_86 + 1)) != builtin::array_get_value<i32>($licm_repr_92, $licm_used_86) {
-                                break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_20: 0;
+                            if builtin::array_get_value<i32>($licm_repr_92, local.tee $licm_used_91($licm_used_91 + 1)) != builtin::array_get_value<i32>($licm_repr_94, $licm_used_91) {
+                                break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_18: 0;
                             }
-                            $licm_used_86 = $licm_used_86 + 1;
+                            $licm_used_91 = $licm_used_91 + 1;
                             continue l60;
                         };
                     };
                     b65: block {
                         l66: loop {
-                            break_if b65 $licm_used_86 >= $index_3;
-                            if builtin::array_get_value<i32>($licm_repr_87, $licm_used_86) != builtin::array_get_value<i32>($licm_repr_92, $licm_used_86) {
-                                break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_20: 0;
+                            break_if b65 $licm_used_91 >= $index_3;
+                            if builtin::array_get_value<i32>($licm_repr_92, $licm_used_91) != builtin::array_get_value<i32>($licm_repr_94, $licm_used_91) {
+                                break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_18: 0;
                             }
-                            $licm_used_86 = $licm_used_86 + 1;
+                            $licm_used_91 = $licm_used_91 + 1;
                             continue l66;
                         };
                     };
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_20: 1;
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_18: 1;
                 } == 0 {
-                    break $inline_core_prelude_list_wado_List_core_prelude_list_wado_List_i32___core_prelude_traits_wado_Eq__eq_15: 0;
+                    break $inline_core_prelude_list_wado_List_core_prelude_list_wado_List_i32___core_prelude_traits_wado_Eq__eq_13: 0;
                 }
-                $sroa_$iter_0_index_95 = $sroa_$iter_0_index_95 + 1;
+                $sroa_$iter_0_index_86 = $sroa_$iter_0_index_86 + 1;
                 continue l56;
             };
         };
-        break $inline_core_prelude_list_wado_List_core_prelude_list_wado_List_i32___core_prelude_traits_wado_Eq__eq_15: 1;
+        break $inline_core_prelude_list_wado_List_core_prelude_list_wado_List_i32___core_prelude_traits_wado_Eq__eq_13: 1;
     } == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./scoped_mut_ref_for_of.wado/$tmpl$32c35410ec59f96e,[core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>]>"(struct.new "./scoped_mut_ref_for_of.wado//$tmpl$32c35410ec59f96e" { h0: grid, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_labeled_break_out_of_nested_walks at ./scoped_mut_ref_for_of.wado:80
@@ -907,43 +901,41 @@ grid: "), used: 147 }, s1: struct.new "core:prelude/string.wado//String" { repr:
 fn "./scoped_mut_ref_for_of.wado/$test_4_options__enums_and_variants"() {
     let $index_2: i32;
     let n: i32;
-    let $sroa_$held_3_value_125: ref "core:prelude/option.wado//Option<i32>";
-    let other_151: ref "core:prelude/option.wado//Option<i32>";
-    let self_150: ref "core:prelude/option.wado//Option<i32>";
-    let $v_7: ref "core:prelude/option.wado//Option<i32>";
-    let $licm_repr_133: ref "Array<core:prelude/option.wado/Option<i32>>";
-    let $licm_repr_134: ref "Array<core:prelude/option.wado/Option<i32>>";
-    let $licm_repr_136: ref "Array<./scoped_mut_ref_for_of.wado/Color>";
-    let $licm_repr_137: ref "Array<./scoped_mut_ref_for_of.wado/Color>";
+    let other_156: ref "core:prelude/option.wado//Option<i32>";
+    let $sroa_$lent_copy_8_value_174: ref "core:prelude/option.wado//Option<i32>";
+    let self_155: ref "core:prelude/option.wado//Option<i32>";
+    let $v_6: ref "core:prelude/option.wado//Option<i32>";
+    let $licm_repr_141: ref "Array<core:prelude/option.wado/Option<i32>>";
+    let $licm_repr_177: ref "Array<core:prelude/option.wado/Option<i32>>";
+    let $licm_repr_143: ref "Array<./scoped_mut_ref_for_of.wado/Color>";
     let os: ref "core:prelude/list.wado//List<core:prelude/option.wado/Option<i32>>";
     let cs: ref "core:prelude/list.wado//List<./scoped_mut_ref_for_of.wado/Color>";
-    let $sroa_shapes_repr_155: ref "Array<./scoped_mut_ref_for_of.wado/Shape>";
+    let $sroa_shapes_repr_168: ref "Array<./scoped_mut_ref_for_of.wado/Shape>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $match_scrut_4: ref "./scoped_mut_ref_for_of.wado//Shape";
     os = struct.new "core:prelude/list.wado//List<core:prelude/option.wado/Option<i32>>" { repr: array.new_fixed<ref "core:prelude/option.wado//Option<i32>">(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0, global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1), used: 2 };
     $index_2 = 0;
-    $licm_repr_133 = os.repr;
-    $licm_repr_134 = os.repr;
+    $licm_repr_141 = os.repr;
     b68: block {
         l69: loop {
             break_if b68 (builtin::i64_extend_i32_s($index_2) + 3_i64) >= 2_i64;
-            builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($licm_repr_134, $index_2, (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$held_3_value_125(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_133, $index_2))) -> ref "core:prelude/option.wado//Option<i32>" {
-                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$held_3_value_125).payload_0 * 2 };
+            builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, $index_2, (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$lent_copy_8_value_174(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, $index_2))) -> ref "core:prelude/option.wado//Option<i32>" {
+                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$lent_copy_8_value_174).payload_0 * 2 };
             } else {
                 global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2;
             }));
-            builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($licm_repr_134, local.tee $index_2($index_2 + 1), (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$held_3_value_125(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_133, $index_2))) -> ref "core:prelude/option.wado//Option<i32>" {
-                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$held_3_value_125).payload_0 * 2 };
+            builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, local.tee $index_2($index_2 + 1), (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$lent_copy_8_value_174(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, $index_2))) -> ref "core:prelude/option.wado//Option<i32>" {
+                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$lent_copy_8_value_174).payload_0 * 2 };
             } else {
                 global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2;
             }));
-            builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($licm_repr_134, local.tee $index_2($index_2 + 1), (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$held_3_value_125(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_133, $index_2))) -> ref "core:prelude/option.wado//Option<i32>" {
-                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$held_3_value_125).payload_0 * 2 };
+            builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, local.tee $index_2($index_2 + 1), (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$lent_copy_8_value_174(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, $index_2))) -> ref "core:prelude/option.wado//Option<i32>" {
+                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$lent_copy_8_value_174).payload_0 * 2 };
             } else {
                 global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2;
             }));
-            builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($licm_repr_134, local.tee $index_2($index_2 + 1), (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$held_3_value_125(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_133, $index_2))) -> ref "core:prelude/option.wado//Option<i32>" {
-                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$held_3_value_125).payload_0 * 2 };
+            builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, local.tee $index_2($index_2 + 1), (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$lent_copy_8_value_174(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, $index_2))) -> ref "core:prelude/option.wado//Option<i32>" {
+                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$lent_copy_8_value_174).payload_0 * 2 };
             } else {
                 global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2;
             }));
@@ -954,8 +946,8 @@ fn "./scoped_mut_ref_for_of.wado/$test_4_options__enums_and_variants"() {
     b74: block {
         l75: loop {
             break_if b74 $index_2 >= 2;
-            builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($licm_repr_134, $index_2, (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$held_3_value_125(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_133, $index_2))) -> ref "core:prelude/option.wado//Option<i32>" {
-                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$held_3_value_125).payload_0 * 2 };
+            builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, $index_2, (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$lent_copy_8_value_174(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, $index_2))) -> ref "core:prelude/option.wado//Option<i32>" {
+                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$lent_copy_8_value_174).payload_0 * 2 };
             } else {
                 global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2;
             }));
@@ -963,26 +955,26 @@ fn "./scoped_mut_ref_for_of.wado/$test_4_options__enums_and_variants"() {
             continue l75;
         };
     };
-    $licm_repr_133 = array.new_fixed<ref "core:prelude/option.wado//Option<i32>">(local.tee $sroa_$held_3_value_125(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$3), local.tee $v_7(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2));
+    $licm_repr_141 = array.new_fixed<ref "core:prelude/option.wado//Option<i32>">(local.tee $sroa_$lent_copy_8_value_174(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$3), local.tee $v_6(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2));
     if @unlikely($inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0: block -> bool {
         $index_2 = 0;
-        $licm_repr_134 = os.repr;
+        $licm_repr_177 = os.repr;
         b78: block {
             l79: loop {
                 break_if b78 (builtin::i64_extend_i32_s($index_2) + 1_i64) >= 2_i64;
                 if $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: block -> bool {
-                    self_150 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_134, $index_2);
-                    other_151 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_133, $index_2);
-                    if self_150.discriminant == 0 {
-                        if other_151.discriminant == 0 {
+                    self_155 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_177, $index_2);
+                    other_156 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, $index_2);
+                    if self_155.discriminant == 0 {
+                        if other_156.discriminant == 0 {
                             break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 1;
                         } else {
                             break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                         }
                     } else {
-                        n = ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_150).payload_0;
-                        if ref.test "core:prelude/option.wado//Option<i32>::Some"(other_151) {
-                            break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: n == ref.cast "core:prelude/option.wado//Option<i32>::Some"(other_151).payload_0;
+                        n = ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_155).payload_0;
+                        if ref.test "core:prelude/option.wado//Option<i32>::Some"(other_156) {
+                            break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: n == ref.cast "core:prelude/option.wado//Option<i32>::Some"(other_156).payload_0;
                         } else {
                             break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                         }
@@ -993,18 +985,18 @@ fn "./scoped_mut_ref_for_of.wado/$test_4_options__enums_and_variants"() {
                 }
                 $index_2 = $index_2 + 1;
                 if $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: block -> bool {
-                    self_150 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_134, $index_2);
-                    other_151 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_133, $index_2);
-                    if self_150.discriminant == 0 {
-                        if other_151.discriminant == 0 {
+                    self_155 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_177, $index_2);
+                    other_156 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, $index_2);
+                    if self_155.discriminant == 0 {
+                        if other_156.discriminant == 0 {
                             break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 1;
                         } else {
                             break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                         }
                     } else {
-                        n = ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_150).payload_0;
-                        if ref.test "core:prelude/option.wado//Option<i32>::Some"(other_151) {
-                            break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: n == ref.cast "core:prelude/option.wado//Option<i32>::Some"(other_151).payload_0;
+                        n = ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_155).payload_0;
+                        if ref.test "core:prelude/option.wado//Option<i32>::Some"(other_156) {
+                            break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: n == ref.cast "core:prelude/option.wado//Option<i32>::Some"(other_156).payload_0;
                         } else {
                             break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                         }
@@ -1021,18 +1013,18 @@ fn "./scoped_mut_ref_for_of.wado/$test_4_options__enums_and_variants"() {
             l89: loop {
                 break_if b88 $index_2 >= 2;
                 if $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: block -> bool {
-                    self_150 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_134, $index_2);
-                    other_151 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_133, $index_2);
-                    if self_150.discriminant == 0 {
-                        if other_151.discriminant == 0 {
+                    self_155 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_177, $index_2);
+                    other_156 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($licm_repr_141, $index_2);
+                    if self_155.discriminant == 0 {
+                        if other_156.discriminant == 0 {
                             break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 1;
                         } else {
                             break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                         }
                     } else {
-                        n = ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_150).payload_0;
-                        if ref.test "core:prelude/option.wado//Option<i32>::Some"(other_151) {
-                            break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: n == ref.cast "core:prelude/option.wado//Option<i32>::Some"(other_151).payload_0;
+                        n = ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_155).payload_0;
+                        if ref.test "core:prelude/option.wado//Option<i32>::Some"(other_156) {
+                            break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: n == ref.cast "core:prelude/option.wado//Option<i32>::Some"(other_156).payload_0;
                         } else {
                             break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                         }
@@ -1048,7 +1040,7 @@ fn "./scoped_mut_ref_for_of.wado/$test_4_options__enums_and_variants"() {
         break $inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./scoped_mut_ref_for_of.wado/$tmpl$ba33ea016c7a0b30,[core:prelude/list.wado/List<core:prelude/option.wado/Option<i32>>,core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>"(struct.new "./scoped_mut_ref_for_of.wado//$tmpl$ba33ea016c7a0b30" { h0: os, h1: $sroa_$held_3_value_125, h2: $v_7, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_options__enums_and_variants at ./scoped_mut_ref_for_of.wado:91
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./scoped_mut_ref_for_of.wado/$tmpl$ba33ea016c7a0b30,[core:prelude/list.wado/List<core:prelude/option.wado/Option<i32>>,core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>"(struct.new "./scoped_mut_ref_for_of.wado//$tmpl$ba33ea016c7a0b30" { h0: os, h1: $sroa_$lent_copy_8_value_174, h2: $v_6, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_options__enums_and_variants at ./scoped_mut_ref_for_of.wado:91
 condition: os == [ Some(2), Some(0), ]
 os: "), used: 134 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_options__enums_and_variants at ./scoped_mut_ref_for_of.wado:91
 condition: os == [ Some(2), Some(0), ]
@@ -1061,19 +1053,18 @@ Some(0): "), used: 10 }, s3: struct.new "core:prelude/string.wado//String" { rep
     }
     cs = struct.new "core:prelude/list.wado//List<./scoped_mut_ref_for_of.wado/Color>" { repr: array.new_fixed<"./scoped_mut_ref_for_of.wado//enum:Color">(0, 0), used: 2 };
     $index_2 = 0;
-    $licm_repr_136 = cs.repr;
-    $licm_repr_137 = cs.repr;
+    $licm_repr_143 = cs.repr;
     b94: block {
         l95: loop {
             break_if b94 (builtin::i64_extend_i32_s($index_2) + 3_i64) >= 2_i64;
-            drop(builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_136, $index_2));
-            builtin::array_set<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_137, $index_2, 1);
-            drop(builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_136, local.tee $index_2($index_2 + 1)));
-            builtin::array_set<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_137, $index_2, 1);
-            drop(builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_136, local.tee $index_2($index_2 + 1)));
-            builtin::array_set<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_137, $index_2, 1);
-            drop(builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_136, local.tee $index_2($index_2 + 1)));
-            builtin::array_set<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_137, $index_2, 1);
+            drop(builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, $index_2));
+            builtin::array_set<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, $index_2, 1);
+            drop(builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, local.tee $index_2($index_2 + 1)));
+            builtin::array_set<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, $index_2, 1);
+            drop(builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, local.tee $index_2($index_2 + 1)));
+            builtin::array_set<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, $index_2, 1);
+            drop(builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, local.tee $index_2($index_2 + 1)));
+            builtin::array_set<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, $index_2, 1);
             $index_2 = $index_2 + 1;
             continue l95;
         };
@@ -1081,29 +1072,29 @@ Some(0): "), used: 10 }, s3: struct.new "core:prelude/string.wado//String" { rep
     b96: block {
         l97: loop {
             break_if b96 $index_2 >= 2;
-            drop(builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_136, $index_2));
-            builtin::array_set<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_137, $index_2, 1);
+            drop(builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, $index_2));
+            builtin::array_set<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, $index_2, 1);
             $index_2 = $index_2 + 1;
             continue l97;
         };
     };
-    if @unlikely($inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_14: block -> bool {
+    if @unlikely($inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_12: block -> bool {
         $index_2 = 0;
-        $licm_repr_136 = cs.repr;
+        $licm_repr_143 = cs.repr;
         b99: block {
             l100: loop {
                 break_if b99 (builtin::i64_extend_i32_s($index_2) + 3_i64) >= 2_i64;
-                if builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_136, $index_2) != builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">(global:./scoped_mut_ref_for_of.wado::$const_obj_4, $index_2) {
-                    break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_14: 0;
+                if builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, $index_2) != builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">(global:./scoped_mut_ref_for_of.wado::$const_obj_4, $index_2) {
+                    break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_12: 0;
                 }
-                if builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_136, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">(global:./scoped_mut_ref_for_of.wado::$const_obj_4, $index_2) {
-                    break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_14: 0;
+                if builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">(global:./scoped_mut_ref_for_of.wado::$const_obj_4, $index_2) {
+                    break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_12: 0;
                 }
-                if builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_136, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">(global:./scoped_mut_ref_for_of.wado::$const_obj_4, $index_2) {
-                    break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_14: 0;
+                if builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">(global:./scoped_mut_ref_for_of.wado::$const_obj_4, $index_2) {
+                    break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_12: 0;
                 }
-                if builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_136, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">(global:./scoped_mut_ref_for_of.wado::$const_obj_4, $index_2) {
-                    break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_14: 0;
+                if builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">(global:./scoped_mut_ref_for_of.wado::$const_obj_4, $index_2) {
+                    break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_12: 0;
                 }
                 $index_2 = $index_2 + 1;
                 continue l100;
@@ -1112,14 +1103,14 @@ Some(0): "), used: 10 }, s3: struct.new "core:prelude/string.wado//String" { rep
         b105: block {
             l106: loop {
                 break_if b105 $index_2 >= 2;
-                if builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_136, $index_2) != builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">(global:./scoped_mut_ref_for_of.wado::$const_obj_4, $index_2) {
-                    break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_14: 0;
+                if builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">($licm_repr_143, $index_2) != builtin::array_get_value<"./scoped_mut_ref_for_of.wado//enum:Color">(global:./scoped_mut_ref_for_of.wado::$const_obj_4, $index_2) {
+                    break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_12: 0;
                 }
                 $index_2 = $index_2 + 1;
                 continue l106;
             };
         };
-        break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_14: 1;
+        break $inline_core_prelude_list_wado_List___scoped_mut_ref_for_of_wado_Color__core_prelude_traits_wado_Eq__eq_12: 1;
     } == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./scoped_mut_ref_for_of.wado/$tmpl$6ac4066b08ef3fbe,[core:prelude/list.wado/List<./scoped_mut_ref_for_of.wado/Color>,./scoped_mut_ref_for_of.wado/Color]>"(struct.new "./scoped_mut_ref_for_of.wado//$tmpl$6ac4066b08ef3fbe" { h0: cs, h1: 1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_options__enums_and_variants at ./scoped_mut_ref_for_of.wado:96
@@ -1131,18 +1122,18 @@ Color::Green: "), used: 15 }, r1: struct.new "core:prelude/string.wado//String" 
 Color::Green: "), used: 15 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
         unreachable;
     }
-    $sroa_shapes_repr_155 = array.new_fixed<ref "./scoped_mut_ref_for_of.wado//Shape">(global:core:builtin::$shared$./scoped_mut_ref_for_of.wado//Shape::Circle$4);
+    $sroa_shapes_repr_168 = array.new_fixed<ref "./scoped_mut_ref_for_of.wado//Shape">(global:core:builtin::$shared$./scoped_mut_ref_for_of.wado//Shape::Circle$4);
     $index_2 = 0;
     b108: block {
         l109: loop {
             break_if b108 $index_2 >= 1;
-            drop(builtin::array_get_value<ref "./scoped_mut_ref_for_of.wado//Shape">($sroa_shapes_repr_155, $index_2));
-            builtin::array_set<ref "./scoped_mut_ref_for_of.wado//Shape">($sroa_shapes_repr_155, $index_2, global:core:builtin::$shared$./scoped_mut_ref_for_of.wado//Shape::Square$5);
+            drop(builtin::array_get_value<ref "./scoped_mut_ref_for_of.wado//Shape">($sroa_shapes_repr_168, $index_2));
+            builtin::array_set<ref "./scoped_mut_ref_for_of.wado//Shape">($sroa_shapes_repr_168, $index_2, global:core:builtin::$shared$./scoped_mut_ref_for_of.wado//Shape::Square$5);
             $index_2 = $index_2 + 1;
             continue l109;
         };
     };
-    if @unlikely((if ref.test "./scoped_mut_ref_for_of.wado//Shape::Square"(local.tee $match_scrut_4(builtin::array_get_value<ref "./scoped_mut_ref_for_of.wado//Shape">($sroa_shapes_repr_155, 0))) -> i32 {
+    if @unlikely((if ref.test "./scoped_mut_ref_for_of.wado//Shape::Square"(local.tee $match_scrut_4(builtin::array_get_value<ref "./scoped_mut_ref_for_of.wado//Shape">($sroa_shapes_repr_168, 0))) -> i32 {
         ref.cast "./scoped_mut_ref_for_of.wado//Shape::Square"($match_scrut_4).payload_0 == 9;
     } else {
         0;
@@ -1187,23 +1178,23 @@ fn "./scoped_mut_ref_for_of.wado/$cm_export__$test_1_continue_and_break_store_th
 
 fn "./scoped_mut_ref_for_of.wado/$cm_export__$test_2_return_stores_the_turn_back"() {
     let $index_2: i32;
-    let $cse_67: bool;
-    let $licm_repr_41: ref Array<i32>;
+    let $cse_70: bool;
+    let $licm_repr_44: ref Array<i32>;
     let xs_0: ref "core:prelude/list.wado//List<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     xs_0 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 };
     $index_2 = 0;
-    if @unlikely(local.tee $index_2($inline_first_over_1: block -> i32 {
-        $licm_repr_41 = xs_0.repr;
+    if @unlikely(local.tee $index_2($inline_first_over_dae_limit__0: block -> i32 {
+        $licm_repr_44 = xs_0.repr;
         if $index_2 >= 0 {
             b119: block {
                 l120: loop {
                     break_if b119 $index_2 >= 3;
-                    if local.tee $cse_67(builtin::array_get_value<i32>($licm_repr_41, $index_2) * 10) > 15 {
-                        builtin::array_set<i32>($licm_repr_41, $index_2, $cse_67);
-                        break $inline_first_over_1: $cse_67;
+                    if local.tee $cse_70(builtin::array_get_value<i32>($licm_repr_44, $index_2) * 10) > 15 {
+                        builtin::array_set<i32>($licm_repr_44, $index_2, $cse_70);
+                        break $inline_first_over_dae_limit__0: $cse_70;
                     }
-                    builtin::array_set<i32>($licm_repr_41, $index_2, $cse_67);
+                    builtin::array_set<i32>($licm_repr_44, $index_2, $cse_70);
                     $index_2 = $index_2 + 1;
                     continue l120;
                 };
@@ -1214,20 +1205,20 @@ fn "./scoped_mut_ref_for_of.wado/$cm_export__$test_2_return_stores_the_turn_back
                     break_if b122 $index_2 >= 3;
                     if @unlikely(0 > $index_2) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($index_2, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scoped_mut_ref_for_of.wado:22"), used: 31 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"($index_2, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scoped_mut_ref_for_of.wado:22"), used: 31 });
                         unreachable;
                     }
-                    if local.tee $cse_67(builtin::array_get_value<i32>($licm_repr_41, $index_2) * 10) > 15 {
-                        builtin::array_set<i32>($licm_repr_41, $index_2, $cse_67);
-                        break $inline_first_over_1: $cse_67;
+                    if local.tee $cse_70(builtin::array_get_value<i32>($licm_repr_44, $index_2) * 10) > 15 {
+                        builtin::array_set<i32>($licm_repr_44, $index_2, $cse_70);
+                        break $inline_first_over_dae_limit__0: $cse_70;
                     }
-                    builtin::array_set<i32>($licm_repr_41, $index_2, $cse_67);
+                    builtin::array_set<i32>($licm_repr_44, $index_2, $cse_70);
                     $index_2 = $index_2 + 1;
                     continue l123;
                 };
             };
         }
-        break $inline_first_over_1: -1;
+        break $inline_first_over_dae_limit__0: -1;
     }) != 20) {
         cold_path;
         "./scoped_mut_ref_for_of.wado/$test_2_return_stores_the_turn_back$cold0"($index_2);
@@ -1235,20 +1226,20 @@ fn "./scoped_mut_ref_for_of.wado/$cm_export__$test_2_return_stores_the_turn_back
     }
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: block -> bool {
         $index_2 = 0;
-        $licm_repr_41 = xs_0.repr;
+        $licm_repr_44 = xs_0.repr;
         b127: block {
             l128: loop {
                 break_if b127 (builtin::i64_extend_i32_s($index_2) + 3_i64) >= 3_i64;
-                if builtin::array_get_value<i32>($licm_repr_41, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_5, $index_2) {
+                if builtin::array_get_value<i32>($licm_repr_44, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_5, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_41, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_5, $index_2) {
+                if builtin::array_get_value<i32>($licm_repr_44, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_5, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_41, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_5, $index_2) {
+                if builtin::array_get_value<i32>($licm_repr_44, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_5, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_41, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_5, $index_2) {
+                if builtin::array_get_value<i32>($licm_repr_44, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_5, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
                 $index_2 = $index_2 + 1;
@@ -1258,7 +1249,7 @@ fn "./scoped_mut_ref_for_of.wado/$cm_export__$test_2_return_stores_the_turn_back
         b133: block {
             l134: loop {
                 break_if b133 $index_2 >= 3;
-                if builtin::array_get_value<i32>($licm_repr_41, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_5, $index_2) {
+                if builtin::array_get_value<i32>($licm_repr_44, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_5, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
                 $index_2 = $index_2 + 1;
@@ -1290,20 +1281,20 @@ fn "./scoped_mut_ref_for_of.wado/$cm_export__$test_4_options__enums_and_variants
 
 fn "./scoped_mut_ref_for_of.wado/$cm_export__$test_5_a_generic_element"() {
     let $index_2: i32;
-    let $sroa_$held_3_value_27: i32;
-    let $licm_repr_29: ref Array<i32>;
+    let $sroa_$lent_copy_8_value_37: i32;
+    let $licm_repr_32: ref Array<i32>;
     let xs_0: ref "core:prelude/list.wado//List<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     xs_0 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(2, 3), used: 2 };
     $index_2 = 0;
-    $licm_repr_29 = xs_0.repr;
+    $licm_repr_32 = xs_0.repr;
     b136: block {
         l137: loop {
             break_if b136 (builtin::i64_extend_i32_s($index_2) + 3_i64) >= 2_i64;
-            builtin::array_set<i32>($licm_repr_29, $index_2, local.tee $sroa_$held_3_value_27(builtin::array_get_value<i32>($licm_repr_29, $index_2)) * $sroa_$held_3_value_27);
-            builtin::array_set<i32>($licm_repr_29, local.tee $index_2($index_2 + 1), local.tee $sroa_$held_3_value_27(builtin::array_get_value<i32>($licm_repr_29, $index_2)) * $sroa_$held_3_value_27);
-            builtin::array_set<i32>($licm_repr_29, local.tee $index_2($index_2 + 1), local.tee $sroa_$held_3_value_27(builtin::array_get_value<i32>($licm_repr_29, $index_2)) * $sroa_$held_3_value_27);
-            builtin::array_set<i32>($licm_repr_29, local.tee $index_2($index_2 + 1), local.tee $sroa_$held_3_value_27(builtin::array_get_value<i32>($licm_repr_29, $index_2)) * $sroa_$held_3_value_27);
+            builtin::array_set<i32>($licm_repr_32, $index_2, local.tee $sroa_$lent_copy_8_value_37(builtin::array_get_value<i32>($licm_repr_32, $index_2)) * $sroa_$lent_copy_8_value_37);
+            builtin::array_set<i32>($licm_repr_32, local.tee $index_2($index_2 + 1), local.tee $sroa_$lent_copy_8_value_37(builtin::array_get_value<i32>($licm_repr_32, $index_2)) * $sroa_$lent_copy_8_value_37);
+            builtin::array_set<i32>($licm_repr_32, local.tee $index_2($index_2 + 1), local.tee $sroa_$lent_copy_8_value_37(builtin::array_get_value<i32>($licm_repr_32, $index_2)) * $sroa_$lent_copy_8_value_37);
+            builtin::array_set<i32>($licm_repr_32, local.tee $index_2($index_2 + 1), local.tee $sroa_$lent_copy_8_value_37(builtin::array_get_value<i32>($licm_repr_32, $index_2)) * $sroa_$lent_copy_8_value_37);
             $index_2 = $index_2 + 1;
             continue l137;
         };
@@ -1311,27 +1302,27 @@ fn "./scoped_mut_ref_for_of.wado/$cm_export__$test_5_a_generic_element"() {
     b138: block {
         l139: loop {
             break_if b138 $index_2 >= 2;
-            builtin::array_set<i32>($licm_repr_29, $index_2, local.tee $sroa_$held_3_value_27(builtin::array_get_value<i32>($licm_repr_29, $index_2)) * $sroa_$held_3_value_27);
+            builtin::array_set<i32>($licm_repr_32, $index_2, local.tee $sroa_$lent_copy_8_value_37(builtin::array_get_value<i32>($licm_repr_32, $index_2)) * $sroa_$lent_copy_8_value_37);
             $index_2 = $index_2 + 1;
             continue l139;
         };
     };
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: block -> bool {
         $index_2 = 0;
-        $licm_repr_29 = xs_0.repr;
+        $licm_repr_32 = xs_0.repr;
         b141: block {
             l142: loop {
                 break_if b141 (builtin::i64_extend_i32_s($index_2) + 3_i64) >= 2_i64;
-                if builtin::array_get_value<i32>($licm_repr_29, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_6, $index_2) {
+                if builtin::array_get_value<i32>($licm_repr_32, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_6, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_29, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_6, $index_2) {
+                if builtin::array_get_value<i32>($licm_repr_32, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_6, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_29, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_6, $index_2) {
+                if builtin::array_get_value<i32>($licm_repr_32, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_6, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_29, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_6, $index_2) {
+                if builtin::array_get_value<i32>($licm_repr_32, local.tee $index_2($index_2 + 1)) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_6, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
                 $index_2 = $index_2 + 1;
@@ -1341,7 +1332,7 @@ fn "./scoped_mut_ref_for_of.wado/$cm_export__$test_5_a_generic_element"() {
         b147: block {
             l148: loop {
                 break_if b147 $index_2 >= 2;
-                if builtin::array_get_value<i32>($licm_repr_29, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_6, $index_2) {
+                if builtin::array_get_value<i32>($licm_repr_32, $index_2) != builtin::array_get_value<i32>(global:./scoped_mut_ref_for_of.wado::$const_obj_6, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
                 $index_2 = $index_2 + 1;
@@ -2204,8 +2195,8 @@ self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { 
     unreachable;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index, $v_1, $site) {
-    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(index, $v_1, $site) {
+    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_mut failed at "), used: 38 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_mut failed at "), used: 38 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
@@ -2238,16 +2229,16 @@ fn "core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$ce9bda9252
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"(payload, f) {
     if f.alternate {
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>$specialized0"(f, global:core:prelude/traits.wado::$const_obj_47);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>$specialized0"(f, global:core:prelude/traits.wado::$const_obj_41);
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
         "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(payload, f);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(f.buf, global:core:prelude/traits.wado::$const_obj_49);
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>$specialized0"(f, global:core:prelude/traits.wado::$const_obj_46);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(f.buf, global:core:prelude/traits.wado::$const_obj_43);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>$specialized0"(f, global:core:prelude/traits.wado::$const_obj_40);
         return;
     }
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(f.buf, global:core:prelude/traits.wado::$const_obj_47);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(f.buf, global:core:prelude/traits.wado::$const_obj_41);
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(payload, f);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(f.buf, global:core:prelude/traits.wado::$const_obj_46);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(f.buf, global:core:prelude/traits.wado::$const_obj_40);
 }
 
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]$specialized0$dae[index]"(v) {
@@ -2954,14 +2945,14 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
 
 fn "core:prelude/traits.wado/./scoped_mut_ref_for_of.wado/Color^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f) {
     if self == 0 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(f, global:core:prelude/traits.wado::$const_obj_41);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f, global:core:prelude/traits.wado::$const_obj_40);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized3"(f, global:core:prelude/traits.wado::$const_obj_45);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(f, global:core:prelude/traits.wado::$const_obj_46);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f, global:core:prelude/traits.wado::$const_obj_45);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized3"(f, global:core:prelude/traits.wado::$const_obj_50);
     }
     if self == 1 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(f, global:core:prelude/traits.wado::$const_obj_41);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f, global:core:prelude/traits.wado::$const_obj_40);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(f, global:core:prelude/traits.wado::$const_obj_44);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(f, global:core:prelude/traits.wado::$const_obj_46);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f, global:core:prelude/traits.wado::$const_obj_45);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(f, global:core:prelude/traits.wado::$const_obj_49);
     }
 }
 
@@ -3004,12 +2995,12 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/t
     let $mv_value_1: i32;
     if self.discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(f.buf, global:core:prelude/traits.wado::$const_obj_52);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f.buf, global:core:prelude/traits.wado::$const_obj_40);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f.buf, global:core:prelude/traits.wado::$const_obj_45);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"(f.buf, global:core:prelude/traits.wado::$const_obj_56);
     }
     if self.discriminant == 1 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(f.buf, global:core:prelude/traits.wado::$const_obj_52);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f.buf, global:core:prelude/traits.wado::$const_obj_40);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f.buf, global:core:prelude/traits.wado::$const_obj_45);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"(f.buf, global:core:prelude/traits.wado::$const_obj_55);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"(multivalue_bind [$mv_value_1] = "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]$specialized0$dae[index]"(self); $mv_value_1, f);
     }

@@ -1,5 +1,5 @@
-// A container bounded by `IndexRef` alone declares no `IndexAssign` to store
-// an element back, so it is read-only, as a `Slice` is.
+// A container bounded by `Index` alone declares no `IndexMut` to lend an
+// element through, so it is read-only, as a `Slice` is.
 
 struct Named { name: String }
 
@@ -12,7 +12,7 @@ fn rename(elem: &mut Element) {
     }
 }
 
-fn poke<C: IndexRef<i32, Output = Element>>(mut c: C) {
+fn poke<C: Index<i32, Output = Element>>(mut c: C) {
     rename(&mut c[0]);
 }
 

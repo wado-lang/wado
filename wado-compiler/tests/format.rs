@@ -887,12 +887,12 @@ fn test_format_drops_explicit_unit_return_type() {
 /// exclude the from-clause (issue #1234).
 #[test]
 fn test_format_use_wraps_when_from_clause_overflows() {
-    let source = "use { Ordering, Eq, Ord, IndexValue, IndexAssign, Iterator, IntoIterator, FromIterator, Display } from \"core:prelude/traits.wado\";\n";
+    let source = "use { Ordering, Eq, Ord, Index, IndexAssign, Iterator, IntoIterator, FromIterator, Display } from \"core:prelude/traits.wado\";\n";
     let expected = r#"use {
     Ordering,
     Eq,
     Ord,
-    IndexValue,
+    Index,
     IndexAssign,
     Iterator,
     IntoIterator,

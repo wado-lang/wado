@@ -44,14 +44,14 @@ theorem dist_pack (n : Nat) : «core:zlib/token_dist» (Int32.ofNat n) = pure (I
 /-- Entry `k` of a list of packed tokens. -/
 theorem tok_get (l : TranslatedTokens.Ints) (vs : List Nat) (h : TranslatedTokens.IntsHold l vs) (k : Nat)
     (hk : k < vs.length) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
       l (Int32.ofNat k) = pure (Int32.ofNat vs[k]) := by
   have hs := h.cap
   have hz := h.size
   have hg := h.get k hk
   rw [getElem!_pos l.repr k (by omega)] at hg
-  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$unchecked», Builtin.array_get_ref,
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», h.used, Builtin.array_get_value,
     Int32.toInt_ofNat_of_lt (show k < 2 ^ 31 by omega), Int.toNat_natCast, getElem?_pos l.repr k (by omega), hg,
     i32_lit, i32_le 0 k (by omega) (by omega), i32_lt k vs.length (by omega) (by omega), Nat.zero_le, hk,
@@ -66,7 +66,7 @@ theorem tree_code {β : Type} (tr : Ints) (L : Nat → Nat) (S s : Nat) (htr : I
     (F : Nat) (hF : 4 < F) (H : Mem → Prop) (k : Unit × BW → M β) (R : β → Prop)
     (hk : ∀ w', Holds w' (bs ++ codeBits (lensArr L S) s) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
     ∃ b, R b ∧ Yields F
-      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
         tr (Int32.ofNat s) >>= fun c => «core:zlib/core:zlib/BitWriter::write_code» w c >>= k) b H := by
   obtain ⟨hsS, hl1, hl15⟩ := hc
   rw [lensArr_size] at hsS
@@ -93,7 +93,7 @@ theorem extra_bits {β : Type} (g : Wado.M Ints) (rows : List Row) (n : Nat) (hn
     (hK : ∀ w', Holds w' (bs ++ lsbBits v e) → ∃ b, R b ∧ Yields F (K ((), w')) b H) :
     ∃ b, R b ∧ Yields F (if decide (Int32.ofNat e > Int32.ofNat 0) = true then
       (g >>= fun t =>
-        «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+        «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
           t (Int32.ofNat c) >>= fun b =>
         «core:zlib/core:zlib/BitWriter::write_bits» w (op b) (Int32.ofNat e) >>= K)
       else K ((), w)) b H := by

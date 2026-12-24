@@ -4122,6 +4122,35 @@ impl FrameLocals<'_> {
             .map(move |(at, local)| (u32::try_from(first + at).unwrap(), local))
     }
 
+    /// Whether the slot `index` may be assigned again.
+    pub fn is_mut(&self, index: u32) -> bool {
+        let index = index as usize;
+        match self {
+            Self::Function { locals, .. } => locals[index].is_mut,
+            Self::Closure {
+                params,
+                body_locals,
+            } => {
+                params
+                    .get(index)
+                    .unwrap_or_else(|| &body_locals[index - params.len()])
+                    .is_mut
+            }
+        }
+    }
+
+    /// Mark the body local `index` as one assigned again.
+    pub fn make_mut(&mut self, index: u32) {
+        let index = index as usize;
+        match self {
+            Self::Function { locals, .. } => locals[index].is_mut = true,
+            Self::Closure {
+                params,
+                body_locals,
+            } => body_locals[index - params.len()].is_mut = true,
+        }
+    }
+
     /// The index the next `alloc` returns.
     pub fn next_index(&self) -> u32 {
         let next = match self {

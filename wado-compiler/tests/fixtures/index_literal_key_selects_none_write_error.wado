@@ -1,4 +1,4 @@
-// A literal key that `IndexRefMut<i32>` and `IndexRefMut<i64>` both admit
+// A literal key that `IndexMut<i32>` and `IndexMut<i64>` both admit
 // selects neither, wherever the subscript writes through: a `&mut self` method
 // call and a field assignment alike.
 struct Cell {
@@ -15,18 +15,30 @@ struct Cells {
     c: Cell,
 }
 
-impl IndexRefMut<i32> for Cells {
+impl Index<i32> for Cells {
     type Output = Cell;
 
-    fn index_ref_mut(&mut self, i: i32) -> &mut Cell {
+    fn index(&self, i: i32) -> &Cell {
+        yield &self.c;
+    }
+}
+
+impl Index<i64> for Cells {
+    type Output = Cell;
+
+    fn index(&self, i: i64) -> &Cell {
+        yield &self.c;
+    }
+}
+
+impl IndexMut<i32> for Cells {
+    fn index_mut(&mut self, i: i32) -> &mut Cell {
         yield &mut self.c;
     }
 }
 
-impl IndexRefMut<i64> for Cells {
-    type Output = Cell;
-
-    fn index_ref_mut(&mut self, i: i64) -> &mut Cell {
+impl IndexMut<i64> for Cells {
+    fn index_mut(&mut self, i: i64) -> &mut Cell {
         yield &mut self.c;
     }
 }
@@ -39,6 +51,6 @@ test {
 
 __DATA__
 {
-    "compile_error": "ambiguous call to 'index_ref_mut': the arguments do not select between 'IndexRefMut<i32>' and 'IndexRefMut<i64>'",
+    "compile_error": "ambiguous call to 'index': the arguments do not select between 'Index<i32>' and 'Index<i64>'",
     "compile_error_count": 2
 }

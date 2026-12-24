@@ -35,7 +35,7 @@ def freqD (ts : List Lz77.Token) (x : Nat) : Nat := ts.countP (symD · == some x
 theorem bump (l : Ints) (c : Nat → Nat) (S : Nat) (h : IntsHold l (fun y => Int32.ofNat (c y)) S) (x : Nat)
     (hx : x < S) {β : Type} (k : Unit × Ints → M β) :
     ∃ l', IntsHold l' (fun y => Int32.ofNat (c y + if y = x then 1 else 0)) S ∧
-      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
         l (Int32.ofNat x) >>= fun v =>
         «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
           l (Int32.ofNat x) (v + Int32.ofNat 1) >>= k) = k ((), l') := by
@@ -119,7 +119,7 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
         obtain ⟨a', ha', he⟩ := bump a _ 286 ha (257 + rowOf lengthRows len) (by omega) (fun x => do
           let d ← «core:zlib/token_dist» (Int32.ofNat (len + 254 + 65536 * dist))
           let d ← «core:zlib/dist_code» { repr := distTab, used := Int32.ofNat 512 } d
-          let v ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value» b d
+          let v ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index» b d
           let y ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» b d (v + Int32.ofNat 1)
           pure (Step.next (x.snd, y.snd, Int32.ofNat (i + 1))))
         rw [he]

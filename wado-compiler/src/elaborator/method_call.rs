@@ -27,7 +27,6 @@ use super::coercion::ExpectedReturn;
 use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiation};
 use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl, settled_impl_args};
-use super::operators::receiver_subscripts_of;
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
 use super::scope::BoundsOf;
@@ -322,11 +321,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        let subscripts: Vec<AstId> = receiver_subscripts_of(&method_call.receiver)
-            .iter()
-            .map(|index| index.id)
-            .collect();
-        let ctx = &mut ctx.marking_receiver(&subscripts);
         self.resolve_projection(
             &method_call.receiver,
             ctx,
@@ -915,17 +909,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Whether the receiver is read or written is the method's to say, so it
         // is settled here, before the arguments. A `&mut self` method writes
         // it, so a subscript the receiver place passes through is the `&mut`
-        // subscript an assignment takes: a copy would take the mutation and
-        // throw it away. The indexing traits a container implements at one key
-        // agree on the element, so the place written is of the type the
-        // method was found on.
-        if let Some(place) = receiver_ast {
-            if self_kind == ast::SelfKind::MutRef && !is_ref_impl {
-                self.resolve_written(Write::Receiver(place), ctx);
-            } else if self.refuse_unread_receiver(place, ctx) {
-                let error = self.resolve_args_without_callee(args_ast, ctx);
-                return MethodCallOutcome::no_dispatch(error);
-            }
+        // subscript an assignment takes. The indexing traits share one
+        // `Output`, so the place written is of the type the method was found
+        // on.
+        if let Some(place) = receiver_ast
+            && self_kind == ast::SelfKind::MutRef
+            && !is_ref_impl
+        {
+            self.resolve_written(Write::Receiver(place), ctx);
         }
 
         // An `#[unavailable]` reserves a name, not a signature, so checking the

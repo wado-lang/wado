@@ -169,7 +169,7 @@ pub fn carries_no_storage(expr: &TirExpr) -> bool {
 /// in `fresh_locals` — a value that aliases nothing the caller can still reach,
 /// so consuming it into an owner is a move. A call is owned iff its callee
 /// returns owned (`oracle`), the caller-side, single-phase replacement for the
-/// old interprocedural escape recovery: the accessor `index_value(self: &List,
+/// old interprocedural escape recovery: the accessor `index(self: &List,
 /// i) -> T { return self.repr[i] }` returns a shared projection of `&self`
 /// (wado-lang/wado#1527), so it is *not* owned and its result is copied at a
 /// materialization — but never at a mutable-place use, which is not a

@@ -26,7 +26,6 @@ use crate::name::{
 };
 use crate::reach::{Reach, Reaches};
 use crate::resolve::{Denotes, Resolution, Resolutions};
-use crate::source_place::{self, Write, reachable_subscripts};
 use crate::tir::{LocalFrame, ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -1481,15 +1480,15 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// An indexing impl whose `Output` differs from another indexing trait's
-    /// at the same key, on the same type.
+    /// A newtype's own `Index` whose `Output` differs from the element an
+    /// indexing trait it inherits from its base writes.
     IndexOutputsDisagree {
-        /// The impl's trait at its key, `IndexRefMut<i32>`.
+        /// The impl's trait at its key, `Index<i32>`.
         trait_name: String,
         type_name: String,
         output: String,
-        other_trait: String,
-        other_output: String,
+        inherited: String,
+        inherited_output: String,
         span: Span,
     },
 
@@ -3227,15 +3226,15 @@ impl TypeError {
                 trait_name,
                 type_name,
                 output,
-                other_trait,
-                other_output,
+                inherited,
+                inherited_output,
                 span,
             } => (
                 Code::TypeMismatch,
                 format!(
-                    "`{trait_name}` for '{type_name}' names `Output = {output}`, but \
-                     `{other_trait}` names `Output = {other_output}`: the indexing traits a type \
-                     implements at one key share one `Output`"
+                    "`{trait_name}` for '{type_name}' names `Output = {output}`, but the \
+                     `{inherited}` it inherits writes `{inherited_output}`: write one for \
+                     '{type_name}' too, or name the same `Output`"
                 ),
                 *span,
             ),
@@ -4014,16 +4013,9 @@ pub(super) struct FunctionContext {
     /// which its read walk resolved.
     pub(super) settled_types: IndexMap<AstId, TypeId>,
     /// Subscripts an assignment target projects through (`h[0].n = v`). They
-    /// name a `&mut` place rather than a value read, so they take `IndexRefMut`
-    /// like `&mut h[0]` does. Empty outside an assignment target.
+    /// name a `&mut` place rather than a value read, so each is resolved as
+    /// `IndexAccess::WrittenInto`. Empty outside an assignment target.
     pub(super) mut_place_subscripts: IndexSet<AstId>,
-    /// Subscripts a method call's receiver place passes through, dispatched
-    /// as [`IndexAccess::Receiver`](super::expr::IndexAccess::Receiver). Empty
-    /// outside a method call's receiver.
-    pub(super) receiver_subscripts: IndexSet<AstId>,
-    /// The subscripts the call being resolved may take as a scoped `&mut`
-    /// ([`scoped_subscripts`]). Empty outside a call's arguments.
-    pub(super) scoped_subscripts: IndexSet<AstId>,
     /// Local slots bound as the index of an enclosing variadic `for let [i, v]
     /// of t.enumerate()`. Such a binding is a compile-time constant once the
     /// loop is unrolled, so it is the one non-literal a pack-typed tuple
@@ -4037,30 +4029,6 @@ pub(super) struct FunctionContext {
     /// How many pack walks enclose the code being walked, a closure's
     /// included: the `walk` of the element the next one binds.
     pub(super) pack_walks: u32,
-}
-
-/// The subscripts a call with `receiver` and `args` may take as a scoped `&mut`
-/// (WEP: Writable References): those a receiver place passes through, and those
-/// an argument `&mut place` does, cast to another reference or not. Whether one
-/// is depends on its element, which the subscript's resolution decides.
-pub(super) fn scoped_subscripts<'e>(
-    receiver: Option<&'e ast::Expr>,
-    args: &'e [ast::Expr],
-) -> impl Iterator<Item = &'e ast::IndexExpr> {
-    scoped_writes(receiver, args).flat_map(reachable_subscripts)
-}
-
-/// The writes a call with `receiver` and `args` makes through places: its
-/// receiver's, and each argument `&mut place`'s, cast to another reference or
-/// not.
-pub(super) fn scoped_writes<'e>(
-    receiver: Option<&'e ast::Expr>,
-    args: &'e [ast::Expr],
-) -> impl Iterator<Item = Write<'e>> {
-    receiver
-        .map(Write::Receiver)
-        .into_iter()
-        .chain(args.iter().filter_map(source_place::lent).map(Write::Lend))
 }
 
 /// A stretch of the walk with one `FunctionContext` field replaced. Derefs to
@@ -4248,17 +4216,6 @@ impl FunctionContext {
         )
     }
 
-    /// A method call's receiver, which passes through `subscripts`.
-    pub(super) fn marking_receiver(
-        &mut self,
-        subscripts: &[AstId],
-    ) -> FieldFrame<'_, IndexSet<AstId>> {
-        self.extending(
-            |ctx| &mut ctx.receiver_subscripts,
-            subscripts.iter().copied(),
-        )
-    }
-
     /// A stretch where each node `types` names is walked already, so resolving
     /// it again answers its type without walking it.
     pub(super) fn settling(
@@ -4266,17 +4223,6 @@ impl FunctionContext {
         types: impl IntoIterator<Item = (AstId, TypeId)>,
     ) -> FieldFrame<'_, IndexMap<AstId, TypeId>> {
         self.extending(|ctx| &mut ctx.settled_types, types)
-    }
-
-    /// A call's receiver and arguments, which may take their
-    /// [`scoped_subscripts`] as a scoped `&mut`.
-    pub(super) fn scoping_subscripts(
-        &mut self,
-        receiver: Option<&ast::Expr>,
-        args: &[ast::Expr],
-    ) -> FieldFrame<'_, IndexSet<AstId>> {
-        let subscripts = scoped_subscripts(receiver, args).map(|i| i.id).collect();
-        self.replacing(|ctx| &mut ctx.scoped_subscripts, subscripts)
     }
 
     /// A variadic loop's body, where `index` is a constant subscript selecting
@@ -4347,8 +4293,6 @@ impl FunctionContext {
             reify_assert_capture_ctx: None,
             settled_types: IndexMap::default(),
             mut_place_subscripts: IndexSet::default(),
-            receiver_subscripts: IndexSet::default(),
-            scoped_subscripts: IndexSet::default(),
             variadic_enumerate_indices: Vec::new(),
             pack_walks: 0,
         }
@@ -4434,8 +4378,6 @@ impl FunctionContext {
             reify_assert_capture_ctx: None,
             settled_types: IndexMap::default(),
             mut_place_subscripts: IndexSet::default(),
-            receiver_subscripts: IndexSet::default(),
-            scoped_subscripts: IndexSet::default(),
             variadic_enumerate_indices: Vec::new(),
             // A walk inside the closure unrolls with the enclosing body, so
             // it nests in the walks around the closure.
@@ -5322,15 +5264,15 @@ pub(super) struct KeyCandidate {
     pub(super) method: &'static str,
 }
 
-/// A matched `IndexRef` / `IndexRefMut` / `IndexValue` / `IndexAssign` impl.
+/// A matched `Index` / `IndexMut` / `IndexAssign` / `IndexSwap` impl.
 /// One shape for all four: they differ only in the trait probed and the method
 /// name it declares, both of which the caller named to find this.
 pub(super) struct IndexingTraitInfo {
     /// The method the matched block declares — two blocks on one type may each
     /// declare it, so a use site records this rather than the name.
     pub(super) method_def: DefId,
-    /// The `Output` associated type — for `IndexAssign`, the assigned value's
-    /// type.
+    /// The container's `Output`: what the method lends, or the value
+    /// `IndexAssign` stores. `IndexSwap` hands over none, so its is `()`.
     pub(super) output_type: TypeId,
     /// Self kind of the trait's method.
     pub(super) self_kind: ast::SelfKind,
@@ -5347,7 +5289,7 @@ pub(super) struct IndexingTraitInfo {
     /// The `impl` block that matched.
     pub(super) impl_def: DefId,
     /// What the key settled the block's slots to, where only the trait
-    /// arguments name one (`I` in `impl<I: Show> IndexValue<I> for T`); the
+    /// arguments name one (`I` in `impl<I: Show> Index<I> for T`); the
     /// call owes their bounds. Empty otherwise.
     pub(super) trait_arg_slots: TypeArgMap,
     /// The instance key, where the receiver alone does not determine it.

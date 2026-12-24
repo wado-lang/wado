@@ -1,6 +1,6 @@
 // Where a builtin routes a reference cannot be read off its facts — it has no
-// body and retains nothing — and `array_get_ref`, what `index_ref` lowers
-// to, hands back a slot of its first argument. So a reference-typed call result
+// body and retains nothing — and `array_get_ref`, what `index` lowers to,
+// hands back a slot of its first argument. So a reference-typed call result
 // carries every argument; read the other way, the caller moves the list out
 // from under the `&T` it is still holding.
 
@@ -9,7 +9,7 @@ use { println, Stdout } from "core:cli";
 struct Item { tags: List<String> }
 
 fn peek(names: &List<String>) -> &String {
-    yield &names.index_ref(0);
+    yield &names.index(0);
 }
 
 fn make(i: i32) -> Item {

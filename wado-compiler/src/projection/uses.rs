@@ -6,25 +6,40 @@
 
 use std::cell::RefCell;
 
-use super::{Framed, FramedIndex, LENT_FIELD};
+use super::{CheckedIndex, Framed, FramedIndex, LENT_FIELD};
 use crate::call_args::CallArgs;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
-use crate::hashmap::IndexSet;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::{Bail, ErrorSink};
-use crate::name::minted_name;
-use crate::synthesis::common::mut_ref_expr;
+use crate::name::{FunctionId, minted_name};
+use crate::synthesis::common::{assign, mut_ref_expr};
 use crate::tir::{
     CallArg, FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirMatchArm,
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
-use crate::tir_place::{Step, past_reinterprets, step, step_mut};
+use crate::tir_place::{Step, is_literal, past_reinterprets, step, take_reborrowed};
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
+/// The calls that return a frame.
+#[derive(Clone, Copy)]
+pub(super) struct FramedCalls<'a> {
+    pub(super) framed: &'a FramedIndex,
+    pub(super) checked: &'a CheckedIndex,
+}
+
+impl<'a> FramedCalls<'a> {
+    /// The projection a call of `function` runs, where it returns a frame.
+    fn get(self, function: &FunctionId) -> Option<&'a Framed> {
+        self.framed
+            .get(self.checked.get(function).unwrap_or(function))
+    }
+}
+
 pub(super) fn finish_uses(
     function: &mut TirFunction,
-    framed: &FramedIndex,
+    framed: FramedCalls<'_>,
     table: &RefCell<TypeTable>,
     errors: &dyn ErrorSink,
 ) -> Result<(), Bail> {
@@ -88,7 +103,7 @@ enum Tail {
 }
 
 struct Uses<'a, 'l> {
-    framed: &'a FramedIndex,
+    framed: FramedCalls<'a>,
     table: &'a RefCell<TypeTable>,
     locals: FrameLocals<'l>,
     address_taken: &'l mut IndexSet<u32>,
@@ -138,7 +153,16 @@ impl Uses<'_, '_> {
             | TirExprKind::Unary {
                 op: TirUnaryOp::Ref | TirUnaryOp::MutRef | TirUnaryOp::Deref,
                 expr: base,
-            } => self.place(base),
+            } => {
+                let outer = self.open.len();
+                self.place(base);
+                // The block reading the frame hands the reference on as it is.
+                if self.open.len() > outer
+                    && let Some(lent) = take_reborrowed(expr)
+                {
+                    expr.rewrite(lent);
+                }
+            }
             TirExprKind::Index { expr: base, index } => {
                 self.place(base);
                 self.value(index);
@@ -194,7 +218,7 @@ impl Uses<'_, '_> {
                 self.value(value);
                 if self.open.len() > outer {
                     let mut ahead = Vec::new();
-                    lay_blocks_ahead(target, &mut ahead);
+                    self.lay_ahead(target, &mut ahead);
                     let (type_id, span) = (expr.type_id, expr.span);
                     ahead.push(TirStmt::new(TirStmtKind::Expr(expr.take()), span));
                     let kind = TirExprKind::Block(TirBlock::new(ahead, span));
@@ -270,22 +294,10 @@ impl Uses<'_, '_> {
 
     /// End the uses opened past the first `outer` once `expr` has its value.
     fn close(&mut self, expr: &mut TirExpr, outer: usize) {
-        let finishes = self.finishes(outer, expr.span);
-        self.open.truncate(outer);
         let (type_id, span) = (expr.type_id, expr.span);
-        if type_id == TypeTable::NEVER {
-            return;
-        }
-        let value = expr.take();
         let mut stmts = Vec::new();
-        if type_id == TypeTable::UNIT {
-            stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
-            stmts.extend(finishes);
-        } else {
-            let read = self.hold(value, &mut stmts);
-            stmts.extend(finishes);
-            stmts.push(TirStmt::new(TirStmtKind::Expr(read), span));
-        }
+        self.close_tail(expr.take(), outer, &mut stmts);
+        self.end(outer, &mut stmts, 0);
         *expr = TirExpr::new(
             TirExprKind::Block(TirBlock::new(stmts, span)),
             type_id,
@@ -293,8 +305,124 @@ impl Uses<'_, '_> {
         );
     }
 
+    /// Append `value` to `stmts` as the value of the block they are, read
+    /// ahead of the finishes past the first `outer`.
+    fn close_tail(&mut self, mut value: TirExpr, outer: usize, stmts: &mut Vec<TirStmt>) {
+        let span = value.span;
+        let tail = |value| TirStmt::new(TirStmtKind::Expr(value), span);
+        if value.type_id == TypeTable::NEVER {
+            stmts.push(tail(value));
+        } else if value.type_id == TypeTable::UNIT {
+            self.lay_ahead(&mut value, stmts);
+            stmts.push(tail(value));
+            stmts.extend(self.finishes(outer, span));
+        } else {
+            let read = self.hold(value, stmts);
+            stmts.extend(self.finishes(outer, span));
+            stmts.push(tail(read));
+        }
+    }
+
+    /// End the uses past the first `outer`, whose finishes stand in
+    /// `stmts[from..]`. A frame is declared where its finish can read it, so
+    /// one bound in a block deeper than that is declared ahead and assigned
+    /// there.
+    fn end(&mut self, outer: usize, stmts: &mut Vec<TirStmt>, from: usize) {
+        let mut nested: IndexMap<u32, Open<'_>> = self
+            .open
+            .drain(outer..)
+            .map(|open| (open.local, open))
+            .collect();
+        for stmt in &stmts[from..] {
+            if let TirStmtKind::Let { local_index, .. } = &stmt.kind {
+                nested.shift_remove(local_index);
+            }
+        }
+        if nested.is_empty() {
+            return;
+        }
+        let mut assigned = AssignFrames(&nested);
+        for stmt in &mut stmts[from..] {
+            assigned.visit_stmt(stmt);
+        }
+        for &local in nested.keys() {
+            self.locals.make_mut(local);
+        }
+        let span = stmts[from].span;
+        let declared = nested.into_values().map(|open| {
+            TirStmt::new(
+                TirStmtKind::Let {
+                    name: open.name,
+                    local_index: open.local,
+                    is_mut: true,
+                    type_id: open.framed.frame,
+                    value: None,
+                    storage: LetStorage::Taken,
+                },
+                span,
+            )
+        });
+        stmts.splice(from..from, declared);
+    }
+
+    /// Move to `ahead` the statements of the blocks `expr` evaluates before
+    /// anything they could change. Answers whether `expr` is left with nothing
+    /// a later statement could change either.
+    fn lay_ahead(&self, expr: &mut TirExpr, ahead: &mut Vec<TirStmt>) -> bool {
+        match &mut expr.kind {
+            TirExprKind::Local { index, .. } => !self.locals.is_mut(*index),
+            TirExprKind::FieldAccess { expr: base, .. } => {
+                let settled = self.lay_ahead(base, ahead);
+                settled && !self.table.borrow().names_elsewhere(base.type_id)
+            }
+            TirExprKind::Reinterpret { expr: base } => self.lay_ahead(base, ahead),
+            TirExprKind::VariantPayload { expr: base, .. }
+            | TirExprKind::Unary { expr: base, .. }
+            | TirExprKind::Binary { left: base, .. }
+            | TirExprKind::Match { expr: base, .. } => {
+                self.lay_ahead(base, ahead);
+                false
+            }
+            TirExprKind::Index { expr: base, index } => {
+                if self.lay_ahead(base, ahead) {
+                    self.lay_ahead(index, ahead);
+                }
+                false
+            }
+            TirExprKind::Call { args, .. } => {
+                for arg in args {
+                    if !self.lay_ahead(&mut arg.expr, ahead) {
+                        break;
+                    }
+                }
+                false
+            }
+            TirExprKind::Block(block) => {
+                let Some(last) = block.stmts.pop() else {
+                    return false;
+                };
+                match last {
+                    TirStmt {
+                        kind: TirStmtKind::Expr(tail),
+                        ..
+                    } => {
+                        ahead.append(&mut block.stmts);
+                        *expr = tail;
+                        self.lay_ahead(expr, ahead)
+                    }
+                    last => {
+                        block.stmts.push(last);
+                        false
+                    }
+                }
+            }
+            _ => is_literal(expr),
+        }
+    }
+
     /// Bind `value` to a local ahead of the finishes, and answer a read of it.
-    fn hold(&mut self, value: TirExpr, stmts: &mut Vec<TirStmt>) -> TirExpr {
+    fn hold(&mut self, mut value: TirExpr, stmts: &mut Vec<TirStmt>) -> TirExpr {
+        self.lay_ahead(&mut value, stmts);
         let (type_id, span) = (value.type_id, value.span);
         let local = self.locals.next_index();
         let name = minted_name("lent_value", local);
@@ -337,19 +465,27 @@ impl Uses<'_, '_> {
         if self.open.len() == outer || tail == Tail::Lends {
             return;
         }
-        match block.stmts.last_mut().map(|stmt| &mut stmt.kind) {
-            Some(TirStmtKind::Expr(value)) => self.close(value, outer),
-            Some(
-                TirStmtKind::Return { .. } | TirStmtKind::Break { .. } | TirStmtKind::Continue,
-            ) => {
-                self.open.truncate(outer);
-            }
-            _ => {
-                let finishes = self.finishes(outer, block.span);
-                block.stmts.extend(finishes);
-                self.open.truncate(outer);
+        match block.stmts.pop() {
+            Some(TirStmt {
+                kind: TirStmtKind::Expr(value),
+                ..
+            }) => self.close_tail(value, outer, &mut block.stmts),
+            last => {
+                let leaves = matches!(
+                    last.as_ref().map(|stmt| &stmt.kind),
+                    Some(
+                        TirStmtKind::Return { .. }
+                            | TirStmtKind::Break { .. }
+                            | TirStmtKind::Continue
+                    )
+                );
+                block.stmts.extend(last);
+                if !leaves {
+                    block.stmts.extend(self.finishes(outer, block.span));
+                }
             }
         }
+        self.end(outer, &mut block.stmts, 0);
     }
 
     /// The body of a loop, or of the block `label` names.
@@ -366,6 +502,7 @@ impl Uses<'_, '_> {
     /// what it may lend as the last statement of its block.
     fn stmt(&mut self, mut stmt: TirStmt, tail: Option<Tail>, out: &mut Vec<TirStmt>) {
         let outer = self.open.len();
+        let from = out.len();
         let span = stmt.span;
         match &mut stmt.kind {
             TirStmtKind::Expr(expr) => match tail {
@@ -385,14 +522,15 @@ impl Uses<'_, '_> {
                         _ => None,
                     };
                     self.place(expr);
-                    if let Some(borrow) = stored
-                        && self.open.len() > outer
-                    {
-                        if stmt.source.is_none() {
-                            out.push(stmt);
-                            return;
+                    if self.open.len() > outer {
+                        self.lay_ahead(expr, out);
+                        if let Some(borrow) = stored {
+                            if stmt.source.is_none() {
+                                out.push(stmt);
+                                return;
+                            }
+                            self.kept.get_or_insert(borrow);
                         }
-                        self.kept.get_or_insert(borrow);
                     }
                 }
             },
@@ -402,6 +540,9 @@ impl Uses<'_, '_> {
                 value: Some(value), ..
             } if stmt.source.is_none() => {
                 self.value(value);
+                if self.open.len() > outer {
+                    self.lay_ahead(value, out);
+                }
                 out.push(stmt);
                 return;
             }
@@ -410,21 +551,29 @@ impl Uses<'_, '_> {
                     self.place(value);
                     if self.open.len() > outer {
                         self.refuse_kept(value);
+                        self.lay_ahead(value, out);
                     }
                 }
             }
             TirStmtKind::LetDestructure { value, .. } | TirStmtKind::Yield { value } => {
                 self.place(value);
+                if self.open.len() > outer {
+                    self.lay_ahead(value, out);
+                }
             }
             TirStmtKind::TaskReturn { value } => self.value(value),
             TirStmtKind::Return { value } => {
                 self.leave(value, 0, span, out);
-                self.open.truncate(outer);
+                out.push(stmt);
+                self.end(outer, out, from);
+                return;
             }
             TirStmtKind::Break { label, value } => {
                 let around = self.open_around(|target| target.label == *label);
                 self.leave(value, around, span, out);
-                self.open.truncate(outer);
+                out.push(stmt);
+                self.end(outer, out, from);
+                return;
             }
             TirStmtKind::Continue => {
                 let around = self.open_around(|target| target.label.is_none());
@@ -449,7 +598,7 @@ impl Uses<'_, '_> {
         }
         out.push(stmt);
         out.extend(self.finishes(outer, span));
-        self.open.truncate(outer);
+        self.end(outer, out, from);
     }
 
     /// How many projections were open around the target an exit leaves.
@@ -498,26 +647,30 @@ impl Open<'_> {
     }
 }
 
-/// Move the statements of each block `place` is reached through to `ahead`, so
-/// the place is a path of steps again.
-fn lay_blocks_ahead(place: &mut TirExpr, ahead: &mut Vec<TirStmt>) {
-    if let Some((_, base)) = step_mut(place) {
-        lay_blocks_ahead(base, ahead);
-        return;
+/// Assigns each of these frames, declared ahead, where its `let` bound it.
+struct AssignFrames<'a>(&'a IndexMap<u32, Open<'a>>);
+
+impl TirMutVisitor for AssignFrames<'_> {
+    fn visit_stmt(&mut self, stmt: &mut TirStmt) {
+        self.walk_stmt(stmt);
+        if let TirStmtKind::Let {
+            local_index,
+            value: Some(value),
+            ..
+        } = &mut stmt.kind
+            && let Some(open) = self.0.get(local_index)
+        {
+            let frame = open.frame(stmt.span);
+            stmt.kind = TirStmtKind::Expr(assign(frame, value.take()));
+        }
     }
-    let TirExprKind::Block(block) = &mut place.kind else {
-        return;
-    };
-    let Some(TirStmt {
-        kind: TirStmtKind::Expr(mut tail),
-        ..
-    }) = block.stmts.pop()
-    else {
-        unreachable!("a block that is a place ends in one")
-    };
-    ahead.append(&mut block.stmts);
-    lay_blocks_ahead(&mut tail, ahead);
-    *place = tail;
+
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        // A closure's body numbers its locals apart.
+        if !matches!(expr.kind, TirExprKind::Closure { .. }) {
+            self.walk_expr(expr);
+        }
+    }
 }
 
 fn local_at(index: u32, name: String, type_id: TypeId, span: Span) -> TirExpr {
