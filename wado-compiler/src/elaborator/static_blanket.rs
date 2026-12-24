@@ -204,16 +204,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         blanket: DefId,
         receiver_type_id: TypeId,
     ) -> TypeArgMap {
-        let mut settled = self.blanket_fill(blanket, receiver_type_id);
-        let open = self.mint_trait_arg_slots(blanket, &settled.slots);
+        let settled = self.blanket_fill(blanket, receiver_type_id);
+        let open = self.mint_trait_arg_slots(blanket, settled.slots());
+        let mut slots = settled.slots().clone();
         self.settle_open_slots_by_sole_impl(blanket, &settled, &open);
         for (slot, var) in open {
             let answer = self.apply_infer_holes(var);
             if !self.tysys.type_table.borrow().is_infer_var(answer) {
-                settled.slots.insert(slot, answer);
+                slots.insert(slot, answer);
             }
         }
-        settled.slots
+        slots
     }
 
     /// [`Self::blanket_static_in`] for the blanket a resolution picked, at
@@ -389,19 +390,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Vec::new()
         };
         let from_receiver = self.blanket_fill(blanket_def, receiver_type_id);
-        let fill = HeaderFill {
-            slots: self.blanket_block_slots(blanket_def, receiver_type_id, &trait_args),
-            rows: from_receiver.rows.clone(),
-        };
+        let fill = from_receiver.with_slots(self.blanket_block_slots(
+            blanket_def,
+            receiver_type_id,
+            &trait_args,
+        ));
         if sets_params {
-            let from_trait_args: TypeArgMap = (fill.slots)
+            let from_trait_args: TypeArgMap = (fill.slots())
                 .iter()
-                .filter(|(slot, _)| !from_receiver.slots.contains_key(*slot))
+                .filter(|(slot, _)| !from_receiver.slots().contains_key(*slot))
                 .map(|(&slot, &arg)| (slot, arg))
                 .collect();
             self.owe_trait_arg_bounds(blanket_def, &from_receiver, &from_trait_args, span);
         }
-        let (param_types, return_type) = self.blanket_static_in(blanket_def, method, &fill.slots);
+        let (param_types, return_type) =
+            self.blanket_static_in(blanket_def, method, fill.slots());
         // The template is written against the blanket parameter, which the
         // monomorphizer binds to the receiver. A default and a bound of the
         // method read the block's parameters as the call solved them.
@@ -448,7 +451,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     {
                         return answer;
                     }
-                    let at_receiver = self.substitute_map_in_frame(&fill.slots, slot);
+                    let at_receiver = self.substitute_map_in_frame(fill.slots(), slot);
                     if at_receiver == slot {
                         var
                     } else {

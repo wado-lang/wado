@@ -419,7 +419,7 @@ impl SettledFrame {
     /// writes, whether or not the call wrote them.
     pub(super) fn of_block(table: &mut TypeTable, def: DefId, fill: &HeaderFill) -> Self {
         Self {
-            impl_bindings: impl_slot_bindings(table, def, &fill.slots),
+            impl_bindings: impl_slot_bindings(table, def, fill.slots()),
             trait_args: fill.trait_args(table, def),
         }
     }
@@ -2403,7 +2403,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // owner's arguments: `[1]` is a `List` under
                     // `type Listed<T> = Wrap<List<T>>`.
                     let slots = self.instantiate_types(&callee_slots[..declaring_slot_count], inst);
-                    let owner_args = self.declaring_slot_values(&sig, &slots);
+                    let owner_args = self.declaring_slot_values(&sig, &slots, &[]);
                     self.newtype_at_base_args(receiver.key(), owner.decl(), &owner_args, call.span);
                 }
                 self.at_inherited_base(newtype, owner.decl(), &[], expected_type)
@@ -4608,20 +4608,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The declaring block's slots filled with `values` (one per declared
-    /// parameter), in the method frame's order: the target's positions, then past them.
-    pub(super) fn declaring_slot_values(&self, sig: &MethodSig, values: &[TypeId]) -> Vec<TypeId> {
+    /// parameter), in the method frame's order: the target's positions, then
+    /// past them. The call's arguments, `args` where it has resolved them, give
+    /// the rows the target's positions write.
+    pub(super) fn declaring_slot_values(
+        &self,
+        sig: &MethodSig,
+        values: &[TypeId],
+        args: &[TypeId],
+    ) -> Vec<TypeId> {
         let declared = sig.declaring_type_params();
         let mut table = self.tysys.type_table.borrow_mut();
         let ids: Vec<TypeId> = declared.iter().map(|&(_, id)| id).collect();
         assert_eq!(ids.len(), values.len(), "one value per declared parameter");
         let slots = table.bind_params(&ids, values);
+        let fill = HeaderFill::at_call(&table, &sig.decl.param_types, args, slots);
         let target = match sig.declaring_impl {
             Some(def) => table.impl_target_args(def).to_vec(),
             None => Vec::new(),
         };
         let mut out: Vec<TypeId> = target
             .iter()
-            .map(|&arg| table.substitute_type_params(arg, &slots))
+            .map(|&arg| fill.read(&mut table, arg))
             .collect();
         for index in out.len() as u32..sig.declaring_slot_end {
             let Some(&id) = ids
@@ -4630,7 +4638,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             else {
                 break;
             };
-            out.push(slots[&table.declared_param(id)]);
+            out.push(fill.slots()[&table.declared_param(id)]);
         }
         out
     }

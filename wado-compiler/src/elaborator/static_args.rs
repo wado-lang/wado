@@ -93,7 +93,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let names_own = !written.is_empty() && !self.turbofish_leaves_slot(&written, own_slots);
         // A turbofish names only the method's own slots, so the receiver's are
         // inferred wherever it declares any.
-        let (mut impl_args, mut method_args) = if names_own && block_declares_none {
+        let (impl_args, mut method_args) = if names_own && block_declares_none {
             (Vec::new(), written)
         } else {
             let (impl_args, inferred) = self.infer_static_method_type_args(
@@ -110,11 +110,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             (impl_args, written)
         };
-        // The receiver's arguments are spelled off the block's target, whose
-        // effect parameters the call's arguments give.
-        for arg in &mut impl_args {
-            *arg = (self.tysys.type_table.borrow_mut()).substitute_effect_rows(*arg, &effect_rows);
-        }
         // A method-level parameter bound only through another's associated
         // type (`..V` off `Holes`) is projected once the owner is inferred, as
         // the free-function path does; the bound check then sees it concrete.
@@ -299,7 +294,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // A method-level slot the arguments do not pin takes the default its
         // declaration wrote (WEP 2026-04-11), as the instance spelling does.
-        let defaulted = self.fill_static_default_type_args(&sig, callee, &mut inferred, span);
+        let defaulted =
+            self.fill_static_default_type_args(&sig, callee, &mut inferred, args, span);
         if !defaulted && !answered_any {
             return (vec![], vec![]);
         }
@@ -314,7 +310,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_instantiation(inst, &inferred);
         }
         (
-            self.declaring_slot_values(&sig, &inferred[..split]),
+            self.declaring_slot_values(&sig, &inferred[..split], args),
             inferred[split..].to_vec(),
         )
     }
@@ -1057,9 +1053,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.owe_trait_arg_bounds(block, &given, &written, span);
                     *return_type = (self.tysys.type_table.borrow_mut())
                         .substitute_type_params(*return_type, &written);
-                    given.slots.extend(written);
+                    given = given.beside(&written);
                 }
-                self.slot_instance_args(block, given, params, args, return_type, span)
+                self.slot_instance_args(block, &given, params, args, return_type, span)
             })
             .unwrap_or_else(|| positions.to_vec());
         *return_type = self.answer_frame_projections(*return_type);
@@ -1075,6 +1071,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         sig: &MethodSig,
         callee: StaticCallee,
         inferred: &mut [TypeId],
+        args: &[TypeId],
         span: Span,
     ) -> bool {
         if !sig.own_params.iter().any(|p| p.default.is_some()) {
@@ -1086,7 +1083,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let declaring_module = Some(sig.defaults_module.clone());
         let trait_decl = self.tysys.signatures.declaring_trait(sig);
         let (declaring, own) = inferred.split_at_mut(sig.declaring_split());
-        let impl_args = self.declaring_slot_values(sig, declaring);
+        let impl_args = self.declaring_slot_values(sig, declaring, args);
         let receiver_type = self.static_receiver_at_call(callee, receiver_type, &impl_args, span);
         let frame = self.static_frame_args(sig, &impl_args);
         self.fill_defaulted_method_type_args(

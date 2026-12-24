@@ -14,7 +14,7 @@ use super::sem::decls::FunctionSig;
 use crate::Span;
 use crate::ast;
 use crate::ast::SelfKind;
-use crate::name::FqTypeName;
+use crate::name::{FqTraitName, FqTypeName};
 use crate::tir::SlotProjections;
 
 /// What an `impl` block's `const NAME: T = expr;` declares.
@@ -472,6 +472,20 @@ impl MethodSig {
         substitution
     }
 
+    /// [`Self::instantiate_received`] in an impl block a use settles to `fill`.
+    pub(crate) fn received_in_block(
+        &self,
+        type_table: &RefCell<TypeTable>,
+        fill: &HeaderFill,
+    ) -> ReceivedSig {
+        self.instantiate_received(
+            type_table,
+            &fill.slots,
+            &SlotProjections::default(),
+            &fill.rows,
+        )
+    }
+
     /// The signature as a receiver reads it: the declaring block's slots filled
     /// from `substitution`, the method's own moved past every frame's.
     ///
@@ -626,16 +640,86 @@ pub(crate) struct ImplSig {
 }
 
 /// What a use settles an impl block's header to, which everything the block
-/// declares is read at ([`TypeSystem::header_fill`]).
+/// declares is read at. It is built for a receiver, whose arguments give the
+/// rows as well as the slots, so no use can settle one and forget the other.
 #[derive(Clone)]
 pub(crate) struct HeaderFill {
     /// The type each of the block's slots takes.
-    pub(crate) slots: TypeArgMap,
+    slots: TypeArgMap,
     /// The row each effect parameter the block's target writes stands for.
-    pub(crate) rows: EffectRows,
+    rows: EffectRows,
 }
 
 impl HeaderFill {
+    /// Block `def` with its slots at `slots`, at a receiver whose arguments
+    /// are `receiver_args` where the block's target reads them; `None` where
+    /// the target names no declaration, and so writes no row.
+    pub(crate) fn at_receiver(
+        table: &TypeTable,
+        def: DefId,
+        receiver_args: Option<&[TypeId]>,
+        slots: TypeArgMap,
+    ) -> Self {
+        let rows = receiver_args.map_or_else(EffectRows::default, |args| {
+            table.impl_effect_binding(def, args)
+        });
+        Self { slots, rows }
+    }
+
+    /// A block with its slots at `slots`, at a static call giving `args` for
+    /// the `declared` parameter types, which write the block's parameters.
+    pub(crate) fn at_call(
+        table: &TypeTable,
+        declared: &[TypeId],
+        args: &[TypeId],
+        slots: TypeArgMap,
+    ) -> Self {
+        Self {
+            slots,
+            rows: table.call_effect_binding(declared, args),
+        }
+    }
+
+    /// A block with its slots at `slots` where its head meets another's: no
+    /// receiver gives a row.
+    pub(crate) fn at_meet(slots: TypeArgMap) -> Self {
+        Self {
+            slots,
+            rows: EffectRows::default(),
+        }
+    }
+
+    /// The same use with its slots at `slots` instead.
+    pub(crate) fn with_slots(&self, slots: TypeArgMap) -> Self {
+        Self {
+            slots,
+            rows: self.rows.clone(),
+        }
+    }
+
+    /// The same use with what `inferred` settles beside its own slots.
+    pub(crate) fn beside(&self, inferred: &TypeArgMap) -> Self {
+        let mut slots = self.slots.clone();
+        slots.extend(inferred);
+        self.with_slots(slots)
+    }
+
+    /// The type each of the block's slots takes.
+    pub(crate) fn slots(&self) -> &TypeArgMap {
+        &self.slots
+    }
+
+    /// The rows alone, for a bound read at them.
+    pub(crate) fn rows(&self) -> &EffectRows {
+        &self.rows
+    }
+
+    /// The trait `bound` names, written in the block, with its rows as they
+    /// read at the use.
+    pub(crate) fn trait_at(&self, bound: &FqTraitName) -> FqTraitName {
+        TypeTable::trait_at_rows(bound, &self.rows)
+    }
+
     /// `ty`, written in the block, as it reads at the use.
     pub(crate) fn read(&self, table: &mut TypeTable, ty: TypeId) -> TypeId {
         // The rows first: what fills a slot may name the use site's own.
@@ -721,6 +805,20 @@ impl DeclSig {
         substitution: &TypeArgMap,
     ) -> InstantiatedSig {
         self.instantiate_slots_with(type_table, substitution, &SlotProjections::default())
+    }
+
+    /// The signature in an impl block a use settles to `fill`.
+    pub(crate) fn instantiate_in_block(
+        &self,
+        type_table: &RefCell<TypeTable>,
+        fill: &HeaderFill,
+    ) -> InstantiatedSig {
+        self.instantiate_bound(
+            type_table,
+            &fill.slots,
+            &SlotProjections::default(),
+            &fill.rows,
+        )
     }
 
     /// [`Self::instantiate_slots`] for a use site that also knows what the
@@ -931,10 +1029,7 @@ mod tests {
             owner: partially_concrete_block(),
             index: 1,
         };
-        let fill = HeaderFill {
-            slots: TypeArgMap::from_iter([(v, TypeTable::BOOL)]),
-            rows: EffectRows::default(),
-        };
+        let fill = HeaderFill::at_meet(TypeArgMap::from_iter([(v, TypeTable::BOOL)]));
         let inst = sig.instantiate(&table, &fill);
 
         assert_eq!(inst.associated_types.get("Output"), Some(&TypeTable::BOOL));

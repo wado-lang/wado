@@ -3056,7 +3056,7 @@ impl TypeSystem {
         // which means what the use settles that one to.
         let at: Vec<(FqTypeName, FqTypeName)> = {
             let tt = self.type_table.borrow();
-            (fill.slots)
+            (fill.slots())
                 .iter()
                 .filter_map(|(slot, &arg)| {
                     let name = names.name_of(slot.index)?;
@@ -3066,7 +3066,7 @@ impl TypeSystem {
                 .collect()
         };
         let affine_params = ctx.trait_ctx.affine_params();
-        fill.slots.iter().find_map(|(slot, &type_arg)| {
+        fill.slots().iter().find_map(|(slot, &type_arg)| {
             let param = names.name_of(slot.index)?;
             let is_pack = header
                 .type_params
@@ -3128,7 +3128,7 @@ impl TypeSystem {
             .iter()
             .filter(|b| !b.reads_any(&unsettled_slots))
             .filter_map(|b| self.bound_written(b))
-            .map(|bound| spelled_at(&TypeTable::trait_at_rows(&bound, &fill.rows), at))
+            .map(|bound| spelled_at(&fill.trait_at(&bound), at))
             .collect();
         subjects.iter().find_map(|&subject| {
             let missing = if !declared.is_affine && self.is_affine(subject, affine_params) {
@@ -3138,7 +3138,7 @@ impl TypeSystem {
             } else {
                 let refuted = self
                     .solver()
-                    .members_refuted(self, ctx, slot, &fill.slots, subject);
+                    .members_refuted(self, ctx, slot, fill.slots(), subject);
                 refuted.then(|| UnmetKind::Members {
                     block: def,
                     fill: fill.clone(),

@@ -2548,7 +2548,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .impl_receiver_fill(&self.annotate_ctx, block, receiver_head);
                 self.slot_instance_args(
                     block,
-                    given,
+                    &given,
                     &mut referents,
                     &operands,
                     &mut return_type,
