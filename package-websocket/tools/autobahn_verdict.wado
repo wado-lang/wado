@@ -1,5 +1,5 @@
-//! Reads the `index.json` Autobahn's `fuzzingclient` wrote, and fails on any
-//! case it did not judge `OK` or `INFORMATIONAL`.
+//! Reads each `index.json` Autobahn's `fuzzingclient` wrote, and fails on any
+//! case it did not judge `OK` or `INFORMATIONAL`, and on a run that judged none.
 
 use { args, println, eprintln, exit, Environment, Exit, Stdout, Stderr } from "core:cli";
 use { HashMap } from "core:collections";
@@ -18,22 +18,29 @@ fn passes(verdict: &String) -> bool {
 }
 
 export fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
-    let path = args().get(0).unwrap_or("build/autobahn/reports/index.json");
-    let text = fs::read_to_string(&path).unwrap();
-    let agents = from_string::<HashMap<String, HashMap<String, Case>>>(&text).unwrap();
     let mut cases = 0;
     let mut failed = 0;
-    for let [agent, results] of agents.entries() {
-        for let [id, case] of results.entries() {
-            cases += 1;
-            if !passes(&case.behavior) || !passes(&case.behavior_close) {
-                failed += 1;
-                eprintln(`${agent} ${id}: ${case.behavior}, close ${case.behavior_close}`);
+    let mut empty = args().len() == 0;
+    for let path of args() {
+        let before = cases;
+        let text = fs::read_to_string(&path).unwrap();
+        let agents = from_string::<HashMap<String, HashMap<String, Case>>>(&text).unwrap();
+        for let [agent, results] of agents.entries() {
+            for let [id, case] of results.entries() {
+                cases += 1;
+                if !passes(&case.behavior) || !passes(&case.behavior_close) {
+                    failed += 1;
+                    eprintln(`${agent} ${id}: ${case.behavior}, close ${case.behavior_close}`);
+                }
             }
+        }
+        if cases == before {
+            empty = true;
+            eprintln(`${path}: no case was judged`);
         }
     }
     println(`${cases} cases, ${failed} failed`);
-    if cases == 0 || failed > 0 {
+    if empty || failed > 0 {
         exit(1);
     }
 }

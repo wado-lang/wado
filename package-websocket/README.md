@@ -73,8 +73,7 @@ without it.
 [Autobahn|Testsuite](https://github.com/crossbario/autobahn-testsuite)'s
 `fuzzingclient` judges the server from outside, as the client. The run fails on
 any case it does not judge `OK` or `INFORMATIONAL`, so a `NON-STRICT` verdict
-fails it too. It has not yet judged cases 12 and 13, which test
-permessage-deflate.
+fails it too. Cases 12 and 13 test permessage-deflate.
 `mise run autobahn` in this directory runs it, in Docker. CI does not.
 
 Autobahn sends only well-formed handshakes, and one connection at a time. The

@@ -1,8 +1,6 @@
 # TODO
 
 - [ ] `wss://`, once `wasi:tls` offers a server.
-- [ ] Autobahn's verdict on permessage-deflate, which it has not given yet. Done
-  means: cases 12.\* and 13.\* run with 0 failures.
 - [ ] A handler per client, each run as its own Component Model async task, in
   place of one event loop the program drives through `Server::next`. Done
   means: a program writes how one client is served as straight-line code that
