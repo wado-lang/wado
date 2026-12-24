@@ -256,7 +256,7 @@ theorem Complete.used_le {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : A
 lookup finds: it takes the code, or pulls a byte, or finds the input ended. -/
 theorem decode_pass (st : TranslatedInflateBits.State) (data : ByteArray) (input : Input) (P ts Rb pos m F : Nat)
     (H : Mem → Prop) (hHi : ∀ mem, H mem → Holds P data 0 data.size mem) (hp : input.block.ptr = Int32.ofNat P)
-    (he : st.«end» = Int32.ofNat data.size) (hF : 8 < F) (ret : «core:prelude/option.wado/Result<i32,core:deflate/ZlibError>»)
+    (he : st.«end» = Int32.ofNat data.size) (hF : 8 < F) (ret : «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>»)
     (ent L : Nat) (hfm : Fits data pos m) (hL1 : 1 ≤ L) (hL15 : L ≤ 15)
     (hlook : Yields F («core:deflate/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat Rb)
       (UInt64.ofNat (lsb data pos m))) (Int32.ofNat ent, Int32.ofNat L) H) :
@@ -265,14 +265,14 @@ theorem decode_pass (st : TranslatedInflateBits.State) (data : ByteArray) (input
           (Int32.ofNat Rb) (seek st data pos m, ret).fst.hold
         if decide (__do_lift.snd ≤ (seek st data pos m, ret).fst.bits) = true then do
             let __x ← «core:deflate/core:deflate/InflateState::drop_bits» (seek st data pos m, ret).fst __do_lift.snd
-            pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:deflate/ZlibError>».Ok __do_lift.fst))
+            pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Ok __do_lift.fst))
           else do
             let __x ← «core:deflate/core:deflate/InflateState::need_bits» (seek st data pos m, ret).fst input
               ((seek st data pos m, ret).fst.bits + 1)
             match __x.fst with
-              | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Ok => pure (Step.next (__x.snd, (seek st data pos m, ret).snd))
-              | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «$qm_e» =>
-                pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:deflate/ZlibError>».Err «$qm_e»)))
+              | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok => pure (Step.next (__x.snd, (seek st data pos m, ret).snd))
+              | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e» =>
+                pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Err «$qm_e»)))
       (if L ≤ m then .done 1 (seek st data (pos + L) (m - L), .Ok (Int32.ofNat ent))
       else if pos + (m + 1) ≤ data.size * 8 then .next (seek st data pos (m + 8), ret)
       else .done 1 (seek st data pos (data.size * 8 - pos), .Err .InvalidDeflateData)) H := by

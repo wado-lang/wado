@@ -632,10 +632,10 @@ toolchain that the libraries the task builds import, those included.
   sends is counted (`FreqOk`).
 - `TranslatedDeflateBlock.deflate_lowered_block`: the body of `deflate_lowered`
   past its contract check (`deflate_lowered$unchecked`), at a level other than
-  0 and a strategy other than `Z_FIXED`, over a nonempty input below `2^26`
-  bytes whose LZ77 pass returned tokens that explain it, with fuel past `10^8`,
-  returns the bytes of blocks (`packBits (stream 0 bs)`), at most 19 bits a
-  byte of the input and `2^13` more, that each can be read back
+  0 and a strategy other than `Strategy::Fixed`, over a nonempty input below
+  `2^26` bytes whose LZ77 pass returned tokens that explain it, with fuel past
+  `10^8`, returns the bytes of blocks (`packBits (stream 0 bs)`), at most 19
+  bits a byte of the input and `2^13` more, that each can be read back
   (`Block.Ok 32768`) and whose tokens expand to the input (`Inflates`), and
   leaves memory as the LZ77 pass left it.
   Whichever of stored, fixed or dynamic it picks, the blocks meet that. It
@@ -648,15 +648,15 @@ toolchain that the libraries the task builds import, those included.
   from 0 to 9 and any strategy, over an input below `2^26` bytes that
   `lower_padded` left in a block the heap owns, with room for the LZ77 tables
   under 2 GiB and fuel past `2^28`, returns blocks that inflate to the input
-  (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0, `Z_FIXED`
-  (4) and the empty input take their own paths, and the contract on the
-  lowered length holds. `deflate_config_ok` shows what `get_deflate_config`
+  (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0,
+  `Strategy::Fixed` and the empty input take their own paths, and the contract
+  on the lowered length holds. `deflate_config_ok` shows what `get_deflate_config`
   returns at levels 1 to 9 is within what `lz77_tokens_ok` takes.
 - `TranslatedHuffmanLowered.huffman_lowered_ok`: the body of `huffman_lowered`
-  past its contract check (`huffman_lowered$unchecked`), the path `Z_FIXED`
-  takes, over the same input, with room for its two 128 KiB tables under 2 GiB
-  and fuel past `2^28`, returns blocks that inflate to the input (`Inflates`)
-  and leaves a heap with the upper 2 GiB free.
+  past its contract check (`huffman_lowered$unchecked`), the path
+  `Strategy::Fixed` takes, over the same input, with room for its two 128 KiB
+  tables under 2 GiB and fuel past `2^28`, returns blocks that inflate to the
+  input (`Inflates`) and leaves a heap with the upper 2 GiB free.
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, over fewer than
   `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
   `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes

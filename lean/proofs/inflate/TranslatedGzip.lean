@@ -462,7 +462,7 @@ theorem field_off {data : ByteArray} {flg m p : Nat} (h : flg &&& m = 0) {s : St
   simp only [FieldReads, ← bne_off h, Bool.false_eq_true, ↓reduceIte]
   exact ⟨hs, trivial⟩
 
-abbrev HeaderResult := «core:prelude/option.wado/Result<[core:deflate/GzipHeader,i32],core:deflate/ZlibError>»
+abbrev HeaderResult := «core:prelude/option.wado/Result<[core:deflate/GzipHeader,i32],core:deflate/DeflateError>»
 
 /-- What `gzip_parse_header` answers, against the spec: an end that tracks
 `gzipHeaderEnd`, and the fields of `gzipHeader` wherever the spec reads a

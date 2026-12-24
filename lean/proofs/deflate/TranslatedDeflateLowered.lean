@@ -38,7 +38,7 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     (hin : TranslatedLinear.Rep input (bytesOf x)) (hx : x.length < 2 ^ 26) (P : Nat)
     (h : TranslatedAllocator.Heap bs bins fr mem) (hb : (P, x.length + 16) ∈ mem.blocks)
     (hd : Wado.Holds P (TranslatedLz77.padded (bytesOf x)) 0 (x.length + 16) mem)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32)
+    (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy»)
     (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 31) (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:deflate/deflate_lowered» input (TranslatedLinear.linAt P (x.length + 16))
         (Int32.ofNat k) strategy mem F = .ok (out, mem') ∧ Inflates out x ∧
@@ -60,18 +60,17 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hdrop, pure, StateT.pure, ReaderT.pure, Except.pure]
   obtain ⟨config, mc, nice, hcfg, hmc, hmc', hnice, hnice'⟩ := deflate_config_ok k (by omega) hk F
   have hl0 : (Int32.ofNat k == Int32.ofNat 0) = false := by rw [i32_beq k 0 (by omega) (by omega)]; simpa using hk0
-  by_cases h4 : strategy = 4
-  · subst h4
+  cases h4 : strategy == «core:deflate/Strategy».Fixed
+  case true =>
     obtain ⟨out, mem', e, hi, hh⟩ := huffman_lowered_ok mem F input x hin hx P h hb hd hroom hF
     refine ⟨out, mem', ?_, hi, hh⟩
-    simp only [«core:deflate/deflate_lowered$unchecked», hl0, Bool.false_eq_true, ↓reduceIte,
+    simp only [«core:deflate/deflate_lowered$unchecked», hl0, h4, Bool.false_eq_true, ↓reduceIte,
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind,
       «core:deflate/huffman_lowered», i32_lit,
       «core:linear/core:linear/LinearArray<u8>::len», «core:deflate/LOWERED_PAD», i32_add,
-      show (Int32.ofNat 4 == Int32.ofNat 4) = true from rfl, beq_self_eq_true, Bool.not_true]
+      beq_self_eq_true, Bool.not_true]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ e]
     rfl
-  have hs4 : (strategy == Int32.ofNat 4) = false := by simpa using h4
   by_cases hx0 : x = []
   · subst hx0
     obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedLinear.drop_ok mem F P (0 + 16) h (Or.inl hb)
@@ -79,7 +78,7 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
         (Int32.ofNat k) strategy) (· = mem) (fun out m => m = mem' ∧ Inflates out []) by
       obtain ⟨out, m, e, rfl, hi⟩ := hs mem rfl
       exact ⟨out, m, e, hi, bs', bins', fr, hh', by omega⟩
-    simp only [«core:deflate/deflate_lowered$unchecked», i32_lit, u32_lit, hl0, hs4, Bool.false_eq_true, ↓reduceIte,
+    simp only [«core:deflate/deflate_lowered$unchecked», i32_lit, u32_lit, hl0, h4, Bool.false_eq_true, ↓reduceIte,
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind, List.length_nil,
       show (Int32.ofNat 0 == Int32.ofNat 0) = true from rfl]
     refine Reaches.bind_yields (hcfg _) (fun _ _ => trivial) ?_

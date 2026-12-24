@@ -43,7 +43,7 @@ use { log_stderr } from "core:cli";
 use { MonotonicClock } from "wasi:clocks";
 use { Router, PathParams } from "core:router";
 use json from "core:json";
-use { ZlibError, Format, compress, decompress } from "core:deflate";
+use { DeflateError, Format, compress, decompress } from "core:deflate";
 use { field_list, request_accepts_gzip, worth_gzip } from "./http_gzip.wado";
 
 struct RequestInfo {
@@ -117,11 +117,11 @@ global MAX_BODY_SIZE: i32 = 1 << 20;
 variant BodyError {
     UnsupportedCoding(String),
     TooLarge,
-    Corrupt(ZlibError),
+    Corrupt(DeflateError),
 }
 
-impl From<ZlibError> for BodyError {
-    fn from(e: ZlibError) -> BodyError {
+impl From<DeflateError> for BodyError {
+    fn from(e: DeflateError) -> BodyError {
         return match e {
             _::OutputExceedsMax => BodyError::TooLarge,
             _ => BodyError::Corrupt(e),

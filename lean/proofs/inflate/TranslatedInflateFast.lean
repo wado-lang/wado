@@ -105,7 +105,7 @@ theorem cap_of {R : Zlib.Result Unit} {s Lc : Nat} {out : ByteArray} (hmono : ou
 
 /-- An error the translation may report for the spec's result `R`: any where
 the spec errs, and `OutputExceedsMax` where the spec's output passes `max`. -/
-def ErrOk (R : Zlib.Result Unit) (s mx : Nat) (e : «core:deflate/ZlibError») : Prop :=
+def ErrOk (R : Zlib.Result Unit) (s mx : Nat) (e : «core:deflate/DeflateError») : Prop :=
   match R with
   | .ok () st => mx < s + st.out.size ∧ e = .OutputExceedsMax
   | .error _ _ => True
@@ -141,7 +141,7 @@ theorem Rel.stop (h : Rel lt dt data w R pos out) {st : Zlib.State}
   rw [codes_symbol, hs] at hf; exact hf.symm
 
 theorem Rel.err (h : Rel lt dt data w R pos out) {e : Error} {st : Zlib.State}
-    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .error e st) (s mx : Nat) (e' : «core:deflate/ZlibError») :
+    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .error e st) (s mx : Nat) (e' : «core:deflate/DeflateError») :
     ErrOk R s mx e' := by
   obtain ⟨f, -, hf⟩ := h.succ
   rw [codes_symbol, hs] at hf; rw [← hf]; trivial
@@ -163,7 +163,7 @@ end
 
 /-! ## The loop -/
 
-abbrev Bool' := «core:prelude/option.wado/Result<bool,core:deflate/ZlibError>»
+abbrev Bool' := «core:prelude/option.wado/Result<bool,core:deflate/DeflateError>»
 /-- The fast loop's locals: the output, the bit buffer, the input position,
 whether the block ended, and the result. -/
 abbrev FT := Output × UInt64 × Int32 × Int32 × Bool × Bool'
@@ -197,26 +197,26 @@ def fastBody (input : Input) (codes : «core:linear/LinearArray<i32>») (lencode
       let («$result_4», «$lent_5») ← «core:deflate/core:deflate/Output::literal» output (← «core:deflate/code_val» here)
       output := «$lent_5»
       match «$result_4» with
-      | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Ok =>
+      | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok =>
         let «$qm_v$18» : Unit := ()
         let _ := «$qm_v$18»
-      | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err («$qm_e$19») =>
-        «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/ZlibError>».Err «$qm_e$19»)
+      | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err («$qm_e$19») =>
+        «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/DeflateError>».Err «$qm_e$19»)
         return .done 1 (output, hold, bits, inp, block_ended, «$returned»)
       return .next (output, hold, bits, inp, block_ended, «$returned»)
     if ((op &&& (16 : Int32)) == (0 : Int32)) then
       if ((op &&& (32 : Int32)) == (0 : Int32)) then
-        «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/ZlibError>».Err «core:deflate/ZlibError».InvalidDeflateData)
+        «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData)
         return .done 1 (output, hold, bits, inp, block_ended, «$returned»)
       block_ended := true
       return .done 0 (output, hold, bits, inp, block_ended, «$returned»)
     let length_extra : Int32 := (op &&& (15 : Int32))
     let mut «$value_6» : Int32 := default
     match (← «core:deflate/match_length» (← «core:deflate/code_val» here) length_extra (← «core:deflate/low_bits» hold length_extra)) with
-    | «core:prelude/option.wado/Result<i32,core:deflate/ZlibError>».Ok («$qm_v$21») =>
+    | «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Ok («$qm_v$21») =>
       «$value_6» := «$qm_v$21»
-    | «core:prelude/option.wado/Result<i32,core:deflate/ZlibError>».Err («$qm_e$22») =>
-      «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/ZlibError>».Err «$qm_e$22»)
+    | «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Err («$qm_e$22») =>
+      «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/DeflateError>».Err «$qm_e$22»)
       return .done 1 (output, hold, bits, inp, block_ended, «$returned»)
     let length : Int32 := «$value_6»
     hold := (hold >>> (Wado.cast length_extra : UInt64))
@@ -228,7 +228,7 @@ def fastBody (input : Input) (codes : «core:linear/LinearArray<i32>») (lencode
     bits := (bits - dist_bits)
     let dist_op : Int32 := (← «core:deflate/code_op» dist_here)
     if ((dist_op &&& (64 : Int32)) != (0 : Int32)) then
-      «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/ZlibError>».Err «core:deflate/ZlibError».InvalidDeflateData)
+      «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData)
       return .done 1 (output, hold, bits, inp, block_ended, «$returned»)
     let dist_extra : Int32 := (dist_op &&& (15 : Int32))
     let dist : Int32 := ((← «core:deflate/code_val» dist_here) + (← «core:deflate/low_bits» hold dist_extra))
@@ -237,11 +237,11 @@ def fastBody (input : Input) (codes : «core:linear/LinearArray<i32>») (lencode
     let («$result_8», «$lent_9») ← «core:deflate/core:deflate/Output::copy_match» output length dist
     output := «$lent_9»
     match «$result_8» with
-    | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Ok =>
+    | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok =>
       let «$qm_v$29» : Unit := ()
       let _ := «$qm_v$29»
-    | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err («$qm_e$30») =>
-      «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/ZlibError>».Err «$qm_e$30»)
+    | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err («$qm_e$30») =>
+      «$returned» := («core:prelude/option.wado/Result<bool,core:deflate/DeflateError>».Err «$qm_e$30»)
       return .done 1 (output, hold, bits, inp, block_ended, «$returned»)
     return .next (output, hold, bits, inp, block_ended, «$returned»)
 

@@ -1,6 +1,7 @@
 # DEFLATE Streams — Compressing and Decompressing a Piece at a Time
 
-Status: proposed, and not implemented.
+Status: the names are implemented. The streams are proposed, and not
+implemented.
 
 ## Context
 
@@ -46,16 +47,16 @@ the 4 octets removed.
 
 A call on a short input is mostly setup. The table gives microseconds per call
 of `compress` and `decompress` with `Format::Raw`, over slices of the same file
-under `wado run -O2`. `Z_RLE` makes no `Matcher`, so its column is what a call
-costs without the hash chains.
+under `wado run -O2`. `Strategy::Rle` makes no `Matcher`, so its column is what
+a call costs without the hash chains.
 
-| Input bytes | `compress` | `compress`, `Z_RLE` | `decompress` |
-| ----------: | ---------: | ------------------: | -----------: |
-|          16 |       25.6 |                19.5 |          7.8 |
-|          64 |       30.4 |                21.2 |          7.9 |
-|         256 |       41.5 |                33.2 |          7.0 |
-|        1024 |      105.6 |                90.4 |         11.9 |
-|        4096 |      190.9 |               171.2 |         21.4 |
+| Input bytes | `compress` | `compress`, `Strategy::Rle` | `decompress` |
+| ----------: | ---------: | --------------------------: | -----------: |
+|          16 |       25.6 |                        19.5 |          7.8 |
+|          64 |       30.4 |                        21.2 |          7.9 |
+|         256 |       41.5 |                        33.2 |          7.0 |
+|        1024 |      105.6 |                        90.4 |         11.9 |
+|        4096 |      190.9 |                       171.2 |         21.4 |
 
 The setup of `compress` has three parts. The table gives microseconds, taken
 from the differences between strategies on a 12-byte input:
@@ -76,8 +77,7 @@ one encoder and one decoder.
 ### Names of its own
 
 `core:deflate` is derived from zlib and has a design of its own, so its API
-carries no name that only zlib's C interface explains. The streams are written
-in these names:
+carries no name that only zlib's C interface explains:
 
 | zlib's name                                                                       | In `core:deflate`                                                         |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -283,26 +283,24 @@ repairs it, since a pull request's CI runs no Lean.
 
 ## Roadmap
 
-1. The API uses names of its own. Done means: no `pub` item of `core:deflate`
-   carries a name of zlib's C interface, and `mise run lean-translate` passes.
-2. The constant tables are globals. Done means: a 64-byte `compress` is faster,
+1. The constant tables are globals. Done means: a 64-byte `compress` is faster,
    and `mise run benchmark-zlib` is no slower.
-3. The encoder core writes blocks that need not be final, with a window of any
+2. The encoder core writes blocks that need not be final, with a window of any
    size and history before its input. `DeflateStream` is as above. Done means:
    zlib-rs and Node inflate a flushed stream at every `window_bits`, level and
    strategy; no distance passes the window, checked by reading the blocks;
    `compress` writes the bytes it wrote before; `benchmark-zlib` is no slower;
    `mise run lean-translate` passes.
-4. `InflateStream` for `Format::Raw`. Done means: every example of RFC 7692
+3. `InflateStream` for `Format::Raw`. Done means: every example of RFC 7692
    §7.2.3 decodes; a stream split at every byte gives what it gives whole; a
    distance past the window is refused; `max_output` holds per call;
    `benchmark-zlib` is no slower; `mise run lean-translate` passes. The
    websocket package can start here.
-5. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
+4. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
    test passes for each header field and trailer.
-6. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
+5. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
    flushed streams with kept windows, and the Lean decoder reads them.
-7. The streams are proved. Done means: a theorem states that what
+6. The streams are proved. Done means: a theorem states that what
    `InflateStream` makes of what `DeflateStream` flushed is the input, for any
    sequence of messages.
 

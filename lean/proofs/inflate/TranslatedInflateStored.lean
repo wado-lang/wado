@@ -199,7 +199,7 @@ theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «cor
       (by rw [hspec]; simp only [h1, h2, show ¬ data.size < p / 8 + 4 + L by omega, ↓reduceIte])
     rw [ByteArray.size_append, ByteArray.size_extract] at this
     omega
-  let r : «core:deflate/ZlibError» × Nat × Nat :=
+  let r : «core:deflate/DeflateError» × Nat × Nat :=
     if data.size * 8 < p + 32 then (.InvalidDeflateData, p, data.size * 8 - p)
     else if lsb data (p + 16) 16 ≠ L ^^^ 65535 then (.InvalidDeflateData, p + 32, 0)
     else if mx - (s + out.size) < min L (data.size - (p + 32 + 0) / 8) then (.OutputExceedsMax, p + 32, 0)

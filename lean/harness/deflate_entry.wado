@@ -1,7 +1,7 @@
 //! Monomorphic entry points into `core:deflate` for `wado lean`, which translates
 //! only functions with no type parameters.
 
-use { adler32_combine, compress, crc32_combine, decode, decompress, Decoded, Format, ZlibError } from "core:deflate";
+use { adler32_combine, compress, crc32_combine, decode, decompress, Decoded, DeflateError, Format } from "core:deflate";
 
 /// `input` as a zlib stream at `level`.
 pub fn deflate(input: &ByteList, level: i32) -> ByteList {
@@ -17,7 +17,7 @@ pub fn inflate(input: &ByteList) -> Option<ByteList> {
 }
 
 /// `decode`, so the translation holds the one the proofs are about.
-pub fn decode_list(input: &ByteList, format: Format, max_output: i32) -> Result<Decoded, ZlibError> {
+pub fn decode_list(input: &ByteList, format: Format, max_output: i32) -> Result<Decoded, DeflateError> {
     return decode(input, format, max_output);
 }
 

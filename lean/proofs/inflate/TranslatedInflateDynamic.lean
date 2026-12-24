@@ -284,10 +284,10 @@ def lensPass (input : Input) (total clbits : Int32) : State × Int32 × Unit' �
     state := «$lent_22»
     let mut «$value_23» : Int32 := default
     match «$result_21» with
-    | «core:prelude/option.wado/Result<i32,core:deflate/ZlibError>».Ok («$qm_v$13») =>
+    | «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Ok («$qm_v$13») =>
       «$value_23» := «$qm_v$13»
-    | «core:prelude/option.wado/Result<i32,core:deflate/ZlibError>».Err («$qm_e$14») =>
-      «$returned» := («core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «$qm_e$14»)
+    | «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Err («$qm_e$14») =>
+      «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$14»)
       return .done 1 (state, «have», «$returned»)
     let symbol : Int32 := (← «core:deflate/code_val» «$value_23»)
     if (decide (symbol < (16 : Int32))) then
@@ -299,11 +299,11 @@ def lensPass (input : Input) (total clbits : Int32) : State × Int32 × Unit' �
     let («$result_26», «$lent_27») ← «core:deflate/core:deflate/InflateState::need_bits» state input extra
     state := «$lent_27»
     match «$result_26» with
-    | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Ok =>
+    | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok =>
       let «$qm_v$17» : Unit := ()
       let _ := «$qm_v$17»
-    | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err («$qm_e$18») =>
-      «$returned» := («core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «$qm_e$18»)
+    | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err («$qm_e$18») =>
+      «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$18»)
       return .done 1 (state, «have», «$returned»)
     let min_repeat : Int32 := (if (symbol == (18 : Int32)) then (11 : Int32) else (3 : Int32))
     let «$arg_30» := min_repeat
@@ -311,7 +311,7 @@ def lensPass (input : Input) (total clbits : Int32) : State × Int32 × Unit' �
     state := «$lent_29»
     let «repeat» : Int32 := («$arg_30» + «$result_28»)
     if (if (if (symbol == (16 : Int32)) then («have» == (0 : Int32)) else false) then true else (decide ((«have» + «repeat») > total))) then
-      «$returned» := («core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «core:deflate/ZlibError».InvalidDeflateData)
+      «$returned» := («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData)
       return .done 1 (state, «have», «$returned»)
     let value : UInt16 := (← if (symbol == (16 : Int32)) then (do pure (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» state.lens («have» - (1 : Int32)))) else (do pure (0 : UInt16)))
     let mut «i$22» : Int32 := (0 : Int32)
@@ -323,25 +323,25 @@ def lensPass (input : Input) (total clbits : Int32) : State × Int32 × Unit' �
 def rdtTables (state : State) (nlen ndist : Int32) : Wado.M (Unit' × State) := do
   let mut state := state
   if ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» state.lens (256 : Int32)) == (0 : UInt16)) then
-    return ((«core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «core:deflate/ZlibError».InvalidDeflateData), state)
+    return ((«core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData), state)
   let («$result_36», «$lent_37», «$lent_38») ← «core:deflate/inflate_table» (← «core:deflate/LENS_TYPE») state.lens (0 : Int32) nlen state.codes (0 : Int32) (9 : Int32) state.work
   state := { state with codes := «$lent_37» }
   state := { state with work := «$lent_38» }
   let lens_table : (Int32 × Int32 × Int32) := «$result_36»
   if (lens_table.fst != (0 : Int32)) then
-    return ((«core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «core:deflate/ZlibError».InvalidDeflateData), state)
+    return ((«core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData), state)
   let dist_start : Int32 := lens_table.snd.snd
   let («$result_39», «$lent_40», «$lent_41») ← «core:deflate/inflate_table» (← «core:deflate/DISTS_TYPE») state.lens nlen ndist state.codes dist_start (6 : Int32) state.work
   state := { state with codes := «$lent_40» }
   state := { state with work := «$lent_41» }
   let dists_table : (Int32 × Int32 × Int32) := «$result_39»
   if (dists_table.fst != (0 : Int32)) then
-    return ((«core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «core:deflate/ZlibError».InvalidDeflateData), state)
+    return ((«core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData), state)
   state := { state with lencode_off := (0 : Int32) }
   state := { state with lenbits := lens_table.snd.fst }
   state := { state with distcode_off := dist_start }
   state := { state with distbits := dists_table.snd.fst }
-  return («core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Ok, state)
+  return («core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok, state)
 
 set_option linter.unusedVariables false in
 theorem rdt_eq (state : State) (input : Input) :
@@ -351,11 +351,11 @@ theorem rdt_eq (state : State) (input : Input) :
       let («$result_1», «$lent_2») ← «core:deflate/core:deflate/InflateState::need_bits» state input (14 : Int32)
       state := «$lent_2»
       match «$result_1» with
-      | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Ok =>
+      | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok =>
         let «$qm_v$2» : Unit := ()
         let _ := «$qm_v$2»
-      | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err («$qm_e$3») =>
-        return ((«core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «$qm_e$3»), state)
+      | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err («$qm_e$3») =>
+        return ((«core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$3»), state)
       let («$result_3», «$lent_4») ← «core:deflate/core:deflate/InflateState::take_bits» state (5 : Int32)
       state := «$lent_4»
       let nlen : Int32 := («$result_3» + (257 : Int32))
@@ -366,15 +366,15 @@ theorem rdt_eq (state : State) (input : Input) :
       state := «$lent_8»
       let ncode : Int32 := («$result_7» + (4 : Int32))
       if (decide (nlen > (286 : Int32))) then
-        return ((«core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «core:deflate/ZlibError».InvalidDeflateData), state)
+        return ((«core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData), state)
       let («$result_9», «$lent_10») ← «core:deflate/core:deflate/InflateState::need_bits» state input (ncode * (3 : Int32))
       state := «$lent_10»
       match «$result_9» with
-      | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Ok =>
+      | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok =>
         let «$qm_v$7» : Unit := ()
         let _ := «$qm_v$7»
-      | «core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err («$qm_e$8») =>
-        return ((«core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «$qm_e$8»), state)
+      | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err («$qm_e$8») =>
+        return ((«core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e$8»), state)
       let mut «i$9» : Int32 := (0 : Int32)
       let (_, «$state_17») ← Wado.loop (state, «i$9») (clPass ncode)
       (state, «i$9») := «$state_17»
@@ -383,7 +383,7 @@ theorem rdt_eq (state : State) (input : Input) :
       state := { state with work := «$lent_20» }
       let code_lengths : (Int32 × Int32 × Int32) := «$result_18»
       if (code_lengths.fst != (0 : Int32)) then
-        return ((«core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Err «core:deflate/ZlibError».InvalidDeflateData), state)
+        return ((«core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData), state)
       let total : Int32 := (nlen + ndist)
       let mut «have» : Int32 := (0 : Int32)
       let («$exit_34», «$state_35») ← Wado.loop (state, «have», «$returned») (lensPass input total code_lengths.snd.fst)

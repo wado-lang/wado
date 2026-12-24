@@ -32,7 +32,7 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
+    (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (hF : 2 ^ 28 < F) :
     ∃ m1 P, «core:deflate/lower_padded» input mem0 F = .ok (linAt P (x.length + 16), m1) ∧
       ∃ view m2, «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered»
           (linAt P (x.length + 16)) m1 F = .ok (view, m2) ∧
@@ -60,7 +60,7 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
+    (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:deflate/zlib_compress» input (Int32.ofNat k) strategy mem0 F = .ok (out, mem') ∧
       (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
   have hsz := bytesOf_size x
@@ -87,7 +87,7 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (hfirst : ReallocsAs mem0 mem F) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F)
+    (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (hF : 2 ^ 28 < F)
     (w : «core:deflate/GzipHeader») (os : Nat) (e n c : ByteArray)
     (hos : w.os = Int32.ofNat os) (hos8 : os < 256) (he : HoldsBytes w.extra.repr w.extra.used e)
     (hn : HoldsBytes w.name.repr w.name.used n) (hc : HoldsBytes w.comment.repr w.comment.used c)

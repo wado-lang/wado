@@ -125,7 +125,7 @@ theorem pull_hold (data : ByteArray) (pos c : Nat) (hc : c ≤ 56) (ha : (pos + 
           _ = 2 ^ 64 := by decide),
     lsb_add, hb8, Nat.add_comm]
 
-abbrev Unit' := «core:prelude/option.wado/Result<(),core:deflate/ZlibError>»
+abbrev Unit' := «core:prelude/option.wado/Result<(),core:deflate/DeflateError>»
 
 /-- `need_bits` pulls a byte at a time until `n` bits are held, and fails
 where the input ends first: where `data` has fewer than `n` bits from `pos`. -/

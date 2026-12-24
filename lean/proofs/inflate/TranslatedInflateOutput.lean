@@ -314,7 +314,7 @@ theorem copy_match_runs (o : «core:deflate/Output») (P cap s mx len dist F : N
       Runs F (do
           let __x ← copyFwd α o.bytes (Int32.ofNat (s + out.size - dist)) (Int32.ofNat (s + out.size))
             (Int32.ofNat (s + out.size + len))
-          pure ((«core:prelude/option.wado/Result<(),core:deflate/ZlibError>».Ok : «core:prelude/option.wado/Result<(),core:deflate/ZlibError>»),
+          pure ((«core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok : «core:prelude/option.wado/Result<(),core:deflate/DeflateError>»),
             { o' with bytes := __x.snd }))
         (.Ok, o') (Outs P cap s out Fr) (Outs P cap s (copied out dist len) Fr) := by
     intro α _ hrt hw hwd hw16 o' ho'

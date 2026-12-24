@@ -151,7 +151,8 @@ theorem round_trip_of {c : M Bytes} {x : List UInt8} {F : Nat} {out : Bytes} {m1
 /-- `decode` of the raw DEFLATE stream `compress` writes returns the input,
 with nothing after it and no header. -/
 theorem round_trip_raw (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : Rep input (Zlib.BlockWrite.bytesOf x)) (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : Int32)
+    (hin : Rep input (Zlib.BlockWrite.bytesOf x)) (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9)
+    (strategy : «core:deflate/Strategy»)
     (w : «core:deflate/GzipHeader») (mx : Nat) (hxm : x.length ≤ mx) (hmx : mx < 2 ^ 31) (F : Nat) (hF : 2 ^ 34 < F) :
     ∃ r mem', (init *> («core:deflate/compress» input .Raw (Int32.ofNat k) strategy w >>= fun out =>
         «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» out .Raw (Int32.ofNat mx))) default F =
@@ -165,7 +166,8 @@ theorem round_trip_raw (input : «core:prelude/list.wado/List<u8>») (x : List U
 /-- `decode` of the zlib stream `compress` writes returns the input, with
 nothing after it and no header. -/
 theorem round_trip_zlib (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : Rep input (Zlib.BlockWrite.bytesOf x)) (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : Int32)
+    (hin : Rep input (Zlib.BlockWrite.bytesOf x)) (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9)
+    (strategy : «core:deflate/Strategy»)
     (w : «core:deflate/GzipHeader») (mx : Nat) (hxm : x.length ≤ mx) (hmx : mx < 2 ^ 31) (F : Nat) (hF : 2 ^ 34 < F) :
     ∃ r mem', (init *> («core:deflate/compress» input .Zlib (Int32.ofNat k) strategy w >>= fun out =>
         «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» out .Zlib (Int32.ofNat mx))) default F =
@@ -181,7 +183,8 @@ nothing after it, and a header that agrees with the spec's reading of `w`'s.
 `holds_of_agrees` turns that into `w`'s fields where its name and comment are
 UTF-8. -/
 theorem round_trip_gzip (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : Rep input (Zlib.BlockWrite.bytesOf x)) (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : Int32)
+    (hin : Rep input (Zlib.BlockWrite.bytesOf x)) (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9)
+    (strategy : «core:deflate/Strategy»)
     (w : «core:deflate/GzipHeader») (os : Nat) (e n c : ByteArray)
     (hos : w.os = Int32.ofNat os) (hos8 : os < 256) (he : HoldsBytes w.extra.repr w.extra.used e)
     (hn : HoldsBytes w.name.repr w.name.used n) (hc : HoldsBytes w.comment.repr w.comment.used c)

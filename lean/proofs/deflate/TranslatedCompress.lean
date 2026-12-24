@@ -21,7 +21,7 @@ theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
+    (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:deflate/deflate_raw» input (Int32.ofNat k) strategy mem0 F = .ok (out, mem') ∧
       Inflates out x ∧ (mem' = mem0 ∨ RoomyHeap mem') := by
   have hsz := bytesOf_size x
@@ -52,7 +52,7 @@ theorem after_init {α : Type} (f : M α) (F : Nat) (hF : 256 < F) : (init *> f)
 
 /-- A level from 0 to 9 meets `compress`'s contract. -/
 theorem compress_checked (input : «core:prelude/list.wado/List<u8>») (format : «core:deflate/Format») (k : Nat)
-    (hk : k ≤ 9) (strategy : Int32) (w : «core:deflate/GzipHeader») (mem : Mem) (F : Nat) :
+    (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (w : «core:deflate/GzipHeader») (mem : Mem) (F : Nat) :
     «core:deflate/compress» input format (Int32.ofNat k) strategy w mem F =
       «core:deflate/compress$unchecked» input format (Int32.ofNat k) strategy w mem F := by
   simp (disch := omega) only [«core:deflate/compress», i32_lit, i32_le, Nat.zero_le, decide_true, Bool.true_and,
@@ -66,7 +66,7 @@ theorem started_room (x : List UInt8) (hx : x.length < 2 ^ 26) :
 /-- `compress` to a raw DEFLATE stream writes one stream, the whole of its
 output, that holds the input. -/
 theorem compress_raw_ok (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
-    (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (w : «core:deflate/GzipHeader»)
+    (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (w : «core:deflate/GzipHeader»)
     (F : Nat) (hF : 2 ^ 28 < F) :
     ∃ out mem', (init *> «core:deflate/compress» input .Raw (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
       (∃ D, Filled out D ∧ decodeAt .raw D 0 = .ok (bytesOf x, D.size)) ∧ (mem' = default ∨ RoomyHeap mem') := by
@@ -80,7 +80,7 @@ theorem compress_raw_ok (input : «core:prelude/list.wado/List<u8>») (x : List 
 /-- `compress` to a zlib stream writes one stream, the whole of its output,
 that holds the input. -/
 theorem compress_zlib_ok (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
-    (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (w : «core:deflate/GzipHeader»)
+    (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (w : «core:deflate/GzipHeader»)
     (F : Nat) (hF : 2 ^ 28 < F) :
     ∃ out mem', (init *> «core:deflate/compress» input .Zlib (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
       (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
@@ -94,7 +94,7 @@ theorem compress_zlib_ok (input : «core:prelude/list.wado/List<u8>») (x : List
 /-- `compress` to a gzip member writes one member, the whole of its output,
 that holds the input, under a header that reads back as the fields `w` holds. -/
 theorem compress_gzip_ok (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
-    (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (F : Nat) (hF : 2 ^ 28 < F)
+    (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (F : Nat) (hF : 2 ^ 28 < F)
     (w : «core:deflate/GzipHeader») (os : Nat) (e n c : ByteArray)
     (hos : w.os = Int32.ofNat os) (hos8 : os < 256) (he : HoldsBytes w.extra.repr w.extra.used e)
     (hn : HoldsBytes w.name.repr w.name.used n) (hc : HoldsBytes w.comment.repr w.comment.used c)

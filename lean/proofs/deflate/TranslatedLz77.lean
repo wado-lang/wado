@@ -99,7 +99,7 @@ theorem of_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (
 /-- `lz77_tokens` emits tokens that expand to the input, whatever the strategy,
 from a heap holding the lowered input, and leaves a heap. -/
 theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat) (config : Config)
-    (strategy : Int32) (P : Nat) (data : ByteArray) (L mc nice : Nat)
+    (strategy : «core:deflate/Strategy») (P : Nat) (data : ByteArray) (L mc nice : Nat)
     (h : Heap bs bins fr mem) (hb : (P, data.size) ∈ mem.blocks) (hd : Holds P data 0 data.size mem)
     (hsz : data.size = L + 16) (hL : L + 16 < 2 ^ 28)
     (hmc : config.max_chain = Int32.ofNat mc) (hmc' : mc < 2 ^ 31)
@@ -109,23 +109,22 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
       (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data L) ts) ∧
         ∃ bs' bins' fr', Heap bs' bins' fr' mem' ∧ fr' < 2 ^ 31 := by
   have hP := h.block hb
-  by_cases h2 : strategy = 2
-  · subst h2
+  cases h2 : strategy == «core:deflate/Strategy».HuffmanOnly
+  case true =>
     obtain ⟨l, hex, hy⟩ := literal_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL
     obtain ⟨m1, bs1, bins1, hdrop, h1, -⟩ := drop_ok mem F P data.size h (Or.inl hb)
     refine ⟨l, m1, ?_, hex, bs1, bins1, fr, h1, by omega⟩
-    simp only [«core:deflate/lz77_tokens», show ((2 : Int32) == 2) = true from rfl, ↓reduceIte]
+    simp only [«core:deflate/lz77_tokens», h2, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ (hy mem hd)]
     simp only [Bool.not_false, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ hdrop]
     rfl
-  by_cases h3 : strategy = 3
-  · subst h3
+  cases h3 : strategy == «core:deflate/Strategy».Rle
+  case true =>
     obtain ⟨l, hex, hy⟩ := rle_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL (by omega)
     obtain ⟨m1, bs1, bins1, hdrop, h1, -⟩ := drop_ok mem F P data.size h (Or.inl hb)
     refine ⟨l, m1, ?_, hex, bs1, bins1, fr, h1, by omega⟩
-    simp only [«core:deflate/lz77_tokens», show ((3 : Int32) == 2) = false from rfl,
-      show ((3 : Int32) == 3) = true from rfl, Bool.false_eq_true, ↓reduceIte]
+    simp only [«core:deflate/lz77_tokens», h2, h3, Bool.false_eq_true, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ (hy mem hd)]
     simp only [Bool.not_false, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ hdrop]
@@ -157,9 +156,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
         hFmc (by omega) m1 hmt
     · exact lazy_tokens_ok m config P Qh Qp data L mc nice F rfl rfl rfl rfl hap hsz hL hmc hmc' hnice hnice' hFL
         hFmc (by omega) m1 hmt
-  have hne2 : (strategy == 2) = false := by simp [h2]
-  have hne3 : (strategy == 3) = false := by simp [h3]
-  simp only [«core:deflate/lz77_tokens», hne2, hne3, Bool.false_eq_true, ↓reduceIte]
+  simp only [«core:deflate/lz77_tokens», h2, h3, Bool.false_eq_true, ↓reduceIte]
   rw [bind_ok _ _ _ _ _ _ hof]
   obtain ⟨⟨l, mm⟩, m2, e2, ⟨hex, hmm, hm2⟩⟩ := hpick config.use_lazy
   simp only at hmm
@@ -266,8 +263,8 @@ theorem input_bytesOf (x : List UInt8) : input (bytesOf x) x.length = x := by
 and `deflate_lowered` call them: tokens that expand to the input, whatever the
 strategy, and a heap. -/
 theorem lowered_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
-    (input' : Bytes) (data : ByteArray) (hr : Rep input' data) (config : Config) (strategy : Int32) (mc nice : Nat)
-    (h : Heap bs bins fr mem) (hL : data.size + 16 < 2 ^ 28)
+    (input' : Bytes) (data : ByteArray) (hr : Rep input' data) (config : Config)
+    (strategy : «core:deflate/Strategy») (mc nice : Nat) (h : Heap bs bins fr mem) (hL : data.size + 16 < 2 ^ 28)
     (hmc : config.max_chain = Int32.ofNat mc) (hmc' : mc < 2 ^ 31)
     (hnice : config.nice_length = Int32.ofNat nice) (hnice' : nice < 2 ^ 31)
     (hF : 2 ^ 28 < F) (hFmc : mc < F) (hroom : fr + wide (data.size + 16) + 2 * wide 131072 < 2 ^ 31) :

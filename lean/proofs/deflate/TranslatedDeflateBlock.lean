@@ -178,7 +178,8 @@ theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x
 open TranslatedTokens (pack) in
 theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : TranslatedLinear.Rep input (bytesOf x)) (hx0 : x ≠ []) (hx : x.length < 2 ^ 26)
-    (lowered : «core:linear/LinearArray<u8>») (level strategy : Int32) (h0 : level ≠ 0) (h4 : strategy ≠ 4)
+    (lowered : «core:linear/LinearArray<u8>») (level : Int32) (strategy : «core:deflate/Strategy») (h0 : level ≠ 0)
+    (h4 : (strategy == «core:deflate/Strategy».Fixed) = false)
     (config : TranslatedTokens.Config) (hcfg : ∀ H, Yields F («core:deflate/get_deflate_config» level) config H)
     (tl : TranslatedTokens.Ints) (ts : List Lz77.Token) (mem2 : Mem)
     (hlz : «core:deflate/lz77_tokens» lowered (Int32.ofNat x.length) strategy config mem F = .ok (tl, mem2))
@@ -193,8 +194,7 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
     obtain ⟨out, m, e, rfl, h⟩ := hs mem rfl
     exact ⟨out, e, h⟩
   have hl0 : (level == Int32.ofNat 0) = false := by simpa using h0
-  have hs4 : (strategy == Int32.ofNat 4) = false := by simpa using h4
-  simp only [«core:deflate/deflate_lowered$unchecked», i32_lit, hl0, hs4, Bool.false_eq_true, ↓reduceIte,
+  simp only [«core:deflate/deflate_lowered$unchecked», i32_lit, hl0, h4, Bool.false_eq_true, ↓reduceIte,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind,
     i32_beq x.length 0 (by omega) (by omega), show x.length ≠ 0 from fun h => hx0 (List.eq_nil_of_length_eq_zero h),
     decide_false]

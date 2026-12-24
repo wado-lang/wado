@@ -59,8 +59,8 @@ theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : 
     TranslatedInflateCopy.cast_u8_i32]
   exact hy
 
-/-- `huffman_lowered` past its contract check, the path `Z_FIXED` takes, writes
-blocks that inflate to the input. -/
+/-- `huffman_lowered` past its contract check, the path `Strategy::Fixed` takes,
+writes blocks that inflate to the input. -/
 theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : TranslatedLinear.Rep input (bytesOf x)) (hx : x.length < 2 ^ 26) (P : Nat)

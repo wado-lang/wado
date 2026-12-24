@@ -8,7 +8,7 @@ DEFLATE compression and decompression, raw or in the zlib and gzip formats.
 
 Implements DEFLATE (RFC 1951) and gzip (RFC 1952) fully.
 RFC 1950 (zlib format) is supported except for preset dictionaries (FDICT);
-streams with FDICT set return `ZlibError::PresetDictionaryNotSupported`.
+streams with FDICT set return `DeflateError::PresetDictionaryNotSupported`.
 
 HTTP's `Content-Encoding: deflate` names the zlib format, so it is
 `Format::Zlib` and not `Format::Raw` (RFC 9110 section 8.4.1.2).
@@ -42,7 +42,7 @@ after it, for the caller to read on, ignore or refuse; `decompress` asks for
 the input to end with it.
 
 Both take a non-negative `max_output`, default `i32::MAX`. Output that would
-pass it fails with `ZlibError::OutputExceedsMax` before it is written, so
+pass it fails with `DeflateError::OutputExceedsMax` before it is written, so
 untrusted input cannot expand without bound.
 
 ## Synopsis
@@ -52,7 +52,7 @@ let data: ByteList = b"wado wado wado wado";
 
 // One call for every format; level and strategy default.
 let gz = compress(&data, Format::Gzip);
-let smallest = compress(&data, Format::Zlib, Z_BEST_COMPRESSION);
+let smallest = compress(&data, Format::Zlib, BEST_COMPRESSION);
 assert decompress(&gz, Format::Gzip) matches { Ok(round) && round == data };
 assert decompress(&smallest, Format::Zlib) matches { Ok(round) && round == data };
 
@@ -69,69 +69,27 @@ assert decompress(&framed, Format::Raw) matches { Err(_::TrailingData) };
 
 ## Globals
 
-### `pub global Z_OK: i32`
+### `pub global NO_COMPRESSION: i32`
 
-### `pub global Z_STREAM_END: i32`
+The level that stores its input.
 
-### `pub global Z_ERRNO: i32`
+### `pub global BEST_SPEED: i32`
 
-### `pub global Z_STREAM_ERROR: i32`
+The fastest level that compresses.
 
-### `pub global Z_DATA_ERROR: i32`
+### `pub global BEST_COMPRESSION: i32`
 
-### `pub global Z_MEM_ERROR: i32`
+The level that compresses best.
 
-### `pub global Z_BUF_ERROR: i32`
+### `pub global DEFAULT_COMPRESSION: i32`
 
-### `pub global Z_VERSION_ERROR: i32`
+The level `compress` takes where none is given.
 
-### `pub global Z_NO_FLUSH: i32`
+### `pub global MAX_WINDOW_BITS: i32`
 
-### `pub global Z_PARTIAL_FLUSH: i32`
-
-### `pub global Z_SYNC_FLUSH: i32`
-
-### `pub global Z_FULL_FLUSH: i32`
-
-### `pub global Z_FINISH: i32`
-
-### `pub global Z_BLOCK: i32`
-
-### `pub global Z_TREES: i32`
-
-### `pub global Z_NO_COMPRESSION: i32`
-
-### `pub global Z_BEST_SPEED: i32`
-
-### `pub global Z_BEST_COMPRESSION: i32`
-
-### `pub global Z_DEFAULT_COMPRESSION: i32`
-
-### `pub global Z_DEFAULT_STRATEGY: i32`
-
-### `pub global Z_FILTERED: i32`
-
-### `pub global Z_HUFFMAN_ONLY: i32`
-
-### `pub global Z_RLE: i32`
-
-### `pub global Z_FIXED: i32`
-
-### `pub global Z_BINARY: i32`
-
-### `pub global Z_TEXT: i32`
-
-### `pub global Z_UNKNOWN: i32`
-
-### `pub global Z_DEFLATED: i32`
-
-### `pub global MAX_WBITS: i32`
+The base-2 logarithm of the longest distance a copy may reach back.
 
 ## Functions
-
-### `pub fn zlib_version() -> String`
-
-Returns the zlib version string.
 
 ### `pub fn adler32(adler: u32, buf: &ListView<u8>, offset: i32, len: i32) -> u32`
 
@@ -181,17 +139,17 @@ Uses the larger of the stored-block worst case and the classic
 `compressBound` formula to match zlib-rs/zlib-ng behavior. Where that
 passes `i32::MAX` it returns `i32::MAX`, the most any output can hold.
 
-### `pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, ZlibError>`
+### `pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, DeflateError>`
 
 Decodes the stream of `format` at the start of `input`, failing with
-`ZlibError::OutputExceedsMax` once the output would pass `max_output`. For
+`DeflateError::OutputExceedsMax` once the output would pass `max_output`. For
 `Format::Gzip` the stream is one member. What follows the stream is `rest`,
 for the caller to read on, ignore or refuse.
 
-### `pub fn decompress<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError>`
+### `pub fn decompress<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<ByteList, DeflateError>`
 
-Decodes all of `input` as `format`, failing with `ZlibError::TrailingData`
-where input is left after it, and with `ZlibError::OutputExceedsMax` once
+Decodes all of `input` as `format`, failing with `DeflateError::TrailingData`
+where input is left after it, and with `DeflateError::OutputExceedsMax` once
 the output would pass `max_output`. For `Format::Gzip` the input is a series
 of members (RFC 1952 section 2.2), their outputs concatenated.
 
@@ -203,17 +161,15 @@ Compresses data into raw DEFLATE stored blocks (no actual compression).
 
 Compresses data using DEFLATE with fixed Huffman codes and LZ77 matching.
 
-### `pub fn compress(input: &ByteList, format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY, header: &GzipHeader = &GzipHeader::new()) -> ByteList`
+### `pub fn compress(input: &ByteList, format: Format, level: i32 = DEFAULT_COMPRESSION, strategy: Strategy = Strategy::Default, header: &GzipHeader = &GzipHeader::new()) -> ByteList`
 
 - `contract 0 <= level <= 9`
 
 Compresses `input` as one stream of `format`.
 
-`level` 0 stores, 1 is fastest, and 9 compresses best.
-`strategy` is one of `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`,
-`Z_RLE`, or `Z_FIXED`. For `Format::Gzip`, `header` sets MTIME, the file
-name, the comment and the other optional fields; the default sets none, and
-the other formats have no header to set.
+`level` 0 stores, 1 is fastest, and 9 compresses best. For `Format::Gzip`,
+`header` sets MTIME, the file name, the comment and the other optional
+fields; the default sets none, and the other formats have no header to set.
 
 ### `pub fn inflate_sync_find(input: &ByteList, start: i32) -> i32`
 
@@ -334,7 +290,7 @@ without buffering.
 
 _Fields are private._
 
-#### `pub fn new(format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> DeflateStream`
+#### `pub fn new(format: Format, level: i32 = DEFAULT_COMPRESSION, strategy: Strategy = Strategy::Default) -> DeflateStream`
 
 - `contract 0 <= level <= 9`
 
@@ -345,7 +301,7 @@ Creates a stream emitting `format`.
 Attaches a custom gzip header. The header is only emitted when the
 stream's format is `Format::Gzip`; the other formats have none.
 
-#### `pub fn params(&mut self, level: i32, strategy: i32)`
+#### `pub fn params(&mut self, level: i32, strategy: Strategy)`
 
 - `contract 0 <= level <= 9`
 
@@ -407,7 +363,7 @@ the stream as finished.
 
 ## Enums
 
-### `pub enum ZlibError`
+### `pub enum DeflateError`
 
 Error type for zlib/gzip decompression operations.
 
@@ -446,7 +402,7 @@ the start of the output, or a stream that ends before its final block.
 Input continues after the stream, where `decompress` asks for the input
 to end; `decode` returns it instead.
 
-#### `impl Display for ZlibError`
+#### `impl Display for DeflateError`
 
 ##### `fn fmt(&self, f: &mut Formatter)`
 
@@ -473,3 +429,30 @@ length of the data.
 
 The format a media type names (RFC 6713), ignoring case and any
 parameters. Raw DEFLATE has no media type.
+
+### `pub enum Strategy`
+
+Which repeats the compressor looks for. All but `Fixed` write whichever of a
+stored, a fixed and a dynamic block is smallest. Level 0 stores its input
+whatever the strategy.
+
+#### `Default`
+
+Repeats anywhere in the window.
+
+#### `Filtered`
+
+The same as `Default`.
+
+#### `HuffmanOnly`
+
+No repeats: every byte is coded alone.
+
+#### `Rle`
+
+Runs of one byte only.
+
+#### `Fixed`
+
+Repeats anywhere in the window, coded with the fixed Huffman codes. Every
+level but 0 writes the same bytes.

@@ -249,7 +249,7 @@ theorem OutG.recell {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {da
   exact ⟨P, B, cap, h1, h2, h3, h4, h5, h6, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k,
     ⟨hh.core, hh.hoff, hh.hfr, hh.hsz, hh.hpage, hh.hwsz, hh.req, hh.live⟩, hfr, hk⟩, hH⟩
 
-abbrev ZRes := «core:prelude/option.wado/Result<i32,core:deflate/ZlibError>» × Output
+abbrev ZRes := «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>» × Output
 
 /-- A member decoder that returned `k` and `o` for the member whose spec result
 is `R`, from the input `data` in the block at `Pi`: the spec's output and the
@@ -261,7 +261,7 @@ def MemberOk (R : Except Error (ByteArray × Nat)) (data : ByteArray) (Pi mx bas
 
 /-- A member decoder that failed with `e`: `OutputExceedsMax` where the spec
 succeeds. The output's array holds what was decoded. -/
-def MemberErr (R : Except Error (ByteArray × Nat)) (data : ByteArray) (Pi mx base : Nat) (e : «core:deflate/ZlibError»)
+def MemberErr (R : Except Error (ByteArray × Nat)) (data : ByteArray) (Pi mx base : Nat) (e : «core:deflate/DeflateError»)
     (o : Output) (mem : Mem) : Prop :=
   (∀ r, R = .ok r → mx < r.1.size ∧ e = .OutputExceedsMax) ∧
     ∃ out, OutG base 0 .empty [(Pi, data.size)] (Holds Pi data 0 data.size) o.bytes out mem
@@ -543,10 +543,10 @@ theorem exists_split {α : Type} {m : M α} {mem : Mem} {F : Nat} {Pr : α → P
     (hc : ∃ m', m mem F = .ok (v, m')) (hp : Pr v) : ∃ r m', m mem F = .ok (r, m') ∧ Pr r :=
   let ⟨m', h⟩ := hc; ⟨v, m', h, hp⟩
 
-abbrev ListRes := «core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,core:deflate/ZlibError>»
+abbrev ListRes := «core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,core:deflate/DeflateError>»
 
 abbrev DRes :=
-  «core:prelude/option.wado/Result<[i32,core:prelude/option.wado/Option<core:deflate/GzipHeader>],core:deflate/ZlibError>» ×
+  «core:prelude/option.wado/Result<[i32,core:prelude/option.wado/Option<core:deflate/GzipHeader>],core:deflate/DeflateError>» ×
     Output
 
 /-- The header `decode_at` returns: a gzip member's, or none. -/
@@ -568,10 +568,10 @@ def memberPass (bytes : «core:prelude/slice.wado/Slice<u8>») (format : «core:
     output := «$lent_5»
     let mut «$value_6» : (Int32 × «core:prelude/option.wado/Option<core:deflate/GzipHeader>») := default
     match «$result_4» with
-    | «core:prelude/option.wado/Result<[i32,core:prelude/option.wado/Option<core:deflate/GzipHeader>],core:deflate/ZlibError>».Ok («$qm_v$9») =>
+    | «core:prelude/option.wado/Result<[i32,core:prelude/option.wado/Option<core:deflate/GzipHeader>],core:deflate/DeflateError>».Ok («$qm_v$9») =>
       «$value_6» := «$qm_v$9»
-    | «core:prelude/option.wado/Result<[i32,core:prelude/option.wado/Option<core:deflate/GzipHeader>],core:deflate/ZlibError>».Err («$qm_e$10») =>
-      let «$drop_spill_12» : «core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,core:deflate/ZlibError>» := («core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,core:deflate/ZlibError>».Err «$qm_e$10»)
+    | «core:prelude/option.wado/Result<[i32,core:prelude/option.wado/Option<core:deflate/GzipHeader>],core:deflate/DeflateError>».Err («$qm_e$10») =>
+      let «$drop_spill_12» : «core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,core:deflate/DeflateError>» := («core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,core:deflate/DeflateError>».Err «$qm_e$10»)
       if (!output.«$moved») then
         if (!output.bytes.«$moved») then
           if (!output.bytes.block.«$moved») then
@@ -885,7 +885,7 @@ theorem decode_spec (fmt : Format) (data : ByteArray) :
   simp only [Zlib.decode, bind, Except.bind]
   rcases decodeAt fmt data 0 with e | ⟨out, t⟩ <;> rfl
 
-abbrev DecRes := «core:prelude/option.wado/Result<core:deflate/Decoded,core:deflate/ZlibError>»
+abbrev DecRes := «core:prelude/option.wado/Result<core:deflate/Decoded,core:deflate/DeflateError>»
 
 /-- What `decode` of `input`, whose bytes are `data`, returns for each result of
 the spec: the output, and the input after the stream as a view of the
