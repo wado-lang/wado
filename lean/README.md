@@ -77,13 +77,14 @@ the RFCs are the standard instead:
     `ListView`, byte lists and `core:linear`'s arrays, the copies between GC
     arrays and linear memory, and the `wado_step` lemmas over the prelude's
     arrays.
-  - `checksum/`: `adler32`, `crc32` and their `combine`, and `core:deflate`'s
-    `init`, whose one initializer that computes builds the CRC table.
+  - `checksum/`: `adler32`, `crc32` and their `combine`.
   - `inflate/`: `decompress` and `decode`, in each format.
-  - `deflate/`: `compress`, in each format.
+  - `deflate/`: `compress`, in each format, and `core:deflate`'s `init`, whose
+    initializers build the CRC table and the encoder's tables.
 
-  `inflate/` and `deflate/` build on `runtime/` and `checksum/` alone; neither
-  imports the other.
+  `inflate/` and `deflate/` build on `runtime/` and `checksum/`. `inflate/`
+  imports `TranslatedInit` from `deflate/`, and `deflate/` imports nothing of
+  `inflate/`.
 
 A file under `checks/` or `proofs/` is the module of its own name, which
 `lakefile.toml` lists in its directory's library, except those of
@@ -580,7 +581,7 @@ toolchain that the libraries the task builds import, those included.
   Kraft sum covers, so a Kraft sum of exactly 1 leaves it at 0 (`kraft_left`)
   and one of at most 1 leaves it nonnegative (`kraft_le_left`).
 - `TranslatedCodeTables.length_codes_ok` and `dist_codes_ok`:
-  `build_length_codes` and `build_dist_codes`, with fuel of at least 300, build
+  the globals `LENGTH_CODES` and `DIST_CODES`, with fuel of at least 300, are
   tables whose entry for a length from 3 to 258 is its row of `lengthRows`
   (`lenL_row`). `dist_code_ok`: `dist_code`, over that distance table, gives a
   distance from 1 to 32768 its row of `distanceRows`. `global_bind`, with
@@ -593,11 +594,13 @@ toolchain that the libraries the task builds import, those included.
   end-of-block code. The bits written before and these stay under `2^31`.
 - `TranslatedFixedBlock.write_fixed_block_ok`: `write_fixed_block`, over fewer
   than `2^28` packed tokens the fixed codes can write (`FixedOk`), the trees
-  `build_fixed_ltree` and `build_fixed_dtree` build (`fixed_ltree_ok`,
+  `FIXED_LIT_TREE` and `FIXED_DIST_TREE` hold (`fixed_ltree_ok`,
   `fixed_dtree_ok`), and fuel past the token count plus 5, writes a final fixed
   block (`fixedBlock true`). The bits written before and the block stay under
   `2^31`. The encoder's distance code has 30 symbols where section 3.2.6 has
   32, and `dist_code_eq` shows the 30 have the same codes.
+- `TranslatedInit.init_yields`: `init`, with fuel of at least 650, returns and
+  leaves memory as it was.
 - `TranslatedStored.deflate_stored_ok`: `deflate_stored`, over an input of
   `n < 2^27` bytes with fuel past `n / 65535 + 3`, returns the bytes of stored
   blocks of its pieces (`chunks`), the last one final. The pieces are under

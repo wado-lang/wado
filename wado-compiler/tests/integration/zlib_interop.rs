@@ -369,20 +369,9 @@ fn wado_compress_all_levels_decompressed_by_zlib_rs() {
 }
 
 #[test]
-fn wado_compress_strategy_filtered() {
-    let input = test_data_sequential(500);
-    let compressed = wado_compress_with_strategy(&input, 6, 1); // Strategy::Filtered
-    let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
-    assert_eq!(
-        decompressed, input,
-        "Strategy::Filtered cross-inflate failed"
-    );
-}
-
-#[test]
 fn wado_compress_strategy_huffman_only() {
     let input = test_data_sequential(500);
-    let compressed = wado_compress_with_strategy(&input, 6, 2); // Strategy::HuffmanOnly
+    let compressed = wado_compress_with_strategy(&input, 6, 1); // Strategy::HuffmanOnly
     let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
     assert_eq!(
         decompressed, input,
@@ -393,7 +382,7 @@ fn wado_compress_strategy_huffman_only() {
 #[test]
 fn wado_compress_strategy_rle() {
     let input = test_data_repeated(0x42, 500);
-    let compressed = wado_compress_with_strategy(&input, 6, 3); // Strategy::Rle
+    let compressed = wado_compress_with_strategy(&input, 6, 2); // Strategy::Rle
     let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
     assert_eq!(decompressed, input, "Strategy::Rle cross-inflate failed");
 }
@@ -401,7 +390,7 @@ fn wado_compress_strategy_rle() {
 #[test]
 fn wado_compress_strategy_fixed() {
     let input = test_data_text(5);
-    let compressed = wado_compress_with_strategy(&input, 6, 4); // Strategy::Fixed
+    let compressed = wado_compress_with_strategy(&input, 6, 3); // Strategy::Fixed
     let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
     assert_eq!(decompressed, input, "Strategy::Fixed cross-inflate failed");
 }

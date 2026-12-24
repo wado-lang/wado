@@ -144,12 +144,6 @@ theorem stored_tokens (x : List UInt8) : ((chunks x).map Block.stored).flatMap B
   simp only [List.flatMap, List.map_map, List.map_flatten]
   rfl
 
-theorem reaches_bind2 {α γ β : Type} {F : Nat} {m : M α} {g : α → M γ} {k : γ → M β} {c : γ}
-    {H P : Mem → Prop} {S : β → Mem → Prop} (h : Yields F (m >>= g) c H) (hH : ∀ mem, P mem → H mem)
-    (h2 : Reaches F (k c) P S) : Reaches F (m >>= fun e => g e >>= k) P S := by
-  rw [← bind_assoc]
-  exact Reaches.bind_yields h hH h2
-
 theorem reaches_ex {β : Type} {F : Nat} {m : M β} {P : Mem → Prop} {R : β → Prop}
     (h : ∃ b, R b ∧ Yields F m b (fun _ => True)) : Reaches F m P (fun b mem => P mem ∧ R b) := by
   obtain ⟨b, hb, hy⟩ := h
@@ -199,8 +193,6 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
     i32_beq x.length 0 (by omega) (by omega), show x.length ≠ 0 from fun h => hx0 (List.eq_nil_of_length_eq_zero h),
     decide_false]
   refine Reaches.bind_yields (hcfg _) (fun _ _ => trivial) ?_
-  refine reaches_bind2 (length_codes_ok F (by omega) _) (fun _ _ => trivial) ?_
-  refine reaches_bind2 (dist_codes_ok F (by omega) _) (fun _ _ => trivial) ?_
   refine Reaches.bind_runs (a := tl) (Q := (· = mem2)) (fun m hm => ⟨mem2, hm ▸ hlz, rfl⟩) ?_
   apply reaches_ex (P := (· = mem2)) (R := (Inflates · x))
   have hok := hex.2
@@ -208,8 +200,8 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
   have hn := explains_length hex.1 hok
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», htl.used, List.length_map, pure_bind]
   obtain ⟨lf, df, hyc, hlf, hdf⟩ := count_block_freqs_ok tl ts htl hok (by omega) F (by omega) (fun _ => True)
-  refine bind_ex hyc ?_
-  refine bind_ex (fixed_lengths_ok F (by omega) _) ?_
+  refine bind_ex (length_codes_ok F (by omega) _) (bind_ex (dist_codes_ok F (by omega) _) (bind_ex hyc ?_))
+  refine bind_ex (fixed_lit_lengths_ok F (by omega) _) (bind_ex (fixed_dist_lengths_ok F (by omega) _) ?_)
   obtain ⟨v, hv⟩ := encoded_data_bits_ok lf df _ _ _ _ fixLit fixDist 288 hlf hdf lit_hold (by omega) dist_hold F (by omega) _
   refine bind_ex hv ?_
   obtain ⟨p, df', hyp, ⟨d, LL, DL, BL, hpf⟩, -⟩ := plan_dynamic_block_ok lf df (freqL ts) (freqD ts) hlf hdf
@@ -235,15 +227,17 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
     (fixed_lit_code 256 (by decide))
   have hfixed : ∃ b, Inflates b x ∧
       Yields F (do
-        let lt ← «core:deflate/build_fixed_ltree»
-        let dt ← «core:deflate/build_fixed_dtree»
-        let r ← «core:deflate/write_fixed_block» w0 tl (Int32.ofNat ts.length) lt dt ⟨lenTab, Int32.ofNat 256⟩
-          ⟨distTab, Int32.ofNat 512⟩
+        let lt ← «core:deflate/FIXED_LIT_TREE»
+        let dt ← «core:deflate/FIXED_DIST_TREE»
+        let lc ← «core:deflate/LENGTH_CODES»
+        let dc ← «core:deflate/DIST_CODES»
+        let r ← «core:deflate/write_fixed_block» w0 tl (Int32.ofNat ts.length) lt dt lc dc
         let r ← «core:deflate/core:deflate/BitWriter::flush» r.snd
         pure r.snd.output) b (fun _ => True) := by
       obtain ⟨lt, hylt, hlt⟩ := fixed_ltree_ok F (by omega) _
       obtain ⟨dt, hydt, hdt⟩ := fixed_dtree_ok F (by omega) _
       refine bind_ex hylt (bind_ex hydt ?_)
+      refine bind_ex (length_codes_ok F (by omega) _) (bind_ex (dist_codes_ok F (by omega) _) ?_)
       obtain ⟨w1, hyw, hw1⟩ := write_fixed_block_ok w0 [] hw0 tl ts htl lt dt hlt hdt 32768 hok
         (by simp only [fixedBlock, List.length_nil, List.length_cons, List.length_append, lsbBits_length]; omega)
         (by omega) F (by omega) _
@@ -256,10 +250,12 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
         by simpa [Block.tokens] using Lz77.expand_of_explains x ts hex.1⟩, Yields.pure _ _ _⟩
   have hdyn : ∃ b, Inflates b x ∧
       Yields F (do
-        let r ← «core:deflate/write_dynamic_block» w0 tl (Int32.ofNat ts.length) p ⟨lenTab, Int32.ofNat 256⟩
-          ⟨distTab, Int32.ofNat 512⟩
+        let lc ← «core:deflate/LENGTH_CODES»
+        let dc ← «core:deflate/DIST_CODES»
+        let r ← «core:deflate/write_dynamic_block» w0 tl (Int32.ofNat ts.length) p lc dc
         let r ← «core:deflate/core:deflate/BitWriter::flush» r.snd
         pure r.snd.output) b (fun _ => True) := by
+      refine bind_ex (length_codes_ok F (by omega) _) (bind_ex (dist_codes_ok F (by omega) _) ?_)
       obtain ⟨w1, hyw, hw1⟩ := write_dynamic_block_ok w0 [] hw0 tl ts htl p (freqL ts) (freqD ts) d LL DL BL hpf
         32768 (fun t ht => freq_ok ts t ht (hok t ht))
         (by simp only [dynamicBlock, List.length_nil, List.length_cons, List.length_append, lsbBits_length]; omega)

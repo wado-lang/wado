@@ -1,6 +1,7 @@
 import TranslatedZlibCompress
+import TranslatedInit
 
-open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator TranslatedLinear TranslatedCrc32
+open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator TranslatedLinear TranslatedInit
   TranslatedGzipWrite TranslatedDeflateBlock TranslatedDeflateLowered TranslatedLz77
   TranslatedZlibCompress
 
@@ -46,7 +47,7 @@ theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   exact e3
 
 /-- `init` leaves a fresh instance as it found it. -/
-theorem after_init {α : Type} (f : M α) (F : Nat) (hF : 256 < F) : (init *> f) default F = f default F := by
+theorem after_init {α : Type} (f : M α) (F : Nat) (hF : 650 ≤ F) : (init *> f) default F = f default F := by
   show (init >>= fun _ => _) default F = _
   rw [bind_ok _ _ _ _ _ _ (init_yields F hF default trivial)]
 

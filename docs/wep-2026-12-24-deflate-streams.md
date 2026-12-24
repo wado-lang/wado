@@ -52,20 +52,19 @@ a call costs without the hash chains.
 
 | Input bytes | `compress` | `compress`, `Strategy::Rle` | `decompress` |
 | ----------: | ---------: | --------------------------: | -----------: |
-|          16 |       25.6 |                        19.5 |          7.8 |
-|          64 |       30.4 |                        21.2 |          7.9 |
-|         256 |       41.5 |                        33.2 |          7.0 |
-|        1024 |      105.6 |                        90.4 |         11.9 |
-|        4096 |      190.9 |                       171.2 |         21.4 |
+|          16 |       16.6 |                        10.3 |          7.4 |
+|          64 |       21.4 |                        14.3 |          7.7 |
+|         256 |       32.5 |                        24.0 |          6.0 |
+|        1024 |       55.2 |                        42.9 |          9.3 |
+|        4096 |      186.4 |                       165.7 |         20.8 |
 
-The setup of `compress` has three parts. The table gives microseconds, taken
+The setup of `compress` has two main parts. The table gives microseconds, taken
 from the differences between strategies on a 12-byte input:
 
-| Part                                                                                                  | Time |
-| ----------------------------------------------------------------------------------------------------- | ---: |
-| Planning a dynamic block                                                                              |   11 |
-| Building tables that never change: the fixed codes, and those from a length or a distance to its code |    8 |
-| Clearing the hash chains                                                                              |    6 |
+| Part                     | Time |
+| ------------------------ | ---: |
+| Planning a dynamic block |   12 |
+| Clearing the hash chains |    6 |
 
 ## Decision
 
@@ -81,7 +80,8 @@ carries no name that only zlib's C interface explains:
 
 | zlib's name                                                                       | In `core:deflate`                                                         |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`, `Z_RLE`, `Z_FIXED`          | `enum Strategy { Default, Filtered, HuffmanOnly, Rle, Fixed }`            |
+| `Z_DEFAULT_STRATEGY`, `Z_HUFFMAN_ONLY`, `Z_RLE`, `Z_FIXED`                        | `enum Strategy { Default, HuffmanOnly, Rle, Fixed }`                      |
+| `Z_FILTERED`                                                                      | None: it would compress as `Default` does                                 |
 | `Z_NO_COMPRESSION`, `Z_BEST_SPEED`, `Z_DEFAULT_COMPRESSION`, `Z_BEST_COMPRESSION` | `NO_COMPRESSION`, `BEST_SPEED`, `DEFAULT_COMPRESSION`, `BEST_COMPRESSION` |
 | `MAX_WBITS`                                                                       | `MAX_WINDOW_BITS`                                                         |
 | `ZlibError`                                                                       | `DeflateError`                                                            |
@@ -244,8 +244,6 @@ Four rules keep a call's cost in proportion to its input:
   hashed at the start of the next one.
 - A buffer that grew for a large message is given back afterwards.
 
-The tables that never change become globals, as `CRC_TABLE` is.
-
 ### The encoder's blocks
 
 Every block writer takes whether its block is final. `compress` still writes
@@ -283,24 +281,22 @@ repairs it, since a pull request's CI runs no Lean.
 
 ## Roadmap
 
-1. The constant tables are globals. Done means: a 64-byte `compress` is faster,
-   and `mise run benchmark-zlib` is no slower.
-2. The encoder core writes blocks that need not be final, with a window of any
+1. The encoder core writes blocks that need not be final, with a window of any
    size and history before its input. `DeflateStream` is as above. Done means:
    zlib-rs and Node inflate a flushed stream at every `window_bits`, level and
    strategy; no distance passes the window, checked by reading the blocks;
    `compress` writes the bytes it wrote before; `benchmark-zlib` is no slower;
    `mise run lean-translate` passes.
-3. `InflateStream` for `Format::Raw`. Done means: every example of RFC 7692
+2. `InflateStream` for `Format::Raw`. Done means: every example of RFC 7692
    §7.2.3 decodes; a stream split at every byte gives what it gives whole; a
    distance past the window is refused; `max_output` holds per call;
    `benchmark-zlib` is no slower; `mise run lean-translate` passes. The
    websocket package can start here.
-4. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
+3. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
    test passes for each header field and trailer.
-5. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
+4. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
    flushed streams with kept windows, and the Lean decoder reads them.
-6. The streams are proved. Done means: a theorem states that what
+5. The streams are proved. Done means: a theorem states that what
    `InflateStream` makes of what `DeflateStream` flushed is the input, for any
    sequence of messages.
 

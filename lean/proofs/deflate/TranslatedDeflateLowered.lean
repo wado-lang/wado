@@ -82,17 +82,15 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind, List.length_nil,
       show (Int32.ofNat 0 == Int32.ofNat 0) = true from rfl]
     refine Reaches.bind_yields (hcfg _) (fun _ _ => trivial) ?_
-    refine reaches_bind2 (length_codes_ok F (by omega) _) (fun _ _ => trivial) ?_
-    refine reaches_bind2 (dist_codes_ok F (by omega) _) (fun _ _ => trivial) ?_
     obtain ⟨w0, hy0, hw0⟩ := new_ok F
     refine Reaches.bind_yields hy0 (fun _ _ => trivial) ?_
-    obtain ⟨lt, hylt, hlt⟩ := fixed_ltree_ok F (by omega) (fun _ => True)
-    refine Reaches.bind_yields hylt (fun _ _ => trivial) ?_
     obtain ⟨w1, hy1, hw1⟩ := write_bits_ok F (by omega) w0 [] hw0 1 1 (by decide) (by decide) (by simp)
     refine Reaches.bind_yields hy1 (fun _ _ => trivial) ?_
     obtain ⟨w2, hy2, hw2⟩ := write_bits_ok F (by omega) w1 _ hw1 1 2 (by decide) (by decide)
       (by simp [lsbBits_length])
     refine Reaches.bind_yields hy2 (fun _ _ => trivial) ?_
+    obtain ⟨lt, hylt, hlt⟩ := fixed_ltree_ok F (by omega) (fun _ => True)
+    refine Reaches.bind_yields hylt (fun _ _ => trivial) ?_
     have hc256 : HasCode (lensArr fixLit 288) 256 := by rw [lit_arr]; exact fixed_lit_code 256 (by decide)
     have := codeBits_length _ _ hc256
     refine end_block lt hlt w2 _ hw2 (by simp [lsbBits_length]) F hF _ _ _ fun w4 hfill => ?_

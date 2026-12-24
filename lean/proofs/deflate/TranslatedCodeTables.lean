@@ -9,10 +9,10 @@ open Wado Translated Zlib BlockWrite TranslatedStep TranslatedHuffmanTree Transl
 
 namespace TranslatedCodeTables
 
-/-- `length_codes_table`: the row of each length from 3 to 258. -/
+/-- `LENGTH_CODES`: the row of each length from 3 to 258. -/
 def lenL (l : Nat) : Nat := rowOf lengthRows (l + 3)
 
-/-- `dist_codes_table`: the row of each distance up to 256, then of every 128
+/-- `DIST_CODES`: the row of each distance up to 256, then of every 128
 past it, from the third such block on. -/
 def distL (i : Nat) : Nat :=
   if i < 256 then rowOf distanceRows (i + 1) else if i < 258 then 0 else rowOf distanceRows ((i - 256) * 128 + 1)
@@ -23,24 +23,22 @@ def distTab : Array UInt8 := ((List.range 512).map fun i => (distL i).toUInt8).t
 
 set_option maxRecDepth 100000 in
 theorem length_codes_run (mem : Mem) (F : Nat) :
-    (do let e ← «core:deflate/LENGTH_EXTRA»; «core:deflate/build_length_codes» e) mem (F + 300) =
-      .ok (⟨lenTab, 256⟩, mem) := by
+    «core:deflate/LENGTH_CODES» mem (F + 300) = .ok (⟨lenTab, 256⟩, mem) := by
   rfl
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 theorem dist_codes_run (mem : Mem) (F : Nat) :
-    (do let e ← «core:deflate/DIST_EXTRA»; «core:deflate/build_dist_codes» e) mem (F + 300) =
-      .ok (⟨distTab, 512⟩, mem) := by
+    «core:deflate/DIST_CODES» mem (F + 300) = .ok (⟨distTab, 512⟩, mem) := by
   rfl
 
 theorem length_codes_ok (F : Nat) (hF : 300 ≤ F) (H : Mem → Prop) :
-    Yields F (do let e ← «core:deflate/LENGTH_EXTRA»; «core:deflate/build_length_codes» e) ⟨lenTab, 256⟩ H := by
+    Yields F «core:deflate/LENGTH_CODES» ⟨lenTab, 256⟩ H := by
   obtain ⟨G, rfl⟩ : ∃ G, F = G + 300 := ⟨F - 300, by omega⟩
   exact fun mem _ => length_codes_run mem G
 
 theorem dist_codes_ok (F : Nat) (hF : 300 ≤ F) (H : Mem → Prop) :
-    Yields F (do let e ← «core:deflate/DIST_EXTRA»; «core:deflate/build_dist_codes» e) ⟨distTab, 512⟩ H := by
+    Yields F «core:deflate/DIST_CODES» ⟨distTab, 512⟩ H := by
   obtain ⟨G, rfl⟩ : ∃ G, F = G + 300 := ⟨F - 300, by omega⟩
   exact fun mem _ => dist_codes_run mem G
 

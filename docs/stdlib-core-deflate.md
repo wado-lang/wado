@@ -440,10 +440,6 @@ whatever the strategy.
 
 Repeats anywhere in the window.
 
-#### `Filtered`
-
-The same as `Default`.
-
 #### `HuffmanOnly`
 
 No repeats: every byte is coded alone.

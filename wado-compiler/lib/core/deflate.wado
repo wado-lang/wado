@@ -166,8 +166,6 @@ impl FromStr for Format {
 pub enum Strategy {
     /// Repeats anywhere in the window.
     Default,
-    /// The same as `Default`.
-    Filtered,
     /// No repeats: every byte is coded alone.
     HuffmanOnly,
     /// Runs of one byte only.
@@ -1499,9 +1497,14 @@ fn enc_len(entry: i32) -> i32 {
 }
 
 // Code lengths of the fixed literal/length and distance trees of RFC 1951
-// section 3.2.6. Both fixed trees and the cost of a fixed block read them here.
+// section 3.2.6, and the trees they make.
 
-fn build_fixed_lengths() -> [ByteList, ByteList] {
+global FIXED_LIT_LENGTHS: ByteList = build_fixed_lit_lengths();
+global FIXED_DIST_LENGTHS: ByteList = ByteList::filled(30, 5);
+global FIXED_LIT_TREE: List<i32> = gen_huffman_codes(&FIXED_LIT_LENGTHS, 288, 15);
+global FIXED_DIST_TREE: List<i32> = gen_huffman_codes(&FIXED_DIST_LENGTHS, 30, 15);
+
+fn build_fixed_lit_lengths() -> ByteList {
     let mut lit = ByteList::filled(288, 8);
     for let mut sym = 144; sym < 256; sym += 1 {
         lit[sym] = 9;
@@ -1509,21 +1512,12 @@ fn build_fixed_lengths() -> [ByteList, ByteList] {
     for let mut sym = 256; sym < 280; sym += 1 {
         lit[sym] = 7;
     }
-    return [lit, ByteList::filled(30, 5)];
+    return lit;
 }
 
-fn build_fixed_ltree() -> List<i32> {
-    let [lit_lengths, _dist_lengths] = build_fixed_lengths();
-    return gen_huffman_codes(&lit_lengths, 288, 15);
-}
+// Direct lookup table: LENGTH_CODES[length - 3] = code index (0..=28)
 
-fn build_fixed_dtree() -> List<i32> {
-    let [_lit_lengths, dist_lengths] = build_fixed_lengths();
-    return gen_huffman_codes(&dist_lengths, 30, 15);
-}
-
-// Direct lookup table: length_codes[length - 3] = code index (0..=28)
-// Built using the zlib tr_static_init algorithm
+global LENGTH_CODES: ByteList = build_length_codes(&LENGTH_EXTRA);
 
 fn build_length_codes(extra_lbits: &List<i32>) -> ByteList {
     let mut table = ByteList::filled(256, 0);
@@ -1542,6 +1536,8 @@ fn build_length_codes(extra_lbits: &List<i32>) -> ByteList {
 // zlib-style distance code lookup table (512 entries)
 // First 256: direct lookup for dist-1 < 256
 // Next 256: shifted lookup for (dist-1) >> 7 when dist > 256
+
+global DIST_CODES: ByteList = build_dist_codes(&DIST_EXTRA);
 
 fn build_dist_codes(extra_dbits: &List<i32>) -> ByteList {
     let mut table = ByteList::filled(512, 0);
@@ -1721,11 +1717,10 @@ pub fn deflate_huffman(input: &ByteList) -> ByteList {
 fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
     contract lowered.len() == input.len() + LOWERED_PAD
 {
-    let ltree = build_fixed_ltree();
-    let dtree = build_fixed_dtree();
-
-    let length_codes = build_length_codes(&LENGTH_EXTRA);
-    let dist_codes = build_dist_codes(&DIST_EXTRA);
+    let ltree = &FIXED_LIT_TREE;
+    let dtree = &FIXED_DIST_TREE;
+    let length_codes = &LENGTH_CODES;
+    let dist_codes = &DIST_CODES;
 
     let mut bw = BitWriter::new();
 
@@ -1757,7 +1752,7 @@ fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
         }
 
         if best_len >= 3 {
-            write_match(&mut bw, best_len, best_dist, &ltree, &dtree, &length_codes, &dist_codes);
+            write_match(&mut bw, best_len, best_dist, ltree, dtree, length_codes, dist_codes);
             matcher.insert_run(pos, h, best_len);
             pos += best_len;
         } else {
@@ -2033,8 +2028,7 @@ test "encoded_data_bits prices past 2^31 bits" {
     let mut lit_freq: List<i32> = List::filled(286, 0);
     lit_freq[0] = 1 << 28;
     let dist_freq: List<i32> = List::filled(30, 0);
-    let [lit_lengths, dist_lengths] = build_fixed_lengths();
-    let bits = encoded_data_bits(&lit_freq, &dist_freq, &lit_lengths, &dist_lengths);
+    let bits = encoded_data_bits(&lit_freq, &dist_freq, &FIXED_LIT_LENGTHS, &FIXED_DIST_LENGTHS);
     assert bits == (1 as i64 << 28) * 8;
 }
 
@@ -2537,16 +2531,12 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
 
     let config = get_deflate_config(level);
 
-    let length_codes_table = build_length_codes(&LENGTH_EXTRA);
-    let dist_codes_table = build_dist_codes(&DIST_EXTRA);
-
     if input_len == 0 {
         // Empty input: just write empty block
         let mut bw = BitWriter::new();
-        let ltree = build_fixed_ltree();
         bw.write_bits(1, 1);  // BFINAL
         bw.write_bits(1, 2);  // fixed
-        bw.write_code(ltree[256]);
+        bw.write_code(FIXED_LIT_TREE[256]);
         bw.flush();
         return bw.output;
     }
@@ -2557,15 +2547,9 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
 
     // Price the three encodings against one another. This is the only walk over
     // the symbols, and the dynamic plan it builds is the one the writer emits.
-    let [lit_freq, mut dist_freq] = count_block_freqs(
-        &tokens,
-        sym_count,
-        &length_codes_table,
-        &dist_codes_table,
-    );
+    let [lit_freq, mut dist_freq] = count_block_freqs(&tokens, sym_count, &LENGTH_CODES, &DIST_CODES);
 
-    let [fixed_lit_lengths, fixed_dist_lengths] = build_fixed_lengths();
-    let fixed_bits = 3 + encoded_data_bits(&lit_freq, &dist_freq, &fixed_lit_lengths, &fixed_dist_lengths);
+    let fixed_bits = 3 + encoded_data_bits(&lit_freq, &dist_freq, &FIXED_LIT_LENGTHS, &FIXED_DIST_LENGTHS);
 
     let plan = plan_dynamic_block(&lit_freq, &mut dist_freq);
     let dynamic_bits = plan.bits;
@@ -2577,11 +2561,17 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
         // Stored only wins on incompressible data.
         return deflate_stored(input);
     } else if fixed_bits <= dynamic_bits {
-        let ltree = build_fixed_ltree();
-        let dtree = build_fixed_dtree();
-        write_fixed_block(&mut bw, &tokens, sym_count, &ltree, &dtree, &length_codes_table, &dist_codes_table);
+        write_fixed_block(
+            &mut bw,
+            &tokens,
+            sym_count,
+            &FIXED_LIT_TREE,
+            &FIXED_DIST_TREE,
+            &LENGTH_CODES,
+            &DIST_CODES,
+        );
     } else {
-        write_dynamic_block(&mut bw, &tokens, sym_count, &plan, &length_codes_table, &dist_codes_table);
+        write_dynamic_block(&mut bw, &tokens, sym_count, &plan, &LENGTH_CODES, &DIST_CODES);
     }
 
     bw.flush();

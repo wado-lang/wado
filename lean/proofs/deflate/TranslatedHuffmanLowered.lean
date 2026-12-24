@@ -29,7 +29,8 @@ theorem end_block {β : Type} (lt : Ints) (hlt : TranslatedHuffmanTree.IntsHold 
     (fun r => Holds r.2 (bs ++ codeBits (lensArr fixLit 288) 256))
     (fun w' hw' => ⟨((), w'), hw', Yields.pure _ _ _⟩)
   simp only [bind_pure] at hy3
-  refine reaches_bind2 hy3 (fun _ _ => trivial) ?_
+  rw [← bind_assoc]
+  refine Reaches.bind_yields hy3 (fun _ _ => trivial) ?_
   obtain ⟨w4, hy4, -, -, hfill⟩ := flush_ok F (by omega) w3 _ hw3 (by rw [List.length_append]; omega)
   exact Reaches.bind_yields hy4 (fun _ _ => trivial) (hk w4 hfill)
 
@@ -84,8 +85,8 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   refine Reaches.bind_yields hylt (fun _ _ => trivial) ?_
   obtain ⟨dt, hydt, hdt⟩ := fixed_dtree_ok F (by omega) (fun _ => True)
   refine Reaches.bind_yields hydt (fun _ _ => trivial) ?_
-  refine reaches_bind2 (length_codes_ok F (by omega) _) (fun _ _ => trivial) ?_
-  refine reaches_bind2 (dist_codes_ok F (by omega) _) (fun _ _ => trivial) ?_
+  refine Reaches.bind_yields (length_codes_ok F (by omega) (fun _ => True)) (fun _ _ => trivial) ?_
+  refine Reaches.bind_yields (dist_codes_ok F (by omega) (fun _ => True)) (fun _ _ => trivial) ?_
   obtain ⟨w0, hy0, hw0⟩ := new_ok F
   refine Reaches.bind_yields hy0 (fun _ _ => trivial) ?_
   obtain ⟨w1, hy1, hw1⟩ := write_bits_ok F (by omega) w0 [] hw0 1 1 (by decide) (by decide) (by simp)

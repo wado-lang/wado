@@ -1310,9 +1310,7 @@ test "inflate zlib rejects an Adler-32 mismatch (RFC 1950 2.2)" {
 test "every level and strategy round-trips input longer than the window" {
     let data = make_wordy(70000);
     for let mut level = 0; level <= 9; level += 1 {
-        for let strategy of [
-            Strategy::Default, Strategy::Filtered, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed,
-        ] as List<Strategy> {
+        for let strategy of [Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy> {
             let raw = compress(&data, Format::Raw, level, strategy);
             assert decompress(&raw, Format::Raw) matches { Ok(out) && out == data };
         }
@@ -1413,7 +1411,7 @@ test "DeflateStream counts what it took and gave" {
     let second = make_pattern_data(2000);
     let mut expected = first;
     expected.extend(&second);
-    let mut deflate = DeflateStream::new(Format::Raw, BEST_SPEED, Strategy::Filtered);
+    let mut deflate = DeflateStream::new(Format::Raw, BEST_SPEED, Strategy::Rle);
     deflate.update(&first);
     deflate.update(&second);
     assert deflate.pending() == expected.len();

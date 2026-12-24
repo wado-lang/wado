@@ -205,8 +205,8 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
         let format_code = rng.random_range(0..<3);
         let format = ([Format::Raw, Format::Zlib, Format::Gzip] as List<Format>)[format_code];
         let level = rng.random_range(0..=9);
-        let strategy_code = rng.random_range(0..=4);
-        let strategy = ([Strategy::Default, Strategy::Filtered, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy>)[strategy_code];
+        let strategy_code = rng.random_range(0..<4);
+        let strategy = ([Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy>)[strategy_code];
         let plain = plain_input(&mut rng);
         let header = random_header(&mut rng);
 

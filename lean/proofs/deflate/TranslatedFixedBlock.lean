@@ -16,8 +16,8 @@ def fixLitTab : Array UInt8 := ((List.range 288).map fun v => (fixLit v).toUInt8
 def fixDistTab : Array UInt8 := (List.replicate 30 (5 : Nat)).map (·.toUInt8) |>.toArray
 
 set_option maxRecDepth 100000 in
-theorem fixed_lengths_run (mem : Mem) (F : Nat) :
-    «core:deflate/build_fixed_lengths» mem (F + 300) = .ok ((⟨fixLitTab, 288⟩, ⟨fixDistTab, 30⟩), mem) := by
+theorem fixed_lit_lengths_run (mem : Mem) (F : Nat) :
+    «core:deflate/FIXED_LIT_LENGTHS» mem (F + 300) = .ok (⟨fixLitTab, 288⟩, mem) := by
   rfl
 
 theorem lit_arr : lensArr fixLit 288 = fixedLitArr := by decide +kernel
@@ -29,10 +29,15 @@ def fixDist (_ : Nat) : Nat := 5
 theorem dist_code_eq (s : Nat) (h : s < 30) : codeBits (lensArr fixDist 30) s = codeBits fixedDistArr s := by
   revert s; decide +kernel
 
-theorem fixed_lengths_ok (F : Nat) (hF : 300 ≤ F) (H : Mem → Prop) :
-    Yields F «core:deflate/build_fixed_lengths» (⟨fixLitTab, 288⟩, ⟨fixDistTab, 30⟩) H := by
+theorem fixed_lit_lengths_ok (F : Nat) (hF : 300 ≤ F) (H : Mem → Prop) :
+    Yields F «core:deflate/FIXED_LIT_LENGTHS» ⟨fixLitTab, 288⟩ H := by
   obtain ⟨G, rfl⟩ : ∃ G, F = G + 300 := ⟨F - 300, by omega⟩
-  exact fun mem _ => fixed_lengths_run mem G
+  exact fun mem _ => fixed_lit_lengths_run mem G
+
+theorem fixed_dist_lengths_ok (F : Nat) (hF : 300 ≤ F) (H : Mem → Prop) :
+    Yields F «core:deflate/FIXED_DIST_LENGTHS» ⟨fixDistTab, 30⟩ H := by
+  obtain ⟨G, rfl⟩ : ∃ G, F = G + 300 := ⟨F - 300, by omega⟩
+  exact fun _ _ => rfl
 
 theorem lit_hold : LensHold ⟨fixLitTab, 288⟩ fixLit 288 :=
   ⟨rfl, by simp [fixLitTab], by decide, fun x hx => by
@@ -44,21 +49,21 @@ theorem dist_hold : LensHold ⟨fixDistTab, 30⟩ fixDist 30 :=
     simp only [fixDistTab, List.map_replicate, List.getElem_toArray, List.getElem_replicate, fixDist]⟩
 
 theorem fixed_ltree_ok (F : Nat) (hF : 650 ≤ F) (H : Mem → Prop) :
-    ∃ tl, Yields F «core:deflate/build_fixed_ltree» tl H ∧ IntsHold tl (treeCode fixLit 288) 288 := by
+    ∃ tl, Yields F «core:deflate/FIXED_LIT_TREE» tl H ∧ IntsHold tl (treeCode fixLit 288) 288 := by
   obtain ⟨tl, hy, ht⟩ := gen_huffman_codes_ok _ fixLit 288 15 lit_hold
     (fun x _ => by simp only [fixLit]; split <;> (try split) <;> (try split) <;> omega) (by omega) (by omega)
     (by decide) (by rw [lit_arr]; exact fixed_left.1) F (by omega) H
   refine ⟨tl, ?_, ht⟩
-  simp only [«core:deflate/build_fixed_ltree», i32_lit]
-  exact Yields.bind (fixed_lengths_ok F (by omega) H) hy
+  simp only [«core:deflate/FIXED_LIT_TREE», «core:deflate/$init$FIXED_LIT_TREE», i32_lit]
+  exact Yields.bind (fixed_lit_lengths_ok F (by omega) H) hy
 
 theorem fixed_dtree_ok (F : Nat) (hF : 650 ≤ F) (H : Mem → Prop) :
-    ∃ dt, Yields F «core:deflate/build_fixed_dtree» dt H ∧ IntsHold dt (treeCode fixDist 30) 30 := by
+    ∃ dt, Yields F «core:deflate/FIXED_DIST_TREE» dt H ∧ IntsHold dt (treeCode fixDist 30) 30 := by
   obtain ⟨dt, hy, ht⟩ := gen_huffman_codes_ok _ fixDist 30 15 dist_hold (fun _ _ => by simp [fixDist])
     (by omega) (by omega) (by decide) (by decide +kernel) F (by omega) H
   refine ⟨dt, ?_, ht⟩
-  simp only [«core:deflate/build_fixed_dtree», i32_lit]
-  exact Yields.bind (fixed_lengths_ok F (by omega) H) hy
+  simp only [«core:deflate/FIXED_DIST_TREE», «core:deflate/$init$FIXED_DIST_TREE», i32_lit]
+  exact Yields.bind (fixed_dist_lengths_ok F (by omega) H) hy
 
 theorem fixed_token {W : Nat} {t : Lz77.Token} (h : FixedOk W t) :
     TokenOk (lensArr fixLit 288) (lensArr fixDist 30) W t ∧

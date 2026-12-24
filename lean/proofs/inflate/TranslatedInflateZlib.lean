@@ -2,13 +2,14 @@ import TranslatedInflateBlocks
 import TranslatedInflateCopy
 import TranslatedCrc32
 import TranslatedAdler32
+import TranslatedInit
 
 /-!
 # `decompress` of a zlib stream equals `Zlib.decompress .zlib`
 -/
 
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateCodes TranslatedAllocator TranslatedInflateReserve
-  TranslatedInflateGrow TranslatedInflateBlocks TranslatedInflateCopy TranslatedLinear TranslatedCrc32 Zlib.Fuel
+  TranslatedInflateGrow TranslatedInflateBlocks TranslatedInflateCopy TranslatedLinear TranslatedCrc32 TranslatedInit Zlib.Fuel
 
 namespace TranslatedInflateZlib
 
