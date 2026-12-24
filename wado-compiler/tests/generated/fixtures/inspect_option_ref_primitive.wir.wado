@@ -659,7 +659,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<&i32>^core:prelude/
     let pair: i32;
     let x_336: i64;
     let q: u64;
-    let arr: ref Array<u8>;
+    let $load_708: ref Array<u8>;
     if ref.is_null(self) {
         if @unlikely(local.tee new_used_23(f.used + 6) > builtin::array_len(f.repr)) {
             cold_path;
@@ -674,8 +674,8 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<&i32>^core:prelude/
         }
         start_24 = f.used;
         f.used = new_used_23;
-        builtin::array_copy<u8>(f.repr, start_24, global:core:prelude/traits.wado::$const_obj_121, 0, 2);
-        if @unlikely(local.tee new_used_23(new_used_23 + 4) > builtin::array_len(f.repr)) {
+        builtin::array_copy<u8>(local.tee $load_708(f.repr), start_24, global:core:prelude/traits.wado::$const_obj_121, 0, 2);
+        if @unlikely(local.tee new_used_23(new_used_23 + 4) > builtin::array_len($load_708)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_23);
         }
@@ -697,8 +697,8 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<&i32>^core:prelude/
         }
         start_24 = f.used;
         f.used = new_used_23;
-        builtin::array_copy<u8>(f.repr, start_24, global:core:prelude/traits.wado::$const_obj_121, 0, 2);
-        if @unlikely(local.tee new_used_23(new_used_23 + 4) > builtin::array_len(f.repr)) {
+        builtin::array_copy<u8>(local.tee $load_708(f.repr), start_24, global:core:prelude/traits.wado::$const_obj_121, 0, 2);
+        if @unlikely(local.tee new_used_23(new_used_23 + 4) > builtin::array_len($load_708)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_23);
         }
@@ -801,21 +801,21 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<&i32>^core:prelude/
         }
         start_306 = f.used;
         f.used = new_used_23;
-        arr = f.repr;
+        $load_708 = f.repr;
         start_24 = start_306 + start_24;
         b101: block {
             l102: loop {
                 break_if b101 (start_24 - start_306) < 2;
                 tens = local.tee pair(builtin::i32_wrap_i64(x_336 - (local.tee q(x_336 /u 100_i64) * 100_i64))) / 10;
-                builtin::array_set<u8>(arr, start_24 - 1, (48 + pair) - (tens * 10));
-                builtin::array_set<u8>(arr, start_24 - 2, 48 + tens);
+                builtin::array_set<u8>($load_708, start_24 - 1, (48 + pair) - (tens * 10));
+                builtin::array_set<u8>($load_708, start_24 - 2, 48 + tens);
                 start_24 = start_24 - 2;
                 x_336 = q;
                 continue l102;
             };
         };
         if start_24 > start_306 {
-            builtin::array_set<u8>(arr, start_306, 48 + builtin::i32_wrap_i64(x_336 %u 10_i64));
+            builtin::array_set<u8>($load_708, start_306, 48 + builtin::i32_wrap_i64(x_336 %u 10_i64));
         }
         if @unlikely(local.tee new_used_23(new_used_23 + 1) > builtin::array_len(f.repr)) {
             cold_path;

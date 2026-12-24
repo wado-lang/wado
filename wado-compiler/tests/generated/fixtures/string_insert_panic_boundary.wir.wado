@@ -558,13 +558,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($mv
 fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_capacity) {
     let value: i64;
     let low: i64;
-    let capacity_2: i32;
     let new_repr: ref Array<u8>;
-    if min_capacity <= local.tee capacity_2(builtin::array_len(self.repr)) {
+    let $load_19: ref Array<u8>;
+    let capacity_2: i32;
+    if min_capacity <= local.tee capacity_2(builtin::array_len(local.tee $load_19(self.repr))) {
         return;
     }
     min_capacity = select i32(min_capacity > 8, min_capacity, 8);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > low, local.tee value(builtin::i64_extend_i32_s(capacity_2) * 2_i64), local.tee low(builtin::i64_extend_i32_s(min_capacity)))), 2147483647_i64)))), 0, self.repr, 0, self.used);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > low, local.tee value(builtin::i64_extend_i32_s(capacity_2) * 2_i64), local.tee low(builtin::i64_extend_i32_s(min_capacity)))), 2147483647_i64)))), 0, $load_19, 0, self.used);
     self.repr = new_repr;
 }
 

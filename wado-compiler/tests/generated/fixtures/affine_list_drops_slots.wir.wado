@@ -1203,6 +1203,7 @@ fn "core:prelude/async.wado/settled_copy$sroa[set.value]"(handle, packed, set) w
     let self_38: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
     let self_44: i32;
     let set_4: ref null "core:prelude//$Resource";
+    let $load_50: ref "Array<core:prelude/async.wado/CopySettlement>";
     if packed != -1 {
         return packed;
     }
@@ -1223,8 +1224,8 @@ fn "core:prelude/async.wado/settled_copy$sroa[set.value]"(handle, packed, set) w
                     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(packed, handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:658"), used: 27 });
                     unreachable;
                 }
-                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_38.repr, packed).packed;
-                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">(self_38.repr, packed, self_38.repr, packed + 1, (local.tee self_44(self_38.used) - 1) - packed);
+                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_50(self_38.repr), packed).packed;
+                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_50, packed, $load_50, packed + 1, (local.tee self_44(self_38.used) - 1) - packed);
                 self_38.used = local.tee packed(self_44 - 1);
                 builtin::array_set<ref "core:prelude/async.wado//CopySettlement">(self_38.repr, packed, ref.null none);
                 return handle;
@@ -1521,16 +1522,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_li
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Stream<u8>>::grow"(self) {
-    let $arg_6: ref null "Array<core:prelude/async.wado/Stream<u8>>";
     let new_repr: ref null "Array<core:prelude/async.wado/Stream<u8>>";
+    let $arg_6: ref null "Array<core:prelude/async.wado/Stream<u8>>";
+    let $load_13: ref null "Array<core:prelude/async.wado/Stream<u8>>";
     let $arg_8: i32;
-    builtin::array_copy<ref null "core:prelude//$Resource">(local.tee new_repr(builtin::array_new<ref null "core:prelude//$Resource">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, local.tee $arg_6(self.repr), 0, local.tee $arg_8(self.used));
+    builtin::array_copy<ref null "core:prelude//$Resource">(local.tee new_repr(builtin::array_new<ref null "core:prelude//$Resource">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_13(self.repr))))), 0, local.tee $arg_6(self.repr), 0, local.tee $arg_8(self.used));
     if ref.eq(new_repr, $arg_6) {
     } else {
         builtin::array_fill<ref null "core:prelude//$Resource">($arg_6, 0, ref.null none, $arg_8);
     }
-    if ref.is_null(local.tee $arg_6(self.repr)) == 0 {
-        "./affine_list_drops_slots.wado/$drop$Array<core:prelude/async.wado/Stream<u8>>"($arg_6);
+    if ref.is_null($load_13) == 0 {
+        "./affine_list_drops_slots.wado/$drop$Array<core:prelude/async.wado/Stream<u8>>"($load_13);
     }
     self.repr = new_repr;
 }

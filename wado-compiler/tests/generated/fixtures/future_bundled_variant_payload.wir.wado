@@ -606,6 +606,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
 fn "core:prelude/traits.wado/wasi:cli/types.wado/ErrorCode^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f) {
     let new_used_24: i32;
     let start_25: i32;
+    let $load_187: ref Array<u8>;
     if self == 0 {
         if @unlikely(local.tee new_used_24(f.used + 9) > builtin::array_len(f.repr)) {
             cold_path;
@@ -620,8 +621,8 @@ fn "core:prelude/traits.wado/wasi:cli/types.wado/ErrorCode^core:prelude/traits.w
         }
         start_25 = f.used;
         f.used = new_used_24;
-        builtin::array_copy<u8>(f.repr, start_25, global:core:prelude/traits.wado::$const_obj_23, 0, 2);
-        if @unlikely(local.tee new_used_24(new_used_24 + 2) > builtin::array_len(f.repr)) {
+        builtin::array_copy<u8>(local.tee $load_187(f.repr), start_25, global:core:prelude/traits.wado::$const_obj_23, 0, 2);
+        if @unlikely(local.tee new_used_24(new_used_24 + 2) > builtin::array_len($load_187)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_24);
         }
@@ -643,8 +644,8 @@ fn "core:prelude/traits.wado/wasi:cli/types.wado/ErrorCode^core:prelude/traits.w
         }
         start_25 = f.used;
         f.used = new_used_24;
-        builtin::array_copy<u8>(f.repr, start_25, global:core:prelude/traits.wado::$const_obj_23, 0, 2);
-        if @unlikely(local.tee new_used_24(new_used_24 + 19) > builtin::array_len(f.repr)) {
+        builtin::array_copy<u8>(local.tee $load_187(f.repr), start_25, global:core:prelude/traits.wado::$const_obj_23, 0, 2);
+        if @unlikely(local.tee new_used_24(new_used_24 + 19) > builtin::array_len($load_187)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_24);
         }
@@ -666,8 +667,8 @@ fn "core:prelude/traits.wado/wasi:cli/types.wado/ErrorCode^core:prelude/traits.w
         }
         new_used_24 = f.used;
         f.used = self;
-        builtin::array_copy<u8>(f.repr, new_used_24, global:core:prelude/traits.wado::$const_obj_23, 0, 2);
-        if @unlikely(local.tee self(self + 4) > builtin::array_len(f.repr)) {
+        builtin::array_copy<u8>(local.tee $load_187(f.repr), new_used_24, global:core:prelude/traits.wado::$const_obj_23, 0, 2);
+        if @unlikely(local.tee self(self + 4) > builtin::array_len($load_187)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, self);
         }

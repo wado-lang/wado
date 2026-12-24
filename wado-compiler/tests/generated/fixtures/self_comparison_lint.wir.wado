@@ -831,10 +831,10 @@ fn "core:prelude/fpfmt.wado/write_exp_prec"(buf, d, p, nd, precision, upper) {
         };
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, start_10, d, available);
         builtin::array_copy<u8>(local.tee raw_13(buf.repr), start_10 + 2, raw_13, start_10 + 1, available - 1);
-        builtin::array_set<u8>(buf.repr, start_10 + 1, 46);
+        builtin::array_set<u8>(local.tee raw_13(buf.repr), start_10 + 1, 46);
         $inline_zeros_at_sroa__mut_buf_repr___0: block {
             break_if $inline_zeros_at_sroa__mut_buf_repr___0 precision <= 0;
-            builtin::array_fill<u8>(buf.repr, (start_10 + available) + 1, 48, precision);
+            builtin::array_fill<u8>(raw_13, (start_10 + available) + 1, 48, precision);
         };
     } else {
         precision = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, 1);

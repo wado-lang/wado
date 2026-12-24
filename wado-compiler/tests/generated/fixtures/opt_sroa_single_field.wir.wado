@@ -1108,14 +1108,14 @@ fn "core:prelude/fpfmt.wado/i2a_second"(n) {
 
 fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
     let start_6: i32;
-    let raw_9: ref Array<u8>;
+    let $load_66: ref Array<u8>;
     if local.tee p(nd + p) <= 0 {
         start_6 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, (2 + local.tee p(0 - p)) + nd);
-        builtin::array_set<u8>(buf.repr, start_6, 48);
-        builtin::array_set<u8>(buf.repr, start_6 + 1, 46);
+        builtin::array_set<u8>(local.tee $load_66(buf.repr), start_6, 48);
+        builtin::array_set<u8>($load_66, start_6 + 1, 46);
         $inline_zeros_at_sroa__mut_buf_repr___2: block {
             break_if $inline_zeros_at_sroa__mut_buf_repr___2 p <= 0;
-            builtin::array_fill<u8>(buf.repr, start_6 + 2, 48, p);
+            builtin::array_fill<u8>($load_66, start_6 + 2, 48, p);
         };
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, (start_6 + 2) + p, d, nd);
     } else if p >= nd {
@@ -1128,7 +1128,7 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
     } else {
         start_6 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, nd + 1);
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, start_6, d, nd);
-        builtin::array_copy<u8>(local.tee raw_9(buf.repr), (start_6 + p) + 1, raw_9, start_6 + p, nd - p);
+        builtin::array_copy<u8>(local.tee $load_66(buf.repr), (start_6 + p) + 1, $load_66, start_6 + p, nd - p);
         builtin::array_set<u8>(buf.repr, start_6 + p, 46);
     }
 }
@@ -1165,7 +1165,7 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
 fn "core:prelude/fpfmt.wado/write_decimal_prec"(buf, d, p, nd, precision) {
     let start_7: i32;
     let digits_to_output: i32;
-    let raw_20: ref Array<u8>;
+    let $load_129: ref Array<u8>;
     if precision < 0 {
         "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd);
         return;
@@ -1177,19 +1177,19 @@ fn "core:prelude/fpfmt.wado/write_decimal_prec"(buf, d, p, nd, precision) {
             return;
         }
         start_7 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, 2 + precision);
-        builtin::array_set<u8>(buf.repr, start_7, 48);
-        builtin::array_set<u8>(buf.repr, start_7 + 1, 46);
+        builtin::array_set<u8>(local.tee $load_129(buf.repr), start_7, 48);
+        builtin::array_set<u8>($load_129, start_7 + 1, 46);
         start_7 = start_7 + 2;
         if precision <= p {
             $inline_zeros_at_sroa__mut_buf_repr___2: block {
                 break_if $inline_zeros_at_sroa__mut_buf_repr___2 precision <= 0;
-                builtin::array_fill<u8>(buf.repr, start_7, 48, precision);
+                builtin::array_fill<u8>($load_129, start_7, 48, precision);
             };
             return;
         }
         $inline_zeros_at_sroa__mut_buf_repr___3: block {
             break_if $inline_zeros_at_sroa__mut_buf_repr___3 p <= 0;
-            builtin::array_fill<u8>(buf.repr, start_7, 48, p);
+            builtin::array_fill<u8>($load_129, start_7, 48, p);
         };
         nd = nd - local.tee digits_to_output(select i32(precision < nd, local.tee precision(precision - p), nd));
         b75: block {
@@ -1213,8 +1213,8 @@ fn "core:prelude/fpfmt.wado/write_decimal_prec"(buf, d, p, nd, precision) {
             builtin::array_fill<u8>(buf.repr, start_7 + nd, 48, digits_to_output);
         };
         if precision > 0 {
-            builtin::array_set<u8>(buf.repr, start_7 + p, 46);
-            builtin::array_fill<u8>(buf.repr, (start_7 + p) + 1, 48, precision);
+            builtin::array_set<u8>(local.tee $load_129(buf.repr), start_7 + p, 46);
+            builtin::array_fill<u8>($load_129, (start_7 + p) + 1, 48, precision);
         }
     } else {
         if precision <= local.tee start_7(nd - p) {
@@ -1229,17 +1229,17 @@ fn "core:prelude/fpfmt.wado/write_decimal_prec"(buf, d, p, nd, precision) {
             };
             nd = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, precision + 1);
             "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, nd, d, precision);
-            builtin::array_copy<u8>(local.tee raw_20(buf.repr), (nd + p) + 1, raw_20, nd + p, precision - p);
+            builtin::array_copy<u8>(local.tee $load_129(buf.repr), (nd + p) + 1, $load_129, nd + p, precision - p);
             builtin::array_set<u8>(buf.repr, nd + p, 46);
             return;
         }
         start_7 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, (nd + 1) + local.tee precision(precision - start_7));
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, start_7, d, nd);
-        builtin::array_copy<u8>(local.tee raw_20(buf.repr), (start_7 + p) + 1, raw_20, start_7 + p, nd - p);
-        builtin::array_set<u8>(buf.repr, start_7 + p, 46);
+        builtin::array_copy<u8>(local.tee $load_129(buf.repr), (start_7 + p) + 1, $load_129, start_7 + p, nd - p);
+        builtin::array_set<u8>(local.tee $load_129(buf.repr), start_7 + p, 46);
         $inline_zeros_at_sroa__mut_buf_repr___10: block {
             break_if $inline_zeros_at_sroa__mut_buf_repr___10 precision <= 0;
-            builtin::array_fill<u8>(buf.repr, (start_7 + nd) + 1, 48, precision);
+            builtin::array_fill<u8>($load_129, (start_7 + nd) + 1, 48, precision);
         };
     }
 }

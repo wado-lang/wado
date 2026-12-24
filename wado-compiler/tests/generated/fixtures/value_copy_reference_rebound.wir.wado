@@ -200,8 +200,9 @@ fn "./value_copy_reference_rebound.wado/$hole_fmt$./value_copy_reference_rebound
 
 fn "./value_copy_reference_rebound.wado/len_across_push$sroa[&mut(rows.items)]"(rows) {
     let $load_1: i32;
-    builtin::array_copy<i32>(builtin::array_new<i32>(local.tee $load_1(rows.used)), 0, rows.repr, 0, $load_1);
-    if @unlikely($load_1 >= builtin::array_len(rows.repr)) {
+    let $load_15: ref Array<i32>;
+    builtin::array_copy<i32>(builtin::array_new<i32>(local.tee $load_1(rows.used)), 0, local.tee $load_15(rows.repr), 0, $load_1);
+    if @unlikely($load_1 >= builtin::array_len($load_15)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(rows);
     }
@@ -542,7 +543,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./value_cop
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     let new_repr: ref Array<i32>;
-    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<i32>;
+    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

@@ -1350,15 +1350,15 @@ fn "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(
     }
     i_3 = buf.used;
     buf.used = self_119;
-    builtin::array_set<u8>(buf.repr, i_3, 34);
-    if @unlikely(local.tee self_119(self_119 + (1 + local.tee i_3(s.used))) > builtin::array_len(buf.repr)) {
+    builtin::array_set<u8>(local.tee $load_121(buf.repr), i_3, 34);
+    if @unlikely(local.tee self_119(self_119 + (1 + local.tee i_3(s.used))) > builtin::array_len($load_121)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, self_119);
     }
     quad = buf.used;
     buf.used = self_119;
-    builtin::array_copy<u8>(buf.repr, quad, s.repr, 0, i_3);
-    builtin::array_set<u8>(buf.repr, quad + i_3, 34);
+    builtin::array_copy<u8>(local.tee $load_121(buf.repr), quad, s.repr, 0, i_3);
+    builtin::array_set<u8>($load_121, quad + i_3, 34);
 }
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<core:serde/DeserializeError,[core:serde/DeserializeErrorKind,core:prelude/string.wado/String,i64,core:prelude/string.wado/String]>"($mv$v$kind, $mv$v$message, $mv$v$offset, $mv$v$path, f) {

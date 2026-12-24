@@ -18,6 +18,24 @@ wado dump -O2 benchmark/json_catalog/json_catalog.wado    # before/after: diff t
 for i in 1 2 3; do mise run json-catalog; done           # before and after
 ```
 
+## Reusing a lent array's load inside the optimization loop (2026-12-24)
+
+`nir/load_reuse` binds the array in `array_set(&mut buf.repr, i, b)`, so that
+the next builtin lent the same array does not load it again. It does so only in
+its run after the optimization loop. Doing it in the loop too was measured
+against not doing it at all, without a profile, four alternating rounds:
+
+| Row             | In the loop too | After the loop only |
+| --------------- | --------------- | ------------------- |
+| json_canada ser | +1.1%           | +1.1%               |
+| json_catalog de | **−1.4%**       | noise               |
+
+A binding hides `buf.repr` from the loop's passes that match on the field.
+
+json_canada de cannot judge such a change. It moves by 2% to 3% with where its
+functions land, on identical hot functions, so read it with
+`--function-alignment 64`.
+
 ## Keeping loads across a cold call where a local holds them anyway (2026-11-27)
 
 `reuse_loads` forgets every load at a call in a cold arm, the trade-off recorded

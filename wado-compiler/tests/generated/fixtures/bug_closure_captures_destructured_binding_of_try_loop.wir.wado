@@ -507,6 +507,7 @@ fn "./bug_closure_captures_destructured_binding_of_try_loop.wado/$cm_export__$te
     let $mv$self_17$0: i32;
     let $v_3: i32;
     let v_0: ref "core:prelude/list.wado//List<i32>";
+    let $load_35: ref Array<i32>;
     let $mv$self_17$1: ref null "core:prelude/list.wado//List<i32>";
     let $mv$self_17$2: ref null "core:prelude/string.wado//String";
     multivalue_bind [$mv$self_17$0, $mv$self_17$1, $mv$self_17$2] = "./bug_closure_captures_destructured_binding_of_try_loop.wado/collect$specialized0$sroa[return]$dae[fail,stop_on_empty]"();
@@ -527,7 +528,7 @@ fn "./bug_closure_captures_destructured_binding_of_try_loop.wado/$cm_export__$te
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $mv$self_17$0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./bug_closure_captures_destructured_binding_of_try_loop.wado:32"), used: 63 });
         unreachable;
     }
-    if @unlikely(local.tee $v_3(builtin::array_get_value<i32>(v_0.repr, 0)) != 2) {
+    if @unlikely(local.tee $v_3(builtin::array_get_value<i32>(local.tee $load_35(v_0.repr), 0)) != 2) {
         cold_path;
         "./bug_closure_captures_destructured_binding_of_try_loop.wado/$test_0_the_loop_runs_to_the_end$cold1"($v_3);
         unreachable;
@@ -537,7 +538,7 @@ fn "./bug_closure_captures_destructured_binding_of_try_loop.wado/$cm_export__$te
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(1, $mv$self_17$0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./bug_closure_captures_destructured_binding_of_try_loop.wado:33"), used: 63 });
         unreachable;
     }
-    if @unlikely(local.tee $mv$self_17$0(builtin::array_get_value<i32>(v_0.repr, 1)) != 3) {
+    if @unlikely(local.tee $mv$self_17$0(builtin::array_get_value<i32>($load_35, 1)) != 3) {
         cold_path;
         "./bug_closure_captures_destructured_binding_of_try_loop.wado/$test_0_the_loop_runs_to_the_end$cold0"($mv$self_17$0);
         unreachable;
@@ -1971,7 +1972,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_closu
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     let new_repr: ref Array<i32>;
-    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<i32>;
+    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
