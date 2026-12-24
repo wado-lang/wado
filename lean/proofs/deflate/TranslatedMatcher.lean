@@ -168,7 +168,7 @@ theorem exists_first (p : Nat → Prop) [DecidablePred p] (n : Nat) (h : ∃ i, 
 
 /-! ## `match_len` -/
 
-abbrev Matcher := «core:zlib/Matcher»
+abbrev Matcher := «core:deflate/Matcher»
 
 /-- `r` is the length of the common run of the bytes at `a` and at `b`,
 capped at `len`. -/
@@ -179,9 +179,9 @@ theorem match_len_ok (self : Matcher) (P : Nat) (data : ByteArray) (lo hi a b m 
     (hp : self.bytes.block.ptr = Int32.ofNat P) (ha : lo ≤ a) (hb : lo ≤ b)
     (hah : a + m + 15 ≤ hi) (hbh : b + m + 15 ≤ hi) (hm : m + 16 ≤ 2 ^ 31) (hF : m < F) :
     ∃ r, Run data a b m r ∧
-      Yields F («core:zlib/core:zlib/Matcher::match_len» self (Int32.ofNat a) (Int32.ofNat b) (Int32.ofNat m))
+      Yields F («core:deflate/core:deflate/Matcher::match_len» self (Int32.ofNat a) (Int32.ofNat b) (Int32.ofNat m))
         (Int32.ofNat r) (Holds P data lo hi) := by
-  simp only [«core:zlib/core:zlib/Matcher::match_len», «core:zlib/core:zlib/Matcher::match_len$loop_1».eq_unfold]
+  simp only [«core:deflate/core:deflate/Matcher::match_len», «core:deflate/core:deflate/Matcher::match_len$loop_1».eq_unfold]
   let I : Int32 × Int32 → Prop := fun s => ∃ j, s.1 = Int32.ofNat (16 * j) ∧ 16 * j < m + 16 ∧
     ∀ i, i < 16 * j → i < m → data[a + i]! = data[b + i]!
   let μ : Int32 × Int32 → Nat := fun s => m - s.1.toBitVec.toNat
@@ -297,24 +297,36 @@ def Found (data : ByteArray) (pos best max_len n d : Nat) : Prop :=
 def Tables (P Qh Qp : Nat) (data : ByteArray) (fh fp : Nat → Option Nat) (mem : Mem) : Prop :=
   Holds P data 0 data.size mem ∧ Words Qh fh mem ∧ Words Qp fp mem
 
+/-- `m` searches its first `L` bytes with the largest window, over all that is
+before a position. -/
+structure Whole (m : Matcher) (L : Nat) : Prop where
+  len : m.len = Int32.ofNat L
+  window : m.window = Int32.ofNat 32768
+  low : m.low = Int32.ofNat 0
+
+/-- A hash is its own bucket in the largest window. -/
+theorem bucket (h : Nat) (hh : h < 32768) : Int32.ofNat h &&& Int32.ofNat 32768 - Int32.ofNat 1 = Int32.ofNat h := by
+  rw [i32_sub 32768 1 (by omega), show (32768 - 1 : Nat) = 2 ^ 15 - 1 from rfl, i32_and_low h 15 (by omega),
+    Nat.mod_eq_of_lt hh]
+
 theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh fp : Nat → Option Nat)
     (L pos h vh best mc nice F : Nat)
     (hp : self.bytes.block.ptr = Int32.ofNat P) (hph : self.head.block.ptr = Int32.ofNat Qh)
-    (hpp : self.prev.block.ptr = Int32.ofNat Qp) (hlen : self.len = Int32.ofNat L) (hsz : data.size = L + 16)
-    (hL : L + 16 ≤ 2 ^ 31) (hpos : pos ≤ L) (hh : fh h = some vh)
+    (hpp : self.prev.block.ptr = Int32.ofNat Qp) (hw : Whole self L) (hsz : data.size = L + 16)
+    (hL : L + 16 ≤ 2 ^ 31) (hpos : pos ≤ L) (hh : fh h = some vh) (hhw : h < 32768)
     (hprev : ∀ k, k < 32768 → ∃ v, fp k = some v) (hbest : best < 2 ^ 31) (hmc : mc < 2 ^ 31)
     (hnice : nice < 2 ^ 31) (hF : mc < F) (hF258 : 258 < F) :
     ∃ n d, Found data pos best (min (L - pos) 258) n d ∧
-      Yields F («core:zlib/core:zlib/Matcher::longest_match» self (Int32.ofNat pos) (Int32.ofNat h)
+      Yields F («core:deflate/core:deflate/Matcher::longest_match» self (Int32.ofNat pos) (Int32.ofNat h)
         (Int32.ofNat best) (Int32.ofNat mc) (Int32.ofNat nice)) (Int32.ofNat n, Int32.ofNat d)
         (Tables P Qh Qp data fh fp) := by
   suffices hs : ∃ v, (∃ n d, v = (Int32.ofNat n, Int32.ofNat d) ∧ Found data pos best (min (L - pos) 258) n d) ∧
       Yields F _ v (Tables P Qh Qp data fh fp) by
     obtain ⟨_, ⟨n, d, rfl, hf⟩, hy⟩ := hs
     exact ⟨n, d, hf, hy⟩
-  simp only [«core:zlib/core:zlib/Matcher::longest_match»,
-    «core:zlib/core:zlib/Matcher::longest_match$loop_1».eq_unfold, «core:zlib/MAX_MATCH», «core:zlib/WINDOW», hlen,
-    pure_bind]
+  simp only [«core:deflate/core:deflate/Matcher::longest_match»,
+    «core:deflate/core:deflate/Matcher::longest_match$loop_1».eq_unfold, «core:deflate/MAX_MATCH», hw.len, hw.window,
+    hw.low, pure_bind, i32_lit, bucket h hhw]
   refine bind_ex ((at_yields self.head Qh h vh F fh hph hh).mono fun _ h => h.2.1) ?_
   wado_step
   generalize hml : min (L - pos) 258 = ml
@@ -352,7 +364,7 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
       by_cases hnm : n < mc
       · by_cases hcp : c < pos ∧ pos - c ≤ 32768
         · have hmatch : ∃ st, Passes I μ Q (Int32.ofNat bL, Int32.ofNat bD, Int32.ofNat c, Int32.ofNat n) st ∧
-              Yields F («core:zlib/core:zlib/Matcher::match_len» self (Int32.ofNat c) (Int32.ofNat pos)
+              Yields F («core:deflate/core:deflate/Matcher::match_len» self (Int32.ofNat c) (Int32.ofNat pos)
                 (Int32.ofNat ml) >>= fun r =>
                 if (decide (Int32.ofNat 3 ≤ r) && decide (Int32.ofNat bL < r)) = true then
                   if decide (Int32.ofNat nice ≤ r) = true then
@@ -382,9 +394,9 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
                 exact hnext c bL bD hc hnm hf
           by_cases hcm : max bL 2 < ml
           · wado_step
-            have hb : ∀ k, k < data.size → Yields F («core:zlib/core:zlib/Matcher::byte» self (Int32.ofNat k))
+            have hb : ∀ k, k < data.size → Yields F («core:deflate/core:deflate/Matcher::byte» self (Int32.ofNat k))
                 data[k]! T := fun k hk => by
-              simp only [«core:zlib/core:zlib/Matcher::byte»]
+              simp only [«core:deflate/core:deflate/Matcher::byte»]
               exact (input_at_yields data self.bytes P k F hp hk).mono fun _ h => h.1
             refine bind_ex (hb _ (by omega)) (bind_ex (hb _ (by omega)) ?_)
             by_cases e1 : data[c + max bL 2]!.toNat = data[pos + max bL 2]!.toNat

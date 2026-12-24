@@ -4,7 +4,7 @@ import Wado.Lemmas
 import TranslatedListView
 
 /-!
-# `core:zlib`'s `crc32`, as `wado lean` translates it, equals `Zlib.crc32`
+# `core:deflate`'s `crc32`, as `wado lean` translates it, equals `Zlib.crc32`
 
 `crc32_eq` holds on every input a `ListView<u8>` can hold. The translation
 builds its table on each call, from the global `CRC_TABLE`'s initializer:
@@ -102,9 +102,9 @@ theorem bit_step (c : UInt32) :
   rcases Zlib.and_one_cases c with e | e <;> simp [Zlib.crcBit, e]
 
 theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
-    Yields F «core:zlib/build_crc_table» ({ repr := rows 256, used := 256 } : Table) H := by
-  simp only [«core:zlib/build_crc_table», «core:zlib/build_crc_table$loop_1».eq_unfold,
-    «core:zlib/build_crc_table$loop_2».eq_unfold]
+    Yields F «core:deflate/build_crc_table» ({ repr := rows 256, used := 256 } : Table) H := by
+  simp only [«core:deflate/build_crc_table», «core:deflate/build_crc_table$loop_1».eq_unfold,
+    «core:deflate/build_crc_table$loop_2».eq_unfold]
   refine Yields.bind (filled_yields 256 F (by decide) H) ?_
   refine Yields.bind (loop_yields _ _
     (fun i => (({ repr := rows i, used := 256 } : Table), Int32.ofNat i)) 256 F
@@ -134,16 +134,6 @@ theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
     exact Yields.pure _ _ _
   · exact Yields.pure _ _ _
 
-/-- `init` returns and leaves memory as it was. -/
-theorem init_yields (F : Nat) (hF : 256 < F) : Yields F init () := by
-  simp only [init, «core:zlib/ENOUGH», «core:zlib/$init$ENOUGH», «core:zlib/ENOUGH_LENS», «core:zlib/ENOUGH_DISTS»,
-    «core:zlib/CODE_LENGTH_ORDER», «core:zlib/$init$CODE_LENGTH_ORDER», «core:zlib/CRC_TABLE», «core:zlib/$init$CRC_TABLE»,
-    «core:zlib/LENGTH_EXTRA», «core:zlib/$init$LENGTH_EXTRA», «core:zlib/DIST_EXTRA», «core:zlib/$init$DIST_EXTRA»,
-    «core:zlib/LENGTH_BASE», «core:zlib/$init$LENGTH_BASE», «core:zlib/DIST_BASE», «core:zlib/$init$DIST_BASE»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»,
-    Builtin.array_len, pure_bind]
-  exact Yields.bind (table_yields F hF _) (Yields.pure _ _ _)
-
 theorem rows_get (n : Nat) (h : n < 256) : (rows 256)[n]! = Zlib.crcTable[n]! := by
   rw [Zlib.crcTable, Zlib.tabulate_getElem! _ _ _ h]
   simp [rows, h]
@@ -163,11 +153,11 @@ theorem lookup_yields (x : UInt32) (hx : x.toNat < 256) (F : Nat) (H : Mem → P
 
 theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>») (P q len F : Nat)
     (crc : UInt32) (hp : buf.ptr = Int32.ofNat P) (hq : q + len < 2 ^ 31) (hF : max len 256 < F) :
-    Yields F («core:zlib/crc32$unchecked» crc buf (Int32.ofNat q) (Int32.ofNat len))
+    Yields F («core:deflate/crc32$unchecked» crc buf (Int32.ofNat q) (Int32.ofNat len))
       (go Zlib.crcByte data len q (crc ^^^ 0xFFFFFFFF) ^^^ 0xFFFFFFFF)
       (Viewed P data q (q + len) buf.released) := by
-  simp only [«core:zlib/crc32$unchecked», «core:zlib/crc32$unchecked$loop_1».eq_unfold, «core:zlib/CRC_TABLE»,
-    «core:zlib/$init$CRC_TABLE»]
+  simp only [«core:deflate/crc32$unchecked», «core:deflate/crc32$unchecked$loop_1».eq_unfold, «core:deflate/CRC_TABLE»,
+    «core:deflate/$init$CRC_TABLE»]
   refine Yields.bind (table_yields F (by omega) _) ?_
   refine Yields.bind (loop_yields _ _
     (fun i => (go Zlib.crcByte data i q (crc ^^^ 0xFFFFFFFF), Int32.ofNat i)) len F
@@ -189,10 +179,10 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
 theorem checked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>») (P q len N F : Nat)
     (crc : UInt32) (hp : buf.ptr = Int32.ofNat P) (hl : buf.len = Int32.ofNat N) (hN : N < 2 ^ 31)
     (hqn : q + len ≤ N) (hF : max len 256 < F) :
-    Yields F («core:zlib/crc32» crc buf (Int32.ofNat q) (Int32.ofNat len))
+    Yields F («core:deflate/crc32» crc buf (Int32.ofNat q) (Int32.ofNat len))
       (go Zlib.crcByte data len q (crc ^^^ 0xFFFFFFFF) ^^^ 0xFFFFFFFF)
       (Viewed P data q (q + len) buf.released) := by
-  simp (disch := omega) only [«core:zlib/crc32», hl, i32_lit, i32_le, i32_sub, Nat.zero_le, decide_true,
+  simp (disch := omega) only [«core:deflate/crc32», hl, i32_lit, i32_le, i32_sub, Nat.zero_le, decide_true,
     Bool.true_and, show len ≤ N - q by omega, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   exact unchecked_yields data buf P q len F crc hp (by omega) hF
 
@@ -203,7 +193,7 @@ theorem crc32_eq (data : ByteArray) (buf : «core:linear/ListView<u8>») (P F : 
     (hp : buf.ptr = Int32.ofNat P) (hl : buf.len = Int32.ofNat data.size)
     (hs : data.size < 2 ^ 31) (hF : max data.size 256 < F) (mem : Mem)
     (hm : Viewed P data 0 data.size buf.released mem) :
-    «core:zlib/crc32» 0 buf 0 (Int32.ofNat data.size) mem F = .ok (Zlib.crc32 data, mem) := by
+    «core:deflate/crc32» 0 buf 0 (Int32.ofNat data.size) mem F = .ok (Zlib.crc32 data, mem) := by
   rw [Zlib.crc32, foldl_go, show (0xFFFFFFFF : UInt32) = 0 ^^^ 0xFFFFFFFF from rfl]
   exact checked_yields data buf P 0 data.size data.size F 0 hp hl hs (by omega) hF mem
     (by rw [Nat.zero_add]; exact hm)

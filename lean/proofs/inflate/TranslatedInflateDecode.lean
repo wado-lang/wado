@@ -94,11 +94,11 @@ theorem decode_entry_root (t : Table) (Q ts R v F : Nat) (f : Nat → Option Nat
     (hH : ∀ mem, H mem → Words Q f mem) (hp : t.block.ptr = Int32.ofNat Q) (hR : R ≤ 15) (hv : v < 2 ^ 64)
     (o L val : Nat) (hf : f (ts + v % 2 ^ R) = some (pack o L val)) (ho : o = 0 ∨ 16 ≤ o) (ho2 : o < 256)
     (hL : L < 256) (hval : val < 32768) :
-    Yields F («core:zlib/decode_entry» t (Int32.ofNat ts) (Int32.ofNat R) (UInt64.ofNat v))
+    Yields F («core:deflate/decode_entry» t (Int32.ofNat ts) (Int32.ofNat R) (UInt64.ofNat v))
       (Int32.ofNat (pack o L val), Int32.ofNat L) H := by
   have hm : v % 2 ^ R < 2 ^ 31 := Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.two_pow_pos _))
     (Nat.pow_le_pow_right (by decide) (by omega))
-  simp only [«core:zlib/decode_entry», «core:zlib/low_bits», «core:zlib/code_op», «core:zlib/code_bits»,
+  simp only [«core:deflate/decode_entry», «core:deflate/low_bits», «core:deflate/code_op», «core:deflate/code_bits»,
     u64_lit, cast_i32_u64 R (by omega), u64_low v R hv (by omega), cast_u64_i32 _ hm, i32_add, pure_bind]
   refine Yields.bind ((at_yields t Q _ _ F f hp hf).mono hH) ?_
   simp only [i32_lit]
@@ -117,13 +117,13 @@ theorem decode_entry_sub (t : Table) (Q ts R v F : Nat) (f : Nat → Option Nat)
     (E V : Nat) (hE1 : 1 ≤ E) (hE : E ≤ 15) (hV : V < 32768) (hf : f (ts + v % 2 ^ R) = some (pack E R V))
     (o L val : Nat) (hf2 : f (ts + V + v / 2 ^ R % 2 ^ E) = some (pack o L val)) (ho2 : o < 256)
     (hL : L < 256) (hval : val < 32768) :
-    Yields F («core:zlib/decode_entry» t (Int32.ofNat ts) (Int32.ofNat R) (UInt64.ofNat v))
+    Yields F («core:deflate/decode_entry» t (Int32.ofNat ts) (Int32.ofNat R) (UInt64.ofNat v))
       (Int32.ofNat (pack o L val), Int32.ofNat (R + L)) H := by
   have hm : ∀ k, k ≤ 15 → ∀ x, x % 2 ^ k < 2 ^ 31 := fun k hk x =>
     Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.two_pow_pos _)) (Nat.pow_le_pow_right (by decide) (by omega))
   have hvR : v / 2 ^ R < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.div_le_self _ _) hv
-  simp only [«core:zlib/decode_entry», «core:zlib/low_bits», «core:zlib/code_op», «core:zlib/code_bits»,
-    «core:zlib/code_val», u64_lit, cast_i32_u64 R (by omega), u64_low v R hv (by omega), cast_u64_i32 _ (hm R hR v),
+  simp only [«core:deflate/decode_entry», «core:deflate/low_bits», «core:deflate/code_op», «core:deflate/code_bits»,
+    «core:deflate/code_val», u64_lit, cast_i32_u64 R (by omega), u64_low v R hv (by omega), cast_u64_i32 _ (hm R hR v),
     i32_add, pure_bind]
   refine Yields.bind ((at_yields t Q _ _ F f hp hf).mono hH) ?_
   simp only [i32_lit]
@@ -200,7 +200,7 @@ theorem lookup_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
       (∀ (input out : ByteArray) (pos w : Nat), lsb input pos (lensOf la lo n)[s]! = v % 2 ^ (lensOf la lo n)[s]! →
         (pos + (lensOf la lo n)[s]! - 1) / 8 < input.size →
         (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + (lensOf la lo n)[s]!, out⟩) ∧
-      (v < 2 ^ 64 → Yields F («core:zlib/decode_entry» t (Int32.ofNat ts) (Int32.ofNat (rootOf R0 (cntOf la lo n))) (UInt64.ofNat v))
+      (v < 2 ^ 64 → Yields F («core:deflate/decode_entry» t (Int32.ofNat ts) (Int32.ofNat (rootOf R0 (cntOf la lo n))) (UInt64.ofNat v))
         (Int32.ofNat (decEnt ct (rootOf R0 (cntOf la lo n)) (lensOf la lo n)[s]! s),
           Int32.ofNat (lensOf la lo n)[s]!) H) := by
   obtain ⟨s, hs, hL1, hbits, hroot, hsub, hdec⟩ :=
@@ -256,26 +256,26 @@ theorem Complete.used_le {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : A
 lookup finds: it takes the code, or pulls a byte, or finds the input ended. -/
 theorem decode_pass (st : TranslatedInflateBits.State) (data : ByteArray) (input : Input) (P ts Rb pos m F : Nat)
     (H : Mem → Prop) (hHi : ∀ mem, H mem → Holds P data 0 data.size mem) (hp : input.block.ptr = Int32.ofNat P)
-    (he : st.«end» = Int32.ofNat data.size) (hF : 8 < F) (ret : «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>»)
+    (he : st.«end» = Int32.ofNat data.size) (hF : 8 < F) (ret : «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>»)
     (ent L : Nat) (hfm : Fits data pos m) (hL1 : 1 ≤ L) (hL15 : L ≤ 15)
-    (hlook : Yields F («core:zlib/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat Rb)
+    (hlook : Yields F («core:deflate/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat Rb)
       (UInt64.ofNat (lsb data pos m))) (Int32.ofNat ent, Int32.ofNat L) H) :
     Yields F (do
-        let __do_lift ← «core:zlib/decode_entry» (seek st data pos m, ret).fst.codes (Int32.ofNat ts)
+        let __do_lift ← «core:deflate/decode_entry» (seek st data pos m, ret).fst.codes (Int32.ofNat ts)
           (Int32.ofNat Rb) (seek st data pos m, ret).fst.hold
         if decide (__do_lift.snd ≤ (seek st data pos m, ret).fst.bits) = true then do
-            let __x ← «core:zlib/core:zlib/InflateState::drop_bits» (seek st data pos m, ret).fst __do_lift.snd
-            pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Ok __do_lift.fst))
+            let __x ← «core:deflate/core:deflate/InflateState::drop_bits» (seek st data pos m, ret).fst __do_lift.snd
+            pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Ok __do_lift.fst))
           else do
-            let __x ← «core:zlib/core:zlib/InflateState::need_bits» (seek st data pos m, ret).fst input
+            let __x ← «core:deflate/core:deflate/InflateState::need_bits» (seek st data pos m, ret).fst input
               ((seek st data pos m, ret).fst.bits + 1)
             match __x.fst with
-              | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Ok => pure (Step.next (__x.snd, (seek st data pos m, ret).snd))
-              | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Err «$qm_e» =>
-                pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Err «$qm_e»)))
+              | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok => pure (Step.next (__x.snd, (seek st data pos m, ret).snd))
+              | «core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «$qm_e» =>
+                pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>».Err «$qm_e»)))
       (if L ≤ m then .done 1 (seek st data (pos + L) (m - L), .Ok (Int32.ofNat ent))
       else if pos + (m + 1) ≤ data.size * 8 then .next (seek st data pos (m + 8), ret)
-      else .done 1 (seek st data pos (data.size * 8 - pos), .Err .InvalidDeflateData)) H := by
+      else .done 1 (seek st data pos (data.size * 8 - pos), .Err .TruncatedDeflateData)) H := by
   have hm64 := hfm.2.2.2
   have hcodes : (seek st data pos m).codes = st.codes := rfl
   simp only [hcodes, seek_hold, seek_bits]
@@ -299,14 +299,14 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
     (hH : ∀ mem, H mem → Holds P data 0 data.size mem ∧ Words Q (tabOf ct R0 ts la lo n wa0) mem)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st.codes.block.ptr = Int32.ofNat Q)
     (he : st.«end» = Int32.ofNat data.size) (hf : Fits data pos b) (hF : 8 < F) :
-    Yields F («core:zlib/core:zlib/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts)
+    Yields F («core:deflate/core:deflate/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts)
         (Int32.ofNat (rootOf R0 (cntOf la lo n))))
       (match (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ with
        | .ok s _ =>
          (.Ok (Int32.ofNat (decEnt ct (rootOf R0 (cntOf la lo n)) (lensOf la lo n)[s]! s)),
            seek st data (pos + (lensOf la lo n)[s]!) (b + 8 * (((lensOf la lo n)[s]! - b + 7) / 8) - (lensOf la lo n)[s]!))
-       | .error _ _ => (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos))) H := by
-  simp only [«core:zlib/core:zlib/InflateState::decode»]
+       | .error _ _ => (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos))) H := by
+  simp only [«core:deflate/core:deflate/InflateState::decode»]
   have hHi : ∀ mem, H mem → Holds P data 0 data.size mem := fun mem hm => (hH mem hm).1
   have hHw : ∀ mem, H mem → Words Q (tabOf ct R0 ts la lo n wa0) mem := fun mem hm => (hH mem hm).2
   obtain ⟨hs31, ha, hw, hb⟩ := hf
@@ -374,7 +374,7 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
     have hfit : ∀ i, i ≤ k → Fits data pos (b + 8 * i) := fun i hi => ⟨hs31, by omega, by omega, by omega⟩
     dsimp only
     refine Yields.bind (loop_leaves (H := H) _ _ (fun i => (seek st data pos (b + 8 * i), default)) k F 1
-      (seek st data pos (data.size * 8 - pos), .Err .InvalidDeflateData) (by simp) (by omega) ?_ ?_) (Yields.pure _ _ _)
+      (seek st data pos (data.size * 8 - pos), .Err .TruncatedDeflateData) (by simp) (by omega) ?_ ?_) (Yields.pure _ _ _)
     · intro i hi
       obtain ⟨s', hs', hL1', hL15', hbits', hdec', hlook⟩ := lookup_yields h st.codes Q ts (lsb data pos (b + 8 * i)) F H hHw hq
       have hgt := hlong i (by omega) s' hs' hL1' hbits' hdec'

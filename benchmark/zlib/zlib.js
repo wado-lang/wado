@@ -1,7 +1,7 @@
-// Node.js zlib benchmark for comparison with Wado's core:zlib.
+// Node.js zlib benchmark for comparison with Wado's core:deflate.
 //
 // Compresses and decompresses twitter.json (~631KB) using Node's built-in
-// zlib (deflate level 6, matching zlib-rs and core:zlib). Reports compression
+// zlib (deflate level 6, matching zlib-rs and core:deflate). Reports compression
 // and decompression throughput (MB/s of the original data). Each phase
 // auto-calibrates its iteration count to run for about a second.
 
