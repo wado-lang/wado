@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798117334371,
+  "lastUpdate": 1798118545304,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99981,6 +99981,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f7e6010292106a5b92d0111d66605f26d2a4408b"
         },
         "date": 1798117333033,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25847,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1e04d2e010d9ab851695b2f21142deeb04eed76f",
+          "message": "Merge pull request #3230 from wado-lang/gfx/fervent-cerf-50mkw1\n\ndocs(gale): note that batching evals in codegen_test gains nothing",
+          "timestamp": "2026-12-24T21:59:35+09:00",
+          "tree_id": "c9367decca223d8bf2eb06fbeb3ec7e7be980e6e",
+          "url": "https://github.com/wado-lang/wado/commit/1e04d2e010d9ab851695b2f21142deeb04eed76f"
+        },
+        "date": 1798118544477,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
