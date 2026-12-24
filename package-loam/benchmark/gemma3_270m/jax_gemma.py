@@ -28,8 +28,6 @@ with open("model/generate.json") as file:
 params = gm.ckpts.load_params(gm.ckpts.CheckpointPath.GEMMA3_270M_IT)
 dtype = jnp.bfloat16 if arm in ("decode-bf16", "sampler") else jnp.float32
 model = gm.nn.Gemma3_270M(dtype=dtype)
-
-
 prompt = jnp.asarray([recorded["ids"]])
 
 

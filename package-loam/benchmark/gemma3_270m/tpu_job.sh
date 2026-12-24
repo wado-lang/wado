@@ -19,6 +19,7 @@ else
     export JAX_PLATFORMS=cpu
 fi
 
+failed=0
 for _ in 1 2 3; do
     for plugin in "${plugins[@]}"; do
         for arm in decode step; do
@@ -28,6 +29,10 @@ for _ in 1 2 3; do
     done
     for arm in decode step decode-bf16 sampler; do
         echo "=== JAX $arm ==="
-        venv/bin/python jax_gemma.py $arm 2> jax.err || tail -n 3 jax.err
+        venv/bin/python jax_gemma.py $arm 2> jax.err || {
+            tail -n 3 jax.err
+            failed=1
+        }
     done
 done
+exit $failed

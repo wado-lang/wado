@@ -16,12 +16,23 @@
 # VM needs no SSH.
 set -euo pipefail
 
+usage() {
+    echo "usage: tpu.sh [--rehearse] <payload directory>" >&2
+    exit 1
+}
 rehearse=
-if [ "${1-}" = --rehearse ]; then
-    rehearse=1
-    shift
-fi
-payload=${1:?usage: tpu.sh [--rehearse] <payload directory>}
+payload=
+for arg in "$@"; do
+    case $arg in
+    --rehearse) rehearse=1 ;;
+    -*) usage ;;
+    *)
+        [ -z "$payload" ] || usage
+        payload=$arg
+        ;;
+    esac
+done
+[ -n "$payload" ] || usage
 [ -f "$payload/job.sh" ] || { echo "ERROR: $payload/job.sh is missing" >&2; exit 1; }
 root=$(cd "$(dirname "$0")/../.." && pwd)
 
@@ -44,30 +55,45 @@ vm() {
     fi
 }
 
+# Whether the command that describes a resource answers that there is none. Any
+# other failure, such as the network's, says nothing about the resource.
+gone() {
+    local answer
+    ! answer=$("$@" 2>&1) && grep -qi 'not[ _]found' <<< "$answer"
+}
+
+delete_vm() {
+    # A VM still being created refuses the first delete.
+    for _ in 1 2 3 4 5; do
+        if gone vm describe; then
+            return
+        fi
+        vm delete || sleep 20
+    done
+    gone vm describe && return
+    echo "ERROR: $name in $zone may still exist and cost money: delete it" >&2
+    return 1
+}
+
 cleanup() {
     local status=$?
     trap '' INT TERM
     rm -rf "$staged"
-    # A VM still being created refuses the first delete.
     if [ -n "$zone" ]; then
-        for _ in 1 2 3 4 5; do
-            vm describe > /dev/null 2>&1 || break
-            vm delete || sleep 20
-        done
-        if vm describe > /dev/null 2>&1; then
-            echo "ERROR: $name in $zone still exists and costs money: delete it" >&2
-            status=1
-        fi
+        delete_vm || status=1
     fi
-    if gcloud storage buckets describe "gs://$bucket" > /dev/null 2>&1; then
-        gcloud storage rm --recursive --quiet "gs://$bucket" > /dev/null 2>&1 \
-            || echo "ERROR: gs://$bucket still exists: delete it" >&2
+    if ! gone gcloud storage buckets describe "gs://$bucket"; then
+        gcloud storage rm --recursive --quiet "gs://$bucket" > /dev/null 2>&1 || {
+            echo "ERROR: gs://$bucket may still exist: delete it" >&2
+            status=1
+        }
     fi
     exit $status
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+echo "To stop: kill $$"
 
 runner=$("$root/tools/dev-bin.sh" --path wado-run-pjrt)
 if [ -n "$rehearse" ]; then
@@ -126,9 +152,7 @@ else
             break
         fi
         # A failed create can leave a node behind, which only this loop knows of.
-        if vm describe > /dev/null 2>&1; then
-            vm delete
-        fi
+        delete_vm
     done
     [ -n "$created" ] || { echo "ERROR: no zone gave a v5e" >&2; exit 1; }
 fi

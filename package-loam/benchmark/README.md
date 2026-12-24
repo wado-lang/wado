@@ -1,7 +1,7 @@
 # Loam Benchmarks
 
-Loam's backends against onnxruntime, and on Gemma 3 against llama.cpp and JAX, in the
-format of [`benchmark/`](../../benchmark/README.md): each arm records its
+Loam's backends against onnxruntime, and on Gemma 3 against llama.cpp and JAX,
+in the format of [`benchmark/`](../../benchmark/README.md): each arm records its
 throughput in the run's results file, which `benchmark/tools/` reads.
 
 ## Setup

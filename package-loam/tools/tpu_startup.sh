@@ -33,5 +33,8 @@ while kill -0 $job 2> /dev/null; do
     sleep 5
     upload job.log
 done
-upload job.log
-upload status
+# The driver learns that the job ended from `status` alone, and the shutdown above
+# bounds the retries.
+until upload job.log && upload status; do
+    sleep 5
+done

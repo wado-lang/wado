@@ -33,8 +33,9 @@ For another program, copy what the `gemma3-270m-tpu` task does: build each
 program into a component here, and put it beside its weights and a `job.sh`. The
 VM needs neither `wado` nor the checkout.
 
-Run it in the background, since it outlasts a foreground command. Interrupt it
-with `kill <pid>`, never `kill -9`, which skips the deletion. The VM shuts itself
+Run it in the background, since it outlasts a foreground command. To stop it, run
+the `kill` the script prints when it starts. A signal to the `mise` task may not
+reach the script, and `kill -9` skips the deletion. The VM shuts itself
 down after 60 minutes, but does not delete itself.
 
 ## Afterwards
