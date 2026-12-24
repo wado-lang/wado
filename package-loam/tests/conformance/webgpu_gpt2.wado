@@ -1,4 +1,4 @@
-//! The tiny GPT-2 of `tiny_gpt2.wado` on a WebGPU device, against `Cpu`. For
+//! The tiny GPT-2 of `tiny_gpt2.wado` on a WebGPU device, against `CpuBackend`. For
 //! each of two sequence lengths this prints how far the device's logits sit
 //! from the CPU's, and how many times `compute` read the device back: once,
 //! for the logits it returns. `wado test` cannot reach a device, so
@@ -26,7 +26,7 @@ use {
     GpuSupportedLimits,
     RecordOptionGpuSize64,
 } from "wasi:webgpu";
-use { Cpu, Tensor } from "wado-lang:loam";
+use { CpuBackend, Tensor } from "wado-lang:loam";
 use { WebGpuBackend } from "wado-lang:loam";
 use { deviation } from "wado-lang:loam/example/webgpu/compare.wado";
 use { one_file } from "./oracle.wado";
@@ -38,7 +38,7 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
         return;
     };
     let checkpoint = one_file("model.safetensors", #include_bytes("../models/tiny-gpt2/model.safetensors"));
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut on_cpu = gpt2::Model::new(gpt2::Params::load(&mut cpu, &checkpoint).unwrap());
     let mut on_gpu = gpt2::Model::new(gpt2::Params::load(&mut gpu, &checkpoint).unwrap());
     for let length of [4, 7] as List<i32> {

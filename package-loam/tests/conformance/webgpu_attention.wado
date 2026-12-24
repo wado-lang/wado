@@ -1,6 +1,6 @@
-//! The WebGPU graph's attention kernels compute what `Cpu`'s decomposition of
+//! The WebGPU graph's attention kernels compute what `CpuBackend`'s decomposition of
 //! `group_query_attention` does. Each case prints how far the attended rows
-//! and the present keys and values sit from `Cpu`'s. `wado test` cannot reach
+//! and the present keys and values sit from `CpuBackend`'s. `wado test` cannot reach
 //! a device, so `wado-run-webgpu`'s tests run it:
 //!
 //!     wado run-webgpu package-loam/tests/conformance/webgpu_attention.wado
@@ -27,7 +27,7 @@ use {
 use {
     Attention,
     AttentionInputs,
-    Cpu,
+    CpuBackend,
     CpuTensor,
     Graph,
     Holds,
@@ -284,7 +284,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
     println(`${long_prompt.name} ${attended(&mut bound, &long_prompt)}`);
 }
 
-/// How far `c` attended on the device sits from `Cpu`'s, over a batch of 2
+/// How far `c` attended on the device sits from `CpuBackend`'s, over a batch of 2
 /// and heads of 8.
 fn attended(
     gpu: &mut WebGpuBackend,
@@ -313,7 +313,7 @@ fn attended(
         CpuTensor::Value(bias),
         CpuTensor::Value(sinks),
     ];
-    let on_cpu = Cpu {}.group_query_attention(
+    let on_cpu = CpuBackend {}.group_query_attention(
         &AttentionInputs {
             q: &CpuTensor::Value(q),
             k: &CpuTensor::Value(k),
@@ -399,7 +399,7 @@ fn step(
         CpuTensor::Value(*cos),
         CpuTensor::Value(*sin),
     ];
-    let on_cpu = Cpu {}.group_query_attention::<f32, Batch, Seq, Query, Key, KvHead, Cache, Cache, Dim, Pos, Half, One, One, Seq, Query>(
+    let on_cpu = CpuBackend {}.group_query_attention::<f32, Batch, Seq, Query, Key, KvHead, Cache, Cache, Dim, Pos, Half, One, One, Seq, Query>(
         &AttentionInputs {
             q: &CpuTensor::Value(q),
             k: &CpuTensor::Value(k),

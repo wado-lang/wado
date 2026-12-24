@@ -1,4 +1,4 @@
-//! `chain.wado` on a WebGPU device, or on `Cpu` given `cpu`, printing how many
+//! `chain.wado` on a WebGPU device, or on `CpuBackend` given `cpu`, printing how many
 //! of its outputs are misplaced. `wado-run-webgpu`'s tests run it under a
 //! memory limit the checkpoint is larger than, from `conformance/`:
 //!
@@ -25,12 +25,12 @@ use {
     GpuSupportedLimits,
     RecordOptionGpuSize64,
 } from "wasi:webgpu";
-use { Cpu, WebGpuBackend } from "wado-lang:loam";
+use { CpuBackend, WebGpuBackend } from "wado-lang:loam";
 use { misplaced } from "./chain.wado";
 
 export fn run() with (Stdout, Environment, Preopens, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     if args().contains_str("cpu") {
-        println(`misplaced ${misplaced(&mut Cpu {})}`);
+        println(`misplaced ${misplaced(&mut CpuBackend {})}`);
         return;
     }
     let Some(mut gpu) = WebGpuBackend::new() else {

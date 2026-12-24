@@ -3,7 +3,7 @@ use { Kernel, Plan, planned, replanned, splats_of } from "../../src/runtime/fusi
 use { Any, Recorded, Recorder, Untyped, Value, constants, typed } from "../../src/runtime/recorded.wado";
 use {
     BinaryOp,
-    Cpu,
+    CpuBackend,
     ElementKind,
     Float,
     HalfFloat,
@@ -14,7 +14,7 @@ use {
 } from "../../src/runtime/tensor.wado";
 
 fn plan_of(recorded: &Recorded) -> Plan {
-    return planned(recorded, &splats_of(&constants(&mut Cpu {}, recorded)));
+    return planned(recorded, &splats_of(&constants(&mut CpuBackend {}, recorded)));
 }
 
 /// The launches of `plan` as `node 3`, `kernel 7` and `kernel 9 from 8` say
@@ -78,8 +78,8 @@ fn centered(rows: i32, width: i32) -> Recorded {
 }
 
 fn replanned_from(was: &Recorded, now: &Recorded) -> Option<Plan> {
-    return replanned(was, &plan_of(was), &splats_of(&constants(&mut Cpu {}, was)), now, &splats_of(&constants(
-        &mut Cpu {},
+    return replanned(was, &plan_of(was), &splats_of(&constants(&mut CpuBackend {}, was)), now, &splats_of(&constants(
+        &mut CpuBackend {},
         now,
     )));
 }
@@ -407,7 +407,7 @@ test "only a node that computes from an argument is launched" {
         unreachable();
     };
     assert k.operands.len() == 1;
-    assert splats_of(&constants(&mut Cpu {}, &recorded))[three.id] == Option::Some(3.0);
+    assert splats_of(&constants(&mut CpuBackend {}, &recorded))[three.id] == Option::Some(3.0);
     // The kernel writes the splat in, so no launch reads it.
     assert plan.reads(&recorded) == [y.id, x.id] as List<i32>;
 }

@@ -1,5 +1,5 @@
 //! Graphs built through any `Graph`, which the recorder's tests and each
-//! device's conformance program compute on `Cpu` to compare against.
+//! device's conformance program compute on `CpuBackend` to compare against.
 
 use {
     AttentionInputs,
@@ -317,8 +317,8 @@ fn appended<affine G: Graph, E: Element>(g: &mut G, all: &mut G::Tensor<f32, [A]
 
 /// `edges` stored in the half `E`, and over `x` stored in it a product, a sum
 /// and a matrix product, each stored in it too. Every operation is exact in an
-/// f32 over `halved_inputs`, so a device that rounds each to `E` as `Cpu` does
-/// computes `Cpu`'s bits.
+/// f32 over `halved_inputs`, so a device that rounds each to `E` as `CpuBackend` does
+/// computes `CpuBackend`'s bits.
 pub fn halved<affine G: Graph, E: Float>(
     g: &mut G,
     x: &G::Tensor<f32, [A, B]>,

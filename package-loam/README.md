@@ -28,7 +28,7 @@ fixes what the graph leaves open, such as a batch size:
 <!-- {"source": "./example/readme.wado"} -->
 
 ```wado
-use { Cpu, Tensor } from "wado-lang:loam";
+use { CpuBackend, Tensor } from "wado-lang:loam";
 use { Model, N as Batch, X1 as In, Y1 as Out, Weights, compute } from "./mlp.onnxtext"
     with {
         type: "onnxtext",
@@ -36,7 +36,7 @@ use { Model, N as Batch, X1 as In, Y1 as Out, Weights, compute } from "./mlp.onn
     };
 
 fn infer(weights: Weights, x: &Tensor<f32, [Batch, In]>) -> Tensor<f32, [Batch, Out]> {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = Model::new(weights.params(&mut cpu));
     return compute(&mut cpu, x, &mut model);
 }

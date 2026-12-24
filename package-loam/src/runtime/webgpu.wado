@@ -1,4 +1,4 @@
-//! The WebGPU backend: the kernels over `wasi:webgpu`, beside `Cpu`.
+//! The WebGPU backend: the kernels over `wasi:webgpu`, beside `CpuBackend`.
 //!
 //! An f32 tensor lives on the device from the kernel, `upload` or `keep` that
 //! writes it there until `compute` downloads it, and so does a `bool` one, as
@@ -16,7 +16,7 @@ use {
     Attention,
     BinaryOp,
     Holds,
-    Cpu,
+    CpuBackend,
     CpuTensor,
     Element,
     ElementKind,
@@ -145,7 +145,7 @@ internal fn slot_layout(kind: ElementKind, elements: i32) -> [i32, Option<Packed
 pub variant Placed<E, Axes> {
     Host(Tensor<E, Axes>),
     Device(DeviceTensor),
-    /// A weight the backend's `Cpu` keeps, of which a gather reads the rows it
+    /// A weight the backend's `CpuBackend` keeps, of which a gather reads the rows it
     /// takes alone.
     Kept(KeptWeight),
 }
@@ -668,7 +668,7 @@ pub affine struct WebGpuBackend {
     dispatches: i32,
     bind_groups: i32,
     replays: i32,
-    internal cpu: Cpu,
+    internal cpu: CpuBackend,
     /// The constants of one value in every element a program keeps, by that
     /// value, its element and its extents: one held for every program reading
     /// it, since a program of each layer and shape class keeps its own.
@@ -884,7 +884,7 @@ impl WebGpuBackend {
             dispatches: 0,
             bind_groups: 0,
             replays: 0,
-            cpu: Cpu {},
+            cpu: CpuBackend {},
             kept_splats: HashMap::new(),
             experts_on_host: ExpertsOnHost::new(),
         });
@@ -1805,7 +1805,7 @@ impl WebGpuBackend {
         };
     }
 
-    /// `t` as `Cpu` computes on it.
+    /// `t` as `CpuBackend` computes on it.
     internal fn on_cpu<E: Element, Axes>(
         &mut self,
         t: &Placed<E, Axes>,
@@ -2356,7 +2356,7 @@ impl WebGpuBackend {
         let rank = extents.len();
         let row = element_count(&extents[rank - row_axes..<rank].to_list());
         let rows = element_count(&extents[0..<rank - row_axes].to_list());
-        // No elements leaves nothing to dispatch: `Cpu` writes what a row of
+        // No elements leaves nothing to dispatch: `CpuBackend` writes what a row of
         // none reduces to, reading only the values per row.
         if rows * row == 0 || rows * row > self.max_binding {
             return null;
@@ -3682,7 +3682,7 @@ impl WebGpuBackend {
         let rank = view.extents.len();
         let moved = permuted(&view, &moved_last(rank, &([axis] as List<i32>)));
         let lane = view.extents[axis];
-        // An empty axis breaks the contract the Cpu kernel states.
+        // An empty axis breaks the contract the CPU kernel states.
         if lane == 0 {
             return Placed::Host(arg_max(&self.host(t), axis));
         }
@@ -5170,7 +5170,7 @@ global ROUTED_EXPERTS: i32 = LANES;
 
 /// The WGSL of `before`, the order `arg_max` ranks by: whether `a` at `i`
 /// comes before `b` at `j`, greater or equal and earlier, `NONE` an index
-/// that holds nothing. A NaN is greatest, as `Cpu`'s `>` orders it; WGSL may
+/// that holds nothing. A NaN is greatest, as `CpuBackend`'s `>` orders it; WGSL may
 /// assume a comparison meets none, so its bits say what it is.
 global RANKED_WGSL: String = "
 const NONE = 0xffffffffu;

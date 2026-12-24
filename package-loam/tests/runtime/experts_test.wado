@@ -5,10 +5,10 @@ use { A, B, C, STACKED_RUNS, STACKINGS, experts_case, mixing, stacked_runs } fro
 use { typed } from "../../src/runtime/recorded.wado";
 use { LoadError } from "../../src/runtime/checkpoint.wado";
 use { Eviction, ExpertCounts, ExpertShape, Fetch, planned, replayed } from "../../src/runtime/held_experts.wado";
-use { Cpu, Holds, Tensor } from "../../src/runtime/tensor.wado";
+use { CpuBackend, Holds, Tensor } from "../../src/runtime/tensor.wado";
 
 test "a token whose other logits are -inf runs its one expert once, in either form" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let c = experts_case(2);
     let alone = [5.0, -f32::INFINITY, -f32::INFINITY, -f32::INFINITY] as List<f32>;
     let mut twice = alone;
@@ -172,14 +172,14 @@ test "a replay counts the picks of layers holding their own experts as held" {
 }
 
 test "experts fetched into pools of fewer slots compute what pools of every slot do, in a loop or a branch too" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     for let stacking of STACKINGS {
         let [resident, _] = stacked_runs(&mut cpu, 8, stacking, STACKED_RUNS);
         let [fetched, _] = stacked_runs(&mut cpu, 5, stacking, STACKED_RUNS);
         for let [r, f] of resident.into_iter().zip(fetched.into_iter()) {
             let [want, got] = [
-                cpu.download(&typed::<Cpu, f32, [A, B]>(&cpu, &r)),
-                cpu.download(&typed::<Cpu, f32, [A, B]>(&cpu, &f)),
+                cpu.download(&typed::<CpuBackend, f32, [A, B]>(&cpu, &r)),
+                cpu.download(&typed::<CpuBackend, f32, [A, B]>(&cpu, &f)),
             ];
             for let [a, b] of want.data.into_iter().zip(got.data.into_iter()) {
                 assert f32::abs(a - b) <= 1e-5 * f32::max(1.0, f32::abs(a));
