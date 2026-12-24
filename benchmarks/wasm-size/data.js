@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798107845175,
+  "lastUpdate": 1798110106605,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99893,6 +99893,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e8606ec76303c6ef52771b5e9b6e706158d5bf89"
         },
         "date": 1798107844001,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25847,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ba3f9e3be186db4fd75d883448e6e273aed2f27e",
+          "message": "Merge pull request #3221 from wado-lang/gfx/one-solver\n\nfix(compiler): one solver answers every trait question, so no bound goes unchecked",
+          "timestamp": "2026-12-24T19:43:37+09:00",
+          "tree_id": "0bbbc0efa48f8afbf981d7510c09a2e1b00fe678",
+          "url": "https://github.com/wado-lang/wado/commit/ba3f9e3be186db4fd75d883448e6e273aed2f27e"
+        },
+        "date": 1798110105610,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
