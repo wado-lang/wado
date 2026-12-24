@@ -7,10 +7,11 @@ use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 use wado_compiler::CompilerOptions;
+use wado_compiler::stdlib::{DEV_STDLIB_ROOT, module_file};
 use wado_host::HostStubs;
 use wado_host::fingerprint::{Input, hex32};
 use wado_host::fixture::compile_inputs;
-use wado_host::read_log::ReadLog;
+use wado_host::read_log::{ReadLog, file_input};
 
 use crate::common::{CompiledFixture, compile_fixture_on_worker, compile_source, run_wasm};
 
@@ -94,6 +95,21 @@ fn a_file_a_failed_compile_missed_is_recorded_absent() {
     )
     .unwrap();
     assert!(!unchanged(&reads));
+}
+
+/// The asset fails the load after the loader took the module.
+#[test]
+fn a_stdlib_module_a_failed_load_took_is_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = r#"use { println } from "core:cli";
+use { two } from "./absent.wat" with { type: "wat" };
+test { assert two() == 2; }
+"#;
+    let (compiled, reads) = compile(&dir.path().join("entry.wado"), source, HostStubs::default());
+    assert!(compiled.wasm.is_err());
+    let cli = Path::new(DEV_STDLIB_ROOT).join(module_file("core:cli").unwrap());
+    let cli = file_input(&cli, Some(&fs::read(&cli).unwrap()));
+    assert!(reads.expect("no read is untracked").contains(&cli));
 }
 
 /// A path an `internal(…)` names is looked up and never read.

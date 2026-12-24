@@ -1132,7 +1132,16 @@ fn run_fixture_test_with_opt(fixture_path: &Path, source: &str, opt_level: OptLe
                 eprintln!("[{test_id}] passed before, and nothing it read has changed");
                 return;
             }
-            Err(miss) => eprintln!("[{test_id}] no cached pass: {miss}"),
+            Err(miss) => {
+                eprintln!("[{test_id}] no cached pass: {miss}");
+                // CI counts the entries a run leaves as it found them as its
+                // skips, so one that did not answer goes, whatever this run
+                // makes of the fixture.
+                if entry.exists() {
+                    std::fs::remove_file(entry)
+                        .unwrap_or_else(|e| panic!("cannot remove {}: {e}", entry.display()));
+                }
+            }
         }
     }
     let reads = Arc::new(ReadLog::default());

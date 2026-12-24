@@ -293,7 +293,7 @@ jobs:
         run: |
           stored="$(find target/tmp/e2e-passes -name '*.json' -newer "$RUNNER_TEMP/before-e2e" | wc -l)"
           all="$(find target/tmp/e2e-passes -name '*.json' | wc -l)"
-          echo "$((all - stored)) fixtures skipped, $stored passes stored; the other fixtures run every time"
+          echo "$((all - stored)) fixtures skipped, $stored passes stored"
           echo "stored=$stored" >> "$GITHUB_OUTPUT"
       - if: ${{ !cancelled() && steps.e2e-passes.outputs.stored > 0 }}
         uses: actions/cache/save@v6

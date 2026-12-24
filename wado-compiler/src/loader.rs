@@ -1834,9 +1834,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             let mod_name = module_source.to_string();
 
             // Use cached parsed module for core stdlib
-            if let Some(cached) =
-                stdlib_cache_key(&module_source).and_then(|k| cached_stdlib_module(&k))
-            {
+            if let Some(cached) = self.stdlib_module(&module_source) {
                 let span_name = format!("load {mod_name} (cached)");
                 self.logger.span_start(&span_name);
                 self.collect_imports(cached, &module_source, &mut pending, &mut wasm_imports)?;
@@ -1926,9 +1924,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         self.warn_reach_paths_naming_no_file().await;
         self.check_remote_pins()?;
         self.check_stdlib_identities()?;
-        for import_path in self.loaded.keys().filter_map(stdlib_cache_key) {
-            self.host.stdlib_module_read(&import_path);
-        }
 
         // Collect and load files referenced by #include_str / #include_bytes
         let included_files = {
@@ -2346,6 +2341,15 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             .map_err(|e| LoadError::reading(e, read_name(written, path)))
     }
 
+    /// The stdlib module `source` names, telling the host at once that the
+    /// compile took it: a load that fails later depends on it too.
+    fn stdlib_module(&self, source: &ModuleSource) -> Option<&'static Module> {
+        let import_path = stdlib_cache_key(source)?;
+        let module = cached_stdlib_module(&import_path)?;
+        self.host.stdlib_module_read(&import_path);
+        Some(module)
+    }
+
     /// Load implicit modules required by the compiler
     fn load_implicit_modules(&mut self) -> Result<(), LoadError> {
         self.load_stdlib_sources(vec![
@@ -2377,9 +2381,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 continue;
             }
 
-            if let Some(cached) =
-                stdlib_cache_key(&module_source).and_then(|k| cached_stdlib_module(&k))
-            {
+            if let Some(cached) = self.stdlib_module(&module_source) {
                 // Load transitive dependencies from cache
                 let mut pending = VecDeque::new();
                 let mut wasm_imports = Vec::new();
@@ -2394,9 +2396,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                     if self.loaded.contains_key(&dep_ms) {
                         continue;
                     }
-                    if let Some(dep_cached) =
-                        stdlib_cache_key(&dep_ms).and_then(|k| cached_stdlib_module(&k))
-                    {
+                    if let Some(dep_cached) = self.stdlib_module(&dep_ms) {
                         let _ = self.collect_imports(
                             dep_cached,
                             &dep_ms,
