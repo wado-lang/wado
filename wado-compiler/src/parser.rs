@@ -676,10 +676,9 @@ impl Parser {
                 path: self.take_string()?,
                 span,
             });
-            if !self.check(&TokenKind::Comma) {
+            if !self.eat_comma() {
                 break;
             }
-            self.advance();
             if self.check(&TokenKind::RParen) {
                 break;
             }
@@ -1008,14 +1007,10 @@ impl Parser {
         mut parse_item: impl FnMut(&mut Self) -> ParseResult<T>,
     ) -> ParseResult<Vec<T>> {
         let mut items = Vec::new();
-        if !self.check(terminator) {
+        while !self.check(terminator) {
             items.push(parse_item(self)?);
-            while self.check(&TokenKind::Comma) {
-                self.advance();
-                if self.check(terminator) {
-                    break;
-                }
-                items.push(parse_item(self)?);
+            if !self.eat_comma() {
+                break;
             }
         }
         Ok(items)
@@ -1047,10 +1042,9 @@ impl Parser {
                     items.push(make_error(self, span));
                 }
             }
-            if !self.check(&TokenKind::Comma) {
+            if !self.eat_comma() {
                 break;
             }
-            self.advance();
             if self.check(terminator) {
                 break;
             }
@@ -1991,12 +1985,7 @@ impl Parser {
                                                 return Err(self.error_at_span(span, expected));
                                             }
                                         }
-                                        if self.check(&TokenKind::Comma) {
-                                            self.advance();
-                                            if self.check(&TokenKind::RBracket) {
-                                                break;
-                                            }
-                                        } else {
+                                        if !self.eat_comma() || self.check(&TokenKind::RBracket) {
                                             break;
                                         }
                                     }
@@ -2055,9 +2044,7 @@ impl Parser {
                 (None, _) => break,
             };
             args.push(arg);
-            if self.check(&TokenKind::Comma) {
-                self.advance();
-            } else {
+            if !self.eat_comma() {
                 break;
             }
         }
@@ -2277,10 +2264,9 @@ impl Parser {
             };
             items.push(item);
 
-            if !self.check(&TokenKind::Comma) {
+            if !self.eat_comma() {
                 break;
             }
-            self.advance(); // consume comma
             if self.check(&TokenKind::RBrace) {
                 break; // trailing comma allowed
             }
@@ -2383,10 +2369,9 @@ impl Parser {
                 local_span,
             });
 
-            if !self.check(&TokenKind::Comma) {
+            if !self.eat_comma() {
                 break;
             }
-            self.advance(); // consume comma
             if self.check(&TokenKind::RBrace) {
                 break; // trailing comma allowed
             }
@@ -3077,10 +3062,9 @@ impl Parser {
                 break;
             }
             effects.push(self.consume_effect_name()?);
-            if !parenthesized || !self.check(&TokenKind::Comma) {
+            if !parenthesized || !self.eat_comma() {
                 break;
             }
-            self.advance();
         }
 
         if parenthesized {
@@ -5683,9 +5667,7 @@ impl Parser {
             arms.push(arm);
 
             // Trailing comma is optional
-            if self.check(&TokenKind::Comma) {
-                self.advance();
-            }
+            self.eat_comma();
         }
 
         let end_span = self.expect(&TokenKind::RBrace)?.span;
@@ -7240,10 +7222,12 @@ impl Parser {
         loop {
             let (name, span) = self.consume_ident_or_wildcard_with_span()?;
             effects.push(self.effect_name(name, span));
-            if !parenthesized || !self.check(&TokenKind::Comma) {
+            if !parenthesized || !self.eat_comma() {
                 break;
             }
-            self.advance();
+            if self.check(&TokenKind::RParen) {
+                break;
+            }
         }
         let end = if parenthesized {
             self.expect(&TokenKind::RParen)?.span
@@ -7688,10 +7672,9 @@ impl Parser {
                         field_pos: fields.len(),
                         span: spread_span,
                     });
-                    if !self.check(&TokenKind::Comma) {
+                    if !self.eat_comma() {
                         break;
                     }
-                    self.advance(); // consume comma
                     if self.check(&TokenKind::RBrace) {
                         has_trailing_comma = true;
                         break;
@@ -7740,10 +7723,9 @@ impl Parser {
                     span: field_span,
                 });
 
-                if !self.check(&TokenKind::Comma) {
+                if !self.eat_comma() {
                     break;
                 }
-                self.advance(); // consume comma
                 if self.check(&TokenKind::RBrace) {
                     has_trailing_comma = true;
                     break; // trailing comma allowed

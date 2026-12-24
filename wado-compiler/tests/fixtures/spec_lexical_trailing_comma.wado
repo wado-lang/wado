@@ -55,6 +55,10 @@ fn applied(f: fn(i32, i32,) -> i32, pair: [i32, i32,],) -> i32 {
 
 fn both() with (Stdout, Stderr,) { println("ok",); }
 
+trait Printing with (Stdout, Stderr,) { fn show(&self); }
+
+impl Printing for Num { fn show(&self) with (Stdout, Stderr,) { println("ok"); } }
+
 test "a trailing comma" {
     let none = Pair::<i32, Option<List<i32,>>,> { a: 1, b: null, };
     assert nested(none.b) == 0;

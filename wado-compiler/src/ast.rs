@@ -5075,7 +5075,8 @@ impl TraitBound {
         self.assoc_types
             .iter()
             .any(|pin| pin.ty.mentions_any(names))
-            || (self.nested_bounds())
+            || self
+                .nested_bounds()
                 .any(|bound| bound.reads_any(names) || bound.members_read_any(names))
     }
 
@@ -5097,7 +5098,9 @@ impl TraitBound {
         in_signature
             || self.type_args.iter().any(names)
             || self.assoc_types.iter().any(|c| names(&c.ty))
-            || (self.nested_bounds()).any(|bound| bound.names_self(projections))
+            || self
+                .nested_bounds()
+                .any(|bound| bound.names_self(projections))
     }
 
     /// Take on what `other`, a bound on the same trait at the same arguments,
