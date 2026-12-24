@@ -1819,16 +1819,6 @@ impl TypeSystem {
         })
     }
 
-    /// The trait's frame as block `impl_def` fills it, the block's parameters
-    /// open as a body it wrote leaves them: `Self`, then the block's trait
-    /// arguments.
-    pub(super) fn inherited_frame(&self, impl_def: DefId) -> Vec<TypeId> {
-        let target = self.type_table.borrow().impl_target_whole(impl_def);
-        std::iter::once(target)
-            .chain(self.signatures.impl_sig(impl_def).trait_type_args.clone())
-            .collect()
-    }
-
     /// Whether block `impl_def` implements its trait at `asked` for
     /// `receiver`, any receiver where `None`, as the solver matches the block
     /// in `ctx`: a `_` in `asked` stands for any type.
