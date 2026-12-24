@@ -450,12 +450,13 @@ global global:core:prelude/numeric.wado::$const_obj_8: ref "core:prelude/string.
 
 fn "./opt_reuse_loads_array_elem_written.wado/poke"(xs, i) {
     let self_19: i32;
+    let $load_23: ref Array<i32>;
     if @unlikely(i >=u local.tee self_19(xs.used)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, self_19, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_reuse_loads_array_elem_written.wado:7"), used: 43 });
         unreachable;
     }
-    builtin::array_set<i32>(xs.repr, i, builtin::array_get_value<i32>(xs.repr, i) + 100);
+    builtin::array_set<i32>(local.tee $load_23(xs.repr), i, builtin::array_get_value<i32>($load_23, i) + 100);
 }
 
 fn "./opt_reuse_loads_array_elem_written.wado/read_write_read"(a, $mv$b$repr, $mv$b$used) {
@@ -483,18 +484,17 @@ fn "./opt_reuse_loads_array_elem_written.wado/$test_3_a_write_later_in_the_loop"
     let $licm_arith_66: bool;
     let first: i32;
     let value_44: i32;
+    let $load_67: ref Array<i32>;
     let xs: ref "core:prelude/list.wado//List<i32>";
-    let $licm_repr_63: ref Array<i32>;
     xs = black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 });
     if @unlikely(local.tee i(black_box(0)) >=u local.tee self_28(xs.used)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, self_28, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_reuse_loads_array_elem_written.wado:41"), used: 44 });
         unreachable;
     }
-    first = builtin::array_get_value<i32>(xs.repr, i);
+    first = builtin::array_get_value<i32>(local.tee $load_67(xs.repr), i);
     sum = 0;
     $sroa_$iter_0_next_60 = 0;
-    $licm_repr_63 = xs.repr;
     $licm_arith_66 = i >=u self_28;
     b4: block {
         l5: loop {
@@ -504,19 +504,19 @@ fn "./opt_reuse_loads_array_elem_written.wado/$test_3_a_write_later_in_the_loop"
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, self_28, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_reuse_loads_array_elem_written.wado:44"), used: 44 });
                 unreachable;
-            }; builtin::array_get_value<i32>($licm_repr_63, i);
+            }; builtin::array_get_value<i32>($load_67, i);
             if @unlikely($licm_arith_66) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, self_28, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_reuse_loads_array_elem_written.wado:45"), used: 44 });
                 unreachable;
             }
-            value_44 = builtin::array_get_value<i32>($licm_repr_63, i) * 2;
+            value_44 = builtin::array_get_value<i32>($load_67, i) * 2;
             if @unlikely($licm_arith_66) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(i, self_28);
                 unreachable;
             }
-            builtin::array_set<i32>($licm_repr_63, i, value_44);
+            builtin::array_set<i32>($load_67, i, value_44);
             continue l5;
         };
     };
@@ -562,15 +562,16 @@ fn "./opt_reuse_loads_array_elem_written.wado/$cm_export__$test_0_an_index_assig
     let $v_2: i32;
     let $v_3: i32;
     let xs: ref "core:prelude/list.wado//List<i32>";
+    let $load_40: ref Array<i32>;
     xs = black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 });
     if @unlikely(local.tee i(black_box(1)) >=u local.tee self_22(xs.used)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, self_22, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_reuse_loads_array_elem_written.wado:20"), used: 44 });
         unreachable;
     }
-    self_22 = builtin::array_get_value<i32>(xs.repr, i);
-    builtin::array_set<i32>(xs.repr, i, 20);
-    if @unlikely(local.tee $v_3(self_22 + local.tee $v_2(builtin::array_get_value<i32>(xs.repr, i))) != 22) {
+    self_22 = builtin::array_get_value<i32>(local.tee $load_40(xs.repr), i);
+    builtin::array_set<i32>($load_40, i, 20);
+    if @unlikely(local.tee $v_3(self_22 + local.tee $v_2(builtin::array_get_value<i32>($load_40, i))) != 22) {
         cold_path;
         "./opt_reuse_loads_array_elem_written.wado/$test_0_an_index_assignment_between_the_reads$cold0"(i, self_22, $v_2, $v_3);
         unreachable;

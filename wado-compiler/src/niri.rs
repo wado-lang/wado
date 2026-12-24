@@ -191,8 +191,14 @@ pub type GlobalFieldEnv = IndexMap<GlobalKey, IndexMap<String, Value>>;
 
 /// Ceiling on total CTFE work, charged per call entry, statement, and loop
 /// iteration. Reset per function so what one function spends cannot decide
-/// whether the next one folds.
+/// whether the next one folds, and given back by a run that is abandoned, up to
+/// [`MAX_REFUNDED_STEPS`].
 pub const DEFAULT_STEP_BUDGET: u32 = 10_000;
+
+/// Ceiling on the steps a function's abandoned runs are given back. Without it
+/// a body of many loops, each too long to finish, spends a whole budget on
+/// every one.
+pub const MAX_REFUNDED_STEPS: u32 = 4 * DEFAULT_STEP_BUDGET;
 
 mod callee;
 mod frame;
@@ -502,8 +508,7 @@ pub struct RegionQuery {
     /// Reads a local declared outside the block, so it is not a constant at all.
     pub reads_outer: bool,
     /// Writes one, which marks it as part of a larger region rather than one of
-    /// its own. Carried apart from `refusal`, which keeps whichever fact the
-    /// walk met first and can name something else.
+    /// its own.
     pub writes_outer: bool,
     pub refusal: Option<RegionRefusal>,
     /// The callees no frame could run, so a reporter can tell one whose result
@@ -539,7 +544,7 @@ pub fn region_queries(
             out.push(RegionQuery {
                 expr: e,
                 reads_outer: !needs.free_reads.is_empty(),
-                writes_outer: needs.writes_outer,
+                writes_outer: !needs.outer_writes.is_empty(),
                 refusal: needs.refusal,
                 unrunnable_callees: needs.unrunnable_callees,
             });
@@ -612,11 +617,12 @@ struct FrameState {
     /// consumes the node that produced the value, so an enclosing fold has
     /// nowhere else to read it. Cleared wherever the environment restarts.
     scratch_folds: IndexMap<ExprId, Value>,
-    /// Regions whose run this frame already attempted and abandoned. A seed's
-    /// value is fixed for the frame's flow (a reassigned local is never
-    /// `Const` here), so a failed run stays failed and re-running it would
-    /// re-pay the body copy at every visit. Cleared with [`Self::scratch_folds`]
-    /// wherever the environment restarts.
+    /// Regions writing no outer local whose run this frame already attempted
+    /// and abandoned. A seed's value is fixed for the frame's flow, so a failed
+    /// run stays failed and re-running it would re-pay the body copy at every
+    /// visit. A region writing an outer local starts from what that local holds
+    /// on entry, which is not fixed, so its failure is not recorded. Cleared
+    /// with [`Self::scratch_folds`] wherever the environment restarts.
     ///
     /// Unlike [`Self::scratch_folds`] this records no value, so it is kept on
     /// the real body too: the worst an entry left over from a rewritten node
@@ -687,6 +693,10 @@ pub struct Interpreter<'a> {
     /// Hard ceiling on CTFE work before bailing. On zero, further attempts
     /// return `Unevaluated`.
     step_budget: u32,
+    /// What is left of [`MAX_REFUNDED_STEPS`].
+    refundable_steps: u32,
+    /// How many runs are in progress, one inside another.
+    run_depth: u32,
     /// The callees whose bodies the engine is currently evaluating, in entry
     /// order. A `Call` to a key already on the stack reports `Unevaluated`
     /// immediately, so direct (`f → f`) and indirect (`f → g → f`) recursion
@@ -696,7 +706,8 @@ pub struct Interpreter<'a> {
     /// Runs this walk abandoned. A run is a function of these three alone — a
     /// frame starts empty and the rest is fixed for the pass — so a failed one
     /// stays failed, and re-running it re-pays a whole-body copy for the same
-    /// refusal.
+    /// refusal. A run inside another that ended for want of steps is left out:
+    /// it had only what the outer one left it.
     call_misses: Vec<CallMiss>,
     /// [`ArenaReads::of`] the bodies trackability last read, by
     /// [`ArenaReads::key`], which a frame's copy of a body shares with its
@@ -766,6 +777,8 @@ impl<'a> Interpreter<'a> {
             frame: FrameState::default(),
             facts: ProgramFacts::default(),
             step_budget: DEFAULT_STEP_BUDGET,
+            refundable_steps: MAX_REFUNDED_STEPS,
+            run_depth: 0,
             call_stack: Vec::new(),
             call_misses: Vec::new(),
             arena_reads: Vec::new(),
@@ -794,13 +807,6 @@ impl<'a> Interpreter<'a> {
     #[must_use]
     pub fn type_table(&self) -> &'a TypeTable {
         self.type_table
-    }
-
-    /// What is left of the CTFE work budget: a declined fold and an exhausted
-    /// budget look alike from outside.
-    #[must_use]
-    pub fn step_budget(&self) -> u32 {
-        self.step_budget
     }
 
     fn call_missed(&self, callee: CalleeKey, may_write: bool, args: &[Value]) -> bool {

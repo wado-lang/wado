@@ -2028,6 +2028,7 @@ fn "core:prelude/traits.wado/./variadic_struct_pack_inspect.wado/Tagged<core:pre
     let f_8: ref "core:prelude/string.wado//String";
     let x_564: i64;
     let $sroa_slot_579: ref null Array<u8>;
+    let $load_1042: ref Array<u8>;
     if @unlikely(local.tee new_used_25(local.tee f_8(f.buf).used + 6) > builtin::array_len(f_8.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f_8, new_used_25);
@@ -2123,7 +2124,7 @@ fn "core:prelude/traits.wado/./variadic_struct_pack_inspect.wado/Tagged<core:pre
     }
     is_negative_560 = $mv$self$tag.used;
     $mv$self$tag.used = start_26;
-    builtin::array_copy<u8>($mv$self$tag.repr, is_negative_560, global:core:prelude/traits.wado::$const_obj_107, 0, 2);
+    builtin::array_copy<u8>(local.tee $load_1042($mv$self$tag.repr), is_negative_560, global:core:prelude/traits.wado::$const_obj_107, 0, 2);
     if new_used_25 {
         $sroa_slot_579 = array.new_fixed<u8>(116, 114, 117, 101);
         new_used_25 = 4;
@@ -2133,7 +2134,7 @@ fn "core:prelude/traits.wado/./variadic_struct_pack_inspect.wado/Tagged<core:pre
     }
     $inline__i32_bool__core_prelude_traits_wado_Inspect__inspect_specialized0_sroa_f_buf__0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
         break_if $inline__i32_bool__core_prelude_traits_wado_Inspect__inspect_specialized0_sroa_f_buf__0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 new_used_25 == 0;
-        if @unlikely(local.tee start_26(start_26 + new_used_25) > builtin::array_len($mv$self$tag.repr)) {
+        if @unlikely(local.tee start_26(start_26 + new_used_25) > builtin::array_len($load_1042)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$self$tag, start_26);
         }

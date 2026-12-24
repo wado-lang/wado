@@ -5,6 +5,8 @@
 //! (WEP: Parallel Optimizer).
 
 #[cfg(not(target_arch = "wasm32"))]
+use std::cell::RefCell;
+#[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
@@ -37,6 +39,61 @@ pub const STACK_SIZE: usize = 64 * 1024 * 1024;
 #[cfg(not(target_arch = "wasm32"))]
 static POOLS: Mutex<BTreeMap<usize, Arc<rayon::ThreadPool>>> = Mutex::new(BTreeMap::new());
 
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    /// The pool [`join_own_pool`] made this thread one of the threads of.
+    static OWN_POOL: RefCell<Option<Arc<rayon::ThreadPool>>> = const { RefCell::new(None) };
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn start_pool(
+    threads: usize,
+    configure: fn(rayon::ThreadPoolBuilder) -> rayon::ThreadPoolBuilder,
+) -> Arc<rayon::ThreadPool> {
+    let pool = configure(rayon::ThreadPoolBuilder::new())
+        .num_threads(threads)
+        .stack_size(STACK_SIZE)
+        .thread_name(|i| format!("wado-opt-{i}"))
+        .build()
+        .expect("the optimizer's thread pool starts");
+    Arc::new(pool)
+}
+
+/// Make this thread one of `threads` in a pool of its own, which its compiles
+/// on that many threads then fan out on. Such a thread starts on the items
+/// itself, and waits on no other thread's compile.
+///
+/// For a thread that does nothing but compile, kept for many compiles. The
+/// thread never leaves the pool, so any other `rayon` work on it, such as
+/// Cranelift's, is held to the pool's threads too, and `rayon` never frees the
+/// pool's registry.
+///
+/// # Panics
+///
+/// If this thread is in a pool already.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn join_own_pool(threads: usize) {
+    OWN_POOL.set(Some(start_pool(
+        threads,
+        rayon::ThreadPoolBuilder::use_current_thread,
+    )));
+}
+
+/// The pool a compile on this thread fans out on.
+#[cfg(not(target_arch = "wasm32"))]
+fn pool_of(threads: usize) -> Arc<rayon::ThreadPool> {
+    let own = OWN_POOL
+        .with_borrow(Clone::clone)
+        .filter(|pool| pool.current_num_threads() == threads);
+    own.unwrap_or_else(|| {
+        let mut pools = lock(&POOLS);
+        let pool = pools
+            .entry(threads)
+            .or_insert_with(|| start_pool(threads, |builder| builder));
+        Arc::clone(pool)
+    })
+}
+
 /// Lock a memo the visits share. A visit that panics fails the whole compile,
 /// so nothing reads what a poisoned lock holds.
 pub fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -55,21 +112,9 @@ impl Executor {
     pub fn new(threads: usize) -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let pool = (threads > 1).then(|| {
-                let mut pools = lock(&POOLS);
-                let pool = pools.entry(threads).or_insert_with(|| {
-                    Arc::new(
-                        rayon::ThreadPoolBuilder::new()
-                            .num_threads(threads)
-                            .stack_size(STACK_SIZE)
-                            .thread_name(|i| format!("wado-opt-{i}"))
-                            .build()
-                            .expect("the optimizer's thread pool starts"),
-                    )
-                });
-                Arc::clone(pool)
-            });
-            Self { pool }
+            Self {
+                pool: (threads > 1).then(|| pool_of(threads)),
+            }
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -235,6 +280,29 @@ impl Default for Executor {
 mod tests {
     use super::*;
     use crate::optimize::pass_dump::decides;
+
+    /// The pool a compile on a thread of its own fans out on, and whether that
+    /// thread is one of the pool's.
+    fn on_new_thread(prepare: fn()) -> (Arc<rayon::ThreadPool>, bool) {
+        std::thread::spawn(move || {
+            prepare();
+            let pool = Executor::new(3).pool.expect("three threads take a pool");
+            (pool, rayon::current_thread_index().is_some())
+        })
+        .join()
+        .expect("the thread ends")
+    }
+
+    #[test]
+    fn compiles_share_a_pool_and_leave_their_threads_out_of_it() {
+        let (first, first_joined) = on_new_thread(|| {});
+        let (second, second_joined) = on_new_thread(|| {});
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(!first_joined && !second_joined);
+        let (own, own_joined) = on_new_thread(|| join_own_pool(3));
+        assert!(!Arc::ptr_eq(&first, &own));
+        assert!(own_joined);
+    }
 
     #[test]
     fn every_visit_skips_what_its_caller_skips() {

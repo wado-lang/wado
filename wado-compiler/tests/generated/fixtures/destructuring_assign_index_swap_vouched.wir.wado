@@ -311,9 +311,8 @@ fn "./destructuring_assign_index_swap_vouched.wado/both_vouched"() {
         "core:prelude/list.wado/core:prelude/list.wado/List<./destructuring_assign_index_swap_vouched.wado/Tok>^core:prelude/traits.wado/IndexRef<i32>::index_ref$contract_report0"(0, self_38, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./destructuring_assign_index_swap_vouched.wado:25"), used: 49 });
         unreachable;
     }
-    $drop_spill_2 = (builtin::array_get_value<ref null "./destructuring_assign_index_swap_vouched.wado//Tok">(ts.repr, 0).id * 10) + builtin::array_get_value<ref null "./destructuring_assign_index_swap_vouched.wado//Tok">(ts.repr, 1).id;
+    $drop_spill_2 = (builtin::array_get_value<ref null "./destructuring_assign_index_swap_vouched.wado//Tok">(local.tee self_52(ts.repr), 0).id * 10) + builtin::array_get_value<ref null "./destructuring_assign_index_swap_vouched.wado//Tok">(self_52, 1).id;
     if ref.is_null(ts) == 0 {
-        self_52 = ts.repr;
         $index_3 = 0;
         b8: block {
             l9: loop {
@@ -1053,16 +1052,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<./destructuring_assign_index_swap_vouched.wado/Tok>::grow"(self) {
-    let $arg_6: ref null "Array<./destructuring_assign_index_swap_vouched.wado/Tok>";
     let new_repr: ref null "Array<./destructuring_assign_index_swap_vouched.wado/Tok>";
+    let $arg_6: ref null "Array<./destructuring_assign_index_swap_vouched.wado/Tok>";
+    let $load_13: ref null "Array<./destructuring_assign_index_swap_vouched.wado/Tok>";
     let $arg_8: i32;
-    builtin::array_copy<ref null "./destructuring_assign_index_swap_vouched.wado//Tok">(local.tee new_repr(builtin::array_new<ref null "./destructuring_assign_index_swap_vouched.wado//Tok">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, local.tee $arg_6(self.repr), 0, local.tee $arg_8(self.used));
+    builtin::array_copy<ref null "./destructuring_assign_index_swap_vouched.wado//Tok">(local.tee new_repr(builtin::array_new<ref null "./destructuring_assign_index_swap_vouched.wado//Tok">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_13(self.repr))))), 0, local.tee $arg_6(self.repr), 0, local.tee $arg_8(self.used));
     if ref.eq(new_repr, $arg_6) {
     } else {
         builtin::array_fill<ref null "./destructuring_assign_index_swap_vouched.wado//Tok">($arg_6, 0, ref.null none, $arg_8);
     }
-    if ref.is_null(local.tee $arg_6(self.repr)) == 0 {
-        "./destructuring_assign_index_swap_vouched.wado/$drop$Array<./destructuring_assign_index_swap_vouched.wado/Tok>"($arg_6);
+    if ref.is_null($load_13) == 0 {
+        "./destructuring_assign_index_swap_vouched.wado/$drop$Array<./destructuring_assign_index_swap_vouched.wado/Tok>"($load_13);
     }
     self.repr = new_repr;
 }

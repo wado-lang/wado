@@ -846,6 +846,13 @@ impl ConstFoldVisitor<'_> {
                 changed |= self.reduce_local(engine, e);
                 changed
             }
+            ExprShape::Block(_) | ExprShape::Labeled(_)
+                if self
+                    .interpreter
+                    .reduce_entered_region(&mut EngineSink { engine }, e) =>
+            {
+                true
+            }
             ExprShape::Block(b) => {
                 let mut changed = self.visit_block(engine, b);
                 changed |= self.reduce_local(engine, e);

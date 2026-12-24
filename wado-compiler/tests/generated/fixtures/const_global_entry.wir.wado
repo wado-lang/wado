@@ -357,6 +357,7 @@ fn "core:prelude/traits.wado/./const_global_entry.wado/Point^core:prelude/traits
     let new_used_25: i32;
     let start_26: i32;
     let x_121: i64;
+    let $load_995: ref Array<u8>;
     if @unlikely(local.tee new_used_25(f.used + 5) > builtin::array_len(f.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_25);
@@ -377,8 +378,8 @@ fn "core:prelude/traits.wado/./const_global_entry.wado/Point^core:prelude/traits
     }
     start_26 = f.used;
     f.used = new_used_25;
-    builtin::array_copy<u8>(f.repr, start_26, global:core:prelude/traits.wado::$const_obj_39, 0, 2);
-    if @unlikely(local.tee new_used_25(new_used_25 + 1) > builtin::array_len(f.repr)) {
+    builtin::array_copy<u8>(local.tee $load_995(f.repr), start_26, global:core:prelude/traits.wado::$const_obj_39, 0, 2);
+    if @unlikely(local.tee new_used_25(new_used_25 + 1) > builtin::array_len($load_995)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_25);
     }
@@ -391,11 +392,11 @@ fn "core:prelude/traits.wado/./const_global_entry.wado/Point^core:prelude/traits
     }
     start_26 = f.used;
     f.used = new_used_25;
-    builtin::array_copy<u8>(f.repr, start_26, global:core:prelude/traits.wado::$const_obj_36, 0, 2);
+    builtin::array_copy<u8>(local.tee $load_995(f.repr), start_26, global:core:prelude/traits.wado::$const_obj_36, 0, 2);
     start_26 = $mv$self$x < 0;
     $mv$self$x = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_121(select i64(x_121 < 0_i64, 0_i64 - local.tee x_121(builtin::i64_extend_i32_s($mv$self$x)), x_121)));
     if start_26 {
-        if @unlikely(local.tee new_used_25(new_used_25 + 1) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee new_used_25(new_used_25 + 1) > builtin::array_len($load_995)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_25);
         }
@@ -417,8 +418,8 @@ fn "core:prelude/traits.wado/./const_global_entry.wado/Point^core:prelude/traits
     }
     new_used_25 = f.used;
     f.used = $mv$self$x;
-    builtin::array_copy<u8>(f.repr, new_used_25, global:core:prelude/traits.wado::$const_obj_37, 0, 2);
-    if @unlikely(local.tee $mv$self$x($mv$self$x + 1) > builtin::array_len(f.repr)) {
+    builtin::array_copy<u8>(local.tee $load_995(f.repr), new_used_25, global:core:prelude/traits.wado::$const_obj_37, 0, 2);
+    if @unlikely(local.tee $mv$self$x($mv$self$x + 1) > builtin::array_len($load_995)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $mv$self$x);
     }
@@ -431,11 +432,11 @@ fn "core:prelude/traits.wado/./const_global_entry.wado/Point^core:prelude/traits
     }
     new_used_25 = f.used;
     f.used = $mv$self$x;
-    builtin::array_copy<u8>(f.repr, new_used_25, global:core:prelude/traits.wado::$const_obj_36, 0, 2);
+    builtin::array_copy<u8>(local.tee $load_995(f.repr), new_used_25, global:core:prelude/traits.wado::$const_obj_36, 0, 2);
     new_used_25 = $mv$self$y < 0;
     $mv$self$y = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_121(select i64(x_121 < 0_i64, 0_i64 - local.tee x_121(builtin::i64_extend_i32_s($mv$self$y)), x_121)));
     if new_used_25 {
-        if @unlikely(local.tee $mv$self$x($mv$self$x + 1) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee $mv$self$x($mv$self$x + 1) > builtin::array_len($load_995)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $mv$self$x);
         }

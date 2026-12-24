@@ -1,0 +1,36 @@
+// Compile-time evaluation that is abandoned costs the rest of the function
+// nothing. Neither loop in `run` can finish within the budget, one counting in
+// locals of its block and one in locals declared ahead of it, and the constant
+// template after them still folds.
+
+use { println, Stdout } from "core:cli";
+
+export fn run() with Stdout {
+    let inner = mix: {
+        let mut n = 0;
+        let mut h = 7;
+        while n < 5000 {
+            h = h * 31 + n;
+            n += 1;
+        }
+        h
+    };
+    let mut n = 0;
+    let mut h = 7;
+    let outer = mix: {
+        while n < 5000 {
+            h = h * 33 + n;
+            n += 1;
+        }
+        h
+    };
+    println(`${inner} ${outer}`);
+    println(builtin::black_box(`${12}-${345}/${true}`));
+}
+
+__DATA__
+{
+    "stdout": "930192075 -44906397\n12-345/true\n",
+    "wir_pass": {"O2": ["nir/const_fold"]},
+    "wir_expect:O2": ["12-345/true"]
+}

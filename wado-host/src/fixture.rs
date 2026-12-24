@@ -19,6 +19,13 @@ use crate::HostStubs;
 /// The level a WIR golden records.
 pub const GOLDEN_OPT_LEVEL: OptLevel = OptLevel::O2;
 
+/// The threads a fixture compiles on. More than one, so every fixture runs the
+/// optimizer's parallel path against expectations and goldens that no thread
+/// count may change. A thread kept to compile fixtures passes it to
+/// `wado_compiler::parallel::join_own_pool`, or the fixtures compiled at once
+/// would all queue on one pool this small.
+pub const FIXTURE_THREADS: usize = 2;
+
 /// The text after a fixture's `__DATA__` line, if it has one.
 #[must_use]
 pub fn data_section(source: &str) -> Option<&str> {

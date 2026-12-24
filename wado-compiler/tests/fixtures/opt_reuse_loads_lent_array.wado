@@ -1,0 +1,16 @@
+// An array lent to one builtin after another takes the load of the first: the
+// leading `0` and `.` of a fraction are stored through one read of the buffer's
+// field.
+
+use { println, Stdout } from "core:cli";
+
+export fn run() with Stdout {
+    println(`${builtin::black_box(0.0625)} ${builtin::black_box(12.5)}`);
+}
+
+__DATA__
+{
+    "stdout": "0.0625 12.5\n",
+    "wir_pass": {"O2": ["nir/load_reuse"]},
+    "wir_expect:O2": ["builtin::array_set<u8>($load_{}, start_{} + 1, 46);"]
+}

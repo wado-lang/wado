@@ -3222,13 +3222,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
 fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_capacity) {
     let $contract_arg_0: i64;
     let $contract_arg_1: i64;
-    let capacity_2: i32;
     let new_repr: ref Array<u8>;
-    if min_capacity <= local.tee capacity_2(builtin::array_len(self.repr)) {
+    let $load_23: ref Array<u8>;
+    let capacity_2: i32;
+    if min_capacity <= local.tee capacity_2(builtin::array_len(local.tee $load_23(self.repr))) {
         return;
     }
     min_capacity = select i32(min_capacity > 8, min_capacity, 8);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity_2) * 2_i64), local.tee $contract_arg_1(builtin::i64_extend_i32_s(min_capacity)))), 2147483647_i64)))), 0, self.repr, 0, self.used);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity_2) * 2_i64), local.tee $contract_arg_1(builtin::i64_extend_i32_s(min_capacity)))), 2147483647_i64)))), 0, $load_23, 0, self.used);
     self.repr = new_repr;
 }
 
@@ -3306,19 +3307,20 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::make_gap$dae[width
     let new_used: i32;
     let capacity_6: i32;
     let needed: i32;
-    let $load_28: i32;
+    let $load_28_27: i32;
+    let $load_28_28: ref Array<u8>;
+    let new_repr: ref Array<u8>;
     let $contract_arg_0: i64;
     let $contract_arg_1: i64;
-    let new_repr: ref Array<u8>;
-    if local.tee new_used(local.tee $load_28(self.used) + 1) > builtin::array_len(self.repr) {
+    if local.tee new_used(local.tee $load_28_27(self.used) + 1) > builtin::array_len(local.tee $load_28_28(self.repr)) {
         $inline_core_prelude_string_wado_String__grow_1: block {
-            break_if $inline_core_prelude_string_wado_String__grow_1 new_used <= local.tee capacity_6(builtin::array_len(self.repr));
+            break_if $inline_core_prelude_string_wado_String__grow_1 new_used <= local.tee capacity_6(builtin::array_len($load_28_28));
             needed = select i32(new_used > 8, new_used, 8);
-            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity_6) * 2_i64), local.tee $contract_arg_1(builtin::i64_extend_i32_s(needed)))), 2147483647_i64)))), 0, self.repr, 0, $load_28);
+            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity_6) * 2_i64), local.tee $contract_arg_1(builtin::i64_extend_i32_s(needed)))), 2147483647_i64)))), 0, $load_28_28, 0, $load_28_27);
             self.repr = new_repr;
         };
     }
-    builtin::array_copy<u8>(self.repr, byte_index + 1, self.repr, byte_index, self.used - byte_index);
+    builtin::array_copy<u8>(local.tee $load_28_28(self.repr), byte_index + 1, $load_28_28, byte_index, self.used - byte_index);
     self.used = new_used;
 }
 

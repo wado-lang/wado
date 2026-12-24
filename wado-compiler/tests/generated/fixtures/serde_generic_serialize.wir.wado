@@ -1491,6 +1491,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
 fn "core:json/core:json/write_plain_key<&core:prelude/string.wado/String>"(buf, name, count) {
     let start_18: i32;
     let start_24: i32;
+    let $load_81: ref Array<u8>;
     if count > 0 {
         if @unlikely(local.tee count(buf.used + 2) > builtin::array_len(buf.repr)) {
             cold_path;
@@ -1498,8 +1499,8 @@ fn "core:json/core:json/write_plain_key<&core:prelude/string.wado/String>"(buf, 
         }
         start_18 = buf.used;
         buf.used = count;
-        builtin::array_copy<u8>(buf.repr, start_18, global:core:json::$const_obj_16, 0, 2);
-        if @unlikely(local.tee count(count + (2 + local.tee start_18(name.used))) > builtin::array_len(buf.repr)) {
+        builtin::array_copy<u8>(local.tee $load_81(buf.repr), start_18, global:core:json::$const_obj_16, 0, 2);
+        if @unlikely(local.tee count(count + (2 + local.tee start_18(name.used))) > builtin::array_len($load_81)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, count);
         }
@@ -1520,8 +1521,8 @@ fn "core:json/core:json/write_plain_key<&core:prelude/string.wado/String>"(buf, 
         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_18, count, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
         unreachable;
     }
-    builtin::array_set<u8>(buf.repr, start_18, 34);
-    if @unlikely(local.tee count(count + (2 + local.tee start_18(name.used))) > builtin::array_len(buf.repr)) {
+    builtin::array_set<u8>(local.tee $load_81(buf.repr), start_18, 34);
+    if @unlikely(local.tee count(count + (2 + local.tee start_18(name.used))) > builtin::array_len($load_81)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, count);
     }
@@ -1580,20 +1581,20 @@ fn "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(
         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(i, $load_232, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
         unreachable;
     }
-    builtin::array_set<u8>(buf.repr, i, 34);
-    if @unlikely(local.tee $load_232($load_232 + (1 + local.tee i(s.used))) > builtin::array_len(buf.repr)) {
+    builtin::array_set<u8>(local.tee $load_238(buf.repr), i, 34);
+    if @unlikely(local.tee $load_232($load_232 + (1 + local.tee i(s.used))) > builtin::array_len($load_238)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, $load_232);
     }
     quad = buf.used;
     buf.used = $load_232;
-    builtin::array_copy<u8>(buf.repr, quad, s.repr, 0, i);
+    builtin::array_copy<u8>(local.tee $load_238(buf.repr), quad, s.repr, 0, i);
     if @unlikely(((0 <= local.tee i(quad + i)) & (i < $load_232)) == 0) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(i, $load_232, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
         unreachable;
     }
-    builtin::array_set<u8>(buf.repr, i, 34);
+    builtin::array_set<u8>($load_238, i, 34);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/string.wado/String>"(f, text) {
@@ -1991,6 +1992,7 @@ fn "core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$ce9bda9252
 
 fn "core:json/core:json/write_plain_key<&core:prelude/string.wado/String>$specialized0"(buf, name, count) {
     let start_18: i32;
+    let $load_81: ref Array<u8>;
     if count > 0 {
         if @unlikely(local.tee count(buf.used + 2) > builtin::array_len(buf.repr)) {
             cold_path;
@@ -1998,8 +2000,8 @@ fn "core:json/core:json/write_plain_key<&core:prelude/string.wado/String>$specia
         }
         start_18 = buf.used;
         buf.used = count;
-        builtin::array_copy<u8>(buf.repr, start_18, global:core:json::$const_obj_16, 0, 2);
-        if @unlikely(local.tee count(count + 7) > builtin::array_len(buf.repr)) {
+        builtin::array_copy<u8>(local.tee $load_81(buf.repr), start_18, global:core:json::$const_obj_16, 0, 2);
+        if @unlikely(local.tee count(count + 7) > builtin::array_len($load_81)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, count);
         }
@@ -2020,8 +2022,8 @@ fn "core:json/core:json/write_plain_key<&core:prelude/string.wado/String>$specia
         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_18, count, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
         unreachable;
     }
-    builtin::array_set<u8>(buf.repr, start_18, 34);
-    if @unlikely(local.tee count(count + 7) > builtin::array_len(buf.repr)) {
+    builtin::array_set<u8>(local.tee $load_81(buf.repr), start_18, 34);
+    if @unlikely(local.tee count(count + 7) > builtin::array_len($load_81)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, count);
     }

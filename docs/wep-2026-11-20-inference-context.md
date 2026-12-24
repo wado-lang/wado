@@ -247,6 +247,11 @@ Each step keeps every fixture passing and deletes what it replaces.
   - a field of an enclosing literal written after a nested one, as in
     `{ a: { b: x }, c: takes_i32(x) }`.
 
+- A struct literal answers a parameter none of its fields mentions where it
+  stands: from the type expected there, else the parameter's default. With
+  `struct Ph<T, P> { a: T }`, `same(Ph { a: 1 }, p)` asks for `P` although
+  `p` settles it, where `same(p, Ph { a: 1 })` compiles.
+
 - A comparison on a derived impl does not wait for its operand. With `x` an
   open `Option<T>`, `let b = x == x;` is refused as not implementing `Eq`,
   though a later statement settles `T` to a type that does.

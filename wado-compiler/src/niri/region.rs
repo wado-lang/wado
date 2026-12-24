@@ -174,9 +174,6 @@ pub enum RegionRefusal {
     /// A write whose place roots in no local, so the frame cannot say what it
     /// lands on. Unaccountable, not absent.
     UnaccountableWrite,
-    /// A write to a local declared outside the block, which the frame does not
-    /// own.
-    OuterWrite,
 }
 
 impl RegionRefusal {
@@ -189,15 +186,14 @@ impl RegionRefusal {
             Self::OpaqueCall => "it calls through a closure or the component boundary",
             Self::UnrunnableCall => "it calls a function the engine cannot run",
             Self::UnaccountableWrite => "it writes a place that roots in no local",
-            Self::OuterWrite => "it writes a local it does not own",
         }
     }
 }
 
-/// What a frame would need to run `block`: the outer locals it only reads, and
-/// the first fact that disqualifies it. A write is an `Assign` target, a `&mut`,
-/// or a `&mut` parameter per the callee's signature, the signature being
-/// the only reliable witness.
+/// What a frame would need to run `block`: the outer locals it only reads, those
+/// it writes, and the first fact that disqualifies it. A write is an `Assign`
+/// target, a `&mut`, or a `&mut` parameter per the callee's signature, the
+/// signature being the only reliable witness.
 ///
 /// The walk finishes past a refusal, since the two answers are independent:
 /// stopping there would hide the reads after it, and a block reading a runtime
@@ -304,14 +300,16 @@ pub(super) fn region_needs(
         });
     });
     let mut out = Vec::new();
-    let mut writes_outer = false;
+    let mut outer_writes = Vec::new();
     for (index, ty) in mentioned {
         if declared.contains(index) {
             continue;
         }
         if written.contains(index) {
-            writes_outer = true;
-            refusal.get_or_insert(RegionRefusal::OuterWrite);
+            outer_writes.push(OuterWrite {
+                index,
+                names_elsewhere: ty.is_none_or(|ty| type_table.names_elsewhere(ty)),
+            });
             continue;
         }
         out.push(FreeRead {
@@ -324,19 +322,18 @@ pub(super) fn region_needs(
     RegionNeeds {
         free_reads: out,
         refusal,
-        writes_outer,
+        outer_writes,
         unrunnable_callees,
     }
 }
 
-/// What running `block` as a frame would take. A region with no refusal and no
-/// free reads depends on nothing outside itself, so it denotes a constant.
+/// What running `block` as a frame would take. A region with no refusal that
+/// mentions no outer local depends on nothing outside itself, so it denotes a
+/// constant.
 pub(super) struct RegionNeeds {
     pub(super) free_reads: Vec<FreeRead>,
     pub(super) refusal: Option<RegionRefusal>,
-    /// Whether an outer local is written. `refusal` may name an earlier fact
-    /// instead, since the walk keeps the first it meets.
-    pub(super) writes_outer: bool,
+    pub(super) outer_writes: Vec<OuterWrite>,
     /// Every callee a frame could not run, where `refusal` names only the first.
     pub(super) unrunnable_callees: Vec<FuncId>,
 }
@@ -348,6 +345,13 @@ pub(super) struct RegionNeeds {
 pub(super) struct FreeRead {
     pub(super) index: u32,
     pub(super) writable_reference: bool,
+}
+
+/// A local a region writes without declaring, and whether it names storage
+/// rather than holding a value, so that a write through it lands elsewhere.
+pub(super) struct OuterWrite {
+    pub(super) index: u32,
+    pub(super) names_elsewhere: bool,
 }
 
 /// Whether `ty` is a reference something can write through: `&mut`. A `&` only

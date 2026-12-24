@@ -1,0 +1,29 @@
+// A struct's keys are constants, so whether one needs escaping is settled at
+// compile time: no scan of a key is left. A key that does need it is written
+// escaped.
+
+use { to_string } from "core:json";
+use { println, Stdout } from "core:cli";
+
+struct Area {
+    area_id: i64,
+    #[wire(name = "block\"id")]
+    block_id: i64,
+    price_id: i64,
+}
+
+export fn run() with Stdout {
+    let area = Area {
+        area_id: builtin::black_box(7 as i64),
+        block_id: builtin::black_box(8 as i64),
+        price_id: builtin::black_box(9 as i64),
+    };
+    println(to_string(&area).unwrap());
+}
+
+__DATA__
+{
+    "stdout": "{\"area_id\":7,\"block\\\"id\":8,\"price_id\":9}\n",
+    "wir_pass": {"O2": ["nir/const_fold", "nir/const_fold_post_global"]},
+    "wir_not_expect:O2": ["json_escape_free"]
+}

@@ -112,6 +112,7 @@ pub use inline::InlineLog;
 use inline::inline_functions;
 pub(crate) use inline::is_constant_arg;
 use licm::apply_licm;
+use load_reuse::LentArrays;
 use match_to_switch::match_to_switch_globals;
 use mod_ref::{SummaryCache, summarize};
 use scalar_forward::forward_scalar_temps;
@@ -364,7 +365,7 @@ fn shape_for_wir(
     // Again after the passes since the loop, which copy and hoist reads: a
     // versioned loop's two arms, a hoisted bound, a scalar's shadow init.
     run_bounded_fixpoint("nir/load_reuse", project, profiler, exec, |p, g| {
-        load_reuse::reuse_loads(p, g, &mut heap_effects)
+        load_reuse::reuse_loads(p, g, &mut heap_effects, LentArrays::Reused)
     });
     run_bounded_fixpoint("nir/overwritten_stores", project, profiler, exec, |p, g| {
         overwritten_stores::elide_overwritten_stores(p, g, &mut heap_effects)
@@ -765,14 +766,14 @@ pub mod pass_dump {
 
     /// What one compile skips, and how many times it has run each pass, which
     /// an `@<n>` entry counts from the compile's start.
-    #[derive(Clone, Default)]
+    #[derive(Default)]
     pub struct Skips {
         passes: Vec<String>,
-        counts: Arc<Mutex<IndexMap<String, u32>>>,
+        counts: Mutex<IndexMap<String, u32>>,
     }
 
     thread_local! {
-        static SKIPPED: RefCell<Skips> = RefCell::default();
+        static SKIPPED: RefCell<Arc<Skips>> = RefCell::default();
     }
 
     /// While it lives, the passes and decisions
@@ -782,33 +783,34 @@ pub mod pass_dump {
     /// another (a Kiln generator's) skips its own list and counts its own
     /// passes, and the outer one's come back when it ends.
     pub struct SkipScope {
-        outer: Skips,
+        outer: Arc<Skips>,
     }
 
     impl SkipScope {
         /// A compile's scope, skipping `passes`.
         pub fn enter(passes: &[String]) -> Self {
-            Self::resume(&Skips {
+            Self::resume(&Arc::new(Skips {
                 passes: passes.to_vec(),
-                counts: Arc::default(),
-            })
+                counts: Mutex::default(),
+            }))
         }
 
         /// The scope `current` returned on another thread, its counts shared.
-        pub fn resume(skips: &Skips) -> Self {
-            let outer = SKIPPED.replace(skips.clone());
+        /// It runs once per visited function, so it allocates nothing.
+        pub fn resume(skips: &Arc<Skips>) -> Self {
+            let outer = SKIPPED.replace(Arc::clone(skips));
             Self { outer }
         }
 
         /// What this thread skips, for a visit on another thread to resume.
-        pub fn current() -> Skips {
-            SKIPPED.with_borrow(Clone::clone)
+        pub fn current() -> Arc<Skips> {
+            SKIPPED.with_borrow(Arc::clone)
         }
     }
 
     impl Drop for SkipScope {
         fn drop(&mut self) {
-            SKIPPED.set(std::mem::take(&mut self.outer));
+            SKIPPED.with_borrow_mut(|skips| std::mem::swap(skips, &mut self.outer));
         }
     }
 
@@ -1137,7 +1139,7 @@ fn run_optimization_passes(
             // After `const_fold`, which forwards the stored constants, so what
             // is left to reuse is a value only a local can carry.
             gated!("nir/load_reuse", GatedPass::LoadReuse, |p, g| {
-                load_reuse::reuse_loads(p, g, &mut heap_effects)
+                load_reuse::reuse_loads(p, g, &mut heap_effects, LentArrays::InPlace)
             });
             // After `load_reuse`, which leaves a store's value to the reads it
             // fed, so no read is left between it and the next store.

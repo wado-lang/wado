@@ -353,7 +353,7 @@ fn "core:prelude/traits.wado/./assoc_default_body_ref_assoc_type_selects_ref_imp
     let pair: i32;
     let x: i64;
     let q: u64;
-    let arr: ref Array<u8>;
+    let $load_566: ref Array<u8>;
     if @unlikely(local.tee new_used_24(f.used + 1) > builtin::array_len(f.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_24);
@@ -374,8 +374,8 @@ fn "core:prelude/traits.wado/./assoc_default_body_ref_assoc_type_selects_ref_imp
     }
     start_25 = f.used;
     f.used = new_used_24;
-    builtin::array_copy<u8>(f.repr, start_25, global:core:prelude/traits.wado::$const_obj_23, 0, 2);
-    if @unlikely(local.tee new_used_24(new_used_24 + 1) > builtin::array_len(f.repr)) {
+    builtin::array_copy<u8>(local.tee $load_566(f.repr), start_25, global:core:prelude/traits.wado::$const_obj_23, 0, 2);
+    if @unlikely(local.tee new_used_24(new_used_24 + 1) > builtin::array_len($load_566)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_24);
     }
@@ -467,21 +467,21 @@ fn "core:prelude/traits.wado/./assoc_default_body_ref_assoc_type_selects_ref_imp
     }
     start_25 = f.used;
     f.used = new_used_24;
-    arr = f.repr;
+    $load_566 = f.repr;
     self = start_25 + self;
     b57: block {
         l58: loop {
             break_if b57 (self - start_25) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
-            builtin::array_set<u8>(arr, self - 2, 48 + tens);
+            builtin::array_set<u8>($load_566, self - 1, (48 + pair) - (tens * 10));
+            builtin::array_set<u8>($load_566, self - 2, 48 + tens);
             self = self - 2;
             x = q;
             continue l58;
         };
     };
     if self > start_25 {
-        builtin::array_set<u8>(arr, start_25, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+        builtin::array_set<u8>($load_566, start_25, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     if @unlikely(local.tee self(new_used_24 + 2) > builtin::array_len(f.repr)) {
         cold_path;
