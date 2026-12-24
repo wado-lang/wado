@@ -388,25 +388,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } else {
             Vec::new()
         };
-        let block_slots = self.blanket_block_slots(blanket_def, receiver_type_id, &trait_args);
+        let from_receiver = self.blanket_fill(blanket_def, receiver_type_id);
+        let fill = HeaderFill {
+            slots: self.blanket_block_slots(blanket_def, receiver_type_id, &trait_args),
+            rows: from_receiver.rows.clone(),
+        };
         if sets_params {
-            let from_receiver = self.blanket_fill(blanket_def, receiver_type_id);
-            let from_trait_args: TypeArgMap = block_slots
+            let from_trait_args: TypeArgMap = (fill.slots)
                 .iter()
                 .filter(|(slot, _)| !from_receiver.slots.contains_key(*slot))
                 .map(|(&slot, &arg)| (slot, arg))
                 .collect();
             self.owe_trait_arg_bounds(blanket_def, &from_receiver, &from_trait_args, span);
         }
-        let (param_types, return_type) = self.blanket_static_in(blanket_def, method, &block_slots);
+        let (param_types, return_type) = self.blanket_static_in(blanket_def, method, &fill.slots);
         // The template is written against the blanket parameter, which the
         // monomorphizer binds to the receiver. A default and a bound of the
         // method read the block's parameters as the call solved them.
-        let frame = SettledFrame::of_block(
-            &mut self.tysys.type_table.borrow_mut(),
-            blanket_def,
-            &block_slots,
-        );
+        let frame =
+            SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), blanket_def, &fill);
         let impl_args = self.tysys.frame_args(trait_decl, &frame);
 
         let mut written = method_type_args.to_vec();
@@ -448,7 +448,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     {
                         return answer;
                     }
-                    let at_receiver = self.substitute_map_in_frame(&block_slots, slot);
+                    let at_receiver = self.substitute_map_in_frame(&fill.slots, slot);
                     if at_receiver == slot {
                         var
                     } else {

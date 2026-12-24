@@ -1900,16 +1900,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .map(Some)
                     .collect()
             } else if let ([], &BoundImpls::One(block)) = (&in_force[..], &impls) {
-                let slots = self
+                let fill = self
                     .tysys
-                    .impl_receiver_slots(&self.annotate_ctx, block, subject);
+                    .impl_receiver_fill(&self.annotate_ctx, block, subject);
                 let mut table = self.tysys.type_table.borrow_mut();
-                table
-                    .impl_trait_args(block)
-                    .to_vec()
+                fill.trait_args(&mut table, block)
                     .into_iter()
                     .map(|arg| {
-                        let arg = table.substitute_type_params(arg, &slots);
                         // What the block leaves to its own parameters says nothing.
                         (!table.contains_type_param(arg)).then_some(arg)
                     })

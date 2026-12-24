@@ -613,7 +613,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .tysys
             .impl_slots(&self.annotate_ctx, id, &declaring_args);
         slots.extend(written);
-        let frame = SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), id, &slots);
+        let ask = ImplAsk::Positions(&declaring_args);
+        let fill = self.tysys.header_fill(id, ask, slots);
+        let frame = SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), id, &fill);
         (declaring_args, frame)
     }
 

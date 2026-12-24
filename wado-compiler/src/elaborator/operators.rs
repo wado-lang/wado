@@ -21,7 +21,6 @@ use super::control_flow::break_values;
 use super::expr::{IndexAccess, int_literal_repr, negated_literal};
 use super::pending_selection::{PendingOp, PendingOperator};
 use super::scope::{BoundsOf, ScopedBound};
-use super::solver_bridge::ImplAsk;
 use super::synth::KeyedAccess;
 use super::trait_query::primitive_has_operator;
 use super::transposition::{Clean, Path, Reading, Step, Transposition, field_path, target_reads};
@@ -2544,11 +2543,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let instance_args = match (resolved.impl_def, args.first()) {
             (Some(block), Some(&(_, span))) => {
                 let operands: Vec<TypeId> = args.iter().map(|&(arg, _)| arg).collect();
-                let slots =
-                    self.tysys
-                        .impl_receiver_slots(&self.annotate_ctx, block, receiver_head);
-                let ask = ImplAsk::receiver(receiver_head);
-                let given = self.tysys.header_fill(block, ask, slots);
+                let given = self
+                    .tysys
+                    .impl_receiver_fill(&self.annotate_ctx, block, receiver_head);
                 self.slot_instance_args(
                     block,
                     given,

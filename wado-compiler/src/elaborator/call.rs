@@ -25,7 +25,7 @@ use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticRecei
 use super::method_lookup::settled_args;
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams};
 use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
-use super::sig::{DeclSig, MethodSig, Param};
+use super::sig::{DeclSig, HeaderFill, MethodSig, Param};
 use super::static_call::ReceiverId;
 use super::trait_env;
 use super::trait_env::ImplTargetKey;
@@ -415,15 +415,12 @@ pub(super) struct SettledFrame {
 }
 
 impl SettledFrame {
-    /// Impl block `def` at `slots`, its slots at its receiver. The trait
-    /// arguments are the ones the block writes, whether or not the call wrote
-    /// them.
-    pub(super) fn of_block(table: &mut TypeTable, def: DefId, slots: &TypeArgMap) -> Self {
+    /// Impl block `def` at `fill`. The trait arguments are the ones the block
+    /// writes, whether or not the call wrote them.
+    pub(super) fn of_block(table: &mut TypeTable, def: DefId, fill: &HeaderFill) -> Self {
         Self {
-            impl_bindings: impl_slot_bindings(table, def, slots),
-            trait_args: (table.impl_trait_args(def).to_vec().into_iter())
-                .map(|arg| table.substitute_type_params(arg, slots))
-                .collect(),
+            impl_bindings: impl_slot_bindings(table, def, &fill.slots),
+            trait_args: fill.trait_args(table, def),
         }
     }
 }

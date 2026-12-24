@@ -649,19 +649,19 @@ impl TypeSystem {
         }
     }
 
-    /// The slots impl block `def`'s target binds at `receiver`: its positions
-    /// at the link of the receiver's newtype chain the target declares, or, a
-    /// target naming no declaration (a value blanket's parameter), the
-    /// receiver whole.
-    pub(super) fn impl_receiver_slots(
+    /// What impl block `def`'s target binds at `receiver`: its positions at the
+    /// link of the receiver's newtype chain the target declares, or, a target
+    /// naming no declaration (a value blanket's parameter), the receiver whole.
+    pub(super) fn impl_receiver_fill(
         &self,
         ctx: &Scope,
         def: DefId,
         receiver: TypeId,
-    ) -> TypeArgMap {
+    ) -> HeaderFill {
         let decl = self.type_table.borrow().impl_target_decl(def);
         let Some(decl) = decl else {
-            return self.impl_slots_asked(ctx, def, ImplAsk::receiver(receiver));
+            let ask = ImplAsk::receiver(receiver);
+            return self.header_fill(def, ask, self.impl_slots_asked(ctx, def, ask));
         };
         let args = {
             let table = self.type_table.borrow();
@@ -673,7 +673,8 @@ impl TypeSystem {
                     .expect("a receiver reaches the declaration its impl targets")
             }
         };
-        self.impl_slots(ctx, def, &args)
+        let slots = self.impl_slots(ctx, def, &args);
+        self.header_fill(def, ImplAsk::Positions(&args), slots)
     }
 
     /// Whether every head inside the impl target argument `arg` names a
@@ -1733,10 +1734,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // writes is answered by the caller's own bounds.
                 let fn_bound = {
                     let mut table = self.tysys.type_table.borrow_mut();
-                    table.declared_fn_bound(slot).map(|bound| {
-                        let bound = table.substitute_effect_rows(bound, &space.rows);
-                        table.substitute_type_params(bound, &space.slots)
-                    })
+                    table
+                        .declared_fn_bound(slot)
+                        .map(|bound| space.read(&mut table, bound))
                 };
                 if let Some(bound) = fn_bound {
                     let bound = self.answer_frame_projections(bound);
@@ -4672,16 +4672,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         else {
             return container;
         };
-        let slots = self
+        let fill = self
             .tysys
-            .impl_receiver_slots(&self.annotate_ctx, def, container);
+            .impl_receiver_fill(&self.annotate_ctx, def, container);
         let index_type = {
             let mut table = self.tysys.type_table.borrow_mut();
-            let written = table.impl_trait_args(def).to_vec();
-            let [index_type] = written[..] else {
+            let [index_type] = fill.trait_args(&mut table, def)[..] else {
                 unreachable!("an indexing trait takes its key as its one argument");
             };
-            table.substitute_type_params(index_type, &slots)
+            index_type
         };
         self.equate(key, index_type);
         self.apply_infer_holes(container)

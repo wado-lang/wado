@@ -635,6 +635,21 @@ pub(crate) struct HeaderFill {
     pub(crate) rows: EffectRows,
 }
 
+impl HeaderFill {
+    /// `ty`, written in the block, as it reads at the use.
+    pub(crate) fn read(&self, table: &mut TypeTable, ty: TypeId) -> TypeId {
+        // The rows first: what fills a slot may name the use site's own.
+        let ty = table.substitute_effect_rows(ty, &self.rows);
+        table.substitute_type_params(ty, &self.slots)
+    }
+
+    /// The arguments block `def` writes to its trait, as they read at the use.
+    pub(crate) fn trait_args(&self, table: &mut TypeTable, def: DefId) -> Vec<TypeId> {
+        let written = table.impl_trait_args(def).to_vec();
+        (written.into_iter().map(|arg| self.read(table, arg))).collect()
+    }
+}
+
 impl ImplSig {
     /// The signature at `fill` — the one way a use site reads an [`ImplSig`],
     /// mirroring [`DeclSig::instantiate`].
@@ -644,11 +659,7 @@ impl ImplSig {
         fill: &HeaderFill,
     ) -> InstantiatedImplSig {
         let mut table = type_table.borrow_mut();
-        // The rows first: what fills a slot may name the use site's own.
-        let mut at_fill = |ty| {
-            let ty = table.substitute_effect_rows(ty, &fill.rows);
-            table.substitute_type_params(ty, &fill.slots)
-        };
+        let mut at_fill = |ty| fill.read(&mut table, ty);
         InstantiatedImplSig {
             trait_type_args: self
                 .trait_type_args
