@@ -1,0 +1,173 @@
+//! Runs a future through several of its own yields in one executor poll.
+//!
+//! wasmtime yields to the executor before it starts each call the host makes
+//! into a guest. A worker that returned to tokio at each of those would switch
+//! between tasks once per request, and lose the cache every time.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::task::{Context, Poll, Wake, Waker};
+
+use futures::task::AtomicWaker;
+
+/// How many times the executor's one poll may poll the future. The executor
+/// runs nothing else on this thread in between, the connections included. So a
+/// larger bound starves the worker of requests, and a smaller one switches
+/// tasks more often. The `http_routing` benchmark is what to sweep it on, at
+/// one worker and at four.
+const MAX_TURNS: usize = 16;
+
+/// Nobody is polling: a wake goes to the executor.
+const PARKED: u8 = 0;
+/// A poll is running, and nothing has woken the future since it began.
+const POLLING: u8 = 1;
+/// The future was woken while its poll was running.
+const WOKEN: u8 = 2;
+
+/// The waker the future sees. It holds back a wake that arrives during a poll,
+/// which [`BatchYields`] answers by polling again.
+struct TurnWaker {
+    state: AtomicU8,
+    executor: AtomicWaker,
+}
+
+impl Wake for TurnWaker {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        let held = self
+            .state
+            .compare_exchange(POLLING, WOKEN, Ordering::AcqRel, Ordering::Acquire);
+        if held == Err(PARKED) {
+            self.executor.wake();
+        }
+    }
+}
+
+/// Polls `F` again, up to [`MAX_TURNS`] times, when it was woken while its
+/// poll ran.
+pub(crate) struct BatchYields<F> {
+    future: Pin<Box<F>>,
+    turn: Arc<TurnWaker>,
+    waker: Waker,
+}
+
+impl<F: Future> BatchYields<F> {
+    pub(crate) fn new(future: F) -> Self {
+        let turn = Arc::new(TurnWaker {
+            state: AtomicU8::new(PARKED),
+            executor: AtomicWaker::new(),
+        });
+        Self {
+            future: Box::pin(future),
+            waker: Waker::from(Arc::clone(&turn)),
+            turn,
+        }
+    }
+}
+
+impl<F: Future> Future for BatchYields<F> {
+    type Output = F::Output;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
+        let this = &mut *self;
+        this.turn.executor.register(cx.waker());
+        let mut turn_cx = Context::from_waker(&this.waker);
+        for _ in 0..MAX_TURNS {
+            this.turn.state.store(POLLING, Ordering::Release);
+            if let Poll::Ready(output) = this.future.as_mut().poll(&mut turn_cx) {
+                return Poll::Ready(output);
+            }
+            if this.turn.state.swap(PARKED, Ordering::AcqRel) == POLLING {
+                return Poll::Pending;
+            }
+        }
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::future::poll_fn;
+    use std::sync::Mutex;
+    use std::sync::atomic::AtomicUsize;
+
+    use super::*;
+
+    /// Counts the wakes that reach the executor.
+    #[derive(Default)]
+    struct Executor {
+        wakes: AtomicUsize,
+    }
+
+    impl Wake for Executor {
+        fn wake(self: Arc<Self>) {
+            self.wakes.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    impl Executor {
+        fn poll<F: Future>(self: &Arc<Self>, future: &mut BatchYields<F>) -> Poll<F::Output> {
+            let waker = Waker::from(Arc::clone(self));
+            Pin::new(future).poll(&mut Context::from_waker(&waker))
+        }
+
+        fn wakes(&self) -> usize {
+            self.wakes.load(Ordering::Relaxed)
+        }
+    }
+
+    /// Yields `yields` times, then ends.
+    async fn yielding(yields: usize) {
+        let mut left = yields;
+        poll_fn(move |cx| {
+            if left == 0 {
+                return Poll::Ready(());
+            }
+            left -= 1;
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        })
+        .await;
+    }
+
+    #[test]
+    fn yields_within_the_bound_take_one_executor_poll() {
+        let executor = Arc::new(Executor::default());
+        let mut future = BatchYields::new(yielding(MAX_TURNS - 1));
+        assert!(executor.poll(&mut future).is_ready());
+        assert_eq!(executor.wakes(), 0);
+    }
+
+    #[test]
+    fn a_future_past_the_bound_goes_back_to_the_executor() {
+        let executor = Arc::new(Executor::default());
+        let mut future = BatchYields::new(yielding(MAX_TURNS));
+        assert!(executor.poll(&mut future).is_pending());
+        assert_eq!(executor.wakes(), 1);
+        assert!(executor.poll(&mut future).is_ready());
+    }
+
+    #[test]
+    fn a_wake_between_polls_reaches_the_executor() {
+        let executor = Arc::new(Executor::default());
+        let polls = AtomicUsize::new(0);
+        let inner: Mutex<Option<Waker>> = Mutex::new(None);
+        let mut future = BatchYields::new(poll_fn(|cx| {
+            polls.fetch_add(1, Ordering::Relaxed);
+            *inner.lock().unwrap() = Some(cx.waker().clone());
+            Poll::<()>::Pending
+        }));
+        assert!(executor.poll(&mut future).is_pending());
+        assert_eq!(polls.load(Ordering::Relaxed), 1);
+        assert_eq!(executor.wakes(), 0);
+
+        inner.lock().unwrap().take().unwrap().wake();
+        assert_eq!(executor.wakes(), 1);
+    }
+}
