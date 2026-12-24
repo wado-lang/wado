@@ -1,0 +1,25 @@
+// `Self` in a supertrait clause is the type the clause binds, not the receiver
+// of the method whose bound reaches it.
+trait HasBase with () { type Base; }
+trait Super with () { type Out; fn out(&self) -> Self::Out; }
+trait Sub: Super<Out = Self::Base> + HasBase with () {}
+
+struct A {}
+impl HasBase for A { type Base = i32; }
+impl Super for A { type Out = i32; fn out(&self) -> i32 { return 1; } }
+impl Sub for A {}
+
+struct R {}
+impl HasBase for R { type Base = String; }
+impl R {
+    fn take<T: Sub>(&self, t: T) -> T::Out { return t.out(); }
+    fn make<T: Sub>(t: T) -> T::Out { return t.out(); }
+}
+
+test {
+    assert R {}.take(A {}) == 1;
+    assert R::make(A {}) == 1;
+}
+
+__DATA__
+{"test": {}}

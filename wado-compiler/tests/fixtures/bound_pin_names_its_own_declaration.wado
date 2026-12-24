@@ -1,0 +1,22 @@
+// A bound's pin may name the declaration it bounds. What the pin writes is held
+// to its bounds where it is written, and reading it again asks nothing.
+trait Src with () { type Item; }
+
+struct Knot<T: Src<Item = Knot<T>>> { t: T }
+struct Loop {}
+impl Src for Loop { type Item = Knot<Loop>; }
+fn tie<A: Src<Item = Knot<A>>>(k: Knot<A>) -> A { return k.t; }
+
+struct Left<T: Src<Item = Right<T>>> { t: T }
+struct Right<T: Src<Item = Right<T>>> { t: T }
+struct Turn {}
+impl Src for Turn { type Item = Right<Turn>; }
+
+test {
+    let _ = tie(Knot { t: Loop {} });
+    let left = Left { t: Turn {} };
+    let _ = Right { t: left.t };
+}
+
+__DATA__
+{"test": {}}

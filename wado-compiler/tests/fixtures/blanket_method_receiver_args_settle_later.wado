@@ -1,0 +1,57 @@
+// A blanket's bound constrains the receiver whole: a method called while an
+// argument of the receiver is still open is checked at the receiver the later
+// use settles, never at one of its arguments.
+
+struct Duo<A, B> {
+    a: List<A>,
+    b: List<B>,
+}
+
+impl<A, B> Duo<A, B> {
+    fn make() -> Duo<A, B> {
+        return Duo { a: [], b: [] };
+    }
+}
+
+trait Holds {}
+
+impl Holds for Duo<i32, bool> {}
+
+trait Tag with () {
+    fn tag(&self) -> i32;
+}
+
+impl<X: Holds> Tag for X {
+    fn tag(&self) -> i32 {
+        return 3;
+    }
+}
+
+trait RefTag with () {
+    fn ref_tag(self) -> i32;
+}
+
+impl<X: Holds> RefTag for &X {
+    fn ref_tag(self) -> i32 {
+        return 4;
+    }
+}
+
+fn takes(d: &Duo<i32, bool>) -> bool {
+    return d.b.is_empty();
+}
+
+test {
+    let e = Duo::<i32, _>::make();
+    assert e.tag() == 3;
+    assert takes(&e);
+}
+
+test "a blanket over a reference" {
+    let e = Duo::<i32, _>::make();
+    assert (&e).ref_tag() == 4;
+    assert takes(&e);
+}
+
+__DATA__
+{"test": {}}

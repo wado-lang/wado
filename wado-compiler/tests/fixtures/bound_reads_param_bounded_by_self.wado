@@ -1,0 +1,52 @@
+// One impl parameter's bound reads another's associated type, whose own bounds
+// name `Self`.
+
+trait Src with () {
+    type Item;
+    fn get(&self) -> Self::Item;
+}
+
+trait Uses<T> with () {
+    fn uses(&self) -> i32;
+}
+
+trait Conv<T> with () {
+    fn conv(&self, v: T) -> i32;
+}
+
+trait Show with () {
+    fn show(&self) -> i32;
+}
+
+struct Pair<A, B> {
+    a: A,
+    b: B,
+}
+
+impl<T: Conv<U::Item>, U: Src + Uses<Self>> Show for Pair<T, U> {
+    fn show(&self) -> i32 { return self.a.conv(self.b.get()); }
+}
+
+struct Ints {
+    n: i32,
+}
+
+impl Src for Ints {
+    type Item = i32;
+    fn get(&self) -> i32 { return self.n; }
+}
+
+struct Plus {}
+
+impl Conv<i32> for Plus {
+    fn conv(&self, v: i32) -> i32 { return v + 1; }
+}
+
+impl Uses<Pair<Plus, Ints>> for Ints {
+    fn uses(&self) -> i32 { return 0; }
+}
+
+test "a bound is read with every parameter's bounds in force" {
+    let pair = Pair { a: Plus {}, b: Ints { n: 4 } };
+    assert pair.show() == 5;
+}

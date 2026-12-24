@@ -49,6 +49,8 @@ pub struct Logger<'a, H: CompilerHost> {
     /// Nesting depth of [`Logger::quiet`] scopes. While non-zero, an error is
     /// dropped instead of emitted and does not count.
     quiet_depth: Cell<usize>,
+    /// What the innermost [`Logger::withholding`] scope has kept back.
+    withheld: std::cell::RefCell<Option<Withheld>>,
     /// Error diagnostics already emitted. A signature is walked by more than
     /// one phase, and the same message at the same place is the same fault —
     /// saying it twice gives the reader nothing to act on.
@@ -66,6 +68,14 @@ pub struct Logger<'a, H: CompilerHost> {
     /// Nesting depth of [`Logger::judged_here`] scopes. While non-zero, no
     /// diagnostic is left to another compile.
     judged_here_depth: Cell<usize>,
+}
+
+/// The errors one [`Logger::withholding`] scope kept back.
+struct Withheld {
+    /// The scope's own quiet depth. A [`Logger::quiet`] query nested in it
+    /// answers by erring, so what that drops is no fault of the scope's.
+    depth: usize,
+    faults: hashmap::IndexSet<String>,
 }
 
 /// Holds a [`Logger::quiet`] or [`Logger::judged_here`] open for as long as it
@@ -89,6 +99,7 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
             error_count: Cell::new(0),
             offered_error_count: Cell::new(0),
             quiet_depth: Cell::new(0),
+            withheld: std::cell::RefCell::default(),
             reported: std::cell::RefCell::default(),
             parses: std::cell::RefCell::default(),
             asset_origins: std::cell::RefCell::default(),
@@ -159,6 +170,20 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
         }
     }
 
+    /// Run `body` in a [`Self::quiet`] scope, and answer the faults it kept
+    /// back as well: each by its place and its code, since the message names
+    /// types that a later run of the same walk may read differently.
+    pub fn withholding<R>(&self, body: impl FnOnce() -> R) -> (R, hashmap::IndexSet<String>) {
+        let _quiet = self.quiet();
+        let outer = self.withheld.replace(Some(Withheld {
+            depth: self.quiet_depth.get(),
+            faults: hashmap::IndexSet::default(),
+        }));
+        let answer = body();
+        let own = self.withheld.replace(outer);
+        (answer, own.expect("the scope set it").faults)
+    }
+
     /// Whether a [`Self::quiet`] scope is open, so a walk that only reports
     /// can skip the work.
     pub fn is_quiet(&self) -> bool {
@@ -185,6 +210,11 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
         // the resolved one.
         let diag = self.attributed(diag);
         if self.quiet_depth.get() > 0 {
+            if let Some(withheld) = self.withheld.borrow_mut().as_mut()
+                && withheld.depth == self.quiet_depth.get()
+            {
+                withheld.faults.insert(Self::place(&diag));
+            }
             return Ok(());
         }
         self.offered_error_count
@@ -208,11 +238,21 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
     /// message. `None` where the span names no file — an offset alone is not a
     /// place.
     fn identity(diag: &Diagnostic) -> Option<String> {
-        let span = diag.span.as_ref().filter(|span| !span.file.is_empty())?;
+        diag.span.as_ref().filter(|span| !span.file.is_empty())?;
         Some(format!(
-            "{}:{}:{}\u{1}{:?}\u{1}{:?}\u{1}{}",
-            span.file, span.line, span.column, diag.severity, diag.code, diag.message
+            "{}\u{1}{:?}\u{1}{}",
+            Self::place(diag),
+            diag.severity,
+            diag.message
         ))
+    }
+
+    /// Where `diag` lies, and under which code.
+    fn place(diag: &Diagnostic) -> String {
+        let at = (diag.span.as_ref())
+            .map(|span| format!("{}:{}:{}", span.file, span.line, span.column))
+            .unwrap_or_default();
+        format!("{at}\u{1}{:?}", diag.code)
     }
 
     /// Name the file a located diagnostic's coordinates index, from the span's

@@ -1,0 +1,40 @@
+// A numeric literal no context answers takes its default where it stands
+// (spec-literals.md § Where a literal's context ends), so it settles the
+// element type its receiver left open.
+trait Marked with () { fn m(&self) -> i32; }
+impl Marked for i32 { fn m(&self) -> i32 { return *self; } }
+
+struct Holder<T> { items: List<T> }
+impl<T: Marked> Holder<T> {
+    fn empty() -> Holder<T> { return Holder { items: [] }; }
+    fn push(&mut self, t: T) { self.items.push(t); }
+    fn total(&self) -> i32 {
+        let mut sum = 0;
+        for let item of &self.items { sum += item.m(); }
+        return sum;
+    }
+}
+
+fn empty<T: Marked>() -> List<T> { return []; }
+
+test {
+    let mut plain = List::with_capacity(3);
+    plain.push(3);
+    assert plain.len() == 1;
+
+    let mut negated = List::with_capacity(3);
+    negated.push(-(1.5 + 2.0));
+    assert negated.len() == 1;
+
+    let mut held = Holder::empty();
+    held.push(3);
+    held.push(4);
+    assert held.total() == 7;
+
+    let mut bounded = empty();
+    bounded.push(3);
+    assert bounded[0].m() == 3;
+}
+
+__DATA__
+{"test": {}}

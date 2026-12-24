@@ -206,6 +206,86 @@ pub fn holds_with_args(
     Query::new(program, env).holds(ty, trait_, args)
 }
 
+<<<<<<< HEAD
+||||||| 4d0464ba83c
+/// What the bounds in force on the parameter at `index` pin `trait_`'s
+/// `assoc` to, among the bounds whose arguments `at` admits: `None` where
+/// they pin none, or disagree.
+fn stated_pin(
+    env: &Env,
+    index: u32,
+    trait_: TraitDeclId,
+    assoc: AssocId,
+    at: impl Fn(&WrittenArgs) -> bool,
+) -> Option<SolverType> {
+    let mut stated = (env.param_assoc.get(index as usize).into_iter().flatten())
+        .filter(|eq| eq.trait_ == trait_ && eq.assoc == assoc && at(&eq.args))
+        .map(|eq| &eq.ty);
+    let first = stated.next()?;
+    stated.all(|other| other == first).then(|| first.clone())
+}
+
+/// Whether a pin a bound on `subject` writes at its arguments states the
+/// member of `trait_` at `args`: the bound's arguments answer for those.
+fn pinned_at<'a>(
+    program: &'a Program,
+    subject: &'a SolverType,
+    trait_: TraitDeclId,
+    args: &'a WrittenArgs,
+) -> impl Fn(&WrittenArgs) -> bool + 'a {
+    move |written| {
+        let bound = ParamBound {
+            trait_,
+            args: written.clone(),
+        };
+        bound_answers(program, subject, &bound, trait_, args) == Verdict::Holds(())
+    }
+}
+
+=======
+/// `args` with each projection they name replaced by the member it reads:
+/// `Conv<<Ints as Src>::Item>` asks what `Conv<i32>` does.
+#[must_use]
+pub fn args_at_members(program: &Program, env: &Env, args: &WrittenArgs) -> WrittenArgs {
+    let mut query = Query::new(program, env);
+    args.map(|arg| query.normalized(arg))
+}
+
+/// What the bounds in force on the parameter at `index` pin `trait_`'s
+/// `assoc` to, among the bounds whose arguments `at` admits: `None` where
+/// they pin none, or disagree.
+fn stated_pin(
+    env: &Env,
+    index: u32,
+    trait_: TraitDeclId,
+    assoc: AssocId,
+    at: impl Fn(&WrittenArgs) -> bool,
+) -> Option<SolverType> {
+    let mut stated = (env.param_assoc.get(index as usize).into_iter().flatten())
+        .filter(|eq| eq.trait_ == trait_ && eq.assoc == assoc && at(&eq.args))
+        .map(|eq| &eq.ty);
+    let first = stated.next()?;
+    stated.all(|other| other == first).then(|| first.clone())
+}
+
+/// Whether a pin a bound on `subject` writes at its arguments states the
+/// member of `trait_` at `args`: the bound's arguments answer for those.
+fn pinned_at<'a>(
+    program: &'a Program,
+    subject: &'a SolverType,
+    trait_: TraitDeclId,
+    args: &'a WrittenArgs,
+) -> impl Fn(&WrittenArgs) -> bool + 'a {
+    move |written| {
+        let bound = ParamBound {
+            trait_,
+            args: written.clone(),
+        };
+        bound_answers(program, subject, &bound, trait_, args) == Verdict::Holds(())
+    }
+}
+
+>>>>>>> origin/main
 /// Whether `ty`'s `trait_` at `args` binds `assoc` to `expected`, as a pin
 /// reads the member, and where not, the member it binds instead. `None`
 /// where the trait does not hold, which the bound reports itself, or where

@@ -1,0 +1,34 @@
+// A blanket's parameter only its trait's arguments name is settled by the
+// receiver's one impl of the bound reading it, for a static as for a method.
+
+trait Src<A> with () { fn get(&self) -> A; }
+
+trait Tag<A> with () {
+    fn tag(a: A) -> A { return a; }
+    fn itag(&self, a: A) -> A { return a; }
+}
+impl<A, T: Src<A>> Tag<A> for T {}
+
+struct One {}
+impl Src<u8> for One { fn get(&self) -> u8 { return 0; } }
+
+struct Two {}
+impl Src<i32> for Two { fn get(&self) -> i32 { return 0; } }
+impl Src<bool> for Two { fn get(&self) -> bool { return true; } }
+
+fn wide(x: u8) -> i32 { return x as i32; }
+
+test "one impl settles it" {
+    assert wide(One {}.itag(1)) == 1;
+    assert wide(One::tag(1)) == 1;
+    let later = One::tag(3);
+    assert wide(later) == 3;
+}
+
+test "the argument picks among several" {
+    assert Two::tag(true);
+    assert Two::tag(4 as i32) == 4;
+}
+
+__DATA__
+{"test": {}}

@@ -1,0 +1,40 @@
+// A bound reading a parameter only the blanket's trait arguments name is
+// checked at what the call settles it to, however the call spells it. The
+// receiver's one impl of the bound settles it ahead of the argument.
+
+trait Src<A> with () { fn get(&self) -> A; }
+
+trait Tag<A> with () { fn tag(a: A) -> i32 { return 1; } }
+impl<A, T: Src<A>> Tag<A> for T {}
+
+struct One {}
+impl Src<i32> for One { fn get(&self) -> i32 { return 0; } }
+
+struct Two {}
+impl Src<i32> for Two { fn get(&self) -> i32 { return 0; } }
+impl Src<bool> for Two { fn get(&self) -> bool { return true; } }
+
+fn picked_by_the_argument() -> i32 {
+    return Two::tag("x");
+}
+
+fn settled_by_the_receiver() -> i32 {
+    return One::tag("x");
+}
+
+fn spelled() -> i32 {
+    return Tag::<String, Self = One>::tag("x");
+}
+
+test {}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 3,
+    "compile_errors_contains": [
+        ":18:12: analysis error: type 'Two' does not implement trait 'Src<String>' required by bound on 'T'",
+        ":22:21: analysis error: type mismatch: expected 'i32', found 'String'",
+        ":26:12: analysis error: type 'One' does not implement trait 'Src<String>' required by bound on 'T'"
+    ]
+}

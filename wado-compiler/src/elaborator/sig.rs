@@ -277,6 +277,10 @@ pub(crate) struct MethodSig {
     /// target aligns a spelled turbofish with the block's slots
     /// ([`TypeSystem::declared_call_slots`]).
     pub(crate) declaring_impl: Option<DefId>,
+    /// What the trait's `Self` and parameters stand for in [`Self::decl`]'s
+    /// frame, on a trait default read in the block inheriting it: the method's
+    /// own bounds still name them.
+    pub(super) trait_frame: TypeArgMap,
     /// The method's own slots as its declaration wrote them, parallel to
     /// [`Self::own_type_params`] — on an impl of a trait, as the trait wrote
     /// them. Bounds and defaults are irreducibly AST and live nowhere else, and
@@ -343,6 +347,20 @@ pub(super) fn own_params_of(type_params: &[GenericParam]) -> Vec<GenericParam> {
 }
 
 impl MethodSig {
+    /// Read the declaring block's parameters in `slots` as what they stand
+    /// for: a spelling wrote the trait arguments that settle them.
+    pub(super) fn settle_slots(&mut self, table: &mut TypeTable, slots: &TypeArgMap) {
+        let types = self
+            .decl
+            .param_types
+            .iter_mut()
+            .chain(&mut self.decl.return_type)
+            .chain(self.trait_frame.values_mut());
+        for ty in types {
+            *ty = table.substitute_type_params(*ty, slots);
+        }
+    }
+
     /// Index of the first non-receiver parameter in `decl.param_types`.
     pub(crate) fn first_value_param(&self) -> usize {
         usize::from(self.self_kind != SelfKind::None)
@@ -588,6 +606,8 @@ impl TraitSig {
 /// method it declares, and a use site reads them without naming a method.
 #[derive(Clone, Debug)]
 pub(crate) struct ImplSig {
+    /// The block's own slots, as each method signature it declares leads with.
+    pub(crate) type_params: Vec<(String, TypeId)>,
     /// The trait reference's type arguments (`K` in `impl Index<K> for …`),
     /// resolved against the same slots. Empty for an inherent impl.
     pub(crate) trait_type_args: Vec<TypeId>,
@@ -865,6 +885,7 @@ mod tests {
             vec![TypeTable::I32],
         );
         ImplSig {
+            type_params: vec![("V".to_string(), v)],
             trait_type_args: vec![TypeTable::I32],
             associated_types: [("Output".to_string(), v)].into_iter().collect(),
             target_fq: FqTypeName::builtin("Map"),

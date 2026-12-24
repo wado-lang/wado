@@ -30,10 +30,23 @@ use crate::type_table::{DeclaredBound, Meet, TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
+<<<<<<< HEAD
     CallSolve, DefaultTypeBinding, SettledAs, impl_slot_bindings, slot_type_bindings,
+||||||| 4d0464ba83c
+    CallSolve, DefaultTypeBinding, SettledAs, impl_slot_bindings, slot_names, slot_type_bindings,
+=======
+    CallSolve, DefaultTypeBinding, SettledAs, SettledFrame, bind_nearer, impl_slot_bindings,
+    slot_names, slot_type_bindings,
+>>>>>>> origin/main
 };
 use super::infer::{infer_var_answers, unify};
+<<<<<<< HEAD
 use super::infer_hole::{BoundRows, MembersOwed, Obligation, SlotBound};
+||||||| 4d0464ba83c
+use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
+=======
+use super::infer_hole::{BoundRows, BoundSite, DeclaredBound, Obligation};
+>>>>>>> origin/main
 use super::instantiate::Instantiated;
 use super::operators::collect_compound_hoists;
 use super::operators::receiver_subscripts_of;
@@ -136,8 +149,8 @@ fn impl_header<'a>(trait_env: &'a TraitEnv, r: &ImplBlockRef) -> &'a ImplHeader 
     &trait_env.impl_headers[&r.0]
 }
 
-/// Each impl parameter the receiver settles to one type, with that type.
-pub(super) fn settled_impl_args(bindings: &[DefaultTypeBinding]) -> ParamSpace {
+/// Each parameter `bindings` settles to one type, with that type.
+pub(super) fn settled_args(bindings: &[DefaultTypeBinding]) -> ParamSpace {
     bindings
         .iter()
         .filter_map(|binding| Some((binding.param.clone(), binding.settled.type_id()?)))
@@ -251,7 +264,7 @@ pub(super) struct MethodInferenceInput<'a> {
     /// [`Elaborator::fill_defaulted_method_type_args`].
     pub declaring_module: Option<ModuleSource>,
     /// The matched `impl` block's parameters at the receiver's arguments
-    /// ([`settled_impl_args`]), which a method bound may name: `R` in
+    /// ([`TypeSystem::frame_args`]), which a method bound may name: `R` in
     /// `fn go<T: Mix<R, Out = Q>, Q>` under `impl<R> Holder<R>`.
     pub impl_args: &'a [(ParamRef, TypeId)],
     /// The slots as `args` were resolved through them
@@ -480,14 +493,11 @@ impl TypeSystem {
 
     /// The solver, and the bounds in force in `ctx` as it reads them. No impl
     /// is asked about before the solver is built.
-    fn solver_in<'s>(
-        &self,
-        ctx: impl Into<Option<&'s Scope>>,
-    ) -> (Arc<SolverBridge>, Option<FrameEnv>) {
+    fn solver_in(&self, ctx: &Scope) -> (Arc<SolverBridge>, FrameEnv) {
         let solver = self
             .built_solver()
             .expect("no impl is asked about before the solver is built");
-        let frame = ctx.into().map(|ctx| solver.frame_env(self, ctx));
+        let frame = solver.frame_env(self, ctx);
         (solver, frame)
     }
 
@@ -495,21 +505,21 @@ impl TypeSystem {
     pub(super) fn impl_reaches_at(&self, ctx: &Scope, def: DefId, ask: ImplAsk<'_>) -> bool {
         let (solver, frame) = self.solver_in(ctx);
         let table = self.type_table.borrow();
-        solver.impl_reaches_at(&table, frame.as_ref(), def, ask)
+        solver.impl_reaches_at(&table, Some(&frame), def, ask)
     }
 
     /// Whether the impl block `def` reaches the receiver type `instance`.
     pub(super) fn impl_reaches_instance(&self, ctx: &Scope, def: DefId, instance: TypeId) -> bool {
         let (solver, frame) = self.solver_in(ctx);
         let table = self.type_table.borrow();
-        solver.impl_reaches_instance(&table, frame.as_ref(), def, instance)
+        solver.impl_reaches_instance(&table, Some(&frame), def, instance)
     }
 
     /// What the solver says of impl block `def` at `ask` in `ctx`.
     pub(super) fn impl_reach(&self, ctx: &Scope, def: DefId, ask: ImplAsk<'_>) -> ImplReach {
         let (solver, frame) = self.solver_in(ctx);
         let mut table = self.type_table.borrow_mut();
-        solver.impl_binding_at(&mut table, frame.as_ref(), def, ask)
+        solver.impl_binding_at(&mut table, Some(&frame), def, ask)
     }
 
     /// The slots impl block `def` binds at the receiver `ask` names, as the
@@ -521,6 +531,28 @@ impl TypeSystem {
         }
     }
 
+    /// The slots of impl block `def` only its trait arguments determine, as a
+    /// spelling writing `trait_args` at `receiver` settles them.
+    pub(super) fn written_trait_arg_slots(
+        &self,
+        ctx: &Scope,
+        def: DefId,
+        receiver: TypeId,
+        trait_args: &[TypeId],
+    ) -> TypeArgMap {
+        let ask = ImplAsk::Whole {
+            receiver: Some(receiver),
+            trait_args,
+        };
+        let slots = self.impl_slots_asked(ctx, def, ask);
+        let table = self.type_table.borrow();
+        let determined = table.impl_trait_arg_slots(def);
+        slots
+            .into_iter()
+            .filter(|(slot, _)| determined.contains(slot))
+            .collect()
+    }
+
     /// The slots impl block `def` binds at a receiver with `receiver_args`,
     /// as the solver binds them in `ctx`.
     pub(super) fn impl_slots(
@@ -529,20 +561,9 @@ impl TypeSystem {
         def: DefId,
         receiver_args: &[TypeId],
     ) -> TypeArgMap {
-        self.impl_slots_in(Some(ctx), def, receiver_args)
-    }
-
-    /// [`Self::impl_slots`], asked in `ctx` where the receiver's arguments
-    /// name a frame's binders, else in none.
-    pub(super) fn impl_slots_in(
-        &self,
-        ctx: Option<&Scope>,
-        def: DefId,
-        receiver_args: &[TypeId],
-    ) -> TypeArgMap {
         let (solver, frame) = self.solver_in(ctx);
         let mut table = self.type_table.borrow_mut();
-        solver.impl_slots(&mut table, frame.as_ref(), def, receiver_args)
+        solver.impl_slots(&mut table, Some(&frame), def, receiver_args)
     }
 
     /// The slots of impl block `def` a spelled list fills: its target's
@@ -599,23 +620,18 @@ impl TypeSystem {
         sig.instantiate_call_with(&self.type_table, aligned, declaring_args, method_args)
     }
 
-    /// What impl block `def` binds at a receiver with `receiver_args`, which
-    /// hold variables still to be answered, and what each of those must take
-    /// for the block to match; `None` where it misses.
+    /// What impl block `def` binds at the receiver `ask` names, which holds
+    /// variables still to be answered, and what each of those must take for
+    /// the block to match; `None` where it misses.
     pub(super) fn impl_open_binding(
         &self,
         ctx: &Scope,
         def: DefId,
-        receiver_args: &[TypeId],
+        ask: ImplAsk<'_>,
     ) -> Option<TargetBinding> {
         let (solver, frame) = self.solver_in(ctx);
         let mut table = self.type_table.borrow_mut();
-        match solver.impl_bound_at(
-            &mut table,
-            frame.as_ref(),
-            def,
-            ImplAsk::Positions(receiver_args),
-        ) {
+        match solver.impl_bound_at(&mut table, Some(&frame), def, ask) {
             ImplReach::Binds(bound) => Some(TargetBinding::settled(bound.slots, bound.answers)),
             ImplReach::Misses => None,
         }
@@ -893,9 +909,29 @@ impl TypeSystem {
             .collect()
     }
 
+    /// What the parameters enclosing a method stand for where it was selected
+    /// through `frame`: the ones `trait_decl`, the trait declaring it, writes,
+    /// and then the block's, the nearer.
+    pub(super) fn frame_bindings(
+        &self,
+        trait_decl: Option<DefId>,
+        frame: &SettledFrame,
+    ) -> Vec<DefaultTypeBinding> {
+        let mut bindings = trait_decl.map_or_else(Vec::new, |trait_decl| {
+            self.trait_declared_bindings(trait_decl, &frame.trait_args)
+        });
+        bind_nearer(&mut bindings, frame.impl_bindings.clone());
+        bindings
+    }
+
+    /// [`Self::frame_bindings`] as a bound of the method reads them.
+    pub(super) fn frame_args(&self, trait_decl: Option<DefId>, frame: &SettledFrame) -> ParamSpace {
+        settled_args(&self.frame_bindings(trait_decl, frame))
+    }
+
     /// The trait declaration's own type parameters, under the names it wrote
     /// them, standing at the arguments this impl supplied.
-    pub(super) fn trait_declared_bindings(
+    fn trait_declared_bindings(
         &self,
         trait_decl: DefId,
         trait_args: &[TypeId],
@@ -1283,29 +1319,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: TypeId,
         span: Span,
     ) {
-        // As the block reads them, which for a newtype is at its base where
-        // the block is the base's.
-        if let Some(type_args) = self
+        let asked = self
             .tysys
-            .receiver_args_at_impl(Some(receiver), &[], Some(def))
-        {
-            self.require_impl_bounds_at(def, &type_args, span);
-        }
+            .type_table
+            .borrow_mut()
+            .receiver_at_impl_target(def, receiver);
+        self.require_impl_bounds_at(def, ImplAsk::receiver(asked), span);
     }
 
-    /// [`Self::require_selected_impl_bounds`] at `type_args`, block `def`'s
-    /// arguments as it reads them.
+    /// [`Self::require_selected_impl_bounds`] at the receiver `ask` names.
     ///
-    /// Each bound is owed where any argument names a variable, the answered
-    /// ones included: the selection asked in three values wherever one did.
-    pub(super) fn require_impl_bounds_at(&mut self, def: DefId, type_args: &[TypeId], span: Span) {
-        let names_var = |ty: TypeId| !self.tysys.type_table.borrow().infer_vars_in(ty).is_empty();
-        if !type_args.iter().any(|&arg| names_var(arg)) {
+    /// Each bound is owed where `ask` names a variable, an answered one
+    /// included: the selection asked in three values wherever one did.
+    pub(super) fn require_impl_bounds_at(&mut self, def: DefId, ask: ImplAsk<'_>, span: Span) {
+        let names_var = |&ty: &TypeId| self.tysys.type_table.borrow().contains_infer_var(ty);
+        let open = match ask {
+            ImplAsk::Positions(args) => args.iter().any(names_var),
+            ImplAsk::Whole {
+                receiver,
+                trait_args,
+            } => receiver.iter().chain(trait_args).any(names_var),
+        };
+        if !open {
             return;
         }
-        let binding = self
-            .tysys
-            .impl_open_binding(&self.annotate_ctx, def, type_args);
+        let binding = self.tysys.impl_open_binding(&self.annotate_ctx, def, ask);
         if let Some(binding) = binding {
             self.defer_impl_bounds(def, &binding.slots, &binding.slots, span, OwedBounds::All);
         }
@@ -1591,7 +1629,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// where a bound on a slot the receiver `given` reads one and has one impl
     /// to read it from. A candidate is ranked and selected at the trait
     /// arguments it can only mean.
-    fn settle_open_slots_by_sole_impl(
+    pub(super) fn settle_open_slots_by_sole_impl(
         &mut self,
         def: DefId,
         given: &TypeArgMap,
@@ -1609,7 +1647,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let Some(declared) = header.type_params.iter().find(|p| p.name == param.name) else {
                 continue;
             };
+<<<<<<< HEAD
             for bound in &self.impl_trait_bounds(declared, &site) {
+||||||| 4d0464ba83c
+            let bounds = self.declared_bounds(
+                declared,
+                None,
+                &impl_args,
+                BoundRows::All(&EffectRows::default()),
+            );
+            for bound in &bounds {
+=======
+            let site = BoundSite {
+                impl_args: &impl_args,
+                ..BoundSite::AS_WRITTEN
+            };
+            let bounds = self.declared_bounds(declared, site);
+            for bound in &bounds {
+>>>>>>> origin/main
                 self.settle_bound_args_by_sole_impl(*arg, bound);
             }
         }
@@ -1651,7 +1706,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 );
             }
+<<<<<<< HEAD
             let bounds = self.impl_trait_bounds(param, &site);
+||||||| 4d0464ba83c
+            let mut bounds = self.declared_bounds(
+                param,
+                None,
+                &impl_args,
+                BoundRows::All(&EffectRows::default()),
+            );
+            bounds.retain(|bound| !reads_unbound(bound));
+=======
+            let site = BoundSite {
+                impl_args: &impl_args,
+                ..BoundSite::AS_WRITTEN
+            };
+            let mut bounds = self.declared_bounds(param, site);
+            bounds.retain(|bound| !reads_unbound(bound));
+>>>>>>> origin/main
             let owes = matches!(owed, OwedBounds::All) || {
                 let tt = self.tysys.type_table.borrow();
                 !tt.infer_vars_in(*arg).is_empty()
@@ -1873,6 +1945,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .expect("a trait-argument slot is one of its block's parameters");
             self.attach_infer_var_blame(var, span, name.to_string(), owner.clone());
         }
+        self.owe_trait_arg_bounds(block, given, inferred, span);
+    }
+
+    /// Owe, at the call at `span`, the bounds of `block` that read a slot only
+    /// its trait arguments determine, `inferred`, beside those the receiver
+    /// fills, `given`. Selecting the block asked none of them.
+    pub(super) fn owe_trait_arg_bounds(
+        &mut self,
+        block: DefId,
+        given: &TypeArgMap,
+        inferred: &TypeArgMap,
+        span: Span,
+    ) {
+        let env = Arc::clone(&self.tysys.trait_env);
+        let names = self.impl_param_slots(block);
         // A bound reads the receiver's slots too: `B: Rel<A>` in
         // `impl<A, B: Rel<A>> Put<B> for Boxed<A>`.
         let mut space = given.clone();
@@ -2052,7 +2139,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// ([`TypeSystem::impl_open_binding`]); `None` where it does not.
     fn open_target_binding(&self, receiver: TypeId, def: DefId) -> Option<TargetBinding> {
         let args = self.open_receiver_args(receiver)?;
-        self.tysys.impl_open_binding(&self.annotate_ctx, def, &args)
+        self.tysys
+            .impl_open_binding(&self.annotate_ctx, def, ImplAsk::Positions(&args))
     }
 
     /// Bind a still-unbound method type param to its declared default,
@@ -2233,11 +2321,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         explicit: Vec<TypeId>,
         input: MethodInferenceInput<'_>,
+        site: BoundSite<'_>,
     ) -> Vec<TypeId> {
         if !self.turbofish_leaves_slot(&explicit, input.slots.len()) {
             return explicit;
         }
-        let inferred = self.infer_method_type_args(input);
+        let inferred = self.infer_method_type_args(input, site);
         if explicit.is_empty() {
             return inferred;
         }
@@ -2259,17 +2348,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             explicit.len() <= input.own_params.len(),
             "a turbofish must be grouped into the method's packs before it is bound"
         );
-        let impl_args = input.impl_args.to_vec();
-        self.with_type_params_bound(&impl_args, |e| {
-            e.bind_method_type_args_in_impl_frame(explicit, input)
-        })
-    }
-
-    fn bind_method_type_args_in_impl_frame(
-        &mut self,
-        explicit: Vec<TypeId>,
-        input: MethodInferenceInput<'_>,
-    ) -> (Vec<TypeId>, TypeArgMap) {
         let (slots, own_params, impl_args, span) =
             (input.slots, input.own_params, input.impl_args, input.span);
         let self_binding = input.self_binding;
@@ -2281,7 +2359,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_table
             .borrow()
             .call_effect_binding(input.param_types, input.args);
-        let mut type_args = self.resolve_method_type_args(explicit, input);
+        let site = BoundSite {
+            self_binding: Some(self_binding),
+            impl_args,
+            rows: BoundRows::All(&effect_rows),
+        };
+        let mut type_args = self.with_type_params_bound(impl_args, |e| {
+            e.resolve_method_type_args(explicit, input, site)
+        });
         self.settle_unreached_packs(own_params, slots, &mut type_args, &reached);
         let subst = self
             .tysys
@@ -2289,14 +2374,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .bind_params(slots, &type_args);
         if !type_args.is_empty() {
-            self.enforce_type_arg_bounds(
-                own_params,
-                &type_args,
-                impl_args,
-                Some(self_binding),
-                &effect_rows,
-                span,
-            );
+            self.enforce_type_arg_bounds(own_params, &type_args, site, span);
         }
         (type_args, subst)
     }
@@ -2307,7 +2385,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// re-resolve the method's AST: a fresh scope would report spurious errors for
     /// a `Self::Item`. An unbound parameter is its variable, blamed at the
     /// call.
-    fn infer_method_type_args(&mut self, input: MethodInferenceInput<'_>) -> Vec<TypeId> {
+    fn infer_method_type_args(
+        &mut self,
+        input: MethodInferenceInput<'_>,
+        site: BoundSite<'_>,
+    ) -> Vec<TypeId> {
         let MethodInferenceInput {
             slots,
             own_params,
@@ -2318,8 +2400,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected_return_type,
             self_binding,
             declaring_module,
+            impl_args: _,
             inst,
+<<<<<<< HEAD
             ..
+||||||| 4d0464ba83c
+            span,
+            ..
+=======
+            span,
+>>>>>>> origin/main
         } = input;
 
         // The declaration dispatch selected, in both its forms: the slots to
@@ -2378,6 +2468,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // body's sweep, so nothing needs classifying here: what an
         // enclosing generic happens to be named cannot be confused with it.
         self.record_instantiation(inst, &inferred);
+<<<<<<< HEAD
+||||||| 4d0464ba83c
+        self.link_deferred_assoc_equalities(
+            &method_type_params,
+            &names,
+            &inferred,
+            Some(self_binding),
+            span,
+        );
+=======
+        self.link_deferred_assoc_equalities(&method_type_params, &names, &inferred, site, span);
+>>>>>>> origin/main
         inferred
     }
 

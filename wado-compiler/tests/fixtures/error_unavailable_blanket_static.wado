@@ -1,6 +1,6 @@
 // A blanket impl reaches its statics through the receiver param rather than
-// the concrete type, so conformance is what refuses an unavailable member
-// there, before any dispatch is built.
+// the concrete type. A call of an unavailable one is reported with its reason,
+// as any other is.
 
 trait Num with () {
     fn tag() -> i32;
@@ -30,4 +30,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error": "type `S` does not implement trait `Zero`"}
+{"compile_error": "`T::zero` is unavailable: use `Num::tag`"}
