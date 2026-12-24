@@ -25,8 +25,7 @@ hand: the script is what guarantees the deletion.
 ```sh
 package-loam/example/gemma3-270m/fetch.sh
 cd package-loam/benchmark
-mise run gemma3-270m-tpu --rehearse
-mise run gemma3-270m-tpu
+mise run gemma3-270m-tpu --rehearse && mise run gemma3-270m-tpu
 ```
 
 For another program, copy what the `gemma3-270m-tpu` task does: build each

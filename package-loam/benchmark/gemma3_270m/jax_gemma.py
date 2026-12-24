@@ -2,7 +2,8 @@
 `../generate.wado` times it. The argument names the arm:
 
 - decode: the tokens after the first in one compiled loop, computed in f32 from
-  weights held in bf16, as Loam's `decode` arm computes them.
+  weights held in bf16. Loam's `decode` arm does the same, but for the few
+  weights bf16 would round, which it holds in f32.
 - step: a compiled step and a read back a token, in the same types.
 - decode-bf16: `decode` computed in bf16, the type the package's weights select.
 - sampler: the package's own `Sampler` as it comes.
@@ -68,6 +69,8 @@ def loop(params, token, cache):
 
 
 sampler = gm.text.Sampler(model=model, params=params)
+# The package's sampler answers in text, and the other arms in token ids.
+expected = sampler.tokenizer.decode(recorded["generated"]) if arm == "sampler" else recorded["generated"]
 
 
 def generate():
@@ -94,5 +97,5 @@ print(json.dumps({
     "benchmark": "gemma3-270m", "phase": "generate", "iterations": ITERATIONS,
     "elapsed_ns": elapsed, "work_per_iter": STEPS, "unit": "tokens",
 }))
-print(f"  jax {jax.__version__} on {jax.devices()}, matches onnxruntime: {generated == recorded['generated']}")
+print(f"  jax {jax.__version__} on {jax.devices()}, matches onnxruntime: {generated == expected}")
 print(f"  generated = {generated!r}")

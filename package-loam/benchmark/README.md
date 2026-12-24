@@ -42,7 +42,8 @@ mise run gpt-oss-20b   # gpt-oss-20b greedy generation
 mise run all
 ```
 
-A run's records go to `results/<time>.jsonl`. The tables below are rewritten
+A run's records go to `results/<time>.jsonl`, except that `gemma3-270m-tpu` only
+prints its own. The tables below, but for [the TPU's](#on-a-tpu), are rewritten
 from the best of several runs:
 
 ```sh
@@ -169,8 +170,9 @@ does, so the two differ in the program they give XLA and in the host.
 | JAX                       | `gemma3_270m/jax_gemma.py`, on Google's `gemma` package     |
 | JAX `Sampler`             | the package's own sampler as it comes, over 4,096 positions |
 
-The f32 arms hold the weights in bf16 and compute in f32, as Loam does. The bf16
-arms compute in bf16 too. Every arm but `Sampler` generated the tokens above.
+The f32 arms hold the weights in bf16 and compute in f32. Loam does too, but
+holds in f32 [the weights bf16 would round](../docs/devices.md#gemma-3-compiled-for-a-tpu).
+The bf16 arms compute in bf16 too. Every arm but `Sampler` generated the tokens above.
 The table is written by hand, the best of the three runs the task prints,
 measured on 2026-12-24 with JAX 0.12.2:
 

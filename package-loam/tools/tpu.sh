@@ -42,7 +42,8 @@ case $account in
 *) echo "ERROR: gcloud is signed in to '$account', not to a service account" >&2; exit 1 ;;
 esac
 
-name=loam-tpu-$(date +%s)
+# No other run has this name, so whatever has it is this run's to delete.
+name=loam-tpu-$(od -An -N8 -tx8 /dev/urandom | tr -d ' ')
 bucket=$(gcloud config get-value project 2> /dev/null)-$name
 staged=$(mktemp -d)
 zone=
@@ -159,13 +160,18 @@ else
 fi
 
 echo "$name runs the job in $zone"
-status=
+read_log() { gcloud storage cat "gs://$bucket/job.log" > "$staged/job.log"; }
+# The cleanup deletes the bucket's copy of the log, so the job is done only once
+# the log is here too.
 for _ in $(seq 360); do
-    if status=$(gcloud storage cat "gs://$bucket/status" 2> /dev/null); then
-        break
+    if status=$(gcloud storage cat "gs://$bucket/status" 2> /dev/null) && read_log; then
+        cat "$staged/job.log"
+        exit "$status"
     fi
     sleep 8
 done
-gcloud storage cat "gs://$bucket/job.log" || echo "ERROR: the VM uploaded no log" >&2
-[ -n "$status" ] || { echo "ERROR: the job did not finish" >&2; exit 1; }
-exit "$status"
+if read_log; then
+    cat "$staged/job.log"
+fi
+echo "ERROR: the job did not finish, or its log could not be read" >&2
+exit 1
