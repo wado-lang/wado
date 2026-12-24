@@ -50,7 +50,7 @@ const REPO_ROOT =
 const TARGET_DIR = process.env.CARGO_TARGET_DIR ?? join(REPO_ROOT, "target");
 // The packer appends the manifest to the tarball last, so a copy inside
 // target/ means an extraction ran to completion: the tree is already warm.
-const RESTORED_MARKER = join(TARGET_DIR, "wado-cache-manifest.json");
+const TARGET_RESTORED_MARKER = join(TARGET_DIR, "wado-cache-manifest.json");
 // Held exclusively for the length of a build (the `.cargo-lock` beside it is
 // only taken shared, so it says nothing about a build being under way).
 const BUILD_LOCK = join(TARGET_DIR, "debug", ".cargo-build-lock");
@@ -217,7 +217,7 @@ async function restoreTargetDeps(token: string): Promise<void> {
   // A target/ that merely exists proves nothing: a resumed container carries
   // whatever its image was snapshotted with, and restoring over that is the
   // whole point.
-  if (existsSync(RESTORED_MARKER)) {
+  if (existsSync(TARGET_RESTORED_MARKER)) {
     log(`${TARGET_DIR} already holds a restored cache; skipping target restore`);
     return;
   }
