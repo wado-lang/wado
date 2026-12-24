@@ -890,6 +890,58 @@ test "InflateStream refuses next_stream before the end" {
     stream.next_stream();
 }
 
+// The Huffman codes of one block do not reach another: fixed and dynamic blocks
+// in every order of two, with a stored one between, decode the same whole and
+// cut anywhere.
+
+test "fixed and dynamic blocks follow each other in any order" {
+    let data = make_wordy(1500);
+    let mut fixed = DeflateStream::new(Format::Raw, DEFAULT_COMPRESSION, Strategy::Fixed);
+    let mut fixed_block = fixed.update(&data);
+    fixed_block.extend(&fixed.flush());
+    let mut dynamic = DeflateStream::new(Format::Raw);
+    let mut dynamic_block = dynamic.update(&data);
+    dynamic_block.extend(&dynamic.flush());
+    // BTYPE (RFC 1951 section 3.2.3), above the BFINAL bit.
+    assert fixed_block[0] >> 1 & 3 == 1 && dynamic_block[0] >> 1 & 3 == 2;
+
+    let mut input: ByteList = [];
+    let mut expected: ByteList = [];
+    for let is_fixed of [true, true, false, false, true, false, true] as List<bool> {
+        input.extend(if is_fixed { &fixed_block } else { &dynamic_block });
+        expected.extend(&data);
+    }
+    // An empty final fixed block.
+    input.extend(&b"\x03\x00");
+    assert decompress(&input, Format::Raw).unwrap() == expected;
+
+    for let piece of [1, 7] as List<i32> {
+        let mut stream = InflateStream::new(Format::Raw);
+        let mut output: ByteList = [];
+        for let mut at = 0; at < input.len(); at += piece {
+            let end = i32::min(at + piece, input.len());
+            output.extend(&stream.update(input.slice(at, end) as ByteSlice).unwrap().output);
+        }
+        assert stream.is_finished() && output == expected;
+    }
+}
+
+// The test's timeout is what fails a table built for each block, which 10 bits
+// of input ask for.
+
+test "an empty fixed block costs no table" {
+    let mut input: ByteList = [];
+    while input.len() < 1 << 22 {
+        // Four of them, none final.
+        input.extend(&b"\x02\x08\x20\x80\x00");
+    }
+    input.extend(&b"\x03\x00");
+    assert decompress(&input, Format::Raw).unwrap().is_empty();
+    let mut stream = InflateStream::new(Format::Raw);
+    assert stream.update(&input) matches { Ok(got) && got.output.is_empty() };
+    assert stream.is_finished();
+}
+
 test "compress_bound values" {
     assert compress_bound(0) > 0;
     assert compress_bound(100) > 100;
