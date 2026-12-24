@@ -1769,17 +1769,15 @@ impl TypeSystem {
         method_name: &str,
     ) -> Option<StaticOffer> {
         let inherited;
-        let (origin, sig) = match header.methods.iter().find(|m| m.name == method_name) {
-            Some(method) => {
+        let (origin, sig) =
+            if let Some(method) = header.methods.iter().find(|m| m.name == method_name) {
                 let written = (self.signatures.method_sig(method.def))
                     .expect("the decl pass records every impl-declared method's signature");
                 (CandidateOrigin::Written, written)
-            }
-            None => {
+            } else {
                 inherited = self.inherited_default_sig(impl_def, method_name)?;
                 (CandidateOrigin::Inherited, &inherited)
-            }
-        };
+            };
         (sig.self_kind == ast::SelfKind::None).then(|| StaticOffer {
             method_id: sig.def,
             origin,
