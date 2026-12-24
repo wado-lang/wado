@@ -1045,6 +1045,7 @@ struct CallerScan {
     alias_of: IndexMap<u32, u32>,
     /// Every expression in a cold run.
     cold: IndexSet<ExprId>,
+    callees: CalleeHeat,
 }
 
 impl CallerScan {
@@ -1085,6 +1086,7 @@ fn scan_caller(
         .filter(|&id| matches!(body.exprs[id].kind, ExprKind::Call { .. }))
         .collect();
     let cold = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
+    let callees = CalleeHeat::of(body, &cold);
     let locals = &func.locals;
     let mut roots: IndexMap<u32, FieldConsts> = IndexMap::default();
     for param in &func.params {
@@ -1179,6 +1181,7 @@ fn scan_caller(
         return CallerScan {
             calls,
             cold,
+            callees,
             ..CallerScan::default()
         };
     }
@@ -1233,6 +1236,7 @@ fn scan_caller(
         forwards,
         alias_of,
         cold,
+        callees,
     }
 }
 
@@ -1684,7 +1688,6 @@ struct RoundMemos {
     call_constants: BodyMemo<CallConsts>,
     param_uses: BodyMemo<Vec<(u32, ParamFacts)>>,
     callers: BodyMemo<CallerScan>,
-    callees: BodyMemo<CalleeHeat>,
 }
 
 /// One step deeper. `reachable` holds the callers whose arguments the call
@@ -1709,9 +1712,6 @@ fn specialize_round(
     };
     let facts = summarize_params(project, &signatures, &mut memos.param_uses, gate.exec());
     let markers = MarkerBuiltins::of(project);
-    let callees = memos
-        .callees
-        .refresh(project, gate.exec(), |func| CalleeHeat::of(func, markers));
     let per_caller = collect_sites(
         project,
         state,
@@ -1720,7 +1720,6 @@ fn specialize_round(
         &constants,
         markers,
         &mut memos.callers,
-        callees,
         gate.exec(),
     );
     if per_caller.is_empty() {
@@ -1865,7 +1864,6 @@ fn collect_sites(
     constants: &CallConsts,
     markers: MarkerBuiltins,
     memo: &mut BodyMemo<CallerScan>,
-    callees: &[CalleeHeat],
     exec: &Executor,
 ) -> Vec<(usize, Vec<Site>)> {
     let types = project.type_table.borrow();
@@ -1877,7 +1875,7 @@ fn collect_sites(
         scan_caller(func, types, signatures, seed, markers)
     });
     let functions = &project.functions;
-    let cold_functions = cold_functions(project, callees);
+    let cold_functions = cold_functions(project, |caller| &scans[caller].callees);
     exec.filter_map_indices(functions.len(), |index| {
         let func = functions[index].borrow();
         let body = func.body.as_ref().filter(|_| !func.is_dead)?;

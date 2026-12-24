@@ -252,12 +252,7 @@ pub fn unary_call(func: FunctionRef, arg: TirExpr, result_type: TypeId, span: Sp
 }
 
 /// A call of `func`, which has no receiver, on `args`.
-fn free_call(
-    func: FunctionRef,
-    args: Vec<TirExpr>,
-    result_type: TypeId,
-    span: Span,
-) -> TirExpr {
+fn free_call(func: FunctionRef, args: Vec<TirExpr>, result_type: TypeId, span: Span) -> TirExpr {
     let args = args.into_iter().map(|arg| CallArg::new(arg, false));
     TirExpr::new(
         TirExprKind::Call {
