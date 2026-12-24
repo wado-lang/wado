@@ -1,0 +1,22 @@
+// Two bounds of one trait each pin their own `Out`, and a recursion swapping
+// the two is asked each at the arguments it passes.
+trait Src<X> with () {
+    type Out;
+    fn out(&self, x: X) -> Self::Out;
+}
+struct Q {}
+impl Src<i32> for Q { type Out = i32; fn out(&self, x: i32) -> i32 { return x; } }
+impl Src<bool> for Q { type Out = bool; fn out(&self, x: bool) -> bool { return x; } }
+
+fn swap<X, Y, T: Src<X, Out = X> + Src<Y, Out = Y>>(n: i32, x: X, y: Y, t: T) -> X {
+    if n == 0 { return Src::<X>::out(&t, x); }
+    let _q: Y = swap::<Y, X, T>(n - 1, y, x, t);
+    return Src::<X>::out(&t, x);
+}
+
+test {
+    assert swap(1, 3, true, Q {}) == 3;
+}
+
+__DATA__
+{"test": {}}

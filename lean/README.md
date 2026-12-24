@@ -1,7 +1,7 @@
 # Lean
 
 Lean 4 models of what parts of Wado must do, and proofs about them. The first
-subject is `core:zlib`. [TODO.md](./TODO.md) lists the work not done yet.
+subject is `core:deflate`. [TODO.md](./TODO.md) lists the work not done yet.
 
 ## Translations
 
@@ -36,9 +36,9 @@ each of these:
   translation holds the value the place had when the `&` was taken; the
   [TODO](./TODO.md) is to translate the `&` instead.
 
-## core:zlib
+## core:deflate
 
-`core:zlib` started as a port of zlib 1.3.1, and its output no longer matches
+`core:deflate` started as a port of zlib 1.3.1, and its output no longer matches
 zlib's byte for byte. So "matches zlib" cannot be what makes it correct. Here
 the RFCs are the standard instead:
 
@@ -61,29 +61,31 @@ the RFCs are the standard instead:
   where the Wasm build puts them, for a build and a run
   [Translations](#translations) describes. The other files hold what proofs
   about any translation share, the `wado_step` tactics among them.
-- `harness/` holds the Wado sources `wado lean` translates. `zlib_entry.wado`
-  reaches all of `core:zlib`; the others try the translation itself.
-  `zlib_corpus.wado` writes the corpus `Main.lean`, the `zlib-oracle`, judges.
+- `harness/` holds the Wado sources `wado lean` translates. `deflate_entry.wado`
+  names the functions of `core:deflate` that are translated, with all they call;
+  the others try the translation itself.
+  `deflate_corpus.wado` writes the corpus `Main.lean`, the `zlib-oracle`, judges.
 - `Translated/` is what `wado lean` writes from `harness/`, kept out of git.
-  Every proof about `core:zlib` reads the one translation
+  Every proof about `core:deflate` reads the one translation
   `Translated/Deflate.lean`, so a proof of a function covers the one its
   callers call.
 - `checks/` runs the translations of `harness/` and compares them with what
   the Wado tests assert. `checks/axioms/` holds what `check-axioms` must flag,
   for its own test.
-- `proofs/` proves the translated `core:zlib` does what `Zlib/` says.
+- `proofs/` proves the functions `deflate_entry.wado` names do what `Zlib/` says.
   `TranslatedRoundTrip.lean` puts the directories below together.
-  - `runtime/`: what `core:zlib` runs on: `core:allocator`, `String`,
+  - `runtime/`: what `core:deflate` runs on: `core:allocator`, `String`,
     `ListView`, byte lists and `core:linear`'s arrays, the copies between GC
     arrays and linear memory, and the `wado_step` lemmas over the prelude's
     arrays.
-  - `checksum/`: `adler32`, `crc32` and their `combine`, and `core:zlib`'s
-    `init`, whose one initializer that computes builds the CRC table.
+  - `checksum/`: `adler32`, `crc32` and their `combine`.
   - `inflate/`: `decompress` and `decode`, in each format.
-  - `deflate/`: `compress`, in each format.
+  - `deflate/`: `compress`, in each format, and `core:deflate`'s `init`, whose
+    initializers build the CRC table and the encoder's tables.
 
-  `inflate/` and `deflate/` build on `runtime/` and `checksum/` alone; neither
-  imports the other.
+  `inflate/` and `deflate/` build on `runtime/` and `checksum/`. `inflate/`
+  imports `TranslatedInit` from `deflate/`, and `deflate/` imports nothing of
+  `inflate/`.
 
 A file under `checks/` or `proofs/` is the module of its own name, which
 `lakefile.toml` lists in its directory's library, except those of
@@ -97,19 +99,19 @@ A file under `checks/` or `proofs/` is the module of its own name, which
 [elan](https://github.com/leanprover/elan). Run:
 
 ```sh
-mise run lean-zlib-check [seed] [cases]
+mise run lean-deflate-check [seed] [cases]
 ```
 
-The task builds the oracle and has `core:zlib` write a corpus of `cases` random
+The task builds the oracle and has `core:deflate` write a corpus of `cases` random
 inputs. Each input is compressed at a random format, level and strategy, then
 damaged four ways. The oracle checks three things:
 
-- `core:zlib`'s output decodes to its input.
-- What `core:zlib`'s `decompress` and `decode` make of each damaged stream
+- `core:deflate`'s output decodes to its input.
+- What `core:deflate`'s `decompress` and `decode` make of each damaged stream
   matches the decoder's: the same output and, for `decode`, the same bytes
   left and, for gzip, a header whose fields agree with `gzipHeader`'s as the
   proofs state it (`HeaderAgrees`); or a refusal from both.
-- `core:zlib`'s checksums match the definitions.
+- `core:deflate`'s checksums match the definitions.
 
 Each disagreement is printed, and its stream is kept beside the corpus. A
 corpus that ends inside a record, or holds a tag, format or flag its layout
@@ -247,7 +249,7 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflateBits`: the translated `InflateState` holds `b` bits from
   bit `pos` of its input, least significant first, in `hold`, with `next` at
   the byte after them (`seek`). `need_bits_checked_yields`: `need_bits` pulls
-  whole bytes until it holds `n` bits, or fails with `InvalidDeflateData`
+  whole bytes until it holds `n` bits, or fails with `TruncatedDeflateData`
   where the input ends first. `take_bits_yields` and
   `drop_to_byte_boundary_yields`: taking bits returns the next `n` and moves
   `pos` past them, and the boundary is where a stored block starts. `bits_run`:
@@ -260,7 +262,7 @@ toolchain that the libraries the task builds import, those included.
   which holds the code's entry. `TranslatedInflateDecode.decode_yields`, below,
   states how the decoder reads the entries. `Codes.enough_lens` and
   `Codes.enough_dists` bound the entries used by 852 and 598 under roots of 9
-  and 6 bits, the `ENOUGH_LENS` and `ENOUGH_DISTS` of `core:zlib`.
+  and 6 bits, the `ENOUGH_LENS` and `ENOUGH_DISTS` of `core:deflate`.
   `TranslatedInflateTableRun.pass_runs`: one pass of `passBody`, the
   translated loop body, moves its locals and the table in linear memory as
   `step` does. `TranslatedInflateTableLoop.main_loop_runs`: the whole loop
@@ -306,7 +308,7 @@ toolchain that the libraries the task builds import, those included.
   a symbol, `decode` returns its entry (`decEnt`), with the bit position past
   its code, having pulled the bytes that code needs. Where the spec fails, the
   input ends before any code does, and `decode` fails with
-  `InvalidDeflateData`. `match_unique`: under Kraft's inequality, no bits start
+  `TruncatedDeflateData`. `match_unique`: under Kraft's inequality, no bits start
   with two codes, so the entry `decode` finds among the bits it holds is the
   spec's symbol. `decode` only reads memory.
 - `TranslatedInflateDecode.ddecode_yields`, in `TranslatedInflateDist.lean`: over the distance table of a code
@@ -325,14 +327,15 @@ toolchain that the libraries the task builds import, those included.
   (`copyFwd_runs`). `copy_match_far`: a distance past the output's start or
   the window fails in both. `literal_full` and `copy_match_full`: output past
   `max` fails with `OutputExceedsMax`, which the spec has no counterpart of.
-- `TranslatedInflateStored`: from a bit buffer of under 40 bits (`b < 40`, the
-  most `assert state.bits == 0` allows), the translated `inflate_stored` does
-  what `stored` does. `stored_ok`: where the spec appends a block within `max`,
-  the translation copies the same bytes past the output from the input, into
-  the block `reserve` leaves (`OutG`, below), and leaves the bit buffer empty
-  at the spec's position. `stored_err`: where the
-  spec fails, the translation fails before writing; where the spec's output
-  passes `max`, it fails with `OutputExceedsMax`.
+- `TranslatedInflateStored`: the two translated functions that read a stored
+  block, against what the spec's `stored` computes (`stored_spec`).
+  `length_yields`: from a bit buffer of under 40 bits (`b < 40`, the most
+  `assert state.bits == 0` allows), `stored_length` returns LEN and leaves the
+  bit buffer empty past NLEN, or fails where the input ends first or NLEN is
+  not LEN's complement. `stored_reaches`: `inflate_stored` appends the next `L`
+  bytes of the input, where it has them, to the output within `max`, into the
+  block `reserve` leaves (`OutG`, below). `stored_full`: where they pass `max`,
+  it fails with `OutputExceedsMax` before writing.
 - `TranslatedInflateCodesRun.codes_runs`: over a complete literal/length code
   and a distance code that is complete, empty or of one length-1 code
   (`Codes`, `DistOk`), from a bit buffer of under 8 bits and an output
@@ -355,8 +358,8 @@ toolchain that the libraries the task builds import, those included.
   bound covers every output on the way. `OutG` bounds the frontier by `base`, twice the
   block and 32 bytes for each growth, each at least doubling the block, so
   that room suffices however many times the block grows.
-  `slow_pass` and `fast_pass` read one symbol each, from a block with room
-  for it. `inflate_fast`'s refill ORs a word over bits it already holds, which the input agrees with
+  `symbol_reaches`, over `inflate_symbol`, and `fast_pass` read one symbol
+  each, from a block with room for it. `inflate_fast`'s refill ORs a word over bits it already holds, which the input agrees with
   (`lsb_or_overlap`), so its buffer holds the next 64 bits.
 - `TranslatedInflateDynamic.dyn_reaches`: from a fitting bit buffer of under
   8 bits, a lengths array of 320 entries and a work array of 288, an empty
@@ -392,11 +395,12 @@ toolchain that the libraries the task builds import, those included.
   from `start` through the final block's last byte, `(pos + 7) / 8 - start`
   for the spec's end `pos`, and the spec's output, within `max`. Otherwise it
   fails, and only where `ErrOk` allows. Either way it drops the table block
-  `InflateState::new` hands out (`OutG.new`), and the frontier bound `base`
-  grows by `wide 5800`. The statement does not say the heap no longer holds
-  that block. The bit buffer holds under 8 bits between
-  blocks, which is what makes the count whole bytes: `inflate_fast` hands back
-  whole bytes, and the slow path pulls one at a time. Besides `Room` at
+  `InflateState::new` hands out (`OutG.new`). The frontier bound `base` grows
+  by `wide 5800`, or not at all where the heap holds a free block of that size
+  (`TabRoom`). On success the heap holds such a block afterwards (`Spare`).
+  The bit buffer holds under 8 bits
+  between blocks, which is what makes the count whole bytes: `inflate_fast`
+  hands back whole bytes, and the slow path pulls one at a time. Besides `Room` at
   `base + wide 5800`, it needs room for the table block beside an output block
   of `B0` bytes (`base + 2 * B0 + 1024 + wide 5800 < 2^32`).
 - `TranslatedInflateZlib.decompress_eq`: run after `init` from a fresh
@@ -412,8 +416,11 @@ toolchain that the libraries the task builds import, those included.
   past a bad one. So under the default `max_output` of `i32::MAX`, it covers
   a stream whose blocks write under about 2^29 bytes, whether `zlibAt`
   succeeds or fails. `Output::new` keeps a `max` 273 below
-  `i32::MAX` (`clampMax`), which no output that fits reaches. It states
-  nothing of the heap it leaves. `zlib_at_reaches` states the same of
+  `i32::MAX` (`clampMax`), which no output that fits reaches. Whatever it
+  returns, it leaves the heap holding no block (`mem'.blocks = []`): the run
+  frees every block it takes. `OutG` and `Around` name the blocks `E`, the
+  only ones the heap may hold besides the run's own, and from a fresh instance
+  there are none. `zlib_at_reaches` states the same of
   `zlib_at` from an output in a block of the heap (`ZPost`). `decompress_eq`
   is an instance of `decompress_of`, which takes the spec's result before the
   check for trailing data and what `decode_at` and the loop over the members
@@ -421,8 +428,8 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflateRaw.decompress_raw_eq`: `decompress_eq` for a raw DEFLATE
   stream, against `Zlib.decompress .raw`, with `rawPeak data`, what the
   spec's blocks write, in place of `peak data`. On an empty input `inflate_raw_ex` takes the table
-  block before it fails, so `decompress_of` lets `decode_at` there change the
-  heap (`raw_empty`).
+  block before it fails and frees it, so `decompress_of` lets `decode_at` there
+  change the heap as long as it leaves no block (`raw_empty`).
 - `TranslatedInflateZlib.decode_zlib_eq`,
   `TranslatedInflateRaw.decode_raw_eq` and `TranslatedGzip.decode_gzip_eq`:
   run after `init` from a fresh instance, the translated `decode` returns what
@@ -445,17 +452,17 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
   number of members, against `Zlib.decompress .gzip`, as another instance of
   `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
-  `2^31 + data.size * 8`, and room for 5824 more bytes of heap for each
-  member after the first that `gzTail` counts
-  (`data.size + 5824 * (gzTail data).1 + 8 * min mx (gzTail data).2 + 2^16 < 2^32`).
-  That is an allowance, not what `decompress` takes: each member's blocks are
-  freed, but the proof does not show the allocator hands them out again, and a
-  member that fails before it allocates is counted too. `gzTail` also bounds
-  the output while a member decodes, by what the spec's blocks write
-  (`memberPeak`). `member_step` states one pass of the loop over them
-  (`MInv`). `gzip_member_reaches` states that `gzip_member_at` decodes the
-  member at any `start` within the input as `gzipAt` does, onto an output that
-  holds `pre` (`GPost`), with a header whose fields agree with `gzipHeader`'s
+  `2^31 + data.size * 8`, and room for the input and the output
+  (`data.size + 8 * min mx (gzTail data) + 2^16 < 2^32`), however many members
+  there are. `gzTail` bounds the output while a member decodes, by what the
+  spec's blocks write (`memberPeak`). `member_step` states one pass of the
+  loop over the members (`MInv`). The second member's table block may move the
+  frontier by `wide 5800`, past the first member's blocks. From the third
+  member on, each table block fits the free block the member before it left,
+  so only the output's growth moves the frontier.
+  `gzip_member_reaches` states that `gzip_member_at` decodes the member at any
+  `start` within the input as `gzipAt` does, onto an output that holds `pre`
+  (`GPost`), with a header whose fields agree with `gzipHeader`'s
   (`HeaderAgrees`).
   `parse_header_ok` states that `gzip_parse_header` leaves memory as it was
   and ends where `gzipHeaderEnd` does, or with both past the input, and that
@@ -491,28 +498,29 @@ toolchain that the libraries the task builds import, those included.
   cap `m`, over bytes held from below both to 15 past each plus `m`, with
   `m + 16 ≤ 2^31` and fuel past `m`, returns the length of their common run
   capped at `m` (`Run`). `longest_match_ok`: `longest_match` at `pos` over a
-  matcher whose bytes are the input and 16 more, and whose hash tables hold
+  matcher whose bytes are the input and 16 more, whose window is 32768 and
+  whose lowest position is 0 (`Whole`), and whose hash tables hold
   any words at all (`Tables`) but hold one in every `prev` slot, returns either the length it was given and
   distance 0, or a longer match of at least 3 bytes and at most
   `min (len - pos) 258` whose bytes repeat those its distance, from 1 to 32768
   and at most `pos`, points back to (`Found`, `BackRef`). It needs the input
-  under `2^31 - 16` bytes, `pos` within it, a word in the head table at `h`,
-  `best`, `max_chain` and `nice_length` under `2^31`, and fuel past
+  under `2^31 - 16` bytes, `pos` within it, a word in the head table at
+  `h`, `h` under 32768, `best`, `max_chain` and `nice_length` under `2^31`, and fuel past
   `max_chain` and 258.
 - `TranslatedTokens.literal_tokens_ok` and `rle_tokens_ok`: over the first `n`
   bytes of an array under `2^28` bytes, with fuel past `n` (and past 259 for
   RLE), each returns tokens, packed as `token_pack` packs them, that explain
   those bytes (`Lz77.Explains`) with every copy 3 to 258 bytes long and at most
   32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was.
-  `fast_tokens_ok` and `lazy_tokens_ok`: over a matcher whose bytes are the
-  input and 16 more, and whose hash tables lie apart from them and from each
+  `fast_tokens_ok` and `lazy_tokens_ok`: from position 0, over a `Whole`
+  matcher whose bytes are the input and 16 more, and whose hash tables lie apart from them and from each
   other (`Apart`) and hold a word, any word, in every slot, all three in blocks
   a heap with its frontier below 2 GiB has handed out (`MT`, `InHeap`), each
   returns such tokens and the matcher as it was, with memory again as `MT`
   says. They need the input under `2^28 - 16` bytes, `max_chain` and
   `nice_length` under `2^31`, and fuel past the input's length, `max_chain`
   and 258.
-- `TranslatedLz77.of_ok`: `Matcher::of`, over a heap holding the input in a
+- `TranslatedLz77.of_ok`: `Matcher::of` with a window of 32768, over a heap holding the input in a
   block it handed out, builds a matcher whose two tables lie apart from every
   block handed out before and from each other (`Apart`), every slot holding -1
   (`Words`), as `MT` takes them. It needs room for both tables under 2 GiB,
@@ -580,7 +588,7 @@ toolchain that the libraries the task builds import, those included.
   Kraft sum covers, so a Kraft sum of exactly 1 leaves it at 0 (`kraft_left`)
   and one of at most 1 leaves it nonnegative (`kraft_le_left`).
 - `TranslatedCodeTables.length_codes_ok` and `dist_codes_ok`:
-  `build_length_codes` and `build_dist_codes`, with fuel of at least 300, build
+  the globals `LENGTH_CODES` and `DIST_CODES`, with fuel of at least 300, are
   tables whose entry for a length from 3 to 258 is its row of `lengthRows`
   (`lenL_row`). `dist_code_ok`: `dist_code`, over that distance table, gives a
   distance from 1 to 32768 its row of `distanceRows`. `global_bind`, with
@@ -592,14 +600,16 @@ toolchain that the libraries the task builds import, those included.
   token count plus 5, writes `blockData`: each token's bits, then the
   end-of-block code. The bits written before and these stay under `2^31`.
 - `TranslatedFixedBlock.write_fixed_block_ok`: `write_fixed_block`, over fewer
-  than `2^28` packed tokens the fixed codes can write (`FixedOk`), the trees
-  `build_fixed_ltree` and `build_fixed_dtree` build (`fixed_ltree_ok`,
-  `fixed_dtree_ok`), and fuel past the token count plus 5, writes a final fixed
-  block (`fixedBlock true`). The bits written before and the block stay under
-  `2^31`. The encoder's distance code has 30 symbols where section 3.2.6 has
+  than `2^28` packed tokens the fixed codes can write (`FixedOk`), with fuel
+  past the token count plus 1024, writes a fixed block, final or not
+  (`fixedBlock`). The bits written before and the block stay under `2^31`.
+  `fixed_ltree_ok` and `fixed_dtree_ok` state what the trees `FIXED_LIT_TREE`
+  and `FIXED_DIST_TREE` hold. The encoder's distance code has 30 symbols where section 3.2.6 has
   32, and `dist_code_eq` shows the 30 have the same codes.
+- `TranslatedInit.init_yields`: `init`, with fuel of at least 650, returns and
+  leaves memory as it was.
 - `TranslatedStored.deflate_stored_ok`: `deflate_stored`, over an input of
-  `n < 2^27` bytes with fuel past `n / 65535 + 3`, returns the bytes of stored
+  `n < 2^27` bytes with fuel past `n / 65535 + 4`, returns the bytes of stored
   blocks of its pieces (`chunks`), the last one final. The pieces are under
   65536 bytes each (`chunks_short`) and make up the input (`chunks_flatten`).
   `stored_stream` shows those bytes are the bits `stream` writes for the
@@ -618,8 +628,8 @@ toolchain that the libraries the task builds import, those included.
   distance lengths (`PlanFor`), as zlib requires of a stream it accepts.
 - `TranslatedDynamicBlock.write_dynamic_block_ok`: `write_dynamic_block`, over
   a plan for header `d` (`PlanFor`) and packed tokens whose symbols the plan's
-  frequencies count (`FreqOk`), writes a final dynamic block
-  (`dynamicBlock true d ts`). It needs fewer than `2^28` tokens, fewer than
+  frequencies count (`FreqOk`), writes a dynamic block, final or not
+  (`dynamicBlock final d ts`). It needs fewer than `2^28` tokens, fewer than
   `2^31` bits counting both those already written and the block's, and fuel
   past the token count plus 400. The plan's trees cover all 286 literal/length
   and 30 distance symbols, and `codeBits_trunc` shows a symbol's code is the
@@ -630,16 +640,19 @@ toolchain that the libraries the task builds import, those included.
   literal/length symbol, with one end-of-block code (`freqL`), and each
   distance symbol (`freqD`). `freq_ok` shows every symbol a token
   sends is counted (`FreqOk`).
-- `TranslatedDeflateBlock.deflate_lowered_block`: the body of `deflate_lowered`
+- `TranslatedDeflateBlock.write_coded_block_ok`: `write_coded_block`, final or
+  not, at any strategy, over tokens that explain an input below `2^26` bytes,
+  after fewer than `2^29` bits and with fuel past `10^8`, either returns
+  `false` and leaves the writer as it was, or appends a block of the tokens, at
+  most 19 bits a byte of the input and `2^13` more, that can be read back
+  (`Wrote`). `deflate_lowered_block`: the body of `deflate_lowered`
   past its contract check (`deflate_lowered$unchecked`), at a level other than
-  0 and a strategy other than `Z_FIXED`, over a nonempty input below `2^26`
-  bytes whose LZ77 pass returned tokens that explain it, with fuel past `10^8`,
-  returns the bytes of blocks (`packBits (stream 0 bs)`), at most 19 bits a
-  byte of the input and `2^13` more, that each can be read back
+  0, over an input below `2^26` bytes whose LZ77 pass returned tokens that
+  explain it, with fuel past `10^8`, returns the bytes of blocks
+  (`packBits (stream 0 bs)`), of at most that many bits, that each can be read back
   (`Block.Ok 32768`) and whose tokens expand to the input (`Inflates`), and
-  leaves memory as the LZ77 pass left it.
-  Whichever of stored, fixed or dynamic it picks, the blocks meet that. It
-  takes what `get_deflate_config` returns for the level as a hypothesis
+  leaves memory as the LZ77 pass left it. It
+  takes what `get_deflate_config` returns for the level and strategy as a hypothesis
   (`hcfg`), which only levels 1 to 9 meet. `deflate_stored_inflates` shows the
   stored blocks of an input below `2^27 - 2^15` bytes inflate to it, and
   `tokensBits_length` that the tokens explaining an input take at most 19 bits
@@ -648,15 +661,10 @@ toolchain that the libraries the task builds import, those included.
   from 0 to 9 and any strategy, over an input below `2^26` bytes that
   `lower_padded` left in a block the heap owns, with room for the LZ77 tables
   under 2 GiB and fuel past `2^28`, returns blocks that inflate to the input
-  (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0, `Z_FIXED`
-  (4) and the empty input take their own paths, and the contract on the
-  lowered length holds. `deflate_config_ok` shows what `get_deflate_config`
+  (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0
+  takes its own path, and the contract
+  on the lowered length holds. `deflate_config_ok` shows what `get_deflate_config`
   returns at levels 1 to 9 is within what `lz77_tokens_ok` takes.
-- `TranslatedHuffmanLowered.huffman_lowered_ok`: the body of `huffman_lowered`
-  past its contract check (`huffman_lowered$unchecked`), the path `Z_FIXED`
-  takes, over the same input, with room for its two 128 KiB tables under 2 GiB
-  and fuel past `2^28`, returns blocks that inflate to the input (`Inflates`)
-  and leaves a heap with the upper 2 GiB free.
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, over fewer than
   `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
   `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes
@@ -717,7 +725,7 @@ toolchain that the libraries the task builds import, those included.
   out. `realloc_free_ok`: a block handed out is given back, its bytes
   unwritten. Each keeps the bytes and written flags of every other block
   handed out (`KeepsOthers`), the cells and the other globals. A
-  `realloc` that resizes a block is not covered; `core:zlib` calls none.
+  `realloc` that resizes a block is not covered; `core:deflate` calls none.
   `started_heap` and `realloc_first`: the first `realloc` from the memory a
   module starts with runs from a state `Heap` holds of. `allocate_ok` and
   `free_ok` state the same of `fl_allocate` and `fl_free` over the words.
@@ -738,9 +746,9 @@ toolchain that the libraries the task builds import, those included.
 The RFCs fix the output of every conforming stream. RFC 1952 section 2.3.1.2
 lets a decoder decide whether to check some fields of a gzip member. The last
 row is no such choice: RFC 1952 names FNAME and FCOMMENT ISO 8859-1, and
-`core:zlib` reads them as UTF-8 only.
+`core:deflate` reads them as UTF-8 only.
 
-| Field                           | Decoder here | `core:zlib`           |
+| Field                           | Decoder here | `core:deflate`        |
 | ------------------------------- | ------------ | --------------------- |
 | The header CRC                  | not checked  | not checked           |
 | The subfields of an extra field | not checked  | not checked           |
@@ -758,14 +766,14 @@ them, and `decode` hands them back to the caller.
 
 ### Speed
 
-`mise run lean-zlib-check 2 1000` on 11.5 MB of input:
+`mise run lean-deflate-check 2 1000` on 11.5 MB of input:
 
-| Measure                     | Rate     |
-| --------------------------- | -------- |
-| `core:zlib` deflate, `-O2`  | 25 MB/s  |
-| `core:zlib` inflate, `-O2`  | 199 MB/s |
-| Lean decoder (spec) inflate | 35 MB/s  |
-| Lean Adler-32 and CRC-32    | 138 MB/s |
+| Measure                       | Rate     |
+| ----------------------------- | -------- |
+| `core:deflate` deflate, `-O2` | 25 MB/s  |
+| `core:deflate` inflate, `-O2` | 199 MB/s |
+| Lean decoder (spec) inflate   | 35 MB/s  |
+| Lean Adler-32 and CRC-32      | 138 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.
@@ -777,9 +785,9 @@ The translated `decode` inverts the translated `compress` (`round_trip_raw`,
 bytes, every format, level and strategy, and every gzip header the setters of
 `GzipHeader` accept whose optional fields hold under `2^26` bytes.
 
-The bound is the proofs', not `core:zlib`'s. At up to 19 bits a byte, such an input keeps a block below the
+The bound is the proofs', not `core:deflate`'s. At up to 19 bits a byte, such an input keeps a block below the
 `2^31` bits the `BitWriter` proofs count in, and below the `2^28` bytes of
 `List<u8>` that `push_ok` is proved for. Lifting it means counting in wider numbers
-through every proof that carries those counts. `core:zlib`'s own bit counts do
+through every proof that carries those counts. `core:deflate`'s own bit counts do
 not wrap: it prices a block in `i64`, and `BitWriter` holds fewer than 32
 unwritten bits.

@@ -106,7 +106,7 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
     (hf : IntsHold fl (fun x => Int32.ofNat (f x)) M) (hSM : S ≤ M) (hfb : ∀ x, x < S → f x < 2 ^ 31)
     (hS : S < 2 ^ 28) (hm1 : 1 ≤ m) (hm : m ≤ 15) (hSm : S ≤ 2 ^ m) (hSm' : S * 2 ^ m < 2 ^ 30)
     (hused : ∃ x, x < S ∧ 0 < f x) (F : Nat) (hF : S * 2 ^ m + 2 * S + m + 3 < F) (H : Mem → Prop) :
-    ∃ ll L, Yields F («core:zlib/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H ∧
+    ∃ ll L, Yields F («core:deflate/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H ∧
       LensHold ll L S ∧ (∀ x, x < S → (0 < f x ↔ 1 ≤ L x) ∧ L x ≤ m) ∧
       (2 ≤ (usedTo f S).length → sumTo (fun x => if 0 < f x then 2 ^ (m - L x) else 0) S = 2 ^ m) ∧
       ((usedTo f S).length = 1 → ∀ x, x < S → 0 < f x → L x = 1) := by
@@ -114,12 +114,18 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
     (∀ x, x < S → (0 < f x ↔ 1 ≤ L x) ∧ L x ≤ m) ∧
     (2 ≤ (usedTo f S).length → sumTo (fun x => if 0 < f x then 2 ^ (m - L x) else 0) S = 2 ^ m) ∧
     ((usedTo f S).length = 1 → ∀ x, x < S → 0 < f x → L x = 1)
-  suffices hs : ∃ ll, R ll ∧ Yields F («core:zlib/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H by
+  suffices hs : ∃ ll, R ll ∧ Yields F («core:deflate/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H by
     obtain ⟨ll, ⟨L, h1, h2, h3, h4⟩, hy⟩ := hs
     exact ⟨ll, L, hy, h1, h2, h3, h4⟩
+<<<<<<< HEAD
   have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from» #[] =
+||||||| 2a7dc14b243
+  have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from» #[] =
+=======
+  have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from» #[] =
+>>>>>>> origin/main
       pure ⟨#[], 0⟩ := rfl
-  simp only [«core:zlib/build_huffman_tree», «core:zlib/build_huffman_tree$loop_1».eq_unfold, hr0, pure_bind]
+  simp only [«core:deflate/build_huffman_tree», «core:deflate/build_huffman_tree$loop_1».eq_unfold, hr0, pure_bind]
   let I : Rows × Int32 → Prop := fun s => ∃ i, s.2 = Int32.ofNat i ∧ i ≤ S ∧
     RowsHold s.1 ((usedTo f i).map (leafRow f)) ∧ s.1.repr.size < 2 ^ 30
   let μ : Rows × Int32 → Nat := fun s => S - s.2.toBitVec.toNat

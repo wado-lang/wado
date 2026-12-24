@@ -197,7 +197,7 @@ call oversubscribed stores each symbol's code of section 3.2.2 (`treeCode`). -/
 theorem gen_huffman_codes_ok (ll : Lens) (L : Nat → Nat) (S m : Nat) (hl : LensHold ll L S)
     (hLm : ∀ x, x < S → L x ≤ m) (hm1 : 1 ≤ m) (hm : m ≤ 15) (hS : S < 2 ^ 28)
     (hleft : 0 ≤ (Huffman.ofLengths (lensArr L S)).left) (F : Nat) (hF : S + m + 40 < F) (H : Mem → Prop) :
-    ∃ tl, Yields F («core:zlib/gen_huffman_codes» ll (Int32.ofNat S) (Int32.ofNat m)) tl H ∧
+    ∃ tl, Yields F («core:deflate/gen_huffman_codes» ll (Int32.ofNat S) (Int32.ofNat m)) tl H ∧
       IntsHold tl (treeCode L S) S := by
   let bc := blCount (lensArr L S)
   have hroom : ∀ l, l ≤ m → firstCode bc l + bc l ≤ 2 ^ l := fun l hl =>
@@ -205,12 +205,12 @@ theorem gen_huffman_codes_ok (ll : Lens) (L : Nat → Nat) (S m : Nat) (hl : Len
   have hbc : ∀ l, 1 ≤ l → bc l = countOf L S l := fun l hl => blCount_lensArr L S l hl
   have hp15 : ∀ l, l ≤ m → 2 ^ l ≤ 2 ^ 15 := fun l hl => Nat.pow_le_pow_right (by omega) (by omega)
   suffices hs : ∃ tl, IntsHold tl (treeCode L S) S ∧
-      Yields F («core:zlib/gen_huffman_codes» ll (Int32.ofNat S) (Int32.ofNat m)) tl H by
+      Yields F («core:deflate/gen_huffman_codes» ll (Int32.ofNat S) (Int32.ofNat m)) tl H by
     obtain ⟨tl, h1, h2⟩ := hs; exact ⟨tl, h2, h1⟩
   have hm1' : Int32.ofNat m + 1 = Int32.ofNat (m + 1) := by simp only [i32_lit, i32_add]
   obtain ⟨cl0, hcl0, h0⟩ := ints_filled (m + 1) (by omega) 0
-  simp only [«core:zlib/gen_huffman_codes», «core:zlib/gen_huffman_codes$loop_1».eq_unfold,
-    «core:zlib/gen_huffman_codes$loop_2».eq_unfold, «core:zlib/gen_huffman_codes$loop_3».eq_unfold, hm1', hcl0,
+  simp only [«core:deflate/gen_huffman_codes», «core:deflate/gen_huffman_codes$loop_1».eq_unfold,
+    «core:deflate/gen_huffman_codes$loop_2».eq_unfold, «core:deflate/gen_huffman_codes$loop_3».eq_unfold, hm1', hcl0,
     pure_bind]
   -- Count the lengths.
   let I1 : Ints × Int32 → Prop := fun s => ∃ i, s.2 = Int32.ofNat i ∧ i ≤ S ∧ Counts s.1 (countOf L i) m

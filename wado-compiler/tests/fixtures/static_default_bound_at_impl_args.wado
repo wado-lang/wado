@@ -1,0 +1,82 @@
+// A static a block inherits or writes asks its bounds at what the call settles
+// the block's parameters and `Self` to, whichever way the arguments type them.
+trait Conv<T> with () { fn conv(&self, v: T) -> i32; }
+struct Plus {}
+impl Conv<i64> for Plus { fn conv(&self, v: i64) -> i32 { return v as i32 + 1; } }
+
+trait Marked with () {}
+impl Marked for Plus {}
+
+trait Tag<A> with () {
+    fn hold<E: Conv<A>>(a: A, e: E) -> i32 { return e.conv(a); }
+}
+struct Unit {}
+impl<A> Tag<A> for Unit {}
+struct Box<T> { t: T }
+impl<A> Tag<A> for Box<A> {}
+struct Own {}
+impl<A> Tag<A> for Own {
+    fn hold<E: Conv<A>>(a: A, e: E) -> i32 { return e.conv(a) + 10; }
+}
+impl<A, T: Marked> Tag<A> for T {}
+struct Cell<T> { t: T }
+impl<A> Tag<A> for Cell<List<A>> {}
+type Longs = Cell<List<i64>>;
+struct Off<T> { t: T }
+impl<A, T> Tag<A> for Off<T> {}
+type OffByte = Off<u8>;
+
+trait Source with () {
+    type Item;
+    fn open<U: Conv<Self::Item>>() -> List<U> { return []; }
+}
+struct Bar {}
+impl Source for Bar { type Item = i64; }
+fn opened<S: Source<Item = i64>>(s: S) -> i32 {
+    let mut l = S::open();
+    l.push(Plus {});
+    return l.len();
+}
+
+test "a typed argument" {
+    let x: i64 = 7;
+    assert Unit::hold(x, Plus {}) == 8;
+    assert Box::hold(x, Plus {}) == 8;
+    assert Own::hold(x, Plus {}) == 18;
+    assert Plus::hold(x, Plus {}) == 8;
+}
+
+test "a literal argument, which the bound's one impl types" {
+    assert Unit::hold(7, Plus {}) == 8;
+    assert Box::hold(7, Plus {}) == 8;
+    assert Own::hold(7, Plus {}) == 18;
+    assert Plus::hold(7, Plus {}) == 8;
+}
+
+test "a target nesting the block's parameter" {
+    let x: i64 = 7;
+    assert Cell::hold(x, Plus {}) == 8;
+    assert Longs::hold(x, Plus {}) == 8;
+    assert Longs::hold(7, Plus {}) == 8;
+}
+
+test "a block parameter only the trait's arguments name" {
+    let x: i64 = 7;
+    assert OffByte::hold(x, Plus {}) == 8;
+    assert OffByte::hold(7, Plus {}) == 8;
+}
+
+test "written trait arguments" {
+    assert Tag::<i64, Self = Unit>::hold(7, Plus {}) == 8;
+    assert Tag::<_, Self = Unit>::hold(7, Plus {}) == 8;
+}
+
+test "a bound projecting off `Self`" {
+    let mut l = Bar::open();
+    l.push(Plus {});
+    assert l.len() == 1;
+    assert opened(Bar {}) == 1;
+}
+
+__DATA__
+{"test": {}}

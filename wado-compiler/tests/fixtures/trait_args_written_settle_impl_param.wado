@@ -1,0 +1,49 @@
+// The arguments a call writes on the trait settle the impl's own parameters,
+// which nothing else at the call need name.
+struct Plus {}
+struct Box<T> { t: T }
+
+trait Tag<A: Default> with () {
+    fn written() -> i32;
+    fn zero() -> A;
+    fn inherited() -> A { return A::default(); }
+    fn same(a: A) -> A { return a; }
+    fn own<U: From<A>>(u: U) -> i32 { return 5; }
+}
+impl<A: Default> Tag<A> for Plus {
+    fn written() -> i32 { return 4; }
+    fn zero() -> A { return A::default(); }
+}
+impl<A: Default, T> Tag<A> for Box<T> {
+    fn written() -> i32 { return 6; }
+    fn zero() -> A { return A::default(); }
+}
+
+struct Loud {}
+impl Loud { fn same(a: bool) -> i32 { return 1; } }
+impl<A: Default> Tag<A> for Loud {
+    fn written() -> i32 { return 7; }
+    fn zero() -> A { return A::default(); }
+}
+
+test {
+    assert Tag::<bool, Self = Plus>::written() == 4;
+    assert Tag::<i64, Self = Plus>::zero() == 0;
+    assert Tag::<bool, Self = Plus>::inherited() == false;
+    assert Tag::<_, Self = Plus>::same(5) == 5;
+    assert Tag::<i32, Self = Plus>::own(3 as i64) == 5;
+}
+
+test "beside a parameter the receiver settles" {
+    assert Tag::<bool, Self = Box<i32>>::written() == 6;
+    assert Tag::<i64, Self = Box<bool>>::same(5) == 5 as i64;
+    assert Tag::<_, Self = Box<bool>>::same(5) == 5;
+}
+
+test "beside an inherent static of the name" {
+    assert Tag::<i64, Self = Loud>::same(5) == 5 as i64;
+    assert Loud::same(true) == 1;
+}
+
+__DATA__
+{"test": {}}

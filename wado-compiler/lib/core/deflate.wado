@@ -1,17 +1,28 @@
-#![stdlib("core:zlib")]
-//! zlib compression and decompression.
-//!
-//! A pure Wado port of zlib 1.3.1 (https://github.com/madler/zlib).
-//! This code is derived from the original zlib by Jean-loup Gailly and Mark Adler,
-//! and is licensed under the zlib License (https://github.com/madler/zlib/blob/develop/LICENSE).
+#![stdlib("core:deflate")]
+//! DEFLATE compression and decompression, raw or in the zlib and gzip formats.
 //!
 //! Implements DEFLATE (RFC 1951) and gzip (RFC 1952) fully.
 //! RFC 1950 (zlib format) is supported except for preset dictionaries (FDICT);
-//! streams with FDICT set return `ZlibError::PresetDictionaryNotSupported`.
+//! streams with FDICT set return `DeflateError::PresetDictionaryNotSupported`.
 //!
-//! The decoder is annotated against the format specifications, whose text is
-//! kept under `wado-compiler/ref/` (RFC 1950, RFC 1951, RFC 1952). Section
-//! references in the comments below point at those documents.
+//! HTTP's `Content-Encoding: deflate` names the zlib format, so it is
+//! `Format::Zlib` and not `Format::Raw` (RFC 9110 section 8.4.1.2).
+//!
+//! ## Relation to zlib
+//!
+//! This code is derived from zlib 1.3.1 (https://github.com/madler/zlib) by
+//! Jean-loup Gailly and Mark Adler, and is licensed under the zlib License
+//! (https://github.com/madler/zlib/blob/develop/LICENSE).
+//!
+//! It is an altered version with a design of its own, not the original zlib and
+//! not a port that follows it. What it must do is what the RFCs say, and proofs
+//! in Lean hold `compress`, `decode` and `decompress` to them; the streams have
+//! tests alone. What it writes is a valid stream that any
+//! conforming decoder reads, but need not be the bytes zlib writes for the same
+//! input, level and strategy.
+//!
+//! The text of the RFCs is kept under `wado-compiler/ref/`, and the section
+//! references in the comments below point at it. The proofs are in `lean/`.
 //!
 //! Features:
 //!
@@ -20,14 +31,17 @@
 //! - DEFLATE deflate (compression) with fixed and dynamic Huffman codes + LZ77
 //! - Compression levels 0-9 with strategy selection
 //! - zlib, gzip, and raw DEFLATE wrappers, chosen by `Format`
-//! - `DeflateStream`, for input arriving in pieces
+//! - `DeflateStream`, which compresses input arriving in pieces, can flush
+//!   after each, and keeps to a window of the size it is given
+//! - `InflateStream`, which decompresses raw DEFLATE arriving in pieces, cut
+//!   anywhere
 //!
 //! Each stream knows where it ends. `decode` reads one and returns the input
 //! after it, for the caller to read on, ignore or refuse; `decompress` asks for
 //! the input to end with it.
 //!
 //! Both take a non-negative `max_output`, default `i32::MAX`. Output that would
-//! pass it fails with `ZlibError::OutputExceedsMax` before it is written, so
+//! pass it fails with `DeflateError::OutputExceedsMax` before it is written, so
 //! untrusted input cannot expand without bound.
 //!
 
@@ -41,7 +55,7 @@ test {
 
     // One call for every format; level and strategy default.
     let gz = compress(&data, Format::Gzip);
-    let smallest = compress(&data, Format::Zlib, Z_BEST_COMPRESSION);
+    let smallest = compress(&data, Format::Zlib, BEST_COMPRESSION);
     assert decompress(&gz, Format::Gzip) matches { Ok(round) && round == data };
     assert decompress(&smallest, Format::Zlib) matches { Ok(round) && round == data };
 
@@ -57,7 +71,7 @@ test {
 }
 
 /// Error type for zlib/gzip decompression operations.
-pub enum ZlibError {
+pub enum DeflateError {
     DataTooShort,
     InvalidHeader,
     InvalidMagicNumber,
@@ -71,15 +85,17 @@ pub enum ZlibError {
     IsizeMismatch,
     OutputExceedsMax,
     /// The DEFLATE stream itself is malformed: a reserved block type (RFC 1951
-    /// section 3.2.3, BTYPE=11), an invalid Huffman code, a back-reference past
-    /// the start of the output, or a stream that ends before its final block.
+    /// section 3.2.3, BTYPE=11), an invalid Huffman code, or a back-reference
+    /// past the start of the output or the window.
     InvalidDeflateData,
+    /// The input ends before the DEFLATE stream's final block does.
+    TruncatedDeflateData,
     /// Input continues after the stream, where `decompress` asks for the input
     /// to end; `decode` returns it instead.
     TrailingData,
 }
 
-impl Display for ZlibError {
+impl Display for DeflateError {
     fn fmt(&self, f: &mut Formatter) {
         let message: String = match *self {
             _::DataTooShort => "input is shorter than the smallest valid stream",
@@ -95,13 +111,14 @@ impl Display for ZlibError {
             _::IsizeMismatch => "uncompressed size does not match the trailer",
             _::OutputExceedsMax => "output exceeds the maximum size",
             _::InvalidDeflateData => "malformed DEFLATE stream",
+            _::TruncatedDeflateData => "truncated DEFLATE stream",
             _::TrailingData => "input continues after the stream",
         };
         f.write_str(&message);
     }
 }
 
-impl Error for ZlibError {
+impl Error for DeflateError {
 }
 
 /// The container a DEFLATE stream travels in.
@@ -150,61 +167,32 @@ impl FromStr for Format {
     }
 }
 
-/// Returns the zlib version string.
-pub fn zlib_version() -> String {
-    return "1.3.1.wado";
+/// Which repeats the compressor looks for. All but `Fixed` write whichever of a
+/// stored, a fixed and a dynamic block is smallest. Level 0 stores its input
+/// whatever the strategy.
+pub enum Strategy {
+    /// Repeats anywhere in the window.
+    Default,
+    /// No repeats: every byte is coded alone.
+    HuffmanOnly,
+    /// Runs of one byte only.
+    Rle,
+    /// Repeats anywhere in the window, coded with the fixed Huffman codes. Every
+    /// level but 0 writes the same bytes.
+    Fixed,
 }
 
-// Return codes
+/// The level that stores its input.
+pub global NO_COMPRESSION: i32 = 0;
+/// The fastest level that compresses.
+pub global BEST_SPEED: i32 = 1;
+/// The level that compresses best.
+pub global BEST_COMPRESSION: i32 = 9;
+/// The level `compress` takes where none is given.
+pub global DEFAULT_COMPRESSION: i32 = 6;
 
-pub global Z_OK: i32 = 0;
-pub global Z_STREAM_END: i32 = 1;
-
-pub global Z_ERRNO: i32 = -1;
-pub global Z_STREAM_ERROR: i32 = -2;
-pub global Z_DATA_ERROR: i32 = -3;
-pub global Z_MEM_ERROR: i32 = -4;
-pub global Z_BUF_ERROR: i32 = -5;
-pub global Z_VERSION_ERROR: i32 = -6;
-
-// Flush modes
-
-pub global Z_NO_FLUSH: i32 = 0;
-pub global Z_PARTIAL_FLUSH: i32 = 1;
-pub global Z_SYNC_FLUSH: i32 = 2;
-pub global Z_FULL_FLUSH: i32 = 3;
-pub global Z_FINISH: i32 = 4;
-pub global Z_BLOCK: i32 = 5;
-pub global Z_TREES: i32 = 6;
-
-// Compression levels
-
-pub global Z_NO_COMPRESSION: i32 = 0;
-pub global Z_BEST_SPEED: i32 = 1;
-pub global Z_BEST_COMPRESSION: i32 = 9;
-pub global Z_DEFAULT_COMPRESSION: i32 = 6;
-
-// Compression strategies
-
-pub global Z_DEFAULT_STRATEGY: i32 = 0;
-pub global Z_FILTERED: i32 = 1;
-pub global Z_HUFFMAN_ONLY: i32 = 2;
-pub global Z_RLE: i32 = 3;
-pub global Z_FIXED: i32 = 4;
-
-// Data types
-
-pub global Z_BINARY: i32 = 0;
-pub global Z_TEXT: i32 = 1;
-pub global Z_UNKNOWN: i32 = 2;
-
-// Compression method
-
-pub global Z_DEFLATED: i32 = 8;
-
-// Window size
-
-pub global MAX_WBITS: i32 = 15;
+/// The base-2 logarithm of the longest distance a copy may reach back.
+pub global MAX_WINDOW_BITS: i32 = 15;
 
 // The 16-byte blocks one run of `adler32` sums in i32 lanes before reducing. A
 // lane summing earlier blocks' sums reaches 4 · 255 · n(n − 1) / 2, which stays
@@ -734,6 +722,12 @@ fn inflate_table(
 
 global CODE_LENGTH_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
+struct BitPosition {
+    next: i32,
+    hold: u64,
+    bits: i32,
+}
+
 affine struct InflateState {
     // input position, and where the input ends
 
@@ -814,17 +808,28 @@ impl InflateState {
         self.distbits = result2.1;
     }
 
-    // Pulls input bytes until at least `n` bits are held. The whole stream is at
-    // hand, so input that ends first is a stream cut short. The buffer holds 64
+    // Where the next bit is read from.
+
+    fn position(&self) -> BitPosition {
+        return BitPosition { next: self.next, hold: self.hold, bits: self.bits };
+    }
+
+    fn rewind(&mut self, to: BitPosition) {
+        self.next = to.next;
+        self.hold = to.hold;
+        self.bits = to.bits;
+    }
+
+    // Pulls input bytes until at least `n` bits are held. The buffer holds 64
     // bits, and a pull adds up to 7 past `n`.
 
-    fn need_bits(&mut self, input: &LinearArray<u8>, n: i32) -> Result<(), ZlibError>
+    fn need_bits(&mut self, input: &LinearArray<u8>, n: i32) -> Result<(), DeflateError>
         contract n <= 57
     {
         while self.bits < n {
             if self.next == self.end {
                 builtin::cold_path();
-                return Result::Err(ZlibError::InvalidDeflateData);
+                return Result::Err(DeflateError::TruncatedDeflateData);
             }
             self.hold |= vouched input.at(self.next) as u64 << self.bits as u64;
             self.bits += 8;
@@ -853,7 +858,7 @@ impl InflateState {
     // on another code's entry, but only on one longer than the bits held, since
     // the code is prefix-free.
 
-    fn decode(&mut self, input: &LinearArray<u8>, table: i32, root_bits: i32) -> Result<i32, ZlibError> {
+    fn decode(&mut self, input: &LinearArray<u8>, table: i32, root_bits: i32) -> Result<i32, DeflateError> {
         loop {
             let [here, n] = decode_entry(&self.codes, table, root_bits, self.hold);
             if n <= self.bits {
@@ -935,6 +940,30 @@ impl Output {
         return Output { bytes: LinearArray::<u8>::filled(0, 0), start: 0, len: 0, max, window: WINDOW };
     }
 
+    // Lets `more` bytes past `len` be written, as `new` bounds them.
+
+    fn allow(&mut self, more: i32) {
+        self.max = self.len + i32::min(more, i32::MAX - SYMBOL_ROOM - self.len);
+    }
+
+    // Forgets the output but for its last window, once it holds two, and gives
+    // back the room a large output took. What is left takes one more window
+    // without growing.
+
+    fn keep_window(&mut self) {
+        let kept = if self.len >= 2 * self.window { self.window } else { self.len };
+        let from = self.len - kept;
+        let idle = 3 * self.window + SYMBOL_ROOM;
+        if self.bytes.len() > idle {
+            let mut bytes = LinearArray::<u8>::unwritten(idle);
+            bytes.copy_from(0, &self.bytes, from, kept);
+            self.bytes = move bytes;
+        } else if from > 0 {
+            self.bytes.copy_from(0, &self.bytes, from, kept);
+        }
+        self.len = kept;
+    }
+
     // Grows the room past `len` to at least `n` bytes, doubling, so the output
     // copies each byte a bounded number of times.
 
@@ -947,10 +976,10 @@ impl Output {
 
     // Needs room for one byte.
 
-    fn literal(&mut self, literal: i32) -> Result<(), ZlibError> {
+    fn literal(&mut self, literal: i32) -> Result<(), DeflateError> {
         if self.len == self.max {
             builtin::cold_path();
-            return Result::Err(ZlibError::OutputExceedsMax);
+            return Result::Err(DeflateError::OutputExceedsMax);
         }
         vouched self.bytes.set(self.len, literal as u8);
         self.len += 1;
@@ -964,14 +993,14 @@ impl Output {
     // beginning of the output stream"), a gzip member's included, and so is one
     // past the window a zlib header declares.
 
-    fn copy_match(&mut self, length: i32, dist: i32) -> Result<(), ZlibError> {
+    fn copy_match(&mut self, length: i32, dist: i32) -> Result<(), DeflateError> {
         if dist > self.len - self.start || dist > self.window {
             builtin::cold_path();
-            return Result::Err(ZlibError::InvalidDeflateData);
+            return Result::Err(DeflateError::InvalidDeflateData);
         }
         if length > self.max - self.len {
             builtin::cold_path();
-            return Result::Err(ZlibError::OutputExceedsMax);
+            return Result::Err(DeflateError::OutputExceedsMax);
         }
         let from = self.len - dist;
         let end = self.len + length;
@@ -1006,16 +1035,16 @@ impl Output {
 // RFC 1951 section 3.2.5 gives code 284 the lengths 227 to 257, though its five
 // extra bits also reach 258, which is code 285's alone.
 
-fn match_length(base: i32, extra_bits: i32, extra: i32) -> Result<i32, ZlibError> {
+fn match_length(base: i32, extra_bits: i32, extra: i32) -> Result<i32, DeflateError> {
     let length = base + extra;
     if length == 258 && extra_bits == 5 {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidDeflateData);
+        return Result::Err(DeflateError::InvalidDeflateData);
     }
     return Result::Ok(length);
 }
 
-fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<bool, ZlibError> {
+fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<bool, DeflateError> {
     let codes = &state.codes;
     let lencode_off = state.lencode_off;
     let distcode_off = state.distcode_off;
@@ -1046,7 +1075,7 @@ fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut 
         if op & 16 == 0 {
             if op & 32 == 0 {
                 builtin::cold_path();
-                return Result::Err(ZlibError::InvalidDeflateData);
+                return Result::Err(DeflateError::InvalidDeflateData);
             }
             block_ended = true;
             break;
@@ -1062,7 +1091,7 @@ fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut 
         let dist_op = code_op(dist_here);
         if dist_op & 64 != 0 {
             builtin::cold_path();
-            return Result::Err(ZlibError::InvalidDeflateData);
+            return Result::Err(DeflateError::InvalidDeflateData);
         }
         let dist_extra = dist_op & 15;
         let dist = code_val(dist_here) + low_bits(hold, dist_extra);
@@ -1089,28 +1118,19 @@ fn inflate_raw_ex(
     input_offset: i32,
     input_length: i32,
     output: &mut Output,
-) -> Result<i32, ZlibError> {
+) -> Result<i32, DeflateError> {
     let mut state = InflateState::new(input_offset, input_offset + input_length);
     output.start = output.len;
 
     loop {
-        state.need_bits(input, 3)?;
-        let last_block = state.take_bits(1) != 0;
-
-        // BTYPE (RFC 1951 section 3.2.3): 00 stored, 01 fixed Huffman, 10
-        // dynamic Huffman, 11 reserved (error).
-        let block_type = state.take_bits(2);
-        if block_type == 0 {
-            inflate_stored(&mut state, input, output)?;
-        } else {
-            if block_type == 1 {
-                state.load_fixed_tables();
-            } else if block_type == 2 {
-                read_dynamic_tables(&mut state, input)?;
-            } else {
+        let [last_block, stored] = open_block(&mut state, input)?;
+        if let Some(stored_len) = stored {
+            if stored_len > state.end - state.next {
                 builtin::cold_path();
-                return Result::Err(ZlibError::InvalidDeflateData);
+                return Result::Err(DeflateError::TruncatedDeflateData);
             }
+            inflate_stored(&mut state, input, output, stored_len)?;
+        } else {
             inflate_codes(&mut state, input, output)?;
         }
         if last_block {
@@ -1121,40 +1141,70 @@ fn inflate_raw_ex(
     return Result::Ok(state.next - input_offset);
 }
 
-// A stored block (RFC 1951 section 3.2.4): LEN then NLEN, the one's complement
-// of LEN, then LEN bytes copied from the input.
+// A block's header (RFC 1951 section 3.2.3): whether BFINAL is set, and LEN for
+// a stored block. The other types leave their tables in `state`.
 
-fn inflate_stored(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<(), ZlibError> {
+fn open_block(state: &mut InflateState, input: &LinearArray<u8>) -> Result<[bool, Option<i32>], DeflateError> {
+    state.need_bits(input, 3)?;
+    let last_block = state.take_bits(1) != 0;
+
+    // BTYPE: 00 stored, 01 fixed Huffman, 10 dynamic Huffman, 11 reserved
+    // (error).
+    let block_type = state.take_bits(2);
+    if block_type == 0 {
+        return Result::Ok([last_block, Some(stored_length(state, input)?)]);
+    }
+    if block_type == 1 {
+        state.load_fixed_tables();
+    } else if block_type == 2 {
+        read_dynamic_tables(state, input)?;
+    } else {
+        builtin::cold_path();
+        return Result::Err(DeflateError::InvalidDeflateData);
+    }
+    return Result::Ok([last_block, null]);
+}
+
+// A stored block's LEN, then NLEN, "the one's complement of LEN" (RFC 1951
+// section 3.2.4). It leaves no bit held, so the block's bytes start at
+// `state.next`.
+
+fn stored_length(state: &mut InflateState, input: &LinearArray<u8>) -> Result<i32, DeflateError> {
     state.drop_to_byte_boundary();
     state.need_bits(input, 32)?;
     let stored_len = state.take_bits(16);
     let stored_nlen = state.take_bits(16);
-    // The copy reads the block from the input, past the bit buffer.
     assert state.bits == 0;
     if stored_len != stored_nlen ^ 0xFFFF {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidDeflateData);
+        return Result::Err(DeflateError::InvalidDeflateData);
     }
-    let copy = i32::min(stored_len, state.end - state.next);
-    if copy > output.max - output.len {
+    return Result::Ok(stored_len);
+}
+
+// Copies a stored block's next `len` bytes, all of which the input has.
+
+fn inflate_stored(
+    state: &mut InflateState,
+    input: &LinearArray<u8>,
+    output: &mut Output,
+    len: i32,
+) -> Result<(), DeflateError> {
+    if len > output.max - output.len {
         builtin::cold_path();
-        return Result::Err(ZlibError::OutputExceedsMax);
+        return Result::Err(DeflateError::OutputExceedsMax);
     }
-    if copy < stored_len {
-        builtin::cold_path();
-        return Result::Err(ZlibError::InvalidDeflateData);
-    }
-    output.reserve(copy);
-    output.bytes.copy_from(output.len, input, state.next, copy);
-    output.len += copy;
-    state.next += copy;
+    output.reserve(len);
+    output.bytes.copy_from(output.len, input, state.next, len);
+    output.len += len;
+    state.next += len;
     return Result::Ok(());
 }
 
 // A dynamic block's header (RFC 1951 section 3.2.7), built into the
 // literal/length and distance tables.
 
-fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Result<(), ZlibError> {
+fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Result<(), DeflateError> {
     // HLIT+257 literal/length codes, HDIST+1 distance codes, HCLEN+4 code
     // length codes. HLIT stops at 286 codes, while HDIST spans all 32; only
     // using distance 30 or 31 is an error (RFC 1951 sections 3.2.5 and 3.2.7).
@@ -1164,7 +1214,7 @@ fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Res
     let ncode = state.take_bits(4) + 4;
     if nlen > 286 {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidDeflateData);
+        return Result::Err(DeflateError::InvalidDeflateData);
     }
 
     state.need_bits(input, ncode * 3)?;
@@ -1174,7 +1224,7 @@ fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Res
     let code_lengths = inflate_table(CODES_TYPE, &state.lens, 0, 19, &mut state.codes, 0, 7, &mut state.work);
     if code_lengths.0 != 0 {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidDeflateData);
+        return Result::Err(DeflateError::InvalidDeflateData);
     }
 
     // Symbols 0-15 are code lengths; 16 repeats the previous length 3-6 times,
@@ -1200,7 +1250,7 @@ fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Res
         let repeat = min_repeat + state.take_bits(extra);
         if symbol == 16 && have == 0 || have + repeat > total {
             builtin::cold_path();
-            return Result::Err(ZlibError::InvalidDeflateData);
+            return Result::Err(DeflateError::InvalidDeflateData);
         }
         let value: u16 = if symbol == 16 { state.lens[have - 1] } else { 0 };
         for let mut i = 0; i < repeat; i += 1 {
@@ -1213,12 +1263,12 @@ fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Res
     // end.
     if state.lens[256] == 0 {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidDeflateData);
+        return Result::Err(DeflateError::InvalidDeflateData);
     }
     let lens_table = inflate_table(LENS_TYPE, &state.lens, 0, nlen, &mut state.codes, 0, 9, &mut state.work);
     if lens_table.0 != 0 {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidDeflateData);
+        return Result::Err(DeflateError::InvalidDeflateData);
     }
     let dist_start = lens_table.2;
     let dists_table = inflate_table(
@@ -1233,7 +1283,7 @@ fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Res
     );
     if dists_table.0 != 0 {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidDeflateData);
+        return Result::Err(DeflateError::InvalidDeflateData);
     }
     state.lencode_off = 0;
     state.lenbits = lens_table.1;
@@ -1243,43 +1293,59 @@ fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Res
 }
 
 // A Huffman-coded block's literals and length/distance pairs, up to its
-// end-of-block code: `inflate_fast` while the input allows, then one code at a
-// time.
+// end-of-block code: `inflate_fast` while the input allows, then one symbol at a
+// time. Where the input ends first, `state` is at the start of the symbol cut
+// short.
 
-fn inflate_codes(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<(), ZlibError> {
+fn inflate_codes(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<(), DeflateError> {
     loop {
         if state.end - state.next >= FAST_INPUT_MIN && inflate_fast(state, input, output)? {
             return Result::Ok(());
         }
-        output.reserve(SYMBOL_ROOM);
-        let here = state.decode(input, state.lencode_off, state.lenbits)?;
-        let op = code_op(here);
-        if op == 0 {
-            output.literal(code_val(here))?;
-            continue;
+        let symbol = state.position();
+        let ended = inflate_symbol(state, input, output);
+        if ended matches { Err(_) } {
+            state.rewind(symbol);
         }
-        if op & 32 != 0 {
+        if ended? {
             return Result::Ok(());
         }
-        if op & 64 != 0 {
-            builtin::cold_path();
-            return Result::Err(ZlibError::InvalidDeflateData);
-        }
-        let length_extra = op & 15;
-        state.need_bits(input, length_extra)?;
-        let length = match_length(code_val(here), length_extra, state.take_bits(length_extra))?;
-
-        let dist_here = state.decode(input, state.distcode_off, state.distbits)?;
-        let dist_op = code_op(dist_here);
-        if dist_op & 64 != 0 {
-            builtin::cold_path();
-            return Result::Err(ZlibError::InvalidDeflateData);
-        }
-        let dist_extra = dist_op & 15;
-        state.need_bits(input, dist_extra)?;
-        let dist = code_val(dist_here) + state.take_bits(dist_extra);
-        output.copy_match(length, dist)?;
     }
+}
+
+// One literal or length/distance pair, or the end-of-block code, for which it
+// returns true. It writes only once it has read all of it.
+
+fn inflate_symbol(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<bool, DeflateError> {
+    output.reserve(SYMBOL_ROOM);
+    let here = state.decode(input, state.lencode_off, state.lenbits)?;
+    let op = code_op(here);
+    if op == 0 {
+        output.literal(code_val(here))?;
+        return Result::Ok(false);
+    }
+    if op & 32 != 0 {
+        return Result::Ok(true);
+    }
+    if op & 64 != 0 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::InvalidDeflateData);
+    }
+    let length_extra = op & 15;
+    state.need_bits(input, length_extra)?;
+    let length = match_length(code_val(here), length_extra, state.take_bits(length_extra))?;
+
+    let dist_here = state.decode(input, state.distcode_off, state.distbits)?;
+    let dist_op = code_op(dist_here);
+    if dist_op & 64 != 0 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::InvalidDeflateData);
+    }
+    let dist_extra = dist_op & 15;
+    state.need_bits(input, dist_extra)?;
+    let dist = code_val(dist_here) + state.take_bits(dist_extra);
+    output.copy_match(length, dist)?;
+    return Result::Ok(false);
 }
 
 /// One stream, decoded, and the input after it.
@@ -1292,10 +1358,10 @@ pub struct Decoded {
 }
 
 /// Decodes the stream of `format` at the start of `input`, failing with
-/// `ZlibError::OutputExceedsMax` once the output would pass `max_output`. For
+/// `DeflateError::OutputExceedsMax` once the output would pass `max_output`. For
 /// `Format::Gzip` the stream is one member. What follows the stream is `rest`,
 /// for the caller to read on, ignore or refuse.
-pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, ZlibError> {
+pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, DeflateError> {
     let bytes = input.as_byte_slice();
     let linear = LinearArray::<u8>::of_bytes(bytes, 0, bytes.len());
     let mut output = Output::new(max_output);
@@ -1307,11 +1373,15 @@ pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::M
     });
 }
 
-/// Decodes all of `input` as `format`, failing with `ZlibError::TrailingData`
-/// where input is left after it, and with `ZlibError::OutputExceedsMax` once
+/// Decodes all of `input` as `format`, failing with `DeflateError::TrailingData`
+/// where input is left after it, and with `DeflateError::OutputExceedsMax` once
 /// the output would pass `max_output`. For `Format::Gzip` the input is a series
 /// of members (RFC 1952 section 2.2), their outputs concatenated.
-pub fn decompress<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<ByteList, ZlibError> {
+pub fn decompress<B: AsByteSlice>(
+    input: B,
+    format: Format,
+    max_output: i32 = i32::MAX,
+) -> Result<ByteList, DeflateError> {
     let bytes = input.as_byte_slice();
     let linear = LinearArray::<u8>::of_bytes(bytes, 0, bytes.len());
     let mut output = Output::new(max_output);
@@ -1321,7 +1391,7 @@ pub fn decompress<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i3
     }
     if end != bytes.len() {
         builtin::cold_path();
-        return Err(ZlibError::TrailingData);
+        return Err(DeflateError::TrailingData);
     }
     return Ok(output.to_list());
 }
@@ -1335,7 +1405,7 @@ fn decode_at(
     start: i32,
     format: Format,
     output: &mut Output,
-) -> Result<[i32, Option<GzipHeader>], ZlibError> {
+) -> Result<[i32, Option<GzipHeader>], DeflateError> {
     match format {
         _::Raw => {
             return Ok([start + inflate_raw_ex(linear, start, linear.len() - start, output)?, null]);
@@ -1352,11 +1422,11 @@ fn decode_at(
 
 // A zlib stream (RFC 1950 section 2.2) at `start`, and where it ends.
 
-fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut Output) -> Result<i32, ZlibError> {
+fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut Output) -> Result<i32, DeflateError> {
     // The 2-byte header and the 4-byte Adler-32 at least.
     if input.len() - start < 6 {
         builtin::cold_path();
-        return Result::Err(ZlibError::DataTooShort);
+        return Result::Err(DeflateError::DataTooShort);
     }
 
     // Check the 2-byte zlib header (RFC 1950 section 2.2).
@@ -1366,26 +1436,26 @@ fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut 
     // multiple of 31 (RFC 1950 section 2.2, FCHECK).
     if (cmf as i32 * 256 + flg as i32) % 31 != 0 {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidHeader);
+        return Result::Err(DeflateError::InvalidHeader);
     }
     // CM (low nibble of CMF) must be 8 = "deflate" (RFC 1950 section 2.2, CM).
     if cmf & 0x0F != 8 {
         builtin::cold_path();
-        return Result::Err(ZlibError::UnsupportedCompressionMethod);
+        return Result::Err(DeflateError::UnsupportedCompressionMethod);
     }
     // CINFO is the base-2 logarithm of the window, minus eight; above 7, a
     // window past 32K, is not allowed (RFC 1950 section 2.2, CINFO).
     let cinfo = cmf as i32 >> 4;
     if cinfo > 7 {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidHeader);
+        return Result::Err(DeflateError::InvalidHeader);
     }
     output.window = 1 << cinfo + 8;
 
     // FDICT (RFC 1950 section 2.2): a preset dictionary is not supported.
     if flg & 0x20 != 0 {
         builtin::cold_path();
-        return Result::Err(ZlibError::PresetDictionaryNotSupported);
+        return Result::Err(DeflateError::PresetDictionaryNotSupported);
     }
 
     // ADLER32 follows the DEFLATE data, wherever that ends (RFC 1950 section 2.2).
@@ -1393,7 +1463,7 @@ fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut 
     let trailer = data_start + inflate_raw_ex(linear, data_start, linear.len() - data_start, output)?;
     if trailer + 4 > input.len() {
         builtin::cold_path();
-        return Result::Err(ZlibError::TruncatedTrailer);
+        return Result::Err(DeflateError::TruncatedTrailer);
     }
 
     // The checksum stores s2 in the high 16 bits, big-endian (RFC 1950 section
@@ -1402,42 +1472,44 @@ fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut 
     let stored = input[trailer] as u32 << 24 | input[trailer + 1] as u32 << 16 | input[trailer + 2] as u32 << 8 | input[trailer + 3] as u32;
     if computed != stored {
         builtin::cold_path();
-        return Result::Err(ZlibError::Adler32Mismatch);
+        return Result::Err(DeflateError::Adler32Mismatch);
     }
     return Result::Ok(trailer + 4);
 }
 
 /// Compresses data into raw DEFLATE stored blocks (no actual compression).
 pub fn deflate_stored(input: &ByteList) -> ByteList {
-    let total = input.len();
-    let mut output = ByteList::with_capacity(total + (total / STORED_MAX + 1) * 5);
+    let mut bw = BitWriter::new();
+    write_stored(&mut bw, input, true);
+    return bw.output;
+}
 
-    // Empty input still needs a BFINAL block, so the body runs at least once.
+// Writes `input` as stored blocks (RFC 1951 section 3.2.4), the last of them
+// `final`, leaving `bw` at a byte boundary. Empty input is one empty block.
+
+fn write_stored(bw: &mut BitWriter, input: &ByteList, final: bool) {
+    let total = input.len();
+    bw.output.reserve(total + (total / STORED_MAX + 1) * 5);
     let mut pos = 0;
     loop {
         let block_len = i32::min(total - pos, STORED_MAX);
         let is_last = pos + block_len >= total;
 
-        // Block header: BFINAL (1 bit) + BTYPE=00 (2 bits) = stored
-        if is_last {
-            output.push(1);  // BFINAL=1, BTYPE=00
-        } else {
-            output.push(0);  // BFINAL=0, BTYPE=00
-        }
+        bw.write_bits((final && is_last) as u32, 1);  // BFINAL
+        bw.write_bits(0, 2);  // BTYPE=00
+        bw.flush();
 
         // LEN and NLEN (little-endian)
-        output.push_le(block_len as u16);
-        output.push_le((block_len ^ 0xFFFF) as u16);
+        bw.output.push_le(block_len as u16);
+        bw.output.push_le((block_len ^ 0xFFFF) as u16);
 
         // Data
-        output.extend_from_slice(input[pos..<pos + block_len]);
+        bw.output.extend_from_slice(input[pos..<pos + block_len]);
         pos += block_len;
         if pos >= total {
             break;
         }
     }
-
-    return output;
 }
 
 // Bit-reverse a value of `len` bits
@@ -1486,6 +1558,8 @@ impl BitWriter {
         self.write_bits((entry & 0xFFFF) as u32, enc_len(entry));
     }
 
+    // Pads with zero bits to a byte boundary, and moves every bit to `output`.
+
     internal fn flush(&mut self) {
         while self.bits >= 8 {
             self.output.push((self.buf & 0xFF) as u8);
@@ -1512,9 +1586,14 @@ fn enc_len(entry: i32) -> i32 {
 }
 
 // Code lengths of the fixed literal/length and distance trees of RFC 1951
-// section 3.2.6. Both fixed trees and the cost of a fixed block read them here.
+// section 3.2.6, and the trees they make.
 
-fn build_fixed_lengths() -> [ByteList, ByteList] {
+global FIXED_LIT_LENGTHS: ByteList = build_fixed_lit_lengths();
+global FIXED_DIST_LENGTHS: ByteList = ByteList::filled(30, 5);
+global FIXED_LIT_TREE: List<i32> = gen_huffman_codes(&FIXED_LIT_LENGTHS, 288, 15);
+global FIXED_DIST_TREE: List<i32> = gen_huffman_codes(&FIXED_DIST_LENGTHS, 30, 15);
+
+fn build_fixed_lit_lengths() -> ByteList {
     let mut lit = ByteList::filled(288, 8);
     for let mut sym = 144; sym < 256; sym += 1 {
         lit[sym] = 9;
@@ -1522,21 +1601,12 @@ fn build_fixed_lengths() -> [ByteList, ByteList] {
     for let mut sym = 256; sym < 280; sym += 1 {
         lit[sym] = 7;
     }
-    return [lit, ByteList::filled(30, 5)];
+    return lit;
 }
 
-fn build_fixed_ltree() -> List<i32> {
-    let [lit_lengths, _dist_lengths] = build_fixed_lengths();
-    return gen_huffman_codes(&lit_lengths, 288, 15);
-}
+// Direct lookup table: LENGTH_CODES[length - 3] = code index (0..=28)
 
-fn build_fixed_dtree() -> List<i32> {
-    let [_lit_lengths, dist_lengths] = build_fixed_lengths();
-    return gen_huffman_codes(&dist_lengths, 30, 15);
-}
-
-// Direct lookup table: length_codes[length - 3] = code index (0..=28)
-// Built using the zlib tr_static_init algorithm
+global LENGTH_CODES: ByteList = build_length_codes(&LENGTH_EXTRA);
 
 fn build_length_codes(extra_lbits: &List<i32>) -> ByteList {
     let mut table = ByteList::filled(256, 0);
@@ -1555,6 +1625,8 @@ fn build_length_codes(extra_lbits: &List<i32>) -> ByteList {
 // zlib-style distance code lookup table (512 entries)
 // First 256: direct lookup for dist-1 < 256
 // Next 256: shifted lookup for (dist-1) >> 7 when dist > 256
+
+global DIST_CODES: ByteList = build_dist_codes(&DIST_EXTRA);
 
 fn build_dist_codes(extra_dbits: &List<i32>) -> ByteList {
     let mut table = ByteList::filled(512, 0);
@@ -1592,9 +1664,8 @@ fn hash3_roll(h: i32, next: u8) -> i32 {
     return (h << 5 ^ next as i32) & 32767;
 }
 
-// The positions LZ77 looks back over (RFC 1951 section 2: "at most 32K input
-// bytes"), and the number of 3-byte hashes; a position's chain slot is it
-// modulo the window.
+// The most positions LZ77 looks back over (RFC 1951 section 2: "at most 32K
+// input bytes"), and the number of 3-byte hashes.
 
 global WINDOW: i32 = 32768;
 
@@ -1611,24 +1682,31 @@ fn lower_padded(input: &ByteList) -> LinearArray<u8> {
     return LinearArray::<u8>::of_bytes(input, 0, input.len(), LOWERED_PAD);
 }
 
-// LZ77's search over an input: the input as `lower_padded` makes it, and the
-// hash chains. `head` holds the latest position under each hash, and `prev`
-// the position before each one under the same hash; -1 ends a chain.
+// LZ77's search over the first `len` of `bytes`, which go on for `LOWERED_PAD`
+// more at least. A match reaches back over `window` positions, a power of 2,
+// and no further than `low`. `head` holds the latest position under each hash
+// modulo the window, and `prev`, at a position modulo the window, the one before
+// it under the same hash. A position below `low` ends a chain, and -1 is always
+// one.
 
 affine struct Matcher {
     bytes: LinearArray<u8>,
     len: i32,
+    window: i32,
+    low: i32,
     head: LinearArray<i32>,
     prev: LinearArray<i32>,
 }
 
 impl Matcher {
-    fn of(bytes: LinearArray<u8>, len: i32) -> Matcher {
+    fn of(bytes: LinearArray<u8>, len: i32, window: i32) -> Matcher {
         return Matcher {
             bytes: move bytes,
             len,
-            head: LinearArray::<i32>::filled(WINDOW, -1),
-            prev: LinearArray::<i32>::filled(WINDOW, -1),
+            window,
+            low: 0,
+            head: LinearArray::<i32>::filled(window, -1),
+            prev: LinearArray::<i32>::filled(window, -1),
         };
     }
 
@@ -1647,8 +1725,9 @@ impl Matcher {
     // Bucket `pos` under its hash `h`.
 
     fn insert(&mut self, pos: i32, h: i32) {
-        vouched self.prev.set(pos & WINDOW - 1, vouched self.head.at(h));
-        vouched self.head.set(h, pos);
+        let bucket = h & self.window - 1;
+        vouched self.prev.set(pos & self.window - 1, vouched self.head.at(bucket));
+        vouched self.head.set(bucket, pos);
     }
 
     // Bucket the `run - 1` positions a match covers after `pos`, rolling `h`,
@@ -1673,12 +1752,12 @@ impl Matcher {
     fn longest_match(&self, pos: i32, h: i32, best_len: i32, max_chain: i32, nice_length: i32) -> [i32, i32] {
         let mut best_len = best_len;
         let mut best_dist = 0;
-        let mut chain = vouched self.head.at(h);
+        let mut chain = vouched self.head.at(h & self.window - 1);
         let mut chain_count = 0;
         let max_len = i32::min(self.len - pos, MAX_MATCH);
-        while chain >= 0 && chain_count < max_chain {
+        while chain >= self.low && chain_count < max_chain {
             let dist = pos - chain;
-            if dist > WINDOW || dist <= 0 {
+            if dist > self.window || dist <= 0 {
                 break;
             }
             // A candidate can only win by matching at `cmp` and `cmp - 1`, so
@@ -1689,7 +1768,7 @@ impl Matcher {
             if cmp < max_len
                 && (self.byte(chain + cmp) != self.byte(pos + cmp)
                     || self.byte(chain + cmp - 1) != self.byte(pos + cmp - 1)) {
-                chain = vouched self.prev.at(chain & WINDOW - 1);
+                chain = vouched self.prev.at(chain & self.window - 1);
                 chain_count += 1;
                 continue;
             }
@@ -1701,7 +1780,7 @@ impl Matcher {
                     break;
                 }
             }
-            chain = vouched self.prev.at(chain & WINDOW - 1);
+            chain = vouched self.prev.at(chain & self.window - 1);
             chain_count += 1;
         }
         return [best_len, best_dist];
@@ -1728,63 +1807,7 @@ impl Matcher {
 
 /// Compresses data using DEFLATE with fixed Huffman codes and LZ77 matching.
 pub fn deflate_huffman(input: &ByteList) -> ByteList {
-    return huffman_lowered(input, lower_padded(input));
-}
-
-fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
-    contract lowered.len() == input.len() + LOWERED_PAD
-{
-    let ltree = build_fixed_ltree();
-    let dtree = build_fixed_dtree();
-
-    let length_codes = build_length_codes(&LENGTH_EXTRA);
-    let dist_codes = build_dist_codes(&DIST_EXTRA);
-
-    let mut bw = BitWriter::new();
-
-    let input_len = input.len();
-
-    // Block header: BFINAL=1, BTYPE=01 (fixed Huffman)
-    bw.write_bits(1, 1);  // BFINAL
-    bw.write_bits(1, 2);  // BTYPE = 01
-
-    if input_len == 0 {
-        bw.write_code(ltree[256]);
-        bw.flush();
-        return bw.output;
-    }
-
-    let mut matcher = Matcher::of(move lowered, input_len);
-
-    let mut pos = 0;
-    while pos < input_len {
-        let mut best_len = 0;
-        let mut best_dist = 0;
-        let mut h = 0;
-
-        // Try to find a match (need at least 3 bytes remaining for hash)
-        if pos + 2 < input_len {
-            h = matcher.hash(pos);
-            [best_len, best_dist] = matcher.longest_match(pos, h, 0, 128, MAX_MATCH);
-            matcher.insert(pos, h);
-        }
-
-        if best_len >= 3 {
-            write_match(&mut bw, best_len, best_dist, &ltree, &dtree, &length_codes, &dist_codes);
-            matcher.insert_run(pos, h, best_len);
-            pos += best_len;
-        } else {
-            // Emit literal
-            bw.write_code(ltree[input[pos] as i32]);
-            pos += 1;
-        }
-    }
-
-    // End of block
-    bw.write_code(ltree[256]);
-    bw.flush();
-
-    return bw.output;
+    return deflate_raw(input, DEFAULT_COMPRESSION, Strategy::Fixed);
 }
 
 global MAX_BL_BITS: i32 = 7;  // max bits for bit-length codes
@@ -2046,8 +2069,7 @@ test "encoded_data_bits prices past 2^31 bits" {
     let mut lit_freq: List<i32> = List::filled(286, 0);
     lit_freq[0] = 1 << 28;
     let dist_freq: List<i32> = List::filled(30, 0);
-    let [lit_lengths, dist_lengths] = build_fixed_lengths();
-    let bits = encoded_data_bits(&lit_freq, &dist_freq, &lit_lengths, &dist_lengths);
+    let bits = encoded_data_bits(&lit_freq, &dist_freq, &FIXED_LIT_LENGTHS, &FIXED_DIST_LENGTHS);
     assert bits == (1 as i64 << 28) * 8;
 }
 
@@ -2207,10 +2229,11 @@ fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> Dynami
     };
 }
 
-// Write the final block of a stream, with dynamic Huffman codes.
+// Write a block with dynamic Huffman codes, `final` where it ends its stream.
 
 fn write_dynamic_block(
     bw: &mut BitWriter,
+    final: bool,
     tokens: &List<i32>,
     sym_count: i32,
     plan: &DynamicPlan,
@@ -2225,7 +2248,7 @@ fn write_dynamic_block(
     let ndist = plan.ndist;
     let nbl = plan.nbl;
 
-    bw.write_bits(1, 1);  // BFINAL
+    bw.write_bits(final as u32, 1);  // BFINAL
     bw.write_bits(2, 2);  // BTYPE=10 (dynamic)
 
     // HLIT, HDIST, HCLEN
@@ -2254,20 +2277,12 @@ fn write_dynamic_block(
     write_tokens(bw, tokens, sym_count, &plan.lit_tree, &plan.dist_tree, length_codes_table, dist_codes_table);
 }
 
-// Write the final block of a stream, with the fixed Huffman codes.
+// Write a block with the fixed Huffman codes, `final` where it ends its stream.
 
-fn write_fixed_block(
-    bw: &mut BitWriter,
-    tokens: &List<i32>,
-    sym_count: i32,
-    ltree: &List<i32>,
-    dtree: &List<i32>,
-    length_codes_table: &ByteList,
-    dist_codes_table: &ByteList,
-) {
-    bw.write_bits(1, 1);  // BFINAL
+fn write_fixed_block(bw: &mut BitWriter, final: bool, tokens: &List<i32>, sym_count: i32) {
+    bw.write_bits(final as u32, 1);  // BFINAL
     bw.write_bits(1, 2);  // BTYPE=01 (fixed)
-    write_tokens(bw, tokens, sym_count, ltree, dtree, length_codes_table, dist_codes_table);
+    write_tokens(bw, tokens, sym_count, &FIXED_LIT_TREE, &FIXED_DIST_TREE, &LENGTH_CODES, &DIST_CODES);
 }
 
 // Write a block's literals and <length, distance> pairs, then its end-of-block code.
@@ -2339,9 +2354,12 @@ struct DeflateConfig {
     use_lazy: bool,  // whether to use lazy evaluation
 }
 
-fn get_deflate_config(level: i32) -> DeflateConfig {
+fn get_deflate_config(level: i32, strategy: Strategy) -> DeflateConfig {
     // Level 0 stores, and never reads a config.
     assert 1 <= level <= 9;
+    if strategy == Strategy::Fixed {
+        return DeflateConfig { good_length: 0, max_lazy: 0, nice_length: 258, max_chain: 128, use_lazy: false };
+    }
     match level {
         1 => {
             return DeflateConfig { good_length: 4, max_lazy: 4, nice_length: 8, max_chain: 4, use_lazy: false };
@@ -2373,7 +2391,7 @@ fn get_deflate_config(level: i32) -> DeflateConfig {
     }
 }
 
-fn deflate_raw(input: &ByteList, level: i32, strategy: i32) -> ByteList {
+fn deflate_raw(input: &ByteList, level: i32, strategy: Strategy) -> ByteList {
     // Stored blocks read the input as it is.
     if level == 0 {
         return deflate_stored(input);
@@ -2381,29 +2399,30 @@ fn deflate_raw(input: &ByteList, level: i32, strategy: i32) -> ByteList {
     return deflate_lowered(input, lower_padded(input), level, strategy);
 }
 
-// The tokens of `deflate_lowered`'s four strategies, each over the bytes of an
-// input as `lower_padded` makes it, short of its `LOWERED_PAD`.
+// The tokens of each strategy, for the bytes from `start` to `end`, or to the
+// matcher's `len`.
 
-// Z_HUFFMAN_ONLY: a literal per byte.
+// `Strategy::HuffmanOnly`: a literal per byte.
 
-fn literal_tokens(lowered: &LinearArray<u8>, input_len: i32) -> List<i32> {
-    let mut tokens: List<i32> = List::with_capacity(input_len);
-    for let mut i = 0; i < input_len; i += 1 {
+fn literal_tokens(lowered: &LinearArray<u8>, start: i32, end: i32) -> List<i32> {
+    let mut tokens: List<i32> = List::with_capacity(end - start);
+    for let mut i = start; i < end; i += 1 {
         tokens.push(token_pack(lowered.at(i) as i32, 0));
     }
     return tokens;
 }
 
-// Z_RLE: a run of 4 or more of one byte is a literal and a copy at distance 1.
+// `Strategy::Rle`: a run of 4 or more of one byte is a literal and a copy at
+// distance 1.
 
-fn rle_tokens(lowered: &LinearArray<u8>, input_len: i32) -> List<i32> {
-    let mut tokens: List<i32> = List::with_capacity(input_len);
-    let mut pos = 0;
-    while pos < input_len {
+fn rle_tokens(lowered: &LinearArray<u8>, start: i32, end: i32) -> List<i32> {
+    let mut tokens: List<i32> = List::with_capacity(end - start);
+    let mut pos = start;
+    while pos < end {
         let b = lowered.at(pos);
         let mut run = 1;
         // Capped at 259: the literal and a copy of the longest match.
-        while pos + run < input_len && lowered.at(pos + run) == b && run < 259 {
+        while pos + run < end && lowered.at(pos + run) == b && run < 259 {
             run += 1;
         }
         tokens.push(token_pack(b as i32, 0));
@@ -2420,10 +2439,10 @@ fn rle_tokens(lowered: &LinearArray<u8>, input_len: i32) -> List<i32> {
 // Lazy matching (levels 4-9): a match is held back a position, in case the
 // next one starts a longer match.
 
-fn lazy_tokens(matcher: &mut Matcher, config: &DeflateConfig) -> List<i32> {
+fn lazy_tokens(matcher: &mut Matcher, start: i32, config: &DeflateConfig) -> List<i32> {
     let input_len = matcher.len;
-    let mut tokens: List<i32> = List::with_capacity(input_len);
-    let mut pos = 0;
+    let mut tokens: List<i32> = List::with_capacity(input_len - start);
+    let mut pos = start;
     let mut prev_match_len = 0;
     let mut prev_match_dist = 0;
     let mut match_available = false;
@@ -2487,12 +2506,13 @@ fn lazy_tokens(matcher: &mut Matcher, config: &DeflateConfig) -> List<i32> {
     return tokens;
 }
 
-// Fast matching (levels 1-3): the longest match at a position is taken.
+// Fast matching (levels 1-3, and `Strategy::Fixed`): the longest match at a
+// position is taken.
 
-fn fast_tokens(matcher: &mut Matcher, config: &DeflateConfig) -> List<i32> {
+fn fast_tokens(matcher: &mut Matcher, start: i32, config: &DeflateConfig) -> List<i32> {
     let input_len = matcher.len;
-    let mut tokens: List<i32> = List::with_capacity(input_len);
-    let mut pos = 0;
+    let mut tokens: List<i32> = List::with_capacity(input_len - start);
+    let mut pos = start;
     while pos < input_len {
         let mut best_len = 0;
         let mut best_dist = 0;
@@ -2516,101 +2536,86 @@ fn fast_tokens(matcher: &mut Matcher, config: &DeflateConfig) -> List<i32> {
     return tokens;
 }
 
-// The tokens of the strategy `deflate_lowered` was given.
-
-fn lz77_tokens(lowered: LinearArray<u8>, input_len: i32, strategy: i32, config: &DeflateConfig) -> List<i32> {
-    if strategy == 2 {
-        return literal_tokens(&lowered, input_len);
-    }
-    if strategy == 3 {
-        return rle_tokens(&lowered, input_len);
-    }
-    // Z_DEFAULT_STRATEGY or Z_FILTERED: full LZ77 matching.
-    let mut matcher = Matcher::of(move lowered, input_len);
+fn search_tokens(matcher: &mut Matcher, start: i32, config: &DeflateConfig) -> List<i32> {
     if config.use_lazy {
-        return lazy_tokens(&mut matcher, config);
+        return lazy_tokens(matcher, start, config);
     }
-    return fast_tokens(&mut matcher, config);
+    return fast_tokens(matcher, start, config);
 }
 
-// `deflate_raw` over `lowered`, the input as `lower_padded` makes it, which the
-// caller may read too.
+// The tokens of the strategy `deflate_lowered` was given.
 
-fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strategy: i32) -> ByteList
-    contract lowered.len() == input.len() + LOWERED_PAD
-{
-    if level == 0 {
-        return deflate_stored(input);
+fn lz77_tokens(lowered: LinearArray<u8>, input_len: i32, strategy: Strategy, config: &DeflateConfig) -> List<i32> {
+    if strategy == Strategy::HuffmanOnly {
+        return literal_tokens(&lowered, 0, input_len);
     }
-    let input_len = input.len();
-
-    // Strategy: Z_FIXED always uses fixed Huffman
-    if strategy == 4 {
-        // Z_FIXED
-        return huffman_lowered(input, move lowered);
+    if strategy == Strategy::Rle {
+        return rle_tokens(&lowered, 0, input_len);
     }
+    let mut matcher = Matcher::of(move lowered, input_len, WINDOW);
+    return search_tokens(&mut matcher, 0, config);
+}
 
-    let config = get_deflate_config(level);
+// Writes `tokens`, which stand for `input_len` bytes, as the smaller of a fixed
+// and a dynamic block, or as a fixed block where `strategy` or an empty input
+// asks for one. Writes nothing and returns false where stored blocks are no
+// larger than either.
 
-    let length_codes_table = build_length_codes(&LENGTH_EXTRA);
-    let dist_codes_table = build_dist_codes(&DIST_EXTRA);
-
-    if input_len == 0 {
-        // Empty input: just write empty block
-        let mut bw = BitWriter::new();
-        let ltree = build_fixed_ltree();
-        bw.write_bits(1, 1);  // BFINAL
-        bw.write_bits(1, 2);  // fixed
-        bw.write_code(ltree[256]);
-        bw.flush();
-        return bw.output;
-    }
-
-    let tokens = lz77_tokens(move lowered, input_len, strategy, &config);
-
+fn write_coded_block(bw: &mut BitWriter, final: bool, tokens: &List<i32>, input_len: i32, strategy: Strategy) -> bool {
     let sym_count = tokens.len();
+    if strategy == Strategy::Fixed || input_len == 0 {
+        write_fixed_block(bw, final, tokens, sym_count);
+        return true;
+    }
 
     // Price the three encodings against one another. This is the only walk over
     // the symbols, and the dynamic plan it builds is the one the writer emits.
-    let [lit_freq, mut dist_freq] = count_block_freqs(
-        &tokens,
-        sym_count,
-        &length_codes_table,
-        &dist_codes_table,
-    );
+    let [lit_freq, mut dist_freq] = count_block_freqs(tokens, sym_count, &LENGTH_CODES, &DIST_CODES);
 
-    let [fixed_lit_lengths, fixed_dist_lengths] = build_fixed_lengths();
-    let fixed_bits = 3 + encoded_data_bits(&lit_freq, &dist_freq, &fixed_lit_lengths, &fixed_dist_lengths);
+    let fixed_bits = 3 + encoded_data_bits(&lit_freq, &dist_freq, &FIXED_LIT_LENGTHS, &FIXED_DIST_LENGTHS);
 
     let plan = plan_dynamic_block(&lit_freq, &mut dist_freq);
     let dynamic_bits = plan.bits;
     let stored = stored_bits(input_len);
 
-    let mut bw = BitWriter::new();
-
     if stored <= fixed_bits && stored <= dynamic_bits {
         // Stored only wins on incompressible data.
-        return deflate_stored(input);
-    } else if fixed_bits <= dynamic_bits {
-        let ltree = build_fixed_ltree();
-        let dtree = build_fixed_dtree();
-        write_fixed_block(&mut bw, &tokens, sym_count, &ltree, &dtree, &length_codes_table, &dist_codes_table);
-    } else {
-        write_dynamic_block(&mut bw, &tokens, sym_count, &plan, &length_codes_table, &dist_codes_table);
+        return false;
     }
+    if fixed_bits <= dynamic_bits {
+        write_fixed_block(bw, final, tokens, sym_count);
+    } else {
+        write_dynamic_block(bw, final, tokens, sym_count, &plan, &LENGTH_CODES, &DIST_CODES);
+    }
+    return true;
+}
 
+// `deflate_raw` over `lowered`, the input as `lower_padded` makes it, which the
+// caller may read too.
+
+fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strategy: Strategy) -> ByteList
+    contract lowered.len() == input.len() + LOWERED_PAD
+{
+    if level == 0 {
+        return deflate_stored(input);
+    }
+    let config = get_deflate_config(level, strategy);
+    let tokens = lz77_tokens(move lowered, input.len(), strategy, &config);
+    let mut bw = BitWriter::new();
+    if !write_coded_block(&mut bw, true, &tokens, input.len(), strategy) {
+        return deflate_stored(input);
+    }
     bw.flush();
     return bw.output;
 }
 
-// Wrap raw deflate data in zlib format
+// The 2-byte zlib header (RFC 1950 section 2.2) of a stream whose matches reach
+// back at most 2^`window_bits` bytes.
 
-fn zlib_wrap(deflated: &ByteList, level: i32, checksum: u32) -> ByteList {
-    let mut output = ByteList::with_capacity(deflated.len() + 6);
-
-    // zlib header: CMF=0x78 (deflate, 32K window)
-    // FLG: FCHECK + FLEVEL
-    let cmf = 0x78;
+fn push_zlib_header(output: &mut ByteList, level: i32, window_bits: i32) {
+    // CMF: CM=8 (deflate), and CINFO, "the base-2 logarithm of the LZ77 window
+    // size, minus eight". FLG: FCHECK and FLEVEL.
+    let cmf = 8 | window_bits - 8 << 4;
     let flevel = if level <= 1 {
         0;
     } else if level <= 5 {
@@ -2624,6 +2629,13 @@ fn zlib_wrap(deflated: &ByteList, level: i32, checksum: u32) -> ByteList {
     flg += 31 - (cmf * 256 + flg) % 31;
     output.push(cmf as u8);
     output.push(flg as u8);
+}
+
+// Wrap raw deflate data in zlib format
+
+fn zlib_wrap(deflated: &ByteList, level: i32, checksum: u32) -> ByteList {
+    let mut output = ByteList::with_capacity(deflated.len() + 6);
+    push_zlib_header(&mut output, level, MAX_WINDOW_BITS);
     output.extend(deflated);
 
     // adler32 trailer (big-endian)
@@ -2632,7 +2644,7 @@ fn zlib_wrap(deflated: &ByteList, level: i32, checksum: u32) -> ByteList {
     return output;
 }
 
-fn zlib_compress(input: &ByteList, level: i32, strategy: i32) -> ByteList {
+fn zlib_compress(input: &ByteList, level: i32, strategy: Strategy) -> ByteList {
     // One copy into linear memory serves the checksum and, above level 0, the matcher.
     let lowered = lower_padded(input);
     let checksum = adler32(adler32_init(), &lowered, 0, input.len());
@@ -2653,23 +2665,23 @@ global GZIP_FRESERVED: u8 = 0xE0;
 // Parse the gzip member header (RFC 1952 section 2.3) at `start`, and the
 // position just past it.
 
-fn gzip_parse_header(input: ByteSlice, start: i32) -> Result<[GzipHeader, i32], ZlibError> {
+fn gzip_parse_header(input: ByteSlice, start: i32) -> Result<[GzipHeader, i32], DeflateError> {
     // The fixed header is 10 bytes: ID1, ID2, CM, FLG, MTIME(4), XFL, OS.
     if start + 10 > input.len() {
         builtin::cold_path();
-        return Result::Err(ZlibError::DataTooShort);
+        return Result::Err(DeflateError::DataTooShort);
     }
 
     // ID1=0x1f, ID2=0x8b identify the gzip format (RFC 1952 section 2.3.1).
     if input[start] != GZIP_MAGIC1 || input[start + 1] != GZIP_MAGIC2 {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidMagicNumber);
+        return Result::Err(DeflateError::InvalidMagicNumber);
     }
 
     // CM=8 is the only defined compression method, "deflate".
     if input[start + 2] != 8 {
         builtin::cold_path();
-        return Result::Err(ZlibError::UnsupportedCompressionMethod);
+        return Result::Err(DeflateError::UnsupportedCompressionMethod);
     }
 
     // FLG bits (RFC 1952 section 2.3.1): FTEXT, FHCRC, FEXTRA, FNAME, FCOMMENT.
@@ -2677,7 +2689,7 @@ fn gzip_parse_header(input: ByteSlice, start: i32) -> Result<[GzipHeader, i32], 
     let flags = input[start + 3];
     if flags & GZIP_FRESERVED != 0 {
         builtin::cold_path();
-        return Result::Err(ZlibError::InvalidHeader);
+        return Result::Err(DeflateError::InvalidHeader);
     }
     let mut header = GzipHeader::new();
     header.text = flags & GZIP_FTEXT != 0;
@@ -2689,7 +2701,7 @@ fn gzip_parse_header(input: ByteSlice, start: i32) -> Result<[GzipHeader, i32], 
     if flags & GZIP_FEXTRA != 0 {
         if pos + 2 > input.len() {
             builtin::cold_path();
-            return Result::Err(ZlibError::TruncatedExtraField);
+            return Result::Err(DeflateError::TruncatedExtraField);
         }
         let xlen = input[pos] as i32 | input[pos + 1] as i32 << 8;
         pos += 2;
@@ -2743,11 +2755,11 @@ fn gzip_member_at(
     linear: &LinearArray<u8>,
     start: i32,
     output: &mut Output,
-) -> Result<[GzipHeader, i32], ZlibError> {
+) -> Result<[GzipHeader, i32], DeflateError> {
     let [header, data_start] = gzip_parse_header(input, start)?;
     if data_start >= input.len() {
         builtin::cold_path();
-        return Result::Err(ZlibError::HeaderExtendsPastEnd);
+        return Result::Err(DeflateError::HeaderExtendsPastEnd);
     }
 
     // A malformed DEFLATE member fails here, before `consumed` locates the trailer.
@@ -2759,19 +2771,19 @@ fn gzip_member_at(
     let trailer_pos = data_start + consumed;
     if trailer_pos + 8 > input.len() {
         builtin::cold_path();
-        return Result::Err(ZlibError::TruncatedTrailer);
+        return Result::Err(DeflateError::TruncatedTrailer);
     }
 
     let computed_crc = crc32(crc32_init(), &output.bytes, output.start, member_len);
     if computed_crc != linear.load_at::<u32>(trailer_pos) {
         builtin::cold_path();
-        return Result::Err(ZlibError::Crc32Mismatch);
+        return Result::Err(DeflateError::Crc32Mismatch);
     }
 
     // ISIZE is the member's size mod 2^32.
     if linear.load_at::<u32>(trailer_pos + 4) != member_len as u32 {
         builtin::cold_path();
-        return Result::Err(ZlibError::IsizeMismatch);
+        return Result::Err(DeflateError::IsizeMismatch);
     }
     return Result::Ok([header, trailer_pos + 8]);
 }
@@ -2883,16 +2895,14 @@ impl GzipHeader {
 
 /// Compresses `input` as one stream of `format`.
 ///
-/// `level` 0 stores, 1 is fastest, and 9 compresses best.
-/// `strategy` is one of `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`,
-/// `Z_RLE`, or `Z_FIXED`. For `Format::Gzip`, `header` sets MTIME, the file
-/// name, the comment and the other optional fields; the default sets none, and
-/// the other formats have no header to set.
+/// `level` 0 stores, 1 is fastest, and 9 compresses best. For `Format::Gzip`,
+/// `header` sets MTIME, the file name, the comment and the other optional
+/// fields; the default sets none, and the other formats have no header to set.
 pub fn compress(
     input: &ByteList,
     format: Format,
-    level: i32 = Z_DEFAULT_COMPRESSION,
-    strategy: i32 = Z_DEFAULT_STRATEGY,
+    level: i32 = DEFAULT_COMPRESSION,
+    strategy: Strategy = Strategy::Default,
     header: &GzipHeader = &GzipHeader::new(),
 ) -> ByteList
     contract 0 <= level <= 9
@@ -2910,7 +2920,7 @@ pub fn compress(
     }
 }
 
-fn gzip_compress(input: &ByteList, level: i32, strategy: i32, header: &GzipHeader) -> ByteList {
+fn gzip_compress(input: &ByteList, level: i32, strategy: Strategy, header: &GzipHeader) -> ByteList {
     // One copy into linear memory serves the checksum and, above level 0, the matcher.
     let lowered = lower_padded(input);
     let checksum = crc32(crc32_init(), &lowered, 0, input.len());
@@ -2988,126 +2998,473 @@ fn push_zero_terminated(output: &mut ByteList, text: &String) {
     }
 }
 
-/// Streaming deflate compressor.
+/// Compresses input that arrives in pieces, as one stream of a format.
 ///
-/// Buffer chunks via `update`, then call `finish` once to emit the compressed
-/// output. `compress` is a single-shot variant that compresses one input
-/// without buffering.
-pub struct DeflateStream {
-    level: i32,
-    strategy: i32,
+/// `update` takes a piece, `flush` ends the output at a point a decoder can
+/// read up to, and `finish` ends the stream. Each returns the output it made
+/// ready, and the stream is those outputs in order. A match reaches back into
+/// earlier pieces, across a `flush` too.
+pub affine struct DeflateStream {
     format: Format,
-    buffer: ByteList,
+    level: i32,
+    strategy: Strategy,
+    window_bits: i32,
+    header: GzipHeader,
+    /// Up to two windows of history, then the input no block holds yet.
+    matcher: Matcher,
+    /// Where the history ends and the pending input starts.
+    start: i32,
+    /// The first position `matcher` has not bucketed.
+    hashed: i32,
+    bw: BitWriter,
+    /// Of the input so far, by the format's own checksum.
+    checksum: u32,
+    /// The input's length modulo 2^32.
+    total: u32,
+    /// Whether the container's header is written.
+    opened: bool,
     finished: bool,
-    total_in: i32,
-    total_out: i32,
-    gzip_header: GzipHeader,
 }
 
 impl DeflateStream {
-    /// Creates a stream emitting `format`.
-    pub fn new(format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> DeflateStream
+    /// `level` and `strategy` are as in `compress`. A match reaches back at most
+    /// 2^`window_bits` bytes, and the memory the stream holds between calls
+    /// scales with that.
+    pub fn new(
+        format: Format,
+        level: i32 = DEFAULT_COMPRESSION,
+        strategy: Strategy = Strategy::Default,
+        window_bits: i32 = MAX_WINDOW_BITS,
+    ) -> DeflateStream
         contract 0 <= level <= 9
+        contract 8 <= window_bits <= MAX_WINDOW_BITS
     {
+        let window = 1 << window_bits;
         return DeflateStream {
+            format,
             level,
             strategy,
-            format,
-            buffer: [],
+            window_bits,
+            header: GzipHeader::new(),
+            matcher: Matcher::of(LinearArray::<u8>::unwritten(idle_len(window)), 0, window),
+            start: 0,
+            hashed: 0,
+            bw: BitWriter::new(),
+            checksum: initial_checksum(format),
+            total: 0,
+            opened: false,
             finished: false,
-            total_in: 0,
-            total_out: 0,
-            gzip_header: GzipHeader::new(),
         };
     }
 
-    /// Attaches a custom gzip header. The header is only emitted when the
-    /// stream's format is `Format::Gzip`; the other formats have none.
+    /// The gzip header to open the stream with, where its format is
+    /// `Format::Gzip`. It counts until the stream returns its first output.
     pub fn set_header(&mut self, header: &GzipHeader) {
-        self.gzip_header = *header;
+        self.header = *header;
     }
 
-    /// Changes the compression level and strategy for subsequent input. The
-    /// new values take effect when `finish` or `compress` is called.
-    pub fn params(&mut self, level: i32, strategy: i32)
+    /// Compresses at `level` and `strategy` from here on, the input no output
+    /// stands for yet included.
+    pub fn params(&mut self, level: i32, strategy: Strategy)
         contract 0 <= level <= 9
     {
         self.level = level;
         self.strategy = strategy;
     }
 
-    /// Returns `compress_bound(source_len)`.
-    pub fn bound(&self, source_len: i32) -> i32 {
-        return compress_bound(source_len);
-    }
-
-    /// Returns the number of bytes currently buffered awaiting compression.
-    pub fn pending(&self) -> i32 {
-        return self.buffer.len();
-    }
-
-    /// Returns the cumulative number of input bytes consumed across all
-    /// `finish`/`compress` calls.
-    pub fn get_total_in(&self) -> i32 {
-        return self.total_in;
-    }
-
-    /// Returns the cumulative number of output bytes produced across all
-    /// `finish`/`compress` calls.
-    pub fn get_total_out(&self) -> i32 {
-        return self.total_out;
-    }
-
-    /// Discards buffered input and counters so the stream can be reused.
-    /// `level`, `strategy`, `format`, and any custom gzip header are kept.
+    /// Starts a new stream with an empty window, and forgets what is pending.
+    /// The format, level, strategy, window and header are kept.
     pub fn reset(&mut self) {
-        self.buffer = [];
+        self.matcher.len = self.start;
+        self.matcher.low = self.start;
+        self.hashed = self.start;
+        self.bw = BitWriter::new();
+        self.checksum = initial_checksum(self.format);
+        self.total = 0;
+        self.opened = false;
         self.finished = false;
-        self.total_in = 0;
-        self.total_out = 0;
     }
 
-    /// Returns an independent copy of this stream, including buffered input
-    /// and any attached gzip header.
-    pub fn copy(&self) -> DeflateStream {
-        return *self;
-    }
-
-    /// Whether `finish` or `compress` has run since the stream was made or
-    /// last `reset`.
+    /// Whether `finish` has run since the stream was made or last `reset`.
     pub fn is_finished(&self) -> bool {
         return self.finished;
     }
 
-    /// Appends `chunk` to the input buffer.
-    pub fn update(&mut self, chunk: &ByteList)
+    /// Takes `chunk`, and returns what is ready of the output, often nothing.
+    pub fn update<B: AsByteSlice>(&mut self, chunk: B) -> ByteList
         contract !self.is_finished()
     {
-        self.buffer.extend(chunk);
+        let bytes = chunk.as_byte_slice();
+        let mut at = 0;
+        while at < bytes.len() {
+            if self.matcher.len - self.start == PENDING_MAX {
+                self.write_block(false);
+            }
+            let count = i32::min(bytes.len() - at, PENDING_MAX - (self.matcher.len - self.start));
+            self.append(bytes, at, count);
+            at += count;
+        }
+        return self.take_output();
     }
 
-    /// Compresses all buffered input and returns the wrapped output. Marks
-    /// the stream as finished until `reset` is invoked.
+    /// Ends the output so far at a byte boundary, so that a decoder given it
+    /// can produce every byte `update` took. It ends with an empty stored
+    /// block, whose last 4 bytes are `00 00 ff ff`. The window is kept.
+    pub fn flush(&mut self) -> ByteList
+        contract !self.is_finished()
+    {
+        if self.matcher.len > self.start {
+            self.write_block(false);
+        }
+        self.open();
+        write_stored(&mut self.bw, &[], false);
+        self.give_back();
+        return self.take_output();
+    }
+
+    /// Writes the final block and the trailer.
     pub fn finish(&mut self) -> ByteList
         contract !self.is_finished()
     {
+        self.write_block(true);
+        self.bw.flush();
+        match self.format {
+            _::Raw => {
+            },
+            _::Zlib => {
+                self.bw.output.push_be(self.checksum);
+            },
+            _::Gzip => {
+                self.bw.output.push_le(self.checksum);
+                self.bw.output.push_le(self.total);  // ISIZE
+            },
+        }
         self.finished = true;
-        let result = vouched compress(&self.buffer, self.format, self.level, self.strategy, &self.gzip_header);
-        self.total_in += self.buffer.len();
-        self.total_out += result.len();
-        return result;
+        self.give_back();
+        return self.take_output();
     }
 
-    /// Compresses `input` in one shot, bypassing the internal buffer. Marks
-    /// the stream as finished.
-    pub fn compress(&mut self, input: &ByteList) -> ByteList
-        contract !self.is_finished()
+    fn take_output(&mut self) -> ByteList {
+        let output = self.bw.output;
+        self.bw.output = [];
+        return output;
+    }
+
+    // Writes the container's header, before any other output.
+
+    fn open(&mut self) {
+        if self.opened {
+            return;
+        }
+        self.opened = true;
+        match self.format {
+            _::Raw => {
+            },
+            _::Zlib => {
+                push_zlib_header(&mut self.bw.output, self.level, self.window_bits);
+            },
+            _::Gzip => {
+                self.bw.output = gzip_header_bytes(&self.header, 64);
+            },
+        }
+    }
+
+    // Takes `bytes[at..<at + count]` as pending input.
+
+    fn append(&mut self, bytes: ByteSlice, at: i32, count: i32) {
+        self.make_room(count);
+        let end = self.matcher.len;
+        vouched self.matcher.bytes.write_bytes(end, bytes, at, count);
+        match self.format {
+            _::Raw => {
+            },
+            _::Zlib => {
+                self.checksum = vouched adler32(self.checksum, &self.matcher.bytes, end, count);
+            },
+            _::Gzip => {
+                self.checksum = vouched crc32(self.checksum, &self.matcher.bytes, end, count);
+            },
+        }
+        self.matcher.len = end + count;
+        self.total += count as u32;
+    }
+
+    // Makes room for `count` more bytes. `slide` leaves less than two windows of
+    // history, so `PENDING_MAX` more always fits.
+
+    fn make_room(&mut self, count: i32) {
+        if self.matcher.bytes.len() - self.matcher.len >= count + LOWERED_PAD {
+            return;
+        }
+        self.slide();
+        if self.matcher.bytes.len() - self.matcher.len < count + LOWERED_PAD {
+            self.resize(2 * self.matcher.window + PENDING_MAX + LOWERED_PAD);
+        }
+    }
+
+    // Forgets the history but for its last window and less than one more. It
+    // goes by whole windows, so that a position keeps its slot in `prev`.
+
+    fn slide(&mut self) {
+        let matcher = &mut self.matcher;
+        let shift = (self.start / matcher.window - 1) * matcher.window;
+        if shift <= 0 {
+            return;
+        }
+        let kept = matcher.len - shift;
+        vouched matcher.bytes.copy_from(0, &matcher.bytes, shift, kept);
+        matcher.len = kept;
+        matcher.low = i32::max(matcher.low - shift, 0);
+        for let i of 0..<matcher.window {
+            vouched matcher.head.set(i, i32::max(vouched matcher.head.at(i) - shift, -1));
+            vouched matcher.prev.set(i, i32::max(vouched matcher.prev.at(i) - shift, -1));
+        }
+        self.start -= shift;
+        self.hashed = i32::max(self.hashed - shift, 0);
+    }
+
+    fn resize(&mut self, len: i32) {
+        let mut bytes = LinearArray::<u8>::unwritten(len);
+        bytes.copy_from(0, &self.matcher.bytes, 0, self.matcher.len);
+        self.matcher.bytes = move bytes;
+    }
+
+    // Gives back the room a large input took, with nothing pending.
+
+    fn give_back(&mut self) {
+        let idle = idle_len(self.matcher.window);
+        if self.matcher.bytes.len() > idle {
+            self.slide();
+            self.resize(idle);
+        }
+    }
+
+    // Writes the pending input as one block.
+
+    fn write_block(&mut self, final: bool) {
+        self.open();
+        let start = self.start;
+        let end = self.matcher.len;
+        self.start = end;
+        if self.level > 0 {
+            let tokens = self.tokens(start);
+            if write_coded_block(&mut self.bw, final, &tokens, end - start, self.strategy) {
+                return;
+            }
+        }
+        write_stored(&mut self.bw, &(self.matcher.bytes.to_list_of::<u8>(start, end) as ByteList), final);
+    }
+
+    fn tokens(&mut self, start: i32) -> List<i32> {
+        let end = self.matcher.len;
+        if self.strategy == Strategy::HuffmanOnly {
+            return literal_tokens(&self.matcher.bytes, start, end);
+        }
+        if self.strategy == Strategy::Rle {
+            return rle_tokens(&self.matcher.bytes, start, end);
+        }
+        // A position is bucketed once the 3 bytes from it are here, so the last
+        // 2 of a block wait for the next, and those of a block compressed
+        // without a search for the next that searches.
+        let first = i32::max(self.hashed, start - self.matcher.window);
+        let last = i32::min(start, end - 2);
+        for let mut pos = first; pos < last; pos += 1 {
+            self.matcher.insert(pos, vouched self.matcher.hash(pos));
+        }
+        self.hashed = i32::max(self.hashed, end - 2);
+        return search_tokens(&mut self.matcher, start, &get_deflate_config(self.level, self.strategy));
+    }
+}
+
+// The most input a `DeflateStream` holds back before it writes a block: what
+// one stored block takes.
+
+global PENDING_MAX: i32 = STORED_MAX;
+
+// The buffer a `DeflateStream` keeps between calls: the most history `slide`
+// leaves, and a window of input before it grows.
+
+fn idle_len(window: i32) -> i32 {
+    return 3 * window + LOWERED_PAD;
+}
+
+fn initial_checksum(format: Format) -> u32 {
+    return match format {
+        _::Raw => 0,
+        _::Zlib => adler32_init(),
+        _::Gzip => crc32_init(),
+    };
+}
+
+/// What one `InflateStream::update` decoded, and how much input it took.
+pub struct Inflated {
+    pub output: ByteList,
+    /// How many bytes of the input the stream took: all of them, unless it
+    /// ended before the input did.
+    pub consumed: i32,
+}
+
+/// Decompresses input that arrives in pieces, as one stream of a format.
+///
+/// `update` takes a piece cut anywhere, and returns all the output it allows.
+/// A match reaches back into earlier output.
+pub affine struct InflateStream {
+    state: InflateState,
+    /// The window of history, then what this `update` has decoded.
+    output: Output,
+    /// The input from the start of the block header or symbol cut short.
+    unread: ByteList,
+    /// Whether the open block, or the last one closed, is the final one.
+    last_block: bool,
+    block: OpenBlock,
+    finished: bool,
+    failed: bool,
+}
+
+variant OpenBlock {
+    None,
+    /// The bytes still to come.
+    Stored(i32),
+    Coded,
+}
+
+impl InflateStream {
+    /// A match that reaches further back than 2^`window_bits` bytes is refused,
+    /// and the memory the stream holds between calls scales with that.
+    pub fn new(format: Format, window_bits: i32 = MAX_WINDOW_BITS) -> InflateStream
+        contract format == Format::Raw, "a stream of zlib or gzip is not supported"
+        contract 8 <= window_bits <= MAX_WINDOW_BITS
     {
-        self.finished = true;
-        let result = vouched compress(input, self.format, self.level, self.strategy, &self.gzip_header);
-        self.total_in += input.len();
-        self.total_out += result.len();
-        return result;
+        let mut output = Output::new(0);
+        output.window = 1 << window_bits;
+        return InflateStream {
+            state: InflateState::new(0, 0),
+            output: move output,
+            unread: [],
+            last_block: false,
+            block: OpenBlock::None,
+            finished: false,
+            failed: false,
+        };
+    }
+
+    /// Decodes as far as `input` allows. Output that would pass `max_output` in
+    /// this call fails with `DeflateError::OutputExceedsMax`. An error loses
+    /// what the call decoded.
+    pub fn update<B: AsByteSlice>(&mut self, input: B, max_output: i32 = i32::MAX) -> Result<Inflated, DeflateError>
+        contract max_output >= 0
+        contract !self.is_finished() && !self.is_failed()
+    {
+        let bytes = input.as_byte_slice();
+        let kept = self.unread.len();
+        let mut linear = LinearArray::<u8>::unwritten(kept + bytes.len());
+        linear.write_bytes(0, self.unread.as_byte_slice(), 0, kept);
+        linear.write_bytes(kept, bytes, 0, bytes.len());
+        self.state.next = 0;
+        self.state.end = linear.len();
+
+        let start = self.output.len;
+        self.output.allow(max_output);
+        let mut consumed = bytes.len();
+        match self.decode_blocks(&linear) {
+            Ok(_) => {
+                self.finished = true;
+                // What was kept was short of a whole header or symbol, so the
+                // stream ends past it.
+                consumed = self.state.next - kept;
+                self.unread = [];
+            },
+            Err(_::TruncatedDeflateData) => {
+                self.unread = linear.to_list_of::<u8>(self.state.next, self.state.end) as ByteList;
+            },
+            Err(e) => {
+                self.failed = true;
+                return Err(e);
+            },
+        }
+        let decoded = self.output.bytes.to_list_of::<u8>(start, self.output.len) as ByteList;
+        self.output.keep_window();
+        return Ok(Inflated { output: decoded, consumed });
+    }
+
+    /// Whether the input so far ends where `DeflateStream::flush` ends: at a
+    /// byte boundary, between two blocks.
+    pub fn is_flushed(&self) -> bool {
+        return self.block matches { _::None }
+            && !self.finished
+            && !self.failed
+            && self.state.bits == 0
+            && self.unread.is_empty();
+    }
+
+    /// Whether the stream's final block was read. `reset` and `next_stream`
+    /// leave that state.
+    pub fn is_finished(&self) -> bool {
+        return self.finished;
+    }
+
+    /// Whether an `update` returned an error. Only `reset` leaves that state.
+    pub fn is_failed(&self) -> bool {
+        return self.failed;
+    }
+
+    /// Starts a stream whose matches may reach into this one's output.
+    pub fn next_stream(&mut self)
+        contract self.is_finished()
+    {
+        self.finished = false;
+    }
+
+    /// Starts a new stream with an empty window.
+    pub fn reset(&mut self) {
+        self.state.rewind(BitPosition { next: 0, hold: 0, bits: 0 });
+        self.output.len = 0;
+        self.output.keep_window();
+        self.unread = [];
+        self.block = OpenBlock::None;
+        self.finished = false;
+        self.failed = false;
+    }
+
+    // Reads up to the end of the final block. `TruncatedDeflateData` where the
+    // input ends first, with `state` where the next input goes on.
+
+    fn decode_blocks(&mut self, input: &LinearArray<u8>) -> Result<(), DeflateError> {
+        loop {
+            match self.block {
+                _::None => {
+                    let header = self.state.position();
+                    let opened = open_block(&mut self.state, input);
+                    if opened matches { Err(_) } {
+                        self.state.rewind(header);
+                    }
+                    let [last_block, stored] = opened?;
+                    self.last_block = last_block;
+                    self.block = if let Some(len) = stored {
+                        OpenBlock::Stored(len);
+                    } else {
+                        OpenBlock::Coded;
+                    };
+                    continue;
+                },
+                Stored(len) => {
+                    let here = i32::min(len, self.state.end - self.state.next);
+                    inflate_stored(&mut self.state, input, &mut self.output, here)?;
+                    if here < len {
+                        self.block = OpenBlock::Stored(len - here);
+                        return Err(DeflateError::TruncatedDeflateData);
+                    }
+                },
+                _::Coded => {
+                    inflate_codes(&mut self.state, input, &mut self.output)?;
+                },
+            }
+            self.block = OpenBlock::None;
+            if self.last_block {
+                self.state.drop_to_byte_boundary();
+                return Ok(());
+            }
+        }
     }
 }
 

@@ -1,0 +1,48 @@
+// A bound reading a generic associated type at the method's own parameter,
+// `V: Takes<T::Buf<U>>`, is read at each call's own `U`.
+
+trait Store with () {
+    type Buf<E>;
+    fn hold<E>(&self, e: E) -> Self::Buf<E>;
+}
+
+struct Held<E> { e: E }
+struct Plain {}
+
+impl Store for Plain {
+    type Buf<E> = Held<E>;
+    fn hold<E>(&self, e: E) -> Self::Buf<E> { return Held { e }; }
+}
+
+trait Takes<X> with () { fn takes(&self, x: X) -> i32; }
+
+struct Ints {}
+impl Takes<Held<i32>> for Ints {
+    fn takes(&self, x: Held<i32>) -> i32 { return x.e; }
+}
+
+struct Bools {}
+impl Takes<Held<bool>> for Bools {
+    fn takes(&self, x: Held<bool>) -> i32 { return if x.e { 100 } else { 200 }; }
+}
+
+struct Shelf<T> { t: T }
+
+impl<T: Store> Shelf<T> {
+    fn both<V: Takes<T::Buf<i32>>, R: Takes<T::Buf<bool>>>(&self, v: V, r: R) -> i32 {
+        return self.put(3 as i32, v) + self.put(true, r) + self.put(4 as i32, v);
+    }
+
+    fn put<U, V: Takes<T::Buf<U>>>(&self, u: U, v: V) -> i32 {
+        return v.takes(self.t.hold(u));
+    }
+}
+
+test {
+    let shelf = Shelf { t: Plain {} };
+    assert shelf.both(Ints {}, Bools {}) == 107;
+    assert shelf.put(1 as i32, Ints {}) == 1;
+}
+
+__DATA__
+{"test": {}}

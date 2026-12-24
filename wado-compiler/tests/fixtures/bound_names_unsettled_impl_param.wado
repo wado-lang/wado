@@ -1,0 +1,41 @@
+// A method is reached while a parameter its impl's bound names is still open,
+// `K` in `E: Conv<K>`, and the bound is held once a later use settles it.
+
+trait Conv<T> with () {
+    fn conv(&self, v: T) -> i32;
+}
+
+struct Plus {}
+
+impl Conv<i32> for Plus {
+    fn conv(&self, v: i32) -> i32 { return v + 1; }
+}
+
+impl Conv<bool> for Plus {
+    fn conv(&self, _v: bool) -> i32 { return 9; }
+}
+
+struct Pair<K, E> {
+    k: Option<K>,
+    e: E,
+}
+
+impl<K, E> Pair<K, E> {
+    fn of(e: E) -> Pair<K, E> { return Pair { k: null, e }; }
+    fn put(&mut self, k: K) { self.k = Option::Some(k); }
+}
+
+impl<K, E: Conv<K>> Pair<K, E> {
+    fn go(&self) -> i32 {
+        if let Some(k) = self.k { return self.e.conv(k); }
+        return 0;
+    }
+}
+
+test {
+    let mut pair = Pair::of(Plus {});
+    let before = pair.go();
+    pair.put(true);
+    assert before == 0;
+    assert pair.go() == 9;
+}

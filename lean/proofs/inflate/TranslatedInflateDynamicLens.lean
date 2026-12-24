@@ -30,7 +30,7 @@ theorem get_i32_yields (r : Array Int32) (n : Nat) (hr : r.size = n) (hn : n < 2
   exact Yields.pure _ _ _
 
 theorem order_list_yields (F : Nat) (H : Mem → Prop) :
-    Yields F «core:zlib/CODE_LENGTH_ORDER» ({ repr := orderArr, used := Int32.ofNat 19 } : L32) H := fun _ _ => rfl
+    Yields F «core:deflate/CODE_LENGTH_ORDER» ({ repr := orderArr, used := Int32.ofNat 19 } : L32) H := fun _ _ => rfl
 
 theorem order_eq : ∀ i, i < 19 → orderArr[i]! = Int32.ofNat codeLengthOrder[i]! := by decide
 
@@ -312,14 +312,14 @@ structure LensCtx (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (P 
   ht : total ≤ 320
   hF : 256 < F
   dec_yields : ∀ (la : Array UInt16) pos b out, Fits data pos b →
-    Yields F («core:zlib/core:zlib/InflateState::decode» (seek (stL st0 la) data pos b) input 0 (Int32.ofNat R))
+    Yields F («core:deflate/core:deflate/InflateState::decode» (seek (stL st0 la) data pos b) input 0 (Int32.ofNat R))
       (match dec ⟨data, w⟩ ⟨pos, out⟩ with
        | .ok s st' => (.Ok (Int32.ofNat (E s)), seek (stL st0 la) data st'.pos (nb b (st'.pos - pos)))
-       | .error _ _ => (.Err .InvalidDeflateData, seek (stL st0 la) data pos (data.size * 8 - pos))) H
+       | .error _ _ => (.Err .TruncatedDeflateData, seek (stL st0 la) data pos (data.size * 8 - pos))) H
   dec_sound : ∀ pos out s st', dec ⟨data, w⟩ ⟨pos, out⟩ = .ok s st' →
     st'.out = out ∧ pos < st'.pos ∧ st'.pos ≤ data.size * 8 ∧ s < 19
   val : ∀ pos out s st', dec ⟨data, w⟩ ⟨pos, out⟩ = .ok s st' →
-    Yields F («core:zlib/code_val» (Int32.ofNat (E s))) (Int32.ofNat s) H
+    Yields F («core:deflate/code_val» (Int32.ofNat (E s))) (Int32.ofNat s) H
 
 /-- Where a pass of the loop starts: `acc` read so far, as the first lengths,
 and the spec's answer `Rs` that of reading on from `pos` with fuel to spare. -/
@@ -414,7 +414,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
   rotate_left
   · rw [hd] at hdec hRs
     refine ⟨.done 1 (seek (stL st0 la) data pos (data.size * 8 - pos), Int32.ofNat acc.size,
-      .Err .InvalidDeflateData), Yields.bind hdec (Yields.pure _ _ _), .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, e, _, hRs⟩⟩
+      .Err .TruncatedDeflateData), Yields.bind hdec (Yields.pure _ _ _), .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, e, _, hRs⟩⟩
   rw [hd] at hdec hRs
   obtain ⟨hout, hpp, hple, hs19⟩ := c.dec_sound pos out sym st1 hd
   have hval := c.val pos out sym st1 hd
@@ -559,12 +559,12 @@ theorem decode_empty_yields (st : State) (data : ByteArray) (input : Input) (P Q
     (hf0 : f ts = some invalid) (hf1 : f (ts + 1) = some invalid)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st.codes.block.ptr = Int32.ofNat Q)
     (he : st.«end» = Int32.ofNat data.size) (hf : Fits data pos b) (hF : 8 < F) :
-    Yields F («core:zlib/core:zlib/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts) (Int32.ofNat 1))
+    Yields F («core:deflate/core:deflate/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts) (Int32.ofNat 1))
       (if pos + 1 ≤ data.size * 8 then (.Ok (Int32.ofNat invalid), seek st data (pos + 1) (nb b 1))
-       else (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos))) H := by
-  simp only [«core:zlib/core:zlib/InflateState::decode»]
+       else (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos))) H := by
+  simp only [«core:deflate/core:deflate/InflateState::decode»]
   have hHi : ∀ mem, H mem → Holds P data 0 data.size mem := fun mem hm => (hH mem hm).1
-  have hlook : ∀ m, Fits data pos m → Yields F («core:zlib/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat 1)
+  have hlook : ∀ m, Fits data pos m → Yields F («core:deflate/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat 1)
       (UInt64.ofNat (lsb data pos m))) (Int32.ofNat invalid, Int32.ofNat 1) H := fun m hm => by
     have hv : f (ts + lsb data pos m % 2 ^ 1) = some (pack 64 1 0) := by
       rcases Nat.mod_two_eq_zero_or_one (lsb data pos m) with h | h <;> simp only [Nat.pow_one, h, Nat.add_zero] <;>
@@ -598,8 +598,8 @@ theorem decode_empty_yields (st : State) (data : ByteArray) (input : Input) (P Q
       (fun i h => absurd h (Nat.not_lt_zero _)) h0) (Yields.pure _ _ _)
 
 theorem code_val_yields (o b v F : Nat) (H : Mem → Prop) (ho : o < 256) (hb : b < 256) (hv : v < 32768) :
-    Yields F («core:zlib/code_val» (Int32.ofNat (pack o b v))) (Int32.ofNat v) H := by
-  simp only [«core:zlib/code_val», i32_lit, val_of_pack o b v ho hb hv]
+    Yields F («core:deflate/code_val» (Int32.ofNat (pack o b v))) (Int32.ofNat v) H := by
+  simp only [«core:deflate/code_val», i32_lit, val_of_pack o b v ho hb hv]
   exact Yields.pure _ _ _
 
 open TranslatedInflateTableHuffman TranslatedInflateTableMain TranslatedInflateTablePre in

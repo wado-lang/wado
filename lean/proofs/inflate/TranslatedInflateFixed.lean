@@ -30,7 +30,7 @@ def fillPass (hi : Int32) (v : UInt16) : State × Int32 → Wado.M (Step (State 
 
 set_option linter.unusedVariables false in
 theorem fixed_eq (self : State) :
-    «core:zlib/core:zlib/InflateState::load_fixed_tables» self = (do
+    «core:deflate/core:deflate/InflateState::load_fixed_tables» self = (do
       let mut self := self
       let mut sym : Int32 := (0 : Int32)
       let (_, «$state_3») ← Wado.loop (self, sym) (fillPass 144 8)
@@ -41,7 +41,7 @@ theorem fixed_eq (self : State) :
       (self, sym) := «$state_9»
       let (_, «$state_12») ← Wado.loop (self, sym) (fillPass 288 8)
       (self, sym) := «$state_12»
-      let («$result_13», «$lent_14», «$lent_15») ← «core:zlib/inflate_table» (← «core:zlib/LENS_TYPE») self.lens (0 : Int32) (288 : Int32) self.codes (0 : Int32) (9 : Int32) self.work
+      let («$result_13», «$lent_14», «$lent_15») ← «core:deflate/inflate_table» (← «core:deflate/LENS_TYPE») self.lens (0 : Int32) (288 : Int32) self.codes (0 : Int32) (9 : Int32) self.work
       self := { self with codes := «$lent_14» }
       self := { self with work := «$lent_15» }
       let result : (Int32 × Int32 × Int32) := «$result_13»
@@ -51,7 +51,7 @@ theorem fixed_eq (self : State) :
       let (_, «$state_18») ← Wado.loop (self, sym) (fillPass 32 5)
       (self, sym) := «$state_18»
       let dist_start : Int32 := result.snd.snd
-      let («$result_19», «$lent_20», «$lent_21») ← «core:zlib/inflate_table» (← «core:zlib/DISTS_TYPE») self.lens (0 : Int32) (32 : Int32) self.codes dist_start (5 : Int32) self.work
+      let («$result_19», «$lent_20», «$lent_21») ← «core:deflate/inflate_table» (← «core:deflate/DISTS_TYPE») self.lens (0 : Int32) (32 : Int32) self.codes dist_start (5 : Int32) self.work
       self := { self with codes := «$lent_20» }
       self := { self with work := «$lent_21» }
       let result2 : (Int32 × Int32 × Int32) := «$result_19»
@@ -184,7 +184,7 @@ theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Me
     (hw : st.work = { repr := wa0, used := Int32.ofNat 288 }) (hwa : wa0.size = 288)
     (hq : st.codes.block.ptr = Int32.ofNat Q) (hql : st.codes.len = Int32.ofNat 1450)
     (hFr : Framed Q 0 1450 Fr) (hF : 2 ^ 16 < F) :
-    Reaches F («core:zlib/core:zlib/InflateState::load_fixed_tables» st) (Tbl Q 1450 (fun _ => none) Fr)
+    Reaches F («core:deflate/core:deflate/InflateState::load_fixed_tables» st) (Tbl Q 1450 (fun _ => none) Fr)
       (FixPost st la0 wa0 Q Fr) := by
   rw [fixed_eq]
   refine Reaches.bind_yields (fill_yields st la0 hl hla 0 144 8 _ rfl (by omega) F (by omega) _) (fun _ _ => trivial) ?_
@@ -194,7 +194,7 @@ theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Me
     (by omega) _) (fun _ _ => trivial) ?_
   refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillL_size, fillL_size, fillL_size, hla]) 280 8 8 _ rfl
     (by omega) F (by omega) _) (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (fun _ _ => rfl : Yields F «core:zlib/LENS_TYPE» 1 _) (fun _ _ => trivial) ?_
+  refine Reaches.bind_yields (fun _ _ => rfl : Yields F «core:deflate/LENS_TYPE» 1 _) (fun _ _ => trivial) ?_
   have hc1 : cntOf (litLa la0) 0 288 = cntOf fixA 0 288 := cntOf_congr _ _ 0 288 (litLa_get la0 hla)
   obtain ⟨hp1, hok1, hz1, hd1, hl1⟩ := fixA_counts
   rw [← hc1] at hp1 hok1 hz1 hd1
@@ -214,7 +214,7 @@ theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Me
   simp only [i32_add, Nat.zero_add]
   refine Reaches.bind_yields (fill_yields _ (litLa la0) (by rfl) (by rw [litLa_size, hla]) 0 32 5 _ (by rfl) (by omega) F
     (by omega) _) (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (fun _ _ => rfl : Yields F «core:zlib/DISTS_TYPE» 2 _) (fun _ _ => trivial) ?_
+  refine Reaches.bind_yields (fun _ _ => rfl : Yields F «core:deflate/DISTS_TYPE» 2 _) (fun _ _ => trivial) ?_
   have hc2 : cntOf (distLa la0) 0 32 = cntOf distA 0 32 := cntOf_congr _ _ 0 32 (distLa_get la0 hla)
   obtain ⟨hp2, hok2, hz2, hd2, hl2⟩ := distA_counts
   rw [← hc2] at hp2 hok2 hz2 hd2

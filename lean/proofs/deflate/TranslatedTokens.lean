@@ -69,8 +69,8 @@ theorem push_ok (l : Ints) (vs : List Nat) (v : Nat) (h : IntsHold l vs) (hs : v
       exact hd k hk
 
 theorem token_pack_ok (s d : Nat) (hs : s < 2 ^ 16) (hd : d < 2 ^ 16) :
-    «core:zlib/token_pack» (Int32.ofNat s) (Int32.ofNat d) = pure (Int32.ofNat (s + 65536 * d)) := by
-  simp only [«core:zlib/token_pack», i32_lit]
+    «core:deflate/token_pack» (Int32.ofNat s) (Int32.ofNat d) = pure (Int32.ofNat (s + 65536 * d)) := by
+  simp only [«core:deflate/token_pack», i32_lit]
   congr 1
   rw [show (65535 : Nat) = 2 ^ 16 - 1 from rfl, i32_and_low s 16 (by omega), i32_and_low d 16 (by omega),
     Nat.mod_eq_of_lt hs, Nat.mod_eq_of_lt (by omega : d < 2 ^ 16)]
@@ -152,9 +152,11 @@ theorem literal_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) 
     (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
     (hn : n ≤ data.size) (hs : data.size < 2 ^ 28) (hF : n < F) :
     ∃ l, (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data n) ts) ∧
-      Yields F («core:zlib/literal_tokens» lowered (Int32.ofNat n)) l (Holds P data 0 data.size) := by
+      Yields F («core:deflate/literal_tokens» lowered (Int32.ofNat 0) (Int32.ofNat n)) l
+        (Holds P data 0 data.size) := by
   obtain ⟨hw, h0⟩ := with_capacity_ok n (by omega)
-  simp only [«core:zlib/literal_tokens», «core:zlib/literal_tokens$loop_1».eq_unfold, hw, pure_bind]
+  simp only [«core:deflate/literal_tokens», «core:deflate/literal_tokens$loop_1».eq_unfold, i32_sub n 0 (Nat.zero_le _),
+    Nat.sub_zero, hw, pure_bind]
   refine loop_bind_ex _ _ _ (fun i s => ∃ l ts, s = (l, Int32.ofNat i) ∧ IntsHold l (ts.map pack) ∧
       ts.length = i ∧ Prefix (input data n) i ts) n F hF ?_ ?_ ⟨_, [], rfl, h0, rfl, Prefix.nil _⟩ _ ?_
   · rintro i _ hi ⟨l, ts, rfl, hl, hlen', hpre⟩
@@ -188,10 +190,10 @@ theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (dat
     (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
     (hn : n ≤ data.size) (hs : data.size < 2 ^ 28) (hF : n < F) (hF259 : 259 < F) :
     ∃ l, (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data n) ts) ∧
-      Yields F («core:zlib/rle_tokens» lowered (Int32.ofNat n)) l (Holds P data 0 data.size) := by
+      Yields F («core:deflate/rle_tokens» lowered (Int32.ofNat 0) (Int32.ofNat n)) l (Holds P data 0 data.size) := by
   obtain ⟨hw, h0⟩ := with_capacity_ok n (by omega)
-  simp only [«core:zlib/rle_tokens», «core:zlib/rle_tokens$loop_1».eq_unfold, «core:zlib/rle_tokens$loop_2».eq_unfold,
-    hw, pure_bind]
+  simp only [«core:deflate/rle_tokens», «core:deflate/rle_tokens$loop_1».eq_unfold, «core:deflate/rle_tokens$loop_2».eq_unfold,
+    i32_sub n 0 (Nat.zero_le _), Nat.sub_zero, hw, pure_bind]
   let x := input data n
   have hx : x.length = n := input_length data n
   let I : Ints × Int32 → Prop := fun s => ∃ l ts p, s = (l, Int32.ofNat p) ∧ IntsHold l (ts.map pack) ∧
@@ -360,14 +362,14 @@ theorem MT_stored {P Qh Qp : Nat} {data : ByteArray} {fh fp : Nat → Option Nat
 
 theorem insert_runs (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (pos h F : Nat) (mem : Mem)
     (hph : m.head.block.ptr = Int32.ofNat Qh) (hpp : m.prev.block.ptr = Int32.ofNat Qp)
-    (hap : Apart P data.size Qh Qp) (hh : h < 32768) (hm : MT P Qh Qp data mem) :
-    Runs F («core:zlib/core:zlib/Matcher::insert» m (Int32.ofNat pos) (Int32.ofNat h)) ((), m)
+    (hw : m.window = Int32.ofNat 32768) (hap : Apart P data.size Qh Qp) (hh : h < 32768) (hm : MT P Qh Qp data mem) :
+    Runs F («core:deflate/core:deflate/Matcher::insert» m (Int32.ofNat pos) (Int32.ofNat h)) ((), m)
       (fun x => x = mem) (MT P Qh Qp data) := by
   obtain ⟨fh, fp, ht, hfh, hfp, hih, hsz⟩ := hm
   obtain ⟨v, hv⟩ := hfh.1 h hh
   have d := hap
   obtain ⟨-, -, -, d4, d5⟩ := d
-  simp only [«core:zlib/core:zlib/Matcher::insert», «core:zlib/WINDOW»]
+  simp only [«core:deflate/core:deflate/Matcher::insert», hw, i32_lit, bucket h hh]
   wado_step
   rw [show (32768 - 1 : Nat) = 2 ^ 15 - 1 from rfl, i32_and_low pos 15 (by omega)]
   refine Runs.bind ((at_yields m.head Qh h v F fh hph hv).runs
@@ -376,6 +378,7 @@ theorem insert_runs (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (pos h F : 
     fun x hx => by subst hx; omega) ?_
   refine Runs.bind (set_runs m.head Qh h _ F _ hph (by omega)
     fun x ⟨x0, hx0, hs⟩ => by subst hx0; obtain ⟨s1, s2, -⟩ := hs; omega) ?_
+  rw [← hw]
   refine (Runs.pure F _ _).mono (fun _ h => h) ?_
   rintro m2 ⟨m1, ⟨m0, rfl, hs1⟩, hs2⟩
   have hm1 := MT_stored hap ht hfh hfp hih hsz false _ _ (Nat.mod_lt _ (by decide)) hs1
@@ -388,10 +391,10 @@ theorem reaches_of {F : Nat} {m : M α} {P : Mem → Prop} {Q : α → Mem → P
 
 theorem insert_reaches (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (pos h F : Nat)
     (hph : m.head.block.ptr = Int32.ofNat Qh) (hpp : m.prev.block.ptr = Int32.ofNat Qp)
-    (hap : Apart P data.size Qh Qp) (hh : h < 32768) :
-    Reaches F («core:zlib/core:zlib/Matcher::insert» m (Int32.ofNat pos) (Int32.ofNat h))
+    (hw : m.window = Int32.ofNat 32768) (hap : Apart P data.size Qh Qp) (hh : h < 32768) :
+    Reaches F («core:deflate/core:deflate/Matcher::insert» m (Int32.ofNat pos) (Int32.ofNat h))
       (MT P Qh Qp data) (fun r mem => r = ((), m) ∧ MT P Qh Qp data mem) :=
-  reaches_of fun mem hm => Reaches.of_runs (insert_runs m P Qh Qp data pos h F mem hph hpp hap hh hm)
+  reaches_of fun mem hm => Reaches.of_runs (insert_runs m P Qh Qp data pos h F mem hph hpp hw hap hh hm)
     fun _ h => ⟨rfl, h⟩
 
 theorem MT.holds {P Qh Qp : Nat} {data : ByteArray} {mem : Mem} (h : MT P Qh Qp data mem) :
@@ -401,8 +404,8 @@ theorem MT.holds {P Qh Qp : Nat} {data : ByteArray} {mem : Mem} (h : MT P Qh Qp 
 
 theorem byte_yields (m : Matcher) (P : Nat) (data : ByteArray) (k F : Nat)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hk : k < data.size) :
-    Yields F («core:zlib/core:zlib/Matcher::byte» m (Int32.ofNat k)) data[k]! (Holds P data 0 data.size) := by
-  simp only [«core:zlib/core:zlib/Matcher::byte»]
+    Yields F («core:deflate/core:deflate/Matcher::byte» m (Int32.ofNat k)) data[k]! (Holds P data 0 data.size) := by
+  simp only [«core:deflate/core:deflate/Matcher::byte»]
   exact input_at_yields data m.bytes P k F hp hk
 
 /-- `insert_run`'s limit where fewer than 3 bytes remain: no index from 1 is below it. -/
@@ -424,12 +427,12 @@ theorem limit_short (run L pos : Nat) (hr : run < 2 ^ 31) (hL : L < 2 ^ 31) (hp 
 
 theorem insert_run_reaches (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L pos run F : Nat) (h : Int32)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hph : m.head.block.ptr = Int32.ofNat Qh)
-    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp)
+    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hw : Whole m L) (hap : Apart P data.size Qh Qp)
     (hsz : data.size = L + 16) (hL : L + 16 < 2 ^ 31) (hpos : pos ≤ L) (hrun : run ≤ 258) (hF : 258 < F) :
-    Reaches F («core:zlib/core:zlib/Matcher::insert_run» m (Int32.ofNat pos) h (Int32.ofNat run))
+    Reaches F («core:deflate/core:deflate/Matcher::insert_run» m (Int32.ofNat pos) h (Int32.ofNat run))
       (MT P Qh Qp data) (fun r mem => r = ((), m) ∧ MT P Qh Qp data mem) := by
-  simp only [«core:zlib/core:zlib/Matcher::insert_run», «core:zlib/core:zlib/Matcher::insert_run$loop_1».eq_unfold,
-    hlen]
+  simp only [«core:deflate/core:deflate/Matcher::insert_run», «core:deflate/core:deflate/Matcher::insert_run$loop_1».eq_unfold,
+    hw.len]
   let Q : Nat × (Matcher × Int32 × Int32) → Mem → Prop := fun r mem => r.2.1 = m ∧ MT P Qh Qp data mem
   have hk : ∀ r, Reaches F (pure ((), r.2.1)) (Q r) (fun r mem => r = ((), m) ∧ MT P Qh Qp data mem) :=
     fun r mem ⟨e, hm⟩ => ⟨_, mem, rfl, by rw [e], hm⟩
@@ -448,8 +451,8 @@ theorem insert_run_reaches (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L p
       refine Reaches.bind_yields (byte_yields m P data (pos + i + 2) F hp (by omega))
         (fun _ e => by subst e; exact hm.holds) ?_
       obtain ⟨k, hk', ek⟩ := and_window ((mh <<< Int32.ofNat 5) ^^^ Wado.cast data[pos + i + 2]!)
-      simp only [«core:zlib/hash3_roll», i32_lit, ek, pure_bind]
-      refine Reaches.bind ((insert_reaches m P Qh Qp data (pos + i) k F hph hpp hap hk').mono
+      simp only [«core:deflate/hash3_roll», i32_lit, ek, pure_bind]
+      refine Reaches.bind ((insert_reaches m P Qh Qp data (pos + i) k F hph hpp hw.window hap hk').mono
         (fun _ e => by subst e; exact hm) (fun _ _ h => h)) ?_
       rintro _ mem' ⟨rfl, hm'⟩
       exact ⟨_, mem', rfl, K - (i + 1), by omega, i + 1, Int32.ofNat k, rfl, by omega, by omega,
@@ -469,22 +472,22 @@ theorem insert_run_reaches (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L p
 theorem hash_yields (m : Matcher) (P : Nat) (data : ByteArray) (L pos F : Nat)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hlen : m.len = Int32.ofNat L) (hsz : data.size = L + 16)
     (hL : L < 2 ^ 31) (hpos : pos + 2 < L) :
-    ∃ k, k < 32768 ∧ Yields F («core:zlib/core:zlib/Matcher::hash» m (Int32.ofNat pos)) (Int32.ofNat k)
+    ∃ k, k < 32768 ∧ Yields F («core:deflate/core:deflate/Matcher::hash» m (Int32.ofNat pos)) (Int32.ofNat k)
       (Holds P data 0 data.size) := by
   obtain ⟨k, hk, ek⟩ := and_window (((Wado.cast data[pos]! : Int32) <<< Int32.ofNat 10 ^^^
     (Wado.cast data[pos + 1]! : Int32) <<< Int32.ofNat 5) ^^^ (Wado.cast data[pos + 2]! : Int32))
   refine ⟨k, hk, ?_⟩
-  simp only [«core:zlib/core:zlib/Matcher::hash», «core:zlib/core:zlib/Matcher::hash$unchecked», hlen]
+  simp only [«core:deflate/core:deflate/Matcher::hash», «core:deflate/core:deflate/Matcher::hash$unchecked», hlen]
   wado_step
   refine Yields.bind (byte_yields m P data pos F hp (by omega)) ?_
   refine Yields.bind (byte_yields m P data (pos + 1) F hp (by omega)) ?_
   refine Yields.bind (byte_yields m P data (pos + 2) F hp (by omega)) ?_
-  simp only [«core:zlib/hash3», i32_lit, ek]
+  simp only [«core:deflate/hash3», i32_lit, ek]
   exact Yields.pure _ _ _
 
 /-! ## `fast_tokens` and `lazy_tokens` -/
 
-abbrev Config := «core:zlib/DeflateConfig»
+abbrev Config := «core:deflate/DeflateConfig»
 
 /-- What a token loop over the matcher's first `L` bytes leaves: tokens that
 explain them, the matcher as it was, and its memory as `MT` says. -/
@@ -497,29 +500,29 @@ def Emitted (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L : Nat) (r : Ints
 genuine longer match (`Found`). -/
 theorem search_reaches {α : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L p best mc nice F : Nat)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hph : m.head.block.ptr = Int32.ofNat Qh)
-    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp)
+    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hw : Whole m L) (hap : Apart P data.size Qh Qp)
     (hsz : data.size = L + 16) (hL : L < 2 ^ 28) (hp2 : p + 2 < L) (hbest : best < 2 ^ 31)
     (hmc : mc < 2 ^ 31) (hnice : nice < 2 ^ 31) (hFmc : mc < F) (hF : 258 < F)
     (cont : Int32 → Int32 × Int32 → Unit × Matcher → M α) (R : α → Mem → Prop)
     (hc : ∀ k bL bD, k < 32768 → Found data p best (min (L - p) 258) bL bD → ∀ mem, MT P Qh Qp data mem →
       Reaches F (cont (Int32.ofNat k) (Int32.ofNat bL, Int32.ofNat bD) ((), m)) (fun x => x = mem) R) :
     Reaches F (do
-        let h ← «core:zlib/core:zlib/Matcher::hash» m (Int32.ofNat p)
-        let lm ← «core:zlib/core:zlib/Matcher::longest_match» m (Int32.ofNat p) h (Int32.ofNat best)
+        let h ← «core:deflate/core:deflate/Matcher::hash» m (Int32.ofNat p)
+        let lm ← «core:deflate/core:deflate/Matcher::longest_match» m (Int32.ofNat p) h (Int32.ofNat best)
           (Int32.ofNat mc) (Int32.ofNat nice)
-        let r ← «core:zlib/core:zlib/Matcher::insert» m (Int32.ofNat p) h
+        let r ← «core:deflate/core:deflate/Matcher::insert» m (Int32.ofNat p) h
         cont h lm r)
       (MT P Qh Qp data) R := by
   refine reaches_of fun mem hm => ?_
-  obtain ⟨k, hk, hhash⟩ := hash_yields m P data L p F hp hlen hsz (by omega) hp2
+  obtain ⟨k, hk, hhash⟩ := hash_yields m P data L p F hp hw.len hsz (by omega) hp2
   have hm0 := hm
   obtain ⟨fh, fp, ht, hfh, hfp, -⟩ := hm0
   obtain ⟨v, hv⟩ := hfh.1 k hk
-  obtain ⟨bL, bD, hfound, hy⟩ := longest_match_ok m P Qh Qp data fh fp L p k v best mc nice F hp hph hpp hlen
-    hsz (by omega) (by omega) hv hfp.1 hbest hmc hnice hFmc hF
+  obtain ⟨bL, bD, hfound, hy⟩ := longest_match_ok m P Qh Qp data fh fp L p k v best mc nice F hp hph hpp hw
+    hsz (by omega) (by omega) hv hk hfp.1 hbest hmc hnice hFmc hF
   refine Reaches.bind_yields hhash (fun _ e => by subst e; exact hm.holds) ?_
   refine Reaches.bind_yields hy (fun _ e => by subst e; exact ht) ?_
-  refine Reaches.bind ((insert_reaches m P Qh Qp data p k F hph hpp hap hk).mono
+  refine Reaches.bind ((insert_reaches m P Qh Qp data p k F hph hpp hw.window hap hk).mono
     (fun _ e => by subst e; exact hm) (fun _ _ h => h)) ?_
   intro r
   refine reaches_of fun mem1 ⟨er, hm1⟩ => ?_
@@ -546,8 +549,8 @@ theorem lit_reaches {σ : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray)
     (hR : ∀ l' mem, IntsHold l' ((ts ++ [Token.lit data[p]!]).map pack) →
       Prefix (input data L) (p + 1) (ts ++ [Token.lit data[p]!]) → MT P Qh Qp data mem → R (.next (k l')) mem) :
     Reaches F (do
-        let b ← «core:zlib/core:zlib/Matcher::byte» m (Int32.ofNat p)
-        let t ← «core:zlib/token_pack» (Wado.cast b) (Int32.ofNat 0)
+        let b ← «core:deflate/core:deflate/Matcher::byte» m (Int32.ofNat p)
+        let t ← «core:deflate/token_pack» (Wado.cast b) (Int32.ofNat 0)
         let r ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>::push» l t
         pure (Step.next (k r.snd)))
       (MT P Qh Qp data) R := by
@@ -566,16 +569,16 @@ hashes from `pos`, and the pass goes on with what `k` makes of the matcher and t
 theorem copy_reaches {σ : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L q len dist pos run F : Nat)
     (h : Int32) (l : Ints) (ts : List Token) (hp : m.bytes.block.ptr = Int32.ofNat P)
     (hph : m.head.block.ptr = Int32.ofNat Qh) (hpp : m.prev.block.ptr = Int32.ofNat Qp)
-    (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp) (hsz : data.size = L + 16) (hL : L < 2 ^ 28)
+    (hw : Whole m L) (hap : Apart P data.size Qh Qp) (hsz : data.size = L + 16) (hL : L < 2 ^ 28)
     (hl : IntsHold l (ts.map pack)) (htq : ts.length ≤ q) (hpre : Prefix (input data L) q ts)
     (h3 : 3 ≤ len) (hle : len ≤ min (L - q) 258) (hb : BackRef data q len dist) (hpos : pos ≤ L)
     (hrun : run ≤ 258) (hF : 258 < F) (k : Matcher → Ints → σ) (R : Step σ → Mem → Prop)
     (hR : ∀ l' mem, IntsHold l' ((ts ++ [Token.copy len dist]).map pack) →
       Prefix (input data L) (q + len) (ts ++ [Token.copy len dist]) → MT P Qh Qp data mem → R (.next (k m l')) mem) :
     Reaches F (do
-        let t ← «core:zlib/token_pack» (Int32.ofNat (257 + len - 3)) (Int32.ofNat dist)
+        let t ← «core:deflate/token_pack» (Int32.ofNat (257 + len - 3)) (Int32.ofNat dist)
         let r ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>::push» l t
-        let r2 ← «core:zlib/core:zlib/Matcher::insert_run» m (Int32.ofNat pos) h (Int32.ofNat run)
+        let r2 ← «core:deflate/core:deflate/Matcher::insert_run» m (Int32.ofNat pos) h (Int32.ofNat run)
         pure (Step.next (k r2.snd r.snd)))
       (MT P Qh Qp data) R := by
   obtain ⟨hd0, hd1, hd2, hdm⟩ := hb
@@ -586,7 +589,7 @@ theorem copy_reaches {σ : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray
       simp only [pack]; congr 1; omega]
   obtain ⟨l1, e1, hl1⟩ := push_tok l ts (.copy len dist) hl (by omega)
   rw [pure_bind, e1, pure_bind]
-  refine Reaches.bind (insert_run_reaches m P Qh Qp data L pos run F h hp hph hpp hlen hap hsz (by omega) hpos
+  refine Reaches.bind (insert_run_reaches m P Qh Qp data L pos run F h hp hph hpp hw hap hsz (by omega) hpos
     hrun hF) ?_
   intro r
   refine reaches_of fun mem ⟨er, hm⟩ => ?_
@@ -599,14 +602,15 @@ theorem copy_reaches {σ : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray
 
 theorem fast_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : ByteArray) (L mc nice F : Nat)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hph : m.head.block.ptr = Int32.ofNat Qh)
-    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp)
+    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hw : Whole m L) (hap : Apart P data.size Qh Qp)
     (hsz : data.size = L + 16) (hL : L + 16 < 2 ^ 28)
     (hmc : config.max_chain = Int32.ofNat mc) (hmc' : mc < 2 ^ 31)
     (hnice : config.nice_length = Int32.ofNat nice) (hnice' : nice < 2 ^ 31)
     (hF : L < F) (hFmc : mc < F) (hF258 : 258 < F) :
-    Reaches F («core:zlib/fast_tokens» m config) (MT P Qh Qp data) (Emitted m P Qh Qp data L) := by
-  obtain ⟨hw, h0⟩ := with_capacity_ok L (by omega)
-  simp only [«core:zlib/fast_tokens», «core:zlib/fast_tokens$loop_1».eq_unfold, hlen, hw, pure_bind]
+    Reaches F («core:deflate/fast_tokens» m (Int32.ofNat 0) config) (MT P Qh Qp data) (Emitted m P Qh Qp data L) := by
+  obtain ⟨hcap, h0⟩ := with_capacity_ok L (by omega)
+  simp only [«core:deflate/fast_tokens», «core:deflate/fast_tokens$loop_1».eq_unfold, hw.len,
+    i32_sub L 0 (Nat.zero_le _), Nat.sub_zero, hcap, pure_bind]
   let x := input data L
   have hx : x.length = L := input_length data L
   let I : Nat → Matcher × Ints × Int32 → Mem → Prop := fun n s mem => ∃ l ts p, s = (m, l, Int32.ofNat p) ∧
@@ -627,7 +631,7 @@ theorem fast_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
     wado_step
     by_cases hp2 : p + 2 < L
     · simp only [hp2, decide_true, ↓reduceIte, hmc, hnice]
-      refine (search_reaches m P Qh Qp data L p 0 mc nice F hp hph hpp hlen hap hsz (by omega) hp2 (by omega) hmc'
+      refine (search_reaches m P Qh Qp data L p 0 mc nice F hp hph hpp hw hap hsz (by omega) hp2 (by omega) hmc'
         hnice' hFmc hF258 _ _ fun k bL bD hk hfound mem1 hm1 => ?_).mono (fun _ e => by subst e; exact hm)
         fun _ _ h => h
       have hbL := Found.le hfound (by omega)
@@ -635,7 +639,7 @@ theorem fast_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
       · obtain ⟨-, hle, hb⟩ := Found.back hfound (by omega)
         simp only [i32_le 3 bL (by omega) (by omega), h3, decide_true, ↓reduceIte, i32_add,
           i32_sub (257 + bL) 3 (by omega)]
-        refine (copy_reaches m P Qh Qp data L p bL bD p bL F _ l ts hp hph hpp hlen hap hsz (by omega) hl htp hpre
+        refine (copy_reaches m P Qh Qp data L p bL bD p bL F _ l ts hp hph hpp hw hap hsz (by omega) hl htp hpre
           h3 hle hb (by omega) hbL hF258 (fun m' l' => (m', l', Int32.ofNat (p + bL))) _
           fun l' _ hl' hpre' hm' => ⟨L - (p + bL), by omega, l', _, p + bL, rfl, hl', by simp; omega, by omega,
             hpre', rfl, hm'⟩).mono (fun _ e => by subst e; exact hm1) fun _ _ h => h
@@ -662,14 +666,15 @@ def LazyAt (data : ByteArray) (L : Nat) (x : List UInt8) (ts : List Token) (p pl
 
 theorem lazy_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : ByteArray) (L mc nice F : Nat)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hph : m.head.block.ptr = Int32.ofNat Qh)
-    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp)
+    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hw : Whole m L) (hap : Apart P data.size Qh Qp)
     (hsz : data.size = L + 16) (hL : L + 16 < 2 ^ 28)
     (hmc : config.max_chain = Int32.ofNat mc) (hmc' : mc < 2 ^ 31)
     (hnice : config.nice_length = Int32.ofNat nice) (hnice' : nice < 2 ^ 31)
     (hF : L < F) (hFmc : mc < F) (hF258 : 258 < F) :
-    Reaches F («core:zlib/lazy_tokens» m config) (MT P Qh Qp data) (Emitted m P Qh Qp data L) := by
-  obtain ⟨hw, h0⟩ := with_capacity_ok L (by omega)
-  simp only [«core:zlib/lazy_tokens», «core:zlib/lazy_tokens$loop_1».eq_unfold, hlen, hw, pure_bind]
+    Reaches F («core:deflate/lazy_tokens» m (Int32.ofNat 0) config) (MT P Qh Qp data) (Emitted m P Qh Qp data L) := by
+  obtain ⟨hcap, h0⟩ := with_capacity_ok L (by omega)
+  simp only [«core:deflate/lazy_tokens», «core:deflate/lazy_tokens$loop_1».eq_unfold, hw.len,
+    i32_sub L 0 (Nat.zero_le _), Nat.sub_zero, hcap, pure_bind]
   let x := input data L
   have hx : x.length = L := input_length data L
   let I : Nat → Matcher × Ints × Int32 × Int32 × Int32 × Bool → Mem → Prop := fun n s mem =>
@@ -695,7 +700,7 @@ theorem lazy_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
         wado_step
         by_cases hp2 : p + 2 < L
         · simp only [hp2, decide_true, ↓reduceIte, hmc, hnice]
-          refine (search_reaches m P Qh Qp data L p 0 mc nice F hp hph hpp hlen hap hsz (by omega) hp2 (by omega)
+          refine (search_reaches m P Qh Qp data L p 0 mc nice F hp hph hpp hw hap hsz (by omega) hp2 (by omega)
             hmc' hnice' hFmc hF258 _ _ fun k bL bD hk hfound mem1 hm1 => ?_).mono (fun _ e => by subst e; exact hm)
             fun _ _ h => h
           have hbL := Found.le hfound (by omega)
@@ -707,7 +712,7 @@ theorem lazy_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
               exact fun _ e => ⟨_, _, rfl, L - (p + 1), by omega, l, _, p + 1, bL, _, true, rfl, hl, by omega, rfl,
                 ⟨p, bD, rfl, rfl, htp, hpre, h3, hle, hb⟩, by subst e; exact hm1⟩
             · simp only [hlz, decide_false, Bool.false_eq_true, ↓reduceIte, i32_add, i32_sub (257 + bL) 3 (by omega)]
-              refine (copy_reaches m P Qh Qp data L p bL bD p bL F _ l ts hp hph hpp hlen hap hsz (by omega) hl htp
+              refine (copy_reaches m P Qh Qp data L p bL bD p bL F _ l ts hp hph hpp hw hap hsz (by omega) hl htp
                 hpre h3 hle hb (by omega) hbL hF258 (fun m' l' => (m', l', Int32.ofNat (p + bL), Int32.ofNat 0, pd,
                   false)) _
                 fun l' _ hl' hpre' hm' => ⟨L - (p + bL), by omega, l', _, p + bL, 0, pd, false, rfl, hl', by omega, rfl,
@@ -724,7 +729,7 @@ theorem lazy_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
         obtain ⟨q, d, rfl, rfl, htq, hpre, h3, hle, hb⟩ := hat
         have hpl := Nat.min_le_right (L - q) 258
         have hpl' := Nat.min_le_left (L - q) 258
-        have hB := fun h => copy_reaches m P Qh Qp data L q pl d (q + 1) (pl - 1) F h l ts hp hph hpp hlen hap hsz
+        have hB := fun h => copy_reaches m P Qh Qp data L q pl d (q + 1) (pl - 1) F h l ts hp hph hpp hw hap hsz
           (by omega) hl htq hpre h3 hle hb (by omega) (by omega) hF258
           (fun m' l' => (m', l', Int32.ofNat (q + 1 + (pl - 1)), Int32.ofNat 0, Int32.ofNat 0, false))
           (fun r mem => ∃ s', r = .next s' ∧ ∃ n', n' < L - (q + 1) ∧ I n' s' mem)
@@ -740,7 +745,7 @@ theorem lazy_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
             · simp only [hg, decide_false, Bool.false_eq_true, ↓reduceIte, hmc]
               exact ⟨mc, Nat.le_refl _, rfl⟩
           simp only [hp2, decide_true, ↓reduceIte, hmx, hnice]
-          refine (search_reaches m P Qh Qp data L (q + 1) pl mc' nice F hp hph hpp hlen hap hsz (by omega) hp2
+          refine (search_reaches m P Qh Qp data L (q + 1) pl mc' nice F hp hph hpp hw hap hsz (by omega) hp2
             (by omega) (by omega) hnice' (by omega) hF258 _ _ fun k bL bD hk hfound mem1 hm1 => ?_).mono
             (fun _ e => by subst e; exact hm) fun _ _ h => h
           have hbL := Found.le hfound (by omega)

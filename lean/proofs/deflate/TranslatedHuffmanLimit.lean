@@ -123,7 +123,7 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
     (hK2 : kraftTo c m m ≤ 2 ^ m ∨ kraftTo c m m < 2 ^ m + c m) (F : Nat) (hF : kraftTo c m m + m + 2 < F)
     (H : Mem → Prop) :
     ∃ l' c', Counts l' c' m ∧ total c' m = total c m ∧ c' 0 = c 0 ∧ kraftTo c' m m = 2 ^ m ∧
-      Yields F («core:zlib/limit_counts» l (Int32.ofNat m)) ((), l') H := by
+      Yields F («core:deflate/limit_counts» l (Int32.ofNat m)) ((), l') H := by
   have hpm : 2 ^ m ≤ 2 ^ 15 := Nat.pow_le_pow_right (by omega) hm
   have hp15 : 2 ^ 15 = 32768 := by decide
   -- What every count the loop reaches satisfies.
@@ -139,11 +139,11 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
     have h4 : total c m ≤ total c m * 2 ^ m := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos m)
     omega
   suffices hs : ∃ b, (∃ l' c', b = ((), l') ∧ Counts l' c' m ∧ total c' m = total c m ∧ c' 0 = c 0 ∧
-      kraftTo c' m m = 2 ^ m) ∧ Yields F («core:zlib/limit_counts» l (Int32.ofNat m)) b H by
+      kraftTo c' m m = 2 ^ m) ∧ Yields F («core:deflate/limit_counts» l (Int32.ofNat m)) b H by
     obtain ⟨_, ⟨l', c', rfl, h1, h2, h3, h4⟩, hy⟩ := hs
     exact ⟨l', c', h1, h2, h3, h4, hy⟩
-  simp only [«core:zlib/limit_counts», «core:zlib/limit_counts$loop_1».eq_unfold,
-    «core:zlib/limit_counts$loop_2».eq_unfold, «core:zlib/limit_counts$loop_3».eq_unfold]
+  simp only [«core:deflate/limit_counts», «core:deflate/limit_counts$loop_1».eq_unfold,
+    «core:deflate/limit_counts$loop_2».eq_unfold, «core:deflate/limit_counts$loop_3».eq_unfold]
   let I : Ints → Prop := fun s => ∃ c', Counts s c' m ∧ Good c'
   let μ : Ints → Nat := fun s => kraftOf s m
   let Q : Nat × Ints → Prop := fun r => ∃ c', Counts r.2 c' m ∧ total c' m = total c m ∧ c' 0 = c 0 ∧

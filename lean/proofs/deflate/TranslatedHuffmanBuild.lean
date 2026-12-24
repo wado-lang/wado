@@ -192,23 +192,29 @@ theorem clamped_depths_ok (leaves : Rows) (vs : List Row) (hr : RowsHold leaves 
     (σ dep : Nat → Nat) (m F : Nat) (H : Mem → Prop)
     (hσ : ∀ p (hp : p < vs.length), vs[p].2.2 = Int32.ofNat (σ p))
     (hdep : ∀ p, p < vs.length →
-      Yields F («core:zlib/tree_depth» dl (Int32.ofNat (σ p))) (Int32.ofNat (dep p)) H ∧ dep p < 2 ^ 30)
+      Yields F («core:deflate/tree_depth» dl (Int32.ofNat (σ p))) (Int32.ofNat (dep p)) H ∧ dep p < 2 ^ 30)
     (hm : m < 2 ^ 29) (hn : vs.length < 2 ^ 28) (hF : vs.length < F) :
-    ∃ cl rl, Yields F («core:zlib/clamped_depths» leaves dl (Int32.ofNat m)) (cl, rl) H ∧
+    ∃ cl rl, Yields F («core:deflate/clamped_depths» leaves dl (Int32.ofNat m)) (cl, rl) H ∧
       Counts cl (countOf (fun p => min (dep p) m) vs.length) m ∧
       RowsHold rl (rankRows vs (fun p => min (dep p) m) vs.length) := by
   let e : Nat → Nat := fun p => min (dep p) m
   obtain ⟨cl0, hcl0, h0⟩ := ints_filled (m + 1) (by omega) 0
   have hm1 : Int32.ofNat m + 1 = Int32.ofNat (m + 1) := by simp only [i32_lit, i32_add]
   suffices hs : ∃ b, (∃ cl rl, b = (cl, rl) ∧ Counts cl (countOf e vs.length) m ∧
-      RowsHold rl (rankRows vs e vs.length)) ∧ Yields F («core:zlib/clamped_depths» leaves dl (Int32.ofNat m)) b H by
+      RowsHold rl (rankRows vs e vs.length)) ∧ Yields F («core:deflate/clamped_depths» leaves dl (Int32.ofNat m)) b H by
     obtain ⟨_, ⟨cl, rl, rfl, h1, h2⟩, hy⟩ := hs
     exact ⟨cl, rl, hy, h1, h2⟩
+<<<<<<< HEAD
   have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from» #[] =
+||||||| 2a7dc14b243
+  have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from» #[] =
+=======
+  have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from» #[] =
+>>>>>>> origin/main
       pure ⟨#[], 0⟩ := rfl
   have hI0 : RowsHold ⟨#[], 0⟩ (rankRows vs e 0) :=
     ⟨rfl, by simp [rankRows], by simp [rankRows], fun k hk => absurd hk (by simp [rankRows])⟩
-  simp only [«core:zlib/clamped_depths», «core:zlib/clamped_depths$loop_1».eq_unfold]
+  simp only [«core:deflate/clamped_depths», «core:deflate/clamped_depths$loop_1».eq_unfold]
   rw [hm1, hcl0, hr0]
   simp only [pure_bind]
   let I : Ints × Rows × Int32 → Prop := fun s => ∃ p, s.2.2 = Int32.ofNat p ∧ p ≤ vs.length ∧
@@ -345,7 +351,7 @@ theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts c
     (hτ : ∀ k (hk : k < rs.length), rs[k].2.2 = Int32.ofNat (τ k)) (hτS : ∀ k, k < rs.length → τ k < S)
     (hinj : ∀ i j, i < rs.length → j < rs.length → τ i = τ j → i = j) (ht : total c m = rs.length)
     (ll : Lens) (hl : LensHold ll (fun _ => 0) S) (F : Nat) (hF : m + rs.length < F) (H : Mem → Prop) :
-    ∃ ll' L, Yields F («core:zlib/assign_lengths» cl rl (Int32.ofNat m) ll) (Int32.ofNat rs.length, ll') H ∧
+    ∃ ll' L, Yields F («core:deflate/assign_lengths» cl rl (Int32.ofNat m) ll) (Int32.ofNat rs.length, ll') H ∧
       LensHold ll' L S ∧ Assigned c τ L S rs.length := by
   have hn := hr.small
   have hS := hl.small
@@ -353,11 +359,11 @@ theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts c
     rw [← ht, ← total_pred c b h1]
     exact sumTo_prefix _ _ _ h2
   suffices hs : ∃ r, (∃ ll' L, r = (Int32.ofNat rs.length, ll') ∧ LensHold ll' L S ∧ Assigned c τ L S rs.length) ∧
-      Yields F («core:zlib/assign_lengths» cl rl (Int32.ofNat m) ll) r H by
+      Yields F («core:deflate/assign_lengths» cl rl (Int32.ofNat m) ll) r H by
     obtain ⟨_, ⟨ll', L, rfl, h1, h2⟩, hy⟩ := hs
     exact ⟨ll', L, hy, h1, h2⟩
-  simp only [«core:zlib/assign_lengths», «core:zlib/assign_lengths$loop_1».eq_unfold,
-    «core:zlib/assign_lengths$loop_2».eq_unfold]
+  simp only [«core:deflate/assign_lengths», «core:deflate/assign_lengths$loop_1».eq_unfold,
+    «core:deflate/assign_lengths$loop_2».eq_unfold]
   let I : Lens × Int32 × Int32 → Prop := fun s => ∃ b L, s.2.1 = Int32.ofNat (total c (b - 1)) ∧
     s.2.2 = Int32.ofNat b ∧ 1 ≤ b ∧ b ≤ m + 1 ∧ LensHold s.1 L S ∧ Assigned c τ L S (total c (b - 1))
   let μ : Lens × Int32 × Int32 → Nat := fun s => m + 1 - s.2.2.toBitVec.toNat

@@ -703,11 +703,22 @@ structure Heap (bs : List Blk) (bins : Nat → List Nat) (fr : Nat) (mem : Mem) 
   req : ∀ b ∈ bs, b.used → 0 < b.req ∧ b.req + 16 ≤ b.size
   live : ∀ p n, (p, n) ∈ mem.blocks ↔ ∃ b ∈ bs, b.used = true ∧ b.addr + 8 = p ∧ b.req = n
 
+/-- A heap with no block records has handed out no block. -/
+theorem Heap.nil_blocks {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap [] bins fr mem) :
+    mem.blocks = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun x hx => by
+    obtain ⟨b, hb, -⟩ := (h.live x.1 x.2).mp hx
+    exact absurd hb List.not_mem_nil
+
 theorem nth_lt {l : List Nat} {n : Nat} (h : n < l.length) : nth l n = l[n] := by
   simp [nth, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
 
 theorem nth_mem {l : List Nat} {n : Nat} (h : n < l.length) : nth l n ∈ l := by
   rw [nth_lt h]; exact List.getElem_mem h
+
+theorem nth_index {l : List Nat} {x : Nat} (hx : x ∈ l) : ∃ i, i < l.length ∧ nth l i = x := by
+  obtain ⟨i, hi, he⟩ := List.getElem_of_mem hx
+  exact ⟨i, hi, by rw [nth_lt hi, he]⟩
 
 /-- A block's header lies 8 past a multiple of 16, and its size is a multiple
 of 16. -/

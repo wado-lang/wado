@@ -96,16 +96,16 @@ theorem store_blk [Bits α] (P lo cap a : Nat) (v : α) (F : Nat) (Fr : Mem → 
 /-! ## Literals -/
 
 /-- A literal below `max` is the spec's `emit`. -/
-theorem literal_runs (o : «core:zlib/Output») (P cap s mx c F : Nat) (out : ByteArray) (Fr : Mem → Prop)
+theorem literal_runs (o : «core:deflate/Output») (P cap s mx c F : Nat) (out : ByteArray) (Fr : Mem → Prop)
     (env : Env) (pos : Nat) (hFr : BlkFramed P s cap Fr)
     (hp : o.bytes.block.ptr = Int32.ofNat P) (hl : o.len = Int32.ofNat (s + out.size)) (hm : o.max = Int32.ofNat mx)
     (hmx : s + out.size < mx) (h31 : mx < 2 ^ 31) (hroom : s + out.size < cap) (hc : c < 256) :
     emit (UInt8.ofNat c) env ⟨pos, out⟩ = .ok () ⟨pos, out.push (UInt8.ofNat c)⟩ ∧
-    Runs F («core:zlib/core:zlib/Output::literal» o (Int32.ofNat c))
+    Runs F («core:deflate/core:deflate/Output::literal» o (Int32.ofNat c))
       (.Ok, { o with len := Int32.ofNat (s + out.size + 1) })
       (Outs P cap s out Fr) (Outs P cap s (out.push (UInt8.ofNat c)) Fr) := by
   refine ⟨emit_ok _ _ _ _, ?_⟩
-  simp (disch := omega) only [«core:zlib/core:zlib/Output::literal», «core:linear/core:linear/LinearArray<u8>::set$unchecked», hl, hm,
+  simp (disch := omega) only [«core:deflate/core:deflate/Output::literal», «core:linear/core:linear/LinearArray<u8>::set$unchecked», hl, hm,
     i32_beq, show s + out.size ≠ mx by omega, decide_false, Bool.false_eq_true, ↓reduceIte,
     hp, Builtin.size_of, show Bits.width UInt8 = 1 from rfl, i32_mul, Nat.mul_one, cast_i32_u8 c hc, pure_bind,
     i32_lit, i32_add, bind_assoc]
@@ -159,9 +159,9 @@ def copyFwd (α : Type) [Bits α] (bytes : Bytes) («from$1» : Int32) («to$2»
   (bytes, «from$5», «to$6») := «$state_3»
   return ((), bytes)
 
-theorem copy_v128 : «core:zlib/core:zlib/copy_forward<v128>» = copyFwd V128 := rfl
-theorem copy_u64 : «core:zlib/core:zlib/copy_forward<u64>» = copyFwd UInt64 := rfl
-theorem copy_u8 : «core:zlib/core:zlib/copy_forward<u8>» = copyFwd UInt8 := rfl
+theorem copy_v128 : «core:deflate/core:deflate/copy_forward<v128>» = copyFwd V128 := rfl
+theorem copy_u64 : «core:deflate/core:deflate/copy_forward<u64>» = copyFwd UInt64 := rfl
+theorem copy_u8 : «core:deflate/core:deflate/copy_forward<u8>» = copyFwd UInt8 := rfl
 
 theorem load_blk [Bits α] (P q : Nat) (data : ByteArray) (hi F : Nat) (hq : q + Bits.width α ≤ hi)
     (hw : 0 < Bits.width α) :
@@ -293,7 +293,7 @@ theorem rt_v128 (d : Nat) (h : d < 2 ^ (8 * Bits.width V128)) : Bits.toNat (Bits
 /-- The spec's `copyBack`, of a distance within the output and the window,
 extends the output as `copy_match` does, given room for the copy's
 over-reach and a length within `max`. -/
-theorem copy_match_runs (o : «core:zlib/Output») (P cap s mx len dist F : Nat) (out : ByteArray) (Fr : Mem → Prop)
+theorem copy_match_runs (o : «core:deflate/Output») (P cap s mx len dist F : Nat) (out : ByteArray) (Fr : Mem → Prop)
     (input : ByteArray) (w pos : Nat) (hFr : BlkFramed P s cap Fr)
     (hp : o.bytes.block.ptr = Int32.ofNat P) (hs : o.start = Int32.ofNat s) (hl : o.len = Int32.ofNat (s + out.size))
     (hm : o.max = Int32.ofNat mx) (hwin : o.window = Int32.ofNat w)
@@ -301,20 +301,20 @@ theorem copy_match_runs (o : «core:zlib/Output») (P cap s mx len dist F : Nat)
     (hmx : s + out.size + len ≤ mx) (hmx31 : mx < 2 ^ 31)
     (hroom : s + out.size + len + 15 ≤ cap) (hcap : cap < 2 ^ 31) (hF : len < F) :
     copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .ok () ⟨pos, copied out dist len⟩ ∧
-    Runs F («core:zlib/core:zlib/Output::copy_match» o (Int32.ofNat len) (Int32.ofNat dist))
+    Runs F («core:deflate/core:deflate/Output::copy_match» o (Int32.ofNat len) (Int32.ofNat dist))
       (.Ok, { o with len := Int32.ofNat (s + out.size + len) })
       (Outs P cap s out Fr) (Outs P cap s (copied out dist len) Fr) := by
   refine ⟨copyBack_ok dist len input w pos out hd hdw, ?_⟩
-  simp (disch := omega) only [«core:zlib/core:zlib/Output::copy_match», hl, hs, hm, hwin, i32_sub, i32_lt, i32_le,
+  simp (disch := omega) only [«core:deflate/core:deflate/Output::copy_match», hl, hs, hm, hwin, i32_sub, i32_lt, i32_le,
     i32_add, gt_iff_lt, ge_iff_le, show ¬ out.size < dist by omega, show ¬ w < dist by omega,
     show ¬ mx - (s + out.size) < len by omega, show s + out.size - s = out.size by omega, decide_false,
     Bool.false_eq_true, ↓reduceIte, i32_lit, copy_v128, copy_u64, copy_u8]
   have hcopy : ∀ (α : Type) [Bits α], (∀ d, d < 2 ^ (8 * Bits.width α) → Bits.toNat (Bits.ofNat d : α) = d) →
-      0 < Bits.width α → Bits.width α ≤ dist → Bits.width α ≤ 16 → ∀ (o' : «core:zlib/Output»), o'.bytes = o.bytes →
+      0 < Bits.width α → Bits.width α ≤ dist → Bits.width α ≤ 16 → ∀ (o' : «core:deflate/Output»), o'.bytes = o.bytes →
       Runs F (do
           let __x ← copyFwd α o.bytes (Int32.ofNat (s + out.size - dist)) (Int32.ofNat (s + out.size))
             (Int32.ofNat (s + out.size + len))
-          pure ((«core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Ok : «core:prelude/option.wado/Result<(),core:zlib/ZlibError>»),
+          pure ((«core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Ok : «core:prelude/option.wado/Result<(),core:deflate/DeflateError>»),
             { o' with bytes := __x.snd }))
         (.Ok, o') (Outs P cap s out Fr) (Outs P cap s (copied out dist len) Fr) := by
     intro α _ hrt hw hwd hw16 o' ho'
@@ -333,41 +333,41 @@ theorem copy_match_runs (o : «core:zlib/Output») (P cap s mx len dist F : Nat)
       exact hc UInt8 rt_u8 (by decide) hd1 (by decide)
 
 /-- A distance past the output's start or past the window is an error in both. -/
-theorem copy_match_far (o : «core:zlib/Output») (s len dist F : Nat) (out input : ByteArray) (w pos : Nat)
+theorem copy_match_far (o : «core:deflate/Output») (s len dist F : Nat) (out input : ByteArray) (w pos : Nat)
     (H : Mem → Prop) (hs : o.start = Int32.ofNat s) (hl : o.len = Int32.ofNat (s + out.size))
     (hwin : o.window = Int32.ofNat w) (hd31 : dist < 2 ^ 31) (hw31 : w < 2 ^ 31) (hsz : s + out.size < 2 ^ 31)
     (h : out.size < dist ∨ w < dist) :
     copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .error .distanceTooFar ⟨pos, out⟩ ∧
-    Yields F («core:zlib/core:zlib/Output::copy_match» o (Int32.ofNat len) (Int32.ofNat dist))
+    Yields F («core:deflate/core:deflate/Output::copy_match» o (Int32.ofNat len) (Int32.ofNat dist))
       (.Err .InvalidDeflateData, o) H := by
   refine ⟨copyBack_far dist len input w pos out h, ?_⟩
   rcases h with h | h
-  · simp (disch := omega) only [«core:zlib/core:zlib/Output::copy_match», hl, hs, i32_sub, i32_lt, gt_iff_lt,
+  · simp (disch := omega) only [«core:deflate/core:deflate/Output::copy_match», hl, hs, i32_sub, i32_lt, gt_iff_lt,
       show s + out.size - s = out.size by omega, h, decide_true, ↓reduceIte]
     exact Yields.pure _ _ _
-  · simp (disch := omega) only [«core:zlib/core:zlib/Output::copy_match», hl, hs, hwin, i32_sub, i32_lt, gt_iff_lt,
+  · simp (disch := omega) only [«core:deflate/core:deflate/Output::copy_match», hl, hs, hwin, i32_sub, i32_lt, gt_iff_lt,
       show s + out.size - s = out.size by omega, h, decide_true, ↓reduceIte, ite_self]
     exact Yields.pure _ _ _
 
 /-- A match the output has no room for under `max` fails; the spec has no
 `max`. -/
-theorem copy_match_full (o : «core:zlib/Output») (s mx len dist F : Nat) (out : ByteArray) (w : Nat)
+theorem copy_match_full (o : «core:deflate/Output») (s mx len dist F : Nat) (out : ByteArray) (w : Nat)
     (H : Mem → Prop) (hs : o.start = Int32.ofNat s) (hl : o.len = Int32.ofNat (s + out.size))
     (hm : o.max = Int32.ofNat mx) (hwin : o.window = Int32.ofNat w)
     (hd : dist ≤ out.size) (hdw : dist ≤ w) (hw31 : w < 2 ^ 31) (hmx : s + out.size ≤ mx) (hmx31 : mx < 2 ^ 31)
     (hlen : mx - (s + out.size) < len) (hl31 : len < 2 ^ 31) :
-    Yields F («core:zlib/core:zlib/Output::copy_match» o (Int32.ofNat len) (Int32.ofNat dist))
+    Yields F («core:deflate/core:deflate/Output::copy_match» o (Int32.ofNat len) (Int32.ofNat dist))
       (.Err .OutputExceedsMax, o) H := by
-  simp (disch := omega) only [«core:zlib/core:zlib/Output::copy_match», hl, hs, hm, hwin, i32_sub, i32_lt,
+  simp (disch := omega) only [«core:deflate/core:deflate/Output::copy_match», hl, hs, hm, hwin, i32_sub, i32_lt,
     gt_iff_lt, show s + out.size - s = out.size by omega, show ¬ out.size < dist by omega,
     show ¬ w < dist by omega, hlen, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte]
   exact Yields.pure _ _ _
 
 /-- A literal at `max` fails, and changes nothing. -/
-theorem literal_full (o : «core:zlib/Output») (c F mx : Nat) (H : Mem → Prop)
+theorem literal_full (o : «core:deflate/Output») (c F mx : Nat) (H : Mem → Prop)
     (hl : o.len = Int32.ofNat mx) (hm : o.max = Int32.ofNat mx) :
-    Yields F («core:zlib/core:zlib/Output::literal» o (Int32.ofNat c)) (.Err .OutputExceedsMax, o) H := by
-  simp only [«core:zlib/core:zlib/Output::literal», hl, hm, beq_self_eq_true, ↓reduceIte]
+    Yields F («core:deflate/core:deflate/Output::literal» o (Int32.ofNat c)) (.Err .OutputExceedsMax, o) H := by
+  simp only [«core:deflate/core:deflate/Output::literal», hl, hm, beq_self_eq_true, ↓reduceIte]
   exact Yields.pure _ _ _
 
 end TranslatedInflateOutput

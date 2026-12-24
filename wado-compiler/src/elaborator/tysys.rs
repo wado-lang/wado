@@ -25,7 +25,7 @@ use super::trait_env::{NamespaceImports, TraitEnv};
 use super::types::{DataDecls, TypeLookup};
 use super::util::bound_param_name;
 use crate::ast::{AstId, GenericParam, SelfKind};
-use crate::defs::DefId;
+use crate::defs::{DefId, DefKind};
 use crate::elaborator::sig::{self, DeclSig, MethodSig};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, RefKind, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
@@ -488,13 +488,12 @@ impl TypeSystem {
 
     /// The method `name` that `owner` — an `impl` block or a `trait`
     /// declaration — declares. Answered from the declaration table, so two
-    /// blocks on one type each declaring `name` stay distinct.
+    /// blocks on one type each declaring `name` stay distinct. A constant or an
+    /// associated type of that name is no method.
     pub(crate) fn declared_method(&self, owner: DefId, name: &str) -> Option<DefId> {
         let defs = self.resolutions.defs();
-        defs.members(owner)
-            .iter()
-            .copied()
-            .find(|&member| defs.name(member) == name)
+        (defs.members(owner).iter().copied())
+            .find(|&member| defs.kind(member) == DefKind::Method && defs.name(member) == name)
     }
 
     /// Whether an impl target's generic argument names a type parameter of that

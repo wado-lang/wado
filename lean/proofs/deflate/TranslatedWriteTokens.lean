@@ -34,12 +34,12 @@ theorem i32_hi16 (n : Nat) :
     simp [this, h16]
 
 /-- `token_sym` takes the low 16 bits of a packed token. -/
-theorem sym_pack (n : Nat) : «core:zlib/token_sym» (Int32.ofNat n) = pure (Int32.ofNat (n % 65536)) := by
-  simp only [«core:zlib/token_sym», i32_lit, show (65535 : Nat) = 2 ^ 16 - 1 from rfl, i32_and_low n 16 (by omega)]
+theorem sym_pack (n : Nat) : «core:deflate/token_sym» (Int32.ofNat n) = pure (Int32.ofNat (n % 65536)) := by
+  simp only [«core:deflate/token_sym», i32_lit, show (65535 : Nat) = 2 ^ 16 - 1 from rfl, i32_and_low n 16 (by omega)]
 
 /-- `token_dist` takes the high 16 bits of a packed token. -/
-theorem dist_pack (n : Nat) : «core:zlib/token_dist» (Int32.ofNat n) = pure (Int32.ofNat (n / 65536 % 65536)) := by
-  simp only [«core:zlib/token_dist», i32_lit, i32_hi16]
+theorem dist_pack (n : Nat) : «core:deflate/token_dist» (Int32.ofNat n) = pure (Int32.ofNat (n / 65536 % 65536)) := by
+  simp only [«core:deflate/token_dist», i32_lit, i32_hi16]
 
 /-- Entry `k` of a list of packed tokens. -/
 theorem tok_get (l : TranslatedTokens.Ints) (vs : List Nat) (h : TranslatedTokens.IntsHold l vs) (k : Nat)
@@ -66,8 +66,16 @@ theorem tree_code {β : Type} (tr : Ints) (L : Nat → Nat) (S s : Nat) (htr : I
     (F : Nat) (hF : 4 < F) (H : Mem → Prop) (k : Unit × BW → M β) (R : β → Prop)
     (hk : ∀ w', Holds w' (bs ++ codeBits (lensArr L S) s) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
     ∃ b, R b ∧ Yields F
+<<<<<<< HEAD
       («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
         tr (Int32.ofNat s) >>= fun c => «core:zlib/core:zlib/BitWriter::write_code» w c >>= k) b H := by
+||||||| 2a7dc14b243
+      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+        tr (Int32.ofNat s) >>= fun c => «core:zlib/core:zlib/BitWriter::write_code» w c >>= k) b H := by
+=======
+      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+        tr (Int32.ofNat s) >>= fun c => «core:deflate/core:deflate/BitWriter::write_code» w c >>= k) b H := by
+>>>>>>> origin/main
   obtain ⟨hsS, hl1, hl15⟩ := hc
   rw [lensArr_size] at hsS
   rw [lensArr_get L S s hsS] at hl1 hl15
@@ -95,7 +103,7 @@ theorem extra_bits {β : Type} (g : Wado.M Ints) (rows : List Row) (n : Nat) (hn
       (g >>= fun t =>
         «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
           t (Int32.ofNat c) >>= fun b =>
-        «core:zlib/core:zlib/BitWriter::write_bits» w (op b) (Int32.ofNat e) >>= K)
+        «core:deflate/core:deflate/BitWriter::write_bits» w (op b) (Int32.ofNat e) >>= K)
       else K ((), w)) b H := by
   by_cases he0 : e = 0
   · subst he0
@@ -118,10 +126,10 @@ theorem write_match_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (lt dt : Ints
     (len dist : Nat) (hok : TokenOk (lensArr LL SL) (lensArr DL SD) W (.copy len dist))
     (hs : (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)).length < 2 ^ 31)
     (F : Nat) (hF : 4 < F) (H : Mem → Prop) :
-    ∃ w', Yields F («core:zlib/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
+    ∃ w', Yields F («core:deflate/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
       ⟨distTab, 512⟩) ((), w') H ∧ Holds w' (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)) := by
   suffices hs' : ∃ r : Unit × BW, Holds r.2 (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)) ∧
-      Yields F («core:zlib/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
+      Yields F («core:deflate/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
         ⟨distTab, 512⟩) r H by
     obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs'
     exact ⟨w', hy, hr⟩
@@ -146,7 +154,7 @@ theorem write_match_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (lt dt : Ints
             (rowAt distanceRows (rowOf distanceRows dist)).extra)) := rfl
   rw [htb] at hs ⊢
   simp only [List.length_append, lsbBits_length] at hs
-  simp only [«core:zlib/write_match», i32_lit, i32_sub len 3 (by omega)]
+  simp only [«core:deflate/write_match», i32_lit, i32_sub len 3 (by omega)]
   refine bind_ex (lens_get _ _ 256 hold (len - 3) (by omega) F H) ?_
   simp only [TranslatedInflateCopy.cast_u8_i32, hlc, toNat_toUInt8 (v := rowOf lengthRows len) (by omega),
     i32_add]
@@ -179,7 +187,7 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
     (hok : ∀ t ∈ ts, TokenOk (lensArr LL SL) (lensArr DL SD) W t) (h256 : HasCode (lensArr LL SL) 256)
     (hbits : bs.length + (blockData (lensArr LL SL) (lensArr DL SD) ts).length < 2 ^ 31)
     (hn : ts.length < 2 ^ 28) (F : Nat) (hF : ts.length + 5 < F) (H : Mem → Prop) :
-    ∃ w', Yields F («core:zlib/write_tokens» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
+    ∃ w', Yields F («core:deflate/write_tokens» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
       ((), w') H ∧ Holds w' (bs ++ blockData (lensArr LL SL) (lensArr DL SD) ts) := by
   let tb := tokenBits (lensArr LL SL) (lensArr DL SD)
   have hall : (bs ++ ts.flatMap tb).length + (codeBits (lensArr LL SL) 256).length < 2 ^ 31 := by
@@ -193,10 +201,10 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
   let μ : BW × Int32 → Nat := fun s => ts.length - s.2.toBitVec.toNat
   let Q : Nat × (BW × Int32) → Prop := fun r => Holds r.2.1 (bs ++ ts.flatMap tb)
   suffices hs : ∃ r : Unit × BW, Holds r.2 (bs ++ blockData (lensArr LL SL) (lensArr DL SD) ts) ∧
-      Yields F («core:zlib/write_tokens» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
+      Yields F («core:deflate/write_tokens» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
     obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs
     exact ⟨w', hy, hr⟩
-  simp only [«core:zlib/write_tokens», «core:zlib/write_tokens$loop_1».eq_unfold]
+  simp only [«core:deflate/write_tokens», «core:deflate/write_tokens$loop_1».eq_unfold]
   refine loop_bind_measure (w, 0) _ _ I μ Q F ?_ ⟨0, rfl, Nat.zero_le _, by simpa using hw⟩
     (by show ts.length - (Int32.ofNat 0).toBitVec.toNat < F; rw [toNat_ofNat 0 (by omega)]; omega) _ ?_
   · rintro ⟨w1, i'⟩ ⟨i, hi', hi, hw1⟩

@@ -71,8 +71,8 @@ theorem shift_perm (L : List Row) (key : Row) (j : Nat) (h1 : 1 ≤ j) (hj : j <
 
 theorem sort_ranked_ok (l : Rows) (vs : List Row) (h : RowsHold l vs) (F : Nat) (hF : vs.length < F)
     (H : Mem → Prop) :
-    ∃ l' ws, RowsHold l' ws ∧ ws.Perm vs ∧ Yields F («core:zlib/sort_ranked» l) ((), l') H := by
-  simp only [«core:zlib/sort_ranked», «core:zlib/sort_ranked$loop_1».eq_unfold, «core:zlib/sort_ranked$loop_2».eq_unfold]
+    ∃ l' ws, RowsHold l' ws ∧ ws.Perm vs ∧ Yields F («core:deflate/sort_ranked» l) ((), l') H := by
+  simp only [«core:deflate/sort_ranked», «core:deflate/sort_ranked$loop_1».eq_unfold, «core:deflate/sort_ranked$loop_2».eq_unfold]
   let I : Rows × Int32 → Prop := fun s => ∃ i L, s.2 = Int32.ofNat i ∧ 1 ≤ i ∧ i ≤ vs.length + 1 ∧
     RowsHold s.1 L ∧ L.Perm vs
   let μ : Rows × Int32 → Nat := fun s => vs.length + 1 - s.2.toBitVec.toNat
@@ -104,7 +104,7 @@ theorem sort_ranked_ok (l : Rows) (vs : List Row) (h : RowsHold l vs) (F : Nat) 
             Bool.false_eq_true, ↓reduceIte, Bool.not_false]
           exact Yields.pure _ _ _
         · have hs1 : Int32.ofNat j - Int32.ofNat 1 = Int32.ofNat (j - 1) := i32_sub j 1 (by omega)
-          obtain ⟨c, hc⟩ : ∃ c, «core:zlib/ranks_after» L'[j - 1] L[i] = pure c := ⟨_, rfl⟩
+          obtain ⟨c, hc⟩ : ∃ c, «core:deflate/ranks_after» L'[j - 1] L[i] = pure c := ⟨_, rfl⟩
           have hlt : 0 < j := by omega
           cases c
           · refine ⟨.done 0 (list', Int32.ofNat j), Or.inr ⟨0, _, rfl, j, L', rfl, hji, hL', hlen', hp'⟩, ?_⟩

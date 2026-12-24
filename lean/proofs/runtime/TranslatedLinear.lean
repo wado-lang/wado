@@ -62,15 +62,17 @@ theorem drop_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     (h : Heap bs bins fr mem) (ho : Owns mem P B) :
     ∃ mem' bs' bins', «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
         { ptr := Int32.ofNat P, bytes := Int32.ofNat B } mem F = .ok ((), mem') ∧ Heap bs' bins' fr mem' ∧
-      ∀ x ∈ mem.blocks, x.1 ≠ P → x ∈ mem'.blocks := by
+      (∀ x ∈ mem.blocks, x.1 ≠ P → x ∈ mem'.blocks) ∧ ∀ x ∈ mem'.blocks, x ∈ mem.blocks ∧ x.1 ≠ P := by
   simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN», pure_bind]
   rcases ho with hb | ⟨rfl, rfl⟩
   · obtain ⟨mem', bs', bins', hr, hh, hbl, -⟩ := realloc_free_ok mem F P B h hb (Int32.ofNat B) 16
-    refine ⟨mem', bs', bins', ?_, hh, fun x hx hxP => ?_⟩
+    refine ⟨mem', bs', bins', ?_, hh, fun x hx hxP => ?_, fun x hx => ?_⟩
     · simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hr, pure, StateT.pure, ReaderT.pure, Except.pure]
     · rw [hbl, List.mem_filter]
       exact ⟨hx, by simpa using hxP⟩
-  · refine ⟨mem, bs, bins, ?_, h, fun x hx _ => hx⟩
+    · rw [hbl, List.mem_filter] at hx
+      exact ⟨hx.1, by simpa using hx.2⟩
+  · refine ⟨mem, bs, bins, ?_, h, fun x hx _ => hx, fun x hx => ⟨hx, Nat.pos_iff_ne_zero.mp (h.block hx).1⟩⟩
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl,
       realloc_null_ok mem F h, pure, StateT.pure, ReaderT.pure, Except.pure]
 
@@ -206,7 +208,7 @@ abbrev filledAt (Q n : Nat) : «core:linear/LinearArray<i32>» :=
 
 /-- `filled` of `n` words of `v` hands out a block of `n * 4` bytes, apart from
 every other block, holding `v` in every word, and keeps the heap's records and
-every other block's contents. -/
+every other block's contents. Where a free block fits it, the frontier stays. -/
 theorem filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F n : Nat) (v : Int32)
     (h : Heap bs bins fr mem) (hn0 : 0 < n) (hn : n < 2 ^ 29) (hF : bs.length + 33 < F) (hF2 : n * 4 < F)
     (hroom : fr + wide (n * 4) < 2 ^ 32) :
@@ -215,8 +217,9 @@ theorem filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Me
       mem'.blocks = (Q, n * 4) :: mem.blocks ∧ mem.bytes.size ≤ mem'.bytes.size ∧
       (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ Q ∨ Q + n * 4 ≤ q) ∧ mem'.cells = mem.cells ∧
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
-      KeepsOthers mem mem' Q ∧ Repeats Q (n * 4) (Bits.toNat v) mem' := by
-  obtain ⟨m1, Q, bs1, bins1, fr1, hr, h1, hfr1, hbl, hQ, hsz1, hap, -, hce, hgl, hko⟩ :=
+      KeepsOthers mem mem' Q ∧ Repeats Q (n * 4) (Bits.toNat v) mem' ∧
+      ((∃ b ∈ bs, b.used = false ∧ wide (n * 4) ≤ b.size) → fr' = fr) := by
+  obtain ⟨m1, Q, bs1, bins1, fr1, hr, h1, hfr1, hbl, hQ, hsz1, hap, -, hce, hgl, hko, hfit⟩ :=
     realloc_alloc_ok mem F (n * 4) h 0 16 (by omega) (by omega) hF hroom
   rw [cast_u32_i32] at hr
   have h1sz := h1.hsz
@@ -250,7 +253,7 @@ theorem filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Me
   have ht := Touched.trans ht2 ht3
   refine ⟨m3, Q, bs1, bins1, fr1, ?_, h1.touched ht (hbl ▸ List.mem_cons_self ..) (Nat.le_refl Q) (Nat.le_refl _),
     hfr1, ht.2.2.1 ▸ hbl, by have := ht.1; omega, hap, ht.2.2.2.2.1 ▸ hce, fun g hg => ht.2.2.2.1 ▸ hgl g hg,
-    fun q m hq hqQ j hj1 hj2 => ?_, hr3⟩
+    fun q m hq hqQ j hj1 hj2 => ?_, hr3, hfit⟩
   · have hdiv : (WDiv.div (Int32.ofNat 2147483647) (Int32.ofNat 4) : M Int32) = pure (Int32.ofNat 536870911) := rfl
     simp only [«core:linear/core:linear/LinearArray<i32>::filled», Builtin.size_of, show Bits.width Int32 = 4 from rfl,
       i32_lit, hdiv, pure_bind, i32_le 0 n (by decide) (by omega), i32_le n 536870911 (by omega) (by decide),

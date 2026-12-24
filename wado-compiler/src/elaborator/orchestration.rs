@@ -54,8 +54,9 @@ use crate::elaborator::reify::Reify;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
-    ImplHeader, ImplTargetKey, TraitEnv, impl_coherence_violations, inherent_impl_overlaps,
-    is_user_local, namespace_imports_of, written_arg_nodes, written_type_source,
+    ImplHeader, ImplTargetKey, NamespaceImports, TraitEnv, impl_coherence_violations,
+    inherent_impl_overlaps, is_user_local, namespace_imports_of, written_arg_nodes,
+    written_type_source,
 };
 use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
@@ -973,6 +974,42 @@ pub(crate) struct AnnotateState {
 }
 
 impl AnnotateState {
+    /// A copy whose type table and caches are its own, asking `solver`, for a
+    /// round of [`Elaborator::header_solver`]. No declaration is resolved yet.
+    fn header_round(&self, solver: Option<Arc<SolverBridge>>) -> Self {
+        let mut types = self.tysys.type_table.borrow().clone();
+        if let Some(solver) = solver {
+            types.set_solver(solver);
+        }
+        let tysys = TypeSystem {
+            type_table: Rc::new(RefCell::new(types)),
+            ..self.tysys.clone()
+        };
+        Self {
+            tysys,
+            world_registry: Arc::clone(&self.world_registry),
+            sorted_sources: self.sorted_sources.clone(),
+            module_semantics: self.module_semantics.clone(),
+            invocations: Rc::clone(&self.invocations),
+            interner: Rc::clone(&self.interner),
+            abstract_selections: Rc::default(),
+            transpositions: Rc::default(),
+            effect_decls: None,
+            liveness: Liveness::default(),
+            coverage: None,
+            marks: None,
+        }
+    }
+
+    /// The namespace aliases `module` binds.
+    fn namespace_imports(&self, module: &ModuleSource) -> NamespaceImports {
+        self.tysys
+            .trait_env
+            .namespace_imports(module)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// What the phases after the elaborator read, the rest dropped here: a
     /// partly moved state keeps the per-module annotations to the end of the
     /// compile, through its peak.
@@ -1929,6 +1966,35 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
+    /// Declare `newtypes`, each after those it names, ahead of every field,
+    /// payload and header that may name one.
+    fn declare_and_publish_newtypes(
+        state: &mut AnnotateState,
+        symbols: &'a SymbolTable,
+        newtypes: &[(DefId, &ast::Newtype)],
+        entry_module_source: &ModuleSource,
+        logger: &'a Logger<'a, H>,
+    ) {
+        let resolutions = Rc::clone(&state.tysys.resolutions);
+        for (module_source, declared) in by_module(newtypes, &resolutions) {
+            Self::run_module_pass(
+                state,
+                module_source,
+                symbols,
+                logger,
+                entry_module_source,
+                |elaborator| {
+                    elaborator.with_module_perspective_for(module_source, |elaborator| {
+                        elaborator.declare_newtypes(declared);
+                    });
+                },
+            );
+            let local = &state.module_semantics[module_source].decls.local;
+            let defs = declared.iter().map(|(def, _)| def);
+            Rc::make_mut(&mut state.tysys.data).publish(local, defs);
+        }
+    }
+
     /// Take a module's facts out of `state` for a pass to own, leaving the
     /// module absent until the pass puts them back.
     fn take_module_semantics(
@@ -2015,6 +2081,100 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
+    /// The solver the decl passes ask, over the headers alone. A header may
+    /// itself name what an impl binds (`impl Takes<Self::Item> for Bar`), so
+    /// each round resolves every header against the round before's solver, the
+    /// first against none, until a round finds no fault or settles none. A
+    /// round resolves into copies, which it drops with its reports: the decl
+    /// passes resolve each header again, and report there.
+    fn header_solver(
+        state: &AnnotateState,
+        symbols: &'a SymbolTable,
+        modules: &'a IndexMap<ModuleSource, Module>,
+        newtypes: &[(DefId, &ast::Newtype)],
+        entry_module_source: &ModuleSource,
+        logger: &'a Logger<'a, H>,
+        snapshot: Option<&Semantics>,
+    ) -> Arc<SolverBridge> {
+        let _span = logger.span("elaborate/header_solver");
+        let mut before = None;
+        let mut left: IndexSet<String> = IndexSet::default();
+        let mut settled: IndexSet<String> = IndexSet::default();
+        loop {
+            let (solver, faults) = logger.withholding(|| {
+                Self::header_round_solver(
+                    state.header_round(before.take()),
+                    symbols,
+                    modules,
+                    newtypes,
+                    entry_module_source,
+                    logger,
+                    snapshot,
+                )
+            });
+            // A fault may appear only once the one hiding it is settled, so
+            // what counts is a fault gone, never how many are left. Each place
+            // is settled once, which bounds the rounds.
+            let known = settled.len();
+            settled.extend(left.difference(&faults).cloned());
+            if faults.is_empty() || (!left.is_empty() && settled.len() == known) {
+                return solver;
+            }
+            left = faults;
+            before = Some(solver);
+        }
+    }
+
+    /// The solver over the headers as `round` resolves them.
+    fn header_round_solver(
+        mut round: AnnotateState,
+        symbols: &'a SymbolTable,
+        modules: &'a IndexMap<ModuleSource, Module>,
+        newtypes: &[(DefId, &ast::Newtype)],
+        entry_module_source: &ModuleSource,
+        logger: &'a Logger<'a, H>,
+        snapshot: Option<&Semantics>,
+    ) -> Arc<SolverBridge> {
+        let sources = round.sorted_sources.clone();
+        // A pass owns its module's facts, and the state copied keeps its own.
+        for module_source in &sources {
+            if !is_snapshot_hit(snapshot, module_source) {
+                (round.module_semantics).insert(module_source.clone(), Rc::default());
+            }
+        }
+        Self::declare_and_publish_newtypes(
+            &mut round,
+            symbols,
+            newtypes,
+            entry_module_source,
+            logger,
+        );
+        for module_source in &sources {
+            if !is_snapshot_hit(snapshot, module_source) {
+                let module = modules.get(module_source).expect("module should exist");
+                let namespace_imports = round.namespace_imports(module_source);
+                Self::run_module_pass(
+                    &mut round,
+                    module_source,
+                    symbols,
+                    logger,
+                    entry_module_source,
+                    |elaborator| {
+                        elaborator.sem.imports.namespace_imports = namespace_imports;
+                        elaborator.annotate_module_headers(module, module_source.clone());
+                    },
+                );
+            }
+            Self::publish_impl_sigs(&mut round, module_source);
+            let sem = &round.module_semantics[module_source];
+            Rc::make_mut(&mut round.tysys.signatures)
+                .trait_sigs
+                .extend(sem.decls.trait_sigs.iter().map(|(d, s)| (*d, s.clone())));
+        }
+        Self::publish_data_decls(&mut round, &sources);
+        Arc::new(SolverBridge::build(&round.tysys, &sources))
+    }
+
     /// Run the per-module decl pass, then the body walk that populates each
     /// `ModuleSemantics`, then reify each module to its [`TirModule`] of the
     /// functions the program emits, beside the functions it reified and does
@@ -2063,42 +2223,27 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // pass emits, each without its faulted bodies.
         let mut reify_eligible: IndexSet<ModuleSource> = IndexSet::default();
 
-        // A signature names an associated type of a concrete type
-        // (`Self::Item` in `impl W<K>`), which an impl answers. Impl headers
-        // lower from their source alone, so the solver built over them picks
-        // that impl while the declarations it does not know yet resolve.
-        let headers = SolverBridge::build_over_written(&state.tysys, &state.sorted_sources);
-        state
-            .tysys
-            .type_table
-            .borrow_mut()
-            .set_solver(Arc::new(headers));
-
-        let resolutions = Rc::clone(&state.tysys.resolutions);
         let newtypes = NewtypeGraph::of(
             (modules.iter())
                 .filter(|(module_source, _)| !is_snapshot_hit(snapshot, module_source))
                 .flat_map(|(_, module)| &module.items),
-            &resolutions,
+            &state.tysys.resolutions,
         )
         .in_order();
-        for (module_source, declared) in by_module(&newtypes, &resolutions) {
-            Self::run_module_pass(
-                state,
-                module_source,
-                symbols,
-                logger,
-                &entry_module_source,
-                |elaborator| {
-                    elaborator.with_module_perspective_for(module_source, |elaborator| {
-                        elaborator.declare_newtypes(declared);
-                    });
-                },
-            );
-            let local = &state.module_semantics[module_source].decls.local;
-            let defs = declared.iter().map(|(def, _)| def);
-            Rc::make_mut(&mut state.tysys.data).publish(local, defs);
-        }
+        // A signature names an associated type of a concrete type
+        // (`Self::Item` in `impl W<K>`), which an impl answers, so a solver
+        // over the headers stands while the declarations resolve.
+        let headers = Self::header_solver(
+            state,
+            symbols,
+            modules,
+            &newtypes,
+            &entry_module_source,
+            logger,
+            snapshot,
+        );
+        state.tysys.type_table.borrow_mut().set_solver(headers);
+        Self::declare_and_publish_newtypes(state, symbols, &newtypes, &entry_module_source, logger);
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
         // resolve before any body walk, so bodies see complete decl
@@ -2110,12 +2255,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
             let module = modules.get(module_source).expect("module should exist");
 
-            let namespace_imports = state
-                .tysys
-                .trait_env
-                .namespace_imports(module_source)
-                .cloned()
-                .unwrap_or_default();
+            let namespace_imports = state.namespace_imports(module_source);
             // Imported function names (namespace type members already in scope).
             let mut imported_functions = IndexSet::default();
             for use_decl in module.use_decls() {
@@ -2170,12 +2310,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     elaborator.sem.imports.namespace_imports = namespace_imports;
                     elaborator.sem.decls.imported_functions = imported_functions;
                     elaborator.annotate_module_decls(module, module_source.clone());
-                    // What each trait declares of its associated types. The
-                    // elaborator builds one on asking, but a projection the
-                    // `TypeLookup` builds is read by the trait solver,
-                    // which cannot. Built once the module's declarations, and
-                    // so its namespace members, resolve.
-                    elaborator.register_assoc_type_sigs(module);
+                    // What each trait declares of its parameters and its
+                    // associated types. The elaborator builds one on asking,
+                    // but the trait solver, which reads them, cannot. Built
+                    // once the module's declarations, and so its namespace
+                    // members, resolve.
+                    elaborator.register_trait_types(module);
                 },
             );
             Self::publish_impl_sigs(state, module_source);
