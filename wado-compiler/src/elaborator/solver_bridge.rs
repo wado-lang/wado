@@ -187,8 +187,6 @@ struct Lowering {
     /// newtype declared in a body, until annotate resolves its block
     /// ([`SolverBridge::state_local`]). Only the compiler answers for one.
     unstated: IndexSet<TypeDeclId>,
-    /// See [`SolverBridge::refused_parts`].
-    refused_parts: usize,
 }
 
 /// The id `key` has in `map`, minted at the next index when it has none.
@@ -215,7 +213,6 @@ impl Lowering {
             source_impls: IndexMap::default(),
             param_slots: IndexMap::default(),
             unstated: IndexSet::default(),
-            refused_parts: 0,
         };
         for key in [
             DeclKey::FnShape { is_mut: false },
@@ -841,11 +838,8 @@ fn lower_impls<'a>(
 ) {
     for (&def, header) in impl_headers {
         let Some(lowered) = lower_header(lowering, tysys, def, header) else {
-            lowering.refused_parts += 1;
             continue;
         };
-        let stand_ins = lowered.def.params.iter().filter(|p| p.refused).count();
-        lowering.refused_parts += stand_ins + lowered.unsaid_bindings;
         let id = program.push_impl(lowered.def);
         lowering.impl_defs.insert(id, def);
         lowering.written_impls.insert(def, id);
@@ -881,8 +875,6 @@ struct LoweredImpl {
     /// The methods its body declares, for a trait impl.
     methods: Option<Vec<MethodId>>,
     assoc: Vec<(AssocId, SolverType)>,
-    /// How many of its associated types `assoc` leaves out.
-    unsaid_bindings: usize,
 }
 
 /// Whether `header` is written out or a marker asking for a derivation.
@@ -1011,7 +1003,6 @@ fn lower_header(
     // A binding over a part already refused binds nothing: the impl's
     // parameters are settled, so none is left to stand in.
     let binding_vars = Variables::Header { wildcard: None };
-    let bindings = assoc_ids.len();
     let assoc: Vec<(AssocId, SolverType)> = (sig.associated_types.values().zip(assoc_ids))
         .filter_map(|(&ty, assoc)| {
             let ty = lowering.lower_type(&table, ty, &in_family, binding_vars);
@@ -1027,7 +1018,6 @@ fn lower_header(
             origin: origin_of(header),
         },
         methods,
-        unsaid_bindings: bindings - assoc.len(),
         assoc,
     })
 }
@@ -1161,12 +1151,6 @@ impl SolverBridge {
                 .map(|def| lowering.type_decl(def)),
         );
         types
-    }
-
-    /// How many parts of the impl headers were refused: each a parameter
-    /// standing in for the part, or a header or a binding left out.
-    pub(super) fn refused_parts(&self) -> usize {
-        self.lowering.refused_parts
     }
 
     /// The solver over every declaration, as the type table resolved them.

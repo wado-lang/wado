@@ -375,30 +375,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.resolve_namespace_member(namespaced, list);
         }
         let projected = self.resolve_written_projection(namespaced);
-        // A binder standing for an argument projects off that, not off the
-        // parameter the site names.
+        // The site is read again wherever its declaration is replayed, at the
+        // types of whoever replays it.
         if projected != TypeTable::ERROR
-            && let Resolution::Projection(base) = self.tysys.resolutions.get(namespaced.id)
-            && (self.projected_binder(namespaced))
-                .is_some_and(|binder| self.is_param_itself(binder.type_id, base, namespaced))
+            && let Resolution::Projection(_) = self.tysys.resolutions.get(namespaced.id)
+            && self.annotate_ctx.trait_ctx.stands_on_its_own()
         {
             (self.tysys.type_table.borrow_mut()).declare_projection(namespaced.id, projected);
         }
         projected
-    }
-
-    /// Whether `ty` is the parameter declared at `base`, off which `namespaced`
-    /// projects.
-    fn is_param_itself(&self, ty: TypeId, base: AstId, namespaced: &NamespacedGenericType) -> bool {
-        let table = self.tysys.type_table.borrow();
-        match table.get(ty) {
-            ResolvedType::TypeParam { id } | ResolvedType::TypePack { id, .. } => {
-                ParamRef::of(id.owner, table.param_name(*id))
-                    == ParamRef::of_binder(base, &namespaced.namespace, &self.tysys.resolutions)
-            }
-            ResolvedType::AssocParam { .. } => true,
-            _ => false,
-        }
     }
 
     /// The associated type `namespaced` names off `Self` or a type parameter.

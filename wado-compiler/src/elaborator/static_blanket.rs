@@ -187,6 +187,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
+    /// The blanket's block parameters `receiver_type_id` settles: by itself,
+    /// or by the one impl it has of a bound reading them (`A` in
+    /// `impl<A, T: Src<A>> Tag<A> for T`, where it is a `Src` once).
+    fn slots_settled_by_receiver(
+        &mut self,
+        blanket: DefId,
+        receiver_type_id: TypeId,
+    ) -> TypeArgMap {
+        let mut settled = self.blanket_block_slots(blanket, receiver_type_id, &[]);
+        let open = self.mint_trait_arg_slots(blanket, &settled);
+        self.settle_open_slots_by_sole_impl(blanket, &settled, &open);
+        for (slot, var) in open {
+            let answer = self.apply_infer_holes(var);
+            if !self.tysys.type_table.borrow().is_infer_var(answer) {
+                settled.insert(slot, answer);
+            }
+        }
+        settled
+    }
+
     /// [`Self::blanket_static_in`] for the blanket a resolution picked, at
     /// what `receiver_type_id` and the `trait_args` the call wrote settle.
     pub(super) fn picked_blanket_static_at(
@@ -272,6 +292,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_table
             .borrow()
             .impl_trait_sets_params(blanket_def);
+        let from_receiver = self.blanket_block_slots(blanket_def, receiver_type_id, &[]);
         let trait_args = if sets_params {
             let mut answered =
                 self.blanket_block_slots(blanket_def, receiver_type_id, required_args);
@@ -291,6 +312,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             };
             for (param, _) in &written_holes {
                 answered.shift_remove(param);
+            }
+            for (slot, answer) in self.slots_settled_by_receiver(blanket_def, receiver_type_id) {
+                answered.entry(slot).or_insert(answer);
             }
             if let Some(given) = given {
                 for (&slot, &var) in given.slots.iter().zip(&given.inst.vars) {
@@ -356,6 +380,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Vec::new()
         };
         let block_slots = self.blanket_block_slots(blanket_def, receiver_type_id, &trait_args);
+        if sets_params {
+            let from_trait_args: TypeArgMap = block_slots
+                .iter()
+                .filter(|(slot, _)| !from_receiver.contains_key(*slot))
+                .map(|(&slot, &arg)| (slot, arg))
+                .collect();
+            self.owe_trait_arg_bounds(blanket_def, &from_receiver, &from_trait_args, span);
+        }
         let (param_types, return_type) = self.blanket_static_in(blanket_def, method, &block_slots);
         // The template is written against the blanket parameter, which the
         // monomorphizer binds to the receiver. A default and a bound of the
@@ -529,13 +561,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let blanket = self
             .resolve_static_callee(StaticQuery::of(receiver, method_name))
             .blanket()?;
-        let (param_types, return_type) =
-            self.picked_blanket_static_at(blanket, method_name, receiver_type, &[]);
-        let sig = self.picked_blanket_sig(blanket, method_name);
         // A block parameter only the trait's arguments set, which the
         // receiver leaves open, is the call's to settle beside the method's
         // own: `A` in `impl<A, T: Marked> Put<A> for T`.
-        let settled = self.blanket_block_slots(blanket, receiver_type, &[]);
+        let settled = self.slots_settled_by_receiver(blanket, receiver_type);
+        let (param_types, return_type) = self.blanket_static_in(blanket, method_name, &settled);
+        let sig = self.picked_blanket_sig(blanket, method_name);
         let split = sig.declaring_split();
         let (names, owners) = self.sig_slots(&sig);
         assert!(

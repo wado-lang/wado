@@ -133,14 +133,7 @@ pub(super) struct BinderInScope {
     /// Slot in the enclosing item's parameter list.
     pub(super) index: u32,
     pub(super) type_id: TypeId,
-    /// Where the parameter is written, which tells a method's parameter from
-    /// the impl receiver's binder of the same letter. `None` for a name no
-    /// parameter declares here: `Self`, or one bound to a site's argument for
-    /// an item's parameter, which [`Self::owner`] names instead.
-    pub(super) decl: Option<ast::AstId>,
-    /// The declaration whose parameter a binding to a site's argument stands
-    /// in for.
-    pub(super) owner: Option<DefId>,
+    pub(super) origin: BinderOrigin,
     /// Declared `affine T`: an argument for it may be move-only.
     pub(super) is_affine: bool,
 }
@@ -151,17 +144,20 @@ impl BinderInScope {
         Self {
             index,
             type_id,
-            decl: Some(param.id),
-            owner: None,
+            origin: BinderOrigin::Written(param.id),
             is_affine: param.is_affine,
         }
     }
 
     /// The parameter `param` bound to a site's argument.
     pub(super) fn standing_for(index: u32, type_id: TypeId, param: &ParamRef) -> Self {
+        let origin = match (param.owner, param.family_decl) {
+            (Some(owner), _) => BinderOrigin::ArgForItem(owner),
+            (None, Some(decl)) => BinderOrigin::ArgForFamily(decl),
+            (None, None) => unreachable!("`{}` names no item's parameter or family's", param.name),
+        };
         Self {
-            owner: param.owner,
-            decl: param.family_decl,
+            origin,
             ..Self::undeclared(index, type_id)
         }
     }
@@ -181,26 +177,56 @@ impl BinderInScope {
         BinderKey {
             type_id: self.type_id,
             index: self.index,
-            decl: self.decl,
-            owner: self.owner,
+            origin: self.origin,
         }
     }
 
     /// Whether `other` is this same parameter bound again.
     fn stands_for_same(&self, other: &Self) -> bool {
-        self.type_id == other.type_id && self.decl == other.decl && self.owner == other.owner
+        self.type_id == other.type_id && self.origin == other.origin
     }
 
-    /// A name in scope that no parameter declares — see [`Self::decl`].
+    /// Whether this is the parameter written at `decl`, or stands for it.
+    fn is_written_at(&self, decl: ast::AstId) -> bool {
+        match self.origin {
+            BinderOrigin::Written(at) | BinderOrigin::ArgForFamily(at) => at == decl,
+            BinderOrigin::Undeclared | BinderOrigin::ArgForItem(_) => false,
+        }
+    }
+
+    /// Whether a site's argument is bound here, for a parameter declared
+    /// elsewhere.
+    fn stands_in(&self) -> bool {
+        match self.origin {
+            BinderOrigin::ArgForItem(_) | BinderOrigin::ArgForFamily(_) => true,
+            BinderOrigin::Undeclared | BinderOrigin::Written(_) => false,
+        }
+    }
+
+    /// A name in scope that no parameter declares.
     pub(super) fn undeclared(index: u32, type_id: TypeId) -> Self {
         Self {
             index,
             type_id,
-            decl: None,
-            owner: None,
+            origin: BinderOrigin::Undeclared,
             is_affine: false,
         }
     }
+}
+
+/// How a frame came by a binder, which tells a method's parameter from the
+/// impl receiver's binder of the same letter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BinderOrigin {
+    /// No parameter declares it: `Self`.
+    Undeclared,
+    /// The parameter written at this node.
+    Written(ast::AstId),
+    /// A site's argument for a parameter of this item.
+    ArgForItem(DefId),
+    /// A site's argument for a generic associated type's own parameter,
+    /// written at this node.
+    ArgForFamily(ast::AstId),
 }
 
 /// A binder's identity: see [`BinderInScope::key`]. Two parameters standing
@@ -209,8 +235,7 @@ impl BinderInScope {
 pub(super) struct BinderKey {
     type_id: TypeId,
     index: u32,
-    decl: Option<ast::AstId>,
-    owner: Option<DefId>,
+    origin: BinderOrigin,
 }
 
 /// Whose bounds answer for a type: the binder a written name reaches, or the
@@ -574,7 +599,14 @@ impl TraitContext {
 
     /// The binder the parameter written at `decl` declares, shadowed or not.
     pub(super) fn binder_declared_by(&self, decl: ast::AstId) -> Option<&BinderInScope> {
-        self.every_binder().find(|binder| binder.decl == Some(decl))
+        self.every_binder()
+            .find(|binder| binder.is_written_at(decl))
+    }
+
+    /// Whether every binder is the frame's own, none standing for a parameter
+    /// at a site's argument.
+    pub(super) fn stands_on_its_own(&self) -> bool {
+        !self.every_binder().any(BinderInScope::stands_in)
     }
 
     /// The binder whose type is `type_id`, shadowed or not.
@@ -776,7 +808,8 @@ impl TraitContext {
             .into_iter()
             .chain(shadowed)
             .find(|binder| {
-                binder.decl == Some(decl) || (binder.owner.is_some() && binder.owner == owner)
+                binder.is_written_at(decl)
+                    || owner.is_some_and(|owner| binder.origin == BinderOrigin::ArgForItem(owner))
             })
     }
 

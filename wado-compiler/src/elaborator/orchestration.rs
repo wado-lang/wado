@@ -2085,9 +2085,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// The solver the decl passes ask, over the headers alone. A header may
     /// itself name what an impl binds (`impl Takes<Self::Item> for Bar`), so
     /// each round resolves every header against the round before's solver, the
-    /// first against none, until no part refused is left or a round settles
-    /// none. A round resolves into copies, which it drops with its reports: the
-    /// decl passes resolve each header again, and report there.
+    /// first against none, until a round finds no fault or settles none a
+    /// round had left. A round resolves into copies, which it drops with its
+    /// reports: the decl passes resolve each header again, and report there.
     fn header_solver(
         state: &AnnotateState,
         symbols: &'a SymbolTable,
@@ -2098,53 +2098,82 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         snapshot: Option<&Semantics>,
     ) -> Arc<SolverBridge> {
         let _span = logger.span("elaborate/header_solver");
-        let _quiet = logger.quiet();
-        let mut before: Option<Arc<SolverBridge>> = None;
+        let mut before = None;
+        let mut left: IndexSet<String> = IndexSet::default();
+        let mut settled: IndexSet<String> = IndexSet::default();
         loop {
-            let mut round = state.header_round(before.clone());
-            // A pass owns its module's facts, and `state` keeps its own.
-            for module_source in &state.sorted_sources {
-                if !is_snapshot_hit(snapshot, module_source) {
-                    (round.module_semantics).insert(module_source.clone(), Rc::default());
-                }
-            }
-            Self::declare_and_publish_newtypes(
-                &mut round,
-                symbols,
-                newtypes,
-                entry_module_source,
-                logger,
-            );
-            for module_source in &state.sorted_sources {
-                if !is_snapshot_hit(snapshot, module_source) {
-                    let module = modules.get(module_source).expect("module should exist");
-                    let namespace_imports = round.namespace_imports(module_source);
-                    Self::run_module_pass(
-                        &mut round,
-                        module_source,
-                        symbols,
-                        logger,
-                        entry_module_source,
-                        |elaborator| {
-                            elaborator.sem.imports.namespace_imports = namespace_imports;
-                            elaborator.annotate_module_headers(module, module_source.clone());
-                        },
-                    );
-                }
-                Self::publish_impl_sigs(&mut round, module_source);
-                let sem = &round.module_semantics[module_source];
-                Rc::make_mut(&mut round.tysys.signatures)
-                    .trait_sigs
-                    .extend(sem.decls.trait_sigs.iter().map(|(d, s)| (*d, s.clone())));
-            }
-            Self::publish_data_decls(&mut round, &state.sorted_sources);
-            let solver = Arc::new(SolverBridge::build(&round.tysys, &state.sorted_sources));
-            let refused = solver.refused_parts();
-            if refused == 0 || before.is_some_and(|b| b.refused_parts() <= refused) {
+            let (solver, faults) = logger.withholding(|| {
+                Self::header_round_solver(
+                    state.header_round(before.take()),
+                    symbols,
+                    modules,
+                    newtypes,
+                    entry_module_source,
+                    logger,
+                    snapshot,
+                )
+            });
+            // A fault may appear only once the one hiding it is settled, so
+            // what counts is a fault gone, never how many are left. Each place
+            // is settled once, which bounds the rounds.
+            let known = settled.len();
+            settled.extend(left.difference(&faults).cloned());
+            if faults.is_empty() || (!left.is_empty() && settled.len() == known) {
                 return solver;
             }
+            left = faults;
             before = Some(solver);
         }
+    }
+
+    /// The solver over the headers as `round` resolves them.
+    fn header_round_solver(
+        mut round: AnnotateState,
+        symbols: &'a SymbolTable,
+        modules: &'a IndexMap<ModuleSource, Module>,
+        newtypes: &[(DefId, &ast::Newtype)],
+        entry_module_source: &ModuleSource,
+        logger: &'a Logger<'a, H>,
+        snapshot: Option<&Semantics>,
+    ) -> Arc<SolverBridge> {
+        let sources = round.sorted_sources.clone();
+        // A pass owns its module's facts, and the state copied keeps its own.
+        for module_source in &sources {
+            if !is_snapshot_hit(snapshot, module_source) {
+                (round.module_semantics).insert(module_source.clone(), Rc::default());
+            }
+        }
+        Self::declare_and_publish_newtypes(
+            &mut round,
+            symbols,
+            newtypes,
+            entry_module_source,
+            logger,
+        );
+        for module_source in &sources {
+            if !is_snapshot_hit(snapshot, module_source) {
+                let module = modules.get(module_source).expect("module should exist");
+                let namespace_imports = round.namespace_imports(module_source);
+                Self::run_module_pass(
+                    &mut round,
+                    module_source,
+                    symbols,
+                    logger,
+                    entry_module_source,
+                    |elaborator| {
+                        elaborator.sem.imports.namespace_imports = namespace_imports;
+                        elaborator.annotate_module_headers(module, module_source.clone());
+                    },
+                );
+            }
+            Self::publish_impl_sigs(&mut round, module_source);
+            let sem = &round.module_semantics[module_source];
+            Rc::make_mut(&mut round.tysys.signatures)
+                .trait_sigs
+                .extend(sem.decls.trait_sigs.iter().map(|(d, s)| (*d, s.clone())));
+        }
+        Self::publish_data_decls(&mut round, &sources);
+        Arc::new(SolverBridge::build(&round.tysys, &sources))
     }
 
     /// Run the per-module decl pass, then the body walk that populates each

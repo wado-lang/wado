@@ -1589,7 +1589,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// where a bound on a slot the receiver `given` reads one and has one impl
     /// to read it from. A candidate is ranked and selected at the trait
     /// arguments it can only mean.
-    fn settle_open_slots_by_sole_impl(
+    pub(super) fn settle_open_slots_by_sole_impl(
         &mut self,
         def: DefId,
         given: &TypeArgMap,
@@ -1816,6 +1816,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .expect("a trait-argument slot is one of its block's parameters");
             self.attach_infer_var_blame(var, span, name.to_string(), owner.clone());
         }
+        self.owe_trait_arg_bounds(block, given, inferred, span);
+    }
+
+    /// Owe, at the call at `span`, the bounds of `block` that read a slot only
+    /// its trait arguments determine, `inferred`, beside those the receiver
+    /// fills, `given`. Selecting the block asked none of them.
+    pub(super) fn owe_trait_arg_bounds(
+        &mut self,
+        block: DefId,
+        given: &TypeArgMap,
+        inferred: &TypeArgMap,
+        span: Span,
+    ) {
+        let env = Arc::clone(&self.tysys.trait_env);
+        let names = self.impl_param_slots(block);
         // A bound reads the receiver's slots too: `B: Rel<A>` in
         // `impl<A, B: Rel<A>> Put<B> for Boxed<A>`.
         let mut space = given.clone();

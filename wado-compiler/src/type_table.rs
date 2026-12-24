@@ -96,7 +96,7 @@ pub struct TypeTable {
     /// body is walked once per implementing block, `Self` that block's target.
     fn_bounds: IndexMap<TypeParamId, TypeId>,
     /// What each site writing a projection off a parameter (`T::Item`) names
-    /// in the frame declaring that parameter.
+    /// in the frame that writes it.
     declared_projections: IndexMap<AstId, TypeId>,
     /// How each trait spells its generic associated types' own parameters.
     assoc_param_names: IndexMap<AssocParamId, String>,
@@ -3665,10 +3665,11 @@ impl TypeTable {
         self.declared_params.get(&id)
     }
 
-    /// Record that the projection written at `site` names `ty`, as the frame
-    /// declaring the parameter it projects off reads it.
+    /// Record that the projection written at `site` names `ty` in the frame
+    /// being walked. The first frame to record it is the one that writes it: a
+    /// trait's default is walked again per implementing block.
     pub fn declare_projection(&mut self, site: AstId, ty: TypeId) {
-        self.declared_projections.insert(site, ty);
+        self.declared_projections.entry(site).or_insert(ty);
     }
 
     /// What [`Self::declare_projection`] recorded of `site`.
