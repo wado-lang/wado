@@ -1,8 +1,10 @@
-//! Runs a future through several of its own yields in one executor poll.
+//! Runs a store's event loop through several of its yields in one executor
+//! poll.
 //!
 //! wasmtime yields to the executor before it starts each call the host makes
 //! into a guest. A worker that returned to tokio at each of those would switch
-//! between tasks once per request, and lose the cache every time.
+//! between tasks once per request, and lose the cache every time. A guest
+//! yields too, to give the host a turn, and that yield does reach tokio.
 //!
 //! FIXME: this works around how wasmtime 52 fixed
 //! bytecodealliance/wasmtime#14769, which queues those calls at low priority
@@ -12,7 +14,7 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::task::{Context, Poll, Wake, Waker};
 
 use futures::task::AtomicWaker;
@@ -32,7 +34,7 @@ const POLLING: u8 = 1;
 const WOKEN: u8 = 2;
 
 /// The waker the future sees. It holds back a wake that arrives during a poll,
-/// which [`BatchYields`] answers by polling again.
+/// which [`BatchYields`] answers.
 struct TurnWaker {
     state: AtomicU8,
     executor: AtomicWaker,
@@ -53,22 +55,44 @@ impl Wake for TurnWaker {
     }
 }
 
-/// Polls `F` again, up to [`MAX_TURNS`] times, when it was woken while its
-/// poll ran.
+/// The calls the host has started whose yield is still to come.
+#[derive(Clone, Default)]
+pub(crate) struct HostCalls(Arc<AtomicUsize>);
+
+impl HostCalls {
+    pub(crate) fn started(&self) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Takes one yield as a call's. False where every call has had its own, so
+    /// this one is the guest's.
+    fn take_yield(&self) -> bool {
+        self.0
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |calls| {
+                calls.checked_sub(1)
+            })
+            .is_ok()
+    }
+}
+
+/// Polls `F` again when it yielded for a host call, up to [`MAX_TURNS`] times
+/// in all.
 pub(crate) struct BatchYields<F> {
     future: Pin<Box<F>>,
+    calls: HostCalls,
     turn: Arc<TurnWaker>,
     waker: Waker,
 }
 
 impl<F: Future> BatchYields<F> {
-    pub(crate) fn new(future: F) -> Self {
+    pub(crate) fn new(future: F, calls: HostCalls) -> Self {
         let turn = Arc::new(TurnWaker {
             state: AtomicU8::new(PARKED),
             executor: AtomicWaker::new(),
         });
         Self {
             future: Box::pin(future),
+            calls,
             waker: Waker::from(Arc::clone(&turn)),
             turn,
         }
@@ -90,6 +114,9 @@ impl<F: Future> Future for BatchYields<F> {
             if this.turn.state.swap(PARKED, Ordering::AcqRel) == POLLING {
                 return Poll::Pending;
             }
+            if !this.calls.take_yield() {
+                break;
+            }
         }
         cx.waker().wake_by_ref();
         Poll::Pending
@@ -100,7 +127,6 @@ impl<F: Future> Future for BatchYields<F> {
 mod tests {
     use std::future::poll_fn;
     use std::sync::Mutex;
-    use std::sync::atomic::AtomicUsize;
 
     use super::*;
 
@@ -127,6 +153,15 @@ mod tests {
         }
     }
 
+    /// `calls` host calls, already started.
+    fn calls_started(calls: usize) -> HostCalls {
+        let started = HostCalls::default();
+        for _ in 0..calls {
+            started.started();
+        }
+        started
+    }
+
     /// Yields `yields` times, then ends.
     async fn yielding(yields: usize) {
         let mut left = yields;
@@ -142,19 +177,33 @@ mod tests {
     }
 
     #[test]
-    fn yields_within_the_bound_take_one_executor_poll() {
+    fn the_yields_of_host_calls_take_one_executor_poll() {
         let executor = Arc::new(Executor::default());
-        let mut future = BatchYields::new(yielding(MAX_TURNS - 1));
+        let yields = MAX_TURNS - 1;
+        let mut future = BatchYields::new(yielding(yields), calls_started(yields));
         assert!(executor.poll(&mut future).is_ready());
         assert_eq!(executor.wakes(), 0);
     }
 
     #[test]
-    fn a_future_past_the_bound_goes_back_to_the_executor() {
+    fn a_yield_no_host_call_made_reaches_the_executor() {
         let executor = Arc::new(Executor::default());
-        let mut future = BatchYields::new(yielding(MAX_TURNS));
+        let mut future = BatchYields::new(yielding(3), calls_started(1));
+        for wakes in 1..=2 {
+            assert!(executor.poll(&mut future).is_pending());
+            assert_eq!(executor.wakes(), wakes);
+        }
+        assert!(executor.poll(&mut future).is_ready());
+    }
+
+    #[test]
+    fn a_batch_past_the_bound_goes_back_to_the_executor() {
+        let executor = Arc::new(Executor::default());
+        let calls = calls_started(MAX_TURNS);
+        let mut future = BatchYields::new(yielding(MAX_TURNS), calls.clone());
         assert!(executor.poll(&mut future).is_pending());
         assert_eq!(executor.wakes(), 1);
+        assert!(!calls.take_yield(), "each call's yield has been taken");
         assert!(executor.poll(&mut future).is_ready());
     }
 
@@ -163,11 +212,12 @@ mod tests {
         let executor = Arc::new(Executor::default());
         let polls = AtomicUsize::new(0);
         let inner: Mutex<Option<Waker>> = Mutex::new(None);
-        let mut future = BatchYields::new(poll_fn(|cx| {
+        let waiting = poll_fn(|cx| {
             polls.fetch_add(1, Ordering::Relaxed);
             *inner.lock().unwrap() = Some(cx.waker().clone());
             Poll::<()>::Pending
-        }));
+        });
+        let mut future = BatchYields::new(waiting, HostCalls::default());
         assert!(executor.poll(&mut future).is_pending());
         assert_eq!(polls.load(Ordering::Relaxed), 1);
         assert_eq!(executor.wakes(), 0);

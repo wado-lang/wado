@@ -32,7 +32,7 @@ use wasmtime_wasi_http::p3::Request as WasiRequest;
 use wasmtime_wasi_http::p3::bindings::{Service, ServicePre};
 
 use crate::args::{self, CliExit};
-use crate::batch_yields::BatchYields;
+use crate::batch_yields::{BatchYields, HostCalls};
 use crate::build::build_for_driver;
 use crate::eval_host::{Caller, EvalHost, EvalSession};
 use crate::host_memory::FreedMemory;
@@ -874,6 +874,7 @@ async fn worker_loop(
         // Outside the dispatch loop, so what ends the loop still leaves the
         // reading here to report.
         let mut reading: Option<FuelReading> = None;
+        let calls = HostCalls::default();
         let serving = store.run_concurrent(async |accessor| {
             let mut inflight = FuturesUnordered::new();
             let mut handled: u64 = 0;
@@ -946,6 +947,7 @@ async fn worker_loop(
                             inflight.push(
                                 accessor.spawn(async move |accessor| task.run(accessor).await)?,
                             );
+                            calls.started();
                             handled += 1;
                             if recycle_requests != 0 && handled >= recycle_requests {
                                 stopping = Some(WorkerStop::Recycle);
@@ -956,7 +958,9 @@ async fn worker_loop(
                 }
             }
         });
-        let stop = BatchYields::new(serving).await.and_then(|inner| inner);
+        let stop = BatchYields::new(serving, calls.clone())
+            .await
+            .and_then(|inner| inner);
 
         if let Some(mut reading) = reading {
             let spent = runtime::fuel_spent(&store).expect("a reading opens on a metered store");
