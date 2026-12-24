@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798066933204,
+  "lastUpdate": 1798072456965,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99541,6 +99541,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9fd7890923b0012ca58e5ab1d7995aa44820898f"
         },
         "date": 1798066932046,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343436,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5e92fe2ccba675b7118c8e69bd569a942a7c220e",
+          "message": "Merge pull request #3220 from wado-lang/gfx/fervent-cerf-50mkw1\n\nperf(test): e2e fixtures compile in about half the time",
+          "timestamp": "2026-12-24T08:51:07+09:00",
+          "tree_id": "dbec46a35c66cdfcda67a223e7062e3a19b292d0",
+          "url": "https://github.com/wado-lang/wado/commit/5e92fe2ccba675b7118c8e69bd569a942a7c220e"
+        },
+        "date": 1798072455863,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
