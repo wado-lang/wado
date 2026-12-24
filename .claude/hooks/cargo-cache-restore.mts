@@ -143,11 +143,15 @@ async function untar(
 ): Promise<"extracted" | "lock-busy"> {
   // `--no-same-owner`: tar restores the archive's uid/gid when it runs as root,
   // which would leave a tree cargo writes into owned by the CI runner's uid.
+  //
+  // `--ignore-zeros`: tar otherwise closes its input at the end-of-archive
+  // blocks, which fails the pipeline if zstd's checksum is still to arrive.
   const tar = [
     "tar",
     "-xf",
     "-",
     "--no-same-owner",
+    "--ignore-zeros",
     ...(keepExisting ? ["--skip-old-files"] : []),
     "-C",
     destDir,

@@ -13,13 +13,22 @@ const CRATE = join("registry", "cache", "a.crate");
 const CONTENT = "what a.crate holds";
 
 // Stands in for GCS: the registry object is the file $FAKE_REGISTRY names, and
-// the bucket holds no other object.
+// the bucket holds no other object. The last 4 bytes, a zstd frame's checksum,
+// arrive late: by then tar has read the end of the archive.
 const FAKE_FETCH = `
 import { readFileSync } from "node:fs";
+import { setTimeout } from "node:timers/promises";
+async function* lateChecksum(bytes) {
+  yield bytes.subarray(0, -4);
+  await setTimeout(200);
+  yield bytes.subarray(-4);
+}
 globalThis.fetch = async (url) => {
   if (url === "https://token.invalid/") return Response.json({ access_token: "t" });
   if (decodeURIComponent(url).includes("cargo/registry/linux-x86_64.tar.zst"))
-    return new Response(readFileSync(process.env.FAKE_REGISTRY));
+    return new Response(
+      ReadableStream.from(lateChecksum(readFileSync(process.env.FAKE_REGISTRY))),
+    );
   return new Response("", { status: 404 });
 };`;
 
@@ -69,7 +78,8 @@ function inTempDir(body: (root: string) => void | Promise<void>) {
 test(
   "a zstd registry is unpacked and marked restored",
   inTempDir((root) => {
-    const { stderr, at } = restore(root, zstdCompressSync(tarOfRegistry(root)));
+    const params = { [constants.ZSTD_c_checksumFlag]: 1 };
+    const { stderr, at } = restore(root, zstdCompressSync(tarOfRegistry(root), { params }));
     assert.ok(at(CRATE), stderr);
     assert.ok(at("registry/.wado-cache-restored"), stderr);
   }),
