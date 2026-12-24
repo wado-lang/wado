@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use indexmap::{IndexMap, IndexSet};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
@@ -22,14 +23,15 @@ use wado_path_pattern::WadoPath;
 
 use crate::args::CliExit;
 use crate::compile::{
-    attach_manifest_and_component_deps, attach_manifest_deps, load_nearest_manifest,
-    maybe_run_pipeline,
+    Settled, attach_manifest_and_component_deps, attach_manifest_deps, load_nearest_manifest,
+    maybe_run_pipeline, maybe_run_pipeline_for,
 };
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
 use crate::discover;
 use crate::knobs::cores;
 use crate::manifest::{ProjectManifest, package_root};
+use crate::run_cache::RunCache;
 
 /// The synthetic entry a query opens at its base directory. It is never read
 /// from disk, and discovery must not import it back into itself.
@@ -86,18 +88,20 @@ async fn load_query(filename: &str) -> Result<PreparedQuery, String> {
 /// Silent, dependency-seeded host based at `entry_file`'s directory — the
 /// base `load_source` joins a generator's relative inputs against. Mirrors
 /// how `wado compile` hosts an entry file, so generators resolve their inputs
-/// identically on the query path. `manifest_pair` must be the one
-/// [`run_generators_for`] is given, so the host's dependency index and the
-/// pipeline share a single manifest root.
+/// identically on the query path. `manifest_pair` must be the one the pipeline
+/// is given, so the host's dependency index and the pipeline share a single
+/// manifest root, and `cache` is the query's, so each generator resolves once.
 fn entry_host(
     entry_file: &Path,
     manifest_pair: Option<&ProjectManifest>,
+    cache: Arc<RunCache>,
 ) -> FilesystemCompilerHost {
     let base = entry_file
         .parent()
         .map(std::path::Path::to_path_buf)
         .unwrap_or_default();
-    attach_manifest_deps(analysis_host(&base), manifest_pair, &base)
+    let host = analysis_host(&base).with_shared_run_cache(cache);
+    attach_manifest_deps(host, manifest_pair, &base)
 }
 
 /// The host a query analyzes through, based at `base`. A query reads tests as
@@ -123,13 +127,17 @@ async fn run_generators_for(
     match maybe_run_pipeline(entry_file, host, false, manifest_pair).await {
         Ok(outcome) => Some(outcome.invocations),
         Err(e) => {
-            eprintln!(
-                "warning: kiln generators could not run ({e}); \
-                 falling back to on-disk generated output"
-            );
+            warn_generators_failed(&e.to_string());
             None
         }
     }
+}
+
+fn warn_generators_failed(reason: &str) {
+    eprintln!(
+        "warning: kiln generators could not run ({reason}); \
+         falling back to on-disk generated output"
+    );
 }
 
 fn position_from_one_based(line: u32, column: u32) -> Position {
@@ -338,7 +346,7 @@ async fn query_env(base: &str) -> Result<QueryEnv, CliExit> {
 }
 
 /// Open an engine on a synthetic entry that `use`s each module in `imports`,
-/// optionally with a precomputed kiln redirect index (see [`symbol_invocations`]).
+/// optionally with a precomputed kiln redirect index (see [`module_invocations`]).
 fn open_entry(
     uri: &str,
     imports: &[String],
@@ -356,57 +364,71 @@ fn open_entry(
     engine
 }
 
-/// Run the generators declared in the target `module` and return a redirect
-/// index keyed the way the loader sees that module when the synthetic entry
-/// imports it.
+/// Run the generators that `modules` and what they import declare, and return
+/// a redirect index keyed the way the loader sees each module when the
+/// synthetic entry imports it. A module that is no file (`core:` / `wasi:` /
+/// a dependency name) declares none.
 ///
-/// The kiln `with` clause lives in the *target* module, not the synthetic
-/// entry. When the synthetic `EntryPoint` imports `./main.wado`, the loader
-/// keys the redirect's `decl_file` by the normalized module string
-/// (`normalize_module_path("./main.wado")` → `main.wado`), not a filesystem
-/// path — but [`run_generators_for`] keys it by the target's path. So re-key
-/// every entry from the target's path to that module string before injection.
-///
-/// `None` when the module is not a local on-disk file (e.g. `core:` / `wasi:`
-/// / a dependency name) or the pipeline could not run, so the query degrades
-/// to consume-only. An invalid manifest governing the module is an error.
-async fn symbol_invocations(
-    module: &str,
+/// `None` when a generator could not run, so the query degrades to
+/// consume-only, which finds on disk what the others wrote. An invalid
+/// manifest governing a module is an error.
+async fn module_invocations(
+    modules: &[String],
     env: &QueryEnv,
 ) -> Result<Option<InvocationIndex>, CliExit> {
-    // `module_key` is the loader's `decl_file` for the target when the
-    // synthetic entry imports it (same `normalize_module_path` the loader
-    // applies to the import string). `target_abs` is the clean on-disk path
-    // the pipeline runs against — folded so an embedded `./` from the module
-    // string can't corrupt the generator's relative input resolution. A module
-    // that is no file (`core:` / `wasi:` / a dependency name) keeps the query
-    // consume-only.
-    let module_key = wado_compiler::module_path::normalize_module_path(module)
-        .expect("parse_notation refused a module that does not fold");
-    let target_abs = absolute(&env.base_dir.join(&module_key));
-    if !target_abs.is_file() {
-        return Ok(None);
-    }
-    // The generator's relative inputs resolve against its declaring file's
-    // directory, so run it with a host based there — not `env.host`, which is
-    // based at `base_dir` to resolve the synthetic entry's imports. Host and
-    // pipeline share one manifest load, anchored at the target.
-    let manifest_pair = load_nearest_manifest(&target_abs, &Disk).map_err(CliExit::error)?;
-    let pipeline_host = entry_host(&target_abs, manifest_pair.as_ref());
-    let Some(raw) = run_generators_for(&target_abs, &pipeline_host, manifest_pair).await else {
-        return Ok(None);
+    let package = wado_compiler::PackageSources {
+        root: env.base_dir.to_string_lossy().into_owned(),
+        members: modules.to_vec(),
+        given_worlds: BTreeMap::new(),
     };
-    let target_decl = target_abs.to_string_lossy();
-    let mut translated = InvocationIndex::new();
-    for (decl, from, uri) in raw.entries() {
-        let decl = if decl == target_decl {
-            module_key.as_str()
-        } else {
-            decl
+    let mut invocations = InvocationIndex::new();
+    // What earlier runs walked, by the root their paths are spelled from: a
+    // package's, or outside one the module's own directory.
+    let mut settled: IndexMap<PathBuf, Settled> = IndexMap::new();
+    let mut failures: IndexSet<String> = IndexSet::new();
+    for module in modules {
+        let identity = package.member_identity(module);
+        let file = absolute(&env.base_dir.join(&identity));
+        if !file.is_file() {
+            continue;
+        }
+        // A generator's relative inputs resolve against its declaring file's
+        // directory, so its host is based there and not at `base_dir`. Host
+        // and pipeline share one manifest load, anchored at the module.
+        let project = load_nearest_manifest(&file, &Disk).map_err(CliExit::error)?;
+        let host = entry_host(&file, project.as_ref(), env.host.run_cache());
+        let root = match &project {
+            Some(project) => project.root.clone(),
+            None => file.parent().expect("a module names a file").to_path_buf(),
         };
-        translated.insert(decl, from, uri);
+        let settled = settled.entry(root).or_default();
+        let walked = settled.clone();
+        let run = Box::pin(maybe_run_pipeline_for(
+            &file,
+            Some(&identity),
+            &host,
+            false,
+            project,
+            settled,
+        ));
+        match run.await {
+            Ok(outcome) => package.adopt_member_invocations(
+                module,
+                &identity,
+                &outcome.invocations,
+                &mut invocations,
+            ),
+            Err(e) => {
+                // Its other clauses are left for the next module that imports them.
+                *settled = walked;
+                failures.insert(e.to_string());
+            }
+        }
     }
-    Ok(Some(translated))
+    for failure in &failures {
+        warn_generators_failed(failure);
+    }
+    Ok(failures.is_empty().then_some(invocations))
 }
 
 /// Build a single-module query context (the notation's module only). Used by
@@ -414,8 +436,9 @@ async fn symbol_invocations(
 async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery, CliExit> {
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
-    let invocations = symbol_invocations(&parsed.module, &env).await?;
-    let engine = open_entry(&env.uri, std::slice::from_ref(&parsed.module), invocations);
+    let modules = std::slice::from_ref(&parsed.module);
+    let invocations = module_invocations(modules, &env).await?;
+    let engine = open_entry(&env.uri, modules, invocations);
     Ok(SymbolQuery {
         parsed,
         engine,
@@ -430,9 +453,8 @@ async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery,
 async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQuery, CliExit> {
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
-    let invocations = symbol_invocations(&parsed.module, &env).await?;
     let loadable = workspace_module_specs(&env.base_dir)?;
-    let (engine, _) = open_workspace(&env, loadable, Some(&parsed.module), invocations).await?;
+    let (engine, _) = open_workspace(&env, loadable, Some(&parsed.module)).await?;
     Ok(SymbolQuery {
         parsed,
         engine,
@@ -459,10 +481,8 @@ pub(crate) async fn open_package_for_edit(
     CliExit,
 > {
     let env = query_env(base).await?;
-    let invocations = symbol_invocations(module, &env).await?;
     let sources = package_sources(&env.base_dir)?;
-    let (engine, dropped) =
-        open_workspace(&env, sources.modules, Some(module), invocations).await?;
+    let (engine, dropped) = open_workspace(&env, sources.modules, Some(module)).await?;
     if !dropped.is_empty() {
         return Err(CliExit::error(
             "the files above do not analyze, and an edit would miss what they name",
@@ -484,9 +504,9 @@ async fn open_workspace(
     env: &QueryEnv,
     mut loadable: Vec<String>,
     target: Option<&str>,
-    invocations: Option<InvocationIndex>,
 ) -> Result<(wado_lsp::Engine, Vec<String>), CliExit> {
     loadable.retain(|spec| Some(spec.as_str()) != target);
+    let invocations = module_invocations(&imports_with_target(target, &loadable), env).await?;
     let mut dropped = Vec::new();
     loop {
         let engine = open_entry(
@@ -869,7 +889,7 @@ pub async fn run_reach(
         .transpose()?;
     let target = parsed.as_ref().map(|parsed| parsed.module.as_str());
     let loadable = workspace_module_specs(&env.base_dir)?;
-    let (engine, dropped) = open_workspace(&env, loadable, target, None).await?;
+    let (engine, dropped) = open_workspace(&env, loadable, target).await?;
     let mut entries = match engine
         .reach_report(&env.uri, parsed.as_ref(), &dropped, &env.host)
         .await

@@ -5,7 +5,7 @@ use std::fs;
 
 use predicates::prelude::*;
 
-use crate::common::wado_in;
+use crate::common::{kiln_consumer_fixture, wado_in};
 
 const LIB: &str = "pub fn helper() -> i32 { return 1; }\n";
 const MAIN: &str = "use { helper } from \"./lib.wado\";\nfn run() -> i32 { return helper(); }\n";
@@ -221,4 +221,35 @@ fn rename_warns_of_a_wire_name_and_keeps_it_on_request() {
         fs::read_to_string(dir.path().join("a.wado")).unwrap(),
         "struct P {\n    #[wire(name = \"x\")]\n    xx: i32,\n}\n"
     );
+}
+
+/// The modules that import generated code are searched too, whether or not a
+/// build ran before and whichever module the clause is in.
+#[test]
+fn rename_reaches_the_modules_that_import_generated_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = kiln_consumer_fixture(dir.path());
+    let write = |name: &str, text: &str| write_under(&dir, &format!("app/{name}"), text);
+    write("src/lib.wado", LIB);
+    write(
+        "src/uses.wado",
+        "use { helper } from \"./lib.wado\";\nuse { greeting } from \"./schema.idl\" with {\n    generator: { module: \"lib:gen\" },\n};\npub fn both() -> String { return `${greeting()}${helper()}`; }\n",
+    );
+    write(
+        "tests/t.wado",
+        "use { both } from \"../src/uses.wado\";\nfn t() -> String { return both(); }\n",
+    );
+    wado_in(&app)
+        .args(["edit", "rename", "./src/lib.wado#helper", "assist"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "src/uses.wado:5:50: `helper` -> `assist`",
+        ));
+    wado_in(&app)
+        .args(["query", "references", "--symbol", "./src/uses.wado#both"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("tests/t.wado:2:27"))
+        .stderr(predicate::str::contains("left out").not());
 }

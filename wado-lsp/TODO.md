@@ -93,14 +93,9 @@ Progress tracker for LSP 3.18 feature kinds. Each item represents a protocol kin
 
 ## Package-Wide Analysis
 
-The synthetic entry that `wado edit`, `wado query` and the `wado lsp` rename
-analyze imports every module of a package. Kiln generators run only for the
-target module.
-
-- [ ] Every other module that imports a generated file fails to analyze. A
-  rename in such a package is refused, as one in `package-gale` is, and
-  `wado query references` leaves those modules out of its answer, warning of
-  each.
+- [ ] The `wado lsp` rename runs no Kiln generator. It reads what a build left
+  on disk, so it is refused in a package that imports a generated file and was
+  never built.
 
 ## Markdown
 
