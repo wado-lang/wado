@@ -581,8 +581,9 @@ test "dot_general reads a right operand whose contracting axis is last in place"
     assert y.value().data == [6.0, 8.0] as List<f32>;
 }
 
-/// Holds the product by a weight `Cpu` keeps to the product by its value: 90
-/// elements under `extents`, whose axis `contracting` of extent 5 is summed.
+/// Holds the product by a weight `Cpu` keeps, of a value and of another weight,
+/// to the product of the values. The weight on the right is 90 elements under
+/// `extents`, whose axis `contracting` of extent 5 is summed.
 fn assert_kept_product<E: Float + Eq>(extents: List<i32>, contracting: i32) {
     let g = &mut Cpu {};
     let lhs = cpu(Tensor::<E, [A, B]> {
@@ -599,9 +600,12 @@ fn assert_kept_product<E: Float + Eq>(extents: List<i32>, contracting: i32) {
     };
     let decoding = &mut Cpu {};
     let expected: CpuTensor<E, [A, D]> = decoding.dot_general(&lhs, &cpu(weight), &dims);
-    let y: CpuTensor<E, [A, D]> = g.dot_general(&lhs, &kept, &dims);
-    assert y.value().extents == expected.value().extents;
-    assert y.value().data == expected.value().data;
+    let left = CpuTensor::<E, [A, B]>::Kept(g.kept_weight(HostWeight::of(lhs.value())));
+    for let a of [lhs, left] as List<CpuTensor<E, [A, B]>> {
+        let y: CpuTensor<E, [A, D]> = g.dot_general(&a, &kept, &dims);
+        assert y.value().extents == expected.value().extents;
+        assert y.value().data == expected.value().data;
+    }
 }
 
 /// `count` elements that vary along every axis they are laid out under.

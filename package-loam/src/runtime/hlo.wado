@@ -1800,25 +1800,19 @@ impl Graph for Cpu {
         rhs: &CpuTensor<E, B>,
         dims: &DotDims,
     ) -> CpuTensor<E, Out> {
-        let lhs = self.held(lhs);
-        let rhs_extents = self.extents_of(rhs);
-        let extents = dot_extents(&lhs.extents, &rhs_extents, dims);
-        let lhs_free = free_axes(lhs.extents.len(), &dims.lhs_batch, &dims.lhs_contracting);
-        let rhs_free = free_axes(rhs_extents.len(), &dims.rhs_batch, &dims.rhs_contracting);
-        let batch = element_count(&picked(&lhs.extents, &dims.lhs_batch));
-        let [m, k, n] = [
-            element_count(&picked(&lhs.extents, &lhs_free)),
-            element_count(&picked(&lhs.extents, &dims.lhs_contracting)),
-            element_count(&picked(&rhs_extents, &rhs_free)),
+        let [lhs_extents, rhs_extents] = [
+            self.extents_of(lhs),
+            self.extents_of(rhs),
         ];
+        let extents = dot_extents(&lhs_extents, &rhs_extents, dims);
+        let lhs_free = free_axes(lhs_extents.len(), &dims.lhs_batch, &dims.lhs_contracting);
+        let rhs_free = free_axes(rhs_extents.len(), &dims.rhs_batch, &dims.rhs_contracting);
         let mut lhs_order = dims.lhs_batch;
         lhs_order.extend(&lhs_free);
         lhs_order.extend(&dims.lhs_contracting);
-        let a = laid_out(lhs, &lhs_order);
-        // A weight is read in place in either order it is stored in, rather
-        // than copied or decoded on every call: by rows where its contracting
-        // axes are last, as a tied embedding's are, and by columns where they
-        // lead.
+        // The right operand is read in either order it is stored in, rather
+        // than copied on every call: by rows where its contracting axes are
+        // last, as a tied embedding's are, and by columns where they lead.
         let mut by_rows = dims.rhs_batch;
         by_rows.extend(&rhs_free);
         by_rows.extend(&dims.rhs_contracting);
@@ -1826,20 +1820,19 @@ impl Graph for Cpu {
         by_columns.extend(&dims.rhs_contracting);
         by_columns.extend(&rhs_free);
         let rows = is_identity(&by_rows);
-        if (rows || is_identity(&by_columns)) && let Kept(weight) = rhs {
-            let b = StoredFloats::<E> { bytes: self.weight(weight).bytes() };
-            let data = if rows {
-                product_by_rows(a.of(lhs), &b, batch, m, k, n);
-            } else {
-                product_by_columns(a.of(lhs), &b, batch, m, k, n);
-            };
-            return CpuTensor::Value(Tensor { data, extents });
-        }
-        let rhs = self.held(rhs);
-        let data = if rows {
-            product_by_rows(a.of(lhs), &rhs.data, batch, m, k, n);
+        let product = Product {
+            batch: element_count(&picked(&lhs_extents, &dims.lhs_batch)),
+            m: element_count(&picked(&lhs_extents, &lhs_free)),
+            k: element_count(&picked(&lhs_extents, &dims.lhs_contracting)),
+            n: element_count(&picked(&rhs_extents, &rhs_free)),
+            right: if rows { RightLayout::Rows } else { RightLayout::Columns },
+        };
+        let rhs_order = if rows { by_rows } else { by_columns };
+        let data = if let Some(a) = stored_in(self, lhs, &lhs_order) {
+            times_right(self, &product, &a, rhs, &rhs_order);
         } else {
-            product_by_columns(a.of(lhs), laid_out(rhs, &by_columns).of(rhs), batch, m, k, n);
+            let lhs = self.held(lhs);
+            times_right(self, &product, laid_out(lhs, &lhs_order).of(lhs), rhs, &rhs_order);
         };
         return CpuTensor::Value(Tensor { data, extents });
     }
@@ -2609,12 +2602,63 @@ impl<E: Float> Factors for StoredFloats<E> {
     }
 }
 
+/// `t`'s elements where they are stored, if it is a weight `cpu` keeps whose
+/// axes are already in `order`: a product neither copies nor decodes one.
+fn stored_in<E: Float, Axes>(cpu: &Cpu, t: &CpuTensor<E, Axes>, order: &List<i32>) -> Option<StoredFloats<E>> {
+    if is_identity(order) && let Kept(weight) = t {
+        return Option::Some(StoredFloats { bytes: cpu.weight(weight).bytes() });
+    }
+    return null;
+}
+
+/// How a product's right operand is laid out within a batch.
+enum RightLayout {
+    /// `[n, k]`: a row holds what one output column sums over.
+    Rows,
+    /// `[k, n]`.
+    Columns,
+}
+
+/// `batch` products of an `[m, k]` matrix by one of `n` columns.
+struct Product {
+    batch: i32,
+    m: i32,
+    k: i32,
+    n: i32,
+    right: RightLayout,
+}
+
+impl Product {
+    fn of<E: Float, A: Factors, B: Factors>(&self, a: &A, b: &B) -> List<E> {
+        let { batch, m, k, n, .. } = *self;
+        return match self.right {
+            _::Rows => product_by_rows(a, b, batch, m, k, n),
+            _::Columns => product_by_columns(a, b, batch, m, k, n),
+        };
+    }
+}
+
+/// `product` of `a` by `rhs` with its axes in `order`.
+fn times_right<E: Float, A: Factors, Axes>(
+    cpu: &Cpu,
+    product: &Product,
+    a: &A,
+    rhs: &CpuTensor<E, Axes>,
+    order: &List<i32>,
+) -> List<E> {
+    if let Some(b) = stored_in(cpu, rhs, order) {
+        return product.of(a, &b);
+    }
+    let rhs = cpu.held(rhs);
+    return product.of(a, laid_out(rhs, order).of(rhs));
+}
+
 /// `batch` products of an `[m, k]` matrix by a `[k, n]` one. Each run of 16
 /// output columns sums in locals along the inner axis, so an element is
 /// written once rather than once a term: GPT-2 (124M)'s token, whose weights
 /// are `[k, n]`, took 0.40 times as long so, and runs of 8 took 1.17 times
 /// as long as runs of 16.
-fn product_by_columns<E: Float, B: Factors>(a: &List<E>, b: &B, batch: i32, m: i32, k: i32, n: i32) -> List<E>
+fn product_by_columns<E: Float, A: Factors, B: Factors>(a: &A, b: &B, batch: i32, m: i32, k: i32, n: i32) -> List<E>
     contract a.len() == batch * m * k && b.len() == batch * k * n
 {
     let mut out = List::<E>::with_capacity(batch * m * n);
@@ -2668,7 +2712,7 @@ fn product_by_columns<E: Float, B: Factors>(a: &List<E>, b: &B, batch: i32, m: i
 
 /// `batch` products of an `[m, k]` matrix by the transpose of an `[n, k]` one,
 /// each output element a dot product of two contiguous rows.
-fn product_by_rows<E: Float, B: Factors>(a: &List<E>, b: &B, batch: i32, m: i32, k: i32, n: i32) -> List<E>
+fn product_by_rows<E: Float, A: Factors, B: Factors>(a: &A, b: &B, batch: i32, m: i32, k: i32, n: i32) -> List<E>
     contract a.len() == batch * m * k && b.len() == batch * n * k
 {
     let mut out = List::<E>::with_capacity(batch * m * n);
