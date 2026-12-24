@@ -335,3 +335,27 @@ fn a_generators_output_is_no_module_of_its_own() {
             .stderr(refused());
     }
 }
+
+/// An output stays one when its generator no longer runs: the analysis reads
+/// what the last run left on disk.
+#[test]
+fn the_output_of_a_broken_generator_is_no_module_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = generating_beside_the_source(&dir);
+    let references = |notation: &str| {
+        wado_in(&app)
+            .args(["query", "references", "--symbol", notation])
+            .assert()
+    };
+    references("./src/lib.wado#helper").success();
+    write_under(&dir, "gen/src/generator.wado", "this is no generator");
+    references("./src/lib.wado#helper")
+        .success()
+        .stdout(predicate::str::contains("src/uses.wado:5:"))
+        .stderr(predicate::str::contains("kiln generators could not run"));
+    references("./src/generated/greeting.wado#greeting")
+        .failure()
+        .stderr(predicate::str::contains(
+            "`./src/generated/greeting.wado` is generated",
+        ));
+}

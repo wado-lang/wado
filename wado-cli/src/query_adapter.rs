@@ -9,7 +9,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use serde_json::json;
-use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
+use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing, normalize_path};
 use wado_lsp::host::package_sources::PackageSources;
 use wado_lsp::{
     DefinitionResult, DocumentHighlight, HighlightKind, HoverResult, Position, ReferenceLocation,
@@ -18,6 +18,7 @@ use wado_lsp::{
 use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::reach_report::{ReachEntry, Subject};
 use wado_compiler::use_declaration;
+use wado_host::kiln::metadata::{METADATA_SUFFIX, load_at};
 use wado_manifest::DevDependencies;
 use wado_path_pattern::WadoPath;
 
@@ -357,28 +358,22 @@ fn open_entry(uri: &str, imports: &[String], invocations: InvocationIndex) -> wa
     engine
 }
 
-/// What the generators of a query's modules produced.
-#[derive(Default)]
-struct Generated {
-    /// Keyed the way the loader sees each module when the synthetic entry
-    /// imports it.
-    invocations: InvocationIndex,
-    /// Every file they hold.
-    outputs: IndexSet<PathBuf>,
-}
-
-/// Run the generators that `modules` and what they import declare. A module
-/// that is no file (`core:` / `wasi:` / a dependency name) declares none. One
-/// whose generators cannot run is warned of, and its clauses are left to the
-/// engine's on-disk discovery.
-async fn run_module_generators(modules: &[String], env: &QueryEnv) -> Result<Generated, CliExit> {
+/// Run the generators that `modules` and what they import declare, and index
+/// what they produced the way the loader sees each module when the synthetic
+/// entry imports it. A module that is no file (`core:` / `wasi:` / a dependency
+/// name) declares none. One whose generators cannot run is warned of, and its
+/// clauses are left to the engine's on-disk discovery.
+async fn run_module_generators(
+    modules: &[String],
+    env: &QueryEnv,
+) -> Result<InvocationIndex, CliExit> {
     let package = wado_compiler::PackageSources {
         root: WadoPath::of_host(&env.base_dir)
             .map_err(|reason| CliExit::error(format!("{}: {reason}", env.base_dir.display())))?,
         members: modules.to_vec(),
         given_worlds: BTreeMap::new(),
     };
-    let mut generated = Generated::default();
+    let mut invocations = InvocationIndex::new();
     // What earlier runs walked, by the root their paths are spelled from: a
     // package's, or outside one the module's own directory.
     let mut settled: IndexMap<PathBuf, Settled> = IndexMap::new();
@@ -402,7 +397,7 @@ async fn run_module_generators(modules: &[String], env: &QueryEnv) -> Result<Gen
             }
         };
         let host = entry_host(&file, project.as_ref(), env.host.run_cache());
-        let settled = settled.entry(root.clone()).or_default();
+        let settled = settled.entry(root).or_default();
         let walked = settled.clone();
         let run = Box::pin(maybe_run_pipeline_for(
             &file,
@@ -418,12 +413,8 @@ async fn run_module_generators(modules: &[String], env: &QueryEnv) -> Result<Gen
                     module,
                     &identity,
                     &outcome.invocations,
-                    &mut generated.invocations,
+                    &mut invocations,
                 );
-                let outputs = outcome.outputs.files().iter();
-                generated
-                    .outputs
-                    .extend(outputs.map(|output| absolute(&root.join(output))));
             }
             Err(e) => {
                 // Its other clauses are left for the next module that imports them.
@@ -435,7 +426,47 @@ async fn run_module_generators(modules: &[String], env: &QueryEnv) -> Result<Gen
     for failure in &failures {
         warn_generators_failed(failure);
     }
-    Ok(generated)
+    Ok(invocations)
+}
+
+/// The generator outputs the metadata on disk records, by the directory of the
+/// metadata. The engine's on-disk discovery reads the same record, so a file is
+/// an output whether or not its generator still runs.
+#[derive(Default)]
+struct RecordedOutputs(IndexMap<PathBuf, Vec<PathBuf>>);
+
+impl RecordedOutputs {
+    /// Whether the metadata in a directory enclosing `file`, up to `base`,
+    /// records it.
+    fn holds(&mut self, file: &Path, base: &Path) -> bool {
+        file.ancestors()
+            .skip(1)
+            .take_while(|dir| dir.starts_with(base))
+            .any(|dir| {
+                let recorded =
+                    (self.0.entry(dir.to_path_buf())).or_insert_with(|| recorded_in(dir));
+                // A path is spelled from the project root, above `dir`.
+                recorded.iter().any(|output| file.ends_with(output))
+            })
+    }
+}
+
+/// The outputs each metadata file in `dir` records. One that cannot be read
+/// records none, as the engine finds none through it.
+fn recorded_in(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name();
+            name.as_encoded_bytes()
+                .ends_with(METADATA_SUFFIX.as_bytes())
+        })
+        .filter_map(|entry| load_at(entry.path()).ok().flatten())
+        .flat_map(|metadata| metadata.outputs)
+        .map(|output| normalize_path(Path::new(&output.path)))
+        .collect()
 }
 
 /// Build a single-module query context (the notation's module only). Used by
@@ -444,8 +475,8 @@ async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery,
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
     let modules = std::slice::from_ref(&parsed.module);
-    let generated = run_module_generators(modules, &env).await?;
-    let engine = open_entry(&env.uri, modules, generated.invocations);
+    let invocations = run_module_generators(modules, &env).await?;
+    let engine = open_entry(&env.uri, modules, invocations);
     Ok(SymbolQuery {
         parsed,
         engine,
@@ -516,11 +547,10 @@ async fn open_workspace(
     target: Option<&str>,
 ) -> Result<(wado_lsp::Engine, Vec<String>), CliExit> {
     loadable.retain(|spec| Some(spec.as_str()) != target);
-    let Generated {
-        invocations,
-        outputs,
-    } = run_module_generators(&imports_with_target(target, &loadable), env).await?;
-    let is_output = |spec: &str| outputs.contains(&absolute(&env.base_dir.join(spec)));
+    let invocations = run_module_generators(&imports_with_target(target, &loadable), env).await?;
+    let mut recorded = RecordedOutputs::default();
+    let mut is_output =
+        |spec: &str| recorded.holds(&absolute(&env.base_dir.join(spec)), &env.base_dir);
     if let Some(target) = target.filter(|target| is_output(target)) {
         return Err(CliExit::error(format!(
             "`{target}` is generated, so it is no module of its own: \

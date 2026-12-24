@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use crate::atomic_write::write_atomic;
 
 pub use wado_compiler::kiln::metadata::{
-    FileHash, METADATA_VERSION, Metadata, OutputEntry, metadata_filename,
+    FileHash, METADATA_SUFFIX, METADATA_VERSION, Metadata, OutputEntry, metadata_filename,
 };
 
 /// Path to the metadata file for an invocation.
@@ -57,7 +57,11 @@ pub fn load(
     output_dir: &str,
     primary: &str,
 ) -> Result<Option<Metadata>, MetadataError> {
-    let path = metadata_path(manifest_root, output_dir, primary);
+    load_at(metadata_path(manifest_root, output_dir, primary))
+}
+
+/// [`load`] the metadata file at `path`.
+pub fn load_at(path: PathBuf) -> Result<Option<Metadata>, MetadataError> {
     let content = match std::fs::read_to_string(&path) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),

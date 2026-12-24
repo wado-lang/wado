@@ -107,7 +107,7 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Edit source by what it means. Nothing is written without --apply."
+        "Edit source by what it means. No source is edited without --apply."
     )
     .unwrap();
     writeln!(buf).unwrap();

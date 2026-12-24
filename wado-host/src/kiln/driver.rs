@@ -864,14 +864,6 @@ pub struct OutputDirs {
     kept: Vec<String>,
 }
 
-impl OutputDirs {
-    /// Every output an invocation of the run holds, written or cached, by its
-    /// path from the project root.
-    pub fn files(&self) -> &[String] {
-        &self.kept
-    }
-}
-
 impl PipelineOutcome {
     /// Add what a later round of the same build did.
     pub fn absorb(&mut self, round: PipelineOutcome) {

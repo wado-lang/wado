@@ -15,10 +15,10 @@ generated module imports.
 
 ```toml
 [build-dependencies]
-"wado-lang:loam" = { version = "^0.0.39" }
+"wado-lang:loam" = { version = "^0.0.58" }
 
 [dependencies]
-"wado-lang:loam" = { version = "^0.0.39" }
+"wado-lang:loam" = { version = "^0.0.58" }
 ```
 
 A `use` names the model and what to import from it. `type` is `onnx` for a

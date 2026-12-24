@@ -393,8 +393,9 @@ What the formatter decides — width, wrapping, comment placement — is in
 
 ## Edit
 
-`wado edit <feature>` edits source by what it means. It prints each edit and
-writes nothing without `--apply`.
+`wado edit <feature>` edits source by what it means. Without `--apply` it
+prints each edit and changes no source. Either way it runs the package's Kiln
+generators, which write their outputs.
 
 ```sh
 wado edit rename src/a.wado:3:12 total             # a position, its column in bytes
