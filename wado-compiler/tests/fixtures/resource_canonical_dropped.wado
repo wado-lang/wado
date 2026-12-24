@@ -13,7 +13,7 @@ test "an error context" {
 test "the set a blocked copy waits through" {
     for let _ of 0..<HANDLES {
         let [rx, _tx] = Stream::<u8>::new();
-        let _copy = rx.start_read(1);
+        let _copy = (move rx).start_read(1);
     }
 }
 
@@ -21,7 +21,7 @@ test "an error context an assignment replaces" {
     let mut held: Option<ErrorContext> = null;
     for let _ of 0..<HANDLES {
         let context = ErrorContext::new("");
-        held = Option::Some(context);
+        held = Option::Some(move context);
     }
     assert held matches { Some(_) };
 }
