@@ -1521,21 +1521,23 @@ impl Program {
         })
     }
 
-    /// Every argument list a bound on `subject` writing `bound` reaches
+    /// Each argument list a bound on `subject` writing `bound` reaches
     /// `wanted` with — its own arguments where it names `wanted`, and each
     /// clause that reaches it. Two edges to one trait writing different
     /// arguments are two answers, so the walk carries on past the first rather
-    /// than deciding on it.
+    /// than deciding on it. Two asking different things of its associated types
+    /// at one list are one answer.
     pub fn args_reaching(
         &self,
         bound: &ParamBound,
         wanted: TraitDeclId,
         subject: &SolverType,
     ) -> Vec<WrittenArgs> {
-        (self.bounds_implied(bound, subject).into_iter())
+        let lists: IndexSet<WrittenArgs> = (self.bounds_implied(bound, subject).into_iter())
             .filter(|reached| reached.trait_ == wanted)
             .map(|reached| reached.args)
-            .collect()
+            .collect();
+        lists.into_iter().collect()
     }
 
     /// `bound` on `subject`, then every supertrait clause it reaches, at the

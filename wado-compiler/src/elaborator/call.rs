@@ -92,20 +92,6 @@ pub(super) fn assoc_target_slot(
     names.iter().position(|n| *n == target)
 }
 
-/// Each associated-type equality `bound` writes that binds one of `names`,
-/// with that slot's index.
-pub(super) fn bound_targets<'b>(
-    bound: &'b ast::TraitBound,
-    names: &[ParamRef],
-    resolutions: &Resolutions,
-) -> Vec<(&'b ast::AssocTypeBound, usize)> {
-    bound
-        .assoc_types
-        .iter()
-        .filter_map(|assoc| Some((assoc, assoc_target_slot(assoc, names, resolutions)?)))
-        .collect()
-}
-
 /// The slots `params` declare, as a bound's target names them. Each is named
 /// by its own binder: an impl method's signature carries the trait's
 /// parameters, whose bounds name the trait method's slots.
@@ -3948,35 +3934,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     continue;
                 }
                 for bound in &param.bounds {
-                    let mut targets = bound_targets(bound, names, &self.tysys.resolutions);
-                    targets.retain(|&(_, i)| self.tysys.is_unbound_type_param(args[i]));
-                    if targets.is_empty() {
-                        continue;
-                    }
-                    // A bound naming no trait was reported where it is written.
-                    let Some(trait_) = self.tysys.resolutions.bound_decl(bound) else {
-                        continue;
-                    };
-                    let BoundArgsAtCall::Read(trait_args) =
-                        self.bound_args_at_call(bound, trait_, owner_ty, names, args)
-                    else {
-                        continue;
-                    };
-                    for (assoc, target_idx) in targets {
-                        // A forwarded owner may answer with one of the
-                        // caller's parameters, which still reads as open.
-                        if let Some(resolved) = self.bound_projection(
-                            owner_ty,
-                            forwarded,
-                            trait_,
-                            trait_args.clone(),
-                            &PinnedMember::of(assoc),
-                        ) && resolved != args[target_idx]
-                        {
-                            args[target_idx] = resolved;
-                            progressed = true;
-                        }
-                    }
+                    progressed |= self.answer_pinned_slots(bound, owner_ty, names, args);
                 }
             }
             if !progressed {
@@ -3985,19 +3943,77 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
+    /// Answer each open slot of `args` a pin of `bound` on `owner` names, those
+    /// its bounds on associated types write included. Whether one was answered.
+    fn answer_pinned_slots(
+        &mut self,
+        bound: &ast::TraitBound,
+        owner: TypeId,
+        names: &[ParamRef],
+        args: &mut [TypeId],
+    ) -> bool {
+        let open = |e: &Self, pin: &ast::AssocTypeBound, args: &[TypeId]| {
+            assoc_target_slot(pin, names, &e.tysys.resolutions)
+                .filter(|&slot| e.tysys.is_unbound_type_param(args[slot]))
+        };
+        if (bound.pins().iter()).all(|pin| open(self, pin, args).is_none()) {
+            return false;
+        }
+        // A bound naming no trait was reported where it is written.
+        let Some(trait_) = self.tysys.resolutions.bound_decl(bound) else {
+            return false;
+        };
+        let BoundArgsAtCall::Read(trait_args) =
+            self.bound_args_at_call(bound, trait_, owner, names, args)
+        else {
+            return false;
+        };
+        let mut progressed = false;
+        for pin in &bound.assoc_types {
+            let Some(slot) = open(self, pin, args) else {
+                continue;
+            };
+            // A forwarded owner may answer with one of the caller's
+            // parameters, which still reads as open.
+            let pinned = PinnedMember::of(pin);
+            if let Some(resolved) =
+                self.bound_projection(owner, trait_, trait_args.clone(), &pinned)
+                && resolved != args[slot]
+            {
+                args[slot] = resolved;
+                progressed = true;
+            }
+        }
+        for asked in &bound.assoc_bounds {
+            let member = PinnedMember {
+                name: asked.name.clone(),
+                spreads_pack: false,
+            };
+            let Some(member) = self.bound_projection(owner, trait_, trait_args.clone(), &member)
+            else {
+                continue;
+            };
+            for bound in &asked.bounds {
+                progressed |= self.answer_pinned_slots(bound, member, names, args);
+            }
+        }
+        progressed
+    }
+
     /// What `assoc`, an equality of a bound on `owner`, binds its target to:
-    /// the projection through the caller's own bounds where `owner` is a
-    /// parameter the caller forwards, else off its impl. A pack spread
-    /// (`[..F]`) takes a tuple's elements; anything else leaves the pack open,
-    /// for the pin's check to refute.
+    /// what its impl binds, or where `owner` is a parameter the caller forwards
+    /// or a projection off one, the projection through the caller's own bounds.
+    /// A pack spread (`[..F]`) takes a tuple's elements; anything else leaves
+    /// the pack open, for the pin's check to refute.
     pub(super) fn bound_projection(
         &mut self,
         owner: TypeId,
-        forwarded: bool,
         trait_: DefId,
         trait_args: Vec<TypeId>,
         assoc: &PinnedMember,
     ) -> Option<TypeId> {
+        let forwarded =
+            (self.scope_type_param_ids()).own_projection(&self.tysys.type_table.borrow(), owner);
         let resolved = if forwarded {
             self.forwarded_projection(owner, trait_, trait_args, &assoc.name)
         } else {
@@ -4027,7 +4043,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// `owner`'s `assoc` under `trait_`, `owner` a parameter the caller
-    /// forwards: its projection, which the caller's own bounds may pin.
+    /// forwards or a projection off one: what the caller's own bounds pin it
+    /// to, else the projection.
     fn forwarded_projection(
         &mut self,
         owner: TypeId,
@@ -4035,8 +4052,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         trait_args: Vec<TypeId>,
         assoc: &str,
     ) -> TypeId {
-        let projection = self
-            .tysys
+        let of = BoundsOf::Type(owner);
+        if let Some(pinned) = self.frame_projection_of_trait(of, trait_, Some(&trait_args), assoc) {
+            return pinned;
+        }
+        self.tysys
             .type_table
             .borrow_mut()
             .make_assoc_type_projection(
@@ -4046,8 +4066,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 assoc.to_string(),
                 Vec::new(),
                 Vec::new(),
-            );
-        self.answer_frame_projections(projection)
+            )
     }
 
     /// The arguments `bound` reaches `trait_` on `owner` at, read at the call's
@@ -4227,7 +4246,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 owner
                     .bounds
                     .iter()
-                    .flat_map(|bound| &bound.assoc_types)
+                    .flat_map(ast::TraitBound::pins)
                     .filter_map(|assoc| assoc_bound_target_param(&assoc.ty, resolutions))
                     .filter_map(|target| {
                         real.iter()

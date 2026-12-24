@@ -375,11 +375,8 @@ fn blanket_param_sources(
                     .iter()
                     .flat_map(|other| &other.bounds)
                     .find(|bound| {
-                        bound.assoc_types.iter().any(|assoc| {
-                            let mut named = Vec::new();
-                            assoc.ty.mentioned_names(&mut named);
-                            named.iter().any(|n| n == &tp.name)
-                        })
+                        let name = std::slice::from_ref(&tp.name);
+                        bound.pins().iter().any(|pin| pin.ty.mentions_any(name))
                     })
                 else {
                     return BlanketParamSource::Unresolved;
@@ -1908,7 +1905,10 @@ impl TraitEnv {
         trait_: &DefId,
         bound: &'b ast::TraitBound,
     ) -> Vec<DeclaredMember<&'b ast::Type, &'b ast::TraitBound>> {
-        let pins = (bound.assoc_types.iter()).map(|pin| (&pin.name, DeclaredAsk::Pin(&pin.ty)));
+        let pins = (bound.assoc_types.iter()).map(|pin| {
+            let (ty, spreads_pack) = (&pin.ty, pin.spreads_pack());
+            (&pin.name, DeclaredAsk::Pin { ty, spreads_pack })
+        });
         let bounds = (bound.assoc_bounds.iter()).map(|asked| {
             let named = asked.bounds.iter().filter(|bound| bound.names_a_trait());
             (&asked.name, DeclaredAsk::Bounds(named.collect()))

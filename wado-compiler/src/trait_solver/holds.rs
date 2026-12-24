@@ -2074,6 +2074,54 @@ pub fn impl_binding(
     })
 }
 
+/// Whether `subject`, given for impl `def`'s parameter `at`, meets the traits
+/// that parameter is bounded by but not what a bound says of their associated
+/// types. `params` is what each of the impl's parameters stands for, `None` for
+/// one not known, which refutes nothing.
+#[must_use]
+pub fn members_refuted(
+    program: &Program,
+    env: &Env,
+    def: &ImplDef,
+    params: &[Option<SolverType>],
+    at: usize,
+    subject: &SolverType,
+) -> bool {
+    let mut query = Query::new(program, env);
+    let mut unifier = Unifier::new(0);
+    let mut bindings: Vec<Option<Binding>> = (params.iter())
+        .map(|param| param.clone().map(Binding::One))
+        .collect();
+    let mut deferred = Vec::new();
+    let at_call = |query: &mut Query<'_>,
+                   arg: &SolverType,
+                   bindings: &[Option<Binding>],
+                   unifier: &Unifier| {
+        let bound = |i: u32| bindings[i as usize].as_ref().map(Binding::as_type);
+        let arg = arg
+            .map_params(&|i| Some(bound(i).unwrap_or_else(|| unifier.mint(i))))
+            .expect("every parameter is bound or minted");
+        query.normalized(&unifier.resolve(&arg))
+    };
+    (def.params[at].bounds.iter()).any(|bound| {
+        let args = (bound.args).map(|arg| at_call(&mut query, arg, &bindings, &unifier));
+        let Verdict::Holds(held) = query.holds(subject, bound.trait_, &args) else {
+            return false;
+        };
+        let met = query.meets_members(
+            bound,
+            subject,
+            &args,
+            &held,
+            &at_call,
+            &mut bindings,
+            &mut deferred,
+            &mut unifier,
+        );
+        matches!(met, Verdict::Fails)
+    })
+}
+
 /// One impl applying to one type. `holds` reads the bound it answers; selection
 /// reads the arguments it answers at.
 struct Answer {

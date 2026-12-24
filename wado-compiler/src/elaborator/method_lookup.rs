@@ -26,14 +26,14 @@ use crate::tir::{
     positional_substitution, slots_from_impl_args,
 };
 use crate::token::Span;
-use crate::type_table::{Meet, TargetBinding, TypeTable};
+use crate::type_table::{DeclaredBound, Meet, TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
     CallSolve, DefaultTypeBinding, SettledAs, impl_slot_bindings, slot_names, slot_type_bindings,
 };
 use super::infer::{infer_var_answers, unify};
-use super::infer_hole::{BoundRows, Obligation, SlotBound};
+use super::infer_hole::{BoundRows, MembersOwed, Obligation, SlotBound};
 use super::instantiate::Instantiated;
 use super::operators::collect_compound_hoists;
 use super::operators::receiver_subscripts_of;
@@ -1341,7 +1341,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// blocks for that reference's kind are searched: dispatch reaches no
     /// `&X` block from a `&mut X`.
     pub(super) fn report_unmet_impl_bound(
-        &self,
+        &mut self,
         receiver: TypeId,
         span: Span,
         offers: impl Fn(&Self, DefId) -> bool,
@@ -1404,7 +1404,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Report `unmet` through the bound enforcement. Whether it reported one.
-    pub(super) fn report_unmet(&self, unmet: UnmetImplBound, span: Span) -> bool {
+    pub(super) fn report_unmet(&mut self, unmet: UnmetImplBound, span: Span) -> bool {
         let UnmetImplBound {
             param,
             type_arg,
@@ -1418,6 +1418,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &param,
                 span,
             ),
+            UnmetKind::Members { block, slots } => {
+                let trait_env = Arc::clone(&self.tysys.trait_env);
+                let header = impl_header(&trait_env, &ImplBlockRef(block));
+                let declared = param_decl(&header.type_params, &param)
+                    .expect("the block declares the parameter that missed its bound");
+                let space = self.impl_param_space(block, &slots);
+                (self.impl_member_bounds(header, declared, &space).iter())
+                    .any(|bound| !self.enforce_members(type_arg, bound, span))
+            }
             UnmetKind::Affine => {
                 let type_name = self.tysys.type_id_to_string(type_arg);
                 let _ = self.emit(TypeError::AffineArgument {
@@ -1434,7 +1443,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// traits `items`, those taking `trait_arg` where one is given: an
     /// operator's right operand, a subscript's key.
     pub(super) fn report_unmet_trait_impl_bound(
-        &self,
+        &mut self,
         ty: TypeId,
         items: &[CompilerItem],
         trait_arg: Option<TypeId>,
@@ -1668,6 +1677,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             };
             if owes {
                 self.defer_declared_bounds(param, *arg, bounds, span);
+                for bound in self.impl_member_bounds(header, param, &impl_args) {
+                    self.owe_members(MembersOwed {
+                        owner: *arg,
+                        each_element: param.is_pack,
+                        bound,
+                        span,
+                    });
+                }
                 // A closure bound is the parameter's too, read in the block's
                 // frame as the trait bounds are.
                 if let Some(sig) = param.fn_bound() {
@@ -1678,6 +1695,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             }
         }
+    }
+
+    /// The bounds of `param`, declared by the impl `header`, that say something
+    /// of their trait's associated types, read where `space` stands for the
+    /// impl's parameters. One naming a parameter `space` does not hold says
+    /// nothing until the call settles it.
+    fn impl_member_bounds(
+        &mut self,
+        header: &ImplHeader,
+        param: &ast::GenericParam,
+        space: &ParamSpace,
+    ) -> Vec<DeclaredBound> {
+        let unbound: Vec<&str> = (header.type_params.iter())
+            .map(|p| p.name.as_str())
+            .filter(|&name| !space.iter().any(|(held, _)| held.name == name))
+            .collect();
+        self.with_type_params_bound(space, |e| {
+            (param.bounds.iter())
+                .filter(|bound| !bound.assoc_types.is_empty() || !bound.assoc_bounds.is_empty())
+                .filter(|bound| !bound.reads_any(&unbound) && !bound.members_read_any(&unbound))
+                .filter_map(|bound| e.resolve_bound(bound))
+                .collect()
+        })
     }
 
     /// The slot each of impl block `block`'s parameters takes.
@@ -1811,7 +1851,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .keys()
             .filter_map(|slot| names.name_of(slot.index))
             .collect();
-        let reads_inferred = |bound: &ast::TraitBound| bound.reads_any(&inferred_names);
+        let reads_inferred = |bound: &ast::TraitBound| {
+            bound.reads_any(&inferred_names) || bound.members_read_any(&inferred_names)
+        };
         let reading: TypeArgMap = given
             .iter()
             .filter(|(slot, _)| {

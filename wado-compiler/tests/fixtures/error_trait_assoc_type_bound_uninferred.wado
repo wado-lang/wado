@@ -1,0 +1,17 @@
+// A parameter nothing settles is reported once, whatever a bound asks of its
+// associated type.
+
+trait Holder with () { type Item; }
+
+trait Scale<X> with () { fn scale(&self, by: X) -> X; }
+
+fn scaled<H: Holder<Item: Scale<X>>, X>(_h: Option<H>) {}
+
+export fn run() {
+    scaled(null);
+}
+
+__DATA__
+{
+  "compile_error": ":11:5: analysis error: cannot infer type parameter `H`, `X` of function `scaled`; add a turbofish (`scaled::<...>()`) or a type annotation"
+}

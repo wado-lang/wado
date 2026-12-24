@@ -3017,18 +3017,14 @@ impl TypeSystem {
         {
             return None;
         }
-        let affine_params = ctx.trait_ctx.affine_params();
-        let unmet = |param: &str, subjects: &[TypeId]| {
-            self.unmet_param_bound(
-                ctx,
-                def,
-                header,
-                param,
-                subjects,
-                &affine_params,
-                &[],
-                unsettled,
-            )
+        let names = ImplParamSlots::of(&header.ty, &header.type_params);
+        let unmet = |param: &str, arg: TypeId| {
+            let slot = TypeParamId {
+                owner: def,
+                index: names.of_name(param)?,
+            };
+            let slots = TypeArgMap::from_iter([(slot, arg)]);
+            self.unmet_slot_bound(ctx, def, &slots, unsettled)
         };
 
         // `impl<T: Bound> Trait for &T` writes no position, so `T` stands for
@@ -3037,7 +3033,7 @@ impl TypeSystem {
             && let ast::Type::Named(inner) = boxed.as_ref()
         {
             let pointee = receiver.and_then(|id| self.pointee_of(id))?;
-            return unmet(inner.name.as_str(), &[pointee]);
+            return unmet(inner.name.as_str(), pointee);
         }
         // An existence or bounds check that threaded no positions has nothing
         // to compare against.
@@ -3057,7 +3053,8 @@ impl TypeSystem {
                 let ast::Type::TypePackSpread(ast::NamedType { name, .. }) = elem else {
                     return None;
                 };
-                unmet(name.as_str(), type_args)
+                let pack = (self.type_table.borrow_mut()).make_tuple(type_args.to_vec());
+                unmet(name.as_str(), pack)
             });
         }
         None
@@ -3098,11 +3095,12 @@ impl TypeSystem {
             let subjects = self.bound_subjects(is_pack, type_arg);
             self.unmet_param_bound(
                 ctx,
-                def,
+                *slot,
                 header,
                 param,
                 &subjects,
                 &affine_params,
+                slots,
                 &at,
                 unsettled,
             )
@@ -3113,18 +3111,20 @@ impl TypeSystem {
     /// `subjects`, each taken whole, misses. The bound's own site says which
     /// trait it names and what it writes for that trait's parameters, so the
     /// check compares declarations rather than the spelling the impl header
-    /// happened to write.
+    /// happened to write. `at` spells what `slots` settles the parameters to.
     fn unmet_param_bound(
         &self,
         ctx: &Scope,
-        def: DefId,
+        slot: TypeParamId,
         header: &ImplHeader,
         param: &str,
         subjects: &[TypeId],
         affine_params: &[TypeId],
+        slots: &TypeArgMap,
         at: &[(FqTypeName, FqTypeName)],
         unsettled: Unsettled,
     ) -> Option<UnmetImplBound> {
+        let def = slot.owner;
         let declared = header.type_params.iter().find(|p| p.name == param)?;
         // A bound reading a slot only the trait arguments settle (`T: Add<R>`
         // in `impl<T: Add<R>, R> Add<Bx<R>> for Bx<T>`) is owed once the use
@@ -3153,8 +3153,14 @@ impl TypeSystem {
         subjects.iter().find_map(|&subject| {
             let missing = if !declared.is_affine && self.is_affine(subject, affine_params) {
                 UnmetKind::Affine
+            } else if let Some(trait_) = self.unmet_bound(ctx, subject, &bounds, unsettled) {
+                UnmetKind::Trait(trait_.clone())
             } else {
-                UnmetKind::Trait(self.unmet_bound(ctx, subject, &bounds, unsettled)?.clone())
+                let refuted = (self.solver()).members_refuted(self, ctx, slot, slots, subject);
+                refuted.then(|| UnmetKind::Members {
+                    block: def,
+                    slots: slots.clone(),
+                })?
             };
             Some(UnmetImplBound {
                 param: param.to_string(),
@@ -3185,6 +3191,12 @@ pub(super) enum Unsettled {
 
 pub(super) enum UnmetKind {
     Trait(FqTraitName),
+    /// The argument's impl binds an associated type a bound asks something else
+    /// of, `slots` being what the parameters of `block` stand for.
+    Members {
+        block: DefId,
+        slots: TypeArgMap,
+    },
     /// The parameter is not declared `affine`, and the argument is.
     Affine,
 }
@@ -3555,7 +3567,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             e.tysys
                                 .type_implements_trait(&e.annotate_ctx, subject, &trait_);
                         }
-                        e.enforce_assoc_type_bounds(subject, &bound, self_binding, span);
+                        e.enforce_assoc_type_bounds(subject, &bound, Some(binding), span);
                     });
                 }
             }
@@ -3706,14 +3718,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Hold `type_arg` to `bound`, owed by `param_name`: its trait, then what it
     /// says of the trait's associated types. A bound reading an open variable
-    /// waits for its answer, and may settle it.
+    /// waits for its answer, and may settle it. Whether nothing was reported,
+    /// as for [`Self::enforce_members`] and [`Self::enforce_pin`].
     fn enforce_declared_bound(
         &mut self,
         type_arg: TypeId,
         bound: &DeclaredBound,
         param_name: &str,
         span: Span,
-    ) {
+    ) -> bool {
         let (written, trait_, open) = {
             let table = self.tysys.type_table.borrow();
             let args = bound.trait_.args.iter();
@@ -3725,10 +3738,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             )
         };
         if !open {
-            if self.enforce_single_bound_args(type_arg, &written, Some(&trait_), param_name, span) {
-                self.enforce_members(type_arg, bound, span);
-            }
-            return;
+            return self.enforce_single_bound_args(
+                type_arg,
+                &written,
+                Some(&trait_),
+                param_name,
+                span,
+            ) && self.enforce_members(type_arg, bound, span);
         }
         let witness = self.mint_infer_var();
         self.equate(witness, type_arg);
@@ -3744,6 +3760,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             bound: bound.clone(),
             span,
         });
+        true
     }
 
     /// Whether one concrete type argument meets one trait bound — the primitive
@@ -3949,13 +3966,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// `bound` resolved in this frame with the bounds it puts on its trait's
     /// associated types, what it pins one to left out: that is
-    /// [`Self::enforce_pins`]'s to read. `None` where it puts none.
+    /// [`Self::enforce_pins`]'s to read. `None` where it puts none, or reads a
+    /// `Self` no receiver binds.
     fn asked_of_members(
         &mut self,
         bound: &ast::TraitBound,
         self_binding: Option<SelfBinding>,
     ) -> Option<DeclaredBound> {
-        if bound.assoc_bounds.is_empty() {
+        if bound.assoc_bounds.is_empty() || (self_binding.is_none() && bound.writes_self()) {
             return None;
         }
         let mut asking = bound.clone();
@@ -3966,19 +3984,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Hold `subject`, which meets `bound`, to what it says of its trait's
     /// associated types: `T: Holder<Item: Ord>` asks `Ord` of what `T`'s impl
     /// binds `Item` to.
-    pub(super) fn enforce_members(&mut self, subject: TypeId, bound: &DeclaredBound, span: Span) {
+    pub(super) fn enforce_members(
+        &mut self,
+        subject: TypeId,
+        bound: &DeclaredBound,
+        span: Span,
+    ) -> bool {
+        let mut met = true;
         for member in &bound.members {
             match &member.asks {
-                DeclaredAsk::Pin(expected) => {
+                &DeclaredAsk::Pin { ty, spreads_pack } => {
                     let pinned = PinnedMember {
                         name: member.name.clone(),
-                        spreads_pack: false,
+                        spreads_pack,
                     };
                     let trait_name = (self.tysys.type_table.borrow())
                         .decl_name(bound.trait_.decl)
                         .to_string();
-                    let expected = self.answer_frame_projections(*expected);
-                    self.enforce_pin(subject, &bound.trait_, &trait_name, pinned, expected, span);
+                    let expected = self.answer_frame_projections(ty);
+                    met &= self.enforce_pin(
+                        subject,
+                        &bound.trait_,
+                        &trait_name,
+                        pinned,
+                        expected,
+                        span,
+                    );
                 }
                 DeclaredAsk::Bounds(bounds) => {
                     let Some(ty) = self.member_on(subject, &bound.trait_, &member.name) else {
@@ -3989,11 +4020,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         format!("{}::{}", table.decl_name(bound.trait_.decl), member.name)
                     };
                     for bound in bounds {
-                        self.enforce_declared_bound(ty, bound, &owed_by, span);
+                        met &= self.enforce_declared_bound(ty, bound, &owed_by, span);
                     }
                 }
             }
         }
+        met
     }
 
     /// What `subject`, which meets `trait_`, has for the associated type `assoc`
@@ -4095,7 +4127,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         pinned: PinnedMember,
         expected: TypeId,
         span: Span,
-    ) {
+    ) -> bool {
         // The bound's own arguments pick its impl: `Mix<String, Out = B>` is
         // checked against `impl Mix<String>`, not whichever the trait's impls
         // agree on, which is nothing when they differ.
@@ -4125,20 +4157,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         trait_name: trait_name.to_string(),
                         span,
                     }));
-                return;
+                return true;
             }
             // A reference is not its referent: `from_iter` pushes the items it
             // is handed.
             Some(actual) if expected == actual || !self.decides_equality(expected, actual) => {
-                return;
+                return true;
             }
             Some(actual) => self.tysys.type_table.borrow().name(actual),
-            None if undecided => return,
+            None if undecided => return true,
             // No instance answers: a parameter's member is what the bounds in
             // force say, and no other type where they say none.
             None => match self.assoc_in_force(type_arg, trait_, &pinned.name, expected) {
                 Some(actual) => actual,
-                None => return,
+                None => return true,
             },
         };
         let tt = self.tysys.type_table.borrow();
@@ -4152,6 +4184,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             actual,
             span,
         });
+        false
     }
 
     /// The member `type_arg`'s `trait_` binds `assoc` to as the solver reads

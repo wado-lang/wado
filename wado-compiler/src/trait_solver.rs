@@ -19,7 +19,7 @@ pub use coherence::{CoherenceError, mark_rejected};
 pub use derive::{derive, derive_alongside, pair_comparisons, sourced, written_over};
 pub use holds::{
     Asking, Holds, ImplBinding, MemberRead, Verdict, assoc_is, comparison_row, holds,
-    holds_with_args, impl_binding, member, names_unanswered, newtype_base, owed,
+    holds_with_args, impl_binding, member, members_refuted, names_unanswered, newtype_base, owed,
     written_comparison,
 };
 pub use program::{

@@ -27,8 +27,9 @@ use crate::trait_solver::{
     Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict,
     WrittenArgs, answering_link, assoc_is, bound_candidates, bound_candidates_at_any_args,
     candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
-    impl_binding, instance_candidates, mark_rejected, member, names_unanswered, newtype_base, owed,
-    pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
+    impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
+    newtype_base, owed, pair_comparisons, rank, rank_open, sourced, written_comparison,
+    written_over,
 };
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
@@ -653,7 +654,7 @@ impl Lowering {
             .filter_map(|member| {
                 let known = self.known_member(member.declaring, &member.name);
                 let asks = match &member.asks {
-                    DeclaredAsk::Pin(ty) => Asked::Pin(pinned(ty).ok()?),
+                    DeclaredAsk::Pin { ty, .. } => Asked::Pin(pinned(ty).ok()?),
                     DeclaredAsk::Bounds(bounds) => {
                         match bounds.iter().map(&lower).collect::<Result<_, _>>() {
                             Ok(bounds) => Asked::Bounds(bounds),
@@ -3097,6 +3098,43 @@ impl SolverBridge {
             Err(Unsaid::Failed | Unsaid::Open) => true,
             Err(Unsaid::Unsayable) => false,
         }
+    }
+
+    /// Whether `subject`, given for `param` of an impl block, meets the traits
+    /// `param` is bounded by but not what a bound says of their associated
+    /// types. `slots` is what a use settles the block's parameters to. A type
+    /// the lowering cannot say, and a variable yet to settle, refute nothing.
+    pub(super) fn members_refuted(
+        &self,
+        tysys: &TypeSystem,
+        ctx: &scope::Scope,
+        param: TypeParamId,
+        slots: &TypeArgMap,
+        subject: TypeId,
+    ) -> bool {
+        let Some((def, param_slots, at)) = self.impl_param(param) else {
+            return false;
+        };
+        if (def.params[at].bounds.iter()).all(|bound| bound.members.is_empty()) {
+            return false;
+        }
+        let literal = |var: TypeId| ctx.awaits_literal(var);
+        let variables = Variables::Asked {
+            literal: &literal,
+            refused: None,
+        };
+        let Ok((env, subject)) = self.env_for(tysys, ctx, subject, variables) else {
+            return false;
+        };
+        let params: Vec<Option<SolverType>> = (param_slots.iter())
+            .map(|slot| {
+                let owner = param.owner;
+                let index = (*slot)?;
+                let &given = slots.get(&TypeParamId { owner, index })?;
+                Some(self.env_for(tysys, ctx, given, variables).ok()?.1)
+            })
+            .collect();
+        members_refuted(&self.program, &env, def, &params, at, &subject)
     }
 
     /// Each anonymous shape `id` is built over, with its lowering: what a

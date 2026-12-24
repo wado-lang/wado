@@ -4616,6 +4616,15 @@ pub fn repeat_outside_signature(element: &str) -> String {
 }
 
 impl Type {
+    /// Whether this type mentions one of `names`, at any depth.
+    pub fn mentions_any(&self, names: &[impl AsRef<str>]) -> bool {
+        let mut mentioned = Vec::new();
+        self.mentioned_names(&mut mentioned);
+        mentioned
+            .iter()
+            .any(|m| names.iter().any(|name| name.as_ref() == m))
+    }
+
     /// Every identifier this type mentions, at any depth. A caller matching
     /// them against a declaration's parameter names learns which of those the
     /// type determines — a name that is really a concrete type simply matches
@@ -4974,6 +4983,15 @@ pub struct AssocTypeBound {
     pub span: Span,
 }
 
+impl AssocTypeBound {
+    /// Whether the right side is a tuple a pack is spread in
+    /// (`Items = [..F]`), which takes the elements of a tuple alone.
+    pub fn spreads_pack(&self) -> bool {
+        matches!(&self.ty, Type::Tuple(elements)
+            if elements.iter().any(|e| matches!(e, Type::TypePackSpread(_))))
+    }
+}
+
 /// Bounds on an associated type inside a trait bound, e.g. `Item: Ord + Eq` in
 /// `Holder<Item: Ord + Eq>`.
 #[derive(Debug, Clone)]
@@ -5040,13 +5058,17 @@ impl TraitBound {
 
     /// Whether a trait argument the bound writes mentions one of `names`.
     pub fn reads_any(&self, names: &[impl AsRef<str>]) -> bool {
-        let mut mentioned = Vec::new();
-        for arg in &self.type_args {
-            arg.mentioned_names(&mut mentioned);
-        }
-        mentioned
+        self.type_args.iter().any(|arg| arg.mentions_any(names))
+    }
+
+    /// Whether what the bound says of its trait's associated types mentions one
+    /// of `names`.
+    pub fn members_read_any(&self, names: &[impl AsRef<str>]) -> bool {
+        self.assoc_types
             .iter()
-            .any(|m| names.iter().any(|name| name.as_ref() == m))
+            .any(|pin| pin.ty.mentions_any(names))
+            || (self.nested_bounds())
+                .any(|bound| bound.reads_any(names) || bound.members_read_any(names))
     }
 
     /// Whether any type the bound writes is rooted at `Self`, so reading it
@@ -5073,6 +5095,15 @@ impl TraitBound {
     /// The bounds it puts on its trait's associated types.
     pub fn nested_bounds(&self) -> impl Iterator<Item = &Self> {
         self.assoc_bounds.iter().flat_map(|assoc| &assoc.bounds)
+    }
+
+    /// Every pin the bound writes, those of its [`Self::nested_bounds`]
+    /// included.
+    pub fn pins(&self) -> Vec<&AssocTypeBound> {
+        self.assoc_types
+            .iter()
+            .chain(self.nested_bounds().flat_map(Self::pins))
+            .collect()
     }
 
     /// [`Type::substituted`] applied to every type the bound writes.

@@ -192,18 +192,15 @@ pub(super) struct ProjectionLink {
 #[derive(Clone)]
 pub(super) struct PinnedMember {
     pub(super) name: String,
-    /// The right side is a tuple a pack is spread in (`Items = [..F]`), which
-    /// takes the elements of a tuple alone.
+    /// [`ast::AssocTypeBound::spreads_pack`].
     pub(super) spreads_pack: bool,
 }
 
 impl PinnedMember {
     pub(super) fn of(pin: &ast::AssocTypeBound) -> Self {
-        let spreads_pack = matches!(&pin.ty, ast::Type::Tuple(elements)
-            if elements.iter().any(|e| matches!(e, ast::Type::TypePackSpread(_))));
         Self {
             name: pin.name.clone(),
-            spreads_pack,
+            spreads_pack: pin.spreads_pack(),
         }
     }
 }
@@ -1642,12 +1639,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Ask `owed` at what its variables settled to, itself back where its owner
     /// or an argument of its trait is still open. An owner that does not meet
-    /// the bound has no such members, and is reported where the bound is asked.
+    /// the bound has no such members, and is reported where the bound is asked,
+    /// as one naming the error type has been.
     fn ask_members(&mut self, mut owed: Box<MembersOwed>) -> Option<Box<MembersOwed>> {
         owed.owner = self.apply_infer_holes(owed.owner);
         owed.bound = owed.bound.map_types(&mut |ty| self.apply_infer_holes(ty));
-        let trait_ = &owed.bound.trait_;
-        if !self.is_settled(owed.owner) || trait_.args.iter().any(|&arg| !self.is_settled(arg)) {
+        let names = || std::iter::once(owed.owner).chain(owed.bound.trait_.args.iter().copied());
+        if names().any(|ty| self.tysys.type_table.borrow().mentions_error(ty)) {
+            return None;
+        }
+        if names().any(|ty| !self.is_settled(ty)) {
             return Some(owed);
         }
         self.in_body_frame(|this| {
@@ -1956,11 +1957,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(trait_args) = self.trait_args_at(link.trait_, owner, written) else {
             return true;
         };
-        let forwarded = self
-            .scope_type_param_ids()
-            .owns(&self.tysys.type_table.borrow(), owner);
-        let Some(answer) =
-            self.bound_projection(owner, forwarded, link.trait_, trait_args, &link.assoc)
+        let Some(answer) = self.bound_projection(owner, link.trait_, trait_args, &link.assoc)
         else {
             return true;
         };

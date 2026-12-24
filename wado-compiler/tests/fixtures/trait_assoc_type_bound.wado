@@ -191,3 +191,94 @@ fn stocked<S: Stock>(s: &S) -> String {
 test "on a family and its parameter" {
     assert stocked(&true) == "9";
 }
+
+fn settled<S: Shelf<Slot: Holder<Item = X>>, X: Default>(_s: &S) -> X { return X::default(); }
+
+fn settled_through<S: Shelf<Slot: Holder<Item = Y>>, Y: Default>(s: &S) -> Y { return settled(s); }
+
+struct Point { x: i32, y: String }
+
+struct AtPoint {}
+
+impl Holder for AtPoint {
+    type Item = Point;
+    fn held(&self) -> Point { return Point { x: 3, y: "p" }; }
+}
+
+fn fields<H: Holder<Item: ReflectStruct<FieldTypes = [..F]>>, ..F: Display>(h: &H) -> String {
+    return joined(&h.held());
+}
+
+fn joined<P: ReflectStruct<FieldTypes = [..F]>, ..F: Display>(p: &P) -> String {
+    let mut out = "";
+    for let f of ReflectStruct::<P>::members() { out.push_str(`${f.get(p)};`); }
+    return out;
+}
+
+trait Taken with () { fn taken(&self) -> String; }
+
+impl<A: Display, S: Shelf<Slot: Holder<Item = A>>> Taken for S {
+    fn taken(&self) -> String {
+        let item: A = self.slot().held();
+        return `${item}`;
+    }
+}
+
+struct Around<S> { s: S }
+
+impl<A: Display, S: Shelf<Slot: Holder<Item = A>>> Around<S> {
+    fn taken_inside(&self) -> String {
+        let item: A = self.s.slot().held();
+        return `${item}`;
+    }
+}
+
+test "a pin inside a bound settles a parameter" {
+    let zero: i32 = settled(&Box1 { n: 1 });
+    assert zero == 0;
+    assert settled_through(&Box1 { n: 1 }) == 0;
+    assert fields(&AtPoint {}) == "3;p;";
+    assert Box1 { n: 4 }.taken() == Around { s: Box1 { n: 4 } }.taken_inside();
+}
+
+struct Pair<T> { a: T, b: T }
+
+impl<T: Holder<Item: Eq>> Pair<T> {
+    fn same(&self) -> bool { return self.a.held() == self.b.held(); }
+}
+
+impl<T: Holder<Item: Eq>> Eq for Pair<T> {
+    fn eq(&self, other: &Self) -> bool { return self.a.held() == other.a.held(); }
+}
+
+fn paired<T: Holder<Item: Eq>>(a: T, b: T) -> bool { return Pair { a, b }.same(); }
+
+test "on the receiver of a method and an operator" {
+    let p = Pair { a: Num { n: 1 }, b: Num { n: 1 } };
+    assert p.same();
+    assert p == Pair { a: Num { n: 1 }, b: Num { n: 2 } };
+    assert !paired(Num { n: 1 }, Num { n: 2 });
+}
+
+trait Rated: Holder<Item: Scale<Self::By>> with () { type By; }
+
+impl Rated for Num { type By = i64; }
+
+fn rated<R: Rated>(r: &R, by: R::By) -> R::By { return r.held().scale(by); }
+
+trait Grow<X> with () { fn grow(&self, by: X) -> X; }
+
+trait Weighed: Holder<Item: Grow<Self>> with () {}
+
+impl Grow<Num> for i32 { fn grow(&self, by: Num) -> Num { return Num { n: by.n * *self }; } }
+
+impl Weighed for Num {}
+
+struct Desk {}
+
+impl Desk { fn weigh<W: Weighed>(&self, w: &W, by: W) -> W { return w.held().grow(by); } }
+
+test "on a supertrait, read at the implementing type" {
+    assert rated(&Num { n: 7 }, 6) == 42;
+    assert Desk {}.weigh(&Num { n: 7 }, Num { n: 2 }).n == 14;
+}

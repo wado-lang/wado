@@ -53,7 +53,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// A specifier binds under any tag, whether or not the tag renders the
     /// hole, so the check reads the declared bounds rather than a call.
     pub(super) fn check_hole_format_trait(
-        &self,
+        &mut self,
         hole_type: TypeId,
         spec: Option<&str>,
         span: Span,

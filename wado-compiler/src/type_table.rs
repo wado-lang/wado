@@ -8004,10 +8004,10 @@ impl DeclaredBound {
         let same_member = |a: &DeclaredMember<TypeId, Self>, b: &DeclaredMember<TypeId, Self>| {
             (a.declaring, &a.name) == (b.declaring, &b.name)
                 && match (&a.asks, &b.asks) {
-                    (DeclaredAsk::Pin(a), DeclaredAsk::Pin(b)) => a == b,
+                    (DeclaredAsk::Pin { ty: a, .. }, DeclaredAsk::Pin { ty: b, .. }) => a == b,
                     (DeclaredAsk::Bounds(a), DeclaredAsk::Bounds(b)) => Self::all_same(a, b),
-                    (DeclaredAsk::Pin(_), DeclaredAsk::Bounds(_))
-                    | (DeclaredAsk::Bounds(_), DeclaredAsk::Pin(_)) => false,
+                    (DeclaredAsk::Pin { .. }, DeclaredAsk::Bounds(_))
+                    | (DeclaredAsk::Bounds(_), DeclaredAsk::Pin { .. }) => false,
                 }
         };
         (self.trait_.decl, &self.trait_.args) == (other.trait_.decl, &other.trait_.args)
@@ -8057,7 +8057,10 @@ impl<T, B> DeclaredMember<T, B> {
         bound: impl Fn(&mut C, &B) -> Option<D>,
     ) -> DeclaredMember<U, D> {
         let asks = match &self.asks {
-            DeclaredAsk::Pin(ty) => DeclaredAsk::Pin(pin(cx, ty)),
+            DeclaredAsk::Pin { ty, spreads_pack } => DeclaredAsk::Pin {
+                ty: pin(cx, ty),
+                spreads_pack: *spreads_pack,
+            },
             DeclaredAsk::Bounds(bounds) => {
                 DeclaredAsk::Bounds(bounds.iter().filter_map(|b| bound(cx, b)).collect())
             }
@@ -8072,7 +8075,11 @@ impl<T, B> DeclaredMember<T, B> {
 
 #[derive(Clone, Debug)]
 pub enum DeclaredAsk<T, B> {
-    Pin(T),
+    Pin {
+        ty: T,
+        /// [`ast::AssocTypeBound::spreads_pack`].
+        spreads_pack: bool,
+    },
     Bounds(Vec<B>),
 }
 

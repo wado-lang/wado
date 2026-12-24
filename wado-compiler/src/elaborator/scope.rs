@@ -16,7 +16,7 @@ use crate::ast;
 use crate::compiler_host::CompilerHost;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::tir::{TraitRef, TypeId, TypeParamId};
+use crate::tir::{ResolvedType, TraitRef, TypeId, TypeParamId};
 use crate::trait_solver::param_runs;
 use crate::type_table::{DeclaredBound, DeclaredMember, DeclaredParam, TypeTable};
 
@@ -44,6 +44,15 @@ impl ScopeParams {
         table
             .type_param_id(t)
             .is_some_and(|id| self.0.contains(&id))
+    }
+
+    /// Whether `t` is [owned](Self::owns), or a projection off one that is.
+    pub(super) fn own_projection(&self, table: &TypeTable, t: TypeId) -> bool {
+        let mut root = t;
+        while let ResolvedType::AssocTypeProjection { param_id, .. } = table.get(root) {
+            root = *param_id;
+        }
+        self.owns(table, root)
     }
 
     /// Whether `t` spreads a pack the scope does not own, which only the

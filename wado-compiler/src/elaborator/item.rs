@@ -611,7 +611,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             .iter()
             .filter(|p| p.name == target_name)
             .flat_map(|p| &p.bounds)
-            .flat_map(|bound| &bound.assoc_types)
+            .flat_map(ast::TraitBound::pins)
         {
             let mut named = Vec::new();
             assoc.ty.mentioned_names(&mut named);
@@ -888,7 +888,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
                 if self.tysys.resolutions.bound_decl(bound).is_none() {
                     continue;
                 }
-                for assoc in &bound.assoc_types {
+                for assoc in bound.pins() {
                     let mut named = Vec::new();
                     assoc.ty.mentioned_names(&mut named);
                     if named.iter().any(|n| slots.of_name(n).is_some()) {
@@ -923,7 +923,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         }
         for param in &impl_block.type_params {
             for bound in &param.bounds {
-                for assoc in &bound.assoc_types {
+                for assoc in bound.pins() {
                     assoc.ty.mentioned_names(&mut named);
                 }
                 if let Some(sig) = &bound.fn_signature {

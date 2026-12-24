@@ -2021,7 +2021,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// the reason chain saying why. Under `#![no_prelude]` the trait is absent,
     /// and no chain explains its absence.
     fn operator_not_implemented(
-        &self,
+        &mut self,
         op: BinaryOp,
         left: TypeId,
         right: TypeId,
