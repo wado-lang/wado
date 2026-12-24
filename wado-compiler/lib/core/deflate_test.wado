@@ -749,6 +749,22 @@ test "InflateStream goes on after a final block where the caller asks" {
     assert stream.update(&copied) matches { Ok(got) && got.output == hello };
 }
 
+// What `input`, fed in pieces of `piece` bytes, decompresses to by its final
+// block, and how much of it that took.
+
+fn inflate_pieces(input: &ByteList, piece: i32) -> [ByteList, i32] {
+    let mut inflate = InflateStream::new(Format::Raw);
+    let mut out: ByteList = [];
+    let mut taken = 0;
+    for let mut at = 0; !inflate.is_finished(); at += piece {
+        let end = i32::min(at + piece, input.len());
+        let got = inflate.update(input[at..<end] as ByteSlice).unwrap();
+        out.extend(&got.output);
+        taken += got.consumed;
+    }
+    return [out, taken];
+}
+
 test "InflateStream gives the same output however its input is split" {
     let data = make_wordy(5000);
     let noise = make_incompressible(400);
@@ -771,17 +787,7 @@ test "InflateStream gives the same output however its input is split" {
     input.extend(&stream.finish());
     input.push(0xAA);
     for let piece of [1, 2, 7, 300, input.len()] as List<i32> {
-        let mut inflate = InflateStream::new(Format::Raw);
-        let mut out: ByteList = [];
-        let mut taken = 0;
-        for let mut at = 0; !inflate.is_finished(); at += piece {
-            let end = i32::min(at + piece, input.len());
-            let Ok(got) = inflate.update(input[at..<end] as ByteSlice) else {
-                unreachable();
-            };
-            out.extend(&got.output);
-            taken += got.consumed;
-        }
+        let [out, taken] = inflate_pieces(&input, piece);
         assert out == expected && taken == input.len() - 1;
     }
 }
@@ -897,11 +903,8 @@ test "InflateStream refuses next_stream before the end" {
 test "fixed and dynamic blocks follow each other in any order" {
     let data = make_wordy(1500);
     let mut fixed = DeflateStream::new(Format::Raw, DEFAULT_COMPRESSION, Strategy::Fixed);
-    let mut fixed_block = fixed.update(&data);
-    fixed_block.extend(&fixed.flush());
-    let mut dynamic = DeflateStream::new(Format::Raw);
-    let mut dynamic_block = dynamic.update(&data);
-    dynamic_block.extend(&dynamic.flush());
+    let fixed_block = flush_pieces(&mut fixed, &data, data.len());
+    let dynamic_block = flush_pieces(&mut DeflateStream::new(Format::Raw), &data, data.len());
     // BTYPE (RFC 1951 section 3.2.3), above the BFINAL bit.
     assert fixed_block[0] >> 1 & 3 == 1 && dynamic_block[0] >> 1 & 3 == 2;
 
@@ -916,13 +919,8 @@ test "fixed and dynamic blocks follow each other in any order" {
     assert decompress(&input, Format::Raw).unwrap() == expected;
 
     for let piece of [1, 7] as List<i32> {
-        let mut stream = InflateStream::new(Format::Raw);
-        let mut output: ByteList = [];
-        for let mut at = 0; at < input.len(); at += piece {
-            let end = i32::min(at + piece, input.len());
-            output.extend(&stream.update(input.slice(at, end) as ByteSlice).unwrap().output);
-        }
-        assert stream.is_finished() && output == expected;
+        let [out, taken] = inflate_pieces(&input, piece);
+        assert out == expected && taken == input.len();
     }
 }
 
