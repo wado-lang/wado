@@ -495,9 +495,11 @@ impl AstVisitor<'_> for SpanCollector {
             // Both segments of `ns::Trait`, as for a namespaced type.
             self.spans.insert(bound.span.start, token_type::TYPE);
             self.spans.insert(bound.name_span.start, token_type::TYPE);
-            // `Output` in `Builder<Output = T>` names an associated type.
-            for assoc in &bound.assoc_types {
-                self.spans.insert(assoc.span.start, token_type::TYPE);
+            // `Output` in `Builder<Output = T>` and `Builder<Output: Eq>`
+            // names an associated type.
+            let pinned = bound.assoc_types.iter().map(|assoc| assoc.span);
+            for span in pinned.chain(bound.assoc_bounds.iter().map(|assoc| assoc.span)) {
+                self.spans.insert(span.start, token_type::TYPE);
             }
         }
         ast::walk_trait_bounds(self, bounds);
@@ -1159,12 +1161,17 @@ mod tests {
         assert_eq!(kind_of(&tokens, src, 1, "Opt"), token_type::TYPE);
     }
 
-    /// `Output` in `Builder<Output = T>` names an associated type.
+    /// `Output` names an associated type in `Builder<Output = T>` and in
+    /// `Builder<Output: Eq>`.
     #[test]
     fn an_associated_type_binding_is_a_type() {
-        let src = "fn f<\n    B: Builder<Output = i32>,\n>() {}\n";
-        let tokens = compute(src, None);
-        assert_eq!(kind_of(&tokens, src, 1, "Output"), token_type::TYPE);
+        for src in [
+            "fn f<\n    B: Builder<Output = i32>,\n>() {}\n",
+            "fn f<\n    B: Builder<Output: Eq>,\n>() {}\n",
+        ] {
+            let tokens = compute(src, None);
+            assert_eq!(kind_of(&tokens, src, 1, "Output"), token_type::TYPE);
+        }
     }
 
     /// A type pack's member sits in a type position and is one — at its
