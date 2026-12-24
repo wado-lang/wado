@@ -173,7 +173,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         // Before the record, which then holds what stands in for a slot
         // deferred.
-        self.defer_uninferred_static_method_type_args(callee, &mut static_args, call.span);
+        self.defer_uninferred_static_method_type_args(
+            callee,
+            &mut static_args,
+            Some(receiver_type),
+            call.span,
+        );
         // Record `[impl_args, method_args]` — the same order
         // `lookup_static_method_param_types` substitutes in — since reify
         // needs both halves to rebuild the mangled `__<Type>__<method>`.

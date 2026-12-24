@@ -30,23 +30,11 @@ use crate::type_table::{DeclaredBound, Meet, TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
-<<<<<<< HEAD
-    CallSolve, DefaultTypeBinding, SettledAs, impl_slot_bindings, slot_type_bindings,
-||||||| 4d0464ba83c
-    CallSolve, DefaultTypeBinding, SettledAs, impl_slot_bindings, slot_names, slot_type_bindings,
-=======
     CallSolve, DefaultTypeBinding, SettledAs, SettledFrame, bind_nearer, impl_slot_bindings,
-    slot_names, slot_type_bindings,
->>>>>>> origin/main
+    slot_type_bindings,
 };
 use super::infer::{infer_var_answers, unify};
-<<<<<<< HEAD
-use super::infer_hole::{BoundRows, MembersOwed, Obligation, SlotBound};
-||||||| 4d0464ba83c
-use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
-=======
-use super::infer_hole::{BoundRows, BoundSite, DeclaredBound, Obligation};
->>>>>>> origin/main
+use super::infer_hole::{BoundRows, BoundSite, MembersOwed, Obligation, SlotBound};
 use super::instantiate::Instantiated;
 use super::operators::collect_compound_hoists;
 use super::operators::receiver_subscripts_of;
@@ -1647,24 +1635,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let Some(declared) = header.type_params.iter().find(|p| p.name == param.name) else {
                 continue;
             };
-<<<<<<< HEAD
             for bound in &self.impl_trait_bounds(declared, &site) {
-||||||| 4d0464ba83c
-            let bounds = self.declared_bounds(
-                declared,
-                None,
-                &impl_args,
-                BoundRows::All(&EffectRows::default()),
-            );
-            for bound in &bounds {
-=======
-            let site = BoundSite {
-                impl_args: &impl_args,
-                ..BoundSite::AS_WRITTEN
-            };
-            let bounds = self.declared_bounds(declared, site);
-            for bound in &bounds {
->>>>>>> origin/main
                 self.settle_bound_args_by_sole_impl(*arg, bound);
             }
         }
@@ -1706,24 +1677,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 );
             }
-<<<<<<< HEAD
             let bounds = self.impl_trait_bounds(param, &site);
-||||||| 4d0464ba83c
-            let mut bounds = self.declared_bounds(
-                param,
-                None,
-                &impl_args,
-                BoundRows::All(&EffectRows::default()),
-            );
-            bounds.retain(|bound| !reads_unbound(bound));
-=======
-            let site = BoundSite {
-                impl_args: &impl_args,
-                ..BoundSite::AS_WRITTEN
-            };
-            let mut bounds = self.declared_bounds(param, site);
-            bounds.retain(|bound| !reads_unbound(bound));
->>>>>>> origin/main
             let owes = matches!(owed, OwedBounds::All) || {
                 let tt = self.tysys.type_table.borrow();
                 !tt.infer_vars_in(*arg).is_empty()
@@ -1801,9 +1755,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.at_impl_site(site, |e| {
             e.declared_bounds(
                 &readable,
-                site.self_binding,
-                &site.params,
-                BoundRows::All(&EffectRows::default()),
+                BoundSite {
+                    self_binding: site.self_binding,
+                    impl_args: &site.params,
+                    rows: BoundRows::AsWritten,
+                },
             )
         })
     }
@@ -1822,7 +1778,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .filter(|bound| {
                     !bound.reads_any(&site.unbound) && !bound.members_read_any(&site.unbound)
                 })
-                .filter_map(|bound| e.resolve_bound(bound))
+                .filter_map(|bound| e.declared_bound(bound))
                 .collect()
         })
     }
@@ -2321,12 +2277,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         explicit: Vec<TypeId>,
         input: MethodInferenceInput<'_>,
-        site: BoundSite<'_>,
     ) -> Vec<TypeId> {
         if !self.turbofish_leaves_slot(&explicit, input.slots.len()) {
             return explicit;
         }
-        let inferred = self.infer_method_type_args(input, site);
+        let inferred = self.infer_method_type_args(input);
         if explicit.is_empty() {
             return inferred;
         }
@@ -2365,7 +2320,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             rows: BoundRows::All(&effect_rows),
         };
         let mut type_args = self.with_type_params_bound(impl_args, |e| {
-            e.resolve_method_type_args(explicit, input, site)
+            e.resolve_method_type_args(explicit, input)
         });
         self.settle_unreached_packs(own_params, slots, &mut type_args, &reached);
         let subst = self
@@ -2385,11 +2340,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// re-resolve the method's AST: a fresh scope would report spurious errors for
     /// a `Self::Item`. An unbound parameter is its variable, blamed at the
     /// call.
-    fn infer_method_type_args(
-        &mut self,
-        input: MethodInferenceInput<'_>,
-        site: BoundSite<'_>,
-    ) -> Vec<TypeId> {
+    fn infer_method_type_args(&mut self, input: MethodInferenceInput<'_>) -> Vec<TypeId> {
         let MethodInferenceInput {
             slots,
             own_params,
@@ -2402,14 +2353,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             declaring_module,
             impl_args: _,
             inst,
-<<<<<<< HEAD
             ..
-||||||| 4d0464ba83c
-            span,
-            ..
-=======
-            span,
->>>>>>> origin/main
         } = input;
 
         // The declaration dispatch selected, in both its forms: the slots to
@@ -2468,18 +2412,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // body's sweep, so nothing needs classifying here: what an
         // enclosing generic happens to be named cannot be confused with it.
         self.record_instantiation(inst, &inferred);
-<<<<<<< HEAD
-||||||| 4d0464ba83c
-        self.link_deferred_assoc_equalities(
-            &method_type_params,
-            &names,
-            &inferred,
-            Some(self_binding),
-            span,
-        );
-=======
-        self.link_deferred_assoc_equalities(&method_type_params, &names, &inferred, site, span);
->>>>>>> origin/main
         inferred
     }
 

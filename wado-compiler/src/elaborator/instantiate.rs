@@ -14,13 +14,7 @@ use crate::type_table::TypeTable;
 use super::Elaborator;
 use super::call::slot_names;
 use super::coercion::ExpectedReturn;
-<<<<<<< HEAD
-use super::infer_hole::{BoundRows, SlotBound};
-||||||| 4d0464ba83c
-use super::infer_hole::{BoundRows, DeclaredBound};
-=======
-use super::infer_hole::{BoundRows, BoundSite, DeclaredBound};
->>>>>>> origin/main
+use super::infer_hole::{BoundRows, BoundSite, SlotBound};
 use super::scope::ParamRef;
 use super::trait_query::{SelfBinding, spelled_at};
 use super::type_resolution::ParamSpace;
@@ -561,16 +555,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         param: &GenericParam,
         site: BoundSite<'_>,
         at_slots: &[(FqTypeName, FqTypeName)],
-<<<<<<< HEAD
     ) -> Vec<SlotBound> {
-        let mut bounds = self.declared_bounds(param, self_binding, impl_args, BoundRows::Unbound);
-||||||| 4d0464ba83c
-    ) -> Vec<DeclaredBound> {
-        let mut bounds = self.declared_bounds(param, self_binding, impl_args, BoundRows::Unbound);
-=======
-    ) -> Vec<DeclaredBound> {
         let mut bounds = self.declared_bounds(param, site);
->>>>>>> origin/main
         for bound in &mut bounds {
             bound.trait_ = spelled_at(&bound.trait_, at_slots);
         }

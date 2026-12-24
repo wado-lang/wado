@@ -1186,7 +1186,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let mut out = Vec::with_capacity(written.len());
         for (param, &id) in written.iter().zip(&params) {
             let bounds = self.resolve_bounds(&param.bounds);
-            self.give_assoc_param_bounds(id, &bounds);
+            self.give_resolved_bounds(id, bounds.clone());
             out.push(bounds);
         }
         out
@@ -1195,7 +1195,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// Each of `bounds` naming a trait, resolved in this frame.
     fn resolve_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<DeclaredBound> {
         (bounds.iter())
-            .filter_map(|bound| self.resolve_bound(bound))
+            .filter_map(|bound| self.declared_bound(bound))
             .collect()
     }
 
@@ -1214,36 +1214,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         Some(TraitRef::new(decl, args))
     }
 
-<<<<<<< HEAD
-||||||| 4d0464ba83c
-    /// The `bounds` naming a trait among those a header writes, with the
-    /// associated types each pins, resolved in the header's frame.
-    fn resolve_header_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<HeaderBound> {
-        bounds
-            .iter()
-            .filter_map(|bound| {
-                let trait_ = self.trait_ref_of(bound)?;
-                let pins = bound
-                    .assoc_types
-                    .iter()
-                    .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
-                    .collect();
-                Some(HeaderBound { trait_, pins })
-            })
-            .collect()
-    }
-
-=======
-    /// The `bounds` naming a trait among those a header writes, with the
-    /// associated types each pins, resolved in the header's frame.
-    fn resolve_header_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<DeclaredBound> {
-        bounds
-            .iter()
-            .filter_map(|bound| self.declared_bound(bound))
-            .collect()
-    }
-
->>>>>>> origin/main
     /// Report each of a generic associated type's `params` that is not a plain
     /// type parameter. A projection supplies one type per parameter, so a pack,
     /// an effect or a default has nothing to take.
@@ -2149,7 +2119,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let own_bound = ScopedBound {
             resolved: Some(DeclaredBound {
                 trait_: TraitRef::new(trait_def, own),
-                pins: Vec::new(),
+                members: Vec::new(),
             }),
             ..ScopedBound::new(
                 ast::TraitBound {

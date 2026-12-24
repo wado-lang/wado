@@ -17,13 +17,7 @@ use super::callee::CalleeRef;
 use super::coercion::{Evidence, ExpectedReturn, PendingLiterals, ReturnHints, answers_last};
 use super::expr::BareCase;
 use super::infer::unify;
-<<<<<<< HEAD
-use super::infer_hole::{BoundRows, PinnedMember, uninferable_type_param};
-||||||| 4d0464ba83c
-use super::infer_hole::{BoundRows, uninferable_type_param};
-=======
-use super::infer_hole::{BoundRows, BoundSite, uninferable_type_param};
->>>>>>> origin/main
+use super::infer_hole::{BoundRows, BoundSite, PinnedMember, uninferable_type_param};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, static_slot_owner};
 use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope};
@@ -206,9 +200,6 @@ pub(super) struct StaticTypeArgs {
     /// The signature the call solved, `None` where none answers.
     pub(super) sig: Option<MethodSig>,
     pub(super) impl_args: Vec<TypeId>,
-    /// The declaring block's parameters, which the method's bounds may name,
-    /// each with its place in `impl_args`.
-    pub(super) impl_params: Vec<(ParamRef, usize)>,
     pub(super) method_args: Vec<TypeId>,
     /// What the call binds the method's own effect parameters to.
     pub(super) effect_rows: EffectRows,
@@ -951,23 +942,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &links.owners,
             &links.names,
             &inst.vars,
-<<<<<<< HEAD
-            links.self_binding,
-            BoundRows::Unbound,
-            links.span,
-        );
-        self.owe_member_bounds(
-            &links.owners,
-            &inst.vars,
-            links.self_binding,
-            BoundRows::Unbound,
-||||||| 4d0464ba83c
-            links.self_binding,
-=======
             links.bound_site(),
->>>>>>> origin/main
             links.span,
         );
+        self.owe_member_bounds(&links.owners, &inst.vars, links.bound_site(), links.span);
         self.run_obligations();
     }
 
@@ -3950,46 +3928,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ),
         };
 
-<<<<<<< HEAD
-        let mut new_args: Vec<TypeId> = Vec::with_capacity(n);
-        for (i, p) in space.iter().enumerate() {
-            if !unresolved(self, i) {
-                new_args.push(type_args[i]);
-                continue;
-            }
-            let bounds = self.declared_bounds(p, None, &[], BoundRows::All(effect_rows));
-            let stand_in = self.defer_slot(
-                type_args.get(i).copied(),
-                span,
-                owner.clone(),
-                p.name.clone(),
-                bounds,
-            );
-            new_args.push(stand_in);
-        }
-        *type_args = new_args;
-||||||| 4d0464ba83c
-        let mut new_args: Vec<TypeId> = Vec::with_capacity(n);
-        for (i, p) in space.iter().enumerate() {
-            if !unresolved(self, i) {
-                new_args.push(type_args[i]);
-                continue;
-            }
-            let bounds = self.declared_bounds(p, None, &[], BoundRows::All(effect_rows));
-            let stand_in = self.defer_slot(
-                type_args.get(i).copied(),
-                span,
-                owner.clone(),
-                p.name.clone(),
-                bounds,
-            );
-            new_args.push(stand_in);
-        }
-        *type_args = new_args;
-        let owners: Vec<ast::GenericParam> = space.iter().map(|&p| p.clone()).collect();
-        let names = slot_names(&owners, &self.tysys.resolutions);
-        self.link_deferred_assoc_equalities(&owners, &names, type_args, None, span);
-=======
         let opened: Vec<usize> = (0..n).filter(|&i| unresolved(self, i)).collect();
         let owners: Vec<ast::GenericParam> = space.iter().map(|&p| p.clone()).collect();
         *type_args = owners
@@ -4008,9 +3946,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ..BoundSite::AS_WRITTEN
         };
         self.hold_opened_slots(&owners, type_args, &opened, site, span);
-        let names = slot_names(&owners, &self.tysys.resolutions);
-        self.link_deferred_assoc_equalities(&owners, &names, type_args, site, span);
->>>>>>> origin/main
     }
 
     /// Shared core of bound-driven inference, used by both the free-function and

@@ -18,7 +18,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::tir::{ResolvedType, TraitRef, TypeId, TypeParamId};
 use crate::trait_solver::param_runs;
-use crate::type_table::{DeclaredBound, DeclaredMember, DeclaredParam, TypeTable};
+use crate::type_table::{DeclaredBound, DeclaredParam, TypeTable};
 
 use super::coercion::PendingLiterals;
 use super::sem::decls::PendingBounds;
@@ -369,45 +369,6 @@ pub(super) struct FamilySite {
     pub(super) trait_args: Option<Vec<TypeId>>,
 }
 
-<<<<<<< HEAD
-/// A bound resolved where it is read: the trait, and what it says of the
-/// trait's associated types (`Source<Item = i32>`, `Source<Item: Ord>`).
-#[derive(Clone, Debug)]
-pub(super) struct ResolvedBound {
-    pub(super) trait_: FqTraitName,
-    pub(super) members: Vec<DeclaredMember<TypeId, Self>>,
-}
-
-impl ResolvedBound {
-    /// `bound` with its traits named as `table` names them.
-    fn named(table: &TypeTable, bound: &DeclaredBound) -> Self {
-        let members = (bound.members.iter())
-            .map(|member| {
-                member.read_in(
-                    &mut (),
-                    |(), &ty| ty,
-                    |(), bound| Some(Self::named(table, bound)),
-                )
-            })
-            .collect();
-        Self {
-            trait_: table.trait_ref_name(&bound.trait_),
-            members,
-        }
-    }
-}
-
-||||||| 4d0464ba83c
-/// A bound resolved where it is read: the trait, and the type each of its
-/// associated types is pinned to (`Source<Item = i32>`).
-#[derive(Clone, Debug)]
-pub(super) struct ResolvedBound {
-    pub(super) trait_: FqTraitName,
-    pub(super) pins: Vec<(String, TypeId)>,
-}
-
-=======
->>>>>>> origin/main
 /// A bound together with what `Self` means where it was written, which is not
 /// the frame of whatever later reads it (#2112).
 #[derive(Clone, Debug)]
@@ -1501,17 +1462,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         for param in params.iter().filter(|p| p.is_real_type_param()) {
             let id = self.declared_param_id(&param.name);
             let affine = self.annotate_ctx.trait_ctx.type_params[&param.name].is_affine;
-<<<<<<< HEAD
-            let bounds = (param.real_bounds().iter())
-                .filter_map(|bound| self.resolve_bound(bound))
-||||||| 4d0464ba83c
-            let bounds = (param.real_bounds().iter())
-                .filter_map(|bound| self.declared_bound(bound))
-=======
             let bounds = (self.annotate_ctx.trait_ctx.bounds_named(&param.name))
                 .into_iter()
                 .filter_map(|scoped| scoped.resolved)
->>>>>>> origin/main
                 .collect();
             let declared = DeclaredParam { bounds, affine };
             self.tysys
@@ -1521,10 +1474,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
-<<<<<<< HEAD
-    /// `bound` resolved in this frame. `None` for a bound naming no trait,
-    /// which is reported where it is written.
-    pub(super) fn resolve_bound(&mut self, bound: &ast::TraitBound) -> Option<DeclaredBound> {
+    /// `bound` resolved in this frame: the trait at the arguments it writes,
+    /// and what it says of the trait's associated types. `None` for a bound
+    /// naming no trait, which is reported where it is written.
+    pub(super) fn declared_bound(&mut self, bound: &ast::TraitBound) -> Option<DeclaredBound> {
         let trait_ = self.trait_ref_of(bound)?;
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let members = (trait_env.asked_members(&trait_.decl, bound).iter())
@@ -1532,38 +1485,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 member.read_in(
                     self,
                     |e, ty| e.resolve_type(ty),
-                    |e, bound| e.resolve_bound(bound),
+                    |e, bound| e.declared_bound(bound),
                 )
             })
             .collect();
         Some(DeclaredBound { trait_, members })
-||||||| 4d0464ba83c
-    /// `bound` resolved in this frame: the trait at the arguments it writes,
-    /// and what it pins each associated type to. `None` for a bound naming no
-    /// trait, which is reported where it is written.
-    fn declared_bound(&mut self, bound: &ast::TraitBound) -> Option<DeclaredBound> {
-        let decl = self.tysys.bound_written(bound)?.canonical()?;
-        let args = (bound.type_args.iter())
-            .map(|arg| self.resolve_type(arg))
-            .collect();
-        let pins = (bound.assoc_types.iter())
-            .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
-            .collect();
-        Some(DeclaredBound {
-            trait_: TraitRef::new(decl, args),
-            pins,
-        })
-=======
-    /// `bound` resolved in this frame: the trait at the arguments it writes,
-    /// and what it pins each associated type to. `None` for a bound naming no
-    /// trait, which is reported where it is written.
-    pub(super) fn declared_bound(&mut self, bound: &ast::TraitBound) -> Option<DeclaredBound> {
-        let trait_ = self.trait_ref_of(bound)?;
-        let pins = (bound.assoc_types.iter())
-            .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
-            .collect();
-        Some(DeclaredBound { trait_, pins })
->>>>>>> origin/main
     }
 
     /// What `Self` means at this frame: the type it stands for and the trait
@@ -1671,50 +1597,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         scope.release_bounds_here(held);
         if let Some(site) = site {
             let declared = scope.param_bounds_at(owning_trait, assoc, site, &params);
-            for (&param, refs) in params.iter().zip(&declared) {
-                scope.give_assoc_param_bounds(param, refs);
+            for (&param, bounds) in params.iter().zip(declared) {
+                scope.give_resolved_bounds(param, bounds);
             }
         }
         body(&mut scope)
     }
 
-    /// Have the family parameter `param` carry `bounds` in this frame, by its
-    /// identity.
-<<<<<<< HEAD
-    pub(super) fn give_assoc_param_bounds(&mut self, param: TypeId, bounds: &[DeclaredBound]) {
-        let named: Vec<ResolvedBound> = {
-            let table = RefCell::borrow(&self.tysys.type_table);
-            (bounds.iter())
-                .map(|bound| ResolvedBound::named(&table, bound))
-                .collect()
-        };
-        self.give_resolved_bounds(param, named);
-||||||| 4d0464ba83c
-    pub(super) fn give_assoc_param_bounds(&mut self, param: TypeId, refs: &[TraitRef]) {
-        let named: Vec<ResolvedBound> = {
-            let table = RefCell::borrow(&self.tysys.type_table);
-            refs.iter()
-                .map(|r| ResolvedBound {
-                    trait_: table.trait_ref_name(r),
-                    pins: Vec::new(),
-                })
-                .collect()
-        };
-        self.give_resolved_bounds(param, named);
-=======
-    pub(super) fn give_assoc_param_bounds(&mut self, param: TypeId, refs: &[TraitRef]) {
-        let bounds = (refs.iter().cloned())
-            .map(|trait_| DeclaredBound {
-                trait_,
-                pins: Vec::new(),
-            })
-            .collect();
-        self.give_resolved_bounds(param, bounds);
->>>>>>> origin/main
-    }
-
-    /// Have `param` carry `bounds` in this frame, already resolved where the
-    /// frame stands.
+    /// Have `param` carry `bounds` in this frame, by its identity.
     pub(super) fn give_resolved_bounds(&mut self, param: TypeId, bounds: Vec<DeclaredBound>) {
         self.annotate_ctx
             .trait_ctx
