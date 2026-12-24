@@ -1,7 +1,7 @@
 // zlib C benchmark for comparison with Wado and zlib-rs
 //
 // Compresses and decompresses twitter.json (~631KB) with zlib (deflate level 6,
-// matching zlib-rs and core:zlib). Reports compression and decompression
+// matching zlib-rs and core:deflate). Reports compression and decompression
 // throughput (MB/s of the original data). Each phase auto-calibrates its
 // iteration count to run for about a second.
 //

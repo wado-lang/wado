@@ -1,7 +1,7 @@
 /-!
 # UTF-8 (RFC 3629)
 
-The text is `wado-compiler/ref/rfc3629.txt`. `core:zlib` reads a gzip header's
+The text is `wado-compiler/ref/rfc3629.txt`. `core:deflate` reads a gzip header's
 FNAME and FCOMMENT as UTF-8, where RFC 1952 names ISO 8859-1; these say which
 bytes are UTF-8.
 -/

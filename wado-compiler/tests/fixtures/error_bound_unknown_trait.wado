@@ -11,6 +11,7 @@ impl<T: NoSuchImpl> S<T> { fn g<U: NoSuchMethod>(u: U) -> i32 { return 1; } }
 fn p<..P: NoSuchPack>(x: [..P]) -> i32 { return 1; }
 fn n<T: NotATrait>(x: T) -> i32 { return 1; }
 fn ok<T: Eq + Ord, F: fn(i32) -> i32, effect E>(x: T, f: F) -> i32 { return 1; }
+fn called<T: NoSuchCalled>(x: T) -> i32 { return x.k(); }
 
 export fn run() {
 }
@@ -27,7 +28,8 @@ __DATA__
         "'NoSuchImpl' is not a declared trait",
         "'NoSuchMethod' is not a declared trait",
         "'NoSuchPack' is not a declared trait",
-        "'NotATrait' is not a declared trait"
+        "'NotATrait' is not a declared trait",
+        "'NoSuchCalled' is not a declared trait"
     ],
     "compile_error_codes": ["UNKNOWN_TYPE"]
 }

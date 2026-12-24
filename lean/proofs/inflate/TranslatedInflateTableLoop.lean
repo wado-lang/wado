@@ -155,7 +155,7 @@ theorem main_loop_runs (p : Params) (n : Nat) (h : Codes p (n + 1)) (hfull : seq
         obtain ⟨ho1, ho2⟩ := hlens (i + 1) hi1
         exact ⟨by omega, ho1, ho2, by omega⟩)
   · have hdn : (run p cnt (n + 1)).done = true := run_done_last h cnt hcnt
-    unfold passBody «core:zlib/inflate_table$loop_7» enc
+    unfold passBody «core:deflate/inflate_table$loop_7» enc
     simp only [hdn, Bool.not_true, Bool.not_false, ↓reduceIte]
     exact Runs.pure _ _ _
 

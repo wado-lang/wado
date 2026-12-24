@@ -95,6 +95,9 @@ pub struct TypeTable {
     /// The same bound as the frame walked last reads it: a trait default's
     /// body is walked once per implementing block, `Self` that block's target.
     fn_bounds: IndexMap<TypeParamId, TypeId>,
+    /// What each site writing a projection off a parameter (`T::Item`) names
+    /// in the frame that writes it.
+    declared_projections: IndexMap<AstId, TypeId>,
     /// How each trait spells its generic associated types' own parameters.
     assoc_param_names: IndexMap<AssocParamId, String>,
     /// The id the next [`EffectRef::Var`] takes.
@@ -342,6 +345,7 @@ impl TypeTable {
             declared_fn_bounds: IndexMap::default(),
             declared_params: IndexMap::default(),
             fn_bounds: IndexMap::default(),
+            declared_projections: IndexMap::default(),
             assoc_param_names: IndexMap::default(),
             next_effect_var: 0,
             effect_vars_solved: false,
@@ -3676,6 +3680,19 @@ impl TypeTable {
         self.declared_params.get(&id)
     }
 
+    /// Record that the projection written at `site` names `ty` in the frame
+    /// being walked. The first frame to record it is the one that writes it: a
+    /// trait's default is walked again per implementing block.
+    pub fn declare_projection(&mut self, site: AstId, ty: TypeId) {
+        self.declared_projections.entry(site).or_insert(ty);
+    }
+
+    /// What [`Self::declare_projection`] recorded of `site`.
+    #[must_use]
+    pub fn declared_projection(&self, site: AstId) -> Option<TypeId> {
+        self.declared_projections.get(&site).copied()
+    }
+
     /// Record that `id`, a use site's slot, is bounded by `bound` there.
     pub fn bound_at_use(&mut self, id: TypeParamId, bound: TypeId) {
         self.declared_fn_bounds.insert(id, bound);
@@ -4304,7 +4321,7 @@ impl TypeTable {
     /// solver selects for `base` binds it to, at `trait_args` (`None` for the
     /// trait's defaults) and for a family at `args` (none for the family
     /// itself). `owning_trait` may be a subtrait reaching the declaring one.
-    /// `None` where no one impl answers, or before any impl is lowered.
+    /// `None` where no one impl answers, or before a solver stands.
     pub fn answer_projection(
         &mut self,
         base: TypeId,
@@ -4341,10 +4358,10 @@ impl TypeTable {
 
     /// `ask`'s answer to `question`, from [`Self::member_answers`] where it was
     /// found before. Only an answer nothing later can change is kept: one
-    /// found, about types naming no parameter and nothing undecided. A miss may
-    /// be a newtype whose base is not resolved yet, and a parameter's answer
-    /// reads the frame it is declared in. Nothing answers before any impl is
-    /// lowered.
+    /// found, about types naming no parameter and nothing undecided. A
+    /// parameter's answer reads the frame it is declared in, and a miss may be
+    /// a newtype whose base is not resolved yet, or a body-local type the
+    /// solver learns later. Nothing answers before a solver stands.
     fn answer(
         &mut self,
         question: MemberQuestion,
@@ -6135,24 +6152,6 @@ impl TypeTable {
         });
     }
 
-    /// The parameters matching `id` binds, in the order `id` places them, each
-    /// as the type that spells it: a pack as its identity pack.
-    pub fn matched_param_types(&mut self, id: TypeId) -> Vec<TypeId> {
-        let mut params = IndexSet::default();
-        self.type_params_matched_in(id, &mut params);
-        let packs = self.packs(id);
-        params
-            .into_iter()
-            .map(|param| {
-                if packs.contains(&param) {
-                    self.type_pack_of(param)
-                } else {
-                    self.type_param_of(param)
-                }
-            })
-            .collect()
-    }
-
     /// Whether `id` names a parameter `owner` does not declare, looking also
     /// into a newtype's base, which no argument of the newtype shows: a local
     /// newtype reaches the enclosing function's parameter there. An instance's
@@ -7108,6 +7107,17 @@ impl TypeTable {
             };
             link = *base_type;
         }
+    }
+
+    /// `receiver` as impl block `def`'s target asks it: a block on a reference
+    /// at that reference to the link of the referent's newtype chain it names,
+    /// whether or not `receiver` is the reference itself.
+    pub fn receiver_at_impl_target(&mut self, def: DefId, receiver: TypeId) -> TypeId {
+        let Some(kind) = self.spelled_ref_kind(self.impl_target_whole(def)) else {
+            return receiver;
+        };
+        let link = self.link_at_impl_target(def, self.peel_spelled_refs(receiver));
+        self.make_ref_of(kind, link)
     }
 
     /// The link of `receiver`'s newtype chain that impl block `def`'s target

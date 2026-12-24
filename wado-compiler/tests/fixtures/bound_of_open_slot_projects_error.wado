@@ -1,0 +1,29 @@
+// The bound of a type parameter left open is reported where a later use answers
+// it, at what the call settled the parameter it projects off to.
+
+trait Src with () { type Item; fn get(&self) -> Self::Item; }
+trait Conv<T> with () { fn conv(&self, v: T) -> i32; }
+
+struct Ints { n: i32 }
+impl Src for Ints { type Item = i32; fn get(&self) -> i32 { return self.n; } }
+
+struct Plus {}
+impl Conv<i32> for Plus { fn conv(&self, v: i32) -> i32 { return v + 1; } }
+impl Conv<Ints> for Plus { fn conv(&self, v: Ints) -> i32 { return v.n + 10; } }
+
+struct Not {}
+struct Slot<E> { e: Option<E> }
+impl<E> Slot<E> { fn put(&mut self, e: E) { self.e = Option::Some(e); } }
+
+struct Reader<K> { k: K }
+impl<K: Src> Reader<K> {
+    fn empty<E: Conv<K::Item>>(_k: K) -> Slot<E> { return Slot { e: null }; }
+}
+
+test {
+    let mut s = Reader::empty(Ints { n: 1 });
+    s.put(Not {});
+}
+
+__DATA__
+{"compile_error": "type 'Not' does not implement trait 'Conv<i32>' required by bound on 'E'"}

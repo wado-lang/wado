@@ -1,0 +1,35 @@
+// A call to the function under elaboration reads its own bound again, for the
+// callee's parameters. The caller's bound, pins included, stays in force.
+trait Src<X> with () {
+    type Out;
+    fn out(&self, x: X) -> Self::Out;
+}
+
+struct Q {}
+impl Src<i32> for Q {
+    type Out = i32;
+    fn out(&self, x: i32) -> i32 { return x + 1; }
+}
+impl Src<bool> for Q {
+    type Out = bool;
+    fn out(&self, x: bool) -> bool { return !x; }
+}
+
+fn one<X, T: Src<X, Out = X>>(n: i32, x: X, t: T) -> X {
+    if n == 0 { return x; }
+    return one::<X, T>(n - 1, t.out(x), t);
+}
+
+fn swap<X, Y, T: Src<X, Out = X>, U: Src<Y, Out = Y>>(n: i32, x: X, y: Y, t: T, u: U) -> i32 {
+    if n == 0 { return 0; }
+    return 1 + swap::<Y, X, U, T>(n - 1, u.out(y), t.out(x), u, t);
+}
+
+test {
+    assert one(3, 4, Q {}) == 7;
+    assert one(1, true, Q {}) == false;
+    assert swap(5, 3, true, Q {}, Q {}) == 5;
+}
+
+__DATA__
+{"test": {}}

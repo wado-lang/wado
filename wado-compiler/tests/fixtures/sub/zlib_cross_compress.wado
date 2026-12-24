@@ -9,10 +9,9 @@
 //   1: raw deflate - stdin[1]=level, stdin[2..]=data → compressed bytes
 //   2: gzip - stdin[1]=level, stdin[2..]=data → compressed bytes
 //   3: stored zlib - stdin[1..]=data → compressed bytes
-//   4: compress_with_strategy - stdin[1]=level, stdin[2]=strategy, stdin[3..]=data → compressed bytes
+//   4: compress_with_strategy - stdin[1]=level, stdin[2]=index of the `Strategy` case, stdin[3..]=data → compressed bytes
 //   5: checksums - stdin[1..]=data → "adler32 crc32" as decimal
 //   6: compress_bound - stdin[1..4]=size as big-endian i32 → bound as decimal
-//   7: version → version string
 //   8: adler32_combine - stdin[1..5]=adler1, stdin[5..9]=adler2, stdin[9..13]=len2 → combined
 //   9: crc32_combine - stdin[1..5]=crc1, stdin[5..9]=crc2, stdin[9..13]=len2 → combined
 //  10: adler32_incremental - stdin[1..5]=split_point as BE i32, stdin[5..]=data → adler32
@@ -26,9 +25,9 @@ use { Stdin } from "wasi:cli";
 use {
     Format,
     compress,
-    Z_NO_COMPRESSION,
+    NO_COMPRESSION,
+    Strategy,
     compress_bound,
-    zlib_version,
     adler32,
     adler32_init,
     adler32_combine,
@@ -36,7 +35,7 @@ use {
     crc32_init,
     crc32_combine,
     DeflateStream,
-} from "core:zlib";
+} from "core:deflate";
 
 fn read_all_stdin() -> ByteList with Stdin {
     let [stdin_stream, _done] = Stdin::read_via_stream();
@@ -53,6 +52,12 @@ fn print_bytes(data: &ByteList) with Stdout {
         print(`${data[i] as i32}`);
     }
     println("");
+}
+
+fn push_hex(line: &mut String, data: &ByteList) {
+    for let b of *data {
+        line.push_str(`${b:02x}`);
+    }
 }
 
 fn read_be_u32(buf: &ByteList, offset: i32) -> u32 {
@@ -105,12 +110,18 @@ export fn run() with (Stdout, Stdin) {
         for let mut i = 1; i < input.len(); i += 1 {
             data.push(input[i]);
         }
-        let result = compress(&data, Format::Zlib, Z_NO_COMPRESSION);
+        let result = compress(&data, Format::Zlib, NO_COMPRESSION);
         print_bytes(&result);
     } else if cmd == 4 {
         // compress_with_strategy: level=input[1], strategy=input[2], data=input[3..]
         let level = input[1] as i32;
-        let strategy = input[2] as i32;
+        let strategies: List<Strategy> = [
+            Strategy::Default,
+            Strategy::HuffmanOnly,
+            Strategy::Rle,
+            Strategy::Fixed,
+        ];
+        let strategy = strategies[input[2] as i32];
         let mut data: ByteList = [];
         for let mut i = 3; i < input.len(); i += 1 {
             data.push(input[i]);
@@ -131,9 +142,6 @@ export fn run() with (Stdout, Stdin) {
         // compress_bound: size=BE i32 at input[1..5]
         let size = read_be_i32(&input, 1);
         println(`${compress_bound(size)}`);
-    } else if cmd == 7 {
-        // version
-        println(zlib_version());
     } else if cmd == 8 {
         // adler32_combine: adler1=BE u32 at 1, adler2=BE u32 at 5, len2=BE i32 at 9
         let a1 = read_be_u32(&input, 1);
@@ -171,35 +179,28 @@ export fn run() with (Stdout, Stdin) {
         let c2 = crc32(c1, &data, split, total_len - split);
         println(`${c2}`);
     } else if cmd == 12 {
-        // deflate_stream_zlib: level=input[1], data=input[2..]
-        let level = input[1] as i32;
-        let mut data: ByteList = [];
-        for let mut i = 2; i < input.len(); i += 1 {
-            data.push(input[i]);
+        // DeflateStream flushed after every 700 bytes, a line of hex for each
+        // level and strategy: format=input[1], window_bits=input[2],
+        // data=input[3..]
+        let format = match input[1] {
+            0 => Format::Raw,
+            1 => Format::Zlib,
+            _ => Format::Gzip,
+        };
+        let window_bits = input[2] as i32;
+        for let level of 0..=9 {
+            for let strategy of [Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy> {
+                let mut stream = DeflateStream::new(format, level, strategy, window_bits);
+                let mut line = "";
+                for let mut at = 3; at < input.len(); at += 700 {
+                    let end = i32::min(at + 700, input.len());
+                    push_hex(&mut line, &stream.update(input[at..<end] as ByteSlice));
+                    push_hex(&mut line, &stream.flush());
+                }
+                push_hex(&mut line, &stream.finish());
+                println(line);
+            }
         }
-        let mut ds = DeflateStream::new(Format::Zlib, level);
-        let result = ds.compress(&data);
-        print_bytes(&result);
-    } else if cmd == 13 {
-        // deflate_stream_raw: level=input[1], data=input[2..]
-        let level = input[1] as i32;
-        let mut data: ByteList = [];
-        for let mut i = 2; i < input.len(); i += 1 {
-            data.push(input[i]);
-        }
-        let mut ds = DeflateStream::new(Format::Raw, level);
-        let result = ds.compress(&data);
-        print_bytes(&result);
-    } else if cmd == 14 {
-        // deflate_stream_gzip: level=input[1], data=input[2..]
-        let level = input[1] as i32;
-        let mut data: ByteList = [];
-        for let mut i = 2; i < input.len(); i += 1 {
-            data.push(input[i]);
-        }
-        let mut ds = DeflateStream::new(Format::Gzip, level);
-        let result = ds.compress(&data);
-        print_bytes(&result);
     } else {
         println(`error: unknown command ${cmd}`);
     }

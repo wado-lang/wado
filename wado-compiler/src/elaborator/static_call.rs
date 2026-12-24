@@ -716,7 +716,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The declaration the arguments select among the owner's `candidates`,
     /// `None` where they select none.
     fn select_at_link(
-        &mut self,
+        &self,
         query: StaticQuery<'_>,
         candidates: Vec<Candidate>,
         declaring_args: &[TypeId],
@@ -992,39 +992,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The generic struct or variant `key`'s declaration declares, at the
-    /// `args` the call settled: the receiver an inherited default reads as
-    /// `Self`.
-    pub(super) fn declared_type_at(&self, key: &ImplTargetKey, args: &[TypeId]) -> Option<TypeId> {
-        let def = key.decl()?;
-        let params = self.type_lookup().declared_type_param_ids(def)?;
-        if args.is_empty() {
-            return None;
-        }
-        assert_eq!(params.len(), args.len(), "one argument per parameter");
-        let mut table = self.tysys.type_table.borrow_mut();
-        Some(table.make_generic_instance(def, args.to_vec()))
-    }
-
-    /// The generic type `key` declares at a fresh variable per parameter, each
-    /// named after it, with those variables: what a receiver spelled without
-    /// its arguments (`Bx::make()`) is asked at, so an impl written for any
-    /// instance may answer it.
+    /// The generic struct or variant `key` declares at a fresh variable per
+    /// parameter, each named after it, with those variables: what a receiver
+    /// spelled without its arguments (`Bx::make()`) is asked at, so an impl
+    /// written for any instance may answer it.
     pub(super) fn declared_type_at_variables(
         &mut self,
         key: &ImplTargetKey,
     ) -> Option<(TypeId, Vec<TypeId>)> {
-        let declared = self.declared_self_type(key.decl()?)?;
+        let def = key.decl()?;
         let names: Vec<String> = {
             let tt = self.tysys.type_table.borrow();
-            let params = tt.nominal_type_args(declared)?;
+            let params = self.type_lookup().declared_type_param_ids(def)?;
             params.iter().map(|&param| tt.name(param)).collect()
         };
+        if names.is_empty() {
+            return None;
+        }
         let vars: Vec<TypeId> = names
             .iter()
             .map(|name| self.mint_infer_var_named(name))
             .collect();
-        let instance = self.declared_type_at(key, &vars)?;
+        let instance =
+            (self.tysys.type_table.borrow_mut()).make_generic_instance(def, vars.clone());
         Some((instance, vars))
     }
 
@@ -1148,13 +1138,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// whether it wrote the body or inherited it — and the declaration's own
     /// otherwise.
     fn callee_of_candidate(
-        &mut self,
+        &self,
         receiver: &ReceiverId,
         method_name: &str,
         candidate: &Candidate,
-        (receiver_args, method_args): (&[TypeId], &[TypeId]),
+        args: (&[TypeId], &[TypeId]),
     ) -> Option<StaticLookup> {
-        let (receiver_key, receiver_type) = (&receiver.key, receiver.ty);
         let defs = self.tysys.resolutions.defs();
         let module = match &candidate.supply {
             Some(supply) => defs.module(supply.impl_def).clone(),
@@ -1173,85 +1162,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // part in picking it; instantiating it at the receiver, and
             // mangling it as a blanket, is the blanket resolver's.
             (CandidateOrigin::Blanket, _) => candidate.blanket().map(StaticLookup::Blanket),
-            // An inherited method is declared nowhere but the trait, so that is
-            // where its signature is read from — in the trait's frame, which
-            // the block's arguments fill.
+            // An inherited method is declared nowhere but the trait, and is
+            // read as one the block writes, in the block's frame.
             (CandidateOrigin::Inherited, Some(supply)) => {
-                let method_ref = method_ref.supplied_by(supply.impl_def);
-                let args = self
-                    .tysys
-                    .receiver_declaring_args(receiver_type, receiver_args, receiver_key.decl())
-                    .unwrap_or_default();
-                let receiver_type = match self.declared_type_at(receiver_key, &args) {
-                    Some(at_args) => Some(at_args),
-                    // A bare spelling of a generic declaration (`W::m()`) is
-                    // no instance: its parameters stay open for the call to
-                    // settle.
-                    None if args.is_empty() => self
-                        .type_declared_by(Some(receiver_key))
-                        .or(receiver_type)
-                        .or_else(|| primitive_receiver_type(receiver_key)),
-                    None => receiver_type,
-                };
-                let (trait_decl, impl_def) = (supply.trait_decl, supply.impl_def);
-                self.callee_of_trait_declaration(
-                    trait_decl,
-                    impl_def,
-                    method_name,
-                    method_ref,
-                    receiver_type,
-                    method_args,
-                )
-                .map(|callee| StaticLookup::Found(Box::new(callee)))
+                let sig = (self.tysys)
+                    .inherited_default_sig(supply.impl_def, method_name)
+                    .expect("an inherited candidate is a trait default");
+                Some(self.callee_of_signature(
+                    sig,
+                    method_ref.supplied_by(supply.impl_def),
+                    receiver.ty,
+                    args,
+                ))
             }
-            _ => self.callee_of_declaration(
-                candidate.method_id,
-                method_ref,
-                receiver_type,
-                (receiver_args, method_args),
-            ),
+            // `None` falls through to the next rung: a declaration the signature
+            // table does not answer for is one this rung cannot resolve.
+            _ => {
+                let sig = (self.tysys.signatures)
+                    .method_sig(candidate.method_id)
+                    .cloned()?;
+                Some(self.callee_of_signature(sig, method_ref, receiver.ty, args))
+            }
         }
-    }
-
-    /// The resolution for a method a block inherits with the trait's default
-    /// body. Its signature is written in the trait's frame, which numbers
-    /// `Self` as slot 0 and the trait's own parameters after it, so the block's
-    /// trait arguments follow the receiver. Reading it at the receiver alone
-    /// leaves them open, and every argument then reaches every block.
-    ///
-    /// The defaults are the trait's and resolve where it wrote them, while the
-    /// body is emitted for the block, which `method_ref` already names.
-    fn callee_of_trait_declaration(
-        &self,
-        trait_decl: DefId,
-        impl_def: DefId,
-        method_name: &str,
-        method_ref: StaticMethodRef,
-        receiver_type: Option<TypeId>,
-        method_args: &[TypeId],
-    ) -> Option<StaticCallee> {
-        let declaring = self.tysys.signatures.trait_sig(trait_decl)?;
-        let sig = declaring.method(method_name)?.sig.clone();
-        let mut params = CalleeParams::of_signature(Some(&sig));
-        params.defaults_module = Some(declaring.module.clone());
-        let mut return_type = sig.decl.return_type.unwrap_or(TypeTable::UNIT);
-        if receiver_type.is_some() || !method_args.is_empty() {
-            let frame = receiver_type
-                .map(|receiver| {
-                    self.tysys
-                        .trait_frame_at(Some(&self.annotate_ctx), impl_def, receiver)
-                })
-                .unwrap_or_default();
-            let instantiated = sig.instantiate_call(&self.tysys.type_table, &frame, method_args);
-            params.param_types = instantiated.param_types;
-            return_type = instantiated.return_type;
-        }
-        Some(StaticCallee {
-            params,
-            own_params: sig.own_params,
-            return_type,
-            method_ref,
-        })
     }
 
     /// What a call about to mangle a name needs, resolved once so the identity
@@ -1415,12 +1347,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .and_then(|sig| sig.declaring_impl),
                 };
                 match (block, receiver_type) {
-                    (Some(block), Some(receiver)) => self.tysys.at_receiver(
-                        Some(&self.annotate_ctx),
-                        block,
-                        receiver,
-                        c.return_type,
-                    ),
+                    (Some(block), Some(receiver)) => {
+                        self.tysys
+                            .at_receiver(&self.annotate_ctx, block, receiver, c.return_type)
+                    }
                     _ => c.return_type,
                 }
             });
@@ -1708,9 +1638,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .trait_env
                     .fq_trait_of_impl(header, &self.tysys.resolutions)?;
                 let trait_decl = self.tysys.signatures.impl_trait(impl_def)?;
-                let offer =
-                    self.tysys
-                        .impl_static_offer(header, impl_def, trait_decl, method_name)?;
+                let offer = self
+                    .tysys
+                    .impl_static_offer(header, impl_def, method_name)?;
                 Some(Candidate {
                     supply: Some(TraitSupply {
                         impl_def,
@@ -1747,22 +1677,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         self.applicable_blanket_statics(receiver_type, method_name)
             .into_iter()
-            .filter_map(|blanket| {
-                let header = &self.tysys.trait_env.impl_headers[&blanket.def];
-                let method_id = header.methods.iter().find(|m| m.name == method_name)?.def;
+            .filter_map(|(blanket, sig)| {
                 let trait_decl = self.tysys.signatures.impl_trait(blanket.def)?;
-                let sig = self
-                    .tysys
-                    .signatures
-                    .method_sig(method_id)
-                    .expect("the decl pass records every impl-declared method's signature");
                 Some(Candidate {
                     supply: Some(TraitSupply {
                         impl_def: blanket.def,
                         trait_decl,
                         trait_name: blanket.trait_name,
                     }),
-                    method_id,
+                    method_id: sig.def,
                     origin: CandidateOrigin::Blanket,
                     selector: Selector::Blanket(sig.value_param_types()),
                     return_type: sig.decl.return_type.unwrap_or(TypeTable::UNIT),
@@ -1789,18 +1712,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .is_some_and(|info| info.members.iter().any(|member| member.name == name))
     }
 
-    /// The resolution for a declaration already picked: its signature, read at
-    /// the receiver.
-    fn callee_of_declaration(
+    /// The resolution for a declaration already picked: its signature `sig`,
+    /// read at the receiver.
+    fn callee_of_signature(
         &self,
-        def: DefId,
+        sig: MethodSig,
         method_ref: StaticMethodRef,
         receiver_type: Option<TypeId>,
         (receiver_args, method_args): (&[TypeId], &[TypeId]),
-    ) -> Option<StaticLookup> {
-        // `None` falls through to the next rung: a declaration the signature table
-        // does not answer for is one this rung cannot resolve.
-        let sig = self.tysys.signatures.method_sig(def).cloned()?;
+    ) -> StaticLookup {
         let mut params = CalleeParams::of_signature(Some(&sig));
         let mut return_type = sig.decl.return_type.unwrap_or(TypeTable::UNIT);
         // The declaring slots take the receiver's arguments, never the receiver itself:
@@ -1819,20 +1739,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             params.param_types = instantiated.param_types;
             return_type = instantiated.return_type;
         }
-        Some(StaticLookup::Found(Box::new(StaticCallee {
+        StaticLookup::Found(Box::new(StaticCallee {
             params,
             own_params: sig.own_params,
             return_type,
             method_ref,
-        })))
+        }))
     }
 }
 
 impl TypeSystem {
-    /// What the arguments are checked against for a body the block wrote: its
+    /// What the arguments are checked against for a static a block offers: its
     /// parameters past any receiver. A block parameter only the trait's
     /// arguments name stays a slot there, which admits by shape.
-    pub(super) fn written_selector(sig: &MethodSig) -> Selector {
+    fn offered_selector(sig: &MethodSig) -> Selector {
         let first = sig.first_value_param().min(sig.decl.param_types.len());
         match &sig.decl.param_types[first..] {
             [] => Selector::Absent,
@@ -1846,55 +1766,23 @@ impl TypeSystem {
         &self,
         header: &ImplHeader,
         impl_def: DefId,
-        trait_decl: DefId,
         method_name: &str,
     ) -> Option<StaticOffer> {
-        if let Some(method) = header.methods.iter().find(|m| m.name == method_name) {
-            let sig = self
-                .signatures
-                .method_sig(method.def)
-                .expect("the decl pass records every impl-declared method's signature");
-            if sig.self_kind != ast::SelfKind::None {
-                return None;
-            }
-            return Some(StaticOffer {
-                method_id: method.def,
-                origin: CandidateOrigin::Written,
-                selector: Self::written_selector(sig),
-                return_type: sig.decl.return_type.unwrap_or(TypeTable::UNIT),
-            });
-        }
-        self.inherited_offer(trait_decl, impl_def, method_name)
-    }
-
-    /// The candidate for the trait's default body, where the block wrote none.
-    fn inherited_offer(
-        &self,
-        trait_decl: DefId,
-        impl_def: DefId,
-        method_name: &str,
-    ) -> Option<StaticOffer> {
-        let declared = self.signatures.trait_sig(trait_decl)?.method(method_name)?;
-        if !declared.is_inherited() || declared.sig.self_kind != ast::SelfKind::None {
-            return None;
-        }
-        let instantiated =
-            declared
-                .sig
-                .instantiate_call(&self.type_table, &self.inherited_frame(impl_def), &[]);
-        Some(StaticOffer {
-            method_id: declared.sig.def,
-            origin: CandidateOrigin::Inherited,
-            selector: match instantiated.param_types.get(
-                declared
-                    .sig
-                    .first_value_param()
-                    .min(instantiated.param_types.len())..,
-            ) {
-                Some([]) | None => Selector::Absent,
-                Some(params) => Selector::Params(params.to_vec()),
-            },
-            return_type: instantiated.return_type,
+        let inherited;
+        let (origin, sig) =
+            if let Some(method) = header.methods.iter().find(|m| m.name == method_name) {
+                let written = (self.signatures.method_sig(method.def))
+                    .expect("the decl pass records every impl-declared method's signature");
+                (CandidateOrigin::Written, written)
+            } else {
+                inherited = self.inherited_default_sig(impl_def, method_name)?;
+                (CandidateOrigin::Inherited, &inherited)
+            };
+        (sig.self_kind == ast::SelfKind::None).then(|| StaticOffer {
+            method_id: sig.def,
+            origin,
+            selector: Self::offered_selector(sig),
+            return_type: sig.decl.return_type.unwrap_or(TypeTable::UNIT),
         })
     }
 
@@ -1929,26 +1817,6 @@ impl TypeSystem {
         })
     }
 
-    /// The trait's frame as block `impl_def` fills it for `receiver`: `Self`,
-    /// then the block's trait arguments at the receiver's own. Without those,
-    /// a default leaves them open and every argument reaches every block.
-    pub(super) fn trait_frame_at(
-        &self,
-        ctx: Option<&Scope>,
-        impl_def: DefId,
-        receiver: TypeId,
-    ) -> Vec<TypeId> {
-        std::iter::once(receiver)
-            .chain(
-                self.signatures
-                    .impl_sig(impl_def)
-                    .trait_type_args
-                    .iter()
-                    .map(|&arg| self.at_receiver(ctx, impl_def, receiver, arg)),
-            )
-            .collect()
-    }
-
     /// Whether block `impl_def` implements its trait at `asked` for
     /// `receiver`, any receiver where `None`, as the solver matches the block
     /// in `ctx`: a `_` in `asked` stands for any type.
@@ -1973,11 +1841,10 @@ impl TypeSystem {
 
     /// `ty`, written in block `impl_def`, with each slot the block's target
     /// places taking `receiver`'s argument there. A slot the target does not
-    /// place stays open. `ctx` is the frame `receiver` is spelled in, where
-    /// it names one's binders.
+    /// place stays open. `ctx` is the frame `receiver` is spelled in.
     pub(super) fn at_receiver(
         &self,
-        ctx: Option<&Scope>,
+        ctx: &Scope,
         impl_def: DefId,
         receiver: TypeId,
         ty: TypeId,
@@ -1989,17 +1856,10 @@ impl TypeSystem {
                 .and_then(|decl| table.args_at_decl(receiver, decl))
                 .unwrap_or_default()
         };
-        let slots = self.impl_slots_in(ctx, impl_def, &receiver_args);
+        let slots = self.impl_slots(ctx, impl_def, &receiver_args);
         self.type_table
             .borrow_mut()
             .substitute_type_params(ty, &slots)
-    }
-
-    /// [`Self::trait_frame_at`] the block's own target, its parameters open as
-    /// a body the block wrote leaves them.
-    fn inherited_frame(&self, impl_def: DefId) -> Vec<TypeId> {
-        let target = self.type_table.borrow().impl_target_whole(impl_def);
-        self.trait_frame_at(None, impl_def, target)
     }
 
     /// The receiver's type arguments: the ones a call carries, else the ones its

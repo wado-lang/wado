@@ -165,13 +165,13 @@ theorem slice_at (r : Array UInt8) (a b k : Nat) (hk : k < b - a) (hb : b ≤ r.
   wado_step [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
     slice_len, slice_at_unchecked]
 
-attribute [wado_step] «core:zlib/GZIP_MAGIC1» «core:zlib/GZIP_MAGIC2» «core:zlib/GZIP_FRESERVED» «core:zlib/GZIP_FTEXT»
-  «core:zlib/GZIP_FHCRC» «core:zlib/GZIP_FEXTRA» «core:zlib/GZIP_FNAME» «core:zlib/GZIP_FCOMMENT»
+attribute [wado_step] «core:deflate/GZIP_MAGIC1» «core:deflate/GZIP_MAGIC2» «core:deflate/GZIP_FRESERVED» «core:deflate/GZIP_FTEXT»
+  «core:deflate/GZIP_FHCRC» «core:deflate/GZIP_FEXTRA» «core:deflate/GZIP_FNAME» «core:deflate/GZIP_FCOMMENT»
 
 /-- RFC 1951 section 3.2.7's order, as `CODE_LENGTH_ORDER` holds it. -/
 def orderArr : Array Int32 := #[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 
-theorem code_length_order_eq : «core:zlib/CODE_LENGTH_ORDER» = pure ⟨orderArr, 19⟩ := rfl
+theorem code_length_order_eq : «core:deflate/CODE_LENGTH_ORDER» = pure ⟨orderArr, 19⟩ := rfl
 
 end TranslatedStep
 
