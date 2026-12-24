@@ -2,6 +2,8 @@
 //! and that declaration's parameters, return type and slots.
 //! See `docs/wep-2026-09-06-static-call-resolution.md`.
 
+use std::slice;
+
 use crate::ast;
 use crate::compiler_host::CompilerHost;
 use crate::defs::{DefId, DefTable};
@@ -13,6 +15,7 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
+use super::call::InheritedStatic;
 use super::callee::StaticMethodRef;
 use super::infer_hole::Obligation;
 use super::method_call::{MethodSignatureFacts, StaticReceiver, primitive_receiver_type};
@@ -1232,16 +1235,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// [`Self::static_trait_ref`] for a call that already selected
     /// `method_ref`, whose signature is `sig`: read at the type arguments the
-    /// call settled, and selected no second time.
+    /// call settled, as the newtype `inherited` names reads it, and selected no
+    /// second time.
     pub(super) fn selected_trait_ref(
         &self,
         sig: &MethodSig,
         method_ref: StaticMethodRef,
+        inherited: Option<InheritedStatic>,
         receiver_type: Option<TypeId>,
         args: (&[TypeId], &[TypeId]),
     ) -> StaticTraitRef {
-        self.callee_of_signature(sig.clone(), method_ref, receiver_type, args)
-            .trait_ref()
+        let mut resolution = self
+            .callee_of_signature(sig.clone(), method_ref, receiver_type, args)
+            .trait_ref();
+        self.retype_inherited(inherited, &mut resolution.params.param_types);
+        self.retype_inherited(inherited, slice::from_mut(&mut resolution.return_type));
+        resolution
     }
 
     /// Report a spelling that names a static no trait answers: several traits

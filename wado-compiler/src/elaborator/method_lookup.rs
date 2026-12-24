@@ -145,18 +145,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether the impl block `def` is written at another instantiation than
-    /// `receiver_args` settle; `false` while inference still owes one of them.
+    /// `receiver_args`, whatever answers the ones inference still owes.
     pub(super) fn impl_at_other_instantiation(&self, def: DefId, receiver_args: &[TypeId]) -> bool {
-        let open = {
-            let table = self.tysys.type_table.borrow();
-            receiver_args
-                .iter()
-                .any(|&arg| table.contains_infer_var(arg))
-        };
-        !open
-            && !self
-                .tysys
-                .impl_reaches(&self.annotate_ctx, def, Some(receiver_args))
+        !self
+            .tysys
+            .impl_reaches(&self.annotate_ctx, def, Some(receiver_args))
     }
 
     /// Whether the block declaring `method`, if a block does, reaches a

@@ -1326,7 +1326,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let receiver = self.receiver_of(target_type_id);
         let resolution = if let (Some(method_ref), Some(sig)) = (found, &callee_sig) {
             let settled = (&impl_args[..], &method_type_args[..]);
-            self.selected_trait_ref(sig, method_ref, receiver.ty(), settled)
+            self.selected_trait_ref(sig, method_ref, inherited, receiver.ty(), settled)
         } else {
             let Ok(resolution) = self.static_trait_ref(
                 StaticQuery {
