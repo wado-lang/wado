@@ -63,14 +63,15 @@ gone() {
 }
 
 delete_vm() {
-    # A VM still being created refuses the first delete.
+    # A VM still being created refuses the first delete. In an EXIT trap, a bare
+    # `return` would return the script's own exit code.
     for _ in 1 2 3 4 5; do
         if gone vm describe; then
-            return
+            return 0
         fi
         vm delete || sleep 20
     done
-    gone vm describe && return
+    gone vm describe && return 0
     echo "ERROR: $name in $zone may still exist and cost money: delete it" >&2
     return 1
 }
