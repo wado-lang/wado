@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798146052521,
+  "lastUpdate": 1798147708258,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100113,6 +100113,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/dbe0de1c4f67b9b23cc7c1f2924fe9e97d36e88e"
         },
         "date": 1798146051662,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26037,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3c61f16231e3cd2a7826ea8a22217d8f8cc61756",
+          "message": "Merge pull request #3233 from wado-lang/gfx/dazzling-wozniak-t1wz41\n\nfeat(websocket): compress messages with permessage-deflate",
+          "timestamp": "2026-12-25T05:47:01+09:00",
+          "tree_id": "947e78f0b60a15bac448875ceaeae5d64c9b04e6",
+          "url": "https://github.com/wado-lang/wado/commit/3c61f16231e3cd2a7826ea8a22217d8f8cc61756"
+        },
+        "date": 1798147706934,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
