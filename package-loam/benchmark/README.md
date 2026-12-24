@@ -36,6 +36,7 @@ builds against the onnxruntime the `ort` crate downloads.
 cd package-loam/benchmark
 mise run gpt2-124m     # GPT-2 (124M) greedy generation
 mise run gemma3-270m   # Gemma 3 (270M) greedy generation
+mise run gemma3-270m-tpu   # the same on a Cloud TPU VM, which costs money
 mise run gemma3-270m-quantized   # its q4 and q4f16 exports
 mise run gpt-oss-20b   # gpt-oss-20b greedy generation
 mise run all
@@ -153,6 +154,22 @@ picks other tokens from the 19th on.
 | **Loam** `Cpu`                  |   3.04 tokens/s | 10526.001 ms | 97.20x  |
 
 <!-- END GENERATED -->
+
+### On a TPU
+
+`mise run gemma3-270m-tpu` runs `gemma3_270m/gemma3_270m_pjrt.wado` on a Cloud
+TPU VM of one v5e chip, which costs money. `gcloud` must be signed in, as
+`../tools/tpu.sh` says. Both arms generated the tokens above. The table is
+written by hand, the best of the three runs the task prints, measured on
+2026-12-24:
+
+| Implementation                |      Throughput |    ms/iter |
+| ----------------------------- | --------------: | ---------: |
+| **Loam** `PjrtBackend` decode | 318.15 tokens/s | 100.581 ms |
+| **Loam** `PjrtBackend`        |  95.00 tokens/s | 336.850 ms |
+
+onnxruntime has no execution provider for a TPU, so no row here is its. The
+table above holds it on another machine.
 
 ### The `q4` and `q4f16` exports
 

@@ -3,10 +3,9 @@
 //!
 //!     wado run-webgpu --no-spectre-mitigation --dir ../example/gemma3-270m gemma3_270m/gemma3_270m_webgpu.wado
 //!
-//! The argument `decode` picks the tokens after the first in one call of
-//! `decode`, rather than a read back each.
+//! `timed_on_device` says what the argument `decode` does.
 
-use { args, eprintln, Environment, Stderr, Stdout } from "core:cli";
+use { eprintln, Environment, Stderr, Stdout } from "core:cli";
 use { Responder } from "core:message";
 use { Preopens } from "core:fs";
 use { MonotonicClock } from "wasi:clocks";
@@ -28,9 +27,9 @@ use {
     GpuSupportedLimits,
     RecordOptionGpuSize64,
 } from "wasi:webgpu";
-use { FileSource, Sampling, WebGpuBackend } from "wado-lang:loam";
+use { FileSource, WebGpuBackend } from "wado-lang:loam";
 use { Model } from "../../example/gemma3-270m/model.wado";
-use { STEPS, timed, timed_by } from "./generate.wado";
+use { timed_on_device } from "./generate.wado";
 
 export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let Some(gpu) = WebGpuBackend::new() else {
@@ -38,9 +37,5 @@ export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Res
         return;
     };
     let mut model = Model::load(move gpu, &FileSource { dir: "build" }).unwrap();
-    if args().contains_str("decode") {
-        timed_by("gemma3-270m", &mut model, |m, ids| m.next_tokens(ids, STEPS, &Sampling {}));
-    } else {
-        timed("gemma3-270m", &mut model);
-    }
+    timed_on_device(&mut model);
 }

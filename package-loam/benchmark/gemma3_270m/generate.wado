@@ -3,11 +3,23 @@
 //! `onnxruntime.cpp` and `llama_cpp.cpp` are the same program over those
 //! runtimes.
 
-use { Backend } from "wado-lang:loam";
+use { args, Environment, Stdout } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
+use { Backend, Sampling } from "wado-lang:loam";
 use { Generator } from "../generate.wado";
 use { Model, Tokenizer } from "../../example/gemma3-270m/model.wado";
 
 pub use { STEPS, timed, timed_by } from "../generate.wado";
+
+/// Times `model` on a device. The argument `decode` picks the tokens after the
+/// first in one call of `decode`, rather than a read back each.
+pub fn timed_on_device<affine Bk: Backend>(model: &mut Model<Bk>) with (Environment, Stdout, MonotonicClock, _) {
+    if args().contains_str("decode") {
+        timed_by("gemma3-270m", model, |m, ids| m.next_tokens(ids, STEPS, &Sampling {}));
+    } else {
+        timed("gemma3-270m", model);
+    }
+}
 
 impl<affine Bk: Backend> Generator for Model<Bk> {
     fn reset(&mut self) with _ {

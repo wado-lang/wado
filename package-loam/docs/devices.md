@@ -479,8 +479,8 @@ and a program for each shape class it has met. The caller owns it, and
 
 ## Plan
 
-- A TPU. Finished when Gemma 3 picks onnxruntime's tokens on a TPU VM, and its
-  time per token at one slot and at many is recorded beside `optimal_seconds`.
+- Many requests on a TPU. Finished when the time per token at many slots is
+  recorded beside [the one at one slot](#gemma-3-on-a-tpu).
 
 ## Measurements
 
@@ -633,6 +633,20 @@ product is among the first. The second are the four rotary tables and the 111
 vectors and scalars that bf16 would round. A topology's `optimal_seconds` is a
 model, and it does not price 94 and 93 of each program's operations
 ([research §7](../../docs/research-tpu.md#7-the-compilers-cost-model)).
+
+### Gemma 3 on a TPU
+
+`mise run gemma3-270m-tpu` in `benchmark/` runs `example/gemma3-270m/pjrt.wado`
+on a Cloud TPU VM of one v5e chip, and it picks onnxruntime's tokens on both
+prompts. It then times each arm, continuing "Hello, my name is" by 32 tokens at
+one slot after a warmup, which leaves the compiles out. Each time is the best of
+three processes, on 2026-12-24:
+
+| Entry                                     | Time a token |
+| ----------------------------------------- | ------------ |
+| a step a call                             | 10.5 ms      |
+| 31 steps a call                           | 3.14 ms      |
+| the step's `optimal_seconds`, for a `v5e` | 0.862 ms     |
 
 ### gpt-oss-20b on the devices
 
