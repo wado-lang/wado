@@ -22,7 +22,7 @@ use super::scope::{BoundsOf, ParamRef, ScopeParams, TraitContext};
 use super::sem::BodyKey;
 use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
-use super::trait_query::{SelfBinding, spelled_at};
+use super::trait_query::{MemberOf, SelfBinding, spelled_at};
 use super::type_resolution::ParamSpace;
 use super::typecheck::{Dereference, SlotFrame, TypeCheckResult, check_assignable};
 use super::types::TypeError;
@@ -2047,7 +2047,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_ = TraitRef::new(link.trait_, trait_args);
         let mut decided = true;
         for answer in self.bound_projections(owner, &trait_, &link.assoc) {
-            decided &= self.settle_projection_at(link, owner, answer);
+            decided &= self.settle_projection_at(link, owner, &trait_, answer);
         }
         decided
     }
@@ -2057,6 +2057,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         link: &ProjectionLink,
         owner: TypeId,
+        trait_: &TraitRef,
         answer: TypeId,
     ) -> bool {
         self.equate(answer, link.target);
@@ -2069,20 +2070,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if self.tysys.type_table.borrow().contains_undecided(target) {
             return false;
         }
-        if target == answer || says_nothing(target) || !self.decides_equality(target, answer) {
-            return true;
+        if !says_nothing(target) {
+            let member = MemberOf {
+                subject: owner,
+                trait_,
+                trait_name: &link.trait_name,
+                assoc: &link.assoc.name,
+                ty: answer,
+            };
+            self.hold_member(member, target, link.span);
         }
-        let tt = self.tysys.type_table.borrow();
-        let (type_name, expected, actual) = (tt.name(owner), tt.name(target), tt.name(answer));
-        drop(tt);
-        let _ = self.emit(TypeError::AssocTypeBoundNotSatisfied {
-            type_name,
-            trait_name: link.trait_name.clone(),
-            assoc_name: link.assoc.name.clone(),
-            expected,
-            actual,
-            span: link.span,
-        });
         true
     }
 

@@ -4067,76 +4067,79 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         progressed
     }
 
-    /// What `assoc`, an equality of a bound on `owner`, binds its target to:
-    /// what its impl binds, or where `owner` is a parameter the caller forwards
-    /// or a projection off one, the projection through the caller's own bounds.
-    /// A pack spread (`[..F]`) takes a tuple's elements; anything else leaves
-    /// the pack open, for the pin's check to refute. One answer for each of
-    /// [`Self::declaring_instances`].
+    /// What `assoc`, an equality of a bound on `owner`, binds its target to at
+    /// each of [`Self::members_of`]. A pack spread (`[..F]`) takes a tuple's
+    /// elements; anything else leaves the pack open, for the pin's check to
+    /// refute.
     pub(super) fn bound_projections(
         &mut self,
         owner: TypeId,
         trait_: &TraitRef,
         assoc: &PinnedMember,
     ) -> Vec<TypeId> {
-        let forwarded =
-            (self.scope_type_param_ids()).own_projection(&self.tysys.type_table.borrow(), owner);
-        let mut answers = Vec::new();
-        for at in self.declaring_instances(owner, trait_, &assoc.name) {
-            let resolved = if forwarded {
-                Some(self.forwarded_projection(owner, at, &assoc.name))
-            } else {
-                self.settled_projection(owner, &at, &assoc.name)
-            };
-            answers.extend(resolved.filter(|&resolved| {
-                !assoc.spreads_pack || self.tysys.type_table.borrow().is_tuple(resolved)
-            }));
+        let mut answers = self.members_of(owner, trait_, &assoc.name);
+        if assoc.spreads_pack {
+            let table = self.tysys.type_table.borrow();
+            answers.retain(|&answer| table.is_tuple(answer));
         }
         answers
     }
 
-    /// `owner`'s `assoc` under `at`, every argument of its trait given, `owner`
-    /// a type already settled.
-    pub(super) fn settled_projection(
-        &self,
-        owner: TypeId,
+    /// [`Self::member_at`] each of [`Self::declaring_instances`].
+    pub(super) fn members_of(
+        &mut self,
+        subject: TypeId,
+        trait_: &TraitRef,
+        assoc: &str,
+    ) -> Vec<TypeId> {
+        let instances = self.declaring_instances(subject, trait_, assoc);
+        (instances.iter())
+            .filter_map(|at| self.member_at(subject, at, assoc))
+            .collect()
+    }
+
+    /// What `subject` has for the associated type `assoc` of `at`, every
+    /// argument of its trait given: what the bounds in force pin it to for a
+    /// parameter of this frame or a projection off one, else what its impl
+    /// binds. Such a type nothing answers for has the projection, and any
+    /// other `None`.
+    pub(super) fn member_at(
+        &mut self,
+        subject: TypeId,
         at: &TraitRef,
         assoc: &str,
     ) -> Option<TypeId> {
-        let resolved = self.tysys.type_table.borrow_mut().answer_projection(
-            owner,
+        let own =
+            (self.scope_type_param_ids()).own_projection(&self.tysys.type_table.borrow(), subject);
+        let of = BoundsOf::Type(subject);
+        if own
+            && let Some(pinned) =
+                self.frame_projection_of_trait(of, at.decl, Some(&at.args), assoc)
+        {
+            return Some(pinned);
+        }
+        let bound = self.tysys.type_table.borrow_mut().answer_projection(
+            subject,
             &at.decl,
             Some(&at.args),
             assoc,
             &[],
         );
-        resolved.or_else(|| self.concrete_reflect_assoc_type(owner, at.decl, assoc))
-    }
-
-    /// `owner`'s `assoc` under `at`, `owner` a parameter the caller
-    /// forwards or a projection off one: what the caller's own bounds pin it
-    /// to, else the projection.
-    pub(super) fn forwarded_projection(
-        &mut self,
-        owner: TypeId,
-        at: TraitRef,
-        assoc: &str,
-    ) -> TypeId {
-        let of = BoundsOf::Type(owner);
-        if let Some(pinned) = self.frame_projection_of_trait(of, at.decl, Some(&at.args), assoc) {
-            return pinned;
-        }
-        self.tysys
-            .type_table
-            .borrow_mut()
-            .make_assoc_type_projection(
-                owner,
-                at.decl,
-                at.args,
-                assoc.to_string(),
-                Vec::new(),
-                Vec::new(),
-            )
+        bound
+            .or_else(|| self.concrete_reflect_assoc_type(subject, at.decl, assoc))
+            .or_else(|| {
+                own.then(|| {
+                    let mut table = self.tysys.type_table.borrow_mut();
+                    table.make_assoc_type_projection(
+                        subject,
+                        at.decl,
+                        at.args.clone(),
+                        assoc.to_string(),
+                        Vec::new(),
+                        Vec::new(),
+                    )
+                })
+            })
     }
 
     /// The arguments `bound` reaches `trait_` on `owner` at, read at the call's

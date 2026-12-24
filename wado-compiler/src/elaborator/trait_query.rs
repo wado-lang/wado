@@ -319,6 +319,17 @@ impl Drop for OpenQuestion<'_> {
     }
 }
 
+/// The associated type `assoc` of `trait_`, read off `subject` as `ty`.
+#[derive(Clone, Copy)]
+pub(super) struct MemberOf<'a> {
+    pub(super) subject: TypeId,
+    pub(super) trait_: &'a TraitRef,
+    /// The trait as the bound asking spells it.
+    pub(super) trait_name: &'a str,
+    pub(super) assoc: &'a str,
+    pub(super) ty: TypeId,
+}
+
 /// What a bound's `Self::Assoc` projects off at a call: the receiver, the
 /// trait whose declaration wrote the constraint, and the arguments that trait
 /// stands at, as one interned tuple, where something settles them.
@@ -4045,7 +4056,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         let table = self.tysys.type_table.borrow();
                         format!("{}::{}", table.decl_name(bound.trait_.decl), member.name)
                     };
-                    for ty in self.members_on(subject, &bound.trait_, &member.name) {
+                    for ty in self.members_of(subject, &bound.trait_, &member.name) {
                         for bound in bounds {
                             met &= self.enforce_declared_bound(ty, bound, &owed_by, span);
                         }
@@ -4054,20 +4065,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         met
-    }
-
-    /// What `subject`, which meets `trait_`, has for the associated type `assoc`
-    /// at each of [`Self::declaring_instances`]: what its impl binds, or for a
-    /// type only bounds describe, what they pin, else the projection.
-    fn members_on(&mut self, subject: TypeId, trait_: &TraitRef, assoc: &str) -> Vec<TypeId> {
-        let instances = self.declaring_instances(subject, trait_, assoc);
-        instances
-            .into_iter()
-            .map(|at| {
-                self.settled_projection(subject, &at, assoc)
-                    .unwrap_or_else(|| self.forwarded_projection(subject, at, assoc))
-            })
-            .collect()
     }
 
     /// Each instance of the trait declaring `assoc` that a bound writing
@@ -4184,78 +4181,68 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         expected: TypeId,
         span: Span,
     ) -> bool {
-        let instance = self.settled_projection(type_arg, at, &pinned.name);
-        let undecided = self.tysys.type_table.borrow().contains_undecided(expected);
-        let actual = match instance {
-            // A variable the requirement spells settles later, and the
-            // requirement is held to the answer then.
-            Some(_) if undecided => {
-                self.owe_projection(ProjectionLink {
-                    owner: type_arg,
-                    each_element: false,
-                    target: expected,
-                    trait_: at.decl,
-                    written: at.args.clone(),
-                    assoc: pinned.clone(),
-                    trait_name: trait_name.to_string(),
-                    span,
-                });
-                return true;
-            }
-            // A reference is not its referent: `from_iter` pushes the items it
-            // is handed.
-            Some(actual) if expected == actual || !self.decides_equality(expected, actual) => {
-                return true;
-            }
-            Some(actual) => self.tysys.type_table.borrow().name(actual),
-            None if undecided => return true,
-            // No instance answers: a parameter's member is what the bounds in
-            // force say, and no other type where they say none.
-            None => match self.assoc_in_force(type_arg, at, &pinned.name, expected) {
-                Some(actual) => actual,
-                None => return true,
-            },
+        let Some(actual) = self.member_at(type_arg, at, &pinned.name) else {
+            return true;
         };
+        // A variable the requirement spells settles later, and the requirement
+        // is held to the answer then.
+        if self.tysys.type_table.borrow().contains_undecided(expected) {
+            self.owe_projection(ProjectionLink {
+                owner: type_arg,
+                each_element: false,
+                target: expected,
+                trait_: at.decl,
+                written: at.args.clone(),
+                assoc: pinned.clone(),
+                trait_name: trait_name.to_string(),
+                span,
+            });
+            return true;
+        }
+        let member = MemberOf {
+            subject: type_arg,
+            trait_: at,
+            trait_name,
+            assoc: &pinned.name,
+            ty: actual,
+        };
+        self.hold_member(member, expected, span)
+    }
+
+    /// Hold `member`, read off its subject, to `expected`. Whether nothing was
+    /// reported: a subject its trait does not hold on is reported as such.
+    pub(super) fn hold_member(
+        &self,
+        member: MemberOf<'_>,
+        expected: TypeId,
+        span: Span,
+    ) -> bool {
+        let MemberOf {
+            subject,
+            trait_,
+            trait_name,
+            assoc,
+            ty: actual,
+        } = member;
+        if !self.tells_apart(expected, actual) {
+            return true;
+        }
+        let asked = self.tysys.type_table.borrow().trait_ref_name(trait_);
+        if !(self.tysys).type_implements_trait(&self.annotate_ctx, subject, &asked) {
+            return true;
+        }
         let tt = self.tysys.type_table.borrow();
-        let (type_name, expected) = (tt.name(type_arg), tt.name(expected));
+        let (type_name, expected, actual) = (tt.name(subject), tt.name(expected), tt.name(actual));
         drop(tt);
         let _ = self.emit(TypeError::AssocTypeBoundNotSatisfied {
             type_name,
             trait_name: trait_name.to_string(),
-            assoc_name: pinned.name.clone(),
+            assoc_name: assoc.to_string(),
             expected,
             actual,
             span,
         });
         false
-    }
-
-    /// The member `type_arg`'s `trait_` binds `assoc` to as the solver reads
-    /// the bounds in force, named, where that is not `expected`: the
-    /// projection itself where they bind none.
-    fn assoc_in_force(
-        &self,
-        type_arg: TypeId,
-        trait_: &TraitRef,
-        assoc: &str,
-        expected: TypeId,
-    ) -> Option<String> {
-        let asked = self.tysys.type_table.borrow().trait_ref_name(trait_);
-        let solver = self.tysys.built_solver()?;
-        let met = solver.assoc_is(
-            &self.tysys,
-            &self.annotate_ctx,
-            type_arg,
-            &asked,
-            assoc,
-            expected,
-        )?;
-        let actual = met.err()?;
-        let tt = self.tysys.type_table.borrow();
-        Some(actual.map_or_else(
-            || format!("{}::{assoc}", tt.name(type_arg)),
-            |actual| tt.name(actual),
-        ))
     }
 
     /// The type an associated-type equality `ty` requires, in this frame.
@@ -4286,17 +4273,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(self.answer_frame_projections(required))
     }
 
-    /// Whether two types differ exactly when their ids do: each names only
-    /// this frame's own parameters, which are rigid here, no projection, which
-    /// may still be answered as either side, and nothing undecided.
-    pub(super) fn decides_equality(&self, a: TypeId, b: TypeId) -> bool {
+    /// Whether `a` and `b` are known to be two types here. Types naming only
+    /// this frame's own parameters, which are rigid here, and nothing undecided
+    /// differ exactly when their ids do; the bounds in force answer for a
+    /// projection.
+    fn tells_apart(&self, a: TypeId, b: TypeId) -> bool {
+        if a == b {
+            return false;
+        }
         let scope = self.scope_type_param_ids();
         let tt = self.tysys.type_table.borrow();
-        [a, b].iter().all(|&t| {
-            tt.type_params_all_in(t, scope.ids())
-                && !tt.contains_assoc_type_projection(t)
-                && !tt.contains_undecided(t)
-        })
+        let each = |is: &dyn Fn(TypeId) -> bool| [a, b].into_iter().all(is);
+        if !each(&|t| tt.type_params_all_in(t, scope.ids()) && !tt.contains_undecided(t)) {
+            return false;
+        }
+        if each(&|t| !tt.contains_assoc_type_projection(t)) {
+            return true;
+        }
+        drop(tt);
+        let solver = self.tysys.built_solver();
+        solver.and_then(|solver| solver.same_type(&self.tysys, &self.annotate_ctx, a, b))
+            == Some(false)
     }
 
     /// The arguments `bound` writes, resolved in this frame with `Self` as

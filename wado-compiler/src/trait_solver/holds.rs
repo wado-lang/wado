@@ -214,29 +214,16 @@ pub fn args_at_members(program: &Program, env: &Env, args: &WrittenArgs) -> Writ
     args.map(|arg| query.normalized(arg))
 }
 
-/// Whether `ty`'s `trait_` at `args` binds `assoc` to `expected`, as a pin
-/// reads the member, and where not, the member it binds instead. `None`
-/// where the trait does not hold, which the bound reports itself, or where
-/// the answer has no member to read.
-pub fn assoc_is(
-    program: &Program,
-    env: &Env,
-    ty: &SolverType,
-    trait_: TraitDeclId,
-    args: &WrittenArgs,
-    assoc: AssocId,
-    expected: &SolverType,
-) -> Option<Result<(), SolverType>> {
+/// Whether `a` and `b` are one type, each projection read as `env` answers it.
+/// `None` where one is left standing that no impl answers.
+#[must_use]
+pub fn same_type(program: &Program, env: &Env, a: &SolverType, b: &SolverType) -> Option<bool> {
     let mut query = Query::new(program, env);
-    let Verdict::Holds(held) = query.holds(ty, trait_, args) else {
+    let (a, b) = (query.normalized(a), query.normalized(b));
+    if names_unanswered(&a) || names_unanswered(&b) {
         return None;
-    };
-    let actual = query.member_of(ty, trait_, args, assoc, &held)?;
-    Some(if Unifier::new(0).unify(expected, &actual) {
-        Ok(())
-    } else {
-        Err(actual)
-    })
+    }
+    Some(Unifier::new(0).unify(&a, &b))
 }
 
 /// What a receiver's trait answers of one of its associated types.

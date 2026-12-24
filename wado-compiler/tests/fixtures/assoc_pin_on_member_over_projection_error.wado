@@ -1,0 +1,31 @@
+// A member an impl binds in terms of a parameter's own member is held to the
+// pin as the bounds in force read it: `List<T::Item>` is `List<i32>` only
+// where a bound says `T::Item` is `i32`.
+trait Holder {
+    type Item;
+}
+
+struct Wrap<T> {
+    inner: T,
+}
+
+impl<T: Holder> Holder for Wrap<T> {
+    type Item = List<T::Item>;
+}
+
+fn need<H: Holder<Item = List<i32>>>(_h: &H) {}
+
+fn pinned<T: Holder<Item = i32>>(w: &Wrap<T>) {
+    need(w);
+}
+
+fn free<T: Holder>(w: &Wrap<T>) {
+    need(w);
+}
+
+export fn run() {}
+
+__DATA__
+{
+  "compile_error": ":23:5: analysis error: type 'Wrap<T>' does not satisfy the associated type 'Holder::Item = List<i32>': it is 'List<T::Item>'"
+}

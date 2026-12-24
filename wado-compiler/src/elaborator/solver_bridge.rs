@@ -25,7 +25,7 @@ use crate::trait_solver::{
     Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
     MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
     Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict,
-    WrittenArgs, answering_link, args_at_members, assoc_is, bound_candidates,
+    WrittenArgs, answering_link, args_at_members, same_type, bound_candidates,
     bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row, derive,
     derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected, member,
     members_refuted, names_unanswered, newtype_base, owed, pair_comparisons, rank, rank_open,
@@ -2493,50 +2493,28 @@ impl SolverBridge {
         asked.clone().with_args(args)
     }
 
-    /// Whether `type_id`'s `asked` binds its `assoc` to `expected`, as the
-    /// bounds in force here read it, and where not, the member it binds
-    /// instead where it can be read back. `None` where the solver cannot say,
-    /// or where `type_id` does not hold `asked`, which its bound reports.
-    pub(super) fn assoc_is(
+    /// Whether `a` and `b` are one type as the bounds in force here read them.
+    /// `None` where the solver cannot say.
+    pub(super) fn same_type(
         &self,
         tysys: &TypeSystem,
         ctx: &scope::Scope,
-        type_id: TypeId,
-        asked: &FqTraitName,
-        assoc: &str,
-        expected: TypeId,
-    ) -> Option<Result<(), Option<TypeId>>> {
-        let q = self
-            .question(tysys, ctx, type_id, asked, Variables::Refused)
-            .ok()?;
-        let (trait_, args, assoc) = self.declaring_trait(q.trait_, q.args, assoc, &q.ty)?;
-        let expected = {
+        a: TypeId,
+        b: TypeId,
+    ) -> Option<bool> {
+        let (env, a) = self.env_for(tysys, ctx, a, Variables::Refused).ok()?;
+        let b = {
             let table = tysys.type_table.borrow();
             let binders = binder_types(ctx);
             self.lowering
-                .type_id(&table, expected, &place_binder(&binders, &table))
+                .type_id(&table, b, &place_binder(&binders, &table))
                 .ok()?
         };
-        let met = assoc_is(
-            &self.program,
-            &q.env,
-            &q.ty,
-            trait_,
-            &args,
-            assoc,
-            &expected,
-        )?;
-        Some(met.map_err(|actual| {
-            // A member the bounds leave standing reads back as no type.
-            let mut table = tysys.type_table.borrow_mut();
-            let noted = Noted::of_binders(&table, &binder_types(ctx));
-            (!matches!(actual, SolverType::Projection { .. }))
-                .then(|| {
-                    self.readback(&q.env, &noted, &[])
-                        .raise(&actual, &mut table)
-                })
-                .flatten()
-        }))
+        let unstated = |ty: &SolverType| ty.mentions_decl(&|h| self.lowering.unstated.contains(&h));
+        if unstated(&a) || unstated(&b) {
+            return None;
+        }
+        same_type(&self.program, &env, &a, &b)
     }
 
     /// Whether a source of `trait_` holds of `decl`, as [`derive`] asks before
