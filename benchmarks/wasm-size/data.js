@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798082931741,
+  "lastUpdate": 1798084992114,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99673,6 +99673,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b6ae2009a2d80d4d7456e184f3d69561663322bf"
         },
         "date": 1798082930626,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25847,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "438bee80811d687bd33e21a76a7a33115727f376",
+          "message": "Merge pull request #3224 from wado-lang/gfx/intelligent-pasteur-jgmwdk\n\nfix(compiler): infer a generic struct literal or call the same in any written order",
+          "timestamp": "2026-12-24T12:45:02+09:00",
+          "tree_id": "bdbc7e519cad94c0e8da2ea8b1d752258f4a08c2",
+          "url": "https://github.com/wado-lang/wado/commit/438bee80811d687bd33e21a76a7a33115727f376"
+        },
+        "date": 1798084991038,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
