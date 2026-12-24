@@ -24,15 +24,15 @@ fn settled(w: &Wrap<fn() with Stderr, S>) {
     w.go_held();
 }
 
-test {
+fn open() {
     let w = Wrap { f: || { eprintln("x"); }, h: S { n: 1 } };
     w.go();
     w.go_held();
 }
 
+export fn run() {}
+
 __DATA__
 {
-    "test": {
-        "compile_error": ":23:5: analysis error: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'H'; 24:5: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'Holder::Item'; 29:5: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'H'; 30:5: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'Holder::Item'"
-    }
+    "compile_error": ":23:5: analysis error: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'H'; 24:5: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'Holder::Item'; 29:5: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'H'; 30:5: type 'S' does not implement trait 'Uses<fn() -> () with Stderr>' required by bound on 'Holder::Item'"
 }

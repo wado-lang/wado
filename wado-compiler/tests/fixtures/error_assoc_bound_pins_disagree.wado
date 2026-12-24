@@ -14,11 +14,9 @@ fn calls_nested<A, B, X: Left<Out = A> + Right<Out = B>, H: Holder<Item = X>>(h:
     nested(h);
 }
 
-test {}
+export fn run() {}
 
 __DATA__
 {
-    "test": {
-        "compile_error": ":10:5: analysis error: type 'H' does not satisfy the associated type 'Right::Out = A': it is 'B'; 14:5: type 'X' does not satisfy the associated type 'Right::Out = A': it is 'B'"
-    }
+    "compile_error": ":10:5: analysis error: type 'H' does not satisfy the associated type 'Right::Out = A': it is 'B'; 14:5: type 'X' does not satisfy the associated type 'Right::Out = A': it is 'B'"
 }

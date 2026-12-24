@@ -1688,20 +1688,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let header = impl_header(&trait_env, &ImplBlockRef(def));
         let site = self.impl_site(def, space);
-        for (bound, arg) in &self.impl_param_space(def, slots) {
-            let Some(param) = header.type_params.iter().find(|p| p.name == bound.name) else {
+        let names = ImplParamSlots::of(&header.ty, &header.type_params);
+        for (&slot, &arg) in slots {
+            let arg = self.apply_infer_holes(arg);
+            let Some(param) = (names.name_of(slot.index))
+                .and_then(|name| header.type_params.iter().find(|p| p.name == *name))
+            else {
                 continue;
             };
             if matches!(owed, OwedBounds::All)
                 && !param.is_affine
                 && self
                     .tysys
-                    .is_affine(*arg, &self.annotate_ctx.trait_ctx.affine_params())
+                    .is_affine(arg, &self.annotate_ctx.trait_ctx.affine_params())
             {
                 self.report_unmet(
                     UnmetImplBound {
                         param: param.name.clone(),
-                        type_arg: *arg,
+                        type_arg: arg,
                         missing: UnmetKind::Affine,
                     },
                     span,
@@ -1710,29 +1714,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let bounds = self.impl_trait_bounds(param, &site);
             let owes = matches!(owed, OwedBounds::All) || {
                 let tt = self.tysys.type_table.borrow();
-                !tt.infer_vars_in(*arg).is_empty()
+                !tt.infer_vars_in(arg).is_empty()
                     || bounds
                         .iter()
                         .any(|b| self.annotate_ctx.trait_awaits_pending_call(&tt, &b.trait_))
             };
             if owes {
-                self.defer_declared_bounds(param, *arg, bounds, span);
+                self.defer_declared_bounds(param, arg, bounds, span);
                 for bound in self.impl_member_bounds(param, &site) {
                     self.owe_members(MembersOwed {
-                        owner: *arg,
+                        owner: arg,
                         each_element: param.is_pack,
                         bound,
                         span,
                     });
                 }
-                // A closure bound is the parameter's too, read in the block's
-                // frame as the trait bounds are.
-                if let Some(sig) = param.fn_bound() {
-                    let bound = self.at_impl_site(&site, |e| {
-                        let ty = e.resolve_type(&ast::Type::Function(Box::new(sig.clone())));
-                        (e.tysys.type_table.borrow_mut()).substitute_effect_rows(ty, &site.rows)
-                    });
-                    self.attach_fn_bound(*arg, bound, span);
+                // A closure bound is the parameter's too. A projection it
+                // writes is answered by the caller's own bounds.
+                let fn_bound = {
+                    let mut table = self.tysys.type_table.borrow_mut();
+                    table.declared_fn_bound(slot).map(|bound| {
+                        let bound = table.substitute_effect_rows(bound, &space.rows);
+                        table.substitute_type_params(bound, &space.slots)
+                    })
+                };
+                if let Some(bound) = fn_bound {
+                    let bound = self.answer_frame_projections(bound);
+                    self.attach_fn_bound(arg, bound, span);
                 }
             }
         }

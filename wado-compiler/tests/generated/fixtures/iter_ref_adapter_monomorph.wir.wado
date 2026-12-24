@@ -157,12 +157,12 @@ struct core:prelude/list.wado//List<&i32> {  // TypeId(14)
 
 struct core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool> {  // TypeId(15)
     mut inner: ref "core:prelude/slice.wado//SliceRefIter<i32>",
-    mut pred: ref "canonical//CanonicalClosure_1",
+    mut pred: ref "canonical//CanonicalClosure_0",
 }
 
 struct core:prelude/iter.wado//IterMap<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>,fn(&i32)->i32> {  // TypeId(16)
     mut inner: ref "core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>",
-    mut f: ref "canonical//CanonicalClosure_0",
+    mut f: ref "canonical//CanonicalClosure_1",
 }
 
 struct core:prelude/slice.wado//SliceRefIter<i32> {  // TypeId(17)
@@ -173,7 +173,7 @@ struct core:prelude/slice.wado//SliceRefIter<i32> {  // TypeId(17)
 
 struct core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->i32> {  // TypeId(18)
     mut inner: ref "core:prelude/slice.wado//SliceRefIter<i32>",
-    mut f: ref "canonical//CanonicalClosure_0",
+    mut f: ref "canonical//CanonicalClosure_1",
 }
 
 struct core:prelude/list.wado//List<i32> {  // TypeId(19)
@@ -203,14 +203,14 @@ struct core:prelude//$Cell<i32> {  // TypeId(29)
     mut value: i32,
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref "core:prelude//$Cell<i32>") -> i32;  // TypeId(30)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref "core:prelude//$Cell<i32>") -> bool;  // TypeId(30)
 
 struct canonical//CanonicalClosure_0 {  // TypeId(31)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref "core:prelude//$Cell<i32>") -> bool;  // TypeId(32)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref "core:prelude//$Cell<i32>") -> i32;  // TypeId(32)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(33)
     env: ref null struct,
@@ -505,7 +505,7 @@ fn "./iter_ref_adapter_monomorph.wado/$cm_export__$test_0_map_over_a__list_refer
     let $licm_repr_30: ref Array<i32>;
     let doubled: ref "core:prelude/list.wado//List<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    doubled = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceRefIter<i32>" { repr: array.new_fixed<i32>(1, 2, 3), index: 0, end: 3 }, f: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./iter_ref_adapter_monomorph.wado//$Closure_0$0, func: ref.func "closure/./iter_ref_adapter_monomorph.wado/$closure_wrapper_0" } });
+    doubled = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceRefIter<i32>" { repr: array.new_fixed<i32>(1, 2, 3), index: 0, end: 3 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./iter_ref_adapter_monomorph.wado//$Closure_0$0, func: ref.func "closure/./iter_ref_adapter_monomorph.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: block -> bool {
         if local.tee a_end(doubled.used) != 3 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: 0;
@@ -560,7 +560,7 @@ fn "./iter_ref_adapter_monomorph.wado/$cm_export__$test_1_filter_over_a__list_re
     let $licm_repr_32: ref Array<i32>;
     let evens: ref "core:prelude/list.wado//List<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    evens = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>,fn(&i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>,fn(&i32)->i32>" { inner: struct.new "core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>" { inner: struct.new "core:prelude/slice.wado//SliceRefIter<i32>" { repr: array.new_fixed<i32>(1, 2, 3, 4), index: 0, end: 4 }, pred: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./iter_ref_adapter_monomorph.wado//$Closure_1$1, func: ref.func "closure/./iter_ref_adapter_monomorph.wado/$closure_wrapper_1" } }, f: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./iter_ref_adapter_monomorph.wado//$Closure_2$2, func: ref.func "closure/./iter_ref_adapter_monomorph.wado/$closure_wrapper_2" } });
+    evens = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>,fn(&i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>,fn(&i32)->i32>" { inner: struct.new "core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>" { inner: struct.new "core:prelude/slice.wado//SliceRefIter<i32>" { repr: array.new_fixed<i32>(1, 2, 3, 4), index: 0, end: 4 }, pred: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./iter_ref_adapter_monomorph.wado//$Closure_1$1, func: ref.func "closure/./iter_ref_adapter_monomorph.wado/$closure_wrapper_1" } }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./iter_ref_adapter_monomorph.wado//$Closure_2$2, func: ref.func "closure/./iter_ref_adapter_monomorph.wado/$closure_wrapper_2" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: block -> bool {
         if local.tee a_end(evens.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_8: 0;
@@ -615,7 +615,7 @@ fn "./iter_ref_adapter_monomorph.wado/$cm_export__$test_2_collect_a_filtered_ref
     let $v_3: ref "core:prelude//$Cell<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $mv$refs$repr: ref Array<&i32>;
-    multivalue_bind [$mv$refs$repr, $mv$refs$used] = "core:prelude/list.wado/core:prelude/list.wado/List<&i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>>with()"(struct.new "core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>" { inner: struct.new "core:prelude/slice.wado//SliceRefIter<i32>" { repr: array.new_fixed<i32>(10, 20, 30, 40), index: 0, end: 4 }, pred: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./iter_ref_adapter_monomorph.wado//$Closure_3$3, func: ref.func "closure/./iter_ref_adapter_monomorph.wado/$closure_wrapper_3" } });
+    multivalue_bind [$mv$refs$repr, $mv$refs$used] = "core:prelude/list.wado/core:prelude/list.wado/List<&i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>>with()"(struct.new "core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>" { inner: struct.new "core:prelude/slice.wado//SliceRefIter<i32>" { repr: array.new_fixed<i32>(10, 20, 30, 40), index: 0, end: 4 }, pred: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./iter_ref_adapter_monomorph.wado//$Closure_3$3, func: ref.func "closure/./iter_ref_adapter_monomorph.wado/$closure_wrapper_3" } });
     if @unlikely($mv$refs$used != 2) {
         cold_path;
         "./iter_ref_adapter_monomorph.wado/$test_2_collect_a_filtered_reference_iterator_into_list__t_$cold0"($mv$refs$used);
@@ -1557,7 +1557,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
     let $sroa_result_repr_19: ref Array<i32>;
     let $licm_repr_27: ref Array<i32>;
     let $licm_inner_24: ref "core:prelude/slice.wado//SliceRefIter<i32>";
-    let $licm_f_25: ref "canonical//CanonicalClosure_0";
+    let $licm_f_25: ref "canonical//CanonicalClosure_1";
     let ref_val: ref "core:prelude//$Cell<i32>";
     let $sroa_write_back_21: ref "core:prelude/list.wado//List<i32>";
     $sroa_result_repr_19 = array.new_fixed<i32>();
@@ -1573,7 +1573,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
                     break_if $fused_$inline_core_prelude_slice_wado_SliceRefIter_i32__core_prelude_iter_wado_Iterator__next_2 local.tee $load_23($licm_inner_24.index) >= $licm_end_26;
                     ref_val = struct.new "core:prelude//$Cell<i32>" { value: builtin::array_get_value<i32>($licm_repr_27, $load_23) };
                     $licm_inner_24.index = $load_23 + 1;
-                    $load_23 = call_ref "functype/$canonical_closure_fn_0"($licm_f_25.func, $licm_f_25.env, ref_val);
+                    $load_23 = call_ref "functype/$canonical_closure_fn_1"($licm_f_25.func, $licm_f_25.env, ref_val);
                     if @unlikely($sroa_result_used_20 >= builtin::array_len($sroa_result_repr_19)) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_21(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_result_repr_19, used: $sroa_result_used_20 }));
@@ -1600,8 +1600,8 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
     let $licm_inner_34: ref "core:prelude/slice.wado//SliceRefIter<i32>";
     let ref_val: ref "core:prelude//$Cell<i32>";
     let $licm_inner_32: ref "core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceRefIter<i32>,fn(&i32)->bool>";
-    let $licm_f_33: ref "canonical//CanonicalClosure_0";
-    let $licm_pred_35: ref "canonical//CanonicalClosure_1";
+    let $licm_f_33: ref "canonical//CanonicalClosure_1";
+    let $licm_pred_35: ref "canonical//CanonicalClosure_0";
     let $sroa_write_back_15: ref "core:prelude/list.wado//List<i32>";
     $sroa_result_repr_13 = array.new_fixed<i32>();
     $sroa_result_used_14 = 0;
@@ -1619,8 +1619,8 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
                         break_if $inline_core_prelude_iter_wado_IterMap_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceRefIter_i32__fn__i32___bool__fn__i32___i32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceRefIter_i32__fn__i32___bool__core_prelude_iter_wado_Iterator__next_0 local.tee $load_6($licm_inner_34.index) >= $licm_end_36;
                         ref_val = struct.new "core:prelude//$Cell<i32>" { value: builtin::array_get_value<i32>($licm_repr_37, $load_6) };
                         $licm_inner_34.index = $load_6 + 1;
-                        if call_ref "functype/$canonical_closure_fn_1"($licm_pred_35.func, $licm_pred_35.env, ref_val) {
-                            $load_6 = call_ref "functype/$canonical_closure_fn_0"($licm_f_33.func, $licm_f_33.env, ref_val);
+                        if call_ref "functype/$canonical_closure_fn_0"($licm_pred_35.func, $licm_pred_35.env, ref_val) {
+                            $load_6 = call_ref "functype/$canonical_closure_fn_1"($licm_f_33.func, $licm_f_33.env, ref_val);
                             if @unlikely($sroa_result_used_14 >= builtin::array_len($sroa_result_repr_13)) {
                                 cold_path;
                                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_15(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_result_repr_13, used: $sroa_result_used_14 }));
@@ -1648,7 +1648,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<&i32>^core:prelude/iter.w
     let $sroa_result_repr_13: ref Array<&i32>;
     let ref_val: ref "core:prelude//$Cell<i32>";
     let $licm_inner_27: ref "core:prelude/slice.wado//SliceRefIter<i32>";
-    let $licm_pred_28: ref "canonical//CanonicalClosure_1";
+    let $licm_pred_28: ref "canonical//CanonicalClosure_0";
     let $match_3: ref null "core:prelude//$Cell<i32>";
     let $sroa_write_back_15: ref "core:prelude/list.wado//List<&i32>";
     let $licm_repr_30: ref Array<i32>;
@@ -1667,7 +1667,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<&i32>^core:prelude/iter.w
                     }
                     ref_val = struct.new "core:prelude//$Cell<i32>" { value: builtin::array_get_value<i32>($licm_repr_30, $load_6) };
                     $licm_inner_27.index = $load_6 + 1;
-                    if call_ref "functype/$canonical_closure_fn_1"($licm_pred_28.func, $licm_pred_28.env, ref_val) {
+                    if call_ref "functype/$canonical_closure_fn_0"($licm_pred_28.func, $licm_pred_28.env, ref_val) {
                         break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceRefIter_i32__fn__i32___bool__core_prelude_iter_wado_Iterator__next_0: ref_val;
                     }
                     continue l151;
