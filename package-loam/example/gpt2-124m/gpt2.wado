@@ -19,7 +19,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens) {
         return;
     }
     let mut model = match Model::load(Cpu {}, &FileSource { dir: "." }) {
-        Ok(model) => model,
+        Ok(model) => move model,
         Err(e) => {
             eprintln(`${e}; run fetch.sh first`);
             return;

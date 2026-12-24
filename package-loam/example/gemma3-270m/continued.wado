@@ -32,8 +32,8 @@ pub global WEIGHTS: FileSource = FileSource { dir: "build" };
 
 /// Gemma with its weights loaded onto `backend`, or `None` where they cannot be read.
 pub fn loaded<affine Bk: Backend>(backend: Bk) -> Option<Model<Bk>> with (_, Stderr, Preopens) {
-    return match Model::load(backend, &WEIGHTS) {
-        Ok(model) => Option::Some(model),
+    return match Model::load(move backend, &WEIGHTS) {
+        Ok(model) => Option::Some(move model),
         Err(e) => {
             eprintln(`${e}; run fetch.sh first`);
             null;
