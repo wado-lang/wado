@@ -1,3 +1,14 @@
+//! Tests of the source `codegen.wado` emits. Most compile the generated parser
+//! with `core:eval` and compare what it prints.
+//!
+//! ## Notes
+//!
+//! Each evaluation holds one generated parser. Putting several in one program
+//! is not worth it: a second parser costs almost as much to compile as the
+//! first, because each carries its own copy of the runtime. Only the small fixed
+//! cost of an evaluation is saved. It would also need `core:eval` to take several
+//! modules, since the names of two generated parsers collide in one.
+
 use { Grammar, ParserRule, Alternative, Element, TokenRefElement, LexerRule, merge_grammars } from "../src/ir.wado";
 use { GrammarKind, GrammarOption, OptionValue, ActionSource, NamedAction, Visibility } from "../src/ir_vocab.wado";
 use { generate, GenerateOptions, GeneratedOutput } from "../src/codegen.wado";
