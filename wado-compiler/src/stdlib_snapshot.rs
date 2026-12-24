@@ -26,7 +26,7 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::dependency_snapshot;
 use crate::elaborator::liveness::LivenessScope;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::loader::{ModuleLoader, cached_stdlib_module};
+use crate::loader::{ModuleLoader, cached_stdlib_module, stdlib_cache_key};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
 use crate::pgo::{Applied, Profile, Reading};
@@ -355,6 +355,9 @@ fn clone_fn_rc(
 pub(crate) struct StdlibBindings {
     pub modules: Vec<(&'static str, ast::Module)>,
     pub type_decls: CmTypeDecls,
+    /// The import path of each stdlib module these answers come from: the
+    /// bindings and what they import.
+    pub read: Vec<String>,
 }
 
 pub(crate) fn stdlib_bindings() -> &'static StdlibBindings {
@@ -409,6 +412,7 @@ fn resolve_stdlib_bindings() -> StdlibBindings {
     StdlibBindings {
         modules,
         type_decls,
+        read: load.modules.keys().filter_map(stdlib_cache_key).collect(),
     }
 }
 

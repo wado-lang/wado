@@ -1,0 +1,114 @@
+// A numeric literal in a generic struct literal answers last, as one in a
+// call's argument does: it takes the type the other fields settle, wherever
+// the literal stands and whatever the struct's other parameters do.
+
+struct Pair<T> { a: T, b: T }
+struct Both<T> { p: [T, T] }
+struct Listed<T> { items: List<T>, one: T }
+struct Wrapped<T> { inner: Option<T>, one: T }
+struct Defaulted<T> { a: T, b: T, rest: List<T> = [], last: Option<T> = null }
+struct Marked<T, P = i32> { a: T, b: T }
+struct Phantom<T, P> { a: T, b: T, p: Option<P> = null }
+struct Packed<T, ..E> { a: T, t: [..E], b: T }
+struct Mapped<T, U> { a: T, f: fn(T) -> U, b: T }
+struct Id { v: i64 }
+
+fn id<X>(x: X) -> X { return x; }
+fn first<X>(t: Both<X>) -> X { return t.p.0; }
+
+test "a sibling field settles it, in either order" {
+    let l = Pair { a: 2, b: 1 as i64 };
+    let r = Pair { a: 1 as i64, b: 2 };
+    let sum: i64 = l.a + r.b;
+    assert sum == 4;
+    let f = Pair { a: 1, b: 2.5 };
+    let x: f64 = f.a;
+    assert x == 1.0;
+}
+
+test "a sibling inside the field's own value settles it" {
+    let l = Both { p: [2, 1 as i64] };
+    let r = Both { p: [1 as i64, 2] };
+    let sum: i64 = l.p.0 + r.p.1;
+    assert sum == 4;
+    let items = Listed { items: [1, 2 as u8, 3], one: 4 };
+    let x: u8 = items.items[0] + items.one;
+    assert x == 5;
+}
+
+test "a literal nested in the field waits" {
+    let listed = Listed { items: [2, 3], one: 1 as i64 };
+    let x: i64 = listed.items[1];
+    assert x == 3;
+    let wrapped = Wrapped { inner: Option::Some(1), one: 2 as i64 };
+    let inner: Option<i64> = wrapped.inner;
+    assert inner == Option::Some(1 as i64);
+    let nested = Pair { a: Pair { a: 1, b: 2 }, b: Pair { a: 3 as i64, b: 4 } };
+    let y: i64 = nested.a.b;
+    assert y == 2;
+}
+
+test "arithmetic on literals waits" {
+    let id = Id { v: 3 };
+    let t = Pair { a: id.v, b: -1 << 2 };
+    let x: i64 = t.b;
+    assert x == -4;
+}
+
+test "a parameter the fields leave out does not stop it" {
+    let marked = Marked { a: 2, b: 1 as i64 };
+    let x: i64 = marked.a;
+    assert x == 2;
+    let phantom: Phantom<_, String> = Phantom { a: 2, b: 1 as i64 };
+    let y: i64 = phantom.a;
+    assert y == 2;
+}
+
+test "a written `_` waits" {
+    let turbofish = Pair::<_> { a: 2, b: 1 as i64 };
+    let annotated: Pair<_> = Pair { a: 2, b: 1 as i64 };
+    let x: i64 = turbofish.a + annotated.a;
+    assert x == 4;
+}
+
+test "a default reads the settled type" {
+    let d = Defaulted { a: 2, b: 1 as i64 };
+    let rest: List<i64> = d.rest;
+    let last: Option<i64> = d.last;
+    assert rest.is_empty() && last == null;
+}
+
+test "beside a pack, a closure and a base" {
+    let packed = Packed { a: 1, t: [1, true], b: 2 as u8 };
+    let x: u8 = packed.a;
+    let y: i32 = packed.t.0;
+    assert x == 1 && y == 1;
+    let mapped = Mapped { a: 2, f: |v| v + 1, b: 3 as i64 };
+    let f = mapped.f;
+    let z: i64 = f(mapped.a);
+    assert z == 3;
+    let based = Pair { ..Pair { a: 1 as i64, b: 2 }, a: 5 };
+    let w: i64 = based.a;
+    assert w == 5;
+}
+
+test "as an argument, a receiver and an element" {
+    let through = id(Both { p: [2, 1 as i64] });
+    let x: i64 = through.p.0;
+    let y: i64 = first(Both { p: [2, 1 as i64] });
+    let z: i64 = first(Both { p: [2, 1] });
+    let w: i64 = Pair { a: 2, b: 1 as i64 }.a;
+    assert x == 2 && y == 2 && z == 2 && w == 2;
+    let pairs = [Pair { a: 1, b: 2 as i64 }, Pair { a: 3 as i64, b: 4 }];
+    let v: i64 = pairs.0.a + pairs.1.b;
+    assert v == 5;
+}
+
+test "with nothing to settle it, the default answers" {
+    let ints = Pair { a: 1, b: 2 };
+    let x: i32 = ints.a;
+    let both = Both { p: [1, 2] };
+    let y: i32 = both.p.1;
+    let wide: Pair<u64> = Pair { a: 1, b: 2 };
+    assert x == 1 && y == 2 && wide.b == 2;
+}

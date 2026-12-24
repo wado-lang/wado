@@ -1623,6 +1623,7 @@ async fn semantics_for_world_body(
                 &loaded.entry_module_source,
                 &mut loaded.modules,
                 &mut loaded.cm_source_interfaces,
+                host,
             );
             semantics_of_erased(loaded, host, LogLevel::default())
         }
