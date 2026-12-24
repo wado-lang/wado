@@ -384,3 +384,52 @@ fn a_module_named_like_an_output_is_searched() {
         .stdout(predicate::str::contains("tests/greeting.wado:2:"));
     assert!(app.join("greeting.wado").exists());
 }
+
+/// A hand-written file in an output's place is a module, whatever a record left
+/// from the generator says.
+#[test]
+fn a_hand_written_file_where_an_output_was_is_searched() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = generating_beside_the_source(&dir);
+    let references = || {
+        wado_in(&app)
+            .args(["query", "references", "--symbol", "./src/lib.wado#helper"])
+            .assert()
+            .success()
+    };
+    references();
+    write_under(&dir, "app/src/uses.wado", "pub fn none() {}\n");
+    write_under(
+        &dir,
+        "app/src/generated/greeting.wado",
+        "use { helper } from \"../lib.wado\";\npub fn greeting() -> String { return `${helper()}`; }\n",
+    );
+    references().stdout(predicate::str::contains("generated/greeting.wado:2:"));
+}
+
+/// Outside a package a record's paths are from the directory of the module that
+/// declares the generator, which `--base` may enclose.
+#[test]
+fn an_output_outside_a_package_is_no_module_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    generating_beside_the_source(&dir);
+    write_under(&dir, "work/tools/greeting.idl", "anything\n");
+    write_under(
+        &dir,
+        "work/tools/main.wado",
+        "use { greeting } from \"./greeting.idl\" with {\n    generator: { module: \"../../gen/src/generator.wado\", output_dir: \"./generated\" },\n};\npub fn main() -> String { return greeting(); }\n",
+    );
+    let work = dir.path().join("work");
+    let references = |notation: &str| {
+        wado_in(&work)
+            .args(["query", "references", "--symbol", notation])
+            .assert()
+    };
+    references("./tools/main.wado#main").success();
+    assert!(work.join("tools/generated/greeting.wado").exists());
+    references("./tools/generated/greeting.wado#greeting")
+        .failure()
+        .stderr(predicate::str::contains(
+            "`./tools/generated/greeting.wado` is generated",
+        ));
+}

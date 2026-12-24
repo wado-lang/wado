@@ -15,7 +15,7 @@ use wado_lsp::{
     DefinitionResult, DocumentHighlight, HighlightKind, HoverResult, Position, ReferenceLocation,
 };
 
-use wado_compiler::kiln::InvocationIndex;
+use wado_compiler::kiln::{InvocationIndex, has_generated_marker};
 use wado_compiler::reach_report::{ReachEntry, Subject};
 use wado_compiler::use_declaration;
 use wado_host::kiln::metadata::{METADATA_SUFFIX, load_at};
@@ -362,11 +362,12 @@ fn open_entry(uri: &str, imports: &[String], invocations: InvocationIndex) -> wa
 /// what they produced the way the loader sees each module when the synthetic
 /// entry imports it. A module that is no file (`core:` / `wasi:` / a dependency
 /// name) declares none. One whose generators cannot run is warned of, and its
-/// clauses are left to the engine's on-disk discovery.
+/// clauses are left to the engine's on-disk discovery. Beside the index come the
+/// directories the paths of the modules' invocations are spelled from.
 async fn run_module_generators(
     modules: &[String],
     env: &QueryEnv,
-) -> Result<InvocationIndex, CliExit> {
+) -> Result<(InvocationIndex, Vec<PathBuf>), CliExit> {
     let package = wado_compiler::PackageSources {
         root: WadoPath::of_host(&env.base_dir)
             .map_err(|reason| CliExit::error(format!("{}: {reason}", env.base_dir.display())))?,
@@ -389,6 +390,7 @@ async fn run_module_generators(
         // and pipeline share one manifest load, anchored at the module.
         let dir = file.parent().expect("a module names a file");
         let root = package_root(dir, &Disk).unwrap_or_else(|| dir.to_path_buf());
+        let settled = settled.entry(root.clone()).or_default();
         let project = match load_nearest_manifest(&file, &Disk) {
             Ok(project) => project,
             Err(e) => {
@@ -397,7 +399,6 @@ async fn run_module_generators(
             }
         };
         let host = entry_host(&file, project.as_ref(), env.host.run_cache());
-        let settled = settled.entry(root).or_default();
         let walked = settled.clone();
         let run = Box::pin(maybe_run_pipeline_for(
             &file,
@@ -426,36 +427,42 @@ async fn run_module_generators(
     for failure in &failures {
         warn_generators_failed(failure);
     }
-    Ok(invocations)
+    Ok((invocations, settled.into_keys().collect()))
 }
 
-/// The generator outputs the metadata on disk records, by the directory of the
-/// metadata. The engine's on-disk discovery reads the same record, so a file is
-/// an output whether or not its generator still runs.
-#[derive(Default)]
-struct RecordedOutputs(IndexMap<PathBuf, Vec<PathBuf>>);
+/// The generator outputs the metadata on disk records. The engine's on-disk
+/// discovery reads the same record, so a file is an output whether or not its
+/// generator still runs.
+struct RecordedOutputs {
+    /// What the recorded paths are spelled from, as [`run_module_generators`]
+    /// answers.
+    roots: Vec<PathBuf>,
+    /// The recorded paths, by the directory of the metadata.
+    paths: IndexMap<PathBuf, Vec<String>>,
+}
 
 impl RecordedOutputs {
-    /// Whether metadata in the package of `file`, or under `base` outside one,
-    /// records it.
-    fn holds(&mut self, file: &Path, base: &Path) -> bool {
-        let dir = file.parent().expect("a module names a file");
-        let root = package_root(dir, &Disk).unwrap_or_else(|| base.to_path_buf());
-        dir.ancestors()
-            .take_while(|dir| dir.starts_with(&root))
-            .any(|dir| {
-                (self.0.entry(dir.to_path_buf()))
-                    .or_insert_with(|| recorded_in(dir, &root))
-                    .iter()
-                    .any(|output| output == file)
-            })
+    /// Whether `file` is generated and metadata between it and one of the roots
+    /// records it. A record outlives an output replaced by hand.
+    fn holds(&mut self, file: &Path) -> bool {
+        let recorded = self.roots.iter().any(|root| {
+            file.ancestors()
+                .skip(1)
+                .take_while(|dir| dir.starts_with(root))
+                .any(|dir| {
+                    (self.paths.entry(dir.to_path_buf()))
+                        .or_insert_with(|| recorded_in(dir))
+                        .iter()
+                        .any(|path| absolute(&root.join(path)) == file)
+                })
+        });
+        recorded && fs::read_to_string(file).is_ok_and(|source| has_generated_marker(&source))
     }
 }
 
-/// The outputs each metadata file in `dir` records, their paths being from
-/// `root`. One that cannot be read records none, as the engine finds none
-/// through it.
-fn recorded_in(dir: &Path, root: &Path) -> Vec<PathBuf> {
+/// The output paths each metadata file in `dir` records. One that cannot be
+/// read records none, as the engine finds none through it.
+fn recorded_in(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -467,7 +474,7 @@ fn recorded_in(dir: &Path, root: &Path) -> Vec<PathBuf> {
         })
         .filter_map(|entry| load_at(entry.path()).ok().flatten())
         .flat_map(|metadata| metadata.outputs)
-        .map(|output| absolute(&root.join(output.path)))
+        .map(|output| output.path)
         .collect()
 }
 
@@ -477,7 +484,7 @@ async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery,
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
     let modules = std::slice::from_ref(&parsed.module);
-    let invocations = run_module_generators(modules, &env).await?;
+    let (invocations, _) = run_module_generators(modules, &env).await?;
     let engine = open_entry(&env.uri, modules, invocations);
     Ok(SymbolQuery {
         parsed,
@@ -549,10 +556,13 @@ async fn open_workspace(
     target: Option<&str>,
 ) -> Result<(wado_lsp::Engine, Vec<String>), CliExit> {
     loadable.retain(|spec| Some(spec.as_str()) != target);
-    let invocations = run_module_generators(&imports_with_target(target, &loadable), env).await?;
-    let mut recorded = RecordedOutputs::default();
-    let mut is_output =
-        |spec: &str| recorded.holds(&absolute(&env.base_dir.join(spec)), &env.base_dir);
+    let (invocations, roots) =
+        run_module_generators(&imports_with_target(target, &loadable), env).await?;
+    let mut recorded = RecordedOutputs {
+        roots,
+        paths: IndexMap::new(),
+    };
+    let mut is_output = |spec: &str| recorded.holds(&absolute(&env.base_dir.join(spec)));
     if let Some(target) = target.filter(|target| is_output(target)) {
         return Err(CliExit::error(format!(
             "`{target}` is generated, so it is no module of its own: \
