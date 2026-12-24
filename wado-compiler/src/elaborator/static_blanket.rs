@@ -292,7 +292,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_table
             .borrow()
             .impl_trait_sets_params(blanket_def);
-        let from_receiver = self.blanket_block_slots(blanket_def, receiver_type_id, &[]);
         let trait_args = if sets_params {
             let mut answered =
                 self.blanket_block_slots(blanket_def, receiver_type_id, required_args);
@@ -381,6 +380,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let block_slots = self.blanket_block_slots(blanket_def, receiver_type_id, &trait_args);
         if sets_params {
+            let from_receiver = self.blanket_block_slots(blanket_def, receiver_type_id, &[]);
             let from_trait_args: TypeArgMap = block_slots
                 .iter()
                 .filter(|(slot, _)| !from_receiver.contains_key(*slot))

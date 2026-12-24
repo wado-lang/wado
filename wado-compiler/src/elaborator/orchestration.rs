@@ -2085,9 +2085,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// The solver the decl passes ask, over the headers alone. A header may
     /// itself name what an impl binds (`impl Takes<Self::Item> for Bar`), so
     /// each round resolves every header against the round before's solver, the
-    /// first against none, until a round finds no fault or settles none a
-    /// round had left. A round resolves into copies, which it drops with its
-    /// reports: the decl passes resolve each header again, and report there.
+    /// first against none, until a round finds no fault or settles none. A
+    /// round resolves into copies, which it drops with its reports: the decl
+    /// passes resolve each header again, and report there.
     fn header_solver(
         state: &AnnotateState,
         symbols: &'a SymbolTable,
