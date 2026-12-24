@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798080362637,
+  "lastUpdate": 1798082931741,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99649,6 +99649,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 343436,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b6ae2009a2d80d4d7456e184f3d69561663322bf",
+          "message": "Merge pull request #3223 from wado-lang/benchmark-refresh-20261223\n\nfix(optimize): restore JSON serialization speed without a profile",
+          "timestamp": "2026-12-24T12:06:08+09:00",
+          "tree_id": "18cbe6c77a57d9289ff64b0daa479685d87490f5",
+          "url": "https://github.com/wado-lang/wado/commit/b6ae2009a2d80d4d7456e184f3d69561663322bf"
+        },
+        "date": 1798082930626,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25847,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
             "unit": "bytes"
           }
         ]
