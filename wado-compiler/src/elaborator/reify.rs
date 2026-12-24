@@ -2488,7 +2488,11 @@ impl<'a> Reify<'a> {
                     .value
                     .as_ref()
                     .map(|e| self.reify_expr(e, ctx, Some(ctx.return_type)));
-                TirStmt::new(TirStmtKind::Return { value }, ret_stmt.span)
+                let kind = match (ret_stmt.keyword, value) {
+                    (ast::ReturnKeyword::Yield, Some(value)) => TirStmtKind::Yield { value },
+                    (_, value) => TirStmtKind::Return { value },
+                };
+                TirStmt::new(kind, ret_stmt.span)
             }
             ast::Stmt::TaskReturn(tr_stmt) => {
                 let expected = ctx.task_return_type;
@@ -3038,12 +3042,16 @@ impl<'a> Reify<'a> {
                     span,
                 )
             }
-            ast::Expr::MethodCall(method_call) => self.storing_back(
-                Some(&method_call.receiver),
-                &method_call.args,
-                ctx,
-                |this, ctx| this.reify_method_call(method_call, ctx, recorded_type),
-            ),
+            ast::Expr::MethodCall(method_call) => {
+                self.lending_place(expr, recorded_type, |this, call_type| {
+                    this.storing_back(
+                        Some(&method_call.receiver),
+                        &method_call.args,
+                        ctx,
+                        |this, ctx| this.reify_method_call(method_call, ctx, call_type),
+                    )
+                })
+            }
             ast::Expr::Binary(binary) => self.reify_binary(binary, ctx, recorded_type),
             // The profile measured the author's `cold_path()` and marks its
             // region by what it found.
@@ -3057,8 +3065,10 @@ impl<'a> Reify<'a> {
                     || matches!(&call.callee, ast::Expr::Ident(ident)
                         if self.ann_case_owner(ident.id).is_some());
                 let args: &[ast::Expr] = if constructs_case { &[] } else { &call.args };
-                self.storing_back(None, args, ctx, |this, ctx| {
-                    this.reify_call(call, ctx, recorded_type)
+                self.lending_place(expr, recorded_type, |this, call_type| {
+                    this.storing_back(None, args, ctx, |this, ctx| {
+                        this.reify_call(call, ctx, call_type)
+                    })
                 })
             }
             ast::Expr::Match(match_expr) => self.reify_match_expr(
@@ -3088,8 +3098,10 @@ impl<'a> Reify<'a> {
             }
             ast::Expr::ComparisonChain(chain) => self.reify_comparison_chain(chain, ctx),
             ast::Expr::StaticMethodCall(static_call) => {
-                self.storing_back(None, &static_call.args, ctx, |this, ctx| {
-                    this.reify_static_method_call(static_call, ctx, recorded_type)
+                self.lending_place(expr, recorded_type, |this, call_type| {
+                    this.storing_back(None, &static_call.args, ctx, |this, ctx| {
+                        this.reify_static_method_call(static_call, ctx, call_type)
+                    })
                 })
             }
             ast::Expr::LabeledBlock(lb) => {
@@ -6563,6 +6575,36 @@ impl<'a> Reify<'a> {
         TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, index.span)
     }
 
+    /// Reify the call `expr`, of type `recorded_type`, through `reify`, which
+    /// takes the type the callee hands over. A projection hands over a
+    /// reference to the place its call is.
+    fn lending_place(
+        &mut self,
+        expr: &ast::Expr,
+        recorded_type: TypeId,
+        reify: impl FnOnce(&mut Self, TypeId) -> TirExpr,
+    ) -> TirExpr {
+        let lends = self.tysys.call_lends(
+            expr,
+            |id| self.ann_method_dispatch(id)?.method_def,
+            |id| self.ann_static_method_dispatch(id)?.method_def,
+        );
+        let Some(kind) = lends else {
+            return reify(self, recorded_type);
+        };
+        let reference = (self.tysys.type_table.borrow_mut()).make_ref_of(kind, recorded_type);
+        let call = reify(self, reference);
+        let span = call.span;
+        TirExpr::new(
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: Box::new(call),
+            },
+            recorded_type,
+            span,
+        )
+    }
+
     /// Reify a call with `receiver` and `args`, storing back every element it
     /// takes as a scoped `&mut`.
     fn storing_back(
@@ -8807,7 +8849,10 @@ impl<'a> Reify<'a> {
 
         // The per-`AstId` type can be wrong at a call site, making a unit call
         // look value-producing and emitting a `drop` of nothing.
-        let result_type = if dispatch.return_type == TypeTable::UNKNOWN {
+        let lends = dispatch
+            .method_def
+            .is_some_and(|def| self.tysys.callee_lends(def).is_some());
+        let result_type = if lends || dispatch.return_type == TypeTable::UNKNOWN {
             recorded_type
         } else {
             dispatch.return_type
@@ -11967,6 +12012,7 @@ impl TirMutVisitor for ExitStores<'_, '_> {
             TirStmtKind::Let { .. }
             | TirStmtKind::Expr(_)
             | TirStmtKind::Return { .. }
+            | TirStmtKind::Yield { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Break { .. }
@@ -12020,6 +12066,7 @@ impl TirRefVisitor for ExitFinder {
             TirStmtKind::Let { .. }
             | TirStmtKind::Expr(_)
             | TirStmtKind::Return { .. }
+            | TirStmtKind::Yield { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Break { .. }

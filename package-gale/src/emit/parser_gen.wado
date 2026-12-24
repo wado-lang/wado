@@ -5022,9 +5022,10 @@ fn gen_op_optional_with_shape_lookahead_storable(
 /// the parse takes the body without deciding again.
 fn shape_present_op(op: &Op) -> &Op {
     if let Repeat(r) = op && r.kind matches { _::Optional } {
-        return &r.body;
+        yield &r.body;
+    } else {
+        yield op;
     }
-    return op;
 }
 
 /// Bump `name_counts` for a leaf `Op` exactly the way lower did, by

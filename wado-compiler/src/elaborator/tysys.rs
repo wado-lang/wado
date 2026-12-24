@@ -28,7 +28,7 @@ use crate::ast::{AstId, GenericParam, SelfKind};
 use crate::defs::DefId;
 use crate::elaborator::sig::{self, DeclSig, MethodSig};
 use crate::elaborator::solver_bridge::SolverBridge;
-use crate::name::{ARRAY_TYPE_NAME, FqTypeName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
+use crate::name::{ARRAY_TYPE_NAME, FqTypeName, RefKind, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
 use crate::semantics::ParamDestination;
 
@@ -230,6 +230,31 @@ impl TypeSystem {
             Some(sig) => Some(&sig.decl),
             None => self.signatures.function_sig(callee).map(|sig| &sig.decl),
         }
+    }
+
+    /// How the call `expr` lends its result, where it calls a projection.
+    /// `methods` and `statics` answer the declaration a dispatch recorded.
+    pub(super) fn call_lends(
+        &self,
+        expr: &Expr,
+        methods: impl FnOnce(AstId) -> Option<DefId>,
+        statics: impl FnOnce(AstId) -> Option<DefId>,
+    ) -> Option<RefKind> {
+        let callee = match expr {
+            Expr::MethodCall(call) => methods(call.id),
+            Expr::StaticMethodCall(call) => statics(call.id),
+            Expr::Call(call) => statics(call.id).or_else(|| match &call.callee {
+                Expr::Ident(ident) => self.resolutions.declared_if_walked(ident.id),
+                _ => None,
+            }),
+            _ => None,
+        }?;
+        self.callee_lends(callee)
+    }
+
+    /// How a call of `callee` lends its result, where it is a projection.
+    pub(super) fn callee_lends(&self, callee: DefId) -> Option<RefKind> {
+        self.callee_decl(callee)?.lends
     }
 
     /// The method declaration `callee` is called by: an impl's, or a trait's.

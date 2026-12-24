@@ -429,6 +429,7 @@ impl TirRefVisitor for BindingWalker {
             | TirStmtKind::Break { .. }
             | TirStmtKind::Continue
             | TirStmtKind::LabeledBlock { .. }
+            | TirStmtKind::Yield { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::VariadicForOf { .. } => {}
         }

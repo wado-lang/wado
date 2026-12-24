@@ -164,6 +164,7 @@ impl TirRefVisitor for ForHeaders<'_, '_> {
             TirStmtKind::Expr(_)
             | TirStmtKind::LetDestructure { .. }
             | TirStmtKind::Return { .. }
+            | TirStmtKind::Yield { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Break { .. }
@@ -356,6 +357,7 @@ impl TirRefVisitor for Scan {
             }
             TirStmtKind::Expr(_)
             | TirStmtKind::Return { .. }
+            | TirStmtKind::Yield { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Break { .. }

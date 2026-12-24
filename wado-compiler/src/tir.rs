@@ -2390,6 +2390,7 @@ impl ExitScope {
             TirStmtKind::Break { label: None, .. } | TirStmtKind::Continue => self.loops == 0,
             TirStmtKind::Let { .. }
             | TirStmtKind::Expr(_)
+            | TirStmtKind::Yield { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Loop { .. }
@@ -2514,6 +2515,12 @@ pub enum TirStmtKind {
     Expr(TirExpr),
     Return {
         value: Option<TirExpr>,
+    },
+    /// `yield &place;` — lends the place to the projection's caller, which
+    /// runs the statements past it once its use of the place ends.
+    /// Eliminated by [`crate::projection`] before lowering.
+    Yield {
+        value: TirExpr,
     },
     /// `task return expr;` — delivers the async task result without terminating the function.
     /// Eliminated by `synthesis::cm_binding` before lower/optimize phases.

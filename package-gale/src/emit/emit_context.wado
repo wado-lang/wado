@@ -139,7 +139,7 @@ impl EmitCursor {
 
     /// The kinds the current left-recursive rule's suffixes start with, or `[]`.
     pub fn lr_continuation(&self) -> &List<i32> {
-        return &self.lr_continuation;
+        yield &self.lr_continuation;
     }
 
     /// Enter a left-recursive rule with its suffixes' first kinds, or leave it with `[]`.
@@ -190,7 +190,7 @@ impl EmitCursor {
 
     /// The bindings of the alternative whose actions are being emitted.
     pub fn alt_bindings(&self) -> &List<AltBinding> {
-        return &self.alt_bindings;
+        yield &self.alt_bindings;
     }
 
     /// The alternative's shared local for a label, where it has one.
@@ -206,7 +206,7 @@ impl EmitCursor {
 
     /// The rendered expected-token set at the action site, or empty.
     pub fn expected_names(&self) -> &String {
-        return &self.expected_names;
+        yield &self.expected_names;
     }
 
     /// Set the block a finished alternative breaks out of, or `null` to return.
@@ -366,7 +366,7 @@ impl EmitContext {
 
     /// The rule being emitted.
     pub fn current_rule(&self) -> &RuleHeader {
-        return &self.rules[self.cursor.current_rule_index()];
+        yield &self.rules[self.cursor.current_rule_index()];
     }
 
     /// The index of the parser rule `name`.
@@ -376,12 +376,12 @@ impl EmitContext {
 
     /// The header of the parser rule `name`.
     pub fn rule_named<S: AsStrSlice>(&self, name: S) -> &RuleHeader {
-        return &self.rules[self.rule_index_named(name)];
+        yield &self.rules[self.rule_index_named(name)];
     }
 
     /// `current_rule` as its action bodies see it.
     pub fn current_rule_attrs(&self) -> &RuleAttrs {
-        return &self.actions.rule_attrs()[self.cursor.current_rule_index()];
+        yield &self.actions.rule_attrs()[self.cursor.current_rule_index()];
     }
 
     /// The name of `current_rule`, which diagnostics raised from inside a rule

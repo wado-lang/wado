@@ -516,7 +516,7 @@ impl<K: Hash, V: Ref> IndexRef<K> for HashMap<K, V> {
     type Output = V;
 
     fn index_ref(&self, key: K) -> &V {
-        return &self.log.values[self.log.found(self.find_index(&key), &key)];
+        yield &self.log.values[self.log.found(self.find_index(&key), &key)];
     }
 }
 
@@ -525,7 +525,7 @@ impl<K: Hash, V: RefMut> IndexRefMut<K> for HashMap<K, V> {
 
     fn index_ref_mut(&mut self, key: K) -> &mut V {
         let index = self.log.found(self.find_index(&key), &key);
-        return &mut self.log.values[index];
+        yield &mut self.log.values[index];
     }
 }
 

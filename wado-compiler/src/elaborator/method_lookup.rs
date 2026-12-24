@@ -2437,7 +2437,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn place_roots_at_immutable_ref(&self, expr: &ast::Expr) -> bool {
         let (inner, explicit_deref) = match source_place::step(expr) {
             Some((step, inner)) => (inner, step == Step::Deref),
-            None => return false,
+            None => return self.call_lends(expr) == Some(RefKind::ImmutableReference),
         };
         let Some(inner_type) = self.sem.types.expression_types.get(&inner.id()).copied() else {
             return false;
@@ -2456,6 +2456,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         crosses_shared
             || (!self.crosses_cell(inner_type, explicit_deref)
                 && self.place_roots_at_immutable_ref(inner))
+    }
+
+    /// How the resolved call `expr` lends its result, where it calls a
+    /// projection.
+    pub(super) fn call_lends(&self, expr: &ast::Expr) -> Option<RefKind> {
+        let types = &self.sem.types;
+        self.tysys.call_lends(
+            expr,
+            |id| types.method_dispatch.get(&id)?.method_def,
+            |id| types.static_method_dispatch.get(&id)?.method_def,
+        )
     }
 
     /// Whether the place `expr` reaches its storage through a cell, which no

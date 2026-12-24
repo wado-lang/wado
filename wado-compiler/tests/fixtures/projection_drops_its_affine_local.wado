@@ -1,0 +1,38 @@
+// What a projection owns drops once the use of its call ends.
+
+global mut dropped: i32 = 0;
+
+affine struct Guard { id: i32 }
+
+impl Drop for Guard {
+    fn drop(self) { dropped = dropped * 10 + self.id; }
+}
+
+struct Data { xs: List<i32> }
+
+impl Data {
+    fn guarded(&mut self, id: i32) -> &mut List<i32> {
+        let _guard = Guard { id };
+        yield &mut self.xs;
+    }
+
+    fn matched(&mut self, id: i32) -> &mut List<i32> {
+        let guard = Guard { id };
+        yield &mut self.xs;
+        self.xs.push(guard.id);
+    }
+}
+
+fn seen(xs: &mut List<i32>) -> i32 {
+    xs.push(0);
+    return dropped;
+}
+
+test {
+    let mut d = Data { xs: [] };
+    assert seen(&mut d.guarded(1)) == 0;
+    assert dropped == 1;
+    assert seen(&mut d.matched(2)) == 1;
+    assert dropped == 12;
+    assert d.xs.len() == 3 && d.xs[2] == 2;
+}

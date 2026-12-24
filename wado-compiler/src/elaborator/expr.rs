@@ -1707,6 +1707,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return TypeTable::UNKNOWN;
         };
 
+        if sig.decl.lends.is_some() {
+            let _ = self.emit(TypeError::CallableAsValue {
+                name: ident.name.clone(),
+                callable: CallableKind::Projection,
+                span: ident.span,
+            });
+            return TypeTable::ERROR;
+        }
+
         let real_type_param_count = sig.decl.type_params.len();
 
         if real_type_param_count == 0 && ident.type_args.is_empty() {
@@ -5476,8 +5485,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::TryInAsync { span: qm.span });
             return payload;
         }
-        if ctx.in_handler_method {
-            let _ = self.emit(TypeError::TryInHandler { span: qm.span });
+        if ctx.delivers != ast::ReturnKeyword::Return {
+            let _ = self.emit(TypeError::ReturnsInstead {
+                written: "?",
+                delivers: ctx.delivers,
+                span: qm.span,
+            });
             return payload;
         }
         let mismatch = match (is_option, ret_is_option, ret_is_result) {

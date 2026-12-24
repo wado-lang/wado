@@ -1562,6 +1562,12 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             out.push(TirStmt::new(TirStmtKind::TaskReturn { value }, span));
         }
 
+        // What the scope owns drops where the scope ends, past the use.
+        TirStmtKind::Yield { value } => {
+            let value = elab_value_expr(value, cx);
+            out.push(TirStmt::new(TirStmtKind::Yield { value }, span));
+        }
+
         TirStmtKind::Return { value } => {
             let value = value.map(|v| elab_value_expr(v, cx));
             let drops = cx.drop_scopes_from(0);

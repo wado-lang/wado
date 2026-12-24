@@ -2770,9 +2770,9 @@ fn lower_scan_shape_body(
 }
 
 fn surface_unwrap_optional(elem: &Element) -> &Element {
-    return match elem {
+    yield match elem {
         Repeat(rep) => if rep.kind matches { _::Optional } { &rep.element } else { elem },
-        Label(lab) => surface_unwrap_optional(&lab.element),
+        Label(lab) => &surface_unwrap_optional(&lab.element),
         Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => elem,
     };
 }
@@ -4542,15 +4542,16 @@ fn repeat_continuations(
 /// transparent groups (`(a*)`) that lower to it.
 fn repeat_at(elem: &Element) -> &RepeatElement {
     if let Group(g) = elem && let Some(inner) = transparent_inner(g) {
-        return repeat_at(inner);
+        yield &repeat_at(inner);
+    } else {
+        yield match elem {
+            Repeat(rep) => rep,
+            Label(lab) => &repeat_at(&lab.element),
+            Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => {
+                panic("a repeat's exit stamps are read at the repeat");
+            },
+        };
     }
-    return match elem {
-        Repeat(rep) => rep,
-        Label(lab) => repeat_at(&lab.element),
-        Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => {
-            panic("a repeat's exit stamps are read at the repeat");
-        },
-    };
 }
 
 /// The tokens a loop the simulator decides needs asking about: those that

@@ -1982,9 +1982,9 @@ impl FunctionTranslator<'_, '_> {
             TirStmtKind::Return { value } => StmtKind::Return {
                 value: value.as_ref().map(|v| self.convert_returned_operand(v)),
             },
-            TirStmtKind::TaskReturn { .. } => unreachable!(
-                "TirStmtKind::TaskReturn should be eliminated by synthesis::cm_binding before lower::translate runs"
-            ),
+            TirStmtKind::TaskReturn { .. } | TirStmtKind::Yield { .. } => {
+                unreachable!("synthesis and `projection` run before this phase")
+            }
             TirStmtKind::If {
                 condition,
                 then_block,

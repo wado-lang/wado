@@ -153,7 +153,7 @@ impl<T> Slice<T> {
     /// With `internal_start`, lets bulk-copy paths (`List::extend_from_slice`)
     /// `array_copy` straight from the view without a temporary.
     internal fn internal_repr(&self) -> &Array<T> {
-        return self.repr;
+        yield self.repr;
     }
 
     internal fn internal_start(&self) -> i32 {
@@ -212,7 +212,7 @@ impl<T: Ref> IndexRef<i32> for Slice<T> {
     fn index_ref(&self, index: i32) -> &T
         contract 0 <= index < self.len()
     {
-        return builtin::array_get_ref(self.repr, self.start + index);
+        yield builtin::array_get_ref(self.repr, self.start + index);
     }
 }
 

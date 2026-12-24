@@ -295,7 +295,7 @@ impl ParserPlan {
 
     /// What error recovery expects and resynchronizes on, read off the ATN.
     pub fn recovery_sets(&self) -> &RecoverySets {
-        return &self.recovery;
+        yield &self.recovery;
     }
 
     /// What may follow terminal `leaf_site` inside its rule, as kind ids,
@@ -327,9 +327,10 @@ impl ParserPlan {
     /// The labeled calls of `rule_name` an action reads the capture of.
     pub fn rule_captures<S: AsStrSlice>(&self, rule_name: S) -> &RuleCaptures {
         if let Some(captures) = self.rule_captures.get_ref_str(rule_name) {
-            return captures;
+            yield captures;
+        } else {
+            yield &NO_CAPTURES;
         }
-        return &NO_CAPTURES;
     }
 
     /// Whether the plan records which bindings each rule's actions read: only

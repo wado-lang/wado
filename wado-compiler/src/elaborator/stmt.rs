@@ -1297,25 +1297,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_return(&mut self, ret_stmt: &ReturnStmt, ctx: &mut FunctionContext) {
         assert!(
             ret_stmt.keyword == ReturnKeyword::Return || ret_stmt.value.is_some(),
-            "the parser gives every `resume` a value"
+            "the parser gives every `resume` and `yield` a value"
         );
-        match (ret_stmt.keyword, ctx.in_handler_method) {
-            (ReturnKeyword::Return, false) | (ReturnKeyword::Resume, true) => {}
-            (ReturnKeyword::Return, true) => {
-                let _ = self.emit(TypeError::ReturnInHandler {
-                    span: ret_stmt.span,
+        let span = ret_stmt.span;
+        let misplaced = match ret_stmt.keyword {
+            written if written == ctx.delivers => None,
+            // Its value is still checked: the body has a result to hand over.
+            ReturnKeyword::Return => {
+                let _ = self.emit(TypeError::ReturnsInstead {
+                    written: "return",
+                    delivers: ctx.delivers,
+                    span,
                 });
+                None
             }
-            (ReturnKeyword::Resume, false) => {
-                let _ = self.emit(TypeError::ResumeOutsideHandler {
-                    span: ret_stmt.span,
-                });
-                // No operation's return type to check the value against.
-                if let Some(value) = &ret_stmt.value {
-                    self.resolve_expr(value, ctx, None);
-                }
-                return;
+            ReturnKeyword::Resume => Some(TypeError::ResumeOutsideHandler { span }),
+            ReturnKeyword::Yield => Some(TypeError::YieldOutsideProjection { span }),
+        };
+        if let Some(misplaced) = misplaced {
+            let _ = self.emit(misplaced);
+            if let Some(value) = &ret_stmt.value {
+                self.resolve_expr(value, ctx, None);
             }
+            return;
         }
         // An `async fn` names its result with `task return`; a bare `return`
         // still ends the function, carrying whatever was already delivered.

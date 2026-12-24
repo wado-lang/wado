@@ -277,7 +277,7 @@ impl G4Parser {
     }
 
     fn peek(&self) -> &Token {
-        return &self.tokens[self.pos];
+        yield &self.tokens[self.pos];
     }
 
     fn peek_kind(&self) -> i32 {
@@ -291,7 +291,7 @@ impl G4Parser {
     fn advance(&mut self) -> &Token {
         let tok = &self.tokens[self.pos];
         self.pos += 1;
-        return tok;
+        yield tok;
     }
 
     /// Skip a token an angle block does not read, or the whole of an action. A

@@ -1457,6 +1457,9 @@ impl Monomorphizer {
                 );
                 self.substitute_types_in_expr(value, substitution, type_table, local_count, locals);
             }
+            TirStmtKind::Yield { value } => {
+                self.substitute_types_in_expr(value, substitution, type_table, local_count, locals);
+            }
             TirStmtKind::TaskReturn { .. } => {
                 unreachable!("TaskReturn should be eliminated by synthesis before this phase")
             }

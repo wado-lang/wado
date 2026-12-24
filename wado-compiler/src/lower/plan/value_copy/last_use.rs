@@ -3223,8 +3223,8 @@ impl<'a> Analyzer<'a> {
             TirStmtKind::LabeledBlock { label, block } => {
                 self.walk_labeled_block(label, block, live, record);
             }
-            TirStmtKind::TaskReturn { .. } => {
-                unreachable!("TaskReturn should be eliminated by synthesis before this phase")
+            TirStmtKind::TaskReturn { .. } | TirStmtKind::Yield { .. } => {
+                unreachable!("synthesis and `projection` run before this phase")
             }
             TirStmtKind::VariadicForOf { .. } => unreachable!("filtered by has_unsupported_form"),
         }

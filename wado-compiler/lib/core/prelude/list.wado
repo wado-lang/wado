@@ -106,7 +106,7 @@ impl<affine T> List<T> {
     /// A shared view of the backing array, for read-only scans. Caller must
     /// respect `len()`.
     internal fn internal_raw_data_ref(&self) -> &Array<T> {
-        return &self.repr;
+        yield &self.repr;
     }
 
     internal fn internal_from_raw(repr: Array<T>, used: i32) -> List<T> {
@@ -308,7 +308,7 @@ impl<T> List<T> {
         builtin::array_copy(
             &mut self.repr,
             self.used,
-            other.internal_repr(),
+            &other.internal_repr(),
             other.internal_start(),
             other_len,
         );
@@ -425,7 +425,7 @@ impl<affine T: Ref> IndexRef<i32> for List<T> {
     fn index_ref(&self, index: i32) -> &T
         contract 0 <= index < self.len()
     {
-        return builtin::array_get_ref(&self.repr, index);
+        yield builtin::array_get_ref(&self.repr, index);
     }
 }
 
@@ -435,7 +435,7 @@ impl<affine T: RefMut> IndexRefMut<i32> for List<T> {
     fn index_ref_mut(&mut self, index: i32) -> &mut T
         contract 0 <= index < self.len()
     {
-        return builtin::array_get_ref_mut(&mut self.repr, index);
+        yield builtin::array_get_ref_mut(&mut self.repr, index);
     }
 }
 

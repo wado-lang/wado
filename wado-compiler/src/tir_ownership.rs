@@ -299,6 +299,10 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                     self.expr(value, mode);
                 }
             }
+            TirStmtKind::Yield { value } => {
+                let mode = self.expected(value);
+                self.expr(value, mode);
+            }
             TirStmtKind::TaskReturn { value } => self.expr(value, Mode::Consume),
             TirStmtKind::Break { label, value } => {
                 if let Some(value) = value {

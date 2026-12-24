@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::ast::{self, Function, GlobalDecl, SelfKind, Type};
+use crate::ast::{self, Function, GlobalDecl, ReturnKeyword, SelfKind, Type};
 use crate::attribute::{self, WIRE};
 use crate::compiler_host::CompilerHost;
 use crate::compiler_item::{
@@ -27,7 +27,7 @@ use super::infer_hole::InferHoleTable;
 use super::pending_selection::Undecided;
 use super::scope::{BinderInScope, Scope, ScopedBound, TraitContext, TypeParamScope, param_decl};
 use super::sem::BodyKey;
-use super::sig::{DeclSig, MethodSig, own_effect_params};
+use super::sig::{DeclSig, MethodSig, call_type, own_effect_params};
 use super::trait_query::SelfBinding;
 use super::types::{ComponentLocalResource, FunctionContext, TypeError};
 use super::tysys::TypeSystem;
@@ -1561,16 +1561,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // A declaration without a body is an intrinsic, which returns nothing
         // it holds.
         if func.body.is_some() {
-            self.refuse_held_mut_ref(
-                return_type,
-                Holder::Held("a returned value"),
-                func.name_span,
-            );
+            let holder = match func.lends() {
+                Some(_) => Holder::Lent,
+                None => Holder::Held("a returned value"),
+            };
+            self.refuse_held_mut_ref(return_type, holder, func.name_span);
+        }
+        if ctx.delivers == ReturnKeyword::Return && func.lends().is_some() {
+            ctx.delivers = ReturnKeyword::Yield;
         }
         if let Some(b) = func.body.as_ref() {
             self.settling_selections(Undecided::Report, |this| this.resolve_block(b, ctx, None));
         }
-        self.validate_missing_return_ast(return_type, func, ctx.in_handler_method);
+        self.validate_missing_return_ast(return_type, func, ctx.delivers);
         self.validate_loop_jumps_ast(func.body.as_ref());
     }
 
@@ -1682,6 +1685,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .unwrap_or(ast::SelfKind::None);
             let method_def = frame_scope.tysys.def_at(method.id);
             let defaults_module = frame_scope.current_module_source.clone();
+            let lends = method.lends();
+            let return_type = call_type(return_type, lends, &frame_scope.tysys.type_table.borrow());
             frame_scope.sem.decls.method_sigs.insert(
                 method_def,
                 MethodSig {
@@ -1690,6 +1695,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         type_params,
                         param_types,
                         return_type,
+                        lends,
                         own_effects: own_effect_params(&method.type_params),
                     },
                     self_kind,
@@ -2271,7 +2277,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .decl
             .clone();
         let trait_id = self.tysys.resolutions.defs().ast_id(trait_decl);
-        let return_type = sig.return_type.unwrap_or(TypeTable::UNIT);
+        let return_type = sig.written_return(&self.tysys.type_table);
         let (effects, type_params) = {
             let (mut scope, _) = self.enter_trait_frame(trait_id, &name, span, &type_params);
             let method = scope.tysys.def_at(func.id);
@@ -2406,6 +2412,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             type_params.extend(method_slots);
 
             let method_def = method_scope.tysys.def_at(method.id);
+            let lends = method.written_lend();
+            let return_type =
+                call_type(return_type, lends, &method_scope.tysys.type_table.borrow());
             methods.insert(
                 method.name.clone(),
                 TraitMethod {
@@ -2415,6 +2424,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                             type_params,
                             param_types,
                             return_type,
+                            lends,
                             own_effects: own_effect_params(&method.type_params),
                         },
                         self_kind: method
@@ -2633,6 +2643,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         type_params: decl_slots.clone(),
                         param_types: params.iter().map(|p| p.type_id).collect(),
                         return_type: method.return_type.as_ref().map(|_| return_type),
+                        // An operation is answered by `resume`, so it returns.
+                        lends: None,
                         own_effects: own_effect_params(&method.type_params),
                     },
                     self_kind,
@@ -2916,11 +2928,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .decls
             .function_return_types
             .insert(func.name.clone(), return_type.unwrap_or(TypeTable::UNIT));
+        let lends = func.lends();
+        let return_type = call_type(return_type, lends, &self.tysys.type_table.borrow());
         FunctionSig {
             decl: DeclSig {
                 type_params: real_type_params,
                 param_types,
                 return_type,
+                lends,
                 own_effects: own_effect_params(&func.type_params),
             },
             params: func
@@ -2943,7 +2958,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     fn recorded_return_type(&self, func: &Function) -> Option<TypeId> {
         let def = self.tysys.resolutions.defs().of_ast_id(func.id)?;
         let sig = self.sem.decls.function_sigs.get(&def)?;
-        Some(sig.decl.return_type.unwrap_or(TypeTable::UNIT))
+        Some(sig.decl.written_return(&self.tysys.type_table))
     }
 
     /// Resolve a function for its facts.
@@ -3312,7 +3327,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // canonical per impl, not per declaration, so it resolves here until
         // the trait-decl digest (S6) gives it a per-impl key.
         let return_type = match recorded_sig {
-            Some(sig) => sig.decl.return_type.unwrap_or(TypeTable::UNIT),
+            Some(sig) => sig.decl.written_return(&self.tysys.type_table),
             None => func
                 .return_type
                 .as_ref()
@@ -3330,7 +3345,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             && let kind = self.tysys.resolutions.defs().kind(handled)
             && kind.is_effect()
         {
-            ctx.in_handler_method = true;
+            ctx.delivers = ReturnKeyword::Resume;
             let async_op = self
                 .tysys
                 .signatures

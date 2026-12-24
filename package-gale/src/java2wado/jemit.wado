@@ -1000,8 +1000,8 @@ fn has_call(e: &JExpr) -> bool {
 }
 
 fn without_parens(e: &JExpr) -> &JExpr {
-    return match e {
-        Paren(p) => without_parens(&p.inner),
+    yield match e {
+        Paren(p) => &without_parens(&p.inner),
         _ => e,
     };
 }

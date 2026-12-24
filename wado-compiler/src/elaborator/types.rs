@@ -7,7 +7,7 @@ use std::ops::{Deref, DerefMut};
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::analyze::{member_not_visible_message, symbol_not_visible_message};
-use crate::ast::{self, AstId, Visibility, repeat_outside_signature};
+use crate::ast::{self, AstId, ReturnKeyword, Visibility, repeat_outside_signature};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::DefId;
 use crate::elaborator::assert::AssertCaptureContext;
@@ -17,6 +17,7 @@ use crate::elaborator::sem::decls::ModuleDecls;
 use crate::elaborator::trait_query::BoundUnmet;
 use crate::elaborator::typecheck::Dereference;
 use crate::elaborator::tysys::TypeSystem;
+use crate::elaborator::yield_check::YieldFault;
 use crate::hashmap;
 use crate::missing_trait_message;
 use crate::module_source::ModuleSource;
@@ -103,6 +104,7 @@ impl StructClosure {
 pub enum CallableKind {
     Operation,
     StaticFunction,
+    Projection,
 }
 
 /// Each slot whose default names its own or a later parameter, with the name.
@@ -1675,14 +1677,24 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// `return` in a handler method, which answers the caller with `resume`.
-    ReturnInHandler {
+    /// `yield` outside the body of a projection.
+    YieldOutsideProjection {
         span: Span,
     },
 
-    /// `?` in a handler method: it returns its error, which only `resume` can
-    /// hand to the caller.
-    TryInHandler {
+    /// `return` or `?` in a handler method or a projection, which hands its
+    /// result over with `delivers`.
+    ReturnsInstead {
+        written: &'static str,
+        delivers: ReturnKeyword,
+        span: Span,
+    },
+
+    /// A projection whose body breaks the rule of one `yield` on each path.
+    BadYield {
+        fault: YieldFault,
+        function: String,
+        /// The function's, for a fault with no `yield` to point at.
         span: Span,
     },
 
@@ -2195,6 +2207,7 @@ impl TypeError {
                 let what = match callable {
                     CallableKind::Operation => "an operation",
                     CallableKind::StaticFunction => "a static function",
+                    CallableKind::Projection => "a projection",
                 };
                 (
                     Code::UndefinedVariable,
@@ -3451,19 +3464,65 @@ impl TypeError {
                 "`resume` is only valid inside an effect handler method body".to_string(),
                 *span,
             ),
-            TypeError::ReturnInHandler { span } => (
-                Code::EffectHandlerInvalid,
-                "cannot use `return` in an effect handler method; use `resume` instead"
+            TypeError::YieldOutsideProjection { span } => (
+                Code::ProjectionInvalid,
+                "`yield` is only valid in a function whose return type is written as a `&` or \
+                 `&mut`"
                     .to_string(),
                 *span,
             ),
-            TypeError::TryInHandler { span } => (
-                Code::EffectHandlerInvalid,
-                "cannot use `?` in an effect handler method; hand the error over with `resume` \
-                 instead"
-                    .to_string(),
-                *span,
-            ),
+            TypeError::ReturnsInstead {
+                written,
+                delivers,
+                span,
+            } => {
+                let (code, body, fix) = match delivers {
+                    ReturnKeyword::Resume if *written == "?" => (
+                        Code::EffectHandlerInvalid,
+                        "an effect handler method",
+                        "hand the error over with `resume` instead",
+                    ),
+                    ReturnKeyword::Resume => (
+                        Code::EffectHandlerInvalid,
+                        "an effect handler method",
+                        "use `resume` instead",
+                    ),
+                    ReturnKeyword::Yield => (
+                        Code::ProjectionInvalid,
+                        "a projection, a function whose return type is a `&` or `&mut`",
+                        "each path ends past its `yield`",
+                    ),
+                    ReturnKeyword::Return => {
+                        unreachable!("a body that delivers with `return` takes it and `?`")
+                    }
+                };
+                (
+                    code,
+                    format!("cannot use `{written}` in {body}; {fix}"),
+                    *span,
+                )
+            }
+            TypeError::BadYield {
+                fault,
+                function,
+                span,
+            } => match fault {
+                YieldFault::Twice(at) => (
+                    Code::ProjectionInvalid,
+                    format!("a path through `{function}` reaches this `yield` after another"),
+                    *at,
+                ),
+                YieldFault::InExpression(at) => (
+                    Code::ProjectionInvalid,
+                    "a `yield` cannot stand inside an expression whose value is used".to_string(),
+                    *at,
+                ),
+                YieldFault::Missing => (
+                    Code::ProjectionInvalid,
+                    format!("projection `{function}` can reach its end without `yield`"),
+                    *span,
+                ),
+            },
             TypeError::MissingResume { function, span } => (
                 Code::EffectHandlerInvalid,
                 format!("handler method `{function}` can reach its end without `resume`"),
@@ -3896,10 +3955,9 @@ pub(super) struct FunctionContext {
     /// Box types for outer mut-captured locals: maps outer var name -> `&mut T` type.
     /// When capturing such a variable, use `DerefCapture` to read through the box.
     pub(super) outer_box_types: IndexMap<String, TypeId>,
-    /// True when this context represents the body of a method inside an
-    /// `impl Effect for Type` block, i.e. an effect handler operation.
-    /// `resume value` is only valid in such contexts.
-    pub(super) in_handler_method: bool,
+    /// The keyword the body hands its result over with: `resume` in a method of
+    /// an `impl Effect for Type` block, `yield` in a projection.
+    pub(super) delivers: ReturnKeyword,
     /// One per-function serial behind every name a desugaring step mints: an
     /// `assert` label, a `for` body, an iterator local, a template's holes. Read
     /// through [`FunctionContext::fresh_serial`].
@@ -4253,7 +4311,7 @@ impl FunctionContext {
             deref_overrides: IndexMap::default(),
             mut_ref_captures: IndexSet::default(),
             outer_box_types: IndexMap::default(),
-            in_handler_method: false,
+            delivers: ReturnKeyword::Return,
             next_internal: 0,
             for_continue_labels: Vec::new(),
             must_bind: None,
@@ -4339,10 +4397,8 @@ impl FunctionContext {
             deref_overrides: IndexMap::default(),
             mut_ref_captures: IndexSet::default(),
             outer_box_types,
-            // Closures inside a handler method body are NOT themselves
-            // handler methods — `resume` returns from the enclosing
-            // operation, not from the closure.
-            in_handler_method: false,
+            // A closure returns, in a handler method and in a projection too.
+            delivers: ReturnKeyword::Return,
             next_internal: 0,
             for_continue_labels: Vec::new(),
             must_bind: None,

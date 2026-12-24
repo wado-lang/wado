@@ -73,6 +73,7 @@ pub mod path;
 pub mod pgo;
 mod prelower_reach;
 pub mod primitive;
+mod projection;
 pub mod rarity;
 pub mod reach;
 pub mod reach_report;
@@ -2701,6 +2702,7 @@ fn build_after_load<H: CompilerHost>(
     // After monomorphize (which needs distinct Newtype/Flags types for trait dispatch)
     // and before lower/optimize/codegen (which expect Newtypes → base type; Flags → u32).
     flat.erase_newtypes_and_flags();
+    projection::expand_projections(&mut flat, logger)?;
     // A cell is still a `Shared<T>` here, which Lean translates apart from a
     // `&mut`; every later phase holds it as the `&mut T` it is stored as.
     if let Some(views) = views.as_deref_mut()

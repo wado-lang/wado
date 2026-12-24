@@ -1163,6 +1163,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 let whole = self.expr(value)?;
                 self.destructure(pattern, &whole, value.type_id)?;
             }
+            TirStmtKind::Yield { .. } => {
+                return Err(self.refuse("a projection is not translated yet"));
+            }
             TirStmtKind::TaskReturn { .. } => {
                 return Err(self.refuse("`task return` is not translated yet"));
             }

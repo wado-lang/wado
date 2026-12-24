@@ -13,7 +13,7 @@ use crate::defs::DefId;
 use crate::escape::escape_string;
 use crate::hashmap::IndexMap;
 use crate::lexer::{LexError, WILDCARD};
-use crate::name::{UNIT_TYPE_NAME, repeated_element};
+use crate::name::{RefKind, UNIT_TYPE_NAME, repeated_element};
 use crate::path::is_cwd_relative;
 use crate::token::{Delimiter, Quote, Span};
 
@@ -3061,6 +3061,21 @@ impl Function {
         }
     }
 
+    /// How a call of this function lends its result, where it is a projection:
+    /// a declared function whose return type is written as a `&` or `&mut`.
+    /// The compiler's own bodyless functions return a reference instead.
+    #[must_use]
+    pub fn lends(&self) -> Option<RefKind> {
+        self.body.as_ref().and(self.written_lend())
+    }
+
+    /// [`Self::lends`] for a trait's method, whose body the trait may leave to
+    /// each impl.
+    #[must_use]
+    pub fn written_lend(&self) -> Option<RefKind> {
+        self.return_type.as_ref().and_then(RefKind::from_ast)
+    }
+
     /// Whether this is the default method a trait declares, hidden, to hold
     /// the `contract` clauses of one of its methods.
     pub fn is_contract_holder(&self) -> bool {
@@ -3250,8 +3265,8 @@ pub struct ExprStmt {
     pub span: Span,
 }
 
-/// `return value;`, or `resume value;` in an effect handler method. The two
-/// leave the function the same way; they differ in who may write them.
+/// `return value;`, `resume value;` in an effect handler method, or `yield
+/// value;` in a projection. Each hands its value to the caller.
 #[derive(Debug, Clone)]
 pub struct ReturnStmt {
     pub id: AstId,
@@ -3266,6 +3281,8 @@ pub enum ReturnKeyword {
     Return,
     /// Hands the value to the operation's caller.
     Resume,
+    /// Lends the value to the projection's caller.
+    Yield,
 }
 
 impl ReturnKeyword {
@@ -3275,6 +3292,7 @@ impl ReturnKeyword {
         match self {
             Self::Return => "return",
             Self::Resume => "resume",
+            Self::Yield => "yield",
         }
     }
 }

@@ -815,6 +815,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &projections,
                 &renamed,
             );
+            let expected_return = match declared.sig.decl.lends {
+                Some(kind) => {
+                    (self.tysys.type_table.borrow_mut()).make_ref_of(kind, expected.return_type)
+                }
+                None => expected.return_type,
+            };
             // A closure bound is part of the signature: a caller through the
             // trait passes what the trait's bound admits.
             let closure_bounds: Vec<(SigPosition, TypeId, TypeId)> = declared
@@ -849,8 +855,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .map(|(position, (&expected, &found))| (position, expected, found))
                 .chain(std::iter::once((
                     SigPosition::Return,
-                    expected.return_type,
-                    written.decl.return_type.unwrap_or(TypeTable::UNIT),
+                    expected_return,
+                    written.decl.written_return(&self.tysys.type_table),
                 )))
                 .chain(closure_bounds);
             self.report_signature_mismatches(&header.name, method, positions);
@@ -984,6 +990,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             // The handle crosses by whatever reference the handler takes it.
             let handle_at = (op.self_kind != SelfKind::None).then_some(0);
+            let handler_return = written.decl.written_return(&self.tysys.type_table);
             let table = self.tysys.type_table.borrow();
             let resumed = if op.is_async {
                 table.as_async_call(expected.return_type)
@@ -1017,7 +1024,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .chain(std::iter::once((
                     SigPosition::Return,
                     resumed,
-                    written.decl.return_type.unwrap_or(TypeTable::UNIT),
+                    handler_return,
                 )))
                 .collect();
             drop(table);

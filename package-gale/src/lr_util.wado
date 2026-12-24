@@ -72,9 +72,10 @@ internal fn element_is_self_ref<S: AsStrSlice>(elem: &Element, rule_name: S) -> 
 /// self-refs.
 internal fn unwrap_label(elem: &Element) -> &Element {
     if let Label(lab) = elem {
-        return &lab.element;
+        yield &lab.element;
+    } else {
+        yield elem;
     }
-    return elem;
 }
 
 /// Compute the `min_prec` value to pass into self-recursive RuleRef calls
