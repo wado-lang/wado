@@ -60,11 +60,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push" = fn(ref "core:prelude/string.wado//String", char);  // TypeId(23)
 
-type "functype//core:prelude/range.wado/core:prelude/range.wado/RangeExclusiveIter<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]" = fn(ref "core:prelude/range.wado//RangeExclusiveIter<i32>") -> [i32, i32];  // TypeId(24)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(24)
 
-type "functype//core:prelude/range.wado/i32^core:prelude/range.wado/Step::next_step$sroa[self.value,return]" = fn(i32) -> [i32, i32];  // TypeId(25)
+type "functype//core:prelude/range.wado/core:prelude/range.wado/RangeExclusiveIter<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]" = fn(ref "core:prelude/range.wado//RangeExclusiveIter<i32>") -> [i32, i32];  // TypeId(25)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(26)
+type "functype//core:prelude/range.wado/i32^core:prelude/range.wado/Step::next_step$sroa[self.value,return]" = fn(i32) -> [i32, i32];  // TypeId(26)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./param_specialize_cold_call_binds_field.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(27)
 
@@ -118,7 +118,7 @@ fn "./param_specialize_cold_call_binds_field.wado/pad"(style) {
 }
 
 fn "./param_specialize_cold_call_binds_field.wado/special"(style) {
-    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 97, 110), used: 3 }, style.buf);
+    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 97, 110), used: 3 }, style.buf);
     "./param_specialize_cold_call_binds_field.wado/pad"(style);
 }
 
@@ -324,6 +324,22 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     self.used = local.tee new_used(self.used) + "core:prelude/string.wado/encode_char"(self.repr, new_used, c);
 }
 
+fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self, out) {
+    let n_4: i32;
+    let new_used: i32;
+    let start_9: i32;
+    $inline_core_prelude_string_wado_String__internal_push_string_0: block {
+        break_if $inline_core_prelude_string_wado_String__internal_push_string_0 local.tee n_4(self.used) == 0;
+        if @unlikely(local.tee new_used(out.used + n_4) > builtin::array_len(out.repr)) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
+        }
+        start_9 = out.used;
+        out.used = new_used;
+        builtin::array_copy<u8>(out.repr, start_9, self.repr, 0, n_4);
+    };
+}
+
 fn "core:prelude/range.wado/core:prelude/range.wado/RangeExclusiveIter<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]"(self) {
     let $load_4: i32;
     let $load_5: i32;
@@ -346,18 +362,6 @@ fn "core:prelude/range.wado/i32^core:prelude/range.wado/Step::next_step$sroa[sel
         return 0, 0;
     }
     return 1, self + 1;
-}
-
-fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(self, out) {
-    let new_used: i32;
-    let start_9: i32;
-    if @unlikely(local.tee new_used(out.used + 3) > builtin::array_len(out.repr)) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
-    }
-    start_9 = out.used;
-    out.used = new_used;
-    builtin::array_copy<u8>(out.repr, start_9, self.repr, 0, 3);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./param_specialize_cold_call_binds_field.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {

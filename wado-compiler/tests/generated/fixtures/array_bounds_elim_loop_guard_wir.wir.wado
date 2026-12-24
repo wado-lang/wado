@@ -68,12 +68,12 @@ global global:./array_bounds_elim_loop_guard_wir.wado::$const_obj_0: ref Array<i
 fn "./array_bounds_elim_loop_guard_wir.wado/run"() with Stdout {
     let sum: i32;
     let i: i32;
-    let start_209: i32;
+    let start_317: i32;
     let tens: i32;
     let x: i64;
     let q: u64;
     let out_29: ref "core:prelude/string.wado//String";
-    let arr_138: ref Array<u8>;
+    let arr_137: ref Array<u8>;
     sum = 0;
     i = 0;
     b0: block {
@@ -90,97 +90,97 @@ fn "./array_bounds_elim_loop_guard_wir.wado/run"() with Stdout {
     };
     i = sum < 0;
     x = select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(sum)), x);
-    sum = $inline_count_digits_u64_1: block -> i32 {
+    sum = $inline_count_digits_u64_0: block -> i32 {
         if x <u 100000_i64 {
             if x <u 100_i64 {
                 if x <u 10_i64 {
-                    break $inline_count_digits_u64_1: 1;
+                    break $inline_count_digits_u64_0: 1;
                 }
-                break $inline_count_digits_u64_1: 2;
+                break $inline_count_digits_u64_0: 2;
             }
             if x <u 1000_i64 {
-                break $inline_count_digits_u64_1: 3;
+                break $inline_count_digits_u64_0: 3;
             }
             if x <u 10000_i64 {
-                break $inline_count_digits_u64_1: 4;
+                break $inline_count_digits_u64_0: 4;
             }
-            break $inline_count_digits_u64_1: 5;
+            break $inline_count_digits_u64_0: 5;
         }
         if x <u 10000000000_i64 {
             if x <u 10000000_i64 {
                 if x <u 1000000_i64 {
-                    break $inline_count_digits_u64_1: 6;
+                    break $inline_count_digits_u64_0: 6;
                 }
-                break $inline_count_digits_u64_1: 7;
+                break $inline_count_digits_u64_0: 7;
             }
             if x <u 100000000_i64 {
-                break $inline_count_digits_u64_1: 8;
+                break $inline_count_digits_u64_0: 8;
             }
             if x <u 1000000000_i64 {
-                break $inline_count_digits_u64_1: 9;
+                break $inline_count_digits_u64_0: 9;
             }
-            break $inline_count_digits_u64_1: 10;
+            break $inline_count_digits_u64_0: 10;
         }
         if x <u 1000000000000000_i64 {
             if x <u 1000000000000_i64 {
                 if x <u 100000000000_i64 {
-                    break $inline_count_digits_u64_1: 11;
+                    break $inline_count_digits_u64_0: 11;
                 }
-                break $inline_count_digits_u64_1: 12;
+                break $inline_count_digits_u64_0: 12;
             }
             if x <u 10000000000000_i64 {
-                break $inline_count_digits_u64_1: 13;
+                break $inline_count_digits_u64_0: 13;
             }
             if x <u 100000000000000_i64 {
-                break $inline_count_digits_u64_1: 14;
+                break $inline_count_digits_u64_0: 14;
             }
-            break $inline_count_digits_u64_1: 15;
+            break $inline_count_digits_u64_0: 15;
         }
         if x <u 100000000000000000_i64 {
             if x <u 10000000000000000_i64 {
-                break $inline_count_digits_u64_1: 16;
+                break $inline_count_digits_u64_0: 16;
             }
-            break $inline_count_digits_u64_1: 17;
+            break $inline_count_digits_u64_0: 17;
         }
         if x <u 1000000000000000000_i64 {
-            break $inline_count_digits_u64_1: 18;
+            break $inline_count_digits_u64_0: 18;
         }
         if x <u -8446744073709551616_i64 {
-            break $inline_count_digits_u64_1: 19;
+            break $inline_count_digits_u64_0: 19;
         }
-        break $inline_count_digits_u64_1: 20;
+        break $inline_count_digits_u64_0: 20;
     };
     if i {
         if @unlikely(local.tee i(0 + 1) > builtin::array_len(out_29.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_29, i);
         }
-        start_209 = out_29.used;
+        start_317 = out_29.used;
         out_29.used = i;
-        builtin::array_set<u8>(out_29.repr, start_209, 45);
+        builtin::array_set<u8>(out_29.repr, start_317, 45);
     } else {
     }
     if @unlikely(local.tee i(out_29.used + sum) > builtin::array_len(out_29.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_29, i);
     }
-    start_209 = out_29.used;
+    start_317 = out_29.used;
     out_29.used = i;
-    arr_138 = out_29.repr;
-    sum = start_209 + sum;
+    arr_137 = out_29.repr;
+    sum = start_317 + sum;
     b24: block {
         l25: loop {
-            break_if b24 (sum - start_209) < 2;
+            break_if b24 (sum - start_317) < 2;
             tens = local.tee i(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>(arr_138, sum - 1, (48 + i) - (tens * 10));
-            builtin::array_set<u8>(arr_138, sum - 2, 48 + tens);
+            builtin::array_set<u8>(arr_137, sum - 1, (48 + i) - (tens * 10));
+            builtin::array_set<u8>(arr_137, sum - 2, 48 + tens);
             sum = sum - 2;
             x = q;
             continue l25;
         };
     };
-    if sum > start_209 {
-        builtin::array_set<u8>(arr_138, start_209, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if sum > start_317 {
+        builtin::array_set<u8>(arr_137, start_317, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_46: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_46;
@@ -188,9 +188,9 @@ fn "./array_bounds_elim_loop_guard_wir.wado/run"() with Stdout {
     sum = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     i = builtin::i32_wrap_i64(x >> 32_i64);
     sum = "./array_bounds_elim_loop_guard_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
-    builtin::array_copy<u8>(local.tee arr_138(builtin::array_new<u8>(local.tee start_209(out_29.used) + 1)), 0, out_29.repr, 0, start_209);
-    builtin::array_set<u8>(arr_138, start_209, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"(i, arr_138, start_209 + 1));
+    builtin::array_copy<u8>(local.tee arr_137(builtin::array_new<u8>(local.tee start_317(out_29.used) + 1)), 0, out_29.repr, 0, start_317);
+    builtin::array_set<u8>(arr_137, start_317, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"(i, arr_137, start_317 + 1));
     "wasi/stream-drop-writable"(i);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(sum);
 }
