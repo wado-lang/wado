@@ -243,13 +243,7 @@ def clPass (ncode : Int32) : State × Int32 → Wado.M (Step (State × Int32))
     let mut «i$9» := «i$9»
     if (!(decide («i$9» < (19 : Int32)))) then
       return .done 0 (state, «i$9»)
-<<<<<<< HEAD
-    let «$arg_14» := (← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index» (← «core:zlib/CODE_LENGTH_ORDER») «i$9»)
-||||||| 2a7dc14b243
-    let «$arg_14» := (← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value» (← «core:zlib/CODE_LENGTH_ORDER») «i$9»)
-=======
-    let «$arg_14» := (← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value» (← «core:deflate/CODE_LENGTH_ORDER») «i$9»)
->>>>>>> origin/main
+    let «$arg_14» := (← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index» (← «core:deflate/CODE_LENGTH_ORDER») «i$9»)
     let mut «$value_13» : UInt16 := default
     if (decide («i$9» < ncode)) then
       let («$result_11», «$lent_12») ← «core:deflate/core:deflate/InflateState::take_bits» state (3 : Int32)
@@ -328,19 +322,9 @@ def lensPass (input : Input) (total clbits : Int32) : State × Int32 × Unit' �
 /-- The tables, built from the lengths read. -/
 def rdtTables (state : State) (nlen ndist : Int32) : Wado.M (Unit' × State) := do
   let mut state := state
-<<<<<<< HEAD
   if ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» state.lens (256 : Int32)) == (0 : UInt16)) then
-    return ((«core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Err «core:zlib/ZlibError».InvalidDeflateData), state)
-  let («$result_36», «$lent_37», «$lent_38») ← «core:zlib/inflate_table» (← «core:zlib/LENS_TYPE») state.lens (0 : Int32) nlen state.codes (0 : Int32) (9 : Int32) state.work
-||||||| 2a7dc14b243
-  if ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» state.lens (256 : Int32)) == (0 : UInt16)) then
-    return ((«core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Err «core:zlib/ZlibError».InvalidDeflateData), state)
-  let («$result_36», «$lent_37», «$lent_38») ← «core:zlib/inflate_table» (← «core:zlib/LENS_TYPE») state.lens (0 : Int32) nlen state.codes (0 : Int32) (9 : Int32) state.work
-=======
-  if ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» state.lens (256 : Int32)) == (0 : UInt16)) then
     return ((«core:prelude/option.wado/Result<(),core:deflate/DeflateError>».Err «core:deflate/DeflateError».InvalidDeflateData), state)
   let («$result_36», «$lent_37», «$lent_38») ← «core:deflate/inflate_table» (← «core:deflate/LENS_TYPE») state.lens (0 : Int32) nlen state.codes (0 : Int32) (9 : Int32) state.work
->>>>>>> origin/main
   state := { state with codes := «$lent_37» }
   state := { state with work := «$lent_38» }
   let lens_table : (Int32 × Int32 × Int32) := «$result_36»

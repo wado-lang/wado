@@ -14,16 +14,8 @@ use super::sem::decls::FunctionSig;
 use crate::Span;
 use crate::ast;
 use crate::ast::SelfKind;
-<<<<<<< HEAD
 use crate::name::{FqTypeName, RefKind};
-use crate::tir::{SlotProjections, TraitRef};
-||||||| 2a7dc14b243
-use crate::name::FqTypeName;
-use crate::tir::{SlotProjections, TraitRef};
-=======
-use crate::name::FqTypeName;
 use crate::tir::SlotProjections;
->>>>>>> origin/main
 
 /// What an `impl` block's `const NAME: T = expr;` declares.
 #[derive(Debug, Clone)]

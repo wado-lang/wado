@@ -117,19 +117,9 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
         refine bind_ex (lens_get _ _ 256 lenTab_hold (len - 3) (by omega) F H) ?_
         simp only [TranslatedInflateCopy.cast_u8_i32, hlc, toNat_toUInt8 (v := rowOf lengthRows len) (by omega), i32_add]
         obtain ⟨a', ha', he⟩ := bump a _ 286 ha (257 + rowOf lengthRows len) (by omega) (fun x => do
-<<<<<<< HEAD
-          let d ← «core:zlib/token_dist» (Int32.ofNat (len + 254 + 65536 * dist))
-          let d ← «core:zlib/dist_code» { repr := distTab, used := Int32.ofNat 512 } d
-          let v ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index» b d
-||||||| 2a7dc14b243
-          let d ← «core:zlib/token_dist» (Int32.ofNat (len + 254 + 65536 * dist))
-          let d ← «core:zlib/dist_code» { repr := distTab, used := Int32.ofNat 512 } d
-          let v ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value» b d
-=======
           let d ← «core:deflate/token_dist» (Int32.ofNat (len + 254 + 65536 * dist))
           let d ← «core:deflate/dist_code» { repr := distTab, used := Int32.ofNat 512 } d
-          let v ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value» b d
->>>>>>> origin/main
+          let v ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index» b d
           let y ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» b d (v + Int32.ofNat 1)
           pure (Step.next (x.snd, y.snd, Int32.ofNat (i + 1))))
         rw [he]

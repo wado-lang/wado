@@ -26,15 +26,7 @@ use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiation};
-<<<<<<< HEAD
-use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl, settled_impl_args};
-||||||| 2a7dc14b243
-use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl, settled_impl_args};
-use super::operators::receiver_subscripts_of;
-=======
 use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl};
-use super::operators::receiver_subscripts_of;
->>>>>>> origin/main
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
 use super::scope::BoundsOf;

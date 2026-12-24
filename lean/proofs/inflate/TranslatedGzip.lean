@@ -480,16 +480,8 @@ theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep i
   have := hr.hsz
   rw [«core:deflate/gzip_parse_header»]
   wado_cases [TranslatedInflateZlib.sliceOf_len hr, TranslatedInflateZlib.sliceOf_at hr, UInt8.toNat_and,
-<<<<<<< HEAD
-    «core:zlib/core:zlib/GzipHeader::new»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from»,
-||||||| 2a7dc14b243
-    «core:zlib/core:zlib/GzipHeader::new»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»,
-=======
     «core:deflate/core:deflate/GzipHeader::new»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from»,
->>>>>>> origin/main
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from»,
     Builtin.array_len]
   all_goals first
     | exact Keeps.pure (fun i hi => by have := Zlib.Fuel.header_ge data start i hi; omega)

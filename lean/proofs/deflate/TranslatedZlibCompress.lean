@@ -32,19 +32,9 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-<<<<<<< HEAD
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
-    ∃ m1 P, «core:zlib/lower_padded» input mem0 F = .ok (linAt P (x.length + 16), m1) ∧
-      ∃ view m2, «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/465>::lowered»
-||||||| 2a7dc14b243
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
-    ∃ m1 P, «core:zlib/lower_padded» input mem0 F = .ok (linAt P (x.length + 16), m1) ∧
-      ∃ view m2, «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered»
-=======
     (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (hF : 2 ^ 28 < F) :
     ∃ m1 P, «core:deflate/lower_padded» input mem0 F = .ok (linAt P (x.length + 16), m1) ∧
-      ∃ view m2, «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered»
->>>>>>> origin/main
+      ∃ view m2, «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/465>::lowered»
           (linAt P (x.length + 16)) m1 F = .ok (view, m2) ∧
         view.ptr = Int32.ofNat P ∧ view.len = Int32.ofNat (x.length + 16) ∧ view.«$moved» = false ∧
         Viewed P (bytesOf x) 0 x.length view.released m2 ∧

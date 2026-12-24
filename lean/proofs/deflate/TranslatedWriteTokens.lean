@@ -66,16 +66,8 @@ theorem tree_code {β : Type} (tr : Ints) (L : Nat → Nat) (S s : Nat) (htr : I
     (F : Nat) (hF : 4 < F) (H : Mem → Prop) (k : Unit × BW → M β) (R : β → Prop)
     (hk : ∀ w', Holds w' (bs ++ codeBits (lensArr L S) s) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
     ∃ b, R b ∧ Yields F
-<<<<<<< HEAD
       («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
-        tr (Int32.ofNat s) >>= fun c => «core:zlib/core:zlib/BitWriter::write_code» w c >>= k) b H := by
-||||||| 2a7dc14b243
-      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
-        tr (Int32.ofNat s) >>= fun c => «core:zlib/core:zlib/BitWriter::write_code» w c >>= k) b H := by
-=======
-      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
         tr (Int32.ofNat s) >>= fun c => «core:deflate/core:deflate/BitWriter::write_code» w c >>= k) b H := by
->>>>>>> origin/main
   obtain ⟨hsS, hl1, hl15⟩ := hc
   rw [lensArr_size] at hsS
   rw [lensArr_get L S s hsS] at hl1 hl15

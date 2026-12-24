@@ -313,7 +313,7 @@ impl LinearArray<u8> {
         contract 0 <= start && 0 <= len <= bytes.len() - start
         contract 0 <= at <= self.len() - len
     {
-        gc_array_to_memory(bytes.internal_repr(), bytes.internal_start() + start, self.block.ptr + at, len);
+        gc_array_to_memory(&bytes.internal_repr(), bytes.internal_start() + start, self.block.ptr + at, len);
     }
 
     /// The first `len` bytes, copied into a `List`.
