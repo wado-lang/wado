@@ -1009,8 +1009,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             [only] => ArgPreselect::Selected(only.params.clone()),
             // A `Head` names a family, not a type — `Pair { a: 5 }` is a
             // `Pair` of something — so several same-head impls are the expected
-            // answer, not a tie. A literal is one only where the impls take it
-            // at different types; elaborating the arguments decides the rest.
+            // answer, not a tie. A literal leaves a tie only where the impls
+            // take it at different types. Elaborating the arguments decides
+            // the rest.
             [first, rest @ ..] => {
                 let literal_separates = classes.iter().enumerate().any(|(i, class)| {
                     class.is_literal() && rest.iter().any(|c| c.params[i] != first.params[i])

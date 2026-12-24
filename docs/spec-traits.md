@@ -452,11 +452,7 @@ binding closes the list, after the trait's own arguments
 (`Conv::<i32, Self = S>::make()`), and only the impls of the trait at those
 arguments answer. A receiver-taking method takes the binding too, and its
 receiver must then be of the bound type. The binding names the receiver of a
-call, so the path is always called, and only a trait's turbofish takes one. A
-`_` among the trait's arguments is settled by a call argument whose parameter
-the trait declares with it: `Conv::<_, Self = S>::from_one("a")`, where the
-trait declares `fn from_one(a: A)`, reads it as `String`. One
-nothing in the call settles is an error, even where a single impl applies.
+call, so the path is always called, and only a trait's turbofish takes one.
 
 <!-- {"fixture": "trait_self_binding.wado"} -->
 
@@ -464,6 +460,12 @@ nothing in the call settles is an error, even where a single impl applies.
 assert Conv::<i32, Self = S>::make() == 1;
 assert Conv::<String, Self = S>::make() == "one";
 ```
+
+A `_` may stand for one of the trait's arguments. A call argument settles it
+where the trait declares that parameter with it. Under
+`trait Conv<A> { fn from_one(a: A); }`, `Conv::<_, Self = S>::from_one("a")`
+reads the `_` as `String`. A `_` nothing in the call settles is an error, even
+where a single impl applies.
 
 A reflection trait's one type argument is its subject, with no binding
 ([Trait-Qualified Calls](./spec-reflection.md#trait-qualified-calls)).
