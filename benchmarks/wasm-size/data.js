@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798147708258,
+  "lastUpdate": 1798154033130,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100157,6 +100157,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3c61f16231e3cd2a7826ea8a22217d8f8cc61756"
         },
         "date": 1798147706934,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26037,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "383e3ca49eaec63689abe4f87b0e7a0ab74b8bb1",
+          "message": "Merge pull request #3234 from wado-lang/gfx/fervent-clarke-6varjo\n\nrefactor(loam)!: name the CPU backend `CpuBackend`, and rename across generated imports",
+          "timestamp": "2026-12-25T07:57:39+09:00",
+          "tree_id": "3f2eda6ab397ecc78a1a203ceb7f8fd644488bf2",
+          "url": "https://github.com/wado-lang/wado/commit/383e3ca49eaec63689abe4f87b0e7a0ab74b8bb1"
+        },
+        "date": 1798154032467,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
