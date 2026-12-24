@@ -9,9 +9,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use serde_json::json;
-use wado_lsp::host::discovery::{
-    Disk, PackageFiles, absolute, absolute_existing, nearest_manifest_dir,
-};
+use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
 use wado_lsp::host::package_sources::PackageSources;
 use wado_lsp::{
     DefinitionResult, DocumentHighlight, HighlightKind, HoverResult, Position, ReferenceLocation,
@@ -395,7 +393,7 @@ async fn run_module_generators(modules: &[String], env: &QueryEnv) -> Result<Gen
         // directory, so its host is based there and not at `base_dir`. Host
         // and pipeline share one manifest load, anchored at the module.
         let dir = file.parent().expect("a module names a file");
-        let root = nearest_manifest_dir(dir, &Disk).unwrap_or_else(|| dir.to_path_buf());
+        let root = package_root(dir, &Disk).unwrap_or_else(|| dir.to_path_buf());
         let project = match load_nearest_manifest(&file, &Disk) {
             Ok(project) => project,
             Err(e) => {
