@@ -109,7 +109,9 @@ pub(super) struct StaticQuery<'a> {
     pub(super) receiver: &'a ReceiverId,
     pub(super) method_name: &'a str,
     /// The call's arguments, which is what separates several impls of one trait.
-    pub(super) arg_types: &'a [TypeId],
+    /// `None` where the site has not typed them, so nothing they would separate
+    /// is picked.
+    pub(super) arg_types: Option<&'a [TypeId]>,
     /// The receiver's type arguments, which fill the declaring block's slots.
     /// A receiver spelled as a bare name has a list without a type to read it
     /// off — the qualified spelling infers one at the call — so the fact is
@@ -139,7 +141,7 @@ impl<'a> StaticQuery<'a> {
         Self {
             receiver,
             method_name,
-            arg_types: &[],
+            arg_types: None,
             receiver_args: &[],
             method_args: &[],
             required_trait: None,
@@ -157,8 +159,6 @@ pub(super) struct StaticCallee {
     /// The lists the call checks and pads against. Read from the declaration,
     /// so arity and defaults never wait on the receiver filling a slot.
     pub(super) params: CalleeParams,
-    /// The method's own slots as its declaration wrote them.
-    pub(super) own_params: Vec<ast::GenericParam>,
     /// What the call evaluates to, read at the receiver as `params` is.
     pub(super) return_type: TypeId,
 }
@@ -274,6 +274,7 @@ enum Selection {
 }
 
 /// What the call's arguments are checked against.
+#[derive(PartialEq, Eq)]
 pub(super) enum Selector {
     /// The declaration takes no arguments, so every call reaches it.
     Absent,
@@ -531,9 +532,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some((head, link)) => e.tysys.substitute_newtype_in_type(ty, head, link),
             None => ty,
         };
-        let arg_types: Vec<TypeId> = query.arg_types.iter().map(|&t| at_link(self, t)).collect();
+        let arg_types: Option<Vec<TypeId>> =
+            (query.arg_types).map(|types| types.iter().map(|&t| at_link(self, t)).collect());
         let at = StaticQuery {
-            arg_types: &arg_types,
+            arg_types: arg_types.as_deref(),
             expected_return: query.expected_return.map(|t| at_link(self, t)),
             ..owner.query(&query)
         };
@@ -803,7 +805,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some((method_ref, return_type)) = self.auto_derived_default_ref(key, method_name) {
             return Some(Box::new(StaticCallee {
                 params: CalleeParams::default(),
-                own_params: Vec::new(),
                 return_type,
                 method_ref,
             }));
@@ -1076,7 +1077,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         .into_dispatch_parts(receiver_ref);
         StaticCallee {
             params,
-            own_params: Vec::new(),
             return_type: info.return_type,
             method_ref: StaticMethodRef::new(
                 derived.impl_module_source,
@@ -1224,6 +1224,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let resolution = self.resolve_static_callee(query).trait_ref();
         if resolution.selected.is_none()
+            && let Some(arg_types) = arg_types
             && !arg_types.is_empty()
             && !self.has_inherent_static_method(&receiver.key, method_name)
             && self.report_unmatched_static_arg(recv, method_name, arg_types, span)
@@ -1337,11 +1338,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn select_candidate(
         &self,
         mut candidates: Vec<Candidate>,
-        arg_types: &[TypeId],
+        typed_args: Option<&[TypeId]>,
         declaring_args: &[TypeId],
         receiver_type: Option<TypeId>,
         expected_return: Option<TypeId>,
     ) -> Selection {
+        let arg_types = typed_args.unwrap_or_default();
         // The receiver's own declaration shadows an inherited one.
         prefer(&mut candidates, |c| c.origin == CandidateOrigin::Own);
         // A reserved name answers only where no other declaration does.
@@ -1378,8 +1380,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         // Among what the arguments admit, the earlier origin outranks: the
         // receiver's own before a written body, a written body before an
-        // inherited one.
-        if let Some(best) = candidates.iter().map(|c| c.origin).min() {
+        // inherited one. Untyped, they still separate parameter lists that
+        // differ.
+        let separated_by_args = typed_args.is_none()
+            && (candidates.windows(2)).any(|pair| pair[0].selector != pair[1].selector);
+        if !separated_by_args && let Some(best) = candidates.iter().map(|c| c.origin).min() {
             candidates.retain(|c| c.origin == best);
         }
         if let Some(tied) = self.rank_slot_leaving_impls(&mut candidates, arg_types, declaring_args)
@@ -1761,10 +1766,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return_type = instantiated.return_type;
         }
         StaticLookup::Found(Box::new(StaticCallee {
-            params,
-            own_params: sig.own_params,
-            return_type,
             method_ref,
+            params,
+            return_type,
         }))
     }
 }

@@ -723,7 +723,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // traits blanketing one receiver supply the name and separate nothing,
         // which is the ambiguity every other spelling of that shape reports.
         let ranked = self.resolve_static_callee(StaticQuery {
-            arg_types: args,
+            arg_types: Some(args),
             expected_return: expected_type,
             ..StaticQuery::of(receiver, method)
         });

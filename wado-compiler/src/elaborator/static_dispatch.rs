@@ -105,7 +105,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let receiver_args = self.expected_receiver_args(receiver, suffix, expected_type);
         let typed = receiver.at_type(Some(receiver_type));
         let resolved = self.resolve_static_callee(StaticQuery {
-            arg_types: args,
+            arg_types: Some(args),
             receiver_args: &receiver_args,
             expected_return: expected_type,
             ..StaticQuery::of(&typed, suffix)
@@ -960,15 +960,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let preselected = preselected.picked();
         // The selected impl's parameters stand in for the arguments the
-        // resolution has not elaborated yet. Empty where nothing was picked,
-        // which admits every candidate.
-        let arg_types: Vec<TypeId> = preselected.clone().unwrap_or_default();
+        // resolution has not elaborated yet.
+        let arg_types = match &preselected {
+            None if static_call.args.is_empty() => Some(&[][..]),
+            picked => picked.as_deref(),
+        };
 
         let mut resolved = match &typed_receiver {
             Some(receiver) => self.static_callee_params(
                 receiver,
                 &static_call.method,
-                &arg_types,
+                arg_types,
                 (required_trait, required_args),
                 expected_type,
             ),
@@ -991,7 +993,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             resolved = self.static_callee_params(
                 receiver,
                 &static_call.method,
-                &args,
+                Some(&args),
                 (required_trait, required_args),
                 expected_type,
             );
@@ -1000,18 +1002,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if self.report_unanswered_static(&resolved, &static_call.method, static_call.span) {
             return TypeTable::ERROR;
         }
-        // Where the resolution selected none, the name's one signature, which a
-        // key naming no declaration has not: it holds blocks of several shapes
-        // (`&A` and `&B`, `[A, i32]` and `[A, String]`).
-        let callee_sig = match resolved.found() {
-            Some(callee) => self.selected_static_sig(&callee.method_ref),
-            None => static_receiver
-                .filter(|key| key.decl().is_some())
-                .and_then(|key| {
-                    let method = &static_call.method;
-                    self.static_call_sig_or_inherited(key, method, SigChoice::Unique, &[])
-                }),
-        };
+        let callee_sig =
+            (resolved.found()).and_then(|callee| self.selected_static_sig(&callee.method_ref));
         // The block supplying the body, which an inherited trait default's
         // own declaration names none of.
         let declaring_impl = resolved
@@ -1330,7 +1322,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } else {
             let Ok(resolution) = self.static_trait_ref(
                 StaticQuery {
-                    arg_types: &args,
+                    arg_types: Some(&args),
                     method_args: &method_type_args,
                     required_trait,
                     required_args,
@@ -1625,7 +1617,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let Ok(resolution) = self.static_trait_ref(
             StaticQuery {
-                arg_types: args,
+                arg_types: Some(args),
                 receiver_args: impl_type_args,
                 method_args: method_type_args,
                 expected_return: expected_type,
@@ -1845,7 +1837,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether some declaration may offer `target` a static `method_name` at
-    /// an instance of its open variables: a block on its head, or an impl of
+    /// an instance of its open variables: a block reaching one, or an impl of
     /// a trait in scope whose target and bounds may hold. Where none may, no
     /// answer to an open `_` could make the call resolve.
     fn static_may_resolve(
@@ -1857,9 +1849,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> bool {
         let inherent = required_trait.is_none()
             && self.tysys.static_receiver_key(target).is_some_and(|key| {
+                let args = (self.tysys)
+                    .receiver_declaring_args(Some(target), &[], key.decl())
+                    .unwrap_or_default();
                 self.static_method_entries(&key, method_name)
-                    .next()
-                    .is_some()
+                    .any(|entry| self.declaration_reaches(entry.method_id, &args))
             });
         inherent
             || self.tysys.built_solver().is_some_and(|bridge| {

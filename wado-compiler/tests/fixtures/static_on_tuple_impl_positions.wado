@@ -76,3 +76,12 @@ test "a method of such an impl" {
     let t: [u8, List<String>] = [1, ["a", "b"]];
     assert t.size() == 4;
 }
+
+trait Of with () { fn of() -> i32; }
+impl<..T: N> Of for [..T] {
+    fn of() -> i32 { return 3; }
+}
+
+test "a bound of a pack is asked of each element" {
+    assert Of::<Self = [bool, String]>::of() == 3;
+}

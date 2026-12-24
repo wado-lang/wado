@@ -82,3 +82,18 @@ test "through a value blanket" {
     assert Tag::<_, Self = Bl<u8>>::dflt("a", 5) == 5;
     assert Tag::<i64, Self = Bl<u8>>::arg(700, |y| y as i32 + 1) == 701;
 }
+
+struct Both {}
+impl Both {
+    fn one(a: i32) -> i32 { return a + 1; }
+    fn arg(a: i32, f: fn(i32) -> i32) -> i32 { return f(a) + 100; }
+}
+impl Marked for Both {}
+
+test "through a value blanket beside a static of the receiver's own" {
+    let x = 7;
+    assert Tag::<_, Self = Both>::one(x) == 7;
+    assert Tag::<_, Self = Both>::arg("abc", |s| s.len()) == 3;
+    assert Both::one(x) == 8;
+    assert Both::arg(1, |y| y) == 101;
+}

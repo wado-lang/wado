@@ -23,7 +23,6 @@ use super::method_call::render_type_list;
 use super::method_call::render_type_list_qualified;
 use super::method_lookup::MethodInferenceInput;
 use super::sig::MethodSig;
-use super::solver_bridge::ImplAsk;
 use super::static_call::ReceiverId;
 use super::static_call::Selector;
 use super::static_call::StaticLookup;
@@ -81,18 +80,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         mut written: Vec<TypeId>,
         given: Option<GivenSlots<'_>>,
     ) -> Option<StaticTypeArgs> {
-        // The method's own parameters, in the dense space its type arguments
-        // are indexed by — an effect parameter holds no slot in one.
-        let params: Vec<ast::GenericParam> = self
-            .lookup_static_method_type_params(callee.receiver, callee.method_name)
-            .into_iter()
-            .filter(ast::GenericParam::is_real_type_param)
-            .collect();
-        // Before anything counts slots, since a pack's arguments are one per
-        // element until they are grouped.
-        if self.group_variadic_type_args_of(callee.method_name, &params, &mut written, span) {
-            return None;
-        }
         // An unwritten turbofish leaves the impl level to infer as well, which
         // the method's own slot count says nothing about.
         let expected_args =
@@ -105,6 +92,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &expected_args,
             )
         });
+        // The method's own parameters, in the dense space its type arguments
+        // are indexed by — an effect parameter holds no slot in one.
+        let params: Vec<ast::GenericParam> = (sig.iter())
+            .flat_map(|sig| sig.own_params.iter().cloned())
+            .filter(ast::GenericParam::is_real_type_param)
+            .collect();
+        // Before anything counts slots, since a pack's arguments are one per
+        // element until they are grouped.
+        if self.group_variadic_type_args_of(callee.method_name, &params, &mut written, span) {
+            return None;
+        }
         let own_slots = sig.as_ref().map_or(0, |sig| sig.own_type_params().len());
         let block_declares_none =
             (sig.as_ref()).is_none_or(|sig| sig.declaring_type_params().is_empty());
@@ -550,7 +548,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// [`Self::static_call_sig`], or the trait default the receiver inherits
     /// without overriding it, which no impl block lists. An overloaded name has
-    /// no [`SigChoice::Unique`] one, inherited beside its overloads or not.
+    /// no [`SigChoice::Unique`] one, whether a block overloads it by writing it
+    /// or by inheriting its trait's default beside another that writes it.
     pub(super) fn static_call_sig_or_inherited(
         &self,
         key: &ImplTargetKey,
@@ -560,12 +559,35 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<MethodSig> {
         let written = self.static_call_sig(key, method_name, choice, receiver_args);
         let overloaded = matches!(choice, SigChoice::Unique)
-            && written.is_none()
-            && (self.qualified_method_decl_ids(key, method_name).next()).is_some();
+            && match &written {
+                None => (self.qualified_method_decl_ids(key, method_name).next()).is_some(),
+                Some(sig) => self.inherited_beside(key, method_name, sig),
+            };
         if overloaded {
             return None;
         }
         written.or_else(|| self.inherited_default_method_sig(key, method_name, choice))
+    }
+
+    /// Whether another impl on `key` of the trait whose block writes `sig`
+    /// inherits the trait's default of it.
+    fn inherited_beside(&self, key: &ImplTargetKey, method_name: &str, sig: &MethodSig) -> bool {
+        let trait_of = |block| self.tysys.signatures.impl_trait(block);
+        let Some(trait_decl) = sig.declaring_impl.and_then(trait_of) else {
+            return false;
+        };
+        let headers = &self.tysys.trait_env.impl_headers;
+        (self
+            .tysys
+            .trait_env
+            .impl_index
+            .get(key)
+            .into_iter()
+            .flatten())
+        .any(|&block| {
+            trait_of(block) == Some(trait_decl)
+                && !(headers[&block].methods.iter()).any(|m| m.name == method_name)
+        })
     }
 
     /// [`Self::static_call_sig_or_inherited`] at the link of a newtype chain
@@ -1001,40 +1023,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         survey
     }
 
-    /// Enforce the bounds of the impl block a static call selected at the
-    /// receiver arguments it names, which no lookup filtered the block by:
-    /// now where they are decided, and once settled where they are open.
-    fn enforce_static_block_bounds(
-        &mut self,
-        block: Option<DefId>,
-        receiver_args: &[TypeId],
-        span: Span,
-    ) {
-        let Some(block) = block else {
-            return;
-        };
-        self.require_impl_bounds_at(block, ImplAsk::Positions(receiver_args), span);
-        let unmet = self
-            .tysys
-            .unmet_impl_bound(
-                &self.annotate_ctx,
-                block,
-                None,
-                Some(receiver_args),
-                Unsettled::MayHold,
-            )
-            .or_else(|| {
-                // A list past the receiver's positions spells the slots only
-                // the trait arguments name, whose bounds no position reaches.
-                if !self.tysys.type_table.borrow().impl_trait_sets_params(block) {
-                    return None;
-                }
-                let slots = self
-                    .tysys
-                    .impl_spelled_slots(&self.annotate_ctx, block, receiver_args);
-                self.tysys
-                    .unmet_slot_bound(&self.annotate_ctx, block, &slots, Unsettled::MayHold)
-            });
+    /// Enforce the bounds of the impl block a static call selected at `slots`,
+    /// what the call settled its parameters to, which no lookup filtered the
+    /// block by: now where they are decided, and once settled where they are
+    /// open.
+    fn enforce_static_block_bounds(&mut self, block: DefId, slots: &TypeArgMap, span: Span) {
+        self.require_impl_bounds_of(block, slots, span);
+        let unmet =
+            self.tysys
+                .unmet_slot_bound(&self.annotate_ctx, block, slots, Unsettled::MayHold);
         if let Some(unmet) = unmet {
             self.report_unmet(unmet, span);
         }
@@ -1058,10 +1055,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         return_type: &mut TypeId,
         span: Span,
     ) -> Vec<TypeId> {
-        self.enforce_static_block_bounds(block, positions, span);
         let instance_args = block
             .and_then(|block| {
                 let given = (self.tysys).impl_spelled_slots(&self.annotate_ctx, block, positions);
+                self.enforce_static_block_bounds(block, &given, span);
                 self.slot_instance_args(block, given, params, args, return_type, span)
             })
             .unwrap_or_else(|| receiver_args.to_vec());
@@ -1139,7 +1136,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         receiver: &ReceiverId,
         method_name: &str,
-        arg_types: &[TypeId],
+        arg_types: Option<&[TypeId]>,
         (required_trait, required_args): (Option<DefId>, &[TypeId]),
         expected_return: Option<TypeId>,
     ) -> StaticLookup {
@@ -1150,21 +1147,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected_return,
             ..StaticQuery::of(receiver, method_name)
         })
-    }
-
-    /// The method's own slots as its declaration wrote them, read off the
-    /// declaration [`Elaborator::resolve_static_callee`] picked: a trait-`impl`
-    /// method reports the trait's bounds and defaults, which the block itself
-    /// does not restate.
-    pub(super) fn lookup_static_method_type_params(
-        &mut self,
-        receiver: &ReceiverId,
-        method_name: &str,
-    ) -> Vec<ast::GenericParam> {
-        self.resolve_static_callee(StaticQuery::of(receiver, method_name))
-            .found()
-            .map(|callee| callee.own_params.clone())
-            .unwrap_or_default()
     }
 }
 

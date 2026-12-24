@@ -39,3 +39,19 @@ test "headed by the trait" {
     let m: u8 = Mk::<_, _, Self = Off<bool>>::mk([1 as i64, "a"]);
     assert m == 0;
 }
+
+// One impl writes the static and another inherits the trait's default.
+trait Pick<A> with () { fn pick(_a: A) -> i32 { return 1; } }
+impl Pick<i32> for P { fn pick(_a: i32) -> i32 { return 2; } }
+impl Pick<String> for P {}
+impl<T> Pick<i32> for Off<T> { fn pick(_a: i32) -> i32 { return 2; } }
+impl<T> Pick<String> for Off<T> {}
+
+fn opaque<T>(x: T) -> T { return x; }
+
+test "an inherited default beside a written one" {
+    assert P::pick(opaque("a")) == 1;
+    assert P::pick(opaque(3)) == 2;
+    assert Off::<u8>::pick(opaque("a")) == 1;
+    assert Off::<u8>::pick(opaque(3)) == 2;
+}

@@ -1290,6 +1290,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
+    /// The bounds impl block `def` places on `slots`, what a call settled its
+    /// parameters to, owed where one of them names a variable.
+    pub(super) fn require_impl_bounds_of(&mut self, def: DefId, slots: &TypeArgMap, span: Span) {
+        let open = {
+            let table = self.tysys.type_table.borrow();
+            slots.values().any(|&ty| table.contains_infer_var(ty))
+        };
+        if open {
+            self.defer_impl_bounds(def, slots, slots, span, OwedBounds::All);
+        }
+    }
+
     /// Whether impl block `def` offers `method_name` to a call: an inherent
     /// block declaring it, or a trait block whose trait declares it and is in
     /// scope, as the lookup order has it. A trait-qualified call is offered
