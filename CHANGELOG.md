@@ -1,5 +1,38 @@
 # Changelog
 
+## [v0.0.57](https://github.com/wado-lang/wado/compare/v0.0.56...v0.0.57) - 2026-12-24
+
+- perf(niri): fold a parse through `&` helpers in one evaluation, O2 cap back to 15 by @gfx in https://github.com/wado-lang/wado/pull/3188
+- fix: a store into an element ends the references it may invalidate by @gfx in https://github.com/wado-lang/wado/pull/3190
+- fix(compiler): refuse every circular newtype once, and let a WaitableSet member carry data by @gfx in https://github.com/wado-lang/wado/pull/3170
+- feat(lsp): rename across the whole package by @gfx in https://github.com/wado-lang/wado/pull/3191
+- docs(wep): adopt second-class references, and hold other work off `&` by @gfx in https://github.com/wado-lang/wado/pull/3194
+- fix(doc): wado doc refuses a program whose bodies a build refuses by @gfx in https://github.com/wado-lang/wado/pull/3197
+- fix(test): a runner that stops answering no longer hangs wado test --on by @gfx in https://github.com/wado-lang/wado/pull/3192
+- refactor(nir_value_graph): keep the heap generations in one type by @gfx in https://github.com/wado-lang/wado/pull/3198
+- fix(EMI): a closure call keeps the stores the closure reads by @gfx in https://github.com/wado-lang/wado/pull/3199
+- feat(lean): bound decompress_eq's output by what the spec writes, failing or not by @gfx in https://github.com/wado-lang/wado/pull/3200
+- chore(ci): spare pull requests the wait for a Mac they do not need by @gfx in https://github.com/wado-lang/wado/pull/3203
+- fix(prelude): a busy member of a Selector starves no other by @gfx in https://github.com/wado-lang/wado/pull/3201
+- feat(playground): run WebGPU programs in the browser by @gfx in https://github.com/wado-lang/wado/pull/3206
+- feat(test): a program a test evaluates reaches the runner's device by @gfx in https://github.com/wado-lang/wado/pull/3209
+- feat(compiler)!: a projection always knows which instantiation of its trait it reads by @gfx in https://github.com/wado-lang/wado/pull/3196
+- fix(eddy): search a git worktree without a permission error by @gfx in https://github.com/wado-lang/wado/pull/3207
+- fix(sandbox): a child that waited for the terminal on macOS no longer hangs by @gfx in https://github.com/wado-lang/wado/pull/3204
+- feat(websocket): serve WebSocket clients over ws:// from a Wado program by @gfx in https://github.com/wado-lang/wado/pull/3195
+- feat(edit): a rename keeps the Markdown that quotes a file in step with it by @gfx in https://github.com/wado-lang/wado/pull/3205
+- feat(compiler)!: report type arguments that do not fit where they are written by @gfx in https://github.com/wado-lang/wado/pull/3211
+- refactor(sandbox): each backend answers for what its kernel does differently by @gfx in https://github.com/wado-lang/wado/pull/3212
+- fix(eddy): reviews start even when main's CI run fails elsewhere by @gfx in https://github.com/wado-lang/wado/pull/3215
+- fix(EMI): a loop reads what its last turn wrote through another name by @gfx in https://github.com/wado-lang/wado/pull/3213
+- feat(loam): hold operators to onnxruntime on PJRT and WebGPU too by @gfx in https://github.com/wado-lang/wado/pull/3210
+- feat(eddy): review every pull request CodeRabbit leaves unreviewed by @gfx in https://github.com/wado-lang/wado/pull/3214
+- feat(test): keep the other tests running when one takes the runner down by @gfx in https://github.com/wado-lang/wado/pull/3219
+- chore: run on wasmtime 52.0.1 by @gfx in https://github.com/wado-lang/wado/pull/3216
+- feat(wado-cli): `wado test` and rename read Markdown code blocks with Marl by @gfx in https://github.com/wado-lang/wado/pull/3217
+- fix(compiler): let any declaration name a newtype over an associated type by @gfx in https://github.com/wado-lang/wado/pull/3218
+- perf(test): e2e fixtures compile in about half the time by @gfx in https://github.com/wado-lang/wado/pull/3220
+
 ## [v0.0.56](https://github.com/wado-lang/wado/compare/v0.0.55...v0.0.56) - 2026-12-21
 
 - feat(loam): lower the remaining elementwise operators by @gfx in https://github.com/wado-lang/wado/pull/3122
