@@ -7347,7 +7347,7 @@ impl<'a> Reify<'a> {
     /// apart from `args`. The receiver leads the list as it leads the
     /// declaration, so a default can name it and it is read ahead of the rest.
     fn reify_apply_receiver_defaults(
-        &mut self,
+        &self,
         receiver: TirExpr,
         args: &mut Vec<CallArg>,
         params: &[(String, Option<ast::Expr>)],
@@ -7615,7 +7615,7 @@ impl<'a> Reify<'a> {
     /// dispatch names: a free function's parameter list, or a static method's
     /// own. Neither answers for the other, so both are asked.
     fn reify_pad_dispatch_defaults(
-        &mut self,
+        &self,
         callee: &ast::Expr,
         args: &mut Vec<CallArg>,
         dispatch: &StaticMethodDispatch,
@@ -7642,7 +7642,7 @@ impl<'a> Reify<'a> {
     }
 
     fn reify_pad_args_with_defaults(
-        &mut self,
+        &self,
         callee: &ast::Expr,
         args: &mut Vec<CallArg>,
         callee_module: &ModuleSource,
@@ -7666,7 +7666,7 @@ impl<'a> Reify<'a> {
     /// and answer the `let`s that must run ahead of it, for
     /// [`hoist_block`].
     fn reify_apply_param_defaults(
-        &mut self,
+        &self,
         args: &mut Vec<CallArg>,
         func_params: &[(String, Option<ast::Expr>)],
         site: AstId,
