@@ -973,7 +973,10 @@ fn prelude_defines(namespace: &str) -> Vec<String> {
     let (inside, _) = inside.split_once(&format!("end {namespace}\n")).unwrap();
     inside
         .lines()
-        .filter_map(|line| line.strip_prefix("def "))
+        .filter_map(|line| {
+            line.strip_prefix("def ")
+                .or_else(|| line.strip_prefix("abbrev "))
+        })
         .map(|rest| rest.split_whitespace().next().unwrap().to_string())
         .collect()
 }

@@ -27,8 +27,8 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::{Bail, ErrorSink};
 use crate::name::{FunctionId, checked_name, projection_finish_name, projection_frame_name};
 use crate::tir::{
-    FunctionRef, StructDef, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
-    TypeId,
+    FunctionRef, LetStorage, StructDef, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt,
+    TirStmtKind, TypeId,
 };
 use crate::tir_visitor::TirRefVisitor;
 
@@ -239,6 +239,27 @@ fn called_in_yields(function: &TirFunction) -> IndexSet<FunctionId> {
     let mut finder = Finder::default();
     walk_body(function.body.as_ref(), &mut finder);
     finder.called
+}
+
+fn bind_local(
+    local_index: u32,
+    name: String,
+    value: TirExpr,
+    is_mut: bool,
+    storage: LetStorage,
+) -> TirStmt {
+    let (type_id, span) = (value.type_id, value.span);
+    TirStmt::new(
+        TirStmtKind::Let {
+            name,
+            local_index,
+            is_mut,
+            type_id,
+            value: Some(value),
+            storage,
+        },
+        span,
+    )
 }
 
 fn walk_body(body: Option<&TirBlock>, visitor: &mut impl TirRefVisitor) {

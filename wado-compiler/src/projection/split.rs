@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use super::{Framed, LENT_FIELD, projection_frame_name};
+use super::{Framed, LENT_FIELD, bind_local, projection_frame_name};
 use crate::ast::Visibility;
 use crate::compiler_item::CompilerItem;
 use crate::hashmap::IndexSet;
@@ -229,27 +229,6 @@ impl Place {
             }
         }
     }
-}
-
-fn bind_local(
-    local_index: u32,
-    name: String,
-    value: TirExpr,
-    is_mut: bool,
-    storage: LetStorage,
-) -> TirStmt {
-    let (type_id, span) = (value.type_id, value.span);
-    TirStmt::new(
-        TirStmtKind::Let {
-            name,
-            local_index,
-            is_mut,
-            type_id,
-            value: Some(value),
-            storage,
-        },
-        span,
-    )
 }
 
 /// Where a projection stops.

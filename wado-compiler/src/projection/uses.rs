@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use super::{CheckedIndex, Framed, FramedIndex, LENT_FIELD};
+use super::{CheckedIndex, Framed, FramedIndex, LENT_FIELD, bind_local};
 use crate::call_args::CallArgs;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
@@ -262,7 +262,7 @@ impl Uses<'_, '_> {
             &self.table.borrow(),
         );
         let stmts = vec![
-            hold(local, open.name.clone(), call, LetStorage::Taken),
+            bind_local(local, open.name.clone(), call, false, LetStorage::Taken),
             TirStmt::new(TirStmtKind::Expr(lent), span),
         ];
         *expr = TirExpr::new(
@@ -427,7 +427,8 @@ impl Uses<'_, '_> {
         let local = self.locals.next_index();
         let name = minted_name("lent_value", local);
         self.locals.alloc(name.clone(), type_id, false);
-        stmts.push(hold(local, name.clone(), value, LetStorage::Planned));
+        let held = bind_local(local, name.clone(), value, false, LetStorage::Planned);
+        stmts.push(held);
         local_at(local, name, type_id, span)
     }
 
@@ -675,19 +676,4 @@ impl TirMutVisitor for AssignFrames<'_> {
 
 fn local_at(index: u32, name: String, type_id: TypeId, span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::Local { index, name }, type_id, span)
-}
-
-fn hold(local_index: u32, name: String, value: TirExpr, storage: LetStorage) -> TirStmt {
-    let (type_id, span) = (value.type_id, value.span);
-    TirStmt::new(
-        TirStmtKind::Let {
-            name,
-            local_index,
-            is_mut: false,
-            type_id,
-            value: Some(value),
-            storage,
-        },
-        span,
-    )
 }
