@@ -21,7 +21,8 @@ Jean-loup Gailly and Mark Adler, and is licensed under the zlib License
 
 It is an altered version with a design of its own, not the original zlib and
 not a port that follows it. What it must do is what the RFCs say, and proofs
-in Lean hold it to them. What it writes is a valid stream that any
+in Lean hold `compress`, `decode` and `decompress` to them; the streams have
+tests alone. What it writes is a valid stream that any
 conforming decoder reads, but need not be the bytes zlib writes for the same
 input, level and strategy.
 
