@@ -1207,13 +1207,22 @@ fn run_fixture_test_with_opt(fixture_path: &Path, source: &str, opt_level: OptLe
 /// The passes of earlier runs of this very binary, known by its contents since
 /// CI hands it between jobs, which keeps no modification time. `None` where a
 /// variable changes what a run does or asks for what only a run gives: any
-/// `WADO_*` but the one CI sets for its scripts, and `cargo llvm-cov`'s, which
-/// counts what this process executes.
+/// `WADO_*` but those the repository's scripts read, and `cargo llvm-cov`'s,
+/// which counts what this process executes.
 fn pass_cache() -> Option<&'static InputCache> {
     static CACHE: LazyLock<Option<InputCache>> = LazyLock::new(|| {
-        if wado_env().iter().any(|(name, _)| name != "WADO_PREBUILT")
-            || std::env::var_os("LLVM_PROFILE_FILE").is_some()
-        {
+        let read_by_a_script =
+            |name: &str| name == "WADO_PREBUILT" || name.starts_with("WADO_CACHE_");
+        let asks_for_a_run = wado_env()
+            .into_iter()
+            .map(|(name, _)| name.to_string_lossy().into_owned())
+            .find(|name| !read_by_a_script(name))
+            .or_else(|| {
+                let coverage = "LLVM_PROFILE_FILE";
+                std::env::var_os(coverage).map(|_| coverage.to_string())
+            });
+        if let Some(name) = asks_for_a_run {
+            eprintln!("every fixture runs: {name} is set");
             return None;
         }
         let binary = std::env::current_exe()

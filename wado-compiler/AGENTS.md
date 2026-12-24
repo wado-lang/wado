@@ -82,9 +82,10 @@ directory. `tests/` is a package of its own, `wado-compiler-tests`; its
 - Run `touch tests/e2e.rs` after adding or removing a fixture, or after changing
   `WADO_FULL_TEST`. `datatest_mini` resolves fixtures at macro-expansion time and
   an incremental `cargo test` will not re-expand on its own.
-- A fixture that passed is skipped while the e2e binary, the files it read and
-  the `WADO_*` environment are unchanged. One that runs a Kiln generator, or
-  whose program imports an effect that can answer otherwise, runs every time.
+- A fixture that passed is skipped while the e2e binary and the files it read
+  are unchanged. One that runs a Kiln generator, or whose program imports an
+  effect that can answer otherwise, runs every time, and so does everything
+  under a `WADO_*` variable no script reads.
   `--nocapture` prints why each fixture ran. The passes are in
   `target/tmp/e2e-passes/`; remove it to run everything.
 - A fixture's `-O2` run rewrites its WIR golden in `tests/generated/fixtures/`,
