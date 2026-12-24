@@ -338,7 +338,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             // One the call typed its arguments without is solved from them
             // now, as the method's own slots are below.
-            let (_, owners) = self.sig_slots(&sig);
+            let owners = self.slot_decls(&sig);
             let (open_slots, open_params): (Vec<TypeId>, Vec<ast::GenericParam>) =
                 sig.decl.type_params[..sig.declaring_split()]
                     .iter()
@@ -403,8 +403,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect();
             self.owe_trait_arg_bounds(blanket_def, &from_receiver, &from_trait_args, span);
         }
-        let (param_types, return_type) =
-            self.blanket_static_in(blanket_def, method, fill.slots());
+        let (param_types, return_type) = self.blanket_static_in(blanket_def, method, fill.slots());
         // The template is written against the blanket parameter, which the
         // monomorphizer binds to the receiver. A default and a bound of the
         // method read the block's parameters as the call solved them.
@@ -582,9 +581,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (param_types, return_type) = self.blanket_static_in(blanket, method_name, &settled);
         let sig = self.picked_blanket_sig(blanket, method_name);
         let split = sig.declaring_split();
-        let (names, owners) = self.sig_slots(&sig);
-        assert!(
-            names.len() == sig.decl.type_params.len() && owners.len() == names.len(),
+        let owners = self.slot_decls(&sig);
+        assert_eq!(
+            owners.len(),
+            sig.decl.type_params.len(),
             "a signature's slots and their declarations are parallel"
         );
         let open: Vec<bool> = sig
@@ -605,16 +605,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect(),
             declaring_slot_count: (0..split).filter(kept).count(),
             return_type: Some(return_type),
-            slot_decls: (
-                (0..open.len())
-                    .filter(kept)
-                    .map(|index| names[index].clone())
-                    .collect(),
-                (0..open.len())
-                    .filter(kept)
-                    .map(|index| owners[index].clone())
-                    .collect(),
-            ),
+            slot_decls: (0..open.len())
+                .filter(kept)
+                .map(|index| owners[index].clone())
+                .collect(),
             trait_frame: (sig.trait_frame.iter())
                 .map(|(&param, &arg)| (param, self.substitute_map_in_frame(&settled, arg)))
                 .collect(),
@@ -648,7 +642,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let [(_, sig)] = &admitting[..] else {
             return None;
         };
-        Some(CalleeSignature::of_method(sig, self.sig_slots(sig)))
+        Some(CalleeSignature::of_method(sig, self.slot_decls(sig)))
     }
 
     /// Each value blanket supplying a static `method_name`, with its signature.

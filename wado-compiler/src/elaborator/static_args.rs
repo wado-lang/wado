@@ -239,7 +239,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `args` are the arguments as written, so they begin with the receiver
         // when the method declares one. Dropping it here would slide every pair
         // one position left and solve each slot from the wrong argument.
-        let (names, owners) = self.sig_slots(&sig);
+        let owners = self.slot_decls(&sig);
         let fresh;
         let given = given.filter(|given| given.slots == all_param_ids);
         let inst = if let Some(given) = given {
@@ -294,8 +294,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // A method-level slot the arguments do not pin takes the default its
         // declaration wrote (WEP 2026-04-11), as the instance spelling does.
-        let defaulted =
-            self.fill_static_default_type_args(&sig, callee, &mut inferred, args, span);
+        let defaulted = self.fill_static_default_type_args(&sig, callee, &mut inferred, args, span);
         if !defaulted && !answered_any {
             return (vec![], vec![]);
         }
@@ -303,7 +302,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // (`impl<T> W<T> { fn of<S: AsSlice<Elem = T>>(s: &S) }`, or the
         // block's own `impl<T: Tr<Out = U>, U>`) is projected off the owner
         // the arguments did settle.
-        self.resolve_assoc_bounds_in(&owners, 0, &names, &mut inferred);
+        self.resolve_assoc_bound_args(&owners, &mut inferred);
         // The arguments were typed by the given variables, which a default or
         // a projection above answers too.
         if given.is_some() {
@@ -436,7 +435,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 type_args[*slot] = self.defer_slot(inferred, span, owner.clone(), name);
             }
         }
-        let (_, owners) = self.sig_slots(&sig);
+        let owners = self.slot_decls(&sig);
         let impl_slots = self.declaring_slots(&sig);
         let args: Vec<TypeId> = (impl_slots.iter())
             .map(|&(_, slot)| impl_type_args[slot])
@@ -447,7 +446,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|(i, _)| i)
             .chain((method_unresolved.iter()).map(|(i, _)| impl_slots.len() + i))
             .collect();
-        let trait_args = self.default_trait_args(&sig, impl_type_args);
+        let trait_args = self.trait_args_of_sig(&sig, impl_type_args);
         let receiver = self.static_receiver_at_call(callee, receiver_type, impl_type_args, span);
         let site = BoundSite {
             self_binding: Some(SelfBinding::of_static(receiver, None)),

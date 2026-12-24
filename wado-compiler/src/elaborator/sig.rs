@@ -1,6 +1,7 @@
 //! Canonical declaration signatures and the one way to instantiate them.
 
 use std::cell::RefCell;
+use std::iter;
 use std::rc::Rc;
 
 use crate::ast::{AstId, Expr, GenericParam};
@@ -14,7 +15,7 @@ use super::sem::decls::FunctionSig;
 use crate::Span;
 use crate::ast;
 use crate::ast::SelfKind;
-use crate::name::{FqTraitName, FqTypeName};
+use crate::name::FqTypeName;
 use crate::tir::SlotProjections;
 
 /// What an `impl` block's `const NAME: T = expr;` declares.
@@ -158,6 +159,23 @@ impl Signatures {
         self.impl_trait(sig.declaring_impl?)
     }
 
+    /// What the `Self` and parameters of the trait declaring `declared` stand
+    /// for in the frame of `block`, which implements it.
+    pub(super) fn trait_frame_at(
+        &self,
+        block: DefId,
+        declared: &MethodSig,
+        table: &TypeTable,
+    ) -> TypeArgMap {
+        let trait_slots: Vec<TypeId> = (declared.declaring_type_params().iter())
+            .map(|&(_, id)| id)
+            .collect();
+        let frame: Vec<TypeId> = iter::once(table.impl_target_whole(block))
+            .chain(self.impl_sig(block).trait_type_args.clone())
+            .collect();
+        table.bind_params(&trait_slots, &frame)
+    }
+
     /// Make a trait-`impl` method's parameters say what its trait declared,
     /// value and type parameters alike, names included: only the trait may
     /// declare a default (WEP 2026-04-11), and a default names its neighbours
@@ -166,12 +184,13 @@ impl Signatures {
     /// where the trait's own parameters are the arguments the impl writes, and
     /// answers `None` where that frame cannot say it: the impl's restatement
     /// stands there, so a default the trait gave that parameter is lost.
-    pub(crate) fn inherit_trait_param_defaults(
+    pub(crate) fn inherit_trait_method_decls(
         &mut self,
         defs: &DefTable,
+        table: &TypeTable,
         in_impl: &dyn Fn(DefId, &GenericParam) -> Option<GenericParam>,
     ) {
-        let inherited: Vec<(DefId, ModuleSource, Vec<Param>, Vec<Option<GenericParam>>)> = self
+        let inherited: Vec<InheritedDecls> = self
             .method_sigs
             .values()
             .filter(|sig| !sig.params.is_empty() || !sig.own_params.is_empty())
@@ -179,25 +198,31 @@ impl Signatures {
                 let block = sig.declaring_impl?;
                 let declaring = self.trait_sig(self.impl_trait(block)?)?;
                 let declared = declaring.method(defs.name(sig.def))?;
-                Some((
-                    sig.def,
-                    declaring.module.clone(),
-                    declared.sig.params.clone(),
-                    declared
-                        .sig
-                        .own_params
-                        .iter()
+                Some(InheritedDecls {
+                    method: sig.def,
+                    module: declaring.module.clone(),
+                    params: declared.sig.params.clone(),
+                    own_params: (declared.sig.own_params.iter())
                         .map(|param| in_impl(block, param))
                         .collect(),
-                ))
+                    trait_frame: self.trait_frame_at(block, &declared.sig, table),
+                })
             })
             .collect();
-        for (def, module, params, own_params) in inherited {
+        for InheritedDecls {
+            method: def,
+            module,
+            params,
+            own_params,
+            trait_frame,
+        } in inherited
+        {
             let sig = self
                 .method_sigs
                 .get_mut(&def)
                 .expect("every key was just read from this map");
             sig.defaults_module = module;
+            sig.trait_frame = trait_frame;
             for (param, from_trait) in sig.params.iter_mut().zip(params) {
                 param.name = from_trait.name;
                 param.default = from_trait.default;
@@ -211,6 +236,15 @@ impl Signatures {
             }
         }
     }
+}
+
+/// What a trait-`impl` method takes from the trait declaring it.
+struct InheritedDecls {
+    method: DefId,
+    module: ModuleSource,
+    params: Vec<Param>,
+    own_params: Vec<Option<GenericParam>>,
+    trait_frame: TypeArgMap,
 }
 
 /// A declaration's parameter and return types, resolved once in its declaring
@@ -278,8 +312,8 @@ pub(crate) struct MethodSig {
     /// ([`TypeSystem::declared_call_slots`]).
     pub(crate) declaring_impl: Option<DefId>,
     /// What the trait's `Self` and parameters stand for in [`Self::decl`]'s
-    /// frame, on a trait default read in the block inheriting it: the method's
-    /// own bounds still name them.
+    /// frame, on a method of a block implementing one, written there or
+    /// inherited: the method's own bounds are the trait's, and name them.
     pub(super) trait_frame: TypeArgMap,
     /// The method's own slots as its declaration wrote them, parallel to
     /// [`Self::own_type_params`] — on an impl of a trait, as the trait wrote
@@ -309,7 +343,7 @@ pub(crate) struct Param {
     pub(crate) is_mut: bool,
     /// Irreducibly AST — walked once into its holder, under the declaration's
     /// scope (WEP 2026-04-11). An impl of a trait declares none of its own:
-    /// [`Signatures::inherit_trait_param_defaults`] fills in the trait's, in
+    /// [`Signatures::inherit_trait_method_decls`] fills in the trait's, in
     /// [`MethodSig::defaults_module`]'s scope.
     pub(crate) default: Option<Expr>,
 }
@@ -634,9 +668,6 @@ pub(crate) struct ImplSig {
     /// Which trait declaration the block implements, answered by the header's
     /// own reference site. `None` for an inherent impl.
     pub(crate) trait_decl: Option<DefId>,
-    /// Each of the block's declared parameters' trait bounds, in declaration
-    /// order, resolved against the same slots.
-    pub(crate) param_bounds: Vec<Vec<DeclaredBound>>,
 }
 
 /// What a use settles an impl block's header to, which everything the block
@@ -712,12 +743,6 @@ impl HeaderFill {
     /// The rows alone, for a bound read at them.
     pub(crate) fn rows(&self) -> &EffectRows {
         &self.rows
-    }
-
-    /// The trait `bound` names, written in the block, with its rows as they
-    /// read at the use.
-    pub(crate) fn trait_at(&self, bound: &FqTraitName) -> FqTraitName {
-        TypeTable::trait_at_rows(bound, &self.rows)
     }
 
     /// `ty`, written in the block, as it reads at the use.
@@ -1011,7 +1036,6 @@ mod tests {
             associated_types: [("Output".to_string(), v)].into_iter().collect(),
             target_fq: FqTypeName::builtin("Map"),
             trait_decl: None,
-            param_bounds: vec![Vec::new(), Vec::new()],
         }
     }
 

@@ -2397,11 +2397,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
             reject_constant_overrides(&signatures, &state.tysys, logger);
             let tysys = &state.tysys;
-            signatures.inherit_trait_param_defaults(tysys.resolutions.defs(), &|block, param| {
-                tysys
-                    .trait_env
-                    .in_impl_frame(block, param, &tysys.resolutions)
-            });
+            signatures.inherit_trait_method_decls(
+                tysys.resolutions.defs(),
+                &tysys.type_table.borrow(),
+                &|block, param| {
+                    tysys
+                        .trait_env
+                        .in_impl_frame(block, param, &tysys.resolutions)
+                },
+            );
             state.tysys.signatures = Rc::new(signatures);
         }
         for (module_source, violation) in inherent_impl_overlaps(

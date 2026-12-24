@@ -25,11 +25,11 @@ use crate::trait_solver::{
     Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
     MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
     Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict,
-    WrittenArgs, answering_link, args_at_members, same_type, bound_candidates,
-    bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row, derive,
-    derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected, member,
-    members_refuted, names_unanswered, newtype_base, owed, pair_comparisons, rank, rank_open,
-    sourced, written_comparison, written_over,
+    WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
+    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
+    impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
+    newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
+    written_over,
 };
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
@@ -1002,18 +1002,16 @@ fn lower_header(
     let target = lower(table.impl_target_whole(block)).ok()?;
     let trait_args: WrittenArgs = said(sig.trait_type_args.iter().map(|&arg| lower(arg))).ok()?;
     let mut params = Vec::with_capacity(header.type_params.len());
-    for (param, bounds) in header.type_params.iter().zip(&sig.param_bounds) {
+    for param in &header.type_params {
         let mut def = ParamDef {
             copyable: !param.is_affine,
             ..ParamDef::default()
         };
-        let fn_bound = slots[params.len()]
-            .map(|index| TypeParamId {
-                owner: block,
-                index,
-            })
-            .and_then(|id| table.fn_bound(id));
-        if let Some(signature) = fn_bound {
+        let id = slots[params.len()].map(|index| TypeParamId {
+            owner: block,
+            index,
+        });
+        if let Some(signature) = id.and_then(|id| table.fn_bound(id)) {
             let shape = lower(signature).ok()?;
             let is_mut = matches!(
                 table.get(signature),
@@ -1021,7 +1019,8 @@ fn lower_header(
             );
             def.fn_bound = Some(lowering.fn_bound(shape, is_mut));
         }
-        for bound in bounds {
+        let declared = id.and_then(|id| table.param_declaration(id));
+        for bound in declared.iter().flat_map(|declared| &declared.bounds) {
             // A bound the lowering cannot spell drops the header: any other
             // reading says more or less than it writes.
             def.bounds

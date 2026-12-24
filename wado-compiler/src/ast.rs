@@ -5064,22 +5064,6 @@ impl TraitBound {
         }
     }
 
-    /// Whether a trait argument the bound writes mentions one of `names`.
-    pub fn reads_any(&self, names: &[impl AsRef<str>]) -> bool {
-        self.type_args.iter().any(|arg| arg.mentions_any(names))
-    }
-
-    /// Whether what the bound says of its trait's associated types mentions one
-    /// of `names`.
-    pub fn members_read_any(&self, names: &[impl AsRef<str>]) -> bool {
-        self.assoc_types
-            .iter()
-            .any(|pin| pin.ty.mentions_any(names))
-            || self
-                .nested_bounds()
-                .any(|bound| bound.reads_any(names) || bound.members_read_any(names))
-    }
-
     /// Whether any type the bound writes is rooted at `Self`, so reading it
     /// needs the frame that wrote it. Every position a bound writes a type in,
     /// an `fn` bound's own signature included.

@@ -6,14 +6,12 @@
 //! end reports what nothing settled and substitutes the rest.
 
 use crate::compiler_host::{CompilerHost, DiagnosticSpan};
-use crate::defs::DefId;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::tir::{EffectRef, EffectRows, InferVarId, ResolvedType, StructDef, TraitRef, TypeId};
+use crate::tir::{EffectRows, InferVarId, ResolvedType, StructDef, TypeId};
 use crate::token::Span;
 use crate::type_table::{DeclaredBound, TypeTable};
 
 use super::Elaborator;
-use super::call::assoc_target_slot;
 use super::infer::unify;
 use super::pending_selection::{
     ElementHome, PendingSelection, SelectedDispatch, Undecided, Waiting,
@@ -22,13 +20,13 @@ use super::scope::{BoundsOf, ParamRef, ScopeParams, TraitContext};
 use super::sem::BodyKey;
 use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
-use super::trait_query::{MemberOf, SelfBinding, spelled_at};
+use super::trait_query::SelfBinding;
 use super::type_resolution::ParamSpace;
 use super::typecheck::{Dereference, SlotFrame, TypeCheckResult, check_assignable};
 use super::types::TypeError;
 use super::tysys::TypeSystem;
 use super::util;
-use crate::ast::{self, AstId, AstIdSpace, GenericParam};
+use crate::ast::{AstId, AstIdSpace, GenericParam};
 use crate::elaborator::sem::TypeAnnotations;
 use crate::elaborator::sem::types::{
     BodyFacts, BodyFactsLens, ClosureCaptureInfo, ForOfIteratorInfo, GenericInstantiation,
@@ -131,9 +129,7 @@ pub(super) enum Obligation {
         param: String,
         span: Span,
     },
-    /// An associated-type equality of a bound on a slot a variable fills.
-    Projection(ProjectionLink),
-    /// Bounds on the associated types of an argument still open.
+    /// What a bound says of the associated types of an argument still open.
     Members(Box<MembersOwed>),
     /// An impl a call committed to while its receiver held variables. Asked
     /// only once the body ends: a reported error can be the very bound it
@@ -160,8 +156,19 @@ struct UnwalkedDefaults {
     message: String,
 }
 
+/// What holding a type to a bound's members came to.
+pub(super) struct HeldMembers {
+    /// Whether nothing was reported.
+    pub(super) met: bool,
+    /// Which of the bound's members a variable leaves open, by position.
+    pub(super) open: IndexSet<usize>,
+}
+
 /// What a bound on an argument says of its trait's associated types
-/// (`H: Holder<Item: Ord>`), read once the argument is answered.
+/// (`H: Holder<Item: Ord>`, `S: ReflectStruct<FieldTypes = [..F]>`), read once
+/// the argument is answered: each is held to what the bound says, and answers
+/// what it leaves open.
+
 pub(super) struct MembersOwed {
     pub(super) owner: TypeId,
     /// A pack's bound holds of each element of the tuple the pack answers.
@@ -169,40 +176,6 @@ pub(super) struct MembersOwed {
     /// The bound as the call reads it.
     pub(super) bound: DeclaredBound,
     pub(super) span: Span,
-}
-
-/// An associated-type equality of a bound on a slot the call deferred
-/// (`S: ReflectStruct<FieldTypes = [..F]>`, `H: Holder<Item = i32>`): once the
-/// owner is answered, its projection answers the right side, or is held to it.
-pub(super) struct ProjectionLink {
-    pub(super) owner: TypeId,
-    /// A pack's bound holds of each element of the tuple the pack answers.
-    pub(super) each_element: bool,
-    /// The right side at the call: the slot it names, or the type it spells.
-    pub(super) target: TypeId,
-    pub(super) trait_: DefId,
-    /// The bound's own arguments as the call read them.
-    pub(super) written: Vec<TypeId>,
-    pub(super) assoc: PinnedMember,
-    pub(super) trait_name: String,
-    pub(super) span: Span,
-}
-
-/// The associated type an equality in a bound pins.
-#[derive(Clone)]
-pub(super) struct PinnedMember {
-    pub(super) name: String,
-    /// [`ast::AssocTypeBound::spreads_pack`].
-    pub(super) spreads_pack: bool,
-}
-
-impl PinnedMember {
-    pub(super) fn of(pin: &ast::AssocTypeBound) -> Self {
-        Self {
-            name: pin.name.clone(),
-            spreads_pack: pin.spreads_pack(),
-        }
-    }
 }
 
 impl InferHoleTable {
@@ -251,7 +224,6 @@ impl InferHoleTable {
                 Obligation::Bound { .. }
                 | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
-                | Obligation::Projection(_)
                 | Obligation::Members(_)
                 | Obligation::Selection(_)
                 | Obligation::Check(_) => unreachable!("partitioned to the pending ones"),
@@ -343,16 +315,6 @@ pub(crate) enum BoundRows<'r> {
 }
 
 impl BoundRows<'_> {
-    /// `trait_`, a bound's, as asked at these rows. `None` where it is left
-    /// out.
-    pub(super) fn trait_at(self, trait_: FqTraitName) -> Option<FqTraitName> {
-        match self {
-            Self::AsWritten => Some(trait_),
-            Self::Unbound => (!trait_.args().iter().any(names_effect_param)).then_some(trait_),
-            Self::All(rows) => Some(TypeTable::trait_at_rows(&trait_, rows)),
-        }
-    }
-
     /// `ty`, which a bound writes, as asked at these rows. `None` where it
     /// leaves the bound out.
     pub(super) fn type_at(self, types: &mut TypeTable, ty: TypeId) -> Option<TypeId> {
@@ -377,22 +339,6 @@ impl BoundRows<'_> {
             .map(|&ty| self.type_at(types, ty))
             .collect()
     }
-
-    /// `bound` as asked at these rows. `None` where it is left out.
-    pub(super) fn bound_at(
-        self,
-        types: &mut TypeTable,
-        bound: &DeclaredBound,
-    ) -> Option<DeclaredBound> {
-        let mut left_out = false;
-        let at = bound.map_types(&mut |ty| {
-            self.type_at(types, ty).unwrap_or_else(|| {
-                left_out = true;
-                ty
-            })
-        });
-        (!left_out).then_some(at)
-    }
 }
 
 /// What a use of a declaration settles outside the slots its bounds are on,
@@ -413,13 +359,6 @@ impl BoundSite<'_> {
         impl_args: &[],
         rows: BoundRows::AsWritten,
     };
-}
-
-/// Whether a row in `ty` names an effect parameter.
-fn names_effect_param(ty: &FqTypeName) -> bool {
-    ty.mentions(&|head| {
-        matches!(head, TypeHead::Function { effects, .. } if effects.iter().any(EffectRef::is_param))
-    })
 }
 
 /// What an unsolved variable reports.
@@ -621,45 +560,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         var
     }
 
-    /// The bounds `param` declares, each as the trait its own site names plus
-    /// the spelling that site wrote, with the enclosing impl's parameters at
-    /// `impl_args`, which the solution is checked against long after the
-    /// receiver that settled them is gone.
-    ///
-    /// A bound whose site reaches no declaration is dropped: it is diagnosed
-    /// where it was written, and there is nothing to enforce a solution
-    /// against.
-    pub(super) fn declared_bounds(
-        &mut self,
-        param: &GenericParam,
-        site: BoundSite<'_>,
-    ) -> Vec<SlotBound> {
-        // A variable stays named, for the re-check to read its answer; a
-        // parameter is the body's, whose frame the re-check is asked in.
-        let at_impl: Vec<(FqTypeName, FqTypeName)> = {
-            let tt = self.tysys.type_table.borrow();
-            let resolutions = &self.tysys.resolutions;
-            (site.impl_args.iter())
-                .filter(|&&(_, arg)| !tt.contains_unknown(arg))
-                .map(|(param, arg)| (param.binder(resolutions), tt.fq_type_name(*arg)))
-                .collect()
-        };
-        param
-            .real_bounds()
-            .into_iter()
-            .filter_map(|b| {
-                let trait_ = self.tysys.bound_written(&b)?;
-                let trait_ = self.bound_trait_at_args(trait_, &b, &[], &[], site.self_binding);
-                let trait_ = site.rows.trait_at(trait_)?;
-                Some(SlotBound {
-                    trait_: spelled_at(&trait_, &at_impl),
-                    written: b.name,
-                    each_element: param.is_pack,
-                })
-            })
-            .collect()
-    }
-
     /// Mint a fresh inference variable carrying no diagnostic yet.
     ///
     /// A use site attaches the diagnostic only to the variables it commits
@@ -713,22 +613,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         held.into_iter().any(|v| vars.root_of(v) == Some(root))
     }
 
-    /// Whether a queued associated-type equality answers `var`, wherever its
-    /// target holds it (`Item = List<B>`), once its owner is answered. An
-    /// owner holding `var` itself (`A: Src<This = A>`) answers nothing new.
+    /// Whether what a queued bound pins an associated type to answers `var`,
+    /// wherever that holds it (`Item = List<B>`), once its owner is answered.
+    /// An owner holding `var` itself (`A: Src<This = A>`) answers nothing new.
     pub(super) fn projection_answers(&self, var: TypeId) -> bool {
         self.infer_holes
             .obligations
             .borrow()
             .iter()
             .any(|o| match o {
-                Obligation::Projection(link) => {
-                    self.holds_class_of(link.target, var) && !self.holds_class_of(link.owner, var)
+                Obligation::Members(owed) => {
+                    let pins = owed.bound.pins();
+                    pins.into_iter().any(|pin| self.holds_class_of(pin, var))
+                        && !self.holds_class_of(owed.owner, var)
                 }
                 Obligation::Bound { .. }
                 | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
-                | Obligation::Members(_)
                 | Obligation::Selection(_)
                 | Obligation::Check(_)
                 | Obligation::Pending(_) => false,
@@ -756,7 +657,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Obligation::Bound { .. }
                 | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
-                | Obligation::Projection(_)
                 | Obligation::Members(_)
                 | Obligation::Selection(_)
                 | Obligation::Check(_)
@@ -1561,94 +1461,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.infer_holes = InferHoleTable::default();
     }
 
-    /// Link each associated-type equality of a bound on a slot the call
-    /// deferred to a variable: the owner's answer settles the slot the right
-    /// side names, or is held to the type it spells. `owners` declare the slots
-    /// `names` and `args` list, in their order.
-    pub(super) fn link_deferred_assoc_equalities(
+    /// Owe of each of `args`, given for the parameter of `params` in its place,
+    /// what that parameter's bounds say of their traits' associated types.
+    pub(super) fn owe_member_bounds(
         &mut self,
-        owners: &[GenericParam],
-        names: &[ParamRef],
+        params: &[GenericParam],
         args: &[TypeId],
         site: BoundSite<'_>,
         span: Span,
     ) {
-        self.with_type_params_bound(site.impl_args, |e| {
-            e.link_deferred_assoc_equalities_in_impl_frame(owners, names, args, site, span);
-        });
-    }
-
-    fn link_deferred_assoc_equalities_in_impl_frame(
-        &mut self,
-        owners: &[GenericParam],
-        names: &[ParamRef],
-        args: &[TypeId],
-        site: BoundSite<'_>,
-        span: Span,
-    ) {
-        let BoundSite {
-            self_binding, rows, ..
-        } = site;
-        assert_eq!(names.len(), args.len(), "every slot is named");
-        assert_eq!(owners.len(), args.len(), "every slot is declared");
-        let space: Vec<(ParamRef, TypeId)> =
-            names.iter().cloned().zip(args.iter().copied()).collect();
-        for (param, &owner) in owners.iter().zip(args) {
-            for bound in &param.bounds {
-                if bound.assoc_types.is_empty() {
-                    continue;
-                }
-                // A bound naming no trait was reported where it is written.
-                let Some(trait_) = self.tysys.resolutions.bound_decl(bound) else {
-                    continue;
-                };
-                let written = self.with_declared_params_bound(owners, &space, self_binding, |e| {
-                    e.bound_args_at_rows(bound, self_binding, rows)
+        let own = ParamRef::space(params, args, &self.tysys.resolutions);
+        let at = self.decl_use(&own, site);
+        for (param, &owner) in params.iter().zip(args) {
+            for bound in self.bounds_at_use(param, &at) {
+                self.owe_members(MembersOwed {
+                    owner,
+                    each_element: param.is_pack,
+                    bound,
+                    span,
                 });
-                let Some(written) = written else {
-                    continue;
-                };
-                for assoc in &bound.assoc_types {
-                    let target = match assoc_target_slot(assoc, names, &self.tysys.resolutions) {
-                        Some(slot) => args[slot],
-                        None => match self.with_declared_params_bound(
-                            owners,
-                            &space,
-                            self_binding,
-                            |e| e.equality_requirement(&assoc.ty, self_binding, rows),
-                        ) {
-                            Some(required) => required,
-                            None => continue,
-                        },
-                    };
-                    self.owe_projection(ProjectionLink {
-                        owner,
-                        each_element: param.is_pack,
-                        target,
-                        trait_,
-                        written: written.clone(),
-                        assoc: PinnedMember::of(assoc),
-                        trait_name: bound.written_name(),
-                        span,
-                    });
-                }
             }
-        }
-    }
-
-    /// Ask `link` as its variables settle, or at once where it reads none: a
-    /// declaration's own types are asked outside any body, where nothing is
-    /// left to settle and nothing asks again.
-    pub(super) fn owe_projection(&mut self, link: ProjectionLink) {
-        let waits = {
-            let table = self.tysys.type_table.borrow();
-            (link.written.iter().chain([&link.owner, &link.target]))
-                .any(|&ty| table.contains_infer_var(ty))
-        };
-        if waits {
-            self.infer_holes.require(Obligation::Projection(link));
-        } else {
-            self.settle_projection_link(&link);
         }
     }
 
@@ -1710,29 +1542,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let solution = self.apply_infer_holes(var);
         for subject in self.tysys.bound_subjects(bound.each_element, solution) {
-            self.enforce_single_bound_args(
-                subject,
-                &bound.written,
-                Some(&bound.trait_),
-                param,
-                span,
-            );
+            self.enforce_single_bound_args(subject, &bound.written, &bound.trait_, param, span);
         }
         None
     }
 
-    /// Ask `owed`, now where its owner is answered.
+    /// Ask `owed` now where its owner is answered, and what it leaves open as
+    /// that settles.
     pub(super) fn owe_members(&mut self, owed: MembersOwed) {
         if let Some(open) = self.ask_members(Box::new(owed)) {
             self.infer_holes.require(Obligation::Members(open));
         }
     }
 
-    /// Ask `owed` at what its variables settled to, itself back where its owner
-    /// or an argument of its trait is still open. An owner that does not meet
-    /// the bound has no such members, and is reported where the bound is asked,
-    /// as one naming the error type has been.
+    /// Ask `owed` at what its variables settled to: itself back where its owner
+    /// or an argument of its trait is still open, and with the pins alone that
+    /// are not decided where those are. An owner that does not meet the bound
+    /// has no such members, and is reported where the bound is asked, as one
+    /// naming the error type has been.
     fn ask_members(&mut self, mut owed: Box<MembersOwed>) -> Option<Box<MembersOwed>> {
+        if owed.bound.members.is_empty() {
+            return None;
+        }
         owed.owner = self.apply_infer_holes(owed.owner);
         owed.bound = owed.bound.map_types(&mut |ty| self.apply_infer_holes(ty));
         let names = || std::iter::once(owed.owner).chain(owed.bound.trait_.args.iter().copied());
@@ -1742,6 +1573,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if names().any(|ty| !self.is_settled(ty)) {
             return Some(owed);
         }
+        let mut open = IndexSet::default();
         self.in_body_frame(|this| {
             let asked = this
                 .tysys
@@ -1750,11 +1582,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .trait_ref_name(&owed.bound.trait_);
             for subject in this.tysys.bound_subjects(owed.each_element, owed.owner) {
                 if (this.tysys).type_implements_trait(&this.annotate_ctx, subject, &asked) {
-                    this.enforce_members(subject, &owed.bound, owed.span);
+                    open.extend(this.hold_members(subject, &owed.bound, owed.span).open);
                 }
             }
         });
-        None
+        owed.bound = owed.bound.with_members_at(&open);
+        (!open.is_empty()).then_some(owed)
     }
 
     /// `obligation` asked at what its variables settled to so far: `None`
@@ -1815,9 +1648,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     });
                 }
                 None
-            }
-            Obligation::Projection(link) => {
-                (!self.settle_projection_link(&link)).then_some(Obligation::Projection(link))
             }
             Obligation::Members(owed) => self.ask_members(owed).map(Obligation::Members),
             Obligation::Selection(_) | Obligation::Pending(_) => Some(obligation),
@@ -2005,84 +1835,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Whether `link` is decided: its owner answered, and the link settled
-    /// for it, or for each element where the owner is a pack, with nothing of
-    /// a target left open.
-    fn settle_projection_link(&mut self, link: &ProjectionLink) -> bool {
-        let owner = self.apply_infer_holes(link.owner);
-        if !self.tysys.is_usable_answer(owner) {
-            return false;
-        }
-        let written: Vec<TypeId> = link
-            .written
-            .iter()
-            .map(|&t| self.apply_infer_holes(t))
-            .collect();
-        if written
-            .iter()
-            .any(|&t| self.tysys.type_table.borrow().contains_undecided(t))
-        {
-            return false;
-        }
-        let mut decided = true;
-        for subject in self.tysys.bound_subjects(link.each_element, owner) {
-            decided &= self.settle_projection_of(link, subject, &written);
-        }
-        decided
-    }
-
-    /// `link` at the answered `owner`: the target is answered by each of the
-    /// owner's projections or held to it, and whether that is decided. With no
-    /// projection there, the target is left to its own report.
-    fn settle_projection_of(
-        &mut self,
-        link: &ProjectionLink,
-        owner: TypeId,
-        written: &[TypeId],
-    ) -> bool {
-        // An argument naming no type is reported where it is written.
-        let Some(trait_args) = self.trait_args_at(link.trait_, owner, written) else {
-            return true;
-        };
-        let trait_ = TraitRef::new(link.trait_, trait_args);
-        let mut decided = true;
-        for answer in self.bound_projections(owner, &trait_, &link.assoc) {
-            decided &= self.settle_projection_at(link, owner, &trait_, answer);
-        }
-        decided
-    }
-
-    /// [`Self::settle_projection_of`] at one projection, `answer`.
-    fn settle_projection_at(
-        &mut self,
-        link: &ProjectionLink,
-        owner: TypeId,
-        trait_: &TraitRef,
-        answer: TypeId,
-    ) -> bool {
-        self.equate(answer, link.target);
-        // Solving fills the holes and leaves the rest of the target as
-        // written, which the answer must still match: `[i32, U]` against
-        // `[bool, String]` settles `U` and misses at `i32`. A target still
-        // open there (`[String, Box<U>]` against `[i32, bool]`) is held to it
-        // once it settles.
-        let target = self.apply_infer_holes(link.target);
-        if self.tysys.type_table.borrow().contains_undecided(target) {
-            return false;
-        }
-        if !says_nothing(target) {
-            let member = MemberOf {
-                subject: owner,
-                trait_,
-                trait_name: &link.trait_name,
-                assoc: &link.assoc.name,
-                ty: answer,
-            };
-            self.hold_member(member, target, link.span);
-        }
-        true
-    }
-
     /// Ask each commitment again at what its variables settled to; nothing
     /// else is left queued once every variable is. A variable no hole holds
     /// belongs to no call left to answer it.
@@ -2094,8 +1846,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .into_iter()
             .filter_map(|obligation| match obligation {
                 Obligation::Selection(commitment) => Some(commitment),
-                // An owner closed behind a report has no projection to give.
-                Obligation::Projection(_) | Obligation::Members(_) => None,
+                // An owner closed behind a report has no member to give.
+                Obligation::Members(_) => None,
                 Obligation::Bound { .. }
                 | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
@@ -2339,7 +2091,7 @@ impl TypeSystem {
 }
 
 /// Whether `t` names a type parameter `scope` does not own.
-fn names_foreign_param(tt: &TypeTable, t: TypeId, scope: &ScopeParams) -> bool {
+pub(super) fn names_foreign_param(tt: &TypeTable, t: TypeId, scope: &ScopeParams) -> bool {
     match tt.get(t) {
         ResolvedType::TypeParam { id, .. } | ResolvedType::TypePack { id, .. } => {
             !scope.ids().contains(id)

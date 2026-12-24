@@ -18,9 +18,9 @@ pub use candidates::{
 pub use coherence::{CoherenceError, mark_rejected};
 pub use derive::{derive, derive_alongside, pair_comparisons, sourced, written_over};
 pub use holds::{
-    Asking, Holds, ImplBinding, MemberRead, Verdict, args_at_members, comparison_row,
-    holds, holds_with_args, impl_binding, member, members_refuted, names_unanswered, newtype_base,
-    owed, same_type, written_comparison,
+    Asking, Holds, ImplBinding, MemberRead, Verdict, args_at_members, comparison_row, holds,
+    holds_with_args, impl_binding, member, members_refuted, names_unanswered, newtype_base, owed,
+    same_type, written_comparison,
 };
 pub use program::{
     ArgDefault, Asked, AssocId, CLAUSE_SELF, Declaration, DerivationRequest, Env, Fact, FnBound,

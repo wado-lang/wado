@@ -92,6 +92,9 @@ pub struct TypeTable {
     /// What each parameter's declaration bounds it by, as the declaration's
     /// own frame reads it: what a question asked in no frame knows of it.
     declared_params: IndexMap<TypeParamId, DeclaredParam>,
+    /// The parameters of [`Self::declared_params`] each declaration owns: a
+    /// use names one by its owner and its spelling.
+    declared_by: IndexMap<DefId, Vec<TypeParamId>>,
     /// The same bound as the frame walked last reads it: a trait default's
     /// body is walked once per implementing block, `Self` that block's target.
     fn_bounds: IndexMap<TypeParamId, TypeId>,
@@ -341,6 +344,7 @@ impl TypeTable {
             param_names: IndexMap::default(),
             declared_fn_bounds: IndexMap::default(),
             declared_params: IndexMap::default(),
+            declared_by: IndexMap::default(),
             fn_bounds: IndexMap::default(),
             declared_projections: IndexMap::default(),
             assoc_param_names: IndexMap::default(),
@@ -2490,6 +2494,30 @@ impl TypeTable {
         }
     }
 
+    /// The parameter an equality to `id` answers: `T` itself, or the pack a
+    /// tuple of its elements alone spreads (`[..M]`).
+    #[must_use]
+    pub fn pinned_param(&self, id: TypeId) -> Option<TypeParamId> {
+        let pinned = match self.get(id) {
+            ResolvedType::Tuple(elems) => match elems.as_slice() {
+                &[only]
+                    if matches!(
+                        self.get(only),
+                        ResolvedType::TypePack {
+                            mapped_elem: None,
+                            ..
+                        }
+                    ) =>
+                {
+                    only
+                }
+                _ => return None,
+            },
+            _ => id,
+        };
+        self.type_param_id(pinned)
+    }
+
     /// The slot a substitution fills `id` under: a parameter's or a pack's
     /// own, and a pack element's walk slot, which unrolling its walk fills.
     pub fn substitution_slot(&self, id: TypeId) -> Option<TypeParamId> {
@@ -3656,7 +3684,19 @@ impl TypeTable {
     /// Record what `id`'s declaration bounds it by, read in the frame being
     /// entered. The first frame to record it is the declaration's.
     pub fn declare_param(&mut self, id: TypeParamId, declared: DeclaredParam) {
-        self.declared_params.entry(id).or_insert(declared);
+        if self.declared_params.contains_key(&id) {
+            return;
+        }
+        self.declared_params.insert(id, declared);
+        self.declared_by.entry(id.owner).or_default().push(id);
+    }
+
+    /// The parameter `owner` declares as `name`, once [`Self::declare_param`]
+    /// has recorded it.
+    #[must_use]
+    pub fn declared_param_named(&self, owner: DefId, name: &str) -> Option<TypeParamId> {
+        let declared = self.declared_by.get(&owner)?;
+        (declared.iter().copied()).find(|&id| self.param_name(id) == name)
     }
 
     /// What [`Self::declare_param`] recorded of `id`.
@@ -4522,6 +4562,18 @@ impl TypeTable {
     /// partially during inference.
     pub fn substitute_type_params(&mut self, type_id: TypeId, substitution: &TypeArgMap) -> TypeId {
         self.substitute_type_params_with(type_id, substitution, &SlotProjections::default())
+    }
+
+    /// [`Self::substitute_type_params`] over `run`, a trait's arguments written
+    /// flat: a pack in it splices what it stands for.
+    pub fn substitute_type_run(&mut self, run: &[TypeId], slots: &TypeArgMap) -> Vec<TypeId> {
+        self.subst_run(
+            run,
+            &Leaves {
+                params: slots,
+                ..Leaves::NONE
+            },
+        )
     }
 
     /// [`Self::substitute_type_params`], additionally answering the
@@ -6999,6 +7051,12 @@ impl TypeTable {
         }
     }
 
+    /// Whether `def` is an impl block whose target is recorded.
+    #[must_use]
+    pub fn is_impl_block(&self, def: DefId) -> bool {
+        self.impl_targets.contains_key(&def)
+    }
+
     /// Impl block `def`'s target as a whole, its reference included.
     pub fn impl_target_whole(&self, def: DefId) -> TypeId {
         self.impl_target(def).whole
@@ -8009,7 +8067,50 @@ impl MemberQuestion {
 #[derive(Clone, Debug)]
 pub struct DeclaredBound {
     pub trait_: TraitRef,
+    /// The trait as the bound spells it, for messages.
+    pub written: String,
     pub members: Vec<DeclaredMember<TypeId, Self>>,
+}
+
+impl DeclaredBound {
+    /// Whether a type the bound writes names a parameter `slots` fills.
+    #[must_use]
+    pub fn reads(&self, table: &TypeTable, slots: &TypeArgMap) -> bool {
+        let mut reads = false;
+        let _ = self.map_types(&mut |ty| {
+            reads |= table
+                .type_params_in(ty)
+                .iter()
+                .any(|id| slots.contains_key(id));
+            ty
+        });
+        reads
+    }
+
+    /// The same bound saying only what its members at `kept` say.
+    #[must_use]
+    pub fn with_members_at(&self, kept: &IndexSet<usize>) -> Self {
+        let members = (self.members.iter().enumerate())
+            .filter(|(at, _)| kept.contains(at))
+            .map(|(_, member)| member.clone())
+            .collect();
+        Self {
+            trait_: self.trait_.clone(),
+            written: self.written.clone(),
+            members,
+        }
+    }
+
+    /// What the bound pins associated types to, a bound on one included.
+    #[must_use]
+    pub fn pins(&self) -> Vec<TypeId> {
+        (self.members.iter())
+            .flat_map(|member| match &member.asks {
+                &DeclaredAsk::Pin { ty, .. } => vec![ty],
+                DeclaredAsk::Bounds(bounds) => bounds.iter().flat_map(Self::pins).collect(),
+            })
+            .collect()
+    }
 }
 
 impl DeclaredBound {
@@ -8050,6 +8151,7 @@ impl DeclaredBound {
             .collect();
         Self {
             trait_: TraitRef::new(self.trait_.decl, args),
+            written: self.written.clone(),
             members,
         }
     }

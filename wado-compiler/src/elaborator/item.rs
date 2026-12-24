@@ -20,7 +20,7 @@ use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
 };
 use crate::token::Span;
-use crate::type_table::{DeclaredBound, TypeTable};
+use crate::type_table::{DeclaredBound, DeclaredParam, TypeTable};
 
 use super::held_mut_ref::Holder;
 use super::infer_hole::InferHoleTable;
@@ -830,11 +830,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // phase standing in the block's own frame.
         let target_fq = scope.impl_receiver_name(impl_block);
         let pinned = scope.impl_pinned_types(impl_block);
-        let param_bounds = impl_block
-            .type_params
-            .iter()
-            .map(|param| scope.resolve_bounds(&param.bounds))
-            .collect();
+        scope.declare_impl_params(impl_def, impl_block);
         scope.tysys.type_table.borrow_mut().record_impl_target(
             impl_def,
             target,
@@ -848,12 +844,31 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             associated_types,
             target_fq,
             trait_decl,
-            param_bounds,
         };
         Rc::make_mut(&mut scope.tysys.signatures)
             .impl_sigs
             .insert(impl_def, sig.clone());
         scope.sem.decls.impl_sigs.insert(impl_def, sig);
+    }
+
+    /// Record what the block's own parameters are bounded by, once the types it
+    /// binds, which a bound may project (`Self::Item`), are known.
+    fn declare_impl_params(&mut self, block: DefId, impl_block: &ast::ImplBlock) {
+        let slots = ImplParamSlots::of(&impl_block.ty, &impl_block.type_params);
+        for param in &impl_block.type_params {
+            let Some(index) = slots.of_name(&param.name) else {
+                continue;
+            };
+            let id = TypeParamId {
+                owner: block,
+                index,
+            };
+            let declared = DeclaredParam {
+                bounds: self.resolve_bounds(&param.bounds),
+                affine: param.is_affine,
+            };
+            (self.tysys.type_table.borrow_mut()).declare_param(id, declared);
+        }
     }
 
     /// Reject `impl From<source> for target` where the language provides the
@@ -2119,6 +2134,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let own_bound = ScopedBound {
             resolved: Some(DeclaredBound {
                 trait_: TraitRef::new(trait_def, own),
+                written: name.to_string(),
                 members: Vec::new(),
             }),
             ..ScopedBound::new(

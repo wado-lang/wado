@@ -91,15 +91,6 @@ impl ParamRef {
         Self::of_binder(param.id, &param.name, resolutions)
     }
 
-    /// The parameter a reference site written `name` resolves to, if it
-    /// resolves to one.
-    pub(super) fn at_site(site: ast::AstId, name: &str, resolutions: &Resolutions) -> Option<Self> {
-        match resolutions.get(site) {
-            Resolution::Binder(binder) => Some(Self::of_binder(binder, name, resolutions)),
-            Resolution::Def(_) | Resolution::Projection(_) | Resolution::Unresolved => None,
-        }
-    }
-
     /// The parameter written `name` at `binder`.
     pub(super) fn of_binder(binder: ast::AstId, name: &str, resolutions: &Resolutions) -> Self {
         let owner = resolutions.binder_owner(binder);
@@ -1084,39 +1075,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         body(&mut scope)
     }
 
-    /// [`Self::with_type_params_bound`] for the parameters `declared` writes,
-    /// the first of them each standing for its type in `space`, which may
-    /// stop short of a parameter the call has no argument for, and carrying
-    /// the traits it
-    /// declares, read with `Self` the `self_binding`: a callee's `I: Src<Item
-    /// = J::Item>` read at a call projects `J::Item` off what `J` stands for
-    /// through the `Src` `J` declares. What the bounds say of associated types
-    /// is left off: the call owes it, so it is no fact in force where it is
-    /// read.
-    pub(super) fn with_declared_params_bound<R>(
-        &mut self,
-        declared: &[ast::GenericParam],
-        space: &[(ParamRef, TypeId)],
-        self_binding: Option<SelfBinding>,
-        body: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        assert!(space.len() <= declared.len(), "every slot is declared");
-        let mut scope = self.enter_inherited_type_param_scope();
-        let base = scope.annotate_ctx.trait_ctx.type_params.len() as u32;
-        for (slot, (decl, (param, type_id))) in declared.iter().zip(space).enumerate() {
-            let binder = BinderInScope::standing_for(base + slot as u32, *type_id, param);
-            let mut bounds = ScopedBound::pin_declared(decl, self_binding);
-            for bound in &mut bounds {
-                bound.bound.assoc_types.clear();
-                bound.bound.assoc_bounds.clear();
-            }
-            scope.bind_param(&param.name, binder, bounds);
-        }
-        // What the bounds owe is owed by the declaration that writes them.
-        let ((), _) = scope.holding_bounds(Self::resolve_frame_bounds);
-        body(&mut scope)
-    }
-
     /// Run `body` collecting into `collection` the numeric literals it meets
     /// at one of the collection's variables, and answer them with its result.
     pub(super) fn collecting_pending_literals<R>(
@@ -1489,7 +1447,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 )
             })
             .collect();
-        Some(DeclaredBound { trait_, members })
+        Some(DeclaredBound {
+            trait_,
+            written: bound.written_name(),
+            members,
+        })
     }
 
     /// What `Self` means at this frame: the type it stands for and the trait

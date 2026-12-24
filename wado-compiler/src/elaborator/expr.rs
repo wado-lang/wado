@@ -5979,19 +5979,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .compiler_trait_name(CompilerItem::Ord)
             .to_string();
-        let ord = self.tysys.compiler_trait(CompilerItem::Ord);
-        assert!(ord.is_some(), "core:prelude declares Ord");
+        let ord =
+            (self.tysys.compiler_trait(CompilerItem::Ord)).expect("core:prelude declares Ord");
         // Literal bounds pending at a variable settle to a number, which is `Ord`.
         let pending = self.tysys.type_table.borrow().is_infer_var(element_type);
         if element_type != TypeTable::ERROR
             && !pending
-            && !self.enforce_single_bound_args(
-                element_type,
-                &ord_trait_name,
-                ord.as_ref(),
-                "T",
-                range.span,
-            )
+            && !self.enforce_single_bound_args(element_type, &ord_trait_name, &ord, "T", range.span)
         {
             return TypeTable::ERROR;
         }
