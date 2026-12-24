@@ -485,6 +485,7 @@ mod tests {
         WorldExportFn,
     };
     use crate::attribute::CM;
+    use crate::compiler_host::InMemoryCompilerHost;
     use crate::component_model::CmInterfaceRegistry;
     use crate::name::UNIT_TYPE_NAME;
     use crate::token::Span;
@@ -548,7 +549,8 @@ mod tests {
         // when registering the `wasi:cli/command` world. Without it,
         // `export Run;` would expand to zero methods (lookup callback returns
         // `None`).
-        let (_registry, world_registry) = CmInterfaceRegistry::build_from_stdlib();
+        let (_registry, world_registry) =
+            CmInterfaceRegistry::build_from_stdlib(&InMemoryCompilerHost::new());
 
         assert!(
             world_registry.has_world("wasi:cli/command"),
@@ -570,7 +572,8 @@ mod tests {
 
     #[test]
     fn test_kiln_generator_world_registered() {
-        let (_registry, world_registry) = CmInterfaceRegistry::build_from_stdlib();
+        let (_registry, world_registry) =
+            CmInterfaceRegistry::build_from_stdlib(&InMemoryCompilerHost::new());
         assert!(
             world_registry.has_world("core:kiln/generator"),
             "core:kiln/generator world should be registered"
@@ -614,7 +617,8 @@ mod tests {
 
     #[test]
     fn test_imports_populated_from_stdlib() {
-        let (_registry, world_registry) = CmInterfaceRegistry::build_from_stdlib();
+        let (_registry, world_registry) =
+            CmInterfaceRegistry::build_from_stdlib(&InMemoryCompilerHost::new());
         let imports = |world: &str| -> Vec<String> {
             world_registry
                 .get(world)

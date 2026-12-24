@@ -14,20 +14,19 @@
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::{fs, io};
 
-use indexmap::map::Entry;
 use sha2::{Digest, Sha256};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::{LockRun, PackageFiles, RootLock, absolute};
-use wado_lsp::host::{is_absent, read_prefix};
+use wado_lsp::host::read_prefix;
 
-use crate::fingerprint::{Input, InputKey};
 use crate::manifest::hold_against_update;
+use wado_host::fingerprint::Input;
 use wado_host::kiln::component_cache::ComponentCache;
 use wado_host::kiln::driver::ResolvedGenerator;
+use wado_host::read_log::{ReadLog, read_key};
 use wado_host::sync::lock;
 use wado_manifest::LOCK_FILENAME;
 
@@ -228,75 +227,6 @@ impl PackageFiles for RunCache {
             None => fs::read_to_string(path),
         }
     }
-}
-
-/// The reads of one compile, each file as it was first read. A file read twice
-/// to different bytes leaves the log untracked: the compile saw two trees.
-#[derive(Default)]
-pub(crate) struct ReadLog {
-    inputs: Mutex<IndexMap<InputKey, Input>>,
-    untracked: AtomicBool,
-}
-
-impl ReadLog {
-    fn record(&self, input: Input) {
-        let mut inputs = lock(&self.inputs);
-        match inputs.entry(input.key()) {
-            Entry::Occupied(first) if *first.get() != input => self.untrack(),
-            Entry::Occupied(_) => {}
-            Entry::Vacant(slot) => {
-                slot.insert(input);
-            }
-        }
-    }
-
-    /// Record that `path` holds `bytes`, written by the compile itself, in
-    /// place of what it held when first read.
-    fn wrote(&self, path: &Path, bytes: &[u8]) {
-        let input = file_input(path, Some(bytes));
-        lock(&self.inputs).insert(input.key(), input);
-    }
-
-    fn untrack(&self) {
-        self.untracked.store(true, Ordering::Relaxed);
-    }
-
-    /// What was read, or `None` where something read is untracked.
-    pub(crate) fn reads(&self) -> Option<Vec<Input>> {
-        if self.untracked.load(Ordering::Relaxed) {
-            return None;
-        }
-        Some(lock(&self.inputs).values().cloned().collect())
-    }
-
-    /// The text of the file at `path`, recorded as [`Self::read_bytes`] does.
-    pub(crate) fn read(&self, path: &Path) -> io::Result<String> {
-        String::from_utf8(self.read_bytes(path)?)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
-    }
-
-    /// The bytes of the file at `path`, recording what the read returned, or
-    /// that it found none.
-    pub(crate) fn read_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
-        let path = &absolute(path);
-        let read = fs::read(path);
-        match &read {
-            Ok(bytes) => self.record(file_input(path, Some(bytes))),
-            Err(e) if is_absent(e) => self.record(file_input(path, None)),
-            Err(_) => self.untrack(),
-        }
-        read
-    }
-}
-
-/// `path` holding `bytes`, or no file, keyed as every read of it is.
-fn file_input(path: &Path, bytes: Option<&[u8]>) -> Input {
-    Input::of(read_key(path), bytes)
-}
-
-/// `path` as a later check reads it again, folded as every read is.
-fn read_key(path: &Path) -> PathBuf {
-    absolute(path)
 }
 
 /// Generators resolved by this run, keyed by manifest root + module. The first
@@ -698,66 +628,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[test]
-    fn a_file_read_twice_to_different_bytes_leaves_the_log_untracked() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("wado.toml");
-        write(&file, "v1");
-        let log = ReadLog::default();
-        log.read(&file).unwrap();
-        log.read(&file).unwrap();
-        assert!(log.reads().is_some());
-        write(&file, "v2");
-        log.read(&file).unwrap();
-        assert!(log.reads().is_none());
-    }
-
-    #[test]
-    fn a_write_of_the_compile_s_own_replaces_what_it_first_read() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("wado.lock");
-        let log = ReadLog::default();
-        assert!(log.read(&file).is_err());
-        write(&file, "pinned");
-        log.wrote(&file, b"pinned");
-        log.read(&file).unwrap();
-        let reads = log.reads().expect("tracked");
-        assert!(reads.iter().all(Input::unchanged));
-        assert_eq!(reads, [Input::of(file, Some(b"pinned"))]);
-    }
-
-    #[test]
-    fn bytes_that_are_not_text_are_recorded_as_they_are() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("wado.toml");
-        std::fs::write(&file, [0xff]).unwrap();
-        let log = ReadLog::default();
-        assert_eq!(
-            log.read(&file).unwrap_err().kind(),
-            io::ErrorKind::InvalidData
-        );
-        assert_eq!(
-            log.reads().expect("tracked"),
-            [Input::of(file, Some(&[0xff]))]
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_read_through_a_symlink_and_dot_dot_reads_what_its_spelling_names() {
-        let dir = tempfile::tempdir().unwrap();
-        let sub = dir.path().join("real/sub");
-        std::fs::create_dir_all(&sub).unwrap();
-        std::os::unix::fs::symlink(&sub, dir.path().join("link")).unwrap();
-        write(&dir.path().join("wado.toml"), "read");
-        let log = ReadLog::default();
-        assert_eq!(
-            log.read(&dir.path().join("link/../wado.toml")).unwrap(),
-            "read"
-        );
-        assert!(log.reads().expect("tracked").iter().all(Input::unchanged));
-    }
-
     // The watch keys a file by its folded path, so two spellings of one file
     // are one entry, and the check reads where the spelling names.
     #[cfg(unix)]
@@ -773,17 +643,5 @@ mod tests {
         watch.observe(&dir.path().join("f.wado"), None, b"spelled");
         assert!(watch.is_watching(&dir.path().join("./f.wado")));
         assert_eq!(watch.changed(), Vec::<PathBuf>::new());
-    }
-
-    #[test]
-    fn a_directory_is_recorded_as_no_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("wado.toml");
-        std::fs::create_dir(&path).unwrap();
-        let log = ReadLog::default();
-        assert!(log.read(&path).is_err());
-        let reads = log.reads().expect("tracked");
-        assert!(reads.iter().all(Input::unchanged));
-        assert_eq!(reads, [Input::of(path, None)]);
     }
 }

@@ -3,6 +3,7 @@
 //! Tests the CLI interface including argument parsing, subcommands,
 //! and integration with the compiler.
 
+use std::fs;
 use std::time::Duration;
 
 use predicates::prelude::*;
@@ -3754,4 +3755,30 @@ fn test_lib_duplicate_type_name_rejected() {
         .stderr(predicate::str::contains(
             "type `Node` is defined in acme:dup@0.1.0/src/a.wado and acme:dup@0.1.0/src/b.wado",
         ));
+}
+
+/// A path an `internal(…)` names is looked up and never read, and removing its
+/// file raises a warning.
+#[test]
+fn a_file_only_looked_up_decides_a_cached_pass() {
+    let tmp = tempfile::tempdir().unwrap();
+    let named = tmp.path().join("named.wado");
+    fs::write(&named, "").unwrap();
+    fs::write(
+        tmp.path().join("prog.wado"),
+        "internal(\"./named.wado\") fn one() -> i32 { return 1; }\n\
+         test { assert one() == 1; }\n",
+    )
+    .unwrap();
+    let test = || {
+        wado_in(tmp.path())
+            .args(["test", "prog.wado"])
+            .assert()
+            .success()
+    };
+    let hit = "cached:  1 files";
+    test();
+    test().stdout(predicate::str::contains(hit));
+    fs::remove_file(&named).unwrap();
+    test().stdout(predicate::str::contains(hit).not());
 }

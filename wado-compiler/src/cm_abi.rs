@@ -239,6 +239,7 @@ pub fn join_flat_unions(a: &[CmValType], b: &[CmValType]) -> Vec<CmValType> {
 mod tests {
     use super::*;
     use crate::ast::{AstId, NamedType};
+    use crate::compiler_host::InMemoryCompilerHost;
     use crate::compiler_item::CompilerItem;
     use crate::token::Span;
 
@@ -260,7 +261,9 @@ mod tests {
 
     impl Abi {
         fn new() -> Self {
-            Self((*CmInterfaceRegistry::build_from_stdlib().0).clone())
+            let (registry, _) =
+                CmInterfaceRegistry::build_from_stdlib(&InMemoryCompilerHost::new());
+            Self((*registry).clone())
         }
 
         fn item(&self, item: CompilerItem, args: Vec<Type>) -> Type {

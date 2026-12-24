@@ -30,6 +30,10 @@ The native host pieces that `wado-cli`, `wado-dev-tools`, the runners, and
 - `fixture.rs` — `CompileInputs`, the `__DATA__` keys that say how to compile a
   fixture. The e2e harness and the golden dumps both read them, so a golden
   records the program its test runs.
+- `read_log.rs`, `fingerprint.rs`, `input_cache.rs` — skipping work whose inputs
+  are unchanged: what a compile read, each input by what it held, and the
+  entries that keep an outcome with them. `wado`'s caches and the e2e harness's
+  passes share them.
 - `kiln/` — the Kiln pipeline (`driver.rs`), the generator runtime
   (`runtime.rs`), the compiled-component cache (`component_cache.rs`), and the
   per-invocation cache state (`metadata.rs`). `wado` feeds the pipeline its own

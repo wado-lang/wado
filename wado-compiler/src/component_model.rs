@@ -25,6 +25,7 @@ use crate::cm_abi::{
     layout_tuple_with_registry, layout_variant_with_registry, primitive_size_align,
 };
 use crate::cm_type_decls::CmTypeDecls;
+use crate::compiler_host::CompilerHost;
 use crate::defs::{DefId, DefTable};
 use crate::module_source::{CmNamespace, ModuleSource};
 use crate::name::{
@@ -2159,10 +2160,18 @@ impl CmInterfaceRegistry {
     /// bootstrap is expensive) and handed out as cheap `Arc` clones. A `--lib`
     /// compile augments its own clone with the package's local types via
     /// `Arc::make_mut`, so the shared stdlib copy is never mutated.
-    pub fn build_from_stdlib() -> (std::sync::Arc<Self>, std::sync::Arc<WorldRegistry>) {
+    ///
+    /// `host` hears of every module the registries are read from, `use`d or not.
+    pub fn build_from_stdlib(
+        host: &impl CompilerHost,
+    ) -> (std::sync::Arc<Self>, std::sync::Arc<WorldRegistry>) {
         use std::sync::{Arc, OnceLock};
 
         static INSTANCE: OnceLock<(Arc<CmInterfaceRegistry>, Arc<WorldRegistry>)> = OnceLock::new();
+
+        for import_path in &stdlib_bindings().read {
+            host.stdlib_module_read(import_path);
+        }
 
         INSTANCE
             .get_or_init(|| {
@@ -5727,7 +5736,7 @@ mod tests {
 
     #[test]
     fn test_random_functions_registered() {
-        let (registry, _) = CmInterfaceRegistry::build_from_stdlib();
+        let (registry, _) = CmInterfaceRegistry::build_from_stdlib(&InMemoryCompilerHost::new());
 
         for (interface, operation) in [
             ("Random", "get_random_u64"),
@@ -5754,7 +5763,7 @@ mod tests {
 
     #[test]
     fn test_sockets_resource_methods_registered() {
-        let (registry, _) = CmInterfaceRegistry::build_from_stdlib();
+        let (registry, _) = CmInterfaceRegistry::build_from_stdlib(&InMemoryCompilerHost::new());
 
         // Check that TcpSocket resource methods are registered
         assert!(
@@ -5994,7 +6003,8 @@ mod tests {
 
     #[test]
     fn single_flat_value_record_returns_flat_not_outptr() {
-        let mut registry = (*CmInterfaceRegistry::build_from_stdlib().0).clone();
+        let (registry, _) = CmInterfaceRegistry::build_from_stdlib(&InMemoryCompilerHost::new());
+        let mut registry = (*registry).clone();
         let string = registry
             .type_decls()
             .item_type(CompilerItem::String, vec![], make_span());

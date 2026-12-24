@@ -9,11 +9,15 @@ pub mod eval_program;
 pub mod exe;
 pub mod file_identity;
 #[cfg(feature = "toolchain")]
+pub mod fingerprint;
+#[cfg(feature = "toolchain")]
 pub mod fixture;
 pub mod fuel;
 pub mod gc_log;
 pub mod guest;
 pub mod http_hooks;
+#[cfg(feature = "toolchain")]
+pub mod input_cache;
 #[cfg(feature = "toolchain")]
 pub mod kiln;
 pub mod options;
@@ -21,6 +25,8 @@ pub mod path_search;
 pub mod pinned_download;
 pub mod process_host;
 pub mod random;
+#[cfg(feature = "toolchain")]
+pub mod read_log;
 pub mod runner;
 #[cfg(unix)]
 pub mod sandbox;

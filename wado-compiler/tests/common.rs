@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use mimalloc::MiMalloc;
 use wasmtime::component::{Component, ComponentExportIndex, Func, Instance, Linker, ResourceTable};
@@ -39,6 +39,8 @@ use wado_host::fixture::FIXTURE_THREADS;
 pub use wado_host::fixture::opt_level_name;
 use wado_host::fuel::meter_fuel;
 use wado_host::kiln::local::run_local_generators;
+use wado_host::random::fixed_seed;
+use wado_host::read_log::ReadLog;
 use wado_host::sync::current_thread_runtime;
 pub use wado_host::test_host::TestReport;
 use wado_host::test_host::add_coverage_to_linker;
@@ -331,22 +333,27 @@ pub struct CompiledFixture {
 }
 
 /// Compile a fixture on a compile worker, unparsing its WIR there when
-/// [`CompilerOptions::retain_wir`] asked for it.
+/// [`CompilerOptions::retain_wir`] asked for it. `reads` records what the
+/// compile reads beyond `source`.
 pub fn compile_fixture_on_worker(
     path: PathBuf,
     source: String,
     options: CompilerOptions,
     stubs: HostStubs,
+    reads: Arc<ReadLog>,
 ) -> CompiledFixture {
     let unparse_wir = options.retain_wir;
     on_compile_worker(move || {
+        let host = StubHost::new(source_dir(&path))
+            .with_stubs(stubs)
+            .recording(reads);
         let CapturedCompile {
             result,
             warnings,
             errors,
             error_reports,
             remarks,
-        } = compile_capturing_diagnostics(&path, &source, options, None, stubs);
+        } = compile_on(&host, &path, &source, options, None);
         let (wasm, wir_text, marked_regions) = match result {
             Ok(compiled) => {
                 let wir_text = unparse_wir.then(|| {
@@ -645,8 +652,11 @@ impl WasiHttpHooks for TestHttpCtx {
 /// `Result` it comes back in, say — would otherwise fail before reaching what
 /// it tests. Reaching the network stays denied: no `inherit_network`, so the
 /// per-address check refuses every connection.
+///
+/// Insecure randomness is the same on every run, as under `wado test`: the
+/// cache of passes takes it for one that decides no outcome.
 fn fixture_wasi_ctx(builder: &mut WasiCtxBuilder) -> WasiCtx {
-    builder
+    fixed_seed(builder, 0)
         .arg("fixture.wasm")
         .allow_tcp(true)
         .allow_udp(true)

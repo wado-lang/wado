@@ -267,11 +267,39 @@ jobs:
           mode: restore
           name: ${{ matrix.level }}
 
+      # The fixtures this e2e binary has passed, which it skips while nothing
+      # they read has changed. A pass answers for no other binary, so the key
+      # names the binary by its contents. A pull request restores its own
+      # passes, else the base branch's.
+      - uses: actions/cache/restore@v6
+        with:
+          path: target/tmp/e2e-passes
+          key: e2e-passes-${{ matrix.level }}-${{ hashFiles('target/debug/e2e') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: e2e-passes-${{ matrix.level }}-${{ hashFiles('target/debug/e2e') }}-
+      - id: before-e2e
+        run: |
+          mkdir -p target/tmp/e2e-passes
+          touch "$RUNNER_TEMP/before-e2e"
       # From the package, as `cargo test` runs it. The e2e test names are lower
       # case.
       - name: e2e "fixture_test_${LEVEL,,}"
         working-directory: wado-compiler/tests
         run: ../../target/debug/e2e "fixture_test_${LEVEL,,}"
+      # libtest reports a skipped fixture as any other pass, so this says how
+      # many there were.
+      - name: Count the e2e passes
+        id: e2e-passes
+        if: ${{ !cancelled() && steps.before-e2e.outcome == 'success' }}
+        run: |
+          stored="$(find target/tmp/e2e-passes -name '*.json' -newer "$RUNNER_TEMP/before-e2e" | wc -l)"
+          all="$(find target/tmp/e2e-passes -name '*.json' | wc -l)"
+          echo "$((all - stored)) fixtures skipped, $stored passes stored"
+          echo "stored=$stored" >> "$GITHUB_OUTPUT"
+      - if: ${{ !cancelled() && steps.e2e-passes.outputs.stored > 0 }}
+        uses: actions/cache/save@v6
+        with:
+          path: target/tmp/e2e-passes
+          key: e2e-passes-${{ matrix.level }}-${{ hashFiles('target/debug/e2e') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - run: mise run "${{ matrix.stdlib }}" "$LEVEL"
 
       # Tier 1 is an optimizer fold, so these run at every level like the stdlib.

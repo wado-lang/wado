@@ -30,7 +30,6 @@ use crate::dep_component::{
     Acquisition, Resolution, fetch_component_dependencies, inline_path,
     resolve_inline_component_dependencies, resolve_inline_git_dependencies,
 };
-use crate::fingerprint::Input;
 use crate::git::materialize_pinned;
 use crate::kiln_provider::CliGeneratorProvider;
 use crate::knobs::{
@@ -45,6 +44,7 @@ use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
 use crate::wit::default_interface_name;
 use wado_compiler::kiln::primary_from;
 use wado_compiler::world_registry::WorldSurface;
+use wado_host::fingerprint::Input;
 use wado_host::kiln::driver::{
     Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites, emit_counting_errors,
     harvest_invocations, merge_across_packages, run_generators, unrun,

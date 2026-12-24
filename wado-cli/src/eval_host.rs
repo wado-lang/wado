@@ -26,14 +26,14 @@ use wado_manifest::DevDependencies;
 use crate::COMPILER_STACK_SIZE;
 use crate::cache::BuildOwner;
 use crate::compile::{EntryPackage, render_error_diagnostics};
-use crate::fingerprint::{Input, compiler_digest, hash_field, write_entry};
-use crate::kiln_provider::hex32;
+use crate::fingerprint::compiler_digest;
 use crate::knobs::{CompileKnobs, cores};
-use crate::run_cache::ReadLog;
 use wado_host::eval_program::{
     CompileFailure, MEMORY_CEILING, Outcome, ProgramRunner, Status, eval_host, eval_opt_level,
 };
+use wado_host::fingerprint::{Input, hash_field, hex32, write_entry};
 use wado_host::guest::GuestState;
+use wado_host::read_log::ReadLog;
 use wado_host::sync::{current_thread_runtime, join_in_drop, joined, lock};
 use wado_host::test_run::TestClock;
 
