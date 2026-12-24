@@ -4159,17 +4159,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // A variable the requirement spells settles later, and the
             // requirement is held to the answer then.
             Some(_) if undecided => {
-                self.infer_holes
-                    .require(Obligation::Projection(ProjectionLink {
-                        owner: type_arg,
-                        each_element: false,
-                        target: expected,
-                        trait_: trait_.decl,
-                        written: trait_.args.clone(),
-                        assoc: pinned,
-                        trait_name: trait_name.to_string(),
-                        span,
-                    }));
+                self.owe_projection(ProjectionLink {
+                    owner: type_arg,
+                    each_element: false,
+                    target: expected,
+                    trait_: trait_.decl,
+                    written: trait_.args.clone(),
+                    assoc: pinned,
+                    trait_name: trait_name.to_string(),
+                    span,
+                });
                 return true;
             }
             // A reference is not its referent: `from_iter` pushes the items it

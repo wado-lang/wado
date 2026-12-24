@@ -1639,7 +1639,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Ask `link` as its variables settle, or at once where it reads none: a
     /// declaration's own types are asked outside any body, where nothing is
     /// left to settle and nothing asks again.
-    fn owe_projection(&mut self, link: ProjectionLink) {
+    pub(super) fn owe_projection(&mut self, link: ProjectionLink) {
         let waits = {
             let table = self.tysys.type_table.borrow();
             (link.written.iter().chain([&link.owner, &link.target]))
