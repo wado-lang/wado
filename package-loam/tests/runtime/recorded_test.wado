@@ -45,16 +45,8 @@ use { CpuBackend, CpuTensor, Element, ElementKind, Holds, Tensor } from "../../s
 use { ExpertPicks, Picked, Pool, Tokens } from "../../src/runtime/experts.wado";
 
 /// What `cpu` computed, as a run hands it back.
-<<<<<<< HEAD
-fn any_of<E: Element, Axes>(t: &CpuTensor<E, Axes>) -> Any<Cpu> {
-    return host_of(&t.value());
-||||||| 3c61f16231e
-fn any_of<E: Element, Axes>(t: &CpuTensor<E, Axes>) -> Any<Cpu> {
-    return host_of(t.value());
-=======
 fn any_of<E: Element, Axes>(t: &CpuTensor<E, Axes>) -> Any<CpuBackend> {
-    return host_of(t.value());
->>>>>>> origin/main
+    return host_of(&t.value());
 }
 
 test "a recorded graph run on the CPU computes what the CPU computes as each operation is added" {
@@ -467,13 +459,7 @@ test "a pass split at a host step hands the host what it reads, and the programs
     ], stepped_pass, || [host_of(&x)], || [host_of(&w)], |step, read, weights| {
         assert step == 7;
         steps += 1;
-<<<<<<< HEAD
-        let doubled = typed::<Cpu, f32, [A]>(&Cpu {}, &read[0]).value();
-||||||| 3c61f16231e
-        let doubled = *typed::<Cpu, f32, [A]>(&Cpu {}, &read[0]).value();
-=======
-        let doubled = *typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
->>>>>>> origin/main
+        let doubled = typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
         assert doubled.data == [2.0, 4.0, 6.0] as List<f32>;
         weights[0] = host_of(&Tensor::<f32, [A]> {
             data: [1.0, 1.0, 1.0],
@@ -529,13 +515,7 @@ fn hundred_more(
         data: List::<f32>::filled(3, *steps as f32),
         extents: [3],
     });
-<<<<<<< HEAD
-    let state = typed::<Cpu, f32, [A]>(&Cpu {}, &read[0]).value();
-||||||| 3c61f16231e
-    let state = *typed::<Cpu, f32, [A]>(&Cpu {}, &read[0]).value();
-=======
-    let state = *typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
->>>>>>> origin/main
+    let state = typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
     return [
         host_of(&Tensor::<f32, [A]> {
             data: state.data.into_iter().map(|v| v + 100.0).collect(),
@@ -619,13 +599,7 @@ test "a branch holding a host step runs on the host, the step only where it is t
         ], || [], |step, read, _| {
             assert step == 5;
             steps += 1;
-<<<<<<< HEAD
-            let given = typed::<Cpu, f32, [A]>(&Cpu {}, &read[0]).value();
-||||||| 3c61f16231e
-            let given = *typed::<Cpu, f32, [A]>(&Cpu {}, &read[0]).value();
-=======
-            let given = *typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
->>>>>>> origin/main
+            let given = typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
             return [
                 host_of(&Tensor::<f32, [A]> {
                     data: given.data.into_iter().map(|v| v + 100.0).collect(),
