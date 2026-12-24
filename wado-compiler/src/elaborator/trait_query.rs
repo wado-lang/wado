@@ -3934,7 +3934,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let undecided = self.tysys.type_table.borrow().contains_undecided(expected);
             let instance = registered
                 .or_else(|| self.concrete_reflect_assoc_type(type_arg, trait_, &constraint.name));
-            let actual = match instance {
+            let (expected_name, actual) = match instance {
                 // A variable the requirement spells settles later, and the
                 // requirement is held to the answer then.
                 Some(_) if undecided => {
@@ -3958,18 +3958,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Some(actual) if expected == actual || !self.decides_equality(expected, actual) => {
                     continue;
                 }
-                Some(actual) => self.tysys.type_table.borrow().name(actual),
+                Some(actual) => self
+                    .tysys
+                    .type_table
+                    .borrow()
+                    .names_for_mismatch(expected, actual),
                 None if undecided => continue,
                 // No instance answers: a parameter's member is what the bounds
                 // in force say, and no other type where they say none.
                 None => match self.assoc_in_force(type_arg, bound, &constraint.name, expected) {
-                    Some(actual) => actual,
+                    Some(actual) => (self.tysys.type_table.borrow().name(expected), actual),
                     None => continue,
                 },
             };
-            let tt = self.tysys.type_table.borrow();
-            let (type_name, expected_name) = (tt.name(type_arg), tt.name(expected));
-            drop(tt);
+            let type_name = self.tysys.type_table.borrow().name(type_arg);
             let _ = self.emit(TypeError::AssocTypeBoundNotSatisfied {
                 type_name,
                 trait_name: bound.written_name(),
