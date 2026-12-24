@@ -40,6 +40,9 @@ const TARGET_OBJECT = process.env.WADO_CACHE_TARGET_OBJECT ?? "cargo/target-deps
 const TARGET_MANIFEST =
   process.env.WADO_CACHE_TARGET_MANIFEST ?? "cargo/target-deps/linux-x86_64.manifest.json";
 const CARGO_HOME = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
+// Written once an extraction completes. It sits inside registry/, so clearing
+// the registry clears it too.
+const REGISTRY_RESTORED_MARKER = join(CARGO_HOME, "registry", ".wado-cache-restored");
 // CLAUDE_PROJECT_DIR is not always set, and a detached re-exec inherits whatever
 // cwd it was launched with, so pin the root to this file's own location.
 const REPO_ROOT =
@@ -170,10 +173,17 @@ async function untar(
 }
 
 async function restoreRegistry(token: string): Promise<void> {
+  // An older registry is still warm: cargo fetches only the crates it lacks.
+  if (existsSync(REGISTRY_RESTORED_MARKER)) {
+    log(`${CARGO_HOME} already holds a restored registry; skipping registry restore`);
+    return;
+  }
+
   const res = await fetchObject(token, REGISTRY_OBJECT, DOWNLOAD_TIMEOUT_MS);
   if (!res) return;
   mkdirSync(CARGO_HOME, { recursive: true });
   await untar(res.body!, CARGO_HOME);
+  writeFileSync(REGISTRY_RESTORED_MARKER, "");
   log(`restored gs://${BUCKET}/${REGISTRY_OBJECT} into ${CARGO_HOME}`);
 }
 
