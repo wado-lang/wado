@@ -1207,25 +1207,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         util::replaced(self, |e| &mut e.annotate_ctx.resolving_home, module, body).0
     }
 
-    /// The supertraits `bounds` carry, each with the trait it was reached from
-    /// and the chain that reaches it. For a caller that reads the inherited
-    /// bound's own types, which are written in the declaring trait's space.
-    pub(super) fn inherited_bounds_of(
-        &self,
-        bounds: &[ast::TraitBound],
-    ) -> Vec<(InheritedBound, DefId)> {
-        bounds
-            .iter()
-            .filter(|bound| bound.names_a_trait())
-            .filter_map(|bound| self.trait_decl_of(bound))
-            .flat_map(|root| {
-                self.supertraits_of(root)
-                    .iter()
-                    .map(move |inherited| (inherited.clone(), root))
-            })
-            .collect()
-    }
-
     /// `bounds` expanded to include every bound's supertraits, so a declared
     /// `T: Ord` also demands `Eq`. One declaration stays one bound however
     /// spelled, so an alias never competes with its original.

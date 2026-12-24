@@ -19,7 +19,6 @@ use super::Elaborator;
 use super::infer_hole::{BoundRows, BoundSite, SlotBound};
 use super::scope::ParamRef;
 use super::sig::HeaderFill;
-use super::trait_env::InheritedBound;
 use super::tysys::TypeSystem;
 
 /// What a use fills the parameters a declaration's bounds may name with.
@@ -213,44 +212,55 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         (target != receiver).then_some((target, receiver))
     }
 
-    /// What `clause` asks of `subject`, which meets `root` at `args`: each
-    /// clause leading to it is read at what the one before it answered. `None`
-    /// where an argument on the way was left out and has no default, which is
-    /// reported where it is written.
-    pub(super) fn clause_at(
-        &mut self,
-        root: DefId,
-        args: &[TypeId],
-        clause: &InheritedBound,
-        subject: TypeId,
-    ) -> Option<DeclaredBound> {
-        let mut at = TraitRef::new(root, args.to_vec());
-        for step in &clause.via {
-            at = self.supertrait_at(&at, step.decl, subject)?.trait_;
-        }
-        self.supertrait_at(&at, clause.decl, subject)
+    /// Every supertrait clause `subject` owes for meeting `of`: those `of`
+    /// lists, each followed by those its own trait lists in turn.
+    pub(super) fn inherited_at(&mut self, of: &TraitRef, subject: TypeId) -> Vec<DeclaredBound> {
+        let mut owed = Vec::new();
+        self.collect_inherited(of, subject, &mut vec![of.decl], &mut owed);
+        owed
     }
 
-    /// The clause of `of` listing `supertrait`, as `subject` owes it.
-    fn supertrait_at(
+    fn collect_inherited(
         &mut self,
         of: &TraitRef,
-        supertrait: DefId,
         subject: TypeId,
-    ) -> Option<DeclaredBound> {
-        let args = self.trait_args_at(of.decl, subject, &of.args)?;
-        let frame = self.trait_frame(of.decl)?;
-        let signatures = Rc::clone(&self.tysys.signatures);
-        let mut listed = signatures.trait_sig(of.decl)?.supertraits.iter();
-        let clause = listed.find(|clause| clause.trait_.decl == supertrait)?;
-        let clause = {
-            let mut table = self.tysys.type_table.borrow_mut();
-            let slots = table.frame_slots(&frame, subject, &args);
-            let rows = BoundRows::AsWritten;
-            let slots = &slots;
-            Fill { slots, rows }.bound(&mut table, clause)?
+        path: &mut Vec<DefId>,
+        owed: &mut Vec<DeclaredBound>,
+    ) {
+        for clause in self.supertraits_at(of, subject) {
+            let supertrait = clause.trait_.clone();
+            // A trait reaching itself is reported at its declaration.
+            if path.contains(&supertrait.decl) {
+                continue;
+            }
+            owed.push(clause);
+            path.push(supertrait.decl);
+            self.collect_inherited(&supertrait, subject, path, owed);
+            path.pop();
+        }
+    }
+
+    /// The supertraits `of` lists, as `subject` owes them. None where an
+    /// argument `of` leaves out has no default, which is reported where it is
+    /// written.
+    fn supertraits_at(&mut self, of: &TraitRef, subject: TypeId) -> Vec<DeclaredBound> {
+        let args = self.trait_args_at(of.decl, subject, &of.args);
+        let (Some(args), Some(frame)) = (args, self.trait_frame(of.decl)) else {
+            return Vec::new();
         };
-        Some(clause.map_types(&mut |ty| self.answer_frame_projections(ty)))
+        let signatures = Rc::clone(&self.tysys.signatures);
+        let sig = (signatures.trait_sig(of.decl)).expect("a trait with a frame has a signature");
+        let clauses: Vec<DeclaredBound> = {
+            let mut table = self.tysys.type_table.borrow_mut();
+            let slots = &table.frame_slots(&frame, subject, &args);
+            let rows = BoundRows::AsWritten;
+            (sig.supertraits.iter())
+                .filter_map(|clause| Fill { slots, rows }.bound(&mut table, clause))
+                .collect()
+        };
+        (clauses.into_iter())
+            .map(|clause| clause.map_types(&mut |ty| self.answer_frame_projections(ty)))
+            .collect()
     }
 
     /// The bounds `param` declares, as `at` reads them. A projection one writes

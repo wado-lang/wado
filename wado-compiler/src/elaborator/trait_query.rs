@@ -31,7 +31,7 @@ use super::scope::{
 use super::sem::decls::{Owed, OwedBounds, PendingBounds};
 use super::sig::HeaderFill;
 use super::solver_bridge::{ImplAsk, OwedBody};
-use super::trait_env::{ImplMethodHeader, InheritedBound, header_as_written, receiver_as_written};
+use super::trait_env::{ImplMethodHeader, header_as_written, receiver_as_written};
 use super::type_resolution::ParamSpace;
 use super::types::{
     MethodInfo, MethodOwner, OperatorImpl, OverloadedCallForm, ParamList, ResolvedTraitMethod,
@@ -564,15 +564,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .iter()
             .map(|arg| self.resolve_type(arg))
             .collect();
-        let clauses: Vec<InheritedBound> = self
-            .tysys
-            .trait_env
-            .supertrait_closure(&trait_decl)
-            .to_vec();
-        for clause in clauses {
-            let Some(owed) = self.clause_at(trait_decl, &arg_ids, &clause, self_type) else {
-                continue;
-            };
+        for owed in self.inherited_at(&TraitRef::new(trait_decl, arg_ids), self_type) {
             let asked = self.tysys.type_table.borrow().trait_ref_name(&owed.trait_);
             // The clause's pins are owed as its arguments are:
             // `Mul<Output = Self>` asks `Output` to be the target.
@@ -583,7 +575,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.enforce_members(self_type, &owed, impl_block.span);
                 continue;
             }
-            let decl = clause.decl;
+            let decl = owed.trait_.decl;
             let supertrait = self.tysys.resolutions.defs().name(decl).to_string();
             let type_name = self.tysys.type_id_to_string(self_type);
             let reason = self.tysys.trait_unimpl_reason_chain(
@@ -3298,24 +3290,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // A supertrait failure has the same one cause as the bound that
             // implied it, so it is asked but not reported — asking is what
             // drives the derivation that makes `T: Ord` alone satisfy `Eq`.
-            for (clause, root) in self.inherited_bounds_of(&param.bounds) {
-                if param
-                    .bounds
-                    .iter()
-                    .any(|b| self.trait_decl_of(b) == Some(clause.decl))
-                {
-                    continue;
-                }
-                // The clause is written in the trait that declared it, which
-                // the chain from the direct bound's own arguments reaches.
-                let Some(direct) = bounds.iter().find(|bound| bound.trait_.decl == root) else {
-                    continue;
-                };
-                for &subject in &subjects {
-                    let args = &direct.trait_.args;
-                    let Some(owed) = self.clause_at(root, args, &clause, subject) else {
+            let directs = (bounds.iter())
+                .flat_map(|bound| subjects.iter().map(move |&subject| (bound, subject)));
+            for (direct, subject) in directs {
+                for owed in self.inherited_at(&direct.trait_, subject) {
+                    if bounds.iter().any(|bound| bound.trait_ == owed.trait_) {
                         continue;
-                    };
+                    }
                     if self.asks_here(&owed.trait_) == Some(true) {
                         let asked = (self.tysys.type_table.borrow()).trait_ref_name(&owed.trait_);
                         // Asking records an on-demand derivation request.
