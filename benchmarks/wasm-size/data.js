@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798118545304,
+  "lastUpdate": 1798125455365,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100040,6 +100040,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "zlib",
             "value": 25847,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ebe04faf0513417b8db00b0a10248b4c2ba48bdd",
+          "message": "Merge pull request #3231 from wado-lang/gfx/dazzling-wozniak-t1wz41\n\nfeat(stdlib)!: core:deflate streams, for permessage-deflate",
+          "timestamp": "2026-12-25T00:00:30+09:00",
+          "tree_id": "875bae53c47ad4746227c8539f32622f21fb1f69",
+          "url": "https://github.com/wado-lang/wado/commit/ebe04faf0513417b8db00b0a10248b4c2ba48bdd"
+        },
+        "date": 1798125455119,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26037,
             "unit": "bytes"
           },
           {
