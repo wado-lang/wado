@@ -442,7 +442,10 @@ fn read_manifest(dir: &Path) -> Manifest {
 
 #[cfg(all(test, not(feature = "dist")))]
 mod tests {
+    use wado_compiler::{CompilerOptions, compile_with_options};
+
     use super::*;
+    use crate::sync::current_thread_runtime;
 
     #[test]
     fn a_stdlib_module_is_recorded_as_the_file_it_is_read_from() {
@@ -452,5 +455,26 @@ mod tests {
         let file = Path::new(DEV_STDLIB_ROOT).join("core/json.wado");
         let source = std::fs::read(&file).unwrap();
         assert_eq!(reads.reads(), Some(vec![file_input(&file, Some(&source))]));
+    }
+
+    /// The asset fails the load after the loader took the module.
+    #[test]
+    fn a_stdlib_module_a_failed_load_took_is_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = r#"use { println } from "core:cli";
+use { two } from "./absent.wat" with { type: "wat" };
+"#;
+        let reads = Arc::new(ReadLog::default());
+        let host = StubHost::new(dir.path().to_path_buf()).recording(Arc::clone(&reads));
+        let compiled = current_thread_runtime().block_on(compile_with_options(
+            source,
+            &host,
+            Some("entry.wado"),
+            CompilerOptions::default(),
+        ));
+        assert!(compiled.is_err());
+        let cli = Path::new(DEV_STDLIB_ROOT).join("core/cli.wado");
+        let cli = file_input(&cli, Some(&std::fs::read(&cli).unwrap()));
+        assert!(reads.reads().expect("tracked").contains(&cli));
     }
 }
