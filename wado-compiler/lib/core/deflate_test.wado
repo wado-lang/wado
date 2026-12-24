@@ -532,56 +532,163 @@ test "gzip member cannot refer into the member before it" {
     assert decompress(&multi, Format::Gzip) matches { Err(_::InvalidDeflateData) };
 }
 
-test "DeflateStream one-shot" {
-    let data = make_pattern_data(500);
-    let mut ds = DeflateStream::new(Format::Zlib);
-    let compressed = ds.compress(&data);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
-    assert decompressed == data;
+// RFC 7692 section 7.2.3, each payload with the 4 octets section 7.2.1 has the
+// sender remove.
+
+test "DeflateStream flushes the messages of RFC 7692" {
+    let hello: ByteList = b"Hello";
+    let first: ByteList = b"\xf2\x48\xcd\xc9\xc9\x07\x00\x00\x00\xff\xff";
+    let mut stream = DeflateStream::new(Format::Raw);
+    stream.update(&hello);
+    assert stream.flush() == first;
+    stream.update(&hello);
+    // The RFC's own second message, `f2 00 11 00 00`, copies all but the `H`.
+    // This one is a copy of all 5 bytes at distance 5.
+    assert stream.flush() == b"\x02\x13\x00\x00\x00\x00\xff\xff";
+    assert stream.flush() == b"\x00\x00\x00\xff\xff";
+    stream.reset();
+    stream.update(&hello);
+    assert stream.flush() == first;
+
+    stream.reset();
+    stream.update(&(b"He" as ByteList));
+    assert stream.flush() == b"\xf2\x48\x05\x00\x00\x00\xff\xff";
+    stream.update(&(b"llo" as ByteList));
+    assert stream.flush() == b"\xca\xc9\xc9\x07\x00\x00\x00\xff\xff";
+
+    let mut storing = DeflateStream::new(Format::Raw, NO_COMPRESSION);
+    storing.update(&hello);
+    assert storing.flush() == b"\x00\x05\x00\xfa\xff\x48\x65\x6c\x6c\x6f\x00\x00\x00\xff\xff";
 }
 
-test "DeflateStream chunked update/finish" {
-    let data = make_pattern_data(500);
-    let mut ds = DeflateStream::new(Format::Zlib);
-    ds.update(&(data[0..<200].to_list() as ByteList));
-    ds.update(&(data[200..<500].to_list() as ByteList));
-    let compressed = ds.finish();
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
-    assert decompressed == data;
+test "a DeflateStream never flushed writes what compress does" {
+    for let data of [[], make_wordy(300), make_incompressible(65535)] as List<ByteList> {
+        for let format of [Format::Raw, Format::Zlib, Format::Gzip] {
+            for let level of [0, 1, 6] as List<i32> {
+                for let strategy of [Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy> {
+                    let mut stream = DeflateStream::new(format, level, strategy);
+                    let mut out = stream.update(data[0..<data.len() / 3] as ByteSlice);
+                    out.extend(&stream.update(data[data.len() / 3..<data.len()] as ByteSlice));
+                    out.extend(&stream.finish());
+                    assert out == compress(&data, format, level, strategy);
+                }
+            }
+        }
+    }
 }
 
-test "DeflateStream with different level" {
-    let data = make_pattern_data(500);
-    let mut ds = DeflateStream::new(Format::Zlib, BEST_SPEED);
-    let compressed = ds.compress(&data);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
-    assert decompressed == data;
+// Feeds `data` to `stream` in pieces of `piece` bytes, flushing after each.
+
+fn flush_pieces(stream: &mut DeflateStream, data: &ByteList, piece: i32) -> ByteList {
+    let mut out: ByteList = [];
+    for let mut at = 0; at < data.len(); at += piece {
+        out.extend(&stream.update(data[at..<i32::min(at + piece, data.len())] as ByteSlice));
+        out.extend(&stream.flush());
+    }
+    return out;
 }
 
-test "stream raw format round-trip" {
-    let data = make_pattern_data(200);
-    let mut ds = DeflateStream::new(Format::Raw);
-    let compressed = ds.compress(&data);
-    assert compressed[0] != 0x78, "raw stream should not have zlib header";
-    assert decompress(&compressed, Format::Raw).unwrap() == data;
+// `decompress` refuses a distance past the window the zlib header declares, so
+// each round trip holds the matches to `window_bits` too.
+
+#[timeout(seconds = 30)]
+test "a flushed DeflateStream keeps to its window" {
+    let data = make_wordy(12000);
+    for let window_bits of 8..=15 {
+        for let level of [0, 1, 6, 9] as List<i32> {
+            for let strategy of [Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy> {
+                let mut stream = DeflateStream::new(Format::Zlib, level, strategy, window_bits);
+                let mut out = flush_pieces(&mut stream, &data, 777);
+                out.extend(&stream.finish());
+                assert out[0] == (8 | window_bits - 8 << 4) as u8;
+                assert decompress(&out, Format::Zlib) matches { Ok(back) && back == data };
+            }
+        }
+    }
 }
 
-test "stream gzip format round-trip" {
-    let data = make_pattern_data(200);
-    let mut ds = DeflateStream::new(Format::Gzip);
-    let compressed = ds.compress(&data);
-    assert compressed[0] == 0x1F, "gzip magic 1";
-    assert compressed[1] == 0x8B, "gzip magic 2";
-    assert decompress(&compressed, Format::Gzip).unwrap() == data;
+test "a DeflateStream matches across a flush, up to its window and no further" {
+    let message = make_incompressible(1000);
+    let sizes = |window_bits: i32| {
+        let mut stream = DeflateStream::new(Format::Raw, DEFAULT_COMPRESSION, Strategy::Default, window_bits);
+        let first = flush_pieces(&mut stream, &message, message.len()).len();
+        return [first, flush_pieces(&mut stream, &message, message.len()).len()];
+    };
+    let [first, repeated] = sizes(10);
+    assert first > 1000 && repeated < 40;
+    let [_, out_of_reach] = sizes(9);
+    assert out_of_reach > 1000;
 }
 
-test "DeflateStream reset" {
-    let data = make_pattern_data(200);
-    let mut ds = DeflateStream::new(Format::Zlib);
-    let c1 = ds.compress(&data);
-    ds.reset();
-    let c2 = ds.compress(&data);
-    assert c1.len() == c2.len(), "reset should produce same-size output";
+test "each flush lets a decoder read everything taken so far" {
+    let data = make_wordy(3000);
+    let mut stream = DeflateStream::new(Format::Raw);
+    let mut out: ByteList = [];
+    for let mut at = 0; at < 3000; at += 500 {
+        out.extend(&stream.update(data[at..<at + 500] as ByteSlice));
+        out.extend(&stream.flush());
+        let mut ended = out;
+        ended.extend(&deflate_stored(&[]));
+        assert decompress(&ended, Format::Raw).unwrap() == data[0..<at + 500].to_list() as ByteList;
+    }
+}
+
+// Past 65535 pending bytes `update` writes a block, and past two windows of
+// history the buffer slides.
+
+test "a DeflateStream takes input of any length without a flush" {
+    let data = make_wordy(300000);
+    for let window_bits of [9, 15] as List<i32> {
+        for let piece of [300000, 41000] as List<i32> {
+            let mut stream = DeflateStream::new(Format::Gzip, BEST_SPEED, Strategy::Default, window_bits);
+            let mut out: ByteList = [];
+            let mut blocks = 0;
+            for let mut at = 0; at < data.len(); at += piece {
+                let ready = stream.update(data[at..<i32::min(at + piece, data.len())] as ByteSlice);
+                blocks += if ready.is_empty() { 0 } else { 1 };
+                out.extend(&ready);
+            }
+            assert blocks > 0;
+            out.extend(&stream.finish());
+            assert decompress(&out, Format::Gzip) matches { Ok(back) && back == data };
+        }
+    }
+}
+
+test "a DeflateStream reset forgets its window and what is pending" {
+    let data = make_wordy(2000);
+    let mut stream = DeflateStream::new(Format::Zlib, DEFAULT_COMPRESSION, Strategy::Default, 9);
+    for let _ of 0..<5 {
+        flush_pieces(&mut stream, &data, 700);
+        stream.update(&data);
+        stream.reset();
+        let mut out = stream.update(&data);
+        out.extend(&stream.finish());
+        assert decompress(&out, Format::Zlib) matches { Ok(back) && back == data };
+        stream.reset();
+    }
+}
+
+// `Rle` searches no history, so the positions it passed are bucketed when a
+// strategy that does takes over.
+
+test "DeflateStream params change the strategy inside a stream" {
+    let data = make_incompressible(900);
+    let mut stream = DeflateStream::new(Format::Raw, DEFAULT_COMPRESSION, Strategy::Rle);
+    let mut out = flush_pieces(&mut stream, &data, 900);
+    stream.params(DEFAULT_COMPRESSION, Strategy::Default);
+    let repeated = flush_pieces(&mut stream, &data, 900);
+    assert repeated.len() < 40;
+    out.extend(&repeated);
+    stream.params(NO_COMPRESSION, Strategy::Default);
+    let stored = flush_pieces(&mut stream, &data, 900);
+    assert stored.len() > 900;
+    out.extend(&stored);
+    out.extend(&stream.finish());
+    let mut expected = data;
+    expected.extend(&data);
+    expected.extend(&data);
+    assert decompress(&out, Format::Raw) matches { Ok(back) && back == expected };
 }
 
 test "DeflateStream is_finished follows finish and reset" {
@@ -593,23 +700,6 @@ test "DeflateStream is_finished follows finish and reset" {
     assert ds.is_finished();
     ds.reset();
     assert !ds.is_finished();
-}
-
-#[expect_trap]
-test "DeflateStream update after finish breaks the contract" {
-    let mut ds = DeflateStream::new(Format::Zlib);
-    let _ = ds.finish();
-    ds.update(&make_pattern_data(10));
-}
-
-test "DeflateStream copy" {
-    let data = make_pattern_data(200);
-    let mut ds = DeflateStream::new(Format::Zlib);
-    ds.update(&data);
-    let mut ds_clone = ds.copy();
-    let f1 = ds.finish();
-    let f2 = ds_clone.finish();
-    assert f1.len() == f2.len(), "copy should produce same-size output";
 }
 
 test "compress_bound values" {
@@ -1367,7 +1457,8 @@ test "every gzip header field round-trips" {
 
     let mut stream = DeflateStream::new(Format::Gzip);
     stream.set_header(&header);
-    let streamed = stream.compress(&data);
+    let mut streamed = stream.update(&data);
+    streamed.extend(&stream.finish());
     assert header_of(&streamed).name() == "data.json";
     assert decompress(&streamed, Format::Gzip) matches { Ok(out) && out == data };
 }
@@ -1406,31 +1497,6 @@ test "bytes after the last gzip member are left to the caller" {
     assert decode(&zeros_after, Format::Gzip) matches { Ok(d) && d.output == data && d.rest.len() == 3 };
 }
 
-test "DeflateStream counts what it took and gave" {
-    let first = make_wordy(1000);
-    let second = make_pattern_data(2000);
-    let mut expected = first;
-    expected.extend(&second);
-    let mut deflate = DeflateStream::new(Format::Raw, BEST_SPEED, Strategy::Rle);
-    deflate.update(&first);
-    deflate.update(&second);
-    assert deflate.pending() == expected.len();
-    let compressed = deflate.finish();
-    assert deflate.get_total_in() == expected.len();
-    assert deflate.get_total_out() == compressed.len();
-    assert compressed.len() <= deflate.bound(expected.len());
-    assert decompress(&compressed, Format::Raw) matches { Ok(out) && out == expected };
-}
-
-test "DeflateStream params take effect at the next compress" {
-    let data = make_wordy(5000);
-    let mut stream = DeflateStream::new(Format::Zlib, BEST_COMPRESSION);
-    stream.params(NO_COMPRESSION, Strategy::Default);
-    let stored = stream.compress(&data);
-    assert stored.len() > data.len();
-    assert decompress(&stored, Format::Zlib) matches { Ok(out) && out == data };
-}
-
 #[expect_trap]
 test "DeflateStream refuses update after finish" {
     let mut stream = DeflateStream::new(Format::Zlib);
@@ -1446,10 +1512,15 @@ test "DeflateStream refuses a second finish" {
 }
 
 #[expect_trap]
-test "DeflateStream refuses compress after compress" {
+test "DeflateStream refuses flush after finish" {
     let mut stream = DeflateStream::new(Format::Zlib);
-    stream.compress(&make_pattern_data(1));
-    stream.compress(&make_pattern_data(1));
+    stream.finish();
+    stream.flush();
+}
+
+#[expect_trap]
+test "DeflateStream refuses a window under 2^8" {
+    DeflateStream::new(Format::Raw, DEFAULT_COMPRESSION, Strategy::Default, builtin::black_box(7));
 }
 
 #[expect_trap]

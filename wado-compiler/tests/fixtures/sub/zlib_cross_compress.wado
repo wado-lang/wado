@@ -54,6 +54,12 @@ fn print_bytes(data: &ByteList) with Stdout {
     println("");
 }
 
+fn push_hex(line: &mut String, data: &ByteList) {
+    for let b of *data {
+        line.push_str(`${b:02x}`);
+    }
+}
+
 fn read_be_u32(buf: &ByteList, offset: i32) -> u32 {
     return buf[offset] as u32 << 24 | buf[offset + 1] as u32 << 16 | buf[offset + 2] as u32 << 8 | buf[offset + 3] as u32;
 }
@@ -173,35 +179,28 @@ export fn run() with (Stdout, Stdin) {
         let c2 = crc32(c1, &data, split, total_len - split);
         println(`${c2}`);
     } else if cmd == 12 {
-        // deflate_stream_zlib: level=input[1], data=input[2..]
-        let level = input[1] as i32;
-        let mut data: ByteList = [];
-        for let mut i = 2; i < input.len(); i += 1 {
-            data.push(input[i]);
+        // DeflateStream flushed after every 700 bytes, a line of hex for each
+        // level and strategy: format=input[1], window_bits=input[2],
+        // data=input[3..]
+        let format = match input[1] {
+            0 => Format::Raw,
+            1 => Format::Zlib,
+            _ => Format::Gzip,
+        };
+        let window_bits = input[2] as i32;
+        for let level of 0..=9 {
+            for let strategy of [Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy> {
+                let mut stream = DeflateStream::new(format, level, strategy, window_bits);
+                let mut line = "";
+                for let mut at = 3; at < input.len(); at += 700 {
+                    let end = i32::min(at + 700, input.len());
+                    push_hex(&mut line, &stream.update(input[at..<end] as ByteSlice));
+                    push_hex(&mut line, &stream.flush());
+                }
+                push_hex(&mut line, &stream.finish());
+                println(line);
+            }
         }
-        let mut ds = DeflateStream::new(Format::Zlib, level);
-        let result = ds.compress(&data);
-        print_bytes(&result);
-    } else if cmd == 13 {
-        // deflate_stream_raw: level=input[1], data=input[2..]
-        let level = input[1] as i32;
-        let mut data: ByteList = [];
-        for let mut i = 2; i < input.len(); i += 1 {
-            data.push(input[i]);
-        }
-        let mut ds = DeflateStream::new(Format::Raw, level);
-        let result = ds.compress(&data);
-        print_bytes(&result);
-    } else if cmd == 14 {
-        // deflate_stream_gzip: level=input[1], data=input[2..]
-        let level = input[1] as i32;
-        let mut data: ByteList = [];
-        for let mut i = 2; i < input.len(); i += 1 {
-            data.push(input[i]);
-        }
-        let mut ds = DeflateStream::new(Format::Gzip, level);
-        let result = ds.compress(&data);
-        print_bytes(&result);
     } else {
         println(`error: unknown command ${cmd}`);
     }

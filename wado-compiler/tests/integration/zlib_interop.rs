@@ -214,12 +214,19 @@ fn wado_crc32_incremental(data: &[u8], split: i32) -> u32 {
         .unwrap()
 }
 
-fn wado_deflate_stream_raw(data: &[u8], level: i32) -> Vec<u8> {
-    run_for_bytes(compress_component(), &[13, level as u8], data)
-}
-
-fn wado_deflate_stream_gzip(data: &[u8], level: i32) -> Vec<u8> {
-    run_for_bytes(compress_component(), &[14, level as u8], data)
+/// `data` through a `DeflateStream` flushed every 700 bytes, once for each level
+/// and strategy. `format` is 0 for raw, 1 for zlib and 2 for gzip.
+fn wado_flushed_streams(data: &[u8], format: u8, window_bits: i32) -> Vec<Vec<u8>> {
+    let stdin = [&[12, format, window_bits as u8], data].concat();
+    run_component(compress_component(), &stdin)
+        .lines()
+        .map(|line| {
+            line.as_bytes()
+                .chunks(2)
+                .map(|hex| u8::from_str_radix(str::from_utf8(hex).unwrap(), 16).unwrap())
+                .collect()
+        })
+        .collect()
 }
 
 fn wado_decompress_zlib(data: &[u8]) -> Vec<u8> {
@@ -704,25 +711,30 @@ fn cross_validate_large_repetitive() {
 // ============================================================================
 
 #[test]
-fn wado_deflate_stream_raw_decompressed_by_zlib_rs() {
-    let input = b"Raw deflate test data";
-    let compressed = wado_deflate_stream_raw(input, 6);
-    let decompressed = zlib_rs_inflate_raw(&compressed);
-    assert_eq!(
-        decompressed, input,
-        "DeflateStream Format::Raw cross-inflate failed"
-    );
-}
-
-#[test]
-fn wado_deflate_stream_gzip_decompressed_by_zlib_rs() {
-    let input = b"Gzip format test data";
-    let compressed = wado_deflate_stream_gzip(input, 6);
-    let decompressed = zlib_rs_gzip_decompress(&compressed);
-    assert_eq!(
-        decompressed, input,
-        "DeflateStream Format::Gzip cross-inflate failed"
-    );
+fn wado_flushed_streams_decompressed_by_zlib_rs() {
+    let input = [
+        test_data_text(20),
+        test_data_pseudorandom(800),
+        test_data_text(12),
+    ]
+    .concat();
+    for window_bits in 8..=15 {
+        // As `inflateInit2` takes it: negated for raw, 16 more for gzip.
+        for (format, rs_window_bits) in [(0, -window_bits), (1, window_bits), (2, window_bits + 16)]
+        {
+            let streams = wado_flushed_streams(&input, format, window_bits);
+            assert_eq!(streams.len(), 40);
+            for (i, stream) in streams.iter().enumerate() {
+                assert_eq!(
+                    zlib_rs_decompress_with(stream, rs_window_bits),
+                    input,
+                    "format {format}, window_bits {window_bits}, level {}, strategy {}",
+                    i / 4,
+                    i % 4
+                );
+            }
+        }
+    }
 }
 
 // ============================================================================
