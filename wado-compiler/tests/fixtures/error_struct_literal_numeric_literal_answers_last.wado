@@ -1,0 +1,19 @@
+// What the settled type does not take is reported at the literal, once, and a
+// field error is not followed by one about the literal beside it.
+
+struct Pair<T> { a: T, b: T }
+struct Both<T> { p: [T, T] }
+struct Listed<T> { items: List<T> }
+
+export fn run() {
+    let _a = Pair { a: 1.5, b: 1 as i64 };
+    let _b = Pair { a: 300, b: 1 as u8 };
+    let _c = Pair { a: 1 };
+    let _d = Pair { a: 1, b: 2, c: 3 };
+    let _e = Both { p: [1, "x"] };
+    let _f = Listed { items: [1, "x"] };
+    let _g = Pair { a: 1 as i32, b: "x" };
+}
+
+__DATA__
+{"compile_error": ":9:24: analysis error: cannot use float literal '1.5' as integer (has a decimal point); 10:24: literal out of range for `u8`: 300; 11:14: missing field 'b' in struct literal 'Pair'; 12:33: struct 'Pair' has no field 'c'; 13:25: type mismatch: expected 'String', found 'i32'; 14:31: type mismatch: expected 'String', found 'i32'; 15:37: type mismatch: expected 'i32', found 'String'"}

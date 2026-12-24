@@ -1,0 +1,76 @@
+// A value that says less of its own type is read after those that say more,
+// whatever the order written: a call's arguments and a generic struct
+// literal's fields alike. So a sequence literal, a string and a `null` take
+// the type a sibling settles, and a sequence literal picks its `From` by it.
+
+use { Value } from "core:value";
+
+type Name = String;
+
+struct Fore<T> { one: T, items: List<T> }
+struct Aft<T> { items: List<T>, one: T }
+
+fn fore<T>(one: T, items: List<T>) -> Aft<T> { return Aft { items, one }; }
+fn aft<T>(items: List<T>, one: T) -> Aft<T> { return Aft { items, one }; }
+fn head<T>(aft: Aft<T>) -> T { return aft.items[0]; }
+
+test "a nested sequence literal" {
+    let xs: List<i32> = [1];
+    assert Fore { one: xs, items: [[2, 3], []] }.items[0].len() == 2;
+    assert Aft { items: [[2, 3], [4]], one: xs }.items[1].len() == 1;
+    assert fore(xs, [[2, 3], []]).items[0].len() == 2;
+    assert aft([[2, 3], []], xs).items[0].len() == 2;
+    assert head(Aft { items: [[2, 3], []], one: xs }).len() == 2;
+    let held = Aft { items: [xs, [4, 5]], one: [6] };
+    assert held.one.len() == 1 && held.items[1].len() == 2;
+}
+
+test "a string at a newtype" {
+    let n: Name = "a";
+    let names: [Name, Name, Name, Name] = [
+        Fore { one: n, items: ["b"] }.items[0],
+        Aft { items: ["b"], one: n }.items[0],
+        fore(n, ["b"]).items[0],
+        aft(["b"], n).items[0],
+    ];
+    for let name of names {
+        assert name as String == "b";
+    }
+    let held: [Name, Name] = [Aft { items: [n], one: "z" }.one, fore("z", [n]).one];
+    assert held.0 as String == "z" && held.1 as String == "z";
+}
+
+test "a null" {
+    let o: Option<i32> = Some(1);
+    assert Fore { one: o, items: [null, null] }.items.len() == 2;
+    assert Aft { items: [null, null], one: o }.items[0] == null;
+    assert fore(o, [null]).items[0] == null;
+    assert aft([null], o).items[0] == null;
+}
+
+test "a literal converted to the element" {
+    let v = Value::Bool(false);
+    assert Fore { one: v, items: [true] }.items[0] matches { Bool(true) };
+    assert aft([true, "x"], v).items[1] matches { String(_) };
+}
+
+struct Bag<T> { from: String, held: Option<T> = null }
+
+impl From<Array<i32>> for Bag<i32> {
+    fn from(_items: Array<i32>) -> Bag<i32> { return Bag { from: "numbers" }; }
+}
+
+impl From<Array<String>> for Bag<bool> {
+    fn from(_items: Array<String>) -> Bag<bool> { return Bag { from: "strings" }; }
+}
+
+struct Bagged<T> { bag: Bag<T>, one: T }
+
+fn bagged<T>(bag: Bag<T>, _one: T) -> String { return bag.from; }
+
+test "a sequence literal several `From`s could build" {
+    assert Bagged { bag: ["a"], one: true }.bag.from == "strings";
+    assert Bagged { bag: [1, 2], one: 3 as i32 }.bag.from == "numbers";
+    assert bagged(["a"], true) == "strings";
+    assert bagged([1, 2], 3 as i32) == "numbers";
+}
