@@ -1,0 +1,36 @@
+// What a copy or call waits through is freed with it, one that settled and one
+// cancelled alike. wasmtime caps a store at 100,000 live handles, so a program
+// that leaks one per wait traps here.
+use { println, Stdout } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
+
+global WAITS: i32 = 100_001;
+
+fn copies_settled() with (Stream, StreamWritable, WaitableSet) {
+    let [mut rx, mut tx] = Stream::<u8>::new();
+    for let _ of 0..<WAITS {
+        let read = (move rx).start_read(4);
+        let write = (move tx).start_write([1]);
+        let [rx_end, chunk] = (move read).finish();
+        let [tx_end, _] = (move write).finish();
+        assert chunk.items == [1];
+        rx = move rx_end;
+        tx = move tx_end;
+    }
+}
+
+fn calls_cancelled() with MonotonicClock {
+    for let _ of 0..<WAITS {
+        let _ = MonotonicClock::wait_for(60_000_000_000);
+    }
+}
+
+export fn run() with (Stdout, MonotonicClock) {
+    copies_settled();
+    println("copies");
+    calls_cancelled();
+    println("calls");
+}
+
+__DATA__
+{"stdout": "copies\ncalls\n"}

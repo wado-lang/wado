@@ -2489,6 +2489,14 @@ impl ResourceDecl {
             Droppable::No
         }
     }
+
+    /// The CM name this resource's `drop` operation binds, which releases a
+    /// handle of it. None where it declares no `drop`, or one no host answers.
+    #[must_use]
+    pub fn drop_cm_name(&self) -> Option<String> {
+        let drop = self.methods.iter().find(|m| m.name == "drop")?;
+        drop.attrs.iter().find_map(Attribute::cm_identifier)
+    }
 }
 
 /// Whether a resource declares a `drop` operation.

@@ -211,6 +211,9 @@ pub struct TypeTable {
     /// guest value backs. Each says whether it declares a `drop` operation,
     /// which is what releases one.
     hostless_resources: IndexMap<DefId, Droppable>,
+    /// The CM name each resource's `drop` operation binds, where it declares one
+    /// a host answers.
+    resource_drops: IndexMap<DefId, String>,
     /// Structs and variants declared `affine`.
     affine_decls: IndexSet<DefId>,
     /// `resource Child extends Parent`, child → parent.
@@ -376,6 +379,7 @@ impl TypeTable {
             cm_decl_index: IndexMap::default(),
             unrestricted_resources: IndexMap::default(),
             hostless_resources: IndexMap::default(),
+            resource_drops: IndexMap::default(),
             affine_decls: IndexSet::default(),
             resource_parents: IndexMap::default(),
             defs: std::sync::Arc::default(),
@@ -757,6 +761,17 @@ impl TypeTable {
     #[must_use]
     pub fn is_undroppable_hostless_resource(&self, def: DefId) -> bool {
         self.hostless_resources.get(&def) == Some(&Droppable::No)
+    }
+
+    pub fn record_resource_drop(&mut self, def: DefId, cm_name: String) {
+        self.resource_drops.insert(def, cm_name);
+    }
+
+    /// The CM name of the `drop` operation the resource `def` declares: the
+    /// canonical built-in that releases a handle of it.
+    #[must_use]
+    pub fn resource_drop_cm_name(&self, def: DefId) -> Option<&str> {
+        self.resource_drops.get(&def).map(String::as_str)
     }
 
     pub fn mark_affine_decl(&mut self, def: DefId) {
@@ -1673,20 +1688,6 @@ impl TypeTable {
     #[must_use]
     pub fn is_resource_type(&self, ty: TypeId) -> bool {
         self.resource_def_of(ty).is_some()
-    }
-
-    /// Whether `def` declares one end of a stream or a future, which the
-    /// Canonical ABI releases by its own drop rather than a resource's.
-    #[must_use]
-    pub fn is_stream_or_future_end(&self, def: DefId) -> bool {
-        [
-            CompilerItem::Stream,
-            CompilerItem::StreamWritable,
-            CompilerItem::Future,
-            CompilerItem::FutureWritable,
-        ]
-        .into_iter()
-        .any(|item| self.is_compiler_item(def, item))
     }
 
     /// Whether `head` is the struct `item` names.
