@@ -2187,10 +2187,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// resolves that name against: the type argument the call settled on.
     ///
     /// `known` is the turbofish or a solve over the written arguments; a slot
-    /// neither pinned takes the type default its declaration wrote. Call it
-    /// only where the method declares a value default, since resolving a type
-    /// default is what this is for and doing so is not free — see
-    /// [`Self::method_type_args_for_value_defaults`].
+    /// neither pinned takes the type default its declaration wrote. This runs
+    /// before the call's inference settles the receiver, so a type default
+    /// waiting on that leaves its slot open, and the value default then reports
+    /// in its own terms. Call it only where the method declares a value default,
+    /// since resolving a type default is not free.
     pub(super) fn value_default_slot_bindings(
         &mut self,
         own_params: &[ast::GenericParam],
@@ -2205,7 +2206,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if known.len() != own_ids.len() {
             known = own_ids.to_vec();
         }
-        self.method_type_args_for_value_defaults(
+        self.fill_defaulted_method_type_args(
             own_params,
             declaring,
             impl_args,
@@ -2223,50 +2224,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             binding.param = ParamRef::declared(param, &self.tysys.resolutions);
         }
         bindings
-    }
-
-    /// The type arguments a value default resolves against, with a slot that
-    /// nothing pinned taking the type default its declaration wrote.
-    ///
-    /// `known` comes from the turbofish or from a solve over the written
-    /// arguments, so this runs before the call's real inference settles the
-    /// receiver. A default this cannot
-    /// answer — one naming such an associated type — leaves its slot as it
-    /// found it, and the value default then reports in its own terms.
-    fn method_type_args_for_value_defaults(
-        &mut self,
-        method_type_params: &[ast::GenericParam],
-        declaring: SelfBinding,
-        impl_args: &[(ParamRef, TypeId)],
-        slots: &[TypeId],
-        declaring_module: Option<ModuleSource>,
-        known: &mut [TypeId],
-    ) {
-        let fillable: Vec<bool> = method_type_params
-            .iter()
-            .zip(known.iter())
-            .map(|(p, &tid)| {
-                p.default.is_some() && self.slot_takes_default(tid, &ScopeParams::default())
-            })
-            .collect();
-        if !fillable.iter().any(|&f| f) {
-            return;
-        }
-        let defaults = self.resolve_method_type_param_defaults(
-            method_type_params,
-            declaring,
-            impl_args,
-            slots,
-            declaring_module,
-        );
-        for (i, &fill) in fillable.iter().enumerate() {
-            if fill
-                && let Some(default_ty) = defaults[i]
-                && self.default_settles_slot(default_ty)
-            {
-                known[i] = default_ty;
-            }
-        }
     }
 
     /// Whether a resolved type default can stand for its slot: it names no
