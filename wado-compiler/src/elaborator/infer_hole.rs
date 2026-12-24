@@ -1554,12 +1554,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     continue;
                 };
                 let written = self.with_declared_params_bound(owners, &space, self_binding, |e| {
-                    e.under_self_binding(self_binding, |e| e.written_bound_args(bound))
+                    e.bound_args_at_rows(bound, self_binding, rows)
                 });
-                let written = {
-                    let mut table = self.tysys.type_table.borrow_mut();
-                    rows.types_at(&mut table, &written)
-                };
                 let Some(written) = written else {
                     continue;
                 };

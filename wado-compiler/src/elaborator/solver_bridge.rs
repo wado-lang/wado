@@ -2388,12 +2388,9 @@ impl SolverBridge {
             let scoped = (binder.bounds.iter())
                 .filter(|scoped| scoped.bound.names_a_trait())
                 .map(|scoped| {
-                    scoped
-                        .resolved
-                        .as_ref()
-                        .ok_or(Unsaid::Failed)
-                        .and_then(&state)
-                });
+                    (scoped.resolved.as_ref()).expect("a frame asks once its bounds are resolved")
+                })
+                .map(&state);
             let mut ids = Vec::new();
             if !binder.is_affine
                 && let Some(copyable) = self.program.copyable

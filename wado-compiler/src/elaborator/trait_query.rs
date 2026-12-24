@@ -1104,7 +1104,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_args
             .iter()
             .zip(pick)
-            .map(|(ty, &take)| take.then(|| self.resolve_type(ty)))
+            .map(|(ty, &take)| take.then(|| self.rereading_bound(|e| e.resolve_type(ty))))
             .collect();
         if resolved.iter().all(Option::is_none) {
             return fq;
@@ -3392,7 +3392,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // A trait's bound reads `Self` as the type the reference is to.
             let resolve = |e: &mut Self| {
                 e.with_declared_params_bound(params, &site, implementing, |e| {
-                    e.resolve_type(&ast::Type::Function(Box::new(sig.clone())))
+                    let bound = ast::Type::Function(Box::new(sig.clone()));
+                    e.rereading_bound(|e| e.resolve_type(&bound))
                 })
             };
             let bound = match implementing {
@@ -3690,6 +3691,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         (result, held.expect("the hold is the one `body` ran under"))
     }
 
+    /// Run `body`, which reads again what a declaration's bound writes. The
+    /// bounds that text owes were asked where it is written, for whatever its
+    /// parameters stand for, so a reading owes none. Asking at each would not
+    /// end where a bound names its own declaration.
+    pub(super) fn rereading_bound<R>(&mut self, body: impl FnOnce(&mut Self) -> R) -> R {
+        self.holding_bounds(body).0
+    }
+
     /// Ask each of `held` in the frame it was owed in.
     pub(super) fn release_bounds(&mut self, held: Vec<PendingBounds>) {
         for pending in held {
@@ -3941,13 +3950,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // A variable the requirement spells settles later, and the
                 // requirement is held to the answer then.
                 Some(_) if undecided => {
-                    let written =
-                        self.under_self_binding(self_binding, |e| e.written_bound_args(bound));
-                    let written = {
-                        let mut table = self.tysys.type_table.borrow_mut();
-                        rows.types_at(&mut table, &written)
-                    };
-                    let Some(written) = written else {
+                    let Some(written) = self.bound_args_at_rows(bound, self_binding, rows) else {
                         continue;
                     };
                     self.infer_holes
@@ -4048,9 +4051,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !self.projects_off_self(ty, binding) {
                 return None;
             }
-            self.with_self_binding(binding, |e| e.resolve_type(ty))
+            self.rereading_bound(|e| e.with_self_binding(binding, |e| e.resolve_type(ty)))
         } else {
-            self.resolve_type(ty)
+            self.rereading_bound(|e| e.resolve_type(ty))
         };
         let required = rows.type_at(&mut self.tysys.type_table.borrow_mut(), required)?;
         Some(self.answer_frame_projections(required))
@@ -4085,9 +4088,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return None;
         }
-        let written = self.under_self_binding(self_binding, |e| e.written_bound_args(bound));
-        let written = rows.types_at(&mut self.tysys.type_table.borrow_mut(), &written)?;
+        let written = self.bound_args_at_rows(bound, self_binding, rows)?;
         self.trait_args_at(trait_, type_arg, &written)
+    }
+
+    /// The arguments `bound` writes, resolved in this frame with `Self` as
+    /// `self_binding` binds it. `None` where `rows` leave the bound out.
+    pub(super) fn bound_args_at_rows(
+        &mut self,
+        bound: &ast::TraitBound,
+        self_binding: Option<SelfBinding>,
+        rows: BoundRows<'_>,
+    ) -> Option<Vec<TypeId>> {
+        let written = self.under_self_binding(self_binding, |e| e.written_bound_args(bound));
+        rows.types_at(&mut self.tysys.type_table.borrow_mut(), &written)
     }
 
     /// Whether every `Self::Assoc` written anywhere in `ty` projects off

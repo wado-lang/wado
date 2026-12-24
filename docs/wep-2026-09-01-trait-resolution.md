@@ -665,8 +665,9 @@ a solver from it, which answers until the full one replaces it. A header may
 itself name what another impl binds (`impl Takes<Self::Item> for Bar`). The
 first round has no solver to ask, so such a part stands as a projection, or is
 refused where the trait in hand declares no such name. Further rounds ask the
-solver of the round before, until a round finds no fault or settles none. One lowering builds every solver, from the type table. An impl's header cannot
-name what that impl itself binds.
+solver of the round before, until a round finds no fault or settles none. One
+lowering builds every solver, from the type table. An impl's header cannot name
+what that impl itself binds.
 
 A newtype's identity includes its base, so its base is one type wherever it is
 read: `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>` wraps
