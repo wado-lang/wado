@@ -682,6 +682,35 @@ impl ParamBound {
         self
     }
 
+    /// `bounds` as the set they are: one value however they, and what each
+    /// says of associated types, are ordered or repeated.
+    #[must_use]
+    pub fn as_set(bounds: &[Self]) -> Vec<Self> {
+        let mut set: Vec<Self> = (bounds.iter())
+            .map(|bound| {
+                let mut members: Vec<MemberBound> = (bound.members.iter())
+                    .map(|member| MemberBound {
+                        asks: match &member.asks {
+                            Asked::Pin(pinned) => Asked::Pin(pinned.clone()),
+                            Asked::Bounds(bounds) => Asked::Bounds(Self::as_set(bounds)),
+                        },
+                        ..member.clone()
+                    })
+                    .collect();
+                members.sort_unstable();
+                members.dedup();
+                Self {
+                    trait_: bound.trait_,
+                    args: bound.args.clone(),
+                    members,
+                }
+            })
+            .collect();
+        set.sort_unstable();
+        set.dedup();
+        set
+    }
+
     /// `self` with every argument list it writes mapped by `args` and every
     /// type it pins by `ty`, its members' bounds included. `None` where `args`
     /// gives none for one. A pin `ty` gives none for is left out: the bound

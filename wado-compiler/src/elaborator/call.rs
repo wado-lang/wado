@@ -947,19 +947,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &links.names,
             &inst.vars,
             links.self_binding,
+            BoundRows::Unbound,
             links.span,
         );
-        let space = ParamRef::space(&links.owners, &inst.vars, &self.tysys.resolutions);
-        for (param, &var) in links.owners.iter().zip(&inst.vars) {
-            self.owe_member_bounds(
-                &links.owners,
-                &space,
-                param,
-                var,
-                links.self_binding,
-                links.span,
-            );
-        }
+        self.owe_member_bounds(
+            &links.owners,
+            &inst.vars,
+            links.self_binding,
+            BoundRows::Unbound,
+            links.span,
+        );
         self.run_obligations();
     }
 
@@ -3890,7 +3887,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         *type_args = new_args;
         let owners: Vec<ast::GenericParam> = space.iter().map(|&p| p.clone()).collect();
         let names = slot_names(&owners, &self.tysys.resolutions);
-        self.link_deferred_assoc_equalities(&owners, &names, type_args, None, span);
+        self.link_deferred_assoc_equalities(
+            &owners,
+            &names,
+            type_args,
+            None,
+            BoundRows::All(effect_rows),
+            span,
+        );
     }
 
     /// Shared core of bound-driven inference, used by both the free-function and

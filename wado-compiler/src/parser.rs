@@ -6342,6 +6342,10 @@ impl Parser {
     ///   identifier by default; multiple effects require explicit
     ///   parens because comma already separates trait bounds.
     fn parse_trait_bound(&mut self) -> ParseResult<TraitBound> {
+        self.nested(Self::parse_trait_bound_at_depth)
+    }
+
+    fn parse_trait_bound_at_depth(&mut self) -> ParseResult<TraitBound> {
         let span = self.peek().span;
 
         // Closure-type bound: `fn(...)` or `fn mut(...)`.

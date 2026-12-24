@@ -99,6 +99,17 @@ enum OwedBounds {
     All,
 }
 
+/// An impl block where a call settles its parameters: the frame the bounds its
+/// header writes are read in.
+struct ImplSite {
+    params: ParamSpace,
+    /// `Self`, the block's target. `None` where a parameter it names is still
+    /// to be settled.
+    self_binding: Option<SelfBinding>,
+    /// The names a bound may write that stand for nothing here.
+    unbound: Vec<String>,
+}
+
 /// The values [`TypeSystem::is_replace_on_assign_place_type`] answers for, which
 /// a refused `&mut` pattern binding names.
 pub(super) const REPLACE_ON_ASSIGN_TYPE: &str =
@@ -1423,8 +1434,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let header = impl_header(&trait_env, &ImplBlockRef(block));
                 let declared = param_decl(&header.type_params, &param)
                     .expect("the block declares the parameter that missed its bound");
-                let space = self.impl_param_space(block, &slots);
-                (self.impl_member_bounds(header, declared, &space).iter())
+                let site = self.impl_site(block, &slots);
+                (self.impl_member_bounds(declared, &site).iter())
                     .any(|bound| !self.enforce_members(type_arg, bound, span))
             }
             UnmetKind::Affine => {
@@ -1593,18 +1604,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let header = impl_header(&trait_env, &ImplBlockRef(def));
         let mut space = given.clone();
         space.extend(open);
-        let impl_args = self.impl_param_space(def, &space);
+        let site = self.impl_site(def, &space);
         for (param, arg) in &self.impl_param_space(def, given) {
             let Some(declared) = header.type_params.iter().find(|p| p.name == param.name) else {
                 continue;
             };
-            let bounds = self.declared_bounds(
-                declared,
-                None,
-                &impl_args,
-                BoundRows::All(&EffectRows::default()),
-            );
-            for bound in &bounds {
+            for bound in &self.impl_trait_bounds(declared, &site) {
                 self.settle_bound_args_by_sole_impl(*arg, bound);
             }
         }
@@ -1626,22 +1631,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let header = impl_header(&trait_env, &ImplBlockRef(def));
-        let impl_args = self.impl_param_space(def, space);
-        // A bound reading a parameter `space` does not bind is owed where the
-        // call mints that parameter's variable (`settle_trait_arg_slots`).
-        let unbound: Vec<FqTypeName> = header
-            .type_params
-            .iter()
-            .map(|p| ParamRef::of(def, &p.name))
-            .filter(|p| !impl_args.iter().any(|(bound, _)| bound == p))
-            .map(|p| p.binder(&self.tysys.resolutions))
-            .collect();
-        let reads_unbound =
-            |bound: &SlotBound| {
-                bound.trait_.args().iter().any(|arg| {
-                    arg.mentions(&|head| unbound.iter().any(|binder| binder.head() == head))
-                })
-            };
+        let site = self.impl_site(def, space);
         for (bound, arg) in &self.impl_param_space(def, slots) {
             let Some(param) = header.type_params.iter().find(|p| p.name == bound.name) else {
                 continue;
@@ -1661,13 +1651,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 );
             }
-            let mut bounds = self.declared_bounds(
-                param,
-                None,
-                &impl_args,
-                BoundRows::All(&EffectRows::default()),
-            );
-            bounds.retain(|bound| !reads_unbound(bound));
+            let bounds = self.impl_trait_bounds(param, &site);
             let owes = matches!(owed, OwedBounds::All) || {
                 let tt = self.tysys.type_table.borrow();
                 !tt.infer_vars_in(*arg).is_empty()
@@ -1677,7 +1661,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             };
             if owes {
                 self.defer_declared_bounds(param, *arg, bounds, span);
-                for bound in self.impl_member_bounds(header, param, &impl_args) {
+                for bound in self.impl_member_bounds(param, &site) {
                     self.owe_members(MembersOwed {
                         owner: *arg,
                         each_element: param.is_pack,
@@ -1688,7 +1672,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // A closure bound is the parameter's too, read in the block's
                 // frame as the trait bounds are.
                 if let Some(sig) = param.fn_bound() {
-                    let bound = self.with_type_params_bound(&impl_args, |e| {
+                    let bound = self.at_impl_site(&site, |e| {
                         e.resolve_type(&ast::Type::Function(Box::new(sig.clone())))
                     });
                     self.attach_fn_bound(*arg, bound, span);
@@ -1697,24 +1681,75 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The bounds of `param`, declared by the impl `header`, that say something
-    /// of their trait's associated types, read where `space` stands for the
-    /// impl's parameters. One naming a parameter `space` does not hold says
-    /// nothing until the call settles it.
+    /// Impl `def` where `slots` settles its parameters.
+    fn impl_site(&self, def: DefId, slots: &TypeArgMap) -> ImplSite {
+        let trait_env = Arc::clone(&self.tysys.trait_env);
+        let header = impl_header(&trait_env, &ImplBlockRef(def));
+        let params = self.impl_param_space(def, slots);
+        let mut unbound: Vec<String> = (header.type_params.iter())
+            .map(|p| p.name.clone())
+            .filter(|name| !params.iter().any(|(held, _)| held.name == *name))
+            .collect();
+        let target = {
+            let mut table = self.tysys.type_table.borrow_mut();
+            let whole = table.impl_target_whole(def);
+            let settled = (table.type_params_in(whole).iter()).all(|slot| slots.contains_key(slot));
+            settled.then(|| table.substitute_type_params(whole, slots))
+        };
+        if target.is_none() {
+            unbound.push("Self".to_string());
+        }
+        ImplSite {
+            params,
+            self_binding: target.map(|target| {
+                SelfBinding::of_static(
+                    self.apply_infer_holes(target),
+                    self.tysys.signatures.impl_trait(def),
+                )
+            }),
+            unbound,
+        }
+    }
+
+    /// Run `body` in the frame a bound of the header at `site` is read in.
+    fn at_impl_site<R>(&mut self, site: &ImplSite, body: impl FnOnce(&mut Self) -> R) -> R {
+        self.with_type_params_bound(&site.params, |e| {
+            e.under_self_binding(site.self_binding, body)
+        })
+    }
+
+    /// The trait bounds of `param`, which the header at `site` declares. One
+    /// reading what the site leaves unbound is owed where the call mints that
+    /// parameter's variable (`settle_trait_arg_slots`).
+    fn impl_trait_bounds(&mut self, param: &ast::GenericParam, site: &ImplSite) -> Vec<SlotBound> {
+        let mut readable = param.clone();
+        readable
+            .bounds
+            .retain(|bound| !bound.reads_any(&site.unbound));
+        self.at_impl_site(site, |e| {
+            e.declared_bounds(
+                &readable,
+                site.self_binding,
+                &site.params,
+                BoundRows::All(&EffectRows::default()),
+            )
+        })
+    }
+
+    /// The bounds of `param`, which the header at `site` declares, that say
+    /// something of their trait's associated types. One reading what the site
+    /// leaves unbound says nothing until the call settles it.
     fn impl_member_bounds(
         &mut self,
-        header: &ImplHeader,
         param: &ast::GenericParam,
-        space: &ParamSpace,
+        site: &ImplSite,
     ) -> Vec<DeclaredBound> {
-        let unbound: Vec<&str> = (header.type_params.iter())
-            .map(|p| p.name.as_str())
-            .filter(|&name| !space.iter().any(|(held, _)| held.name == name))
-            .collect();
-        self.with_type_params_bound(space, |e| {
+        self.at_impl_site(site, |e| {
             (param.bounds.iter())
                 .filter(|bound| !bound.assoc_types.is_empty() || !bound.assoc_bounds.is_empty())
-                .filter(|bound| !bound.reads_any(&unbound) && !bound.members_read_any(&unbound))
+                .filter(|bound| {
+                    !bound.reads_any(&site.unbound) && !bound.members_read_any(&site.unbound)
+                })
                 .filter_map(|bound| e.resolve_bound(bound))
                 .collect()
         })
@@ -2350,6 +2385,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &names,
             &inferred,
             Some(self_binding),
+            BoundRows::Unbound,
             span,
         );
         inferred

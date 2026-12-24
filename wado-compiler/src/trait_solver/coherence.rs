@@ -67,16 +67,10 @@ fn impl_key(program: &Program, def: &ImplDef) -> Option<ImplKey> {
         return None;
     }
     let trait_ = def.trait_?;
-    fn set<T: Ord + Clone>(items: &[T]) -> Vec<T> {
-        let mut items = items.to_vec();
-        items.sort_unstable();
-        items.dedup();
-        items
-    }
     let conditions = def
         .params
         .iter()
-        .map(|p| (set(&p.bounds), p.fn_bound.clone()))
+        .map(|p| (ParamBound::as_set(&p.bounds), p.fn_bound.clone()))
         .collect();
     let trait_args = program.effective_args(trait_, &def.trait_args, &def.target);
     Some((trait_, trait_args, def.target.clone(), conditions))

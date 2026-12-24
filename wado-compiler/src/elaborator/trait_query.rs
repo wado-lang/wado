@@ -19,7 +19,9 @@ use crate::token::Span;
 use crate::type_table::{DeclaredAsk, DeclaredBound, TypeTable};
 
 use super::callee::CalleeRef;
-use super::infer_hole::{MembersOwed, Obligation, PinnedMember, ProjectionLink, SlotBound};
+use super::infer_hole::{
+    BoundRows, MembersOwed, Obligation, PinnedMember, ProjectionLink, SlotBound,
+};
 use super::method_lookup::ImplParamSlots;
 use super::scope::{
     BinderInScope, BoundSelf, BoundsOf, ElaboratedBound, FamilySite, ParamRef, ResolvedBound,
@@ -3435,6 +3437,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let at_call = self.tysys.call_site_types(params, type_args, impl_args);
         let frame_binders = self.frame_binder_names();
         let site = ParamRef::space(params, type_args, &self.tysys.resolutions);
+        self.owe_member_bounds(
+            params,
+            type_args,
+            self_binding,
+            BoundRows::All(effect_rows),
+            span,
+        );
         for (i, param) in params.iter().enumerate() {
             let Some(&type_arg) = type_args.get(i) else {
                 continue;
@@ -3466,7 +3475,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 });
             }
-            self.owe_member_bounds(params, &site, param, type_arg, self_binding, span);
             for bound in &param.real_bounds() {
                 // `Self` where no receiver binds one was rejected where the
                 // bound was written, as `reject_self_in_bounds` reports.
@@ -3516,7 +3524,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // parameters, `N: ReflectNewtype<Base = B>`, which means
                     // what the call binds `B` to.
                     self.with_declared_params_bound(params, &site, self_binding, |e| {
-                        e.enforce_pins(subject, bound, self_binding, span);
+                        let rows = BoundRows::All(effect_rows);
+                        e.enforce_pins(subject, bound, self_binding, rows, span);
                     });
                 }
             }
@@ -3937,29 +3946,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect()
     }
 
-    /// Owe of `type_arg`, given for `param`, what `param`'s bounds put on their
-    /// traits' associated types. `params` declare `param`, and the call stands
-    /// each at what `space` gives it.
+    /// Owe of each of `type_args`, given for the parameter of `params` in its
+    /// place, what that parameter's bounds put on their traits' associated
+    /// types. `rows` says which of them the call asks.
     pub(super) fn owe_member_bounds(
         &mut self,
         params: &[ast::GenericParam],
-        space: &[(ParamRef, TypeId)],
-        param: &ast::GenericParam,
-        type_arg: TypeId,
+        type_args: &[TypeId],
         self_binding: Option<SelfBinding>,
+        rows: BoundRows<'_>,
         span: Span,
     ) {
-        for bound in &param.bounds {
-            let asked = self.with_declared_params_bound(params, space, self_binding, |e| {
-                e.asked_of_members(bound, self_binding)
-            });
-            if let Some(bound) = asked {
-                self.owe_members(MembersOwed {
-                    owner: type_arg,
-                    each_element: param.is_pack,
-                    bound,
-                    span,
-                });
+        let space = ParamRef::space(params, type_args, &self.tysys.resolutions);
+        for (param, &owner) in params.iter().zip(type_args) {
+            for bound in &param.bounds {
+                let asked = self
+                    .with_declared_params_bound(params, &space, self_binding, |e| {
+                        e.asked_of_members(bound, self_binding)
+                    })
+                    .and_then(|asked| rows.bound_at(&self.tysys.type_table, &asked));
+                if let Some(bound) = asked {
+                    self.owe_members(MembersOwed {
+                        owner,
+                        each_element: param.is_pack,
+                        bound,
+                        span,
+                    });
+                }
             }
         }
     }
@@ -4063,7 +4076,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self_binding: Option<SelfBinding>,
         span: Span,
     ) {
-        self.enforce_pins(type_arg, bound, self_binding, span);
+        let no_rows = EffectRows::default();
+        self.enforce_pins(
+            type_arg,
+            bound,
+            self_binding,
+            BoundRows::All(&no_rows),
+            span,
+        );
         if let Some(asked) = self.asked_of_members(bound, self_binding) {
             self.enforce_members(type_arg, &asked, span);
         }
@@ -4077,6 +4097,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         type_arg: TypeId,
         bound: &ast::TraitBound,
         self_binding: Option<SelfBinding>,
+        rows: BoundRows<'_>,
         span: Span,
     ) {
         if bound.assoc_types.is_empty() {
@@ -4092,9 +4113,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } else {
             self.under_self_binding(self_binding, |e| e.written_bound_args(bound))
         };
+        let Some(args) = rows.types_at(&self.tysys.type_table, &args) else {
+            return;
+        };
         let trait_ = TraitRef::new(trait_, args);
         for constraint in &bound.assoc_types {
-            let Some(expected) = self.equality_requirement(&constraint.ty, self_binding) else {
+            let expected = (self.equality_requirement(&constraint.ty, self_binding))
+                .and_then(|expected| rows.type_at(&self.tysys.type_table, expected));
+            let Some(expected) = expected else {
                 continue;
             };
             let pinned = PinnedMember::of(constraint);

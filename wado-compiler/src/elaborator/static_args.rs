@@ -430,7 +430,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
             .collect();
         let self_binding = receiver.map(|receiver| SelfBinding::of_static(receiver, None));
-        self.link_deferred_assoc_equalities(&owners, &names, &args, self_binding, span);
+        self.link_deferred_assoc_equalities(
+            &owners,
+            &names,
+            &args,
+            self_binding,
+            BoundRows::Unbound,
+            span,
+        );
     }
 
     /// The newtype a static call's receiver is, where it inherits the static

@@ -10,7 +10,7 @@ use crate::tir::{
     positional_substitution,
 };
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredAsk, TypeTable};
 
 use super::Elaborator;
 use super::infer_hole::WrittenHole;
@@ -220,12 +220,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         else {
             return Vec::new();
         };
+        let trait_env = Arc::clone(&self.tysys.trait_env);
         let mut asked = Vec::new();
         for (bound, space) in self.bounds_reached(BoundsOf::Type(base)) {
-            let on_member: Vec<ast::TraitBound> = (bound.assoc_bounds.iter())
-                .filter(|asked| asked.name == assoc_name)
-                .flat_map(|asked| asked.bounds.iter().cloned())
-                .collect();
+            // Reported where it is written.
+            let Some(decl) = self.trait_decl_of(&bound) else {
+                continue;
+            };
+            let mut on_member: Vec<ast::TraitBound> = Vec::new();
+            for member in trait_env.asked_members(&decl, &bound) {
+                if let DeclaredAsk::Bounds(bounds) = member.asks
+                    && (member.declaring, &member.name) == (owning_trait, &assoc_name)
+                {
+                    on_member.extend(bounds.into_iter().cloned());
+                }
+            }
             if on_member.is_empty()
                 || !self.reaches_at(base, &bound, &space, owning_trait, &trait_args)
             {
