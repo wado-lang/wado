@@ -40,6 +40,9 @@ const TARGET_OBJECT = process.env.WADO_CACHE_TARGET_OBJECT ?? "cargo/target-deps
 const TARGET_MANIFEST =
   process.env.WADO_CACHE_TARGET_MANIFEST ?? "cargo/target-deps/linux-x86_64.manifest.json";
 const CARGO_HOME = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
+// Written once an extraction completes. It sits inside registry/, so clearing
+// the registry clears it too.
+const REGISTRY_RESTORED_MARKER = join(CARGO_HOME, "registry", ".wado-cache-restored");
 // CLAUDE_PROJECT_DIR is not always set, and a detached re-exec inherits whatever
 // cwd it was launched with, so pin the root to this file's own location.
 const REPO_ROOT =
@@ -47,7 +50,7 @@ const REPO_ROOT =
 const TARGET_DIR = process.env.CARGO_TARGET_DIR ?? join(REPO_ROOT, "target");
 // The packer appends the manifest to the tarball last, so a copy inside
 // target/ means an extraction ran to completion: the tree is already warm.
-const RESTORED_MARKER = join(TARGET_DIR, "wado-cache-manifest.json");
+const TARGET_RESTORED_MARKER = join(TARGET_DIR, "wado-cache-manifest.json");
 // Held exclusively for the length of a build (the `.cargo-lock` beside it is
 // only taken shared, so it says nothing about a build being under way).
 const BUILD_LOCK = join(TARGET_DIR, "debug", ".cargo-build-lock");
@@ -170,10 +173,17 @@ async function untar(
 }
 
 async function restoreRegistry(token: string): Promise<void> {
+  // An older registry is still warm: cargo fetches only the crates it lacks.
+  if (existsSync(REGISTRY_RESTORED_MARKER)) {
+    log(`${CARGO_HOME} already holds a restored registry; skipping registry restore`);
+    return;
+  }
+
   const res = await fetchObject(token, REGISTRY_OBJECT, DOWNLOAD_TIMEOUT_MS);
   if (!res) return;
   mkdirSync(CARGO_HOME, { recursive: true });
   await untar(res.body!, CARGO_HOME);
+  writeFileSync(REGISTRY_RESTORED_MARKER, "");
   log(`restored gs://${BUCKET}/${REGISTRY_OBJECT} into ${CARGO_HOME}`);
 }
 
@@ -207,7 +217,7 @@ async function restoreTargetDeps(token: string): Promise<void> {
   // A target/ that merely exists proves nothing: a resumed container carries
   // whatever its image was snapshotted with, and restoring over that is the
   // whole point.
-  if (existsSync(RESTORED_MARKER)) {
+  if (existsSync(TARGET_RESTORED_MARKER)) {
     log(`${TARGET_DIR} already holds a restored cache; skipping target restore`);
     return;
   }
