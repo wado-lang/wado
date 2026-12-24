@@ -470,14 +470,11 @@ impl TypeSystem {
 
     /// The solver, and the bounds in force in `ctx` as it reads them. No impl
     /// is asked about before the solver is built.
-    fn solver_in<'s>(
-        &self,
-        ctx: impl Into<Option<&'s Scope>>,
-    ) -> (Arc<SolverBridge>, Option<FrameEnv>) {
+    fn solver_in(&self, ctx: &Scope) -> (Arc<SolverBridge>, FrameEnv) {
         let solver = self
             .built_solver()
             .expect("no impl is asked about before the solver is built");
-        let frame = ctx.into().map(|ctx| solver.frame_env(self, ctx));
+        let frame = solver.frame_env(self, ctx);
         (solver, frame)
     }
 
@@ -485,21 +482,21 @@ impl TypeSystem {
     pub(super) fn impl_reaches_at(&self, ctx: &Scope, def: DefId, ask: ImplAsk<'_>) -> bool {
         let (solver, frame) = self.solver_in(ctx);
         let table = self.type_table.borrow();
-        solver.impl_reaches_at(&table, frame.as_ref(), def, ask)
+        solver.impl_reaches_at(&table, Some(&frame), def, ask)
     }
 
     /// Whether the impl block `def` reaches the receiver type `instance`.
     pub(super) fn impl_reaches_instance(&self, ctx: &Scope, def: DefId, instance: TypeId) -> bool {
         let (solver, frame) = self.solver_in(ctx);
         let table = self.type_table.borrow();
-        solver.impl_reaches_instance(&table, frame.as_ref(), def, instance)
+        solver.impl_reaches_instance(&table, Some(&frame), def, instance)
     }
 
     /// What the solver says of impl block `def` at `ask` in `ctx`.
     pub(super) fn impl_reach(&self, ctx: &Scope, def: DefId, ask: ImplAsk<'_>) -> ImplReach {
         let (solver, frame) = self.solver_in(ctx);
         let mut table = self.type_table.borrow_mut();
-        solver.impl_binding_at(&mut table, frame.as_ref(), def, ask)
+        solver.impl_binding_at(&mut table, Some(&frame), def, ask)
     }
 
     /// The slots impl block `def` binds at the receiver `ask` names, as the
@@ -541,20 +538,9 @@ impl TypeSystem {
         def: DefId,
         receiver_args: &[TypeId],
     ) -> TypeArgMap {
-        self.impl_slots_in(Some(ctx), def, receiver_args)
-    }
-
-    /// [`Self::impl_slots`], asked in `ctx` where the receiver's arguments
-    /// name a frame's binders, else in none.
-    pub(super) fn impl_slots_in(
-        &self,
-        ctx: Option<&Scope>,
-        def: DefId,
-        receiver_args: &[TypeId],
-    ) -> TypeArgMap {
         let (solver, frame) = self.solver_in(ctx);
         let mut table = self.type_table.borrow_mut();
-        solver.impl_slots(&mut table, frame.as_ref(), def, receiver_args)
+        solver.impl_slots(&mut table, Some(&frame), def, receiver_args)
     }
 
     /// The slots of impl block `def` a spelled list fills: its target's
@@ -622,7 +608,7 @@ impl TypeSystem {
     ) -> Option<TargetBinding> {
         let (solver, frame) = self.solver_in(ctx);
         let mut table = self.type_table.borrow_mut();
-        match solver.impl_bound_at(&mut table, frame.as_ref(), def, ask) {
+        match solver.impl_bound_at(&mut table, Some(&frame), def, ask) {
             ImplReach::Binds(bound) => Some(TargetBinding::settled(bound.slots, bound.answers)),
             ImplReach::Misses => None,
         }

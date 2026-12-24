@@ -313,7 +313,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             given,
         );
         match self.newtype_at_base_args(key, base_key.decl(), &inferred, span) {
-            Some((_, shaped)) => {
+            Some((_, mut shaped)) => {
                 // The base's slots are the call's own variables, which the
                 // arguments were typed by: a shape the newtype fixes answers
                 // them. One it leaves open is reported as the newtype's.
@@ -322,6 +322,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         self.equate(slot, answer);
                     }
                 }
+                // The block's slots past its target's positions, which the
+                // newtype shapes none of.
+                let past = inferred.get(shaped.len()..).unwrap_or_default();
+                shaped.extend(self.apply_infer_holes_each(past));
                 (shaped, method_args)
             }
             None => (inferred, method_args),
@@ -881,10 +885,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let header = &self.tysys.trait_env.impl_headers[&impl_def];
             // The same walk the rules read, so a body the block inherits is a
             // candidate here too.
-            let Some(offer) =
-                self.tysys
-                    .impl_static_offer(header, impl_def, trait_decl, method_name)
-            else {
+            let Some(offer) = self.tysys.impl_static_offer(header, impl_def, method_name) else {
                 continue;
             };
             let trait_name = || {
@@ -915,7 +916,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let at_receiver = |ty: TypeId| match receiver.ty() {
                 Some(receiver) => {
                     self.tysys
-                        .at_receiver(Some(&self.annotate_ctx), impl_def, receiver, ty)
+                        .at_receiver(&self.annotate_ctx, impl_def, receiver, ty)
                 }
                 None => ty,
             };

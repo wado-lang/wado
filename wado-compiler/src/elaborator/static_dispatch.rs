@@ -43,7 +43,6 @@ use super::static_call::StaticLookup;
 use super::static_call::StaticQuery;
 use super::trait_env::ImplTargetKey;
 use super::trait_env::written_arg_nodes;
-use super::type_resolution::ParamSpace;
 use super::types::FunctionContext;
 use super::types::TypeError;
 use crate::Span;
@@ -1135,10 +1134,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the slots' bounds say, as an instance call's does.
         let mut own_inst = None;
         let args: Vec<TypeId> = if let Some(sig) = open_own_slots {
-            let (receiver_args, frame) =
+            let (_, frame) =
                 self.static_impl_bindings(target_type_id, &[], &written_slots, declaring_impl);
             let declaring_trait = self.tysys.signatures.declaring_trait(sig);
-            let impl_args = self.selected_frame_args(sig, declaring_trait, &frame, &receiver_args);
+            let impl_args = self.tysys.frame_args(declaring_trait, &frame);
             let (args, inst) = self.resolve_args_through_slots(
                 ctx,
                 &static_call.args,
@@ -1272,8 +1271,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let declared_return = self.answer_frame_projections(declared_return);
             // A bound on the method may name the block's parameters, which
             // the receiver settles, or the trait's where it declares the method.
-            let impl_args =
-                self.selected_frame_args(&sig, declaring_trait, &frame, &declaring_args);
+            let impl_args = self.tysys.frame_args(declaring_trait, &frame);
             let qualified = format!("{receiver}::{}", static_call.method);
             let (args_at_base, expected_at_base) =
                 self.at_inherited_base(newtype, declaring_link, &args, expected_type);
@@ -1961,21 +1959,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     required_args,
                 )
             })
-    }
-
-    /// What the parameters enclosing the static a resolution selected stand
-    /// for: those `frame` settles, and the trait's on a default `sig` inherits
-    /// at a receiver of `receiver_args`.
-    fn selected_frame_args(
-        &self,
-        sig: &sig::MethodSig,
-        declaring_trait: Option<DefId>,
-        frame: &SettledFrame,
-        receiver_args: &[TypeId],
-    ) -> ParamSpace {
-        let mut args = self.tysys.frame_args(declaring_trait, frame);
-        args.extend(self.default_trait_args(sig, receiver_args));
-        args
     }
 
     /// The signature of the declaration a static resolution selected, read in

@@ -2384,13 +2384,20 @@ impl SolverBridge {
                     },
                 );
             env.param_fn_bounds.push(fn_bound);
-            // A bound naming no trait was reported where it is written.
             let scoped = (binder.bounds.iter())
                 .filter(|scoped| scoped.bound.names_a_trait())
-                .map(|scoped| {
-                    (scoped.resolved.as_ref()).expect("a frame asks once its bounds are resolved")
-                })
-                .map(&state);
+                .map(|scoped| match &scoped.resolved {
+                    Some(bound) => state(bound),
+                    // It names no declared trait, which is reported where it
+                    // is written.
+                    None => {
+                        assert!(
+                            tysys.resolutions.bound_decl(&scoped.bound).is_none(),
+                            "a frame asks once its bounds are resolved"
+                        );
+                        Err(Unsaid::Failed)
+                    }
+                });
             let mut ids = Vec::new();
             if !binder.is_affine
                 && let Some(copyable) = self.program.copyable

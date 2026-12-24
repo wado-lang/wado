@@ -19,6 +19,12 @@ impl<A> Tag<A> for Own {
     fn hold<E: Conv<A>>(a: A, e: E) -> i32 { return e.conv(a) + 10; }
 }
 impl<A, T: Marked> Tag<A> for T {}
+struct Cell<T> { t: T }
+impl<A> Tag<A> for Cell<List<A>> {}
+type Longs = Cell<List<i64>>;
+struct Off<T> { t: T }
+impl<A, T> Tag<A> for Off<T> {}
+type OffByte = Off<u8>;
 
 trait Source with () {
     type Item;
@@ -45,6 +51,19 @@ test "a literal argument, which the bound's one impl types" {
     assert Box::hold(7, Plus {}) == 8;
     assert Own::hold(7, Plus {}) == 18;
     assert Plus::hold(7, Plus {}) == 8;
+}
+
+test "a target nesting the block's parameter" {
+    let x: i64 = 7;
+    assert Cell::hold(x, Plus {}) == 8;
+    assert Longs::hold(x, Plus {}) == 8;
+    assert Longs::hold(7, Plus {}) == 8;
+}
+
+test "a block parameter only the trait's arguments name" {
+    let x: i64 = 7;
+    assert OffByte::hold(x, Plus {}) == 8;
+    assert OffByte::hold(7, Plus {}) == 8;
 }
 
 test "written trait arguments" {

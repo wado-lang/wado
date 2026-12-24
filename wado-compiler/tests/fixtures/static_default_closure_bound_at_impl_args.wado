@@ -8,6 +8,12 @@ trait Tag<A> with () {
     fn arg<F: fn(A) -> i32>(a: A, f: F) -> i32 { return f(a); }
 }
 impl<A> Tag<A> for Plus { type I = i32; }
+struct Cell<T> { t: T }
+impl<A> Tag<A> for Cell<List<A>> { type I = A; }
+type Ints = Cell<List<i32>>;
+struct Off<T> { t: T }
+impl<A, T> Tag<A> for Off<T> { type I = T; }
+type OffInt = Off<i32>;
 
 struct One {}
 trait Src with () {
@@ -32,6 +38,19 @@ test "the receiver spelled" {
     assert One::item(7, |x| x + 1) == 8;
     assert One {}.read(7, |x| x + 1) == 8;
     assert i32::over(7, |x| x + 1) == 8;
+}
+
+test "a target nesting the block's parameter" {
+    let x: i32 = 7;
+    assert Cell::arg(x, |x| x + 1) == 8;
+    assert Ints::arg(x, |x| x + 1) == 8;
+    assert Ints::arg(7, |x| x + 1) == 8;
+    assert Ints::item(7, |x| x + 1) == 8;
+}
+
+test "a block parameter only the trait's arguments name" {
+    let x: i32 = 7;
+    assert OffInt::arg(x, |x| x + 1) == 8;
 }
 
 test "the trait's arguments spelled" {
