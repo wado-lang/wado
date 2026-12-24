@@ -3,7 +3,7 @@
 //!
 //! The encoder writes 8-bit truecolor PNG (ISO/IEC 15948). Each scanline gets
 //! the filter that minimizes the sum of absolute differences, as libpng does;
-//! `core:zlib` compresses the filtered stream and supplies the chunk CRC-32.
+//! `core:deflate` compresses the filtered stream and supplies the chunk CRC-32.
 //!
 //! `show` puts the image on the terminal through one of three protocols:
 //! the Kitty graphics protocol, the iTerm2 inline image protocol (iTerm2,
@@ -12,7 +12,7 @@
 
 use { print, env, Stdout, Environment } from "core:cli";
 use { TerminalStdout } from "wasi:cli";
-use { crc32, crc32_init, Format, compress, decompress, Z_BEST_COMPRESSION } from "core:zlib";
+use { crc32, crc32_init, Format, compress, decompress, BEST_COMPRESSION } from "core:deflate";
 use base64 from "core:base64";
 
 /// An 8-bit RGB raster, rows top to bottom.
@@ -124,7 +124,7 @@ pub fn encode(img: &Image) -> ByteList {
 
     let mut out = PNG_SIGNATURE;
     push_chunk(&mut out, b"IHDR", &ihdr);
-    push_chunk(&mut out, b"IDAT", &compress(&scanlines, Format::Zlib, Z_BEST_COMPRESSION));
+    push_chunk(&mut out, b"IDAT", &compress(&scanlines, Format::Zlib, BEST_COMPRESSION));
     push_chunk(&mut out, b"IEND", &[]);
     return out;
 }

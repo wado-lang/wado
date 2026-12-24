@@ -86,7 +86,7 @@ theorem Outs.append {P cap s : Nat} {out ext : ByteArray} {Fr : Mem → Prop} {m
       exact this
 
 /-- Where the input is in memory, what frames it, and the output's `max`. -/
-structure Ctx (st : TranslatedInflateBits.State) (input : Input) (o : «core:zlib/Output»)
+structure Ctx (st : TranslatedInflateBits.State) (input : Input) (o : «core:deflate/Output»)
     (data : ByteArray) (Pi mx : Nat) (Fr : Mem → Prop) : Prop where
   hpi : input.block.ptr = Int32.ofNat Pi
   hil : input.len = Int32.ofNat data.size
@@ -96,60 +96,64 @@ structure Ctx (st : TranslatedInflateBits.State) (input : Input) (o : «core:zli
   hFi : ∀ mem, Fr mem → Holds Pi data 0 data.size mem
   hPi : Pi + data.size < 2 ^ 32
 
-theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core:zlib/Output»} {data : ByteArray}
-    {Pi base s mx M F : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop}
-    (c : Ctx st input o data Pi mx Fr) (rm : Room base M F S Fr) (hpre : pre.size ≤ s) (w pos b : Nat) (bytes : Arr) (out out' : ByteArray) (pos' : Nat)
-    (hf : Fits data pos b) (hb : b < 40)
-    (hok : Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok () ⟨pos', out'⟩) (hmx : s + out'.size ≤ mx)
-    (hM : s + out'.size ≤ M) :
-    Reaches F («core:zlib/inflate_stored» (seek st data pos b) input (outWith o bytes (s + out.size)))
-      (OutG base s pre S E Fr bytes out)
-      (fun r mem => ∃ bytes', r = (.Ok, seek st data pos' 0, outWith o bytes' (s + out'.size)) ∧
-        OutG base s pre S E Fr bytes' out' mem) := by
-  have hF := rm.hF
+/-- `stored_length` from `pos` reads LEN from the next byte boundary, where the
+input has it and NLEN, and NLEN is its complement. -/
+theorem length_yields {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi : Nat}
+    (hpi : input.block.ptr = Int32.ofNat Pi) (he : st.«end» = Int32.ofNat data.size) (pos b F : Nat)
+    (hf : Fits data pos b) (hb : b < 40) (hF : 8 < F) :
+    Yields F («core:deflate/stored_length» (seek st data pos b) input)
+      (if data.size * 8 < (pos + 7) / 8 * 8 + 32 then
+        (.Err .TruncatedDeflateData, seek st data ((pos + 7) / 8 * 8) (data.size * 8 - (pos + 7) / 8 * 8))
+      else if lsb data ((pos + 7) / 8 * 8 + 16) 16 ≠ lsb data ((pos + 7) / 8 * 8) 16 ^^^ 65535 then
+        (.Err .InvalidDeflateData, seek st data ((pos + 7) / 8 * 8 + 32) 0)
+      else (.Ok (Int32.ofNat (lsb data ((pos + 7) / 8 * 8) 16)), seek st data ((pos + 7) / 8 * 8 + 32) 0))
+      (Holds Pi data 0 data.size) := by
   obtain ⟨hs31, ha, hw, hb64⟩ := hf
-  rw [stored_spec data w pos out (by omega)] at hok
+  simp only [«core:deflate/stored_length»]
+  refine Yields.bind (drop_to_byte_boundary_yields st data pos b F _ ⟨hs31, ha, hw, hb64⟩) ?_
   obtain ⟨p, hp⟩ : ∃ p, p = (pos + 7) / 8 * 8 := ⟨_, rfl⟩
-  obtain ⟨L, hL⟩ : ∃ L, L = lsb data p 16 := ⟨_, rfl⟩
-  rw [← hp, ← hL, show (pos + 7) / 8 = p / 8 by omega] at hok
-  split at hok
-  · cases hok
-  split at hok
-  · cases hok
-  split at hok
-  · cases hok
-  rename_i h1 h2 h3
-  simp only [EStateM.Result.ok.injEq, Zlib.State.mk.injEq, true_and] at hok
-  obtain ⟨rfl, rfl⟩ := hok
-  have hL16 : L < 2 ^ 16 := hL ▸ lsb_lt data p 16
-  have hsz : (data.extract (p / 8 + 4) (p / 8 + 4 + L)).size = L := by
-    rw [ByteArray.size_extract]; omega
-  rw [ByteArray.size_append, hsz] at hmx hM ⊢
-  have hfit : Fits data p (b - b % 8) := ⟨hs31, by omega, by omega, by omega⟩
-  have hH : ∀ mem, OutG base s pre S E Fr bytes out mem → Holds Pi data 0 data.size mem :=
-    fun mem ⟨_, _, _, _, _, _, _, _, _, _, h, _⟩ => c.hFi mem h.2.2.2.1
-  simp only [«core:zlib/inflate_stored»]
-  refine Reaches.bind_yields (drop_to_byte_boundary_yields st data pos b F _ ⟨hs31, ha, hw, hb64⟩) hH ?_
   rw [← hp]
-  refine Reaches.bind_yields (need_bits_checked_yields st data input Pi p _ 32 F c.hpi hfit c.he
-    (by decide) (by omega)) hH ?_
-  simp only [show p + 32 ≤ data.size * 8 by omega, ↓reduceIte,
+  have hfit : Fits data p (b - b % 8) := ⟨hs31, by omega, by omega, by omega⟩
+  refine Yields.bind (need_bits_checked_yields st data input Pi p _ 32 F hpi hfit he (by decide) hF) ?_
+  by_cases h1 : data.size * 8 < p + 32
+  · simp only [show ¬ p + 32 ≤ data.size * 8 by omega, h1, ↓reduceIte]
+    exact Yields.pure _ _ _
+  simp only [show p + 32 ≤ data.size * 8 by omega, h1, ↓reduceIte,
     show b - b % 8 + 8 * ((32 - (b - b % 8) + 7) / 8) = 32 by omega, i32_lit]
-  have hf32 : Fits data p 32 := ⟨hs31, by omega, by omega, by omega⟩
-  refine Reaches.bind_yields (take_bits_yields st data p 32 16 F _ hf32 (by omega) (by omega)) hH ?_
-  refine Reaches.bind_yields (take_bits_yields st data (p + 16) 16 16 F _
-    ⟨hs31, by omega, by omega, by omega⟩ (by omega) (by omega)) hH ?_
-  have hN16 := lsb_lt data (p + 16) 16
+  refine Yields.bind (take_bits_yields st data p 32 16 F _ ⟨hs31, by omega, by omega, by omega⟩ (by omega)
+    (by omega)) ?_
+  refine Yields.bind (take_bits_yields st data (p + 16) 16 16 F _
+    ⟨hs31, by omega, by omega, by omega⟩ (by omega) (by omega)) ?_
+  simp (disch := omega) only [seek_bits, i32_beq, show 16 - 16 = 0 from rfl, decide_true, Bool.not_true,
+    Bool.false_eq_true, ↓reduceIte, nlen_ne _ _ (lsb_lt data p 16) (lsb_lt data (p + 16) 16),
+    show p + 16 + 16 = p + 32 by omega]
+  by_cases h2 : lsb data (p + 16) 16 ≠ lsb data p 16 ^^^ 65535
+  · simp only [h2, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
+    exact Yields.pure _ _ _
+  · simp only [h2, decide_false, Bool.false_eq_true, ↓reduceIte]
+    exact Yields.pure _ _ _
+
+/-- `inflate_stored` appends the `L` input bytes from a byte boundary `p`,
+where the input has them and they fit in `max`. -/
+theorem stored_reaches {st : TranslatedInflateBits.State} {input : Input} {o : «core:deflate/Output»}
+    {data : ByteArray} {Pi base s mx M F : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop}
+    (c : Ctx st input o data Pi mx Fr) (rm : Room base M F S Fr) (hpre : pre.size ≤ s) (p L : Nat) (bytes : Arr)
+    (out : ByteArray) (hs31 : data.size < 2 ^ 31) (hp : p % 8 = 0) (hL : p / 8 + L ≤ data.size)
+    (hmx : s + out.size + L ≤ mx) (hM : s + out.size + L ≤ M) :
+    Reaches F («core:deflate/inflate_stored» (seek st data p 0) input (outWith o bytes (s + out.size)) (Int32.ofNat L))
+      (OutG base s pre S E Fr bytes out)
+      (fun r mem => ∃ bytes', r = (.Ok, seek st data (p + L * 8) 0,
+          outWith o bytes' (s + (out ++ data.extract (p / 8) (p / 8 + L)).size)) ∧
+        OutG base s pre S E Fr bytes' (out ++ data.extract (p / 8) (p / 8 + L)) mem) := by
+  have hF := rm.hF
+  have hmx31 := c.hmx
+  have hsz : (data.extract (p / 8) (p / 8 + L)).size = L := by
+    rw [ByteArray.size_extract]; omega
+  rw [ByteArray.size_append, hsz]
   have hm : (outWith o bytes (s + out.size)).max = Int32.ofNat mx := c.hm
   have hl : (outWith o bytes (s + out.size)).len = Int32.ofNat (s + out.size) := rfl
-  simp (disch := omega) only [seek_bits, seek_end, seek_next, c.he, i32_beq, show 16 - 16 = 0 from rfl,
-    decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ← hL, nlen_ne L _ hL16 hN16, h2, decide_false,
-    i32_sub, show p + 16 + 16 = p + 32 by omega, i32_min L (data.size - (p + 32 + 0) / 8) (by omega) (by omega),
-    pure_bind, Nat.min_eq_left (show L ≤ data.size - (p + 32 + 0) / 8 by omega), hm, hl, i32_lt,
-    show ¬ L < L from Nat.lt_irrefl L, gt_iff_lt]
-  have hmx31 := c.hmx
-  simp (disch := omega) only [i32_lt, show ¬ mx - (s + out.size) < L by omega, decide_false, Bool.false_eq_true,
-    ↓reduceIte]
+  simp (disch := omega) only [«core:deflate/inflate_stored», hm, hl, i32_sub, gt_iff_lt, i32_lt,
+    show ¬ mx - (s + out.size) < L by omega, decide_false, Bool.false_eq_true, ↓reduceIte, seek_next, Nat.add_zero]
   have hm0 : base + 8 * (M + 273) + 1024 < 2 ^ 32 := rm.hmem
   refine Reaches.bind (reserve_reaches o bytes base s L F pre S Fr out rm.hFr hpre (by omega) hF) ?_
   rintro r mem ⟨bytes', P, B, cap, rfl, hb', hc, hroom, hcB, hB31, hB4, hmv, hO⟩
@@ -159,90 +163,27 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
   revert mem
   show Reaches F _ (Outs P cap s out (Around base S E Fr pre P B)) _
   simp (disch := omega) only [outWith, «core:linear/core:linear/LinearArray<u8>::copy_from»,
-    «core:linear/core:linear/LinearArray<u8>::len», c.hil, i32_le, i32_lit,
-    show (p + 32) / 8 = p / 8 + 4 by omega, Nat.zero_le, decide_true, Bool.not_true, Bool.true_and, hc,
-    i32_sub, show s + out.size ≤ cap - L by omega, show p / 8 + 4 ≤ data.size - L by omega, pure_bind,
+    «core:linear/core:linear/LinearArray<u8>::len», c.hil, i32_le, i32_lit, Nat.zero_le, decide_true, Bool.not_true,
+    Bool.true_and, hc, i32_sub, show s + out.size ≤ cap - L by omega, show p / 8 ≤ data.size - L by omega, pure_bind,
     «core:linear/core:linear/LinearArray<u8>::copy_from$unchecked», hb', c.hpi, i32_add, bind_assoc,
     Bool.false_eq_true, ↓reduceIte]
-  refine Reaches.bind_runs (copy_runs (P + (s + out.size)) Pi (p / 8 + 4) L F data
+  refine Reaches.bind_runs (copy_runs (P + (s + out.size)) Pi (p / 8) L F data
     (Outs P cap s out (Around base S E Fr pre P B))
     (fun mem h => ⟨c.hFi mem h.1.2.2.2.1, by have := h.1.1; omega, by have := h.1.2.1; omega⟩)
     (by omega) c.hPi (by omega)) ?_
   refine Reaches.of_runs (Runs.pure _ _ _) fun mem ⟨mem0, hm0, ht, hx⟩ => ⟨bytes', ?_, P, B, cap, hb', hc,
-    by rw [ByteArray.size_append]; omega,
-    hcB, hB31, by rw [ByteArray.size_append, hsz]; omega, hmv, Outs.append (BlkFramed.mono (Around.framed rm.hFr hcB) hpre) hm0 (by rw [hsz]; exact ht) (by omega) (by rw [hsz]; exact hx)⟩
-  simp only [seek, lsb, c.he, c.hm, Nat.add_assoc, Nat.add_zero, show (p + (32 + L * 8)) / 8 = p / 8 + (4 + L) by omega]
+    by rw [ByteArray.size_append]; omega, hcB, hB31, by rw [ByteArray.size_append, hsz]; omega, hmv,
+    Outs.append (BlkFramed.mono (Around.framed rm.hFr hcB) hpre) hm0 (by rw [hsz]; exact ht) (by omega)
+      (by rw [hsz]; exact hx)⟩
+  simp only [seek, lsb, Nat.add_assoc, Nat.add_zero, show (p + L * 8) / 8 = p / 8 + L by omega]
 
-/-- Where the spec fails, or its output passes `max`, the translation fails
-before it writes. -/
-theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «core:zlib/Output»} {data : ByteArray}
-    {Pi s mx : Nat} {Fr : Mem → Prop} (c : Ctx st input o data Pi mx Fr)
-    (w pos b F : Nat) (out : ByteArray)
-    (hf : Fits data pos b) (hb : b < 40) (hl : o.len = Int32.ofNat (s + out.size)) (hs : s + out.size ≤ mx)
-    (hF : 8 < F)
-    (hbad : ∀ pos' out', Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok () ⟨pos', out'⟩ → mx < s + out'.size) :
-    ∃ e p' b', Yields F («core:zlib/inflate_stored» (seek st data pos b) input o) (.Err e, seek st data p' b', o)
-        (Holds Pi data 0 data.size) ∧
-      (e = .OutputExceedsMax ∨ ∃ e' st', Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .error e' st') := by
-  obtain ⟨hs31, ha, hw, hb64⟩ := hf
-  have hspec := stored_spec data w pos out (by omega)
-  obtain ⟨p, hp⟩ : ∃ p, p = (pos + 7) / 8 * 8 := ⟨_, rfl⟩
-  obtain ⟨L, hL⟩ : ∃ L, L = lsb data p 16 := ⟨_, rfl⟩
-  rw [← hp, ← hL, show (pos + 7) / 8 = p / 8 by omega] at hspec
-  have hL16 : L < 2 ^ 16 := hL ▸ lsb_lt data p 16
-  have hN16 := lsb_lt data (p + 16) 16
-  have hmx31 := c.hmx
-  have hfit : Fits data p (b - b % 8) := ⟨hs31, by omega, by omega, by omega⟩
-  have hfull : ¬ data.size * 8 < p + 32 → ¬ lsb data (p + 16) 16 ≠ L ^^^ 65535 →
-      p / 8 + 4 + L ≤ data.size → mx < s + out.size + L := fun h1 h2 h4 => by
-    have := hbad (p + 32 + L * 8) (out ++ data.extract (p / 8 + 4) (p / 8 + 4 + L))
-      (by rw [hspec]; simp only [h1, h2, show ¬ data.size < p / 8 + 4 + L by omega, ↓reduceIte])
-    rw [ByteArray.size_append, ByteArray.size_extract] at this
-    omega
-  let r : «core:zlib/ZlibError» × Nat × Nat :=
-    if data.size * 8 < p + 32 then (.InvalidDeflateData, p, data.size * 8 - p)
-    else if lsb data (p + 16) 16 ≠ L ^^^ 65535 then (.InvalidDeflateData, p + 32, 0)
-    else if mx - (s + out.size) < min L (data.size - (p + 32 + 0) / 8) then (.OutputExceedsMax, p + 32, 0)
-    else (.InvalidDeflateData, p + 32, 0)
-  refine ⟨r.1, r.2.1, r.2.2, ?_, ?_⟩
-  · simp only [«core:zlib/inflate_stored»]
-    refine Yields.bind (drop_to_byte_boundary_yields st data pos b F _ ⟨hs31, ha, hw, hb64⟩) ?_
-    rw [← hp]
-    refine Yields.bind (need_bits_checked_yields st data input Pi p _ 32 F c.hpi hfit c.he (by decide) hF) ?_
-    by_cases h1 : data.size * 8 < p + 32
-    · simp only [show ¬ p + 32 ≤ data.size * 8 by omega, ↓reduceIte]
-      exact Yields.pure_of_eq (by simp only [r, h1, ↓reduceIte])
-    · simp only [show p + 32 ≤ data.size * 8 by omega, ↓reduceIte,
-        show b - b % 8 + 8 * ((32 - (b - b % 8) + 7) / 8) = 32 by omega, i32_lit]
-      have hf32 : Fits data p 32 := ⟨hs31, by omega, by omega, by omega⟩
-      refine Yields.bind (take_bits_yields st data p 32 16 F _ hf32 (by omega) (by omega)) ?_
-      refine Yields.bind (take_bits_yields st data (p + 16) 16 16 F _
-        ⟨hs31, by omega, by omega, by omega⟩ (by omega) (by omega)) ?_
-      simp (disch := omega) only [seek_bits, seek_end, seek_next, c.he, i32_beq, show 16 - 16 = 0 from rfl,
-        decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ← hL, nlen_ne L _ hL16 hN16,
-        show p + 16 + 16 = p + 32 by omega]
-      by_cases h2 : lsb data (p + 16) 16 ≠ L ^^^ 65535
-      · simp only [h2, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
-        exact Yields.pure_of_eq (by simp only [r, h1, h2, ne_eq, not_false_eq_true, ↓reduceIte])
-      · simp (disch := omega) only [h2, decide_false, Bool.false_eq_true, ↓reduceIte, i32_sub,
-          i32_min L (data.size - (p + 32 + 0) / 8) (by omega) (by omega), pure_bind, c.hm, hl, i32_lt, gt_iff_lt]
-        by_cases h3 : mx - (s + out.size) < min L (data.size - (p + 32 + 0) / 8)
-        · simp only [h3, decide_true, ↓reduceIte]
-          exact Yields.pure_of_eq (by simp only [r, h1, h2, h3, ↓reduceIte])
-        · simp only [h3, decide_false, Bool.false_eq_true, ↓reduceIte]
-          have h4 : min L (data.size - (p + 32 + 0) / 8) < L := Nat.lt_of_not_le fun h => by
-            have := hfull h1 h2 (by omega); omega
-          simp only [h4, decide_true, ↓reduceIte]
-          exact Yields.pure_of_eq (by simp only [r, h1, h2, h3, ↓reduceIte])
-  · rw [hspec]
-    by_cases h1 : data.size * 8 < p + 32
-    · exact .inr ⟨.truncated, _, by simp only [h1, ↓reduceIte]; rfl⟩
-    by_cases h2 : lsb data (p + 16) 16 ≠ L ^^^ 65535
-    · exact .inr ⟨.storedLengthMismatch, _, by simp only [h1, h2, ne_eq, not_false_eq_true, ↓reduceIte]; rfl⟩
-    by_cases h3 : mx - (s + out.size) < min L (data.size - (p + 32 + 0) / 8)
-    · exact .inl (by simp only [r, h1, h2, h3, ↓reduceIte])
-    · have h4 : data.size < p / 8 + 4 + L := Nat.lt_of_not_le fun h => by
-        have := hfull h1 h2 h; omega
-      exact .inr ⟨.truncated, _, by simp only [h1, h2, h4, ↓reduceIte]; rfl⟩
+/-- `inflate_stored` writes nothing where its bytes would pass `max`. -/
+theorem stored_full (st : TranslatedInflateBits.State) (input : Input) (o : «core:deflate/Output») (n mx L F : Nat)
+    (H : Mem → Prop) (hl : o.len = Int32.ofNat n) (hm : o.max = Int32.ofNat mx) (hn : n ≤ mx) (hmx : mx < 2 ^ 31)
+    (hL : L < 2 ^ 31) (hfull : mx < n + L) :
+    Yields F («core:deflate/inflate_stored» st input o (Int32.ofNat L)) (.Err .OutputExceedsMax, st, o) H := by
+  simp (disch := omega) only [«core:deflate/inflate_stored», hm, hl, i32_sub, gt_iff_lt, i32_lt,
+    show mx - n < L by omega, decide_true, ↓reduceIte]
+  exact Yields.pure _ _ _
 
 end TranslatedInflateStored

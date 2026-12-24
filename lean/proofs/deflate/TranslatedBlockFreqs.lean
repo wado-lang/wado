@@ -59,17 +59,17 @@ open TranslatedTokens (pack) in
 theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
     (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (hwf : ∀ t ∈ ts, FixedOk 32768 t) (hn : ts.length < 2 ^ 28)
     (F : Nat) (hF : ts.length + 5 < F) (H : Mem → Prop) :
-    ∃ lf df, Yields F («core:zlib/count_block_freqs» tl (Int32.ofNat ts.length) ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
+    ∃ lf df, Yields F («core:deflate/count_block_freqs» tl (Int32.ofNat ts.length) ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
       (lf, df) H ∧ IntsHold lf (fun x => Int32.ofNat (freqL ts x)) 286 ∧
       IntsHold df (fun x => Int32.ofNat (freqD ts x)) 30 := by
   suffices hs : ∃ r : Ints × Ints, (IntsHold r.1 (fun x => Int32.ofNat (freqL ts x)) 286 ∧
       IntsHold r.2 (fun x => Int32.ofNat (freqD ts x)) 30) ∧
-      Yields F («core:zlib/count_block_freqs» tl (Int32.ofNat ts.length) ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
+      Yields F («core:deflate/count_block_freqs» tl (Int32.ofNat ts.length) ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
     obtain ⟨⟨lf, df⟩, ⟨h1, h2⟩, hy⟩ := hs
     exact ⟨lf, df, hy, h1, h2⟩
   obtain ⟨l0, hl0, hh0⟩ := ints_filled 286 (by omega) (Int32.ofNat 0)
   obtain ⟨d0, hd0, hdd0⟩ := ints_filled 30 (by omega) (Int32.ofNat 0)
-  simp only [«core:zlib/count_block_freqs», «core:zlib/count_block_freqs$loop_1».eq_unfold, i32_lit, hl0, hd0, pure_bind]
+  simp only [«core:deflate/count_block_freqs», «core:deflate/count_block_freqs$loop_1».eq_unfold, i32_lit, hl0, hd0, pure_bind]
   refine loop_bind_measure (l0, d0, Int32.ofNat 0) _ _
     (fun st => ∃ i, i ≤ ts.length ∧ st.2.2 = Int32.ofNat i ∧
       IntsHold st.1 (fun x => Int32.ofNat (cntL (ts.take i) x)) 286 ∧
@@ -117,8 +117,8 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
         refine bind_ex (lens_get _ _ 256 lenTab_hold (len - 3) (by omega) F H) ?_
         simp only [TranslatedInflateCopy.cast_u8_i32, hlc, toNat_toUInt8 (v := rowOf lengthRows len) (by omega), i32_add]
         obtain ⟨a', ha', he⟩ := bump a _ 286 ha (257 + rowOf lengthRows len) (by omega) (fun x => do
-          let d ← «core:zlib/token_dist» (Int32.ofNat (len + 254 + 65536 * dist))
-          let d ← «core:zlib/dist_code» { repr := distTab, used := Int32.ofNat 512 } d
+          let d ← «core:deflate/token_dist» (Int32.ofNat (len + 254 + 65536 * dist))
+          let d ← «core:deflate/dist_code» { repr := distTab, used := Int32.ofNat 512 } d
           let v ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value» b d
           let y ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» b d (v + Int32.ofNat 1)
           pure (Step.next (x.snd, y.snd, Int32.ofNat (i + 1))))

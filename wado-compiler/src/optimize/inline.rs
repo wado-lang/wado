@@ -701,7 +701,7 @@ pub(super) fn call_site_size(param_count: usize) -> usize {
 
 /// What splicing a leaf at a [`Site::Cold`] may add to its caller. One
 /// instruction of code that rarely runs is nothing beside the frame the call it
-/// replaces sets up each time it does run: `low_bits` in `core:zlib`, one over
+/// replaces sets up each time it does run: `low_bits` in `core:deflate`, one over
 /// its call, ran zlib's decompress 2.4% faster spliced into its 5% path. A
 /// callee that calls on keeps a call on the cold run, and is what `cold_outline`
 /// moves out of its caller, so it takes no allowance.

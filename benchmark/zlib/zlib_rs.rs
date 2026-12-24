@@ -1,4 +1,4 @@
-// zlib-rs native benchmark for comparison with Wado's core:zlib
+// zlib-rs native benchmark for comparison with Wado's core:deflate
 //
 // Compresses and decompresses twitter.json (~631KB), reporting compression and
 // decompression throughput (MB/s of the original data). Each phase

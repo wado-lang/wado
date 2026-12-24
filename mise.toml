@@ -742,7 +742,7 @@ description = "Generate stdlib reference docs (one file per core module, combine
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
-CORE_MODULES="core:prelude core:cli core:collections core:fs core:base64 core:zlib \
+CORE_MODULES="core:prelude core:cli core:collections core:fs core:base64 core:deflate \
   core:serde core:json core:jsonc core:args core:value core:cbor core:simd core:url core:uri core:kiln \
   core:benchmark core:router core:http_client core:digest core:prng core:secure_random core:uuid core:temporal core:log core:jwt \
   core:icu core:eval core:fuel core:process core:message core:worker core:linear"
@@ -1192,12 +1192,12 @@ run = "mise run -C benchmark sieve"
 description = "Run zlib benchmark"
 run = "mise run -C benchmark zlib"
 
-[tasks.lean-zlib-check]
-description = "Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]"
-run = "mise run -C lean zlib-check"
+[tasks.lean-deflate-check]
+description = "Judge core:deflate against the Lean specification decoder and report both sides' speed; args: [seed] [cases]"
+run = "mise run -C lean deflate-check"
 
 [tasks.lean-translate]
-description = "Translate core:zlib's checksums, its inflate and deflate, and the lean/harness loops, traps and globals with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms"
+description = "Translate core:deflate's checksums, its inflate and deflate, and the lean/harness loops, traps and globals with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms"
 run = "mise run -C lean translate"
 
 [tasks.benchmark-fts]

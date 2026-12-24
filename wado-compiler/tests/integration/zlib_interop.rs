@@ -1,4 +1,4 @@
-//! Cross-validation tests comparing Wado's core:zlib implementation against
+//! Cross-validation tests comparing Wado's core:deflate implementation against
 //! zlib-rs.
 //!
 //! Architecture: Two Wado driver programs are compiled once and reused across
@@ -172,13 +172,6 @@ fn wado_compress_bound(size: i32) -> i32 {
         .unwrap()
 }
 
-fn wado_version() -> String {
-    let stdin = vec![7u8];
-    run_component(compress_component(), &stdin)
-        .trim()
-        .to_string()
-}
-
 fn wado_adler32_combine(a1: u32, a2: u32, len2: i32) -> u32 {
     let mut stdin = vec![8u8];
     stdin.extend_from_slice(&be_u32(a1));
@@ -221,12 +214,19 @@ fn wado_crc32_incremental(data: &[u8], split: i32) -> u32 {
         .unwrap()
 }
 
-fn wado_deflate_stream_raw(data: &[u8], level: i32) -> Vec<u8> {
-    run_for_bytes(compress_component(), &[13, level as u8], data)
-}
-
-fn wado_deflate_stream_gzip(data: &[u8], level: i32) -> Vec<u8> {
-    run_for_bytes(compress_component(), &[14, level as u8], data)
+/// `data` through a `DeflateStream` flushed every 700 bytes, once for each level
+/// and strategy. `format` is 0 for raw, 1 for zlib and 2 for gzip.
+fn wado_flushed_streams(data: &[u8], format: u8, window_bits: i32) -> Vec<Vec<u8>> {
+    let stdin = [&[12, format, window_bits as u8], data].concat();
+    run_component(compress_component(), &stdin)
+        .lines()
+        .map(|line| {
+            line.as_bytes()
+                .chunks(2)
+                .map(|hex| u8::from_str_radix(str::from_utf8(hex).unwrap(), 16).unwrap())
+                .collect()
+        })
+        .collect()
 }
 
 fn wado_decompress_zlib(data: &[u8]) -> Vec<u8> {
@@ -376,35 +376,30 @@ fn wado_compress_all_levels_decompressed_by_zlib_rs() {
 }
 
 #[test]
-fn wado_compress_strategy_filtered() {
-    let input = test_data_sequential(500);
-    let compressed = wado_compress_with_strategy(&input, 6, 1); // Z_FILTERED
-    let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
-    assert_eq!(decompressed, input, "Z_FILTERED cross-inflate failed");
-}
-
-#[test]
 fn wado_compress_strategy_huffman_only() {
     let input = test_data_sequential(500);
-    let compressed = wado_compress_with_strategy(&input, 6, 2); // Z_HUFFMAN_ONLY
+    let compressed = wado_compress_with_strategy(&input, 6, 1); // Strategy::HuffmanOnly
     let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
-    assert_eq!(decompressed, input, "Z_HUFFMAN_ONLY cross-inflate failed");
+    assert_eq!(
+        decompressed, input,
+        "Strategy::HuffmanOnly cross-inflate failed"
+    );
 }
 
 #[test]
 fn wado_compress_strategy_rle() {
     let input = test_data_repeated(0x42, 500);
-    let compressed = wado_compress_with_strategy(&input, 6, 3); // Z_RLE
+    let compressed = wado_compress_with_strategy(&input, 6, 2); // Strategy::Rle
     let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
-    assert_eq!(decompressed, input, "Z_RLE cross-inflate failed");
+    assert_eq!(decompressed, input, "Strategy::Rle cross-inflate failed");
 }
 
 #[test]
 fn wado_compress_strategy_fixed() {
     let input = test_data_text(5);
-    let compressed = wado_compress_with_strategy(&input, 6, 4); // Z_FIXED
+    let compressed = wado_compress_with_strategy(&input, 6, 3); // Strategy::Fixed
     let decompressed = zlib_rs_decompress(&compressed, input.len() * 2);
-    assert_eq!(decompressed, input, "Z_FIXED cross-inflate failed");
+    assert_eq!(decompressed, input, "Strategy::Fixed cross-inflate failed");
 }
 
 // ============================================================================
@@ -716,25 +711,30 @@ fn cross_validate_large_repetitive() {
 // ============================================================================
 
 #[test]
-fn wado_deflate_stream_raw_decompressed_by_zlib_rs() {
-    let input = b"Raw deflate test data";
-    let compressed = wado_deflate_stream_raw(input, 6);
-    let decompressed = zlib_rs_inflate_raw(&compressed);
-    assert_eq!(
-        decompressed, input,
-        "DeflateStream Format::Raw cross-inflate failed"
-    );
-}
-
-#[test]
-fn wado_deflate_stream_gzip_decompressed_by_zlib_rs() {
-    let input = b"Gzip format test data";
-    let compressed = wado_deflate_stream_gzip(input, 6);
-    let decompressed = zlib_rs_gzip_decompress(&compressed);
-    assert_eq!(
-        decompressed, input,
-        "DeflateStream Format::Gzip cross-inflate failed"
-    );
+fn wado_flushed_streams_decompressed_by_zlib_rs() {
+    let input = [
+        test_data_text(20),
+        test_data_pseudorandom(800),
+        test_data_text(12),
+    ]
+    .concat();
+    for window_bits in 8..=15 {
+        // As `inflateInit2` takes it: negated for raw, 16 more for gzip.
+        for (format, rs_window_bits) in [(0, -window_bits), (1, window_bits), (2, window_bits + 16)]
+        {
+            let streams = wado_flushed_streams(&input, format, window_bits);
+            assert_eq!(streams.len(), 40);
+            for (i, stream) in streams.iter().enumerate() {
+                assert_eq!(
+                    zlib_rs_decompress_with(stream, rs_window_bits),
+                    input,
+                    "format {format}, window_bits {window_bits}, level {}, strategy {}",
+                    i / 4,
+                    i % 4
+                );
+            }
+        }
+    }
 }
 
 // ============================================================================
@@ -752,11 +752,6 @@ fn compress_bound_matches_zlib_rs() {
             "compress_bound({size}): wado={wado_bound} < zlib-rs={rs_bound}",
         );
     }
-}
-
-#[test]
-fn wado_zlib_version() {
-    assert_eq!(wado_version(), "1.3.1.wado");
 }
 
 // ============================================================================

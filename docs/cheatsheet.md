@@ -2143,7 +2143,8 @@ let sig = to_bytes_canonical(&p);            // deterministic, for COSE/CWT
 - [`core:base64`](./stdlib-core-base64.md) — base64 encoding and decoding
 - [`core:digest`](./stdlib-core-digest.md) — cryptographic hashes and HMAC (SHA-256)
 - [`core:jwt`](./stdlib-core-jwt.md) — JSON Web Tokens over JWS Compact (`HS256`)
-- [`core:zlib`](./stdlib-core-zlib.md) — zlib/gzip compression
+- [`core:deflate`](./stdlib-core-deflate.md) — DEFLATE compression, raw or in
+  the zlib and gzip formats
 - [`core:simd`](./stdlib-core-simd.md) — Wasm 128-bit SIMD, incl. Relaxed SIMD
 - [`core:linear`](./stdlib-core-linear.md) — `LinearArray<T: AnyBits>`, plain
   data in linear memory outside the GC heap, freed where it drops; a
