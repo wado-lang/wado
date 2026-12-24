@@ -1081,6 +1081,11 @@ impl Ranked for Num {}
 fn outranks<R: Ranked>(a: &R, b: &R) -> bool {
     return a.held() > b.held();
 }
+
+test {
+    assert larger(&Num { n: 1 }, &Num { n: 2 }) == "2";
+    assert outranks(&Num { n: 2 }, &Num { n: 1 });
+}
 ```
 
 The clause adds to the bounds the trait declares on the associated type, and
