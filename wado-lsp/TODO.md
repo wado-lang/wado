@@ -96,6 +96,11 @@ Progress tracker for LSP 3.18 feature kinds. Each item represents a protocol kin
 - [ ] The `wado lsp` rename runs no Kiln generator. It reads what a build left
   on disk, so it is refused in a package that imports a generated file and was
   never built.
+- [ ] A package-wide analysis reads every module as one program, where two
+  generator clauses over one file must agree. Tests that generate one file
+  with different options are programs of their own, yet a rename in their
+  package is refused, as one in `package-gale` is, and `wado query references`
+  and `reach` leave those modules out, warning of each.
 
 ## Markdown
 
