@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798097772487,
+  "lastUpdate": 1798107845175,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99849,6 +99849,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4d0464ba83cc6845a80c3807ef6e01d71f047f2f"
         },
         "date": 1798097771590,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25847,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e8606ec76303c6ef52771b5e9b6e706158d5bf89",
+          "message": "Merge pull request #3228 from wado-lang/gfx/charming-galileo-vjvl7b\n\nchore(claude): sign gcloud in at the start of a cloud session",
+          "timestamp": "2026-12-24T19:05:50+09:00",
+          "tree_id": "9570db8a42ae94730c1587723e58dba43eb1a91f",
+          "url": "https://github.com/wado-lang/wado/commit/e8606ec76303c6ef52771b5e9b6e706158d5bf89"
+        },
+        "date": 1798107844001,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
