@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798110106605,
+  "lastUpdate": 1798117334371,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99937,6 +99937,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ba3f9e3be186db4fd75d883448e6e273aed2f27e"
         },
         "date": 1798110105610,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7510,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25847,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f7e6010292106a5b92d0111d66605f26d2a4408b",
+          "message": "Merge pull request #3229 from wado-lang/gfx/youthful-rubin-to2vqu\n\nchore(cargo-cache): download the registry cache once per container",
+          "timestamp": "2026-12-24T21:41:21+09:00",
+          "tree_id": "9c299733f0b365d7595b6ee46fc2cf7e98e7cf22",
+          "url": "https://github.com/wado-lang/wado/commit/f7e6010292106a5b92d0111d66605f26d2a4408b"
+        },
+        "date": 1798117333033,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
