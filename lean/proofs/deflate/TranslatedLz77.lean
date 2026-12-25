@@ -101,6 +101,30 @@ theorem of_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (
   rw [bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ e2]
   rfl
 
+/-- Dropping the matcher's bytes and its two tables leaves a heap holding no
+block but the blocks `E`. -/
+theorem matcher_drops {P Qh Qp : Nat} {data : ByteArray} {E : List (Nat × Nat)} (F : Nat) (m2 : Mem)
+    (hap : Apart P data.size Qh Qp) (hpos : 0 < data.size) (hm2 : MT P Qh Qp data E m2) :
+    ∃ m3 m4 m5 bs5 bins5 fr5, Heap bs5 bins5 fr5 m5 ∧ fr5 < 2 ^ 31 ∧ (∀ x ∈ m5.blocks, x ∈ E ∧ x.1 ≠ P) ∧
+      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat P, bytes := Int32.ofNat data.size } m2 F = .ok ((), m3) ∧
+      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat Qh, bytes := Int32.ofNat (32768 * 4) } m3 F = .ok ((), m4) ∧
+      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat Qp, bytes := Int32.ofNat (32768 * 4) } m4 F = .ok ((), m5) := by
+  obtain ⟨d1, d2, d3, -, -⟩ := hap
+  obtain ⟨-, -, -, -, -, ⟨bs2, bins2, fr2, hh2, iP, iQh, iQp, ifr, iall⟩, -⟩ := hm2
+  obtain ⟨m3, bs3, bins3, e3, hh3, hk3, hl3⟩ := drop_ok m2 F P data.size hh2 (Or.inl iP)
+  obtain ⟨m4, bs4, bins4, e4, hh4, hk4, hl4⟩ := drop_ok m3 F Qh (32768 * 4) hh3
+    (Or.inl (hk3 _ iQh (by show Qh ≠ P; omega)))
+  obtain ⟨m5, bs5, bins5, e5, hh5, -, hl5⟩ := drop_ok m4 F Qp (32768 * 4) hh4
+    (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))
+  refine ⟨m3, m4, m5, bs5, bins5, fr2, hh5, ifr, fun x hx => ?_, e3, e4, e5⟩
+  obtain ⟨hx4, hxp⟩ := hl5 x hx
+  obtain ⟨hx3, hxh⟩ := hl4 x hx4
+  obtain ⟨hx2, hxP⟩ := hl3 x hx3
+  exact ⟨(((iall x hx2).resolve_left hxP).resolve_left hxh).resolve_left hxp, hxP⟩
+
 /-- `lz77_tokens` emits tokens that expand to the input, whatever the strategy,
 from a heap holding the lowered input, and leaves a heap holding none of the
 blocks it took and not the input's. -/
@@ -139,32 +163,10 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     rw [bind_ok _ _ _ _ _ _ hdrop]
     rfl
   obtain ⟨m1, Qh, Qp, hof, -, hap, hmt, -⟩ := of_ok mem F (linAt P data.size) (Int32.ofNat L) P data h hb hd hF hroom
-  have dd := hap
-  obtain ⟨d1, d2, d3, -, -⟩ := dd
   let m : Matcher :=
     { bytes := linAt P data.size, len := Int32.ofNat L, window := 32768, low := 0, head := filledAt Qh 32768,
       prev := filledAt Qp 32768 }
   have hw : Whole m L := ⟨rfl, rfl, rfl⟩
-  have hdrops : ∀ m2, MT P Qh Qp data mem.blocks m2 → ∃ m3 m4 m5 bs5 bins5 fr5, Heap bs5 bins5 fr5 m5 ∧
-      fr5 < 2 ^ 31 ∧ (∀ x ∈ m5.blocks, x ∈ mem.blocks ∧ x.1 ≠ P) ∧
-      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-        { ptr := Int32.ofNat P, bytes := Int32.ofNat data.size } m2 F = .ok ((), m3) ∧
-      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-        { ptr := Int32.ofNat Qh, bytes := Int32.ofNat (32768 * 4) } m3 F = .ok ((), m4) ∧
-      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-        { ptr := Int32.ofNat Qp, bytes := Int32.ofNat (32768 * 4) } m4 F = .ok ((), m5) := by
-    intro m2 hm2
-    obtain ⟨-, -, -, -, -, ⟨bs2, bins2, fr2, hh2, iP, iQh, iQp, ifr, iall⟩, -⟩ := hm2
-    obtain ⟨m3, bs3, bins3, e3, hh3, hk3, hl3⟩ := drop_ok m2 F P data.size hh2 (Or.inl iP)
-    obtain ⟨m4, bs4, bins4, e4, hh4, hk4, hl4⟩ := drop_ok m3 F Qh (32768 * 4) hh3
-      (Or.inl (hk3 _ iQh (by show Qh ≠ P; omega)))
-    obtain ⟨m5, bs5, bins5, e5, hh5, -, hl5⟩ := drop_ok m4 F Qp (32768 * 4) hh4
-      (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))
-    refine ⟨m3, m4, m5, bs5, bins5, fr2, hh5, ifr, fun x hx => ?_, e3, e4, e5⟩
-    obtain ⟨hx4, hxp⟩ := hl5 x hx
-    obtain ⟨hx3, hxh⟩ := hl4 x hx4
-    obtain ⟨hx2, hxP⟩ := hl3 x hx3
-    exact ⟨(((iall x hx2).resolve_left hxP).resolve_left hxh).resolve_left hxp, hxP⟩
   have hsearch : Reaches F («core:deflate/search_tokens» m 0 config) (MT P Qh Qp data mem.blocks)
       (Emitted m P Qh Qp data L mem.blocks) := by
     simp only [«core:deflate/search_tokens»]
@@ -179,7 +181,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   obtain ⟨⟨l, mm⟩, m2, e2, ⟨hex, hmm, hm2⟩⟩ := hsearch m1 hmt
   simp only at hmm
   subst hmm
-  obtain ⟨m3, m4, m5, bs5, bins5, fr5, hh5, hfr5, hl5, e3, e4, e5⟩ := hdrops m2 hm2
+  obtain ⟨m3, m4, m5, bs5, bins5, fr5, hh5, hfr5, hl5, e3, e4, e5⟩ := matcher_drops F m2 hap (by omega) hm2
   refine ⟨l, m5, ?_, hex, ⟨bs5, bins5, fr5, hh5, hfr5⟩, hl5⟩
   rw [bind_ok _ _ _ _ _ _ e2]
   simp only [m, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
