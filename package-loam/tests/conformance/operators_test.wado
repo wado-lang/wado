@@ -1519,3 +1519,79 @@ test "SpaceToDepth before opset 28 moves blocks depth first" {
 test "SpaceToDepth in CRD mode" {
     agrees_on_cpu::<cases::SpaceToDepthColumnFirstCase>();
 }
+
+test "Pad by the attributes it took before opset 11" {
+    agrees_on_cpu::<cases::PadByAttributesCase>();
+}
+
+test "Pad with zeros by default, around three axes" {
+    agrees_on_cpu::<cases::PadZerosCase>();
+}
+
+test "Pad with a value on the one axis it names" {
+    agrees_on_cpu::<cases::PadValueOnOneAxisCase>();
+}
+
+test "Pad by a negative count removes elements" {
+    agrees_on_cpu::<cases::PadCropsCase>();
+}
+
+test "Pad of int64" {
+    agrees_on_cpu::<cases::PadInt64Case>();
+}
+
+test "Pad by reflection repeats neither end" {
+    agrees_on_cpu::<cases::PadReflectCase>();
+}
+
+test "Pad by the edge values" {
+    agrees_on_cpu::<cases::PadEdgeCase>();
+}
+
+test "Pad wraps around more than once" {
+    agrees_on_cpu::<cases::PadWrapCase>();
+}
+
+test "Tile along every axis" {
+    agrees_on_cpu::<cases::TileCase>();
+}
+
+test "Tile along a middle axis alone" {
+    agrees_on_cpu::<cases::TileMiddleCase>();
+}
+
+test "Tile once is the input" {
+    agrees_on_cpu::<cases::TileOnceCase>();
+}
+
+test "GatherElements by indices smaller than the data beside their axis" {
+    agrees_on_cpu::<cases::GatherElementsCase>();
+}
+
+test "GatherElements along the last axis" {
+    agrees_on_cpu::<cases::GatherElementsLastCase>();
+}
+
+test "GatherElements of a vector" {
+    agrees_on_cpu::<cases::GatherElementsVectorCase>();
+}
+
+test "GatherND by tuples that index every axis" {
+    agrees_on_cpu::<cases::GatherNDElementsCase>();
+}
+
+test "GatherND by tuples that leave an axis whole" {
+    agrees_on_cpu::<cases::GatherNDSlicesCase>();
+}
+
+test "GatherND by tuples of one" {
+    agrees_on_cpu::<cases::GatherNDRowsCase>();
+}
+
+test "GatherND by one tuple is a scalar" {
+    agrees_on_cpu::<cases::GatherNDOneTupleCase>();
+}
+
+test "GatherND within each batch" {
+    agrees_on_cpu::<cases::GatherNDBatchedCase>();
+}

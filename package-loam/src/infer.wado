@@ -47,7 +47,7 @@ use {
     Quantization,
     expert_operands,
 } from "./core.wado";
-use { admitted, attr_read, decomposed } from "./decompose.wado";
+use { admitted, attr_read, decomposed, extents_in } from "./decompose.wado";
 use { is_index, kind_of_dtype } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
@@ -273,6 +273,8 @@ pub struct Checked {
     pub elements: HashMap<String, ElementKind>,
     pub known: HashMap<String, Known>,
     pub owed: List<Condition>,
+    /// How many elements each graph input holds, which a list can hold.
+    pub counts: List<Poly> = [],
     /// Each `If`'s two branches, keyed by its first output, then before else:
     /// the branch's scope, the one around it included, and what it owes where
     /// it runs.
@@ -606,6 +608,9 @@ fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
         declare_dims(vi, &scope.shapes[vi.name], &mut scope.owed, &mut scope.axes)?;
     }
     unspell_unbound(graph, &mut scope.shapes);
+    for let vi of &graph.inputs {
+        scope.counts.push(count_of(&scope.shapes[vi.name].extents()).expect("`declared_shape` bounded the count"));
+    }
     return Result::Ok(());
 }
 
@@ -664,7 +669,15 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// `node`'s core operations, each checked as it is written: its function's
 /// body where its operator is a function, and its own otherwise.
 fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode<CoreOp>>, InferError> {
-    let body = function_body(node, opset, &scope.elements, &scope.known).map_err(|e| InferError::Decomposition(e))?;
+    let mut extents: HashMap<String, List<Extent>> = HashMap::new();
+    for let input of node.inputs {
+        if scope.shapes.contains_key(input) || scope.known.contains_key(input) {
+            extents[input] = extents_in(scope, &input);
+        }
+    }
+    let body = function_body(node, opset, &scope.elements, &scope.known, &extents).map_err(
+        |e| InferError::Decomposition(e),
+    )?;
     let stretched = match &body {
         Some(written) => stretched_operands(node, written),
         null => [] as List<i32>,
@@ -743,7 +756,7 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
             hold_known(operation, shape_of(&operation.operands[0], span, &scope.known, &scope.shapes), scope);
         },
         Computed(op) => {
-            if let Some(k) = fold(operation, op, &scope.known).map_err(|reason| refusal(&site, reason))? {
+            if let Some(k) = fold(operation, op, &scope.known, &scope.counts).map_err(|reason| refusal(&site, reason))? {
                 hold_known(operation, k, scope);
                 return Result::Ok(());
             }

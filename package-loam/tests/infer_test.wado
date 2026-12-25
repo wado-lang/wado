@@ -1032,6 +1032,42 @@ test "a SpaceToDepth over a symbolic height or width stops the build" {
     }
 }
 
+test "a Pad, a Tile and a gather keep the symbolic axes they do not touch" {
+    let x = "float[B, S, 4] X, int64[B, T, 1] I, int64[K, 2] J";
+    for let [node, axes] of [
+        ["Pad <mode = \"edge\"> (X, P)", "B=B,Y1=S + 3,X2=4"],
+        ["Pad(X, P)", "B=B,Y1=S + 3,X2=4"],
+        ["Tile(X, R)", "B=B,S=S,Merged<[Y20, X2]>=12"],
+        ["GatherND <batch_dims = 1> (X, I)", "B=B,T=T,X2=4"],
+    ] as List<[String, String]> {
+        let source = `<ir_version: 8, opset_import: ["" : 19]> g (${x}) => (float[?, ?, ?] Y)
+            <int64[6] P = {0, 1, 0, 0, 2, 0}, int64[3] R = {1, 1, 3}> {
+            Y = ${node}
+        }`;
+        assert y_axes(source) == Result::Ok(axes), node;
+    }
+}
+
+test "a Pad, a Tile or a gather its operands do not fit stops the build" {
+    let inputs = "float[2, 3] X, int64[3] I, int64[2, 3] J, int64[4] P";
+    for let [node, reason] of [
+        ["Pad(X, P)", "operand P is computed at run time, and the build reads it"],
+        ["Pad(X, Three)", "3 pads are given for 2 axes"],
+        ["Pad <mode = \"mirror\"> (X, Four)", "mode mirror is none of constant, reflect, edge and wrap"],
+        ["Tile(X, Three)", "3 repeats are given for rank 2"],
+        ["GatherElements(X, I)", "the data has rank 2 and the indices 1"],
+        ["GatherElements <axis = 2> (X, J)", "axis 2 is outside rank 2"],
+        ["GatherND(X, J)", "a tuple indexes 3 axes of the 2 past the batch"],
+        ["GatherND <batch_dims = 1> (X, I)", "batch_dims 1 is not below both ranks, 2 and 1"],
+    ] as List<[String, String]> {
+        let source = `<ir_version: 8, opset_import: ["" : 19]> g (${inputs}) => (float[?, ?] Y)
+            <int64[3] Three = {1, 1, 1}, int64[4] Four = {1, 1, 1, 1}> {
+            Y = ${node}
+        }`;
+        assert y_axes(source).unwrap_err().contains(&reason), node;
+    }
+}
+
 test "BatchNormalization's spatial shapes its statistics at opset 7 alone" {
     let y = |opset: i32, attrs: String| y_of(
         opset,

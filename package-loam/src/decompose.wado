@@ -343,7 +343,7 @@ fn rank_in(scope: &Checked, tensor: &String) -> i32 {
 }
 
 /// The extents of `tensor`, which `scope` holds, folded or not.
-fn extents_in(scope: &Checked, tensor: &String) -> List<Extent> {
+internal fn extents_in(scope: &Checked, tensor: &String) -> List<Extent> {
     return match scope.shapes.get(*tensor) {
         Some(s) => s.extents(),
         null => scope.known[*tensor].extents.into_iter().map(|e| Extent::Static(e)).collect(),
