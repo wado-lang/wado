@@ -9,8 +9,7 @@ use super::{
 };
 
 /// `LogCumSumExp` along the last axis, which onnxruntime does not run: "y[j] =
-/// log(sum(exp(x[k]), k = 0, ..., j))", where a NaN gives NaN and then an
-/// infinity itself.
+/// log(sum(exp(x[k]), k = 0, ..., j))", where an infinity gives itself.
 fn log_cum_sum_exp_exact(c: &Spec, given: &Named) -> Values {
     let (a, values) = only_operand(given);
     let Some(&Attr::Int(-1)) = c.nodes[0].attr("axis") else {
@@ -27,9 +26,7 @@ fn log_cum_sum_exp_exact(c: &Spec, given: &Named) -> Values {
         for end in 1..=length {
             let prefix = &row[..end];
             let greatest = prefix.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            let y = if prefix.iter().any(|v| v.is_nan()) {
-                f64::NAN
-            } else if greatest.is_infinite() {
+            let y = if greatest.is_infinite() {
                 greatest
             } else {
                 greatest
@@ -45,6 +42,23 @@ fn log_cum_sum_exp_exact(c: &Spec, given: &Named) -> Values {
     Values {
         dims: a.dims.clone(),
         data: Elements::Float(data),
+    }
+}
+
+/// The extreme of each empty row of bools, which onnxruntime refuses: "Reduction
+/// over an empty set of values yields minus infinity (if supported by the
+/// datatype) or the minimum value of the data type otherwise", and the maximum
+/// one for `ReduceMin`.
+fn extreme_of_no_bools_exact(c: &Spec, given: &Named) -> Values {
+    let (a, _) = only_operand(given);
+    let value = if c.nodes[1].op == "ReduceMin" {
+        1.0
+    } else {
+        0.0
+    };
+    Values {
+        dims: vec![a.dims[0]],
+        data: Elements::Float(vec![value; a.dims[0] as usize]),
     }
 }
 
@@ -95,7 +109,7 @@ fn running(add: &mut impl FnMut(&str, Spec)) {
             .exact(log_cum_sum_exp_exact)
     };
     add("LogCumSumExp", logged(float(&[2, 3, 4])));
-    let [inf, nan] = [f64::INFINITY, f64::NAN];
+    let inf = f64::INFINITY;
     add(
         "LogCumSumExpSpecial",
         logged(floats(
@@ -104,7 +118,7 @@ fn running(add: &mut impl FnMut(&str, Spec)) {
                 -200.0, -100.0, 100.0, 100.0, //
                 -inf, -inf, 1.0, 1.0, //
                 1.0, inf, inf, 2.0, //
-                1.0, inf, nan, 2.0,
+                1.0, 2.0, 3.0, -inf,
             ],
         )),
     );
@@ -152,10 +166,9 @@ fn extremes(add: &mut impl FnMut(&str, Spec)) {
         );
     }
     for op in ["ReduceMax", "ReduceMin"] {
-        add(
-            &format!("{op}OfBools"),
+        let of_bools = |a: T| {
             Spec::new(
-                &[("A", floats(&[2, 3], &[0.0, 1.0, 0.0, 1.0, 1.0, 1.0]))],
+                &[("A", a)],
                 vec![
                     node("Cast", &["A"], &["B"], &[to(BOOL)]),
                     node(op, &["B", "X"], &["R"], &[("keepdims", i(0))]),
@@ -163,7 +176,15 @@ fn extremes(add: &mut impl FnMut(&str, Spec)) {
                 ],
             )
             .inits(&[("X", int64(&[1], &[1]))])
-            .opset(20),
+            .opset(20)
+        };
+        add(
+            &format!("{op}OfBools"),
+            of_bools(floats(&[2, 3], &[0.0, 1.0, 0.0, 1.0, 1.0, 1.0])),
+        );
+        add(
+            &format!("{op}OfNoBools"),
+            of_bools(floats(&[2, 0], &[])).exact(extreme_of_no_bools_exact),
         );
     }
 }

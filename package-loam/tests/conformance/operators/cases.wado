@@ -15005,6 +15005,36 @@ impl OperatorCase for ReduceMaxOfBoolsCase {
     }
 }
 
+use ReduceMaxOfNoBoolsGraph from "./ReduceMaxOfNoBools.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ReduceMaxOfNoBoolsCase {
+}
+
+impl OperatorCase for ReduceMaxOfNoBoolsCase {
+    fn oracle() -> String {
+        return #include_str("./ReduceMaxOfNoBools.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ReduceMaxOfNoBoolsGraph::Model::new(ReduceMaxOfNoBoolsGraph::Params::embedded(backend));
+        return Computed::floats(ReduceMaxOfNoBoolsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ReduceMaxOfNoBoolsGraph::Params::embedded(cpu);
+        let output = ReduceMaxOfNoBoolsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ReduceMinOfBoolsGraph from "./ReduceMinOfBools.onnx"
     with {
         type: "onnx",
@@ -15031,6 +15061,36 @@ impl OperatorCase for ReduceMinOfBoolsCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ReduceMinOfBoolsGraph::Params::embedded(cpu);
         let output = ReduceMinOfBoolsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ReduceMinOfNoBoolsGraph from "./ReduceMinOfNoBools.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ReduceMinOfNoBoolsCase {
+}
+
+impl OperatorCase for ReduceMinOfNoBoolsCase {
+    fn oracle() -> String {
+        return #include_str("./ReduceMinOfNoBools.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ReduceMinOfNoBoolsGraph::Model::new(ReduceMinOfNoBoolsGraph::Params::embedded(backend));
+        return Computed::floats(ReduceMinOfNoBoolsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ReduceMinOfNoBoolsGraph::Params::embedded(cpu);
+        let output = ReduceMinOfNoBoolsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

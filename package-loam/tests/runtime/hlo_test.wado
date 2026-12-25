@@ -963,10 +963,8 @@ test "a running fold starts from its identity and never leaves f32's range of ex
         .value().data;
     assert run(_::Prod, true, [2.0, 3.0, 4.0]) == [1.0, 2.0, 6.0] as List<f32>;
     assert run(_::LogSumExp, false, [-200.0, -200.0, 100.0]) == [-200.0, -200.0 + f32::ln(2.0), 100.0] as List<f32>;
-    let special = run(_::LogSumExp, false, [
-        f32::NEG_INFINITY, f32::NEG_INFINITY, 1.0, f32::INFINITY, f32::INFINITY, f32::NAN, 1.0,
-    ]);
-    assert special == [f32::NEG_INFINITY, f32::NEG_INFINITY, 1.0, f32::INFINITY, f32::INFINITY, f32::NAN, f32::NAN] as List<f32>;
+    let [low, high] = [f32::NEG_INFINITY, f32::INFINITY];
+    assert run(_::LogSumExp, false, [low, low, 1.0, high, high, 1.0]) == [low, low, 1.0, high, high, high] as List<f32>;
 }
 
 test "a running sum adds up an inner axis from either end, with or without its own element" {

@@ -129,16 +129,18 @@ internal fn reduce_log_sum_exp(decomposed: &mut Decomposed, body: &mut FunctionB
 }
 
 /// `ReduceMax` and `ReduceMin`: "If the input data type is Boolean, the
-/// comparison should consider `False < True`", as it is of 0 and 1.
+/// comparison should consider `False < True`", as it is of 0 and 1. The least
+/// and greatest integers an empty reduction gives read as false and true by
+/// their sign.
 internal fn extreme_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
     let bools = decomposed.elements[0] == Option::Some(ElementKind::Bool);
     let mut inputs = node.inputs;
     if bools {
-        inputs[0] = body.cast_to(inputs[0], ElementKind::I32);
+        inputs[0] = body.cast_to(inputs[0], ElementKind::I64);
     }
     let y = body.node(node.op, inputs, node.attrs);
-    body.output(if bools { body.cast_to(y, ElementKind::Bool) } else { y }, &node);
+    body.output(if bools { body.binary(_::Greater, &y, &body.whole(0)) } else { y }, &node);
     return Result::Ok(());
 }
 
