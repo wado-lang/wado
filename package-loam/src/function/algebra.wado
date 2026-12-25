@@ -1,5 +1,6 @@
 //! The functions of linear algebra over any axes.
 
+use { HashMap } from "core:collections";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 
@@ -16,8 +17,9 @@ struct Equation {
     output: List<String>,
 }
 
-/// `Einsum`: the operands multiplied two at a time, each axis summed as soon as
-/// neither a later operand nor the output names it.
+/// `Einsum`, "output[output-term] = reduce-sum( input1[term1] * input2[term2]
+/// )": the operands multiplied two at a time, each axis summed as soon as neither
+/// a later operand nor the output names it. Floats compute in f32, rounded once.
 internal fn einsum(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
@@ -27,14 +29,19 @@ internal fn einsum(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     }
     let written = decomposed.string_attr("equation")?;
     let equation = Equation::parsed(&written, &ranks).map_err(|reason| `${site}: ${reason}`)?;
+    equation.fitted(decomposed)?;
     let integers = decomposed.is_integer_operand(0);
+    if !integers {
+        body.computes_in(ElementKind::F32);
+    }
     let mut product: Option<Named> = null;
     for let [i, axes] of equation.operands.into_iter().enumerate() {
         let mut read = equation.output;
         for let later of equation.operands.into_iter().skip(i + 1) {
             read.extend(&later);
         }
-        let factor = diagonal(decomposed, body, i, axes)?;
+        let tensor = if integers { node.inputs[i] } else { body.cast(node.inputs[i]) };
+        let factor = diagonal(body, Named { tensor, axes });
         product = Option::Some(match &product {
             null => factor.summed(body, &read),
             Some(so_far) => {
@@ -45,11 +52,17 @@ internal fn einsum(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
         });
     }
     let y = product.unwrap().ordered(body, &equation.output);
-    body.output(y, &node);
+    body.output(if integers { y } else { body.binary(_::CastLike, &y, &node.inputs[0]) }, &node);
     return Result::Ok(());
 }
 
 impl Equation {
+    /// `written` over operands of `ranks`: "every occurrence of ellipsis in the
+    /// equation must represent the same number of dimensions". Without a "->",
+    /// "output indices are (implicitly) set to the sequence of indices appearing
+    /// exactly once in the equation, sorted in increasing order of their ASCII
+    /// values", and "the ellipsis dimensions are set to the beginning of the
+    /// output".
     fn parsed(written: &String, ranks: &List<i32>) -> Result<Equation, String> {
         let text = written.replace(" ", "");
         let sides: List<String> = text.split("->").map(|side| side.to_string()).collect();
@@ -86,13 +99,17 @@ impl Equation {
             let named = together(operands);
             let mut once: List<String> = named
                 .into_iter()
-                .filter(|a| a.len() == 1 && named.into_iter().filter(|b| b == a).count() == 1)
+                .filter(|a| !is_elided(&a) && named.into_iter().filter(|b| b == a).count() == 1)
                 .collect();
             once.sort();
             let mut output = elided_axes(hidden);
             output.extend(&once);
             output;
         };
+        // As onnxruntime and NumPy refuse it.
+        if !elided_axes(hidden).into_iter().all(|a| output.contains(&a)) {
+            return Result::Err(`equation ${text} outputs no ellipsis, which its operands have`);
+        }
         for let [i, axis] of output.into_iter().enumerate() {
             if !operands.into_iter().any(|axes| axes.contains(&axis)) {
                 return Result::Err(`equation ${text} outputs axis ${axis}, which no operand has`);
@@ -102,6 +119,25 @@ impl Equation {
             }
         }
         return Result::Ok(Equation { operands, output });
+    }
+
+    /// Owes that a letter is one length wherever it is written. Only an ellipsis
+    /// is there "to enable broadcasting".
+    fn fitted(&self, decomposed: &mut Decomposed) -> Result<(), String> {
+        let mut seen: HashMap<String, [i32, i32]> = {};
+        for let [i, axes] of self.operands.into_iter().enumerate() {
+            for let [j, name] of axes.into_iter().enumerate() {
+                if is_elided(&name) {
+                    continue;
+                }
+                if let Some(first) = seen.get(name) {
+                    decomposed.fitted([i, j], first, _::Equal)?;
+                } else {
+                    seen[name] = [i, j];
+                }
+            }
+        }
+        return Result::Ok(());
     }
 }
 
@@ -129,34 +165,34 @@ fn elided_axes(count: i32) -> List<String> {
     return (0..<count).into_iter().map(|i| `...${i}`).collect();
 }
 
-/// Operand `index`, its axes named `axes`, with each two of one name read at one
-/// position.
-fn diagonal(
-    decomposed: &mut Decomposed,
-    body: &mut FunctionBody,
-    index: i32,
-    axes: List<String>,
-) -> Result<Named, String> {
-    let mut held = Named { tensor: decomposed.node.inputs[index], axes };
-    // Where each axis of `held` is in the operand.
-    let mut own: List<i32> = (0..<axes.len()).into_iter().collect();
+fn is_elided(axis: &String) -> bool {
+    return axis.starts_with("...");
+}
+
+/// `given` with each two axes of one name read at one position.
+fn diagonal(body: &mut FunctionBody, given: Named) -> Named {
+    let mut held = given;
     for let mut j = 1; j < held.axes.len(); j += 1 {
         let Some(i) = held.axes[0..<j].into_iter().position(|a| a == held.axes[j]) else {
             continue;
         };
-        decomposed.fitted([index, own[j]], [index, own[i]], _::Equal)?;
         let mut order: List<i64> = [i as i64, j as i64];
-        order.extend(&(0..<own.len()).into_iter().filter(|a| a != i && a != j).map(|a| a as i64).collect::<List<i64>>());
+        order.extend(
+            &(0..<held.axes.len())
+                .into_iter()
+                .filter(|a| a != i && a != j)
+                .map(|a| a as i64)
+                .collect::<List<i64>>(),
+        );
         let fronted = body.permuted(&held.tensor, order);
         let along = body.counted_to(0, &body.extents(&fronted, 0, Option::Some(1)));
         held = Named {
             tensor: body.gathered_at(&fronted, [along, along], []),
             axes: order.into_iter().filter(|a| a != j as i64).map(|a| held.axes[a as i32]).collect(),
         };
-        own = order.into_iter().filter(|a| a != j as i64).map(|a| own[a as i32]).collect();
         j = 0;
     }
-    return Result::Ok(held);
+    return held;
 }
 
 impl Named {
@@ -270,6 +306,9 @@ fn merged(body: &mut FunctionBody, x: &String, counts: [i32, i32, i32]) -> Strin
     ]);
 }
 
+/// The largest matrix `Det` eliminates. Each column is nodes of its own.
+global LARGEST_MATRIX: i64 = 64;
+
 /// `Det`, by elimination with partial pivoting: at each column the row whose
 /// element is greatest in magnitude is exchanged with the first, "`[*, M, M]`"
 /// becoming one smaller, and the determinant is the product of those elements,
@@ -286,6 +325,9 @@ internal fn det(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
     let size = extents[rank - 1].poly();
     decomposed.extent_is([0, rank - 2], &size)?;
     let size = size.as_constant().ok_or(`${site}: only the run knows ${size}, the extent of a matrix`)?;
+    if !(1 <= size <= LARGEST_MATRIX) {
+        return Result::Err(`${site}: a matrix of extent ${size} is outside 1 to ${LARGEST_MATRIX}`);
+    }
 
     body.computes_in(ElementKind::F32);
     let [rows, columns] = [rank as i64 - 2, rank as i64 - 1];

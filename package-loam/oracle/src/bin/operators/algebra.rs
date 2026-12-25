@@ -117,6 +117,29 @@ fn einsums_in_other_elements(add: &mut impl FnMut(&str, Spec)) {
         )
         .opset(12),
     );
+    // The first two multiply past the largest half.
+    add(
+        "EinsumF16Three",
+        Spec::new(
+            &[
+                ("A", floats(&[2], &[512.0, 1.5])),
+                ("B", floats(&[2], &[256.0, -2.0])),
+                ("C", floats(&[2], &[0.0625, 0.5])),
+            ],
+            floated(vec![
+                half("A", "AH"),
+                half("B", "BH"),
+                half("C", "CH"),
+                node(
+                    "Einsum",
+                    &["AH", "BH", "CH"],
+                    &["M"],
+                    &[("equation", s("i,i,i->i"))],
+                ),
+            ]),
+        )
+        .opset(12),
+    );
 }
 
 fn determinants(add: &mut impl FnMut(&str, Spec)) {
@@ -204,6 +227,17 @@ fn losses(add: &mut impl FnMut(&str, Spec)) {
             Spec::new(&[("A", float(&[3, 4]))], one(op, &["A", "L"], &[]))
                 .inits(&[("L", int64(&[3], &[3, 0, 2]))])
                 .opset(13),
+        );
+        // The first class is masked out of the row whose label is ignored.
+        let masked = [f64::NEG_INFINITY, 1.0, 2.0, 0.5, 1.0, 2.0];
+        add(
+            &format!("{op}IgnoringMasked"),
+            Spec::new(
+                &[("A", floats(&[2, 3], &masked))],
+                one(op, &["A", "L"], &[ignoring(-1)]),
+            )
+            .inits(&[("L", int64(&[2], &[-1, 2]))])
+            .opset(13),
         );
     }
     let scores = |outputs: &[&str]| {

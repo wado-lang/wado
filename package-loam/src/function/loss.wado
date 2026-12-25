@@ -4,10 +4,14 @@ use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody } from "./body.wado";
 use { log_softmaxed } from "./reduction.wado";
 
-/// `NegativeLogLikelihoodLoss`, less the log probability each label picks along
-/// axis 1, weighed by its class, and `SoftmaxCrossEntropyLoss`, that loss of
-/// scores whose `LogSoftmax` is its other output. A label of `ignore_index`
-/// loses 0 and weighs 0, and may lie outside the classes.
+/// `NegativeLogLikelihoodLoss`, "loss[n][d_1][d_2]...[d_k] =
+/// -input[n][c][d_1][d_2]...[d_k] * weight[c]" for `c` the label, and
+/// `SoftmaxCrossEntropyLoss`, that loss of scores whose `LogSoftmax` is its
+/// other output. "loss is zero for the case when target-value equals
+/// ignore_index", which "may have a value outside [0, C)". A mean is
+/// "sum(loss) / sum(weight[target[n][d_1][d_2]...[d_k]]])". The specification
+/// does not say what an ignored label adds to that divisor. As in onnxruntime,
+/// it adds 0, and any other adds 1 where no weight is given.
 internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
@@ -50,11 +54,6 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
         decomposed.fitted([2, 0], [0, 1], _::Equal)?;
         weight = Option::Some(body.binary(_::Gather, &body.cast(node.inputs[2]), &class));
     }
-    if let Some(s) = &skipped {
-        let kept = weight.unwrap_or(body.constant(1.0));
-        weight = Option::Some(body.node(_::Where, [*s, body.constant(0.0), kept], []));
-    }
-
     let mut coordinates = (0..<rank - 1)
         .into_iter()
         .map(|i| body.positions_along(&labels, i, rank - 1))
@@ -63,6 +62,12 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
     let mut loss = body.unary(_::Neg, &body.gathered_at(&chances, coordinates, []));
     if let Some(w) = &weight {
         loss = body.binary(_::Mul, &loss, w);
+    }
+    if let Some(s) = &skipped {
+        let zero = body.constant(0.0);
+        let counted = weight.unwrap_or(body.constant(1.0));
+        loss = body.node(_::Where, [*s, zero, loss], []);
+        weight = Option::Some(body.node(_::Where, [*s, zero, counted], []));
     }
     let all: List<i64> = (0..<rank as i64 - 1).into_iter().collect();
     let y = match reduction {

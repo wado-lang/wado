@@ -13002,6 +13002,48 @@ impl OperatorCase for EinsumF16Case {
     }
 }
 
+use EinsumF16ThreeGraph from "./EinsumF16Three.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EinsumF16ThreeCase {
+}
+
+impl OperatorCase for EinsumF16ThreeCase {
+    fn oracle() -> String {
+        return #include_str("./EinsumF16Three.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EinsumF16ThreeGraph::Model::new(EinsumF16ThreeGraph::Params::embedded(backend));
+        return Computed::floats(EinsumF16ThreeGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EinsumF16ThreeGraph::Params::embedded(cpu);
+        let output = EinsumF16ThreeGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use DetGraph from "./Det.onnx"
     with {
         type: "onnx",
@@ -13452,6 +13494,42 @@ impl OperatorCase for NegativeLogLikelihoodLossOfRowCase {
     }
 }
 
+use NegativeLogLikelihoodLossIgnoringMaskedGraph from "./NegativeLogLikelihoodLossIgnoringMasked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NegativeLogLikelihoodLossIgnoringMaskedCase {
+}
+
+impl OperatorCase for NegativeLogLikelihoodLossIgnoringMaskedCase {
+    fn oracle() -> String {
+        return #include_str("./NegativeLogLikelihoodLossIgnoringMasked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NegativeLogLikelihoodLossIgnoringMaskedGraph::Model::new(
+            NegativeLogLikelihoodLossIgnoringMaskedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(NegativeLogLikelihoodLossIgnoringMaskedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NegativeLogLikelihoodLossIgnoringMaskedGraph::Params::embedded(cpu);
+        let output = NegativeLogLikelihoodLossIgnoringMaskedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use SoftmaxCrossEntropyLossGraph from "./SoftmaxCrossEntropyLoss.onnx"
     with {
         type: "onnx",
@@ -13744,6 +13822,42 @@ impl OperatorCase for SoftmaxCrossEntropyLossOfRowCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SoftmaxCrossEntropyLossOfRowGraph::Params::embedded(cpu);
         let output = SoftmaxCrossEntropyLossOfRowGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SoftmaxCrossEntropyLossIgnoringMaskedGraph from "./SoftmaxCrossEntropyLossIgnoringMasked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SoftmaxCrossEntropyLossIgnoringMaskedCase {
+}
+
+impl OperatorCase for SoftmaxCrossEntropyLossIgnoringMaskedCase {
+    fn oracle() -> String {
+        return #include_str("./SoftmaxCrossEntropyLossIgnoringMasked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SoftmaxCrossEntropyLossIgnoringMaskedGraph::Model::new(
+            SoftmaxCrossEntropyLossIgnoringMaskedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SoftmaxCrossEntropyLossIgnoringMaskedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SoftmaxCrossEntropyLossIgnoringMaskedGraph::Params::embedded(cpu);
+        let output = SoftmaxCrossEntropyLossIgnoringMaskedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
