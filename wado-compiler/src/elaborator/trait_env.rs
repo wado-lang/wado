@@ -1893,6 +1893,17 @@ impl TraitEnv {
         self.supertrait_declaring_assoc_type(key, assoc_name)
     }
 
+    /// The declaration `assoc_name` names off the trait `key`, its own or a
+    /// supertrait's.
+    pub(super) fn assoc_type_named(
+        &self,
+        key: &DefId,
+        assoc_name: &str,
+    ) -> Option<&ast::AssociatedTypeDecl> {
+        let owner = self.trait_declaring_assoc_type(key, assoc_name)?;
+        self.assoc_type_decl(&owner, assoc_name)
+    }
+
     /// Which of `bounds` declares `assoc_name`, making `T::assoc_name` mean
     /// `<T as ThatTrait>::assoc_name`.
     pub(super) fn bound_declaring_assoc_type<B: Borrow<ast::TraitBound>>(

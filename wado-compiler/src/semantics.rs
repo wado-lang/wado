@@ -1066,7 +1066,7 @@ impl Semantics {
     /// The trait's or interface's member comes first, where it is loaded.
     #[must_use]
     pub fn member_family(&self, id: AstId) -> Vec<AstId> {
-        let Some((name, item)) = self.member_and_item_at(id) else {
+        let Some((member, item)) = self.member_and_item_at(id) else {
             return vec![id];
         };
         let declaring = match item {
@@ -1091,14 +1091,14 @@ impl Semantics {
             | Item::Error(_) => return vec![id],
         };
         let declaring_id = declaring.id();
-        let mut family: Vec<AstId> = member_named(declaring, name).into_iter().collect();
+        let mut family: Vec<AstId> = declared_as(declaring, member).into_iter().collect();
         for module in self.modules.values() {
             for item in &module.items {
                 if let Item::Impl(b) = item
                     && self.implemented(b).is_some_and(|d| d.id() == declaring_id)
-                    && let Some(member) = member_named(item, name)
+                    && let Some(declared) = declared_as(item, member)
                 {
-                    family.push(member);
+                    family.push(declared);
                 }
             }
         }
@@ -1108,15 +1108,12 @@ impl Semantics {
         family
     }
 
-    /// The name of the method `id` declares, with the item holding it.
-    fn member_and_item_at(&self, id: AstId) -> Option<(&str, &Item)> {
+    /// The member `id` declares, with the item holding it.
+    fn member_and_item_at(&self, id: AstId) -> Option<(Member<'_>, &Item)> {
         let module = self.modules.get(self.module_of_id(id)?)?;
-        module.items.iter().find_map(|item| match item.bodies() {
-            ItemBodies::Functions(functions) => functions
-                .iter()
-                .find(|f| f.id == id)
-                .map(|f| (f.name.as_str(), item)),
-            ItemBodies::Test(_) | ItemBodies::Global(_) | ItemBodies::None => None,
+        module.items.iter().find_map(|item| {
+            let (_, member) = members(item).find(|(declared, _)| *declared == id)?;
+            Some((member, item))
         })
     }
 
@@ -2129,12 +2126,49 @@ fn register_user_cm_bindings<H: CompilerHost>(
         .map_or_else(|msg| refuse(Code::UnknownType, msg), |()| true)
 }
 
-/// The method `item` declares under `name`.
-fn member_named(item: &Item, name: &str) -> Option<AstId> {
-    match item.bodies() {
-        ItemBodies::Functions(functions) => functions.iter().find(|f| f.name == name).map(|f| f.id),
-        ItemBodies::Test(_) | ItemBodies::Global(_) | ItemBodies::None => None,
-    }
+/// Where `item` declares `member`.
+fn declared_as(item: &Item, member: Member<'_>) -> Option<AstId> {
+    members(item)
+        .find(|(_, declared)| *declared == member)
+        .map(|(id, _)| id)
+}
+
+/// What an `impl` answers a trait's member by. A function and an associated
+/// type of one name are two members.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Member<'a> {
+    Function(&'a str),
+    AssocType(&'a str),
+}
+
+/// The functions and associated types `item` declares.
+fn members(item: &Item) -> impl Iterator<Item = (AstId, Member<'_>)> {
+    let functions = match item.bodies() {
+        ItemBodies::Functions(functions) => functions,
+        ItemBodies::Test(_) | ItemBodies::Global(_) | ItemBodies::None => &[],
+    };
+    let (declared, bound) = match item {
+        Item::Trait(t) => (t.associated_types.as_slice(), [].as_slice()),
+        Item::Impl(b) => ([].as_slice(), b.associated_types.as_slice()),
+        Item::Use(_)
+        | Item::Function(_)
+        | Item::Struct(_)
+        | Item::Enum(_)
+        | Item::Variant(_)
+        | Item::Flags(_)
+        | Item::Newtype(_)
+        | Item::TupleTypeDecl(_)
+        | Item::BuiltinTypeDecl(_)
+        | Item::Resource(_)
+        | Item::Interface(_)
+        | Item::World(_)
+        | Item::Test(_)
+        | Item::Global(_)
+        | Item::Error(_) => Default::default(),
+    };
+    (functions.iter().map(|f| (f.id, Member::Function(&f.name))))
+        .chain((declared.iter()).map(|t| (t.id, Member::AssocType(&t.name))))
+        .chain((bound.iter()).map(|t| (t.id, Member::AssocType(&t.name))))
 }
 
 /// True when `b` is an `impl` on `want_type` and — if `want_trait` is set —
@@ -2228,28 +2262,35 @@ mod tests {
              impl A { fn own(&self) -> i32 { return 3; } }
              interface Tick { fn tick() -> i32; }
              struct H {}
-             impl Tick for H { fn tick(&mut self) -> i32 { resume 1 } }",
+             impl Tick for H { fn tick(&mut self) -> i32 { resume 1 } }
+             trait Both { type both; fn both(&self) -> i32; }
+             impl Both for A { type both = i32; fn both(&self) -> i32 { return 1; } }",
             &host,
             Some("entry.wado"),
         ));
         let entry = &sem.modules[&sem.entry_module_source];
-        let ids_of = |name: &str| -> Vec<AstId> {
+        let ids_of = |member: Member<'_>| -> Vec<AstId> {
             entry
                 .items
                 .iter()
-                .filter_map(|item| member_named(item, name))
+                .filter_map(|item| declared_as(item, member))
                 .collect()
         };
-        let go = ids_of("go");
+        let go = ids_of(Member::Function("go"));
         assert_eq!(go.len(), 3);
         for id in &go {
             assert_eq!(sem.member_family(*id), go);
         }
-        let tick = ids_of("tick");
+        let tick = ids_of(Member::Function("tick"));
         assert_eq!(tick.len(), 2);
         assert_eq!(sem.member_family(tick[1]), tick);
-        let own = ids_of("own");
+        let own = ids_of(Member::Function("own"));
         assert_eq!(sem.member_family(own[0]), own);
+        for both in [Member::Function("both"), Member::AssocType("both")] {
+            let ids = ids_of(both);
+            assert_eq!(ids.len(), 2);
+            assert_eq!(sem.member_family(ids[1]), ids);
+        }
     }
 
     /// A stdlib module served from the snapshot reads the snapshot's facts in

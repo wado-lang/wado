@@ -136,14 +136,13 @@ struct TypeReferences<'e, 'a, H: CompilerHost>(&'e mut Elaborator<'a, H>);
 impl<H: CompilerHost> AstVisitor<'_> for TypeReferences<'_, '_, H> {
     fn visit_type(&mut self, ty: &ast::Type) {
         let site = match ty {
-            ast::Type::Named(t) => Some(t.id),
+            ast::Type::Named(t) | ast::Type::TypePackSpread(t) => Some(t.id),
             ast::Type::Generic(t) => Some(t.id),
             ast::Type::NamespacedGeneric(t) => Some(t.id),
             ast::Type::Function(_)
             | ast::Type::Tuple(_)
             | ast::Type::Reference(_)
             | ast::Type::MutReference(_)
-            | ast::Type::TypePackSpread(..)
             | ast::Type::Infer(_)
             | ast::Type::Error(_) => None,
         };
@@ -156,6 +155,12 @@ impl<H: CompilerHost> AstVisitor<'_> for TypeReferences<'_, '_, H> {
     fn visit_trait_bounds(&mut self, bounds: &[ast::TraitBound]) {
         for bound in bounds {
             self.0.record_type_name_reference(bound.id);
+            let Some(trait_) = self.0.tysys.resolutions.bound_decl(bound) else {
+                continue;
+            };
+            for binding in &bound.assoc_types {
+                (self.0).record_assoc_type_reference(binding.id, trait_, &binding.name);
+            }
         }
         ast::walk_trait_bounds(self, bounds);
     }
@@ -651,20 +656,38 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.insert_reference(use_id, def_id);
     }
 
-    /// Record a case path's `owner` for reify, and its use→def edges; a namespace
-    /// path's leading segments are the import's.
+    /// Record a case path's `owner` for reify, and its use→def edges.
     pub(super) fn record_case_path(&mut self, ident: &IdentExpr, owner: DefId, case_ast_id: AstId) {
         self.record_case_owner(ident.id, owner);
-        match ident.segments.as_slice() {
-            [] => self.record_reference_to_def(ident.id, case_ast_id),
-            [_, case] if ident.has_inferred_qualifier() => {
-                self.record_reference_to_def(case.id, case_ast_id);
-            }
-            [prefix, case] => {
-                self.record_type_name_reference(prefix.id);
-                self.record_reference_to_def(case.id, case_ast_id);
-            }
-            [.., case] => self.record_reference_to_def(case.id, case_ast_id),
+        self.record_owner_reference(ident);
+        let case = ident.segments.last().map_or(ident.id, |segment| segment.id);
+        self.record_reference_to_def(case, case_ast_id);
+    }
+
+    /// Record the use→def edge of the type `ident` names its member on:
+    /// `Color` in `Color::Red` and in `ns::Color::Red`.
+    pub(super) fn record_owner_reference(&mut self, ident: &IdentExpr) {
+        if let Some(owner) = ident.owner_segment() {
+            self.record_type_name_reference(owner.id);
+        }
+    }
+
+    /// [`Self::record_item_reference_by_name`] for the item the path `ident`
+    /// names: at the whole path, which the walks read, and at the segment
+    /// spelling the item, which a cursor lands on.
+    pub(super) fn record_item_path(&mut self, ident: &IdentExpr) {
+        self.record_item_reference_by_name(ident.id, &ident.name);
+        if let Some(item) = ident.segments.last() {
+            self.record_item_reference_by_name(item.id, &ident.name);
+        }
+    }
+
+    /// Record the use→def edge of the associated type `name`, written at
+    /// `site`, that `trait_` declares or inherits.
+    pub(super) fn record_assoc_type_reference(&mut self, site: AstId, trait_: DefId, name: &str) {
+        let declared = self.tysys.trait_env.assoc_type_named(&trait_, name);
+        if let Some(declared) = declared.map(|decl| decl.id) {
+            self.record_reference_to_def(site, declared);
         }
     }
 

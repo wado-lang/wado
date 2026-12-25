@@ -380,6 +380,7 @@ fn payload_ast_type(payload: TypeId, tt: &TypeTable, registry: &CmInterfaceRegis
             ast::Type::Generic(GenericType {
                 id: AstId::fresh(),
                 name,
+                name_span: synth_span(),
                 args,
                 span: synth_span(),
             })

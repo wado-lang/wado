@@ -1335,16 +1335,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         CalleeRef::effect_operation(defs, op.decl, op.op)
     }
 
-    /// Record the receiver segment of `Type::member` as a type name, as written
-    /// where it is the only prefix, else under the `effective` name it reached.
-    fn record_receiver_reference(&mut self, ident: &ast::IdentExpr, effective: &str) {
-        match ident.segments.as_slice() {
-            [receiver, _] => self.record_type_name_reference(receiver.id),
-            [first, ..] => self.record_item_reference_by_name(first.id, effective),
-            [] => {}
-        }
-    }
-
     /// What the prefix of the qualified case path `ident` names, at `turbofish`
     /// or at what `expected` supplies.
     pub(super) fn case_owner_of_path(
@@ -2073,7 +2063,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(receiver) = &receivers.static_method_receiver else {
             return ControlFlow::Continue(());
         };
-        let Some((prefix, method_name)) = effective_name.rsplit_once("::") else {
+        let Some((_, method_name)) = effective_name.rsplit_once("::") else {
             return ControlFlow::Continue(());
         };
         match self.qualified_answer(receiver, method_name) {
@@ -2087,9 +2077,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 ControlFlow::Break(self.resolve_args_without_callee(&call.args, ctx))
             }
             QualifiedAnswer::Method => {
-                if receivers.prefix_receiver.is_some() {
-                    self.record_receiver_reference(ident, prefix);
-                }
                 let type_args = self.resolve_turbofish_args(&call.type_args);
                 ControlFlow::Break(self.resolve_qualified_call_parts(
                     Qualifier::Type(receiver),
@@ -2166,6 +2153,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         expected_type: Option<TypeId>,
         pretyped_args: Option<Vec<TypeId>>,
     ) -> ControlFlow<TypeId, TypeId> {
+        // Ahead of every stage, since any of them may answer the call.
+        self.record_owner_reference(ident);
         let callee_kind =
             self.classify_callee_path(call, ident, ctx, expected_type, pretyped_args.as_deref())?;
         let effective_name = callee_kind.effective_name();
@@ -2177,14 +2166,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected_type,
             receivers: &receivers,
         };
-        // The `Type` of `ns::Type::method`. Every stage below records the
-        // owner's edge only for the two-segment spelling.
-        if receivers.prefix_receiver.is_none()
-            && receivers.static_method_receiver.is_some()
-            && let Some(owner) = ident.owner_segment()
-        {
-            self.record_type_name_reference(owner.id);
-        }
         if pretyped_args.is_none() {
             self.resolve_call_if_callee_is_instance_method(site, ctx)?;
         }
@@ -2533,7 +2514,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && self.is_static_method_at(receiver, method_name)
             && let Some(receiver_type) = self.static_receiver_type_as_written(site, prefix)
         {
-            self.record_prefix_receiver_reference(site, prefix);
             return ControlFlow::Break(self.resolve_static_method_path_call(
                 site,
                 receiver,
@@ -2553,7 +2533,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .decl()
                 .and_then(|def| self.flags_members_through_newtype(def))
         {
-            self.record_prefix_receiver_reference(site, prefix);
             if !self.flags_constant_call_is_bare(
                 effective_name,
                 resolved_args.args.len(),
@@ -2574,7 +2553,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && let Some(converted) =
                 self.convert_without_impl(call.id, receiver_type, arg_type, true)
         {
-            self.record_prefix_receiver_reference(site, prefix);
             if self.reject_surplus_turbofish(method_name, 0, call.type_args.len(), call.span) {
                 return ControlFlow::Break(TypeTable::ERROR);
             }
@@ -2585,12 +2563,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // operation as a static method on the interface and mangles a body
         // nothing declares.
         if let Some(op) = effect_op {
-            // An interface is no receiver, so the qualifier is recorded here:
-            // the segment ahead of the operation names the interface.
-            if let [.., effect, _] = ident.segments.as_slice() {
-                let decl = self.tysys.resolutions.defs().ast_id(op.decl);
-                self.record_reference_to_def(effect.id, decl);
-            }
             let (use_id, span) = ident
                 .segments
                 .last()
@@ -2732,14 +2704,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return ControlFlow::Continue(self.callee_in_module(&ModuleSource::rt(), name));
         }
         ControlFlow::Continue(None)
-    }
-
-    /// Records the `Type` of `Type::method` as a type name. The owner segment
-    /// of `ns::Type::method` is recorded where the call's path is first read.
-    fn record_prefix_receiver_reference(&mut self, site: PathCall<'_>, prefix: &str) {
-        if site.receivers.prefix_receiver.is_some() {
-            self.record_receiver_reference(site.ident, prefix);
-        }
     }
 
     /// Settles a function call's type arguments: what the turbofish left open

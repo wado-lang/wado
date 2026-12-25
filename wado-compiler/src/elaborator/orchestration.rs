@@ -308,11 +308,7 @@ impl AstVisitor<'_> for BoundBindingsChecked<'_> {
                 self.errors.push(miscount);
             }
             for binding in &bound.assoc_types {
-                let declared = self
-                    .trait_env
-                    .trait_declaring_assoc_type(&trait_, &binding.name)
-                    .and_then(|owner| self.trait_env.assoc_type_decl(&owner, &binding.name));
-                match declared {
+                match self.trait_env.assoc_type_named(&trait_, &binding.name) {
                     None => self.errors.push(TypeError::AssocTypeNotInTrait {
                         trait_name: bound.written_name(),
                         assoc_name: binding.name.clone(),

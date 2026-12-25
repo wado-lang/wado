@@ -5,8 +5,8 @@
 //! builder rather than every consumer. The semantic facts live elsewhere.
 
 use crate::ast::{
-    AstId, AstVisitor, Expr, Function, ImplBlock, Item, Module, Pattern, walk_expr, walk_function,
-    walk_item, walk_pattern,
+    AstId, AstVisitor, EffectsSource, Expr, Function, GenericParam, ImplBlock, Item, Module,
+    Pattern, walk_expr, walk_function, walk_generic_params, walk_item, walk_pattern,
 };
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::token::Span;
@@ -55,6 +55,10 @@ pub struct AstIndex {
     /// them as `SymbolKind::Function` entries, so consumers reach them
     /// through the symbol table rather than here.
     function_locations: IndexMap<AstId, FunctionLocation>,
+    /// The nodes the source does not spell: a parameter the parser mints, an
+    /// effect a method inherits from its trait's head. Each spans source that
+    /// spells something else, so no position names one.
+    unwritten: IndexSet<AstId>,
 }
 
 impl AstIndex {
@@ -106,7 +110,7 @@ impl AstIndex {
     pub fn ast_id_at(&self, line: usize, column: usize) -> Option<AstId> {
         let mut best: Option<(AstId, Span)> = None;
         for (&id, &span) in &self.spans {
-            if !span.contains(line, column) {
+            if !span.contains(line, column) || self.unwritten.contains(&id) {
                 continue;
             }
             match best {
@@ -146,6 +150,12 @@ impl AstVisitor<'_> for IndexBuilder {
         walk_item(self, item);
     }
 
+    fn visit_generic_params(&mut self, params: &[GenericParam]) {
+        let unwritten = params.iter().filter(|p| !p.is_written()).map(|p| p.id);
+        self.index.unwritten.extend(unwritten);
+        walk_generic_params(self, params);
+    }
+
     fn visit_function(&mut self, func: &Function) {
         // Record the function's own name span. Top-level `Item::Function`
         // already gets this via `record_item_name_spans`, but impl-block
@@ -159,6 +169,10 @@ impl AstVisitor<'_> for IndexBuilder {
         }
         for tp in &func.type_params {
             self.record_name_span(tp.id, tp.name_span);
+        }
+        if func.effects_source == EffectsSource::Inherited {
+            let inherited = func.effects.iter().map(|effect| effect.id);
+            self.index.unwritten.extend(inherited);
         }
         walk_function(self, func);
     }

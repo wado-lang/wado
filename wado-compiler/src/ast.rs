@@ -1339,7 +1339,7 @@ pub fn walk_type<'ast, V: AstVisitor<'ast>>(v: &mut V, ty: &'ast Type) {
     match ty {
         Type::Named(t) => v.visit_id(t.id, t.span),
         Type::Generic(t) => {
-            v.visit_id(t.id, t.span);
+            v.visit_id(t.id, t.name_span);
             for a in &t.args {
                 v.visit_type(a);
             }
@@ -4880,6 +4880,8 @@ impl NamedType {
 pub struct GenericType {
     pub id: AstId,
     pub name: String,
+    /// Span of just the name token. `span` covers the whole `Name<T>`.
+    pub name_span: Span,
     pub args: Vec<Type>,
     pub span: Span,
 }
@@ -5091,6 +5093,7 @@ pub struct GenericParam {
     pub bounds: Vec<TraitBound>,
     /// Default type (e.g., `T = []` or `Effects = []`)
     pub default: Option<Type>,
+    /// Span of the name with what marks it, `..T` or `effect E`.
     pub span: Span,
 }
 

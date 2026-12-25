@@ -1388,7 +1388,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .map(|&(_, _, ty, mutable)| (ty, mutable))
         });
         if let Some((ty, mutable)) = global {
-            self.record_item_reference_by_name(ident.id, &ident.name);
+            self.record_item_path(ident);
             if mutable {
                 self.sem.types.mutable_global_reads.insert(ident.id);
             }
@@ -1689,7 +1689,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ident: &ast::IdentExpr,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        self.record_item_reference_by_name(ident.id, &ident.name);
+        self.record_item_path(ident);
 
         // Naming the function without calling it resolves the same declaration
         // a call does, so it gets the same answer: a reason instead of a value.
