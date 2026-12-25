@@ -191,6 +191,18 @@ internal fn assert_failed(message: String) -> ! {
     panic(message);
 }
 
+/// An assertion failure's report so far, `text`, with what one of its slots
+/// holds and the text `after` it. The `assert` desugar chains one call per slot.
+#[compiler_item("assert_slot")]
+#[coverage(off)]
+internal fn assert_slot(text: String, slot: String, after: String) -> String {
+    let mut out = String::with_capacity(text.len() + slot.len() + after.len());
+    out.push_str(&text);
+    out.push_str(&slot);
+    out.push_str(&after);
+    return out;
+}
+
 /// `builtin::i64_add128` for `-f no-wide-arithmetic`, which V8 lacks: the
 /// carry out of the low word is an unsigned compare.
 #[compiler_item("i64_add128_soft")]

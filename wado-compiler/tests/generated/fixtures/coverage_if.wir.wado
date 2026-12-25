@@ -22,11 +22,11 @@ type "functype//core:rt/coverage_probe$cold0" = fn(i32, i32);  // TypeId(8)
 
 type "functype//core:rt/coverage_probe$specialized0$dae[id]" = fn();  // TypeId(9)
 
-type "functype//core:rt/coverage_probe$specialized2$dae[id]" = fn();  // TypeId(10)
+type "functype//core:rt/coverage_probe$specialized1$dae[id]" = fn();  // TypeId(10)
 
-type "functype//core:rt/coverage_probe$specialized3$dae[id]" = fn();  // TypeId(11)
+type "functype//core:rt/coverage_probe$specialized2$dae[id]" = fn();  // TypeId(11)
 
-type "functype//core:rt/coverage_probe$specialized5$dae[id]" = fn();  // TypeId(12)
+type "functype//core:rt/coverage_probe$specialized3$dae[id]" = fn();  // TypeId(12)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(13)
 
@@ -59,8 +59,8 @@ fn "./coverage_if.wado/$cm_export__$test_0_positive_and_zero"() {
     };
     "core:rt/coverage_probe$specialized0$dae[id]"();
     "core:rt/coverage_probe$specialized2$dae[id]"();
+    "core:rt/coverage_probe$specialized1$dae[id]"();
     "core:rt/coverage_probe$specialized3$dae[id]"();
-    "core:rt/coverage_probe$specialized5$dae[id]"();
     len = builtin::array_len(global:core:rt::COVERAGE_COUNTS);
     id = 0;
     b0: block {
@@ -103,6 +103,19 @@ fn "core:rt/coverage_probe$specialized0$dae[id]"() {
     "core:rt/coverage_probe$cold0"(1, len);
 }
 
+fn "core:rt/coverage_probe$specialized1$dae[id]"() {
+    let len: i32;
+    let count: i64;
+    if 5 < local.tee len(builtin::array_len(global:core:rt::COVERAGE_COUNTS)) {
+        if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, 5)) != 0_i64 {
+            builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 5, count + 1_i64);
+            return;
+        }
+    }
+    cold_path;
+    "core:rt/coverage_probe$cold0"(5, len);
+}
+
 fn "core:rt/coverage_probe$specialized2$dae[id]"() {
     let len: i32;
     let count: i64;
@@ -117,19 +130,6 @@ fn "core:rt/coverage_probe$specialized2$dae[id]"() {
 }
 
 fn "core:rt/coverage_probe$specialized3$dae[id]"() {
-    let len: i32;
-    let count: i64;
-    if 5 < local.tee len(builtin::array_len(global:core:rt::COVERAGE_COUNTS)) {
-        if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, 5)) != 0_i64 {
-            builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 5, count + 1_i64);
-            return;
-        }
-    }
-    cold_path;
-    "core:rt/coverage_probe$cold0"(5, len);
-}
-
-fn "core:rt/coverage_probe$specialized5$dae[id]"() {
     let len: i32;
     let count: i64;
     if 8 < local.tee len(builtin::array_len(global:core:rt::COVERAGE_COUNTS)) {
