@@ -460,11 +460,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(159)
 
-type "functype//core:json/core:json/JsonDeserializer::take_scanned_run$sroa[self.input,return]" = fn(ref Array<u8>, i32, i32, i32, i32, bool) -> [i32, ref null "core:prelude/string.wado//String", ref null "core:serde//DeserializeError"];  // TypeId(160)
+type "functype//core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]" = fn(ref Array<u8>, i32, i32, i32) -> [i32, i32, bool];  // TypeId(160)
 
-type "functype//core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]" = fn(ref Array<u8>, i32, i32, i32) -> [i32, i32, bool];  // TypeId(161)
+type "functype//core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]" = fn(ref Array<u8>, i32, i32, ref "core:prelude/string.wado//String", i32, i32, bool) -> ref null "core:serde//DeserializeError";  // TypeId(161)
 
-type "functype//core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]" = fn(ref Array<u8>, i32, i32, ref "core:prelude/string.wado//String", i32, i32, bool) -> ref null "core:serde//DeserializeError";  // TypeId(162)
+type "functype//core:json/core:json/JsonDeserializer::take_scanned_run$sroa[self.input,return]" = fn(ref Array<u8>, i32, i32, i32, i32, bool) -> [i32, ref null "core:prelude/string.wado//String", ref null "core:serde//DeserializeError"];  // TypeId(162)
 
 type "functype//core:serde/./opt_deref_of_taken_reference_is_dropped.wado/Size^core:serde/Deserialize::deserialize<core:json/JsonDeserializer>$sroa[return]$specialized0" = fn(ref "core:json//JsonDeserializer") -> [i32, ref null "./opt_deref_of_taken_reference_is_dropped.wado//Size", ref null "core:serde//DeserializeError"];  // TypeId(163)
 
@@ -3897,17 +3897,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
     builtin::array_copy<u8>(self.repr, start_7, other.repr, 0, 3);
 }
 
-fn "core:json/core:json/JsonDeserializer::take_scanned_run$sroa[self.input,return]"($mv$self$repr, $mv$self$start, $mv$self$end, start, end, valid) {
-    let s: ref "core:prelude/string.wado//String";
-    let $match_7: ref null "core:serde//DeserializeError";
-    if @likely(ref.is_null(local.tee $match_7("core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]"($mv$self$repr, $mv$self$start, $mv$self$end, local.tee s(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(end - start), used: 0 }), start, end, valid)))) {
-    } else {
-        cold_path;
-        return 1, ref.null none, ref.as_non_null($match_7);
-    }
-    return 0, s, ref.null none;
-}
-
 fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"($mv$self$repr, $mv$self$start, $mv$self$end, from) {
     let b_6: i32;
     let b0_21: u8;
@@ -3918,20 +3907,20 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"($mv$
     $mv$self$end = $mv$self$end - $mv$self$start;
     valid = 1;
     stop = -1;
-    b509: block {
-        l510: loop {
-            break_if b509 from >= $mv$self$end;
+    b508: block {
+        l509: loop {
+            break_if b508 from >= $mv$self$end;
             if (local.tee b_6(builtin::array_get_value<u8>($mv$self$repr, $mv$self$start + from)) - 32) <u 96 {
                 if (b_6 == 34) | (b_6 == 92) {
                     stop = b_6;
-                    break b509;
+                    break b508;
                 }
                 from = from + 1;
-                continue l510;
+                continue l509;
             }
             if b_6 < 32 {
                 stop = b_6;
-                break b509;
+                break b508;
             }
             b_6 = from + 1;
             $cse_81 = from + 2;
@@ -4051,10 +4040,10 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"($mv$
                 cold_path;
                 valid = 0;
                 from = from + 1;
-                continue l510;
+                continue l509;
             }
             from = from + b_6;
-            continue l510;
+            continue l509;
         };
     };
     return from, stop, valid;
@@ -4088,6 +4077,17 @@ fn "core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]"($
         builtin::array_copy<u8>(dst.repr, end, $mv$self$repr, start, $mv$self$start);
     };
     return ref.null none;
+}
+
+fn "core:json/core:json/JsonDeserializer::take_scanned_run$sroa[self.input,return]"($mv$self$repr, $mv$self$start, $mv$self$end, start, end, valid) {
+    let s: ref "core:prelude/string.wado//String";
+    let $match_7: ref null "core:serde//DeserializeError";
+    if @likely(ref.is_null(local.tee $match_7("core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]"($mv$self$repr, $mv$self$start, $mv$self$end, local.tee s(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(end - start), used: 0 }), start, end, valid)))) {
+    } else {
+        cold_path;
+        return 1, ref.null none, ref.as_non_null($match_7);
+    }
+    return 0, s, ref.null none;
 }
 
 fn "core:serde/./opt_deref_of_taken_reference_is_dropped.wado/Size^core:serde/Deserialize::deserialize<core:json/JsonDeserializer>$sroa[return]$specialized0"(d) {

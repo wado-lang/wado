@@ -190,17 +190,17 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(57)
 
 type "functype//core:prelude/list.wado/$hole_fmt$core:prelude/list.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(58)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(59)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:prelude/string.wado/Utf8Error>$sroa[f.buf]" = fn(ref "core:prelude/string.wado//String");  // TypeId(59)
 
-type "functype//core:prelude/string.wado/$field_ref$core:prelude/string.wado/Utf8Error$i32$sroa[v.valid_up_to]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(60)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(60)
 
-type "functype//core:prelude/string.wado/$field_ref$core:prelude/string.wado/Utf8Error$core:prelude/option.wado/Option<i32>$sroa[v.error_len]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>";  // TypeId(61)
+type "functype//core:prelude/string.wado/$field_ref$core:prelude/string.wado/Utf8Error$i32$sroa[v.valid_up_to]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(61)
 
-type "functype//core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(62)
+type "functype//core:prelude/string.wado/$field_ref$core:prelude/string.wado/Utf8Error$core:prelude/option.wado/Option<i32>$sroa[v.error_len]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>";  // TypeId(62)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(63)
+type "functype//core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(63)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:prelude/string.wado/Utf8Error>$sroa[f.buf]" = fn(ref "core:prelude/string.wado//String");  // TypeId(64)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(64)
 
 type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(65)
 
@@ -284,9 +284,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_v
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len$specialized0$sroa[bytes.repr]" = fn(ref Array<u8>, i32) -> i32;  // TypeId(105)
 
-type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/option.wado//Option<i32>", ref null "core:prelude/format.wado//Formatter");  // TypeId(106)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked$specialized0$sroa[bytes.repr]" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//Utf8Error";  // TypeId(106)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked$specialized0$sroa[bytes.repr]" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//Utf8Error";  // TypeId(107)
+type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/option.wado//Option<i32>", ref null "core:prelude/format.wado//Formatter");  // TypeId(107)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(108)
 
@@ -988,6 +988,11 @@ fn "core:prelude/list.wado/$hole_fmt$core:prelude/list.wado/$tmpl$ebaa20f4a908b5
     }
 }
 
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:prelude/string.wado/Utf8Error>$sroa[f.buf]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Utf8Error"), used: 9 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
+}
+
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
@@ -1035,11 +1040,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i3
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(payload, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-}
-
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:prelude/string.wado/Utf8Error>$sroa[f.buf]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Utf8Error"), used: 9 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
 fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
@@ -1712,6 +1712,19 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len$s
     return 3;
 }
 
+fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked$specialized0$sroa[bytes.repr]"(bytes, prefix) {
+    let $contract_arg_1: i32;
+    if prefix >= 0 {
+        return struct.new "core:prelude/string.wado//Utf8Error" { valid_up_to: prefix, error_len: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$4 };
+    }
+    if @unlikely(((1 <= local.tee $contract_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len$specialized0$sroa[bytes.repr]"(bytes, local.tee prefix(-1 - prefix)))) & ($contract_arg_1 <= 3)) == 0) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/Utf8Error::invalid$contract_report0"($contract_arg_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1079"), used: 29 });
+        unreachable;
+    }
+    return struct.new "core:prelude/string.wado//Utf8Error" { valid_up_to: prefix, error_len: struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $contract_arg_1 } };
+}
+
 fn "core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
     let $sroa_$sroa_$tuple_0_0_64_case_name_67: ref "core:prelude/string.wado//String";
     let $sroa_$sroa_$tuple_0_1_65_case_name_70: ref "core:prelude/string.wado//String";
@@ -1728,19 +1741,6 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/t
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_65_case_name_70);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"("core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]"(self, 1).value, f);
     }
-}
-
-fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked$specialized0$sroa[bytes.repr]"(bytes, prefix) {
-    let $contract_arg_1: i32;
-    if prefix >= 0 {
-        return struct.new "core:prelude/string.wado//Utf8Error" { valid_up_to: prefix, error_len: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$4 };
-    }
-    if @unlikely(((1 <= local.tee $contract_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len$specialized0$sroa[bytes.repr]"(bytes, local.tee prefix(-1 - prefix)))) & ($contract_arg_1 <= 3)) == 0) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/Utf8Error::invalid$contract_report0"($contract_arg_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1079"), used: 29 });
-        unreachable;
-    }
-    return struct.new "core:prelude/string.wado//Utf8Error" { valid_up_to: prefix, error_len: struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $contract_arg_1 } };
 }
 
 export fn "./cm_import_byte_list_newtype.wado/$cm_export__run" as "run"
