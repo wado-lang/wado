@@ -1272,20 +1272,22 @@ fn group_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 
 /// `BatchNormalization` in inference, "Y = (X - input_mean) / sqrt(input_var +
 /// epsilon) * scale + B", in f32 rounded once. Training updates running
-/// statistics, so it is refused: an output past `Y`, a `training_mode`, or before
-/// opset 7 an `is_test` of 0. Before opset 9, `spatial = 0` gives each statistic
-/// the shape of X's axes past the batch, which broadcasts as it stands.
+/// statistics, so it is refused: a place for an output past `Y`, which stays
+/// where the output is not kept, a `training_mode`, or before opset 7 an
+/// `is_test` of 0. At opset 7, `spatial = 0` gives each statistic the shape of
+/// X's axes past the batch, which broadcasts as it stands.
 fn batch_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let since = decomposed.since;
     let trains = since < 7 && decomposed.int_attr("is_test")? == 0
         || since >= 14 && decomposed.int_attr("training_mode")? != 0;
-    if trains || node.outputs.into_iter().skip(1).any(|o| o != "") {
+    if trains || node.outputs.len() > 1 {
         return Result::Err(`${node.site()}: trains, which updates its running statistics`);
     }
-    // Only the running statistics read it.
+    // Only training reads these, but for `spatial` at opset 7.
     decomposed.attr("momentum");
-    let spatial = since >= 9 || decomposed.int_attr("spatial")? != 0;
+    decomposed.attr("spatial");
+    let spatial = since != 7 || decomposed.int_attr("spatial")? != 0;
     let given = node.inputs[0];
     body.computes_in(ElementKind::F32);
     let statistic = |body: &mut FunctionBody, index: i32| -> String {
@@ -1544,17 +1546,20 @@ fn depth_to_space(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resul
     let node = decomposed.node;
     let x = node.inputs[0];
     let [block, depth_first] = blocks_read(decomposed)?;
-    let split: List<i64> = if depth_first { [block, block, -1] } else { [-1, block, block] };
-    let order: List<i64> = if depth_first { [0, 3, 4, 1, 5, 2] } else { [0, 1, 4, 2, 5, 3] };
+    let sides = body.ints([block, block]);
     let batch = body.extents(&x, 0, Option::Some(1));
+    // Not a `-1`, which would owe a count of the elements that fits in 64 bits.
+    let channels = body.binary(_::Div, &body.extents(&x, 1, Option::Some(2)), &body.ints([block * block]));
     let space = body.extents(&x, 2, null);
-    let blocks = body.shaped(&x, [batch, body.ints(split), space]);
+    let split: List<String> = if depth_first {
+        [batch, sides, channels, space];
+    } else {
+        [batch, channels, sides, space];
+    };
+    let order: List<i64> = if depth_first { [0, 3, 4, 1, 5, 2] } else { [0, 1, 4, 2, 5, 3] };
+    let blocks = body.shaped(&x, split);
     let moved = body.node(_::Transpose, [blocks], [ints_holder("perm", &order)]);
-    let y = body.shaped(&moved, [
-        batch,
-        body.ints([-1]),
-        body.binary(_::Mul, &space, &body.ints([block, block])),
-    ]);
+    let y = body.shaped(&moved, [batch, channels, body.binary(_::Mul, &space, &sides)]);
     body.output(y, &node);
     return Result::Ok(());
 }
@@ -1567,12 +1572,14 @@ fn space_to_depth(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resul
     let [block, depth_first] = blocks_read(decomposed)?;
     let side = body.ints([block]);
     let batch = body.extents(&x, 0, Option::Some(1));
+    let channels = body.extents(&x, 1, Option::Some(2));
     let height = body.binary(_::Div, &body.extents(&x, 2, Option::Some(3)), &side);
     let width = body.binary(_::Div, &body.extents(&x, 3, null), &side);
-    let blocks = body.shaped(&x, [body.extents(&x, 0, Option::Some(2)), height, side, width, side]);
+    let blocks = body.shaped(&x, [batch, channels, height, side, width, side]);
     let order: List<i64> = if depth_first { [0, 3, 5, 1, 2, 4] } else { [0, 1, 3, 5, 2, 4] };
     let moved = body.node(_::Transpose, [blocks], [ints_holder("perm", &order)]);
-    body.output(body.shaped(&moved, [batch, body.ints([-1]), height, width]), &node);
+    let depth = body.binary(_::Mul, &channels, &body.ints([block * block]));
+    body.output(body.shaped(&moved, [batch, depth, height, width]), &node);
     return Result::Ok(());
 }
 

@@ -291,12 +291,17 @@ Over a symbol, it stops the build unless the dividend is never negative and the
 divisor is a positive number. There truncating rounds down, and a derived symbol
 rounds down.
 
+A `SpaceToDepth` stops the build where the height or the width is a symbol,
+since stage 0 cannot show that the blocks times their size fill the axis. A
+`dims` option that binds both builds it.
+
 A value `compute` computes from the symbols, an extent or an owed slack, must
 fit `i64` with every symbol as large as a length can be, or the build stops.
 That bound takes each symbol apart from the others, so it also stops a length
 the inputs bound together. `[N, M, 3]` flattened is `3 * N * M` elements, which
 no input carrying `N` and `M` on one tensor takes past a list, and still stops
-the build.
+the build. So does a `GroupNormalization` over a symbolic height and width with
+more than one channel to a group, whose mean counts the elements of a group.
 
 A `dim_param` spells arithmetic only in the whitespace-separated form The Graph
 Is ONNX gives. `past_sequence_length+1` is one opaque name, and so is any

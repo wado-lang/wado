@@ -1012,6 +1012,37 @@ test "a block rearrangement scales each symbolic axis of space" {
     assert y.contains("=2,") && y.contains("2 * H") && y.contains("2 * W"), y;
 }
 
+test "a block rearrangement owes the run no count of its elements" {
+    for let [image, node] of [
+        ["float[N, 8, H, W] X", "DepthToSpace <blocksize = 2> (X)"],
+        ["float[N, 8, H, W] X", "DepthToSpace <blocksize = 2, mode = \"CRD\"> (X)"],
+        ["float[N, 2, 4, 6] X", "SpaceToDepth <blocksize = 2> (X)"],
+    ] {
+        let source = `<ir_version: 7, opset_import: ["" : 13]> g (${image}) => (float[?, ?, ?, ?] Y) {
+            Y = ${node}
+        }`;
+        assert infer(read(&source).unwrap()).unwrap().checked.owed.is_empty(), node;
+    }
+}
+
+test "a SpaceToDepth over a symbolic height or width stops the build" {
+    for let image of ["float[1, 2, H, 4] X", "float[1, 2, 4, W] X"] {
+        assert y_of(13, image, "float[?, ?, ?, ?]", "SpaceToDepth <blocksize = 2> (X)") matches { Err(_) }, image;
+    }
+}
+
+test "BatchNormalization's spatial shapes its statistics at opset 7 alone" {
+    let y = |opset: i32, attrs: String| y_of(
+        opset,
+        "float[2, 3, 5] X, float[3] S",
+        "float[2, 3, 5]",
+        `BatchNormalization <${attrs}> (X, S, S, S, S)`,
+    );
+    assert y(6, "is_test = 1, spatial = 0") matches { Ok(_) };
+    assert y(7, "spatial = 1") matches { Ok(_) };
+    assert y(7, "spatial = 0") matches { Err(_) };
+}
+
 test "a channel count the blocks, the groups or the scale do not fit stops the build" {
     let image = "float[2, 6, 4, 5] X, float[6] S, float[5] B";
     for let node of [
