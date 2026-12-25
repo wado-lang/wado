@@ -2390,6 +2390,7 @@ fn call_site_effects(
         returns: None,
         body: None,
     };
+    // A path may name a method too, whose call is a dispatch, read below.
     let defs = index.resolutions.defs();
     if let Expr::Ident(ident) = callee
         && let Some(def) = sem.referenced_symbol(ident.name_id())

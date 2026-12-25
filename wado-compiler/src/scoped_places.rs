@@ -281,7 +281,7 @@ impl Checker<'_> {
             fn visit_expr(&mut self, expr: &Expr) {
                 match expr {
                     Expr::Ident(ident) => {
-                        self.1.extend(self.0.sem.referenced_symbol(ident.name_id()))
+                        self.1.extend(self.0.sem.referenced_symbol(ident.name_id()));
                     }
                     Expr::Call(_) | Expr::MethodCall(_) | Expr::StaticMethodCall(_) => {
                         self.2 = true;
