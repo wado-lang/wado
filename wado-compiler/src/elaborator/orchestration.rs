@@ -65,9 +65,7 @@ use crate::elaborator::{
 use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_loaded_import;
-use crate::name::{
-    FqTypeName, SHARED_TYPE_NAME, contract_holder_name, namespace_member_alias, namespaced_name,
-};
+use crate::name::{contract_holder_name, namespace_member_alias, namespaced_name};
 use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
@@ -1431,9 +1429,8 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
     /// Reports each operator impl written outside the prelude that gives a
     /// reference an operator: one for `&T` or `&mut T`, since the prelude's
     /// blanket impls are the only operators a reference has, and one taking a
-    /// reference or a `Shared<T>` as its operand, since a reference or a cell
-    /// paired with a value has none. The orphan rule already refuses one for
-    /// `Shared<T>`.
+    /// reference as its operand, since a reference paired with a value has
+    /// none.
     fn report_operator_impls_on_references(&self) {
         let Self {
             type_table,
@@ -1450,7 +1447,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 .filter_map(|item| table.compiler_items().trait_def(item))
                 .collect()
         };
-        let shared = FqTypeName::builtin(SHARED_TYPE_NAME);
         for header in trait_env.impl_headers.values() {
             if header.module.is_prelude() {
                 continue;
@@ -1469,7 +1465,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 written
                     .arg_ids
                     .iter()
-                    .any(|arg| !arg.references().is_empty() || arg.head_only() == shared)
+                    .any(|arg| !arg.references().is_empty())
             }) {
                 TypeError::OperatorImplWithReferenceOperand {
                     trait_ref: written_type_source(&written.ty),

@@ -268,7 +268,7 @@ impl Checker<'_, '_> {
             let element = self
                 .sem
                 .types
-                .ref_pointee(reference.type_id)
+                .referent(reference.type_id)
                 .expect("an accessor lends a reference");
             self.judge(site, reference, self.lent_reach(element), span);
         } else {
@@ -283,11 +283,16 @@ impl Checker<'_, '_> {
         }
     }
 
+    fn is_cell_or_reference_to_one(&self, expr: &TirExpr) -> bool {
+        let types = &self.sem.types;
+        types.is_cell(types.peel_refs(expr.type_id))
+    }
+
     /// What a lend of a place of type `lent` writes: a place holding a
-    /// reference or a cell is written in what it names, which no binding's
-    /// `mut` governs.
+    /// reference is written in what it names, which no binding's `mut`
+    /// governs.
     fn lent_reach(&self, lent: TypeId) -> Reach {
-        if self.sem.types.names_elsewhere(lent) {
+        if self.sem.types.is_reference(lent) {
             Reach::Referent
         } else {
             Reach::Part
@@ -343,13 +348,11 @@ impl Checker<'_, '_> {
                 container(args)
             } else if let Some((step_taken, base)) = step(at) {
                 match step_taken {
+                    // What a cell holds is written through a `&` and without
+                    // `mut`, so nothing on the way to it refuses the write.
+                    Step::Field if self.is_cell_or_reference_to_one(base) => return None,
                     Step::Field | Step::Payload | Step::Index => reach = reach.into_part(),
-                    // A shared cell is written through a `&` and without
-                    // `mut`, so nothing on the way to it refuses the write;
-                    // a reference is judged below.
-                    Step::Deref if self.sem.types.ref_kind(base.type_id).is_none() => {
-                        return None;
-                    }
+                    // The reference is judged below.
                     Step::Deref => {}
                     // A borrow on the way lends the place it is taken of,
                     // which its own check judges.

@@ -72,15 +72,15 @@ struct Gauge {
 
 // A write behind a cell element is no write to the element.
 fn bump_first<B: Index<i32, Output = Shared<Gauge>>>(gauges: B) {
-    gauges[0].tally.bump();
-    gauges[0].tally.n += 5;
+    gauges[0].value.tally.bump();
+    gauges[0].value.tally.n += 5;
 }
 
 test "a write through a cell element needs no IndexMut bound" {
     let g = Shared::new(Gauge { tally: Tally { n: 0 } });
     let gauges: List<Shared<Gauge>> = [g];
     bump_first(gauges);
-    assert g.tally.n == 6;
+    assert g.value.tally.n == 6;
 }
 
 test {

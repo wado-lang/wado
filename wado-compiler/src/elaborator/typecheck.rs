@@ -143,10 +143,8 @@ fn check_at(
     if actual_is_ref && expected_is_ref {
         let actual_is_mut = type_table.is_spelled_mut_ref(actual);
         let expected_is_mut = type_table.is_spelled_mut_ref(expected);
-        // &mut T -> &T is ok; &T -> &mut T is not. A cell passes for a `&T`,
-        // and only a cell for a cell.
-        let is_cell = |ty| matches!(type_table.get(ty), ResolvedType::Shared(_));
-        if !actual_is_mut && expected_is_mut || is_cell(expected) && !is_cell(actual) {
+        // &mut T -> &T is ok; &T -> &mut T is not.
+        if !actual_is_mut && expected_is_mut {
             return TypeCheckResult::Incompatible;
         }
         if actual_inner != expected_inner {
@@ -674,7 +672,6 @@ fn heads_apart(actual: TypeId, expected: TypeId, type_table: &TypeTable) -> bool
         | ResolvedType::Function { .. }
         | ResolvedType::Tuple(_)
         | ResolvedType::BuiltinArray(_)
-        | ResolvedType::Shared(_)
         | ResolvedType::Newtype { .. }
         | ResolvedType::Flags { .. } => Some(type_table.get(id)),
         _ => None,
@@ -720,8 +717,7 @@ fn same_constructor_args(
 ) -> Option<(&[TypeId], &[TypeId])> {
     match (type_table.get(actual), type_table.get(expected)) {
         (ResolvedType::Tuple(a), ResolvedType::Tuple(e)) => Some((a.as_slice(), e.as_slice())),
-        (ResolvedType::BuiltinArray(a), ResolvedType::BuiltinArray(e))
-        | (ResolvedType::Shared(a), ResolvedType::Shared(e)) => {
+        (ResolvedType::BuiltinArray(a), ResolvedType::BuiltinArray(e)) => {
             Some((std::slice::from_ref(a), std::slice::from_ref(e)))
         }
         _ => match (
@@ -972,16 +968,16 @@ impl TypeSystem {
         }
     }
 
-    /// The type `*r` has for an `r` of type `reference`: what a `&mut` or a
-    /// cell refers to, or what a `&` refers to as a holder of the `&` sees it;
-    /// `None` where `*` does not apply.
+    /// The type `*r` has for an `r` of type `reference`: what a `&mut` refers
+    /// to, or what a `&` refers to as a holder of the `&` sees it; `None`
+    /// where `*` does not apply.
     pub(crate) fn dereferenced(&self, reference: TypeId) -> Option<TypeId> {
         let outer = {
             let tt = self.type_table.borrow();
             tt.get(tt.representation_head(reference)).clone()
         };
         match outer {
-            ResolvedType::MutRef(referent) | ResolvedType::Shared(referent) => Some(referent),
+            ResolvedType::MutRef(referent) => Some(referent),
             ResolvedType::Ref(referent) => Some(self.shared_view(referent)),
             _ => None,
         }

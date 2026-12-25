@@ -17,8 +17,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, LocalMethodName, MethodName, RefKind, SHARED_TYPE_NAME, TUPLE_TYPE_NAME,
-    display_generic_name,
+    ARRAY_TYPE_NAME, LocalMethodName, MethodName, RefKind, TUPLE_TYPE_NAME, display_generic_name,
 };
 use crate::source_place::{self, Step, Write, reachable_subscripts};
 use crate::tir::{
@@ -361,7 +360,7 @@ impl TypeSystem {
     /// Whether `id` is a newtype over a reference (`type H = &mut T`).
     pub(crate) fn wraps_reference(&self, id: TypeId) -> bool {
         let tt = self.type_table.borrow();
-        matches!(tt.get(id), ResolvedType::Newtype { .. }) && tt.ref_pointee(id).is_some()
+        matches!(tt.get(id), ResolvedType::Newtype { .. }) && tt.is_reference(id)
     }
 
     /// The reference a newtype over one wraps, or `id` itself.
@@ -387,7 +386,7 @@ impl TypeSystem {
     /// `id` read through one reference, if it is represented as one: a newtype
     /// over a reference is that reference.
     pub(crate) fn through_ref(&self, id: TypeId) -> TypeId {
-        self.type_table.borrow().ref_pointee(id).unwrap_or(id)
+        self.type_table.borrow().referent(id).unwrap_or(id)
     }
 
     /// The type whose impl of one of `traits` answers `id`: `id` read through
@@ -1135,9 +1134,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ResolvedType::BuiltinArray(elem) => {
                 (ARRAY_TYPE_NAME.to_string(), None, Some(vec![*elem]), None)
             }
-            ResolvedType::Shared(held) => {
-                (SHARED_TYPE_NAME.to_string(), None, Some(vec![*held]), None)
-            }
             // Unit type () - search for impl blocks in loaded modules
             ResolvedType::Unit => (UNIT_TYPE_NAME.to_string(), None, None, None),
             // An enum: the declaration is the whole receiver, so its head names
@@ -1280,7 +1276,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether an `impl` block accepts a receiver with these type arguments —
     /// its target's concrete positions must match, and its type parameters'
     /// bounds must hold.
-    pub(super) fn impl_block_applies(
+    fn impl_block_applies(
         &self,
         def: DefId,
         receiver: TypeId,
@@ -2507,20 +2503,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             || self.place_crosses_cell(inner)
     }
 
-    /// Whether a step out of a base of type `ty` dereferences a cell: an
-    /// explicit `*` crosses the outermost layer alone, a field or subscript
-    /// step every one.
+    /// Whether a step out of a base of type `ty` reaches the `value` of a
+    /// cell: a field step crosses every reference on the way, and an explicit
+    /// `*` reaches the cell itself.
     pub(super) fn crosses_cell(&self, ty: TypeId, explicit_deref: bool) -> bool {
         let table = self.tysys.type_table.borrow();
-        let mut layer = table.representation_head(ty);
-        loop {
-            let inner = match table.get(layer) {
-                ResolvedType::Shared(_) => return true,
-                ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) if !explicit_deref => *inner,
-                _ => return false,
-            };
-            layer = table.representation_head(inner);
-        }
+        !explicit_deref && table.is_cell(table.peel_refs(ty))
     }
 
     /// Point `name` at another type, keeping the bounds it carries. A name
@@ -4354,8 +4342,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             | ResolvedType::Tuple(type_args) = table.get(receiver)
             {
                 type_args.clone()
-            } else if let ResolvedType::Shared(held) = table.get(receiver) {
-                vec![*held]
             } else {
                 Vec::new()
             }

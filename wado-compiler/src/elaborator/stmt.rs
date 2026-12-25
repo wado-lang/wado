@@ -1241,6 +1241,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             return None;
         };
+        // TODO: `cells` rewrites no pattern on a cell.
+        if (self.tysys.type_table.borrow()).is_compiler_struct(head, CompilerItem::Shared) {
+            let _ = self.emit(TypeError::InvalidPattern {
+                message: "a struct pattern on a `Shared` is not supported yet; read its `value`"
+                    .to_string(),
+                span,
+            });
+            return None;
+        }
         let name_matches = type_name.is_none_or(|written| {
             let matches = self.tysys.pattern_qualifier_matches(type_name_id, head);
             if !matches {
@@ -2661,17 +2670,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 );
             }
         } else {
-            // A cell walks as the `&mut` it is stored as, unless it holds an
-            // iterator that is not `RefMut`: no `&mut` of that lasts across
-            // turns, so the loop keeps the cell instead.
-            let walks_cell = self.loop_keeps_cell(iterable_type_id);
-            let iterable_type_id = if walks_cell {
-                iterable_type_id
-            } else {
-                let mut tt = self.tysys.type_table.borrow_mut();
-                tt.cell_mut_ref(iterable_type_id)
-                    .unwrap_or(iterable_type_id)
-            };
             let in_place = if is_enumerate {
                 None
             } else {
@@ -2726,8 +2724,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .into_iter()
                     .any(|(item, _)| implements(self, ty, item))
             };
-            let implements_into_iter = walks_cell
-                || walks(iterable_type_id)
+            let implements_into_iter = walks(iterable_type_id)
                 || walks(inner_type_id)
                 || matches!(
                     self.tysys.type_table.borrow().get(iterable_type_id),
@@ -2962,11 +2959,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let reference_states_its_walk = reference_starts_its_walk
             || self.reference_states(into_iter_receiver_type, CompilerItem::IntoIterator);
         // A loop walks an iterator as it stands, a reference advancing what
-        // it points to, and so a cell holding an iterator, whose `next`
-        // advances what it holds.
-        let walks_cell = self.loop_keeps_cell(into_iter_receiver_type);
-        let walks_operand = walks_cell
-            || in_place.is_some()
+        // it points to.
+        let walks_operand = in_place.is_some()
             || !reference_states_its_walk
                 && iterator.as_ref().is_some_and(|trait_| {
                     self.tysys.type_implements_trait(
@@ -3039,10 +3033,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
 
         // Iterator-trait conformance check, mirroring the pre-refactor
-        // surface error. A `ForOf` state answers `next` without being one, and
-        // so does a cell holding an iterator.
+        // surface error. A `ForOf` state answers `next` without being one.
         if !walks_value
-            && !walks_cell
             && !iterator.is_some_and(|trait_| {
                 self.tysys
                     .type_implements_trait(&self.annotate_ctx, iter_type, &trait_)
@@ -3075,14 +3067,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // `$iter_N.next()` — dispatch on the `$iter_N` local, no AST. A
         // `ForOf` state turns by its own `next`; anything else is an
-        // iterator, whose turn is `Iterator::next`. A kept cell's is that of
-        // what it holds, which no method an impl gives the cell answers for.
-        let next_receiver = if walks_cell {
-            let cell_ref = self.tysys.type_table.borrow_mut().cell_mut_ref(iter_type);
-            cell_ref.expect("a kept cell")
-        } else {
-            iter_type
-        };
+        // iterator, whose turn is `Iterator::next`.
         let next_trait = if walks_value {
             None
         } else {
@@ -3090,7 +3075,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let next_outcome = self.resolve_method_call_with(
             MethodCallInput {
-                receiver: next_receiver,
+                receiver: iter_type,
                 receiver_ast: None,
                 method_name: "next",
                 method_id: None,
@@ -3304,30 +3289,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                                 .impl_reaches_instance(&self.annotate_ctx, entry, operand)
                         })
                 })
-            })
-    }
-
-    /// Whether a loop over `operand` keeps it as a cell and advances what it
-    /// holds by a call each turn: it holds an iterator that the `&mut` the
-    /// cell is stored as does not walk, since that iterator is not `RefMut`.
-    fn loop_keeps_cell(&self, operand: TypeId) -> bool {
-        let Some(cell_ref) = self.tysys.type_table.borrow_mut().cell_mut_ref(operand) else {
-            return false;
-        };
-        let held = self
-            .tysys
-            .type_table
-            .borrow()
-            .spelled_ref_pointee(cell_ref)
-            .expect("a `&mut`");
-        self.tysys
-            .compiler_trait(CompilerItem::Iterator)
-            .is_some_and(|iterator| {
-                let implements = |ty: TypeId| {
-                    self.tysys
-                        .type_implements_trait(&self.annotate_ctx, ty, &iterator)
-                };
-                implements(held) && !implements(cell_ref)
             })
     }
 

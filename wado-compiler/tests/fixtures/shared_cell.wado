@@ -18,87 +18,81 @@ struct Counter {
 }
 
 fn hit(c: &Counter) {
-    *c.hits += 1;
+    c.hits.value += 1;
+}
+
+fn bump(n: &mut i32) {
+    *n += 1;
 }
 
 test "a cell is written without mut, and through a &" {
     let c = Shared::new(1);
-    *c = 2;
-    assert *c == 2;
+    c.value = 2;
+    assert c.value == 2;
 
     let counter = Counter { hits: Shared::new(0) };
     hit(&counter);
     hit(&counter);
-    assert *counter.hits == 2;
+    assert counter.hits.value == 2;
 }
 
 test "a copy of a cell is the same cell" {
     let a = Shared::new(1);
     let b = a;
-    *b = 5;
-    assert *a == 5;
+    b.value = 5;
+    assert a.value == 5;
 
     let counter = Counter { hits: a };
     let copy = counter;
-    *copy.hits = 9;
-    assert *counter.hits == 9;
-    assert *a == 9;
+    copy.hits.value = 9;
+    assert counter.hits.value == 9;
+    assert a.value == 9;
 
-    let separate = Shared::new(*a);
-    *separate = 0;
-    assert *a == 9;
+    let separate = Shared::new(a.value);
+    separate.value = 0;
+    assert a.value == 9;
 }
 
-test "new takes a copy of its argument" {
+test "new and a literal take a copy of what they are given" {
     let mut p = Point { x: 1, y: 2 };
     let c = Shared::new(p);
+    let d = Shared { value: p };
     p.x = 100;
-    assert c.x == 1;
+    assert c.value.x == 1;
+    assert d.value.x == 1;
 }
 
-test "== compares what two cells hold, and ref_eq whether they are one" {
+test "ref_eq says whether two cells are one" {
     let a = Shared::new(1);
     let b = a;
     let c = Shared::new(1);
-    assert a == b;
-    assert a == c;
-    assert a != Shared::new(2);
-    assert ref_eq(a, b);
-    assert !ref_eq(a, c);
+    assert a.value == c.value;
+    assert ref_eq(&a, &b);
+    assert !ref_eq(&a, &c);
 }
 
-test "an index and a for loop dereference a cell" {
-    let c = Shared::new([1, 2, 3] as List<i32>);
-    c[0] = 9;
-    assert c[0] == 9;
-    assert c.len() == 3;
+test "value is a place like any other field" {
+    let hits = Shared::new(0);
+    let same = hits;
+    bump(&mut hits.value);
+    assert same.value == 1;
+
+    let list = Shared::new([1, 2, 3] as List<i32>);
+    list.value[0] = 9;
+    assert list.value[0] == 9;
 
     let points = Shared::new([Point { x: 1, y: 2 }] as List<Point>);
-    for let p of points {
+    for let p of &mut points.value {
         p.x += 10;
     }
-    assert points[0].sum() == 13;
-}
+    assert points.value[0].sum() == 13;
 
-test "a field access and a method call dereference a cell" {
     let p = Shared::new(Point { x: 1, y: 2 });
-    p.x = 10;
-    assert p.sum() == 12;
-    p.bump();
-    assert p.x == 11;
-
     let q = p;
-    q.y = 0;
-    assert p.sum() == 11;
-}
-
-test "a struct holding a cell compares what its cells hold" {
-    let hits = Shared::new(0);
-    let a = Counter { hits };
-    let b = Counter { hits: Shared::new(0) };
-    let c = Counter { hits: Shared::new(1) };
-    assert a == b;
-    assert a != c;
+    p.value.x = 10;
+    p.value.bump();
+    q.value.y = 0;
+    assert p.value.sum() == 11;
 }
 
 test "a cell inspects as what it holds, and defaults where that does" {
@@ -108,12 +102,12 @@ test "a cell inspects as what it holds, and defaults where that does" {
     assert `${p:?}` == "Shared(Point { x: 1, y: 2 })";
 
     let d: Shared<i32> = Shared::default();
-    assert *d == 0;
+    assert d.value == 0;
 }
 
 fn bump_all(cells: &List<Shared<i32>>) {
     for let c of cells {
-        **c += 1;
+        c.value += 1;
     }
 }
 
@@ -121,8 +115,8 @@ test "a cell in a list is the one its copies are" {
     let a = Shared::new(1);
     let cells: List<Shared<i32>> = [a, Shared::new(10)];
     bump_all(&cells);
-    assert *a == 2;
-    assert *cells[1] == 11;
+    assert a.value == 2;
+    assert cells[1].value == 11;
 }
 
 struct Shape {
@@ -130,47 +124,31 @@ struct Shape {
 }
 
 fn nudge(shape: &Shape) {
-    shape.origin.x += 1;
-    shape.origin.bump();
+    shape.origin.value.x += 1;
+    shape.origin.value.bump();
 }
 
 test "a path through a cell is writable under a &" {
     let shape = Shape { origin: Shared::new(Point { x: 0, y: 0 }) };
     nudge(&shape);
-    assert shape.origin.x == 2;
+    assert shape.origin.value.x == 2;
 
     let points: List<Shared<Point>> = [shape.origin];
-    points[0].bump();
-    points[0].y = 7;
-    assert shape.origin.sum() == 10;
+    points[0].value.bump();
+    points[0].value.y = 7;
+    assert shape.origin.value.sum() == 10;
 }
 
-test "a field access and a method call read through every cell and reference" {
+test "a cell holds a reference, or another cell" {
     let p = Point { x: 6, y: 2 };
     let read_only = Shared::new(&p);
-    assert read_only.sum() == 8;
+    assert read_only.value.sum() == 8;
 
     let inner = Shared::new(Point { x: 1, y: 2 });
     let outer = Shared::new(inner);
-    outer.x = 5;
-    outer.bump();
-    assert inner.x == 6;
-}
-
-trait Area with () {
-    fn area(&self) -> i32;
-}
-
-impl Area for Point {
-    fn area(&self) -> i32 {
-        return self.x * self.y;
-    }
-}
-
-test "a qualified call takes a cell as the receiver it holds" {
-    let c = Shared::new(Point { x: 2, y: 3 });
-    assert Area::area(&c) == 6;
-    assert Area::area(&Shared::new(c)) == 6;
+    outer.value.value.x = 5;
+    outer.value.value.bump();
+    assert inner.value.x == 6;
 }
 
 type Tally = Shared<i32>;
@@ -179,15 +157,14 @@ type Origin = Shared<Point>;
 test "a newtype over a cell is a cell" {
     let t: Tally = Shared::new(1) as Tally;
     let u = t;
-    *u += 1;
-    assert *t == 2;
-    assert t == u;
+    u.value += 1;
+    assert t.value == 2;
+    assert ref_eq(&t, &u);
 
     let o = Shared::new(Point { x: 1, y: 2 }) as Origin;
-    assert o.x == 1;
-    o.x = 5;
-    o.bump();
-    assert o.sum() == 8;
+    o.value.x = 5;
+    o.value.bump();
+    assert o.value.sum() == 8;
     assert `${o:?}` == "Shared(Point { x: 6, y: 2 }) as Origin";
 }
 
@@ -198,8 +175,8 @@ variant Watcher {
 
 fn x_of(watcher: &Watcher) -> i32 {
     return match watcher {
-        Idle(p) => p.x,
-        Busy(p) => p.x,
+        Idle(p) => p.value.x,
+        Busy(p) => p.value.x,
     };
 }
 
@@ -209,11 +186,11 @@ test "a cell bound by a pattern under a & is still the cell" {
     assert x_of(&watchers[0]) == 7;
     for let w of watchers {
         match w {
-            Idle(q) => { q.y = 1; },
-            Busy(q) => { q.y = 2; },
+            Idle(q) => { q.value.y = 1; },
+            Busy(q) => { q.value.y = 2; },
         }
     }
-    assert p.y == 2;
+    assert p.value.y == 2;
 }
 
 struct Task {
@@ -224,17 +201,17 @@ struct Task {
 test "a fn mut a cell holds is called without mut" {
     let mut count = 0;
     let task = Shared::new(Task { runs: 0, step: || { count += 1; } });
-    (task.step)();
-    (task.step)();
-    task.runs += 2;
+    (task.value.step)();
+    (task.value.step)();
+    task.value.runs += 2;
     assert count == 2;
-    assert task.runs == 2;
+    assert task.value.runs == 2;
 }
 
 test "a closure captures a cell and writes it without being fn mut" {
     let c = Shared::new(0);
-    let inc = || { *c += 1; };
+    let inc = || { c.value += 1; };
     inc();
     inc();
-    assert *c == 2;
+    assert c.value == 2;
 }

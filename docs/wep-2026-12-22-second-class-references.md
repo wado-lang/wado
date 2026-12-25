@@ -316,11 +316,11 @@ warns where the variable is written after that and the closure is then called.
 `Shared<T>` is for what a value cannot say: several holders of one mutable
 object. A signal copied into two closures and a graph with a cycle need it.
 
-It is an ordinary `struct` in the prelude but for one mark, which the compiler
-knows and only the prelude may write. The name of the mark is provisional:
+It is an ordinary `struct` in the prelude but for one mark, which only the
+standard library may write:
 
 ```wado
-#[identity]
+#[compiler_item("shared")]
 pub struct Shared<T> {
     pub value: T,
 }
@@ -347,7 +347,7 @@ bump(&mut hits.value); // lent as any place is
 Two cells have no `==`, which could mean either of two things. The program says
 which: `a.value == b.value` compares what they hold, and `ref_eq(&a, &b)` asks
 whether they are one. `ref_eq` takes cells and nothing else, since only a cell
-has an identity.
+has an identity. Until a reference is no type, it takes any two references.
 
 ### A place written while it is lent
 
@@ -433,7 +433,7 @@ examples there quote fixtures that compile.
 - [x] `move` is accepted, the corpus writes it, and then no variable moves
   without it.
 - [x] Projections exist, and indexing goes through them.
-- [ ] `Shared<T>` is a `struct` with `value`.
+- [x] `Shared<T>` is a `struct` with `value`.
 - [ ] A closure copies what it reads and is lent what it writes, and `fn mut` is
   gone.
 - [ ] Iterators and slices are values.
@@ -466,6 +466,7 @@ examples there quote fixtures that compile.
 - `for let v of &p()`, where `p` is a projection with statements past its
   `yield`, runs those statements before the walk rather than after it. The
   roadmap's step on iterators closes this.
+- A struct pattern on a cell, `let { value } = c`, is an error.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.
