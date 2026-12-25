@@ -115,6 +115,7 @@ pub fn inject_kiln_request_adapter(
     let inputs_ty = Type::Generic(GenericType {
         id: module.alloc_ast_id(),
         name: "List".to_string(),
+        name_span: span,
         args: vec![inputs_elem],
         span,
     });
