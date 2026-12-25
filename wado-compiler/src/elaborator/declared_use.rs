@@ -6,8 +6,6 @@
 //! substitution, so what inference draws from a bound and what a check holds
 //! an argument to are one reading of it.
 
-use std::rc::Rc;
-
 use crate::ast::GenericParam;
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
@@ -82,6 +80,7 @@ impl Fill<'_> {
             .collect();
         Some(DeclaredBound {
             trait_: TraitRef::new(bound.trait_.decl, args),
+            site: bound.site,
             written: bound.written.clone(),
             members,
         })
@@ -168,11 +167,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for block in blocks {
             if let Some(frame) = self.trait_frame(block) {
                 let mut table = self.tysys.type_table.borrow_mut();
-                let given = (binding.declaring_trait == Some(block))
-                    .then(|| binding.trait_args_in(&table))
-                    .flatten()
-                    .unwrap_or_default();
-                for (id, arg) in table.frame_slots(&frame, binding.type_id, &given) {
+                for (id, arg) in table.frame_slots(&frame, binding.type_id, &[]) {
                     decl_use.slots.entry(id).or_insert(arg);
                 }
             } else if self.tysys.type_table.borrow().is_impl_block(block) {
@@ -221,6 +216,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Every supertrait clause `subject` owes for meeting `of`: those `of`
     /// lists, each followed by those its own trait lists in turn.
     pub(super) fn inherited_at(&mut self, of: &TraitRef, subject: TypeId) -> Vec<DeclaredBound> {
+        let owed = self.inherited_as_written(of, subject);
+        self.answer_in_bounds(owed)
+    }
+
+    /// [`Self::inherited_at`] with each projection a clause writes off
+    /// `subject` left open: what the frame's bounds are asked while one of
+    /// their projections is being answered.
+    pub(super) fn inherited_as_written(
+        &mut self,
+        of: &TraitRef,
+        subject: TypeId,
+    ) -> Vec<DeclaredBound> {
         let mut owed = Vec::new();
         self.collect_inherited(of, subject, &mut vec![of.decl], &mut owed);
         owed
@@ -254,18 +261,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (Some(args), Some(frame)) = (args, self.trait_frame(of.decl)) else {
             return Vec::new();
         };
-        let signatures = Rc::clone(&self.tysys.signatures);
-        let sig = (signatures.trait_sig(of.decl)).expect("a trait with a frame has a signature");
-        let clauses: Vec<DeclaredBound> = {
-            let mut table = self.tysys.type_table.borrow_mut();
-            let slots = &table.frame_slots(&frame, subject, &args);
-            let rows = BoundRows::AsWritten;
-            (sig.supertraits.iter())
-                .filter_map(|clause| Fill { slots, rows }.bound(&mut table, clause))
-                .collect()
-        };
-        (clauses.into_iter())
-            .map(|clause| clause.map_types(&mut |ty| self.answer_frame_projections(ty)))
+        let declared = self.supertrait_clauses(of.decl);
+        let mut table = self.tysys.type_table.borrow_mut();
+        let slots = &table.frame_slots(&frame, subject, &args);
+        let rows = BoundRows::AsWritten;
+        (declared.iter())
+            .filter_map(|clause| Fill { slots, rows }.bound(&mut table, clause))
             .collect()
     }
 

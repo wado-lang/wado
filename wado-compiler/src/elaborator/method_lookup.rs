@@ -824,18 +824,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<TypeId> {
         let bounds = self.frame_bounds(BoundsOf::Type(self_type_id));
         let (bound, declared) = bounds.iter().find_map(|bound| {
-            let decl = self.trait_decl_of(bound)?;
-            if decl != trait_ {
+            if bound.trait_.decl != trait_ {
                 return None;
             }
-            let sig = &self.tysys.trait_sig_of(&decl)?.method(method_name)?.sig;
+            let sig = &self.tysys.trait_sig_of(&trait_)?.method(method_name)?.sig;
             let declared = sig.decl.param_types.get(sig.first_value_param()).copied()?;
             Some((bound, declared))
         })?;
         // The same slots the dispatch binds, so the hint and the call agree on
         // what the bound means.
-        let written_self = bound.scope();
-        let slots = self.bound_slots(bound, trait_, self_type_id, written_self);
+        let slots = self.bound_slots(&bound.trait_, self_type_id);
         let substituted = self
             .tysys
             .type_table

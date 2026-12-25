@@ -98,9 +98,6 @@ pub struct TypeTable {
     /// The same bound as the frame walked last reads it: a trait default's
     /// body is walked once per implementing block, `Self` that block's target.
     fn_bounds: IndexMap<TypeParamId, TypeId>,
-    /// What each site writing a projection off a parameter (`T::Item`) names
-    /// in the frame that writes it.
-    declared_projections: IndexMap<AstId, TypeId>,
     /// How each trait spells its generic associated types' own parameters.
     assoc_param_names: IndexMap<AssocParamId, String>,
     /// The id the next [`EffectRef::Var`] takes.
@@ -136,6 +133,9 @@ pub struct TypeTable {
     /// Each trait's own frame, which its signatures and references read. See
     /// [`TraitFrame`].
     trait_frames: IndexMap<DefId, Arc<TraitFrame>>,
+    /// Each supertrait clause as its trait's own frame reads it, by where it
+    /// is written.
+    supertrait_clauses: IndexMap<AstId, DeclaredBound>,
     /// What each type erases to, from erasure on: [`Self::erase_type`]'s
     /// answers.
     erasures: TypeMap<TypeId>,
@@ -347,7 +347,6 @@ impl TypeTable {
             declared_params: IndexMap::default(),
             declared_by: IndexMap::default(),
             fn_bounds: IndexMap::default(),
-            declared_projections: IndexMap::default(),
             assoc_param_names: IndexMap::default(),
             next_effect_var: 0,
             effect_vars_solved: false,
@@ -360,6 +359,7 @@ impl TypeTable {
             reflected_generics: IndexSet::default(),
             assoc_type_sigs: IndexMap::default(),
             trait_frames: IndexMap::default(),
+            supertrait_clauses: IndexMap::default(),
             erasures: TypeMap::default(),
             erased: false,
             solver: None,
@@ -3656,19 +3656,6 @@ impl TypeTable {
         self.declared_params.get(&id)
     }
 
-    /// Record that the projection written at `site` names `ty` in the frame
-    /// being walked. The first frame to record it is the one that writes it: a
-    /// trait's default is walked again per implementing block.
-    pub fn declare_projection(&mut self, site: AstId, ty: TypeId) {
-        self.declared_projections.entry(site).or_insert(ty);
-    }
-
-    /// What [`Self::declare_projection`] recorded of `site`.
-    #[must_use]
-    pub fn declared_projection(&self, site: AstId) -> Option<TypeId> {
-        self.declared_projections.get(&site).copied()
-    }
-
     /// Record that `id`, a use site's slot, is bounded by `bound` there.
     pub fn bound_at_use(&mut self, id: TypeParamId, bound: TypeId) {
         self.declared_fn_bounds.insert(id, bound);
@@ -4391,6 +4378,17 @@ impl TypeTable {
     /// `trait_`'s frame, where it is built.
     pub fn trait_frame(&self, trait_: DefId) -> Option<&Arc<TraitFrame>> {
         self.trait_frames.get(&trait_)
+    }
+
+    /// Record the supertrait clause written at `site`.
+    pub fn register_supertrait_clause(&mut self, site: AstId, clause: DeclaredBound) {
+        self.supertrait_clauses.insert(site, clause);
+    }
+
+    /// The supertrait clause written at `site`, where it is read. One naming no
+    /// trait never is.
+    pub fn supertrait_clause(&self, site: AstId) -> Option<&DeclaredBound> {
+        self.supertrait_clauses.get(&site)
     }
 
     /// The [`InstanceKey`] of `id`.
@@ -5683,6 +5681,12 @@ impl TypeTable {
     /// literal builds.
     pub fn range_element(&self, id: TypeId, kind: RangeKind) -> Option<TypeId> {
         self.single_arg_of(id, range_item(kind))
+    }
+
+    /// Whether part of `id` names no type: not resolved yet, or already
+    /// reported.
+    pub fn names_no_type(&self, id: TypeId) -> bool {
+        self.contains_unknown(id) || self.mentions_error(id)
     }
 
     /// Check if a type contains UNKNOWN (undefined type that was not resolved).
@@ -7989,6 +7993,8 @@ impl MemberQuestion {
 #[derive(Clone, Debug)]
 pub struct DeclaredBound {
     pub trait_: TraitRef,
+    /// Where the bound is written.
+    pub site: AstId,
     /// The trait as the bound spells it, for messages.
     pub written: String,
     pub members: Vec<DeclaredMember<TypeId, Self>>,
@@ -8009,6 +8015,17 @@ impl DeclaredBound {
         reads
     }
 
+    /// Whether each type the bound writes names one.
+    #[must_use]
+    pub fn names_types(&self, table: &TypeTable) -> bool {
+        let mut named = true;
+        let _ = self.map_types(&mut |ty| {
+            named &= !table.names_no_type(ty);
+            ty
+        });
+        named
+    }
+
     /// The same bound saying only what its members at `kept` say.
     #[must_use]
     pub fn with_members_at(&self, kept: &IndexSet<usize>) -> Self {
@@ -8018,6 +8035,7 @@ impl DeclaredBound {
             .collect();
         Self {
             trait_: self.trait_.clone(),
+            site: self.site,
             written: self.written.clone(),
             members,
         }
@@ -8032,6 +8050,36 @@ impl DeclaredBound {
                 DeclaredAsk::Bounds(bounds) => bounds.iter().flat_map(Self::pins).collect(),
             })
             .collect()
+    }
+
+    /// The type the bound pins `assoc`, an associated type of `declaring`, to.
+    #[must_use]
+    pub fn pin_of(&self, declaring: DefId, assoc: &str) -> Option<TypeId> {
+        self.asks_of(declaring, assoc).find_map(|asks| match asks {
+            &DeclaredAsk::Pin { ty, .. } => Some(ty),
+            DeclaredAsk::Bounds(_) => None,
+        })
+    }
+
+    /// The bounds the bound puts on `assoc`, an associated type of `declaring`.
+    #[must_use]
+    pub fn asked_of(&self, declaring: DefId, assoc: &str) -> Vec<&Self> {
+        self.asks_of(declaring, assoc)
+            .flat_map(|asks| match asks {
+                DeclaredAsk::Pin { .. } => &[][..],
+                DeclaredAsk::Bounds(bounds) => bounds,
+            })
+            .collect()
+    }
+
+    fn asks_of(
+        &self,
+        declaring: DefId,
+        assoc: &str,
+    ) -> impl Iterator<Item = &DeclaredAsk<TypeId, Self>> {
+        (self.members.iter())
+            .filter(move |member| member.declaring == declaring && member.name == assoc)
+            .map(|member| &member.asks)
     }
 }
 
@@ -8071,6 +8119,7 @@ impl DeclaredBound {
             .collect();
         Self {
             trait_: TraitRef::new(self.trait_.decl, args),
+            site: self.site,
             written: self.written.clone(),
             members,
         }

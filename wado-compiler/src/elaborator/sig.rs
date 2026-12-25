@@ -8,7 +8,7 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::tir::{EffectParam, EffectRows, RowVar, TemplateId, TypeArgMap, TypeId, TypeParamId};
-use crate::type_table::{DeclaredBound, TypeTable};
+use crate::type_table::TypeTable;
 
 use super::sem::decls::FunctionSig;
 use crate::Span;
@@ -618,8 +618,6 @@ pub(crate) struct TraitSig {
     pub(crate) module: ModuleSource,
     /// The trait's methods, in declaration order, by name.
     pub(crate) methods: IndexMap<String, TraitMethod>,
-    /// The supertraits the trait lists itself, resolved in its own frame.
-    pub(crate) supertraits: Vec<DeclaredBound>,
 }
 
 /// One method of a `trait` declaration.

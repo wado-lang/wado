@@ -634,32 +634,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The `Assoc = [..F]` pack binding on `subject`'s bound of the reflection
-    /// trait `trait_`, resolved in the current scope. `None` when it carries
-    /// none.
+    /// trait `trait_`. `None` when it carries none.
     fn reflect_pack_bound_ty(
         &mut self,
         subject: TypeId,
         trait_: CompilerItem,
         assoc_name: &str,
     ) -> Option<TypeId> {
-        let pack_ast = self
-            .bound_assoc_bindings(subject, trait_, assoc_name)
-            .into_iter()
-            .find(|ty| {
-                matches!(ty, ast::Type::Tuple(elems)
-                    if elems.iter().any(|e| matches!(e, ast::Type::TypePackSpread(..))))
-            })?;
-        Some(self.resolve_type(&pack_ast))
+        let pins = self.bound_assoc_pins(subject, trait_, assoc_name);
+        let table = self.tysys.type_table.borrow();
+        pins.into_iter().find(|&pin| {
+            (table.as_tuple(pin)).is_some_and(|elems| {
+                (elems.iter()).any(|&elem| matches!(table.get(elem), ResolvedType::TypePack { .. }))
+            })
+        })
     }
 
-    /// What the binder `subject`'s bounds of the compiler trait `trait_` bind
-    /// its associated type `assoc_name` to, as written.
-    pub(super) fn bound_assoc_bindings(
-        &self,
+    /// What `subject`'s bounds on the compiler trait `trait_` pin its
+    /// associated type `assoc_name` to.
+    pub(super) fn bound_assoc_pins(
+        &mut self,
         subject: TypeId,
         trait_: CompilerItem,
         assoc_name: &str,
-    ) -> Vec<ast::Type> {
+    ) -> Vec<TypeId> {
         let Some(trait_def) = self
             .tysys
             .type_table
@@ -669,16 +667,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         else {
             return Vec::new();
         };
-        let bounds = self
-            .annotate_ctx
-            .trait_ctx
-            .bounds(&self.tysys.type_table.borrow(), BoundsOf::Type(subject));
-        bounds
-            .iter()
-            .filter(|b| self.tysys.resolutions.bound_decl(b) == Some(trait_def))
-            .flat_map(|b| &b.assoc_types)
-            .filter(|assoc| assoc.name == assoc_name)
-            .map(|assoc| assoc.ty.clone())
+        (self.frame_bounds(BoundsOf::Type(subject)).iter())
+            .filter(|bound| bound.trait_.decl == trait_def)
+            .filter_map(|bound| bound.pin_of(trait_def, assoc_name))
             .collect()
     }
 

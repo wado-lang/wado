@@ -29,7 +29,6 @@ use super::instantiate::{InstanceKind, Instantiation};
 use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl};
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
-use super::scope::BoundsOf;
 use super::sem::types::{CalleeParams, SelfCopiedOut, StaticMethodDispatch, impl_self_layers};
 use super::sig::MethodSig;
 use super::solver_bridge::Reach;
@@ -702,23 +701,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // `T: Ord` gives `T` its `cmp`, and `type Seq: SerializeSeq` gives
         // `S::Seq` its `element`.
-        if method_info.is_none() {
-            let bounds = self.frame_bounds(BoundsOf::Type(base_type_id));
-            if !bounds.is_empty()
-                && let Some((found_trait, info)) = self.find_method_in_trait_bounds(
-                    call_id,
-                    is_ref,
-                    &bounds,
-                    method_name,
-                    base_type_id,
-                    span,
-                    required_trait,
-                    ArgSource::Exprs(&mut probe),
-                )
-            {
-                trait_name = Some(found_trait);
-                method_info = Some(info);
-            }
+        if method_info.is_none()
+            && let Some((found_trait, info)) = self.find_method_in_trait_bounds(
+                call_id,
+                is_ref,
+                method_name,
+                base_type_id,
+                span,
+                required_trait,
+                ArgSource::Exprs(&mut probe),
+            )
+        {
+            trait_name = Some(found_trait);
+            method_info = Some(info);
         }
 
         if method_info.is_none()
