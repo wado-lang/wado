@@ -58,22 +58,21 @@ beside the roadmap and holds no item up.
    holds Loam to the specification and says why.
    - Elementwise arithmetic: `Dropout`'s mask at opsets 7 to 9, of the data's
      type, which it refuses.
-   - Reductions and scans: `ReduceLogSumExp`, `ArgMin`, `CumSum`, `CumProd`,
-     `LogCumSumExp`, `LogSoftmax` and `Hardmax`, and `ReduceMax` and
-     `ReduceMin` over bool.
-   - Normalization: `BatchNormalization`, `InstanceNormalization`,
-     `GroupNormalization`, `LpNormalization` and `LRN`.
+   - Reductions and scans: `CumSum`, `CumProd` and `LogCumSumExp`, `ReduceMax`
+     and `ReduceMin` over bool, and `ArgMin` and `ArgMax` over integers or
+     taking the last of equal elements.
+   - Normalization: `LRN`.
    - Indexing and layout: `GatherElements`, `GatherND`, `ScatterND`,
-     `ScatterElements`, `OneHot`, `Trilu`, `Tile`, `Pad`, `TopK`, `NonZero`,
-     `Compress`, `Unique`, `ReverseSequence`, `DepthToSpace`, `SpaceToDepth`,
-     `EyeLike`, `CenterCropPad`, `TensorScatter` and `BitCast`.
+     `ScatterElements` and the `Scatter` before it, `OneHot`, `Trilu`, `Tile`,
+     `Pad`, `TopK`, `NonZero`, `Compress`, `Unique`, `ReverseSequence`,
+     `EyeLike`, `CenterCropPad`, `TensorScatter`, `BitCast`, `Pack` and
+     `Unpack`.
    - Convolution, pooling and images: `ConvTranspose`, `DeformConv`,
-     `AveragePool`, `GlobalMaxPool`, `LpPool`,
-     `GlobalLpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`, `Upsample`,
-     `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression` and
-     `ImageDecoder`.
-   - Attention and its parts: `Attention`, `RotaryEmbedding`, `SwiGLU`,
-     `GeGLU`, `GroupedMatMul`, `LinearAttention` with each of its update rules,
+     `Col2Im`, `AveragePool`, `LpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`,
+     `Upsample`, `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression`
+     and `ImageDecoder`.
+   - Attention and its parts: `Attention`, `RotaryEmbedding`,
+     `GroupedMatMul`, `LinearAttention` with each of its update rules,
      and `CausalConvWithState`. The cases cover each with and without a past
      state, the ones that read a second output among them.
    - Quantization: `QuantizeLinear`, `DequantizeLinear`, `DequantizePacked`,
@@ -292,12 +291,17 @@ Over a symbol, it stops the build unless the dividend is never negative and the
 divisor is a positive number. There truncating rounds down, and a derived symbol
 rounds down.
 
+A `SpaceToDepth` stops the build where the height or the width is a symbol,
+since stage 0 cannot show that the blocks times their size fill the axis. A
+`dims` option that binds both builds it.
+
 A value `compute` computes from the symbols, an extent or an owed slack, must
 fit `i64` with every symbol as large as a length can be, or the build stops.
 That bound takes each symbol apart from the others, so it also stops a length
 the inputs bound together. `[N, M, 3]` flattened is `3 * N * M` elements, which
 no input carrying `N` and `M` on one tensor takes past a list, and still stops
-the build.
+the build. So does a `GroupNormalization` over a symbolic height and width with
+more than two channels to a group, whose mean counts the elements of a group.
 
 A `dim_param` spells arithmetic only in the whitespace-separated form The Graph
 Is ONNX gives. `past_sequence_length+1` is one opaque name, and so is any

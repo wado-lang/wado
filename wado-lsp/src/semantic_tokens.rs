@@ -495,9 +495,11 @@ impl AstVisitor<'_> for SpanCollector {
             // Both segments of `ns::Trait`, as for a namespaced type.
             self.spans.insert(bound.span.start, token_type::TYPE);
             self.spans.insert(bound.name_span.start, token_type::TYPE);
-            // `Output` in `Builder<Output = T>` names an associated type.
-            for assoc in &bound.assoc_types {
-                self.spans.insert(assoc.span.start, token_type::TYPE);
+            // `Output` in `Builder<Output = T>` and `Builder<Output: Eq>`
+            // names an associated type.
+            let pinned = bound.assoc_types.iter().map(|assoc| assoc.span);
+            for span in pinned.chain(bound.assoc_bounds.iter().map(|assoc| assoc.span)) {
+                self.spans.insert(span.start, token_type::TYPE);
             }
         }
         ast::walk_trait_bounds(self, bounds);
@@ -743,6 +745,7 @@ fn classify_ident(tokens: &[Token], index: usize, ast_spans: &AstSpans) -> (u32,
             | TokenKind::Enum
             | TokenKind::Variant
             | TokenKind::Trait
+            | TokenKind::Interface
             | TokenKind::Type
             | TokenKind::Flags
             | TokenKind::Resource
@@ -1159,12 +1162,26 @@ mod tests {
         assert_eq!(kind_of(&tokens, src, 1, "Opt"), token_type::TYPE);
     }
 
-    /// `Output` in `Builder<Output = T>` names an associated type.
+    /// Without the semantics a declaration's keyword says what its name is.
+    #[test]
+    fn an_interface_declares_a_type() {
+        let src = "interface Log {}\ninterface from {}\n";
+        let tokens = compute(src, None);
+        assert_eq!(kind_of(&tokens, src, 0, "Log"), token_type::TYPE);
+        assert_eq!(kind_of(&tokens, src, 1, "from"), token_type::TYPE);
+    }
+
+    /// `Output` names an associated type in `Builder<Output = T>` and in
+    /// `Builder<Output: Eq>`.
     #[test]
     fn an_associated_type_binding_is_a_type() {
-        let src = "fn f<\n    B: Builder<Output = i32>,\n>() {}\n";
-        let tokens = compute(src, None);
-        assert_eq!(kind_of(&tokens, src, 1, "Output"), token_type::TYPE);
+        for src in [
+            "fn f<\n    B: Builder<Output = i32>,\n>() {}\n",
+            "fn f<\n    B: Builder<Output: Eq>,\n>() {}\n",
+        ] {
+            let tokens = compute(src, None);
+            assert_eq!(kind_of(&tokens, src, 1, "Output"), token_type::TYPE);
+        }
     }
 
     /// A type pack's member sits in a type position and is one — at its

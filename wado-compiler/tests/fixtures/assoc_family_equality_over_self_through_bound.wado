@@ -32,10 +32,10 @@ impl Maker for M {
     }
 }
 
-fn eager<K: Maker>(k: &K) -> Box {
+fn eager<K: Maker, H: Holder<Item = K::Item<i32>>>(k: &K) -> H {
     return k.made(1);
 }
 
 test "a family application over Self" {
-    assert eager(&M { v: 0 }).v == 3;
+    assert eager::<M, Box>(&M { v: 0 }).v == 3;
 }

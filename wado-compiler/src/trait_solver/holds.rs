@@ -4,10 +4,12 @@
 use super::candidates::{bound_candidates, bound_candidates_at_any_args, precedence};
 use super::open::{OpenQuestions, Question};
 use super::program::{
-    AssocId, DerivationRequest, Env, Fact, ImplDef, ImplId, ImplOrigin, ParamArgs, ParamBound, Pin,
-    Program, RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var, WrittenArgs,
+    Asked, AssocId, DerivationRequest, Env, Fact, ImplDef, ImplId, ImplOrigin, ParamArgs,
+    ParamBound, ParamDef, Program, RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var,
+    WrittenArgs,
 };
 use super::rank::{Selection, rank};
+use super::type_list::TypeList;
 use crate::hashmap::{IndexMap, IndexSet};
 use std::cell::{Cell, RefCell};
 use std::mem;
@@ -214,63 +216,16 @@ pub fn args_at_members(program: &Program, env: &Env, args: &WrittenArgs) -> Writ
     args.map(|arg| query.normalized(arg))
 }
 
-/// What the bounds in force on the parameter at `index` pin `trait_`'s
-/// `assoc` to, among the bounds whose arguments `at` admits: `None` where
-/// they pin none, or disagree.
-fn stated_pin(
-    env: &Env,
-    index: u32,
-    trait_: TraitDeclId,
-    assoc: AssocId,
-    at: impl Fn(&WrittenArgs) -> bool,
-) -> Option<SolverType> {
-    let mut stated = (env.param_assoc.get(index as usize).into_iter().flatten())
-        .filter(|eq| eq.trait_ == trait_ && eq.assoc == assoc && at(&eq.args))
-        .map(|eq| &eq.ty);
-    let first = stated.next()?;
-    stated.all(|other| other == first).then(|| first.clone())
-}
-
-/// Whether a pin a bound on `subject` writes at its arguments states the
-/// member of `trait_` at `args`: the bound's arguments answer for those.
-fn pinned_at<'a>(
-    program: &'a Program,
-    subject: &'a SolverType,
-    trait_: TraitDeclId,
-    args: &'a WrittenArgs,
-) -> impl Fn(&WrittenArgs) -> bool + 'a {
-    move |written| {
-        let bound = ParamBound {
-            trait_,
-            args: written.clone(),
-        };
-        bound_answers(program, subject, &bound, trait_, args) == Verdict::Holds(())
-    }
-}
-
-/// Whether `ty`'s `trait_` at `args` binds `assoc` to `expected`, as a pin
-/// reads the member, and where not, the member it binds instead. `None`
-/// where the trait does not hold, which the bound reports itself, or where
-/// the answer has no member to read.
-pub fn assoc_is(
-    program: &Program,
-    env: &Env,
-    ty: &SolverType,
-    trait_: TraitDeclId,
-    args: &WrittenArgs,
-    assoc: AssocId,
-    expected: &SolverType,
-) -> Option<Result<(), SolverType>> {
+/// Whether `a` and `b` are one type, each projection read as `env` answers it.
+/// `None` where one is left standing that no impl answers.
+#[must_use]
+pub fn same_type(program: &Program, env: &Env, a: &SolverType, b: &SolverType) -> Option<bool> {
     let mut query = Query::new(program, env);
-    let Verdict::Holds(held) = query.holds(ty, trait_, args) else {
+    let (a, b) = (query.normalized(a), query.normalized(b));
+    if names_unanswered(&a) || names_unanswered(&b) {
         return None;
-    };
-    let actual = query.member_of(ty, trait_, args, assoc, &held)?;
-    Some(if Unifier::new(0).unify(expected, &actual) {
-        Ok(())
-    } else {
-        Err(actual)
-    })
+    }
+    Some(Unifier::new(0).unify(&a, &b))
 }
 
 /// What a receiver's trait answers of one of its associated types.
@@ -353,9 +308,12 @@ pub fn member(
 /// variable: normalizing left it standing, so no impl answers it.
 #[must_use]
 pub fn names_unanswered(ty: &SolverType) -> bool {
+    if !ty.contents().projection {
+        return false;
+    }
     match ty {
         SolverType::Projection { base, args, .. } => {
-            !(base.mentions(&|_| true) || base.is_open()) || args.iter().any(names_unanswered)
+            !(base.contents().param || base.is_open()) || args.iter().any(names_unanswered)
         }
         SolverType::Decl(_, inner) | SolverType::Tuple(inner) => inner.iter().any(names_unanswered),
         SolverType::Ref { inner, .. } => names_unanswered(inner),
@@ -606,6 +564,14 @@ impl<'a> Query<'a> {
         let trait_def = program.traits.get(&trait_);
         if trait_def.is_some_and(|def| def.holds_for_all) {
             return Verdict::Holds(Holds::default());
+        }
+        // A projection a pin or an impl answers is that answer, which holds
+        // more than the bounds on the projection say.
+        if matches!(ty, SolverType::Projection { .. }) {
+            let read = self.normalized(ty);
+            if read != *ty {
+                return self.holds_at(&read, trait_, args, subject);
+            }
         }
         // Where a rule holds at some instance of the variables, no answer
         // fails; where one fails at some instance, none holds.
@@ -915,22 +881,25 @@ impl<'a> Query<'a> {
         let pins_on = |index: usize| {
             def.params
                 .iter()
-                .flat_map(|p| &p.pins)
-                .filter(move |pin| pin.ty.mentions_param(index as u32))
+                .flat_map(ParamDef::pins)
+                .filter(move |(_, pinned)| pinned.mentions_param(index as u32))
         };
-        // A parameter only a pin supplies is bound by the answer to the bound
-        // carrying the pin, so the ones the target binds go first.
+        // A bound may name a parameter only a pin supplies, wherever the
+        // header writes the two, so the pins bind before any bound is asked.
         let from_pin: Vec<bool> = bindings.iter().map(Option::is_none).collect();
-        let order: Vec<usize> = (0..def.params.len())
-            .filter(|&i| !from_pin[i])
-            .chain((0..def.params.len()).filter(|&i| from_pin[i]))
-            .collect();
-        for index in order {
+        if !self.settle_bindings(def, &mut bindings, &mut deferred, &mut unifier) {
+            return refuted(refutation_assumes || unifier.undecided);
+        }
+        // One they leave open may yet be bound by the answer to the bound
+        // carrying its pin, so it waits for the bound ones.
+        let (bound, open): (Vec<usize>, Vec<usize>) =
+            (0..def.params.len()).partition(|&index| bindings[index].is_some());
+        for index in bound.into_iter().chain(open) {
             let param = &def.params[index];
             // Only a pin on a member channel descends into the type's members;
             // any other associated type is no part of it.
             let through_member = from_pin[index]
-                && pins_on(index).any(|pin| program.member_channels.contains(&pin.assoc));
+                && pins_on(index).any(|(assoc, _)| program.member_channels.contains(&assoc));
             // One the answers leave unbound reads a projection off a
             // parameter, and is bound at monomorphization with its bound
             // (WEP 2026-03-14).
@@ -973,44 +942,50 @@ impl<'a> Query<'a> {
                     // variable there: the call's inference settles it, and no
                     // impl at any argument refutes the block now.
                     let asks_call_var = Cell::new(false);
-                    let args: WrittenArgs = bound
-                        .args
-                        .iter()
-                        .map(|arg| {
-                            self.at_bindings(arg, &bindings, &unifier)
-                                .unwrap_or_else(|| {
-                                    arg.map_params(&|i| {
-                                        let own =
-                                            bindings[i as usize].as_ref().map(Binding::as_type);
-                                        own.or_else(|| {
-                                            let owed = open_arguments
-                                                == OpenArguments::OwedByTheCall
-                                                && left_to_the_call[i as usize];
-                                            owed.then(|| {
-                                                asks_call_var.set(true);
-                                                unifier.mint(i)
-                                            })
+                    let at_call = |query: &mut Self,
+                                   arg: &SolverType,
+                                   bindings: &[Option<Binding>],
+                                   unifier: &Unifier| {
+                        query
+                            .at_bindings(arg, bindings, unifier)
+                            .unwrap_or_else(|| {
+                                arg.map_params(&|i| {
+                                    let own = bindings[i as usize].as_ref().map(Binding::as_type);
+                                    own.or_else(|| {
+                                        let owed = open_arguments == OpenArguments::OwedByTheCall
+                                            && left_to_the_call[i as usize];
+                                        owed.then(|| {
+                                            asks_call_var.set(true);
+                                            unifier.mint(i)
                                         })
                                     })
-                                    .map_or_else(|| arg.clone(), |ty| unifier.resolve(&ty))
                                 })
-                        })
+                                .map_or_else(|| arg.clone(), |ty| unifier.resolve(&ty))
+                            })
+                    };
+                    let args: WrittenArgs = (bound.args.iter())
+                        .map(|arg| at_call(self, arg, &bindings, &unifier))
                         .collect();
                     self.member_next = through_member;
                     match self.holds(element, bound.trait_, &args) {
                         Verdict::Holds(answer) => {
-                            if !self.meets_pins(
-                                param.pins.iter().filter(|pin| pin.on(bound)),
+                            let met = self.meets_members(
+                                bound,
                                 element,
                                 &args,
                                 &answer,
+                                &at_call,
                                 &mut bindings,
                                 &mut deferred,
                                 &mut unifier,
-                            ) {
-                                return refuted(refutation_assumes);
-                            }
+                            );
                             requests.extend(answer.requests);
+                            match met {
+                                Verdict::Holds(owed) => requests.extend(owed),
+                                Verdict::Fails => return refuted(refutation_assumes),
+                                Verdict::Unknown if asks_call_var.get() && !element.is_open() => {}
+                                Verdict::Unknown => after_unknown = true,
+                            }
                         }
                         Verdict::Fails => return refuted(refutation_assumes),
                         // Which instance of the call's variable holds is the
@@ -1019,7 +994,7 @@ impl<'a> Query<'a> {
                         Verdict::Unknown if asks_call_var.get() && !element.is_open() => {}
                         Verdict::Unknown => {
                             after_unknown = true;
-                            refutation_assumes |= param.pins.iter().any(|pin| pin.on(bound));
+                            refutation_assumes |= !bound.pins().is_empty();
                         }
                     }
                 }
@@ -1088,44 +1063,99 @@ impl<'a> Query<'a> {
         })
     }
 
-    /// Whether `answer`, to a bound at `subject`, meets each of `pins`, those
-    /// on the bound's trait. The pinned member is what the answer binds, or, for a
-    /// parameter, which the bounds in force answer, the projection off it as
-    /// they state it: a parameter stating another member, or none, is refuted.
-    /// Any other answer binding nothing is not: a variable is judged by the
-    /// call that settles it, and a rule answering without an impl (a trait
-    /// every type holds, a projection's declared bounds) has no member to
-    /// read. A pin naming a parameter still unbound binds it from the member.
+    /// Whether `answer`, to `bound` on `subject` at `args`, has the associated
+    /// types `bound` asks for, and what answering that asks to be derived. The
+    /// member is what the answer binds, or, for a type only the bounds in force
+    /// describe, the projection off it as they state it: one stating another
+    /// member, or none, is refuted. Any other answer binding nothing is not: a
+    /// variable is judged by the call that settles it, and a rule answering
+    /// without an impl (a trait every type holds) has no member to read. A pin
+    /// naming a parameter still unbound binds it from the member. `at_call`
+    /// reads an argument the bound writes at what the parameters bind so far.
     #[expect(
         clippy::too_many_arguments,
         reason = "each is a separate input of one check"
     )]
-    fn meets_pins<'p>(
+    fn meets_members(
         &mut self,
-        pins: impl IntoIterator<Item = &'p Pin>,
+        bound: &ParamBound,
         subject: &SolverType,
         args: &WrittenArgs,
         answer: &Holds,
+        at_call: &dyn Fn(&mut Self, &SolverType, &[Option<Binding>], &Unifier) -> SolverType,
         bindings: &mut [Option<Binding>],
         deferred: &mut Vec<(SolverType, SolverType)>,
         unifier: &mut Unifier,
-    ) -> bool {
-        for pin in pins {
-            let Some(actual) = self.member_of(subject, pin.trait_, args, pin.assoc, answer) else {
-                continue;
-            };
-            let met = if let Some(expected) = self.at_bindings(&pin.ty, bindings, unifier) {
-                unifier.unify(&expected, &actual)
-            } else {
-                let from = deferred.len();
-                match_target(&pin.ty, &actual, bindings, deferred, unifier)
-                    && !self.projections_refuted(&deferred[from..], bindings, unifier)
-            };
-            if !met {
-                return false;
+    ) -> Verdict<Vec<DerivationRequest>> {
+        let asked = ParamBound::new(bound.trait_, args.clone());
+        let mut requests = Vec::new();
+        let mut unknown = false;
+        for member in &bound.members {
+            for at in self.program.args_reaching(&asked, member.trait_, subject) {
+                let inherited;
+                let answer = if member.trait_ == bound.trait_ && at == *args {
+                    answer
+                } else {
+                    match self.holds(subject, member.trait_, &at) {
+                        Verdict::Holds(held) => {
+                            inherited = held;
+                            &inherited
+                        }
+                        Verdict::Fails => return Verdict::Fails,
+                        Verdict::Unknown => {
+                            unknown = true;
+                            continue;
+                        }
+                    }
+                };
+                let Some(actual) =
+                    self.member_of(subject, member.trait_, &at, member.assoc, answer)
+                else {
+                    continue;
+                };
+                let on_member = match &member.asks {
+                    Asked::Pin(ty) => {
+                        let met = if let Some(expected) = self.at_bindings(ty, bindings, unifier) {
+                            unifier.unify(&expected, &actual)
+                        } else {
+                            let from = deferred.len();
+                            match_target(ty, &actual, bindings, deferred, unifier)
+                                && !self.projections_refuted(&deferred[from..], bindings, unifier)
+                        };
+                        if !met {
+                            return Verdict::Fails;
+                        }
+                        continue;
+                    }
+                    Asked::Bounds(on_member) => on_member,
+                };
+                let actual = unifier.resolve(&actual);
+                for asked in on_member {
+                    let args = asked.args.map(|arg| at_call(self, arg, bindings, unifier));
+                    let met = match self.holds(&actual, asked.trait_, &args) {
+                        Verdict::Holds(held) => {
+                            let met = self.meets_members(
+                                asked, &actual, &args, &held, at_call, bindings, deferred, unifier,
+                            );
+                            requests.extend(held.requests);
+                            met
+                        }
+                        Verdict::Fails => Verdict::Fails,
+                        Verdict::Unknown => Verdict::Unknown,
+                    };
+                    match met {
+                        Verdict::Holds(owed) => requests.extend(owed),
+                        Verdict::Fails => return Verdict::Fails,
+                        Verdict::Unknown => unknown = true,
+                    }
+                }
             }
         }
-        true
+        if unknown {
+            Verdict::Unknown
+        } else {
+            Verdict::Holds(requests)
+        }
     }
 
     /// Whether one of `bounds` in force on `subject` answers `trait_` at
@@ -1140,17 +1170,16 @@ impl<'a> Query<'a> {
     ) -> Verdict<()> {
         let program = self.program;
         any_of(bounds.iter().map(|bound| {
-            let bound = ParamBound {
-                trait_: bound.trait_,
-                args: bound.args.map(|arg| self.normalized(arg)),
-            };
+            let read = bound.args.map(|arg| self.normalized(arg));
+            let bound = ParamBound::new(bound.trait_, read);
             bound_answers(program, subject, &bound, trait_, args)
         }))
     }
 
-    /// Whether what `projection`'s trait declares of its associated type
-    /// answers `trait_` at `args`. Reached at the instance its base's bounds
-    /// name, it holds only where each instance they name answers.
+    /// Whether what `projection`'s trait declares of its associated type, or
+    /// what a bound in force on its base asks of it, answers `trait_` at
+    /// `args`. Reached at the instance its base's bounds name, it holds only
+    /// where each instance they name answers.
     fn declared_of(
         &mut self,
         projection: &SolverType,
@@ -1168,10 +1197,7 @@ impl<'a> Query<'a> {
             unreachable!("only a projection declares bounds of its own");
         };
         let program = self.program;
-        let instances = match trait_args {
-            Some(at) => vec![program.args_at(*of, at, base)],
-            None => self.instances_named(base, *of),
-        };
+        let instances = self.instances_named(base, *of, trait_args.as_ref());
         // No instance named is one the bounds leave unsaid, which answers
         // nothing.
         if instances.is_empty() {
@@ -1180,7 +1206,17 @@ impl<'a> Query<'a> {
         let mut answer = Verdict::Holds(());
         for instance in instances {
             let bounds = program.assoc_bounds_at(*of, *assoc, &instance, base, own);
-            match self.any_bound_answers(projection, &bounds, trait_, args) {
+            let declared = self.any_bound_answers(projection, &bounds, trait_, args);
+            let asked = (self
+                .asked_of_member(base, *of, &instance, *assoc)
+                .into_iter())
+            .map(|(reached, bounds)| {
+                match self.any_bound_answers(projection, &bounds, trait_, args) {
+                    Verdict::Holds(()) => reached,
+                    unmet => unmet,
+                }
+            });
+            match any_of(std::iter::once(declared).chain(asked)) {
                 Verdict::Holds(()) => {}
                 Verdict::Unknown => answer = Verdict::Unknown,
                 Verdict::Fails => return Verdict::Fails,
@@ -1189,12 +1225,126 @@ impl<'a> Query<'a> {
         answer
     }
 
-    /// The instances of `trait_` a projection off `base` names, one argument
-    /// per its parameter: off a parameter, those its bounds reach the trait
-    /// at, none where they reach it only through an edge they leave unsaid;
-    /// off anything else, the trait's defaults, as a bare bound asks.
-    fn instances_named(&self, base: &SolverType, trait_: TraitDeclId) -> Vec<ParamArgs> {
+    /// What the bounds in force on `base` ask of `trait_`'s `assoc` at
+    /// `instance`, each with whether the bound asking it reaches that instance.
+    fn asked_of_member(
+        &mut self,
+        base: &SolverType,
+        trait_: TraitDeclId,
+        instance: &ParamArgs,
+        assoc: AssocId,
+    ) -> Vec<(Verdict<()>, Vec<ParamBound>)> {
         let program = self.program;
+        let at = program.written(trait_, instance);
+        let mut asked = Vec::new();
+        for bound in self.bounds_in_force(base) {
+            for reached in program.bounds_implied(&bound, base) {
+                for member in &reached.members {
+                    let Asked::Bounds(bounds) = &member.asks else {
+                        continue;
+                    };
+                    if (member.trait_, member.assoc) != (trait_, assoc) {
+                        continue;
+                    }
+                    match self.any_bound_answers(base, std::slice::from_ref(&reached), trait_, &at)
+                    {
+                        Verdict::Fails => {}
+                        reaches => asked.push((reaches, bounds.clone())),
+                    }
+                }
+            }
+        }
+        asked
+    }
+
+    /// What the bounds in force on `base` pin `trait_`'s `assoc` to, those
+    /// reaching the trait at `args` alone where it is given: `None` where they
+    /// pin none, or disagree.
+    fn stated_pin(
+        &mut self,
+        base: &SolverType,
+        trait_: TraitDeclId,
+        assoc: AssocId,
+        args: Option<&WrittenArgs>,
+    ) -> Option<SolverType> {
+        let program = self.program;
+        let mut stated: Option<SolverType> = None;
+        for bound in self.bounds_in_force(base) {
+            for reached in program.bounds_implied(&bound, base) {
+                for member in &reached.members {
+                    let Asked::Pin(ty) = &member.asks else {
+                        continue;
+                    };
+                    if (member.trait_, member.assoc) != (trait_, assoc)
+                        || args.is_some_and(|args| {
+                            bound_answers(program, base, &reached, trait_, args)
+                                != Verdict::Holds(())
+                        })
+                    {
+                        continue;
+                    }
+                    if stated.as_ref().is_some_and(|other| other != ty) {
+                        return None;
+                    }
+                    stated = Some(ty.clone());
+                }
+            }
+        }
+        stated
+    }
+
+    /// The bounds in force on `ty`: a parameter's by the frame, a projection's
+    /// by its trait's declaration and by the bounds on its base. A projection
+    /// reaching its trait at several instances has none that is one of them.
+    fn bounds_in_force(&mut self, ty: &SolverType) -> Vec<ParamBound> {
+        let program = self.program;
+        match ty {
+            SolverType::Param(index) | SolverType::Pack(index) => (self.env.param_bounds)
+                .get(*index as usize)
+                .cloned()
+                .unwrap_or_default(),
+            SolverType::Projection {
+                base,
+                trait_,
+                trait_args,
+                assoc,
+                args,
+            } => {
+                let instances = self.instances_named(base, *trait_, trait_args.as_ref());
+                let [instance] = &instances[..] else {
+                    return Vec::new();
+                };
+                let mut bounds = program.assoc_bounds_at(*trait_, *assoc, instance, base, args);
+                for (reached, asked) in self.asked_of_member(base, *trait_, instance, *assoc) {
+                    if reached == Verdict::Holds(()) {
+                        bounds.extend(asked);
+                    }
+                }
+                bounds
+            }
+            SolverType::Decl(..)
+            | SolverType::Ref { .. }
+            | SolverType::Tuple(_)
+            | SolverType::OpenRow(_)
+            | SolverType::Var(_) => Vec::new(),
+        }
+    }
+
+    /// The instances of `trait_` a projection off `base` names, one argument
+    /// per its parameter: the one at `written` where it writes the arguments.
+    /// Else off a parameter, those its bounds reach the trait at, none where
+    /// they reach it only through an edge they leave unsaid; off anything
+    /// else, the trait's defaults, as a bare bound asks.
+    fn instances_named(
+        &self,
+        base: &SolverType,
+        trait_: TraitDeclId,
+        written: Option<&WrittenArgs>,
+    ) -> Vec<ParamArgs> {
+        let program = self.program;
+        if let Some(at) = written {
+            return vec![program.args_at(trait_, at, base)];
+        }
         let SolverType::Param(index) = base else {
             return vec![program.args_at(trait_, &WrittenArgs::default(), base)];
         };
@@ -1217,9 +1367,9 @@ impl<'a> Query<'a> {
     }
 
     /// What `answer`, `subject`'s `trait_` at `args`, binds `assoc` to: the
-    /// impl's member, or for a parameter what the bounds in force at those
-    /// arguments pin, the projection itself where they pin none. `None` where
-    /// an answer binding nothing has no member to read.
+    /// impl's member, or for a parameter or a projection what the bounds in
+    /// force at those arguments pin, the projection itself where they pin none.
+    /// `None` where an answer binding nothing has no member to read.
     fn member_of(
         &mut self,
         subject: &SolverType,
@@ -1231,19 +1381,22 @@ impl<'a> Query<'a> {
         if let Some(member) = answer.assoc_at(assoc, &[]) {
             return Some(self.normalized(&member));
         }
-        let SolverType::Param(index) = subject else {
+        if !matches!(
+            subject,
+            SolverType::Param(_) | SolverType::Projection { .. }
+        ) || subject.is_open()
+        {
             return None;
-        };
+        }
         let program = self.program;
-        let pinned = pinned_at(program, subject, trait_, args);
-        Some(match stated_pin(self.env, *index, trait_, assoc, pinned) {
+        Some(match self.stated_pin(subject, trait_, assoc, Some(args)) {
             Some(pin) => self.normalized(&pin),
             None => SolverType::Projection {
                 base: Box::new(subject.clone()),
                 trait_,
                 trait_args: program.filled_args(trait_, args, subject),
                 assoc,
-                args: Vec::new(),
+                args: TypeList::default(),
             },
         })
     }
@@ -1331,23 +1484,18 @@ impl<'a> Query<'a> {
         loop {
             let before = bound(bindings);
             for (index, param) in def.params.iter().enumerate() {
-                for pin in &param.pins {
-                    if self.at_bindings(&pin.ty, bindings, unifier).is_some() {
+                let base = SolverType::Param(index as u32);
+                let pinned =
+                    (param.bounds.iter()).flat_map(|bound| self.program.pinned_off(bound, &base));
+                for (projection, ty) in pinned.collect::<Vec<_>>() {
+                    if self.at_bindings(&ty, bindings, unifier).is_some() {
                         continue;
                     }
-                    let base = SolverType::Param(index as u32);
-                    let projection = SolverType::Projection {
-                        trait_args: self.program.filled_args(pin.trait_, &pin.args, &base),
-                        base: Box::new(base),
-                        trait_: pin.trait_,
-                        assoc: pin.assoc,
-                        args: Vec::new(),
-                    };
                     let Some(member) = self.at_bindings(&projection, bindings, unifier) else {
                         continue;
                     };
                     let mut tried = (bindings.clone(), deferred.clone(), unifier.clone());
-                    if match_target(&pin.ty, &member, &mut tried.0, &mut tried.1, &mut tried.2) {
+                    if match_target(&ty, &member, &mut tried.0, &mut tried.1, &mut tried.2) {
                         (*bindings, *deferred, *unifier) = tried;
                     }
                 }
@@ -1564,6 +1712,9 @@ impl<'a> Query<'a> {
     /// instance its base's bounds name cannot pick between
     /// `C: Conv<i32, Out = A> + Conv<String, Out = B>`.
     fn normalized(&mut self, ty: &SolverType) -> SolverType {
+        if !ty.contents().projection {
+            return ty.clone();
+        }
         match ty {
             SolverType::Projection {
                 base,
@@ -1573,21 +1724,16 @@ impl<'a> Query<'a> {
                 args,
             } => {
                 let base = self.normalized(base);
-                let program = self.program;
                 // Read as written, in the space the pins are written in.
-                let pinned = |written: &WrittenArgs| {
-                    trait_args
-                        .as_ref()
-                        .is_none_or(|at| pinned_at(program, &base, *trait_, at)(written))
-                };
-                if let SolverType::Param(index) = base
-                    && let Some(stated) = stated_pin(self.env, index, *trait_, *assoc, pinned)
+                if matches!(base, SolverType::Param(_) | SolverType::Projection { .. })
+                    && let Some(stated) =
+                        self.stated_pin(&base, *trait_, *assoc, trait_args.as_ref())
                     && let Some(read) = self.followed(ty, &stated)
                 {
                     return read;
                 }
                 let trait_args = trait_args.as_ref().map(|at| at.map(|a| self.normalized(a)));
-                let args: Vec<SolverType> = args.iter().map(|a| self.normalized(a)).collect();
+                let args: TypeList = args.iter().map(|a| self.normalized(a)).collect();
                 let asked = trait_args.clone().unwrap_or_default();
                 let member = match self.holds(&base, *trait_, &asked) {
                     Verdict::Holds(held) => held.assoc_at(*assoc, &args),
@@ -1681,7 +1827,7 @@ fn never_holds(
     if !peels_to_never(program, asking, ty) {
         return None;
     }
-    let never = SolverType::Decl(program.never?, Vec::new());
+    let never = SolverType::Decl(program.never?, TypeList::default());
     let assoc = program.traits[&trait_]
         .assoc_bounds
         .keys()
@@ -1934,6 +2080,54 @@ pub fn impl_binding(
     })
 }
 
+/// Whether `subject`, given for impl `def`'s parameter `at`, meets the traits
+/// that parameter is bounded by but not what a bound says of their associated
+/// types. `params` is what each of the impl's parameters stands for, `None` for
+/// one not known, which refutes nothing.
+#[must_use]
+pub fn members_refuted(
+    program: &Program,
+    env: &Env,
+    def: &ImplDef,
+    params: &[Option<SolverType>],
+    at: usize,
+    subject: &SolverType,
+) -> bool {
+    let mut query = Query::new(program, env);
+    let mut unifier = Unifier::new(0);
+    let mut bindings: Vec<Option<Binding>> = (params.iter())
+        .map(|param| param.clone().map(Binding::One))
+        .collect();
+    let mut deferred = Vec::new();
+    let at_call = |query: &mut Query<'_>,
+                   arg: &SolverType,
+                   bindings: &[Option<Binding>],
+                   unifier: &Unifier| {
+        let bound = |i: u32| bindings[i as usize].as_ref().map(Binding::as_type);
+        let arg = arg
+            .map_params(&|i| Some(bound(i).unwrap_or_else(|| unifier.mint(i))))
+            .expect("every parameter is bound or minted");
+        query.normalized(&unifier.resolve(&arg))
+    };
+    (def.params[at].bounds.iter()).any(|bound| {
+        let args = (bound.args).map(|arg| at_call(&mut query, arg, &bindings, &unifier));
+        let Verdict::Holds(held) = query.holds(subject, bound.trait_, &args) else {
+            return false;
+        };
+        let met = query.meets_members(
+            bound,
+            subject,
+            &args,
+            &held,
+            &at_call,
+            &mut bindings,
+            &mut deferred,
+            &mut unifier,
+        );
+        matches!(met, Verdict::Fails)
+    })
+}
+
 /// One impl applying to one type. `holds` reads the bound it answers; selection
 /// reads the arguments it answers at.
 struct Answer {
@@ -2031,17 +2225,20 @@ pub(super) fn admits(program: &Program, env: &Env, source: &Source, ty: &SolverT
         query
             .holds(ty, bound.trait_, &bound.args)
             .settled()
-            .is_some_and(|answer| {
-                query.meets_pins(
-                    source.pins.iter().filter(|pin| pin.on(bound)),
+            .and_then(|answer| {
+                let met = query.meets_members(
+                    bound,
                     ty,
                     &bound.args,
                     &answer,
+                    &|_, arg, _, _| arg.clone(),
                     &mut bindings,
                     &mut deferred,
                     &mut unifier,
-                )
+                );
+                met.settled()
             })
+            .is_some()
     }) && query.projections_met(&deferred, &bindings, &mut unifier)
 }
 
@@ -2057,7 +2254,7 @@ impl Binding {
     fn as_type(&self) -> SolverType {
         match self {
             Self::One(ty) => ty.clone(),
-            Self::Pack(elems) => SolverType::Tuple(elems.clone()),
+            Self::Pack(elems) => SolverType::Tuple(elems.clone().into()),
         }
     }
 }
@@ -2364,6 +2561,9 @@ fn projection_parts<'t>(
 
 /// One past the highest parameter or pack index `ty` mentions.
 fn params_past(ty: &SolverType) -> u32 {
+    if !ty.contents().param {
+        return 0;
+    }
     match ty {
         SolverType::Param(index) | SolverType::Pack(index) => index + 1,
         SolverType::OpenRow(_) | SolverType::Var(_) => 0,
@@ -2505,6 +2705,9 @@ impl Unifier {
     /// parameter is rigid there, a caller's, and meets only itself.
     fn unify(&mut self, a: &SolverType, b: &SolverType) -> bool {
         let (a, b) = (self.shallow(a), self.shallow(b));
+        if a == b {
+            return true;
+        }
         match (&a, &b) {
             (SolverType::Var(x), SolverType::Var(y)) if x == y => true,
             // An impl's own variable takes the other, so binding it stays its own.
@@ -2714,7 +2917,7 @@ fn bind_to_target(
     bindings: &mut [Option<Binding>],
     unifier: &mut Unifier,
 ) -> bool {
-    if target.mentions(&|p| matches!(p, SolverType::Pack(_))) || has_projection(target) {
+    if target.mentions(&|p| matches!(p, SolverType::Pack(_))) || target.contents().projection {
         unifier.undecided = true;
         return true;
     }
@@ -2730,19 +2933,6 @@ fn bind_to_target(
         }
     }
     unifier.bind(var, &instance.expect("every parameter maps"))
-}
-
-/// Whether `ty` holds a projection.
-fn has_projection(ty: &SolverType) -> bool {
-    match ty {
-        SolverType::Projection { .. } => true,
-        SolverType::Decl(_, inner) | SolverType::Tuple(inner) => inner.iter().any(has_projection),
-        SolverType::Ref { inner, .. } => has_projection(inner),
-        SolverType::Param(_)
-        | SolverType::Pack(_)
-        | SolverType::OpenRow(_)
-        | SolverType::Var(_) => false,
-    }
 }
 
 /// Whether `def`'s target meets `ty` without a projection left to decide, at
@@ -2806,10 +2996,11 @@ fn fits_fn_bounds(
             met => Some(peel_newtypes(program, asking.clone(), &met)),
         };
         match met {
-            Some(SolverType::Decl(head, mut signature)) if fn_bound.admits.contains(&head) => {
+            Some(SolverType::Decl(head, signature)) if fn_bound.admits.contains(&head) => {
                 let SolverType::Decl(bound_head, bound_signature) = &fn_bound.shape else {
                     unreachable!("a closure bound is a function type")
                 };
+                let mut signature = signature.to_vec();
                 // The row widens as the head does: a call through the bound
                 // may perform every effect the bound's row names, so a
                 // function performing some of them fits. A row an effect
@@ -2828,7 +3019,7 @@ fn fits_fn_bounds(
                         row.clone_from(bound_row);
                     }
                 }
-                let fitted = SolverType::Decl(*bound_head, signature);
+                let fitted = SolverType::Decl(*bound_head, signature.into());
                 if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
                     return false;
                 }
@@ -2856,9 +3047,7 @@ fn fits_fn_bounds(
 
 #[cfg(test)]
 mod tests {
-    use super::super::program::{
-        ArgDefault, CLAUSE_SELF, Fact, FnBound, ParamDef, Pin, TraitDef, TypeDef,
-    };
+    use super::super::program::{ArgDefault, CLAUSE_SELF, Fact, FnBound, TraitDef, TypeDef};
     use super::super::testing::{Builder, concrete, decl, generic, holds, holds_with_args, ref_to};
     use super::holds as verdict_of;
     use super::*;
@@ -2874,7 +3063,7 @@ mod tests {
     const I32: TypeDeclId = TypeDeclId(2);
 
     fn list_of(inner: SolverType) -> SolverType {
-        SolverType::Decl(LIST, vec![inner])
+        SolverType::Decl(LIST, vec![inner].into())
     }
 
     fn env(bounds: Vec<Vec<TraitDeclId>>) -> Env {
@@ -2883,7 +3072,6 @@ mod tests {
                 .into_iter()
                 .map(|b| b.into_iter().map(ParamBound::bare).collect())
                 .collect(),
-            param_assoc: Vec::new(),
             param_fn_bounds: Vec::new(),
         }
     }
@@ -2891,7 +3079,7 @@ mod tests {
     const PAIR: TypeDeclId = TypeDeclId(3);
 
     fn pair(a: SolverType, b: SolverType) -> SolverType {
-        SolverType::Decl(PAIR, vec![a, b])
+        SolverType::Decl(PAIR, vec![a, b].into())
     }
 
     fn var(id: u32) -> SolverType {
@@ -3105,7 +3293,6 @@ mod tests {
         p.traits.entry(EQ).or_default().arg_defaults = vec![Some(ArgDefault::SelfType)];
         let env = Env {
             param_bounds: vec![vec![ParamBound::bare(EQ)]],
-            param_assoc: Vec::new(),
             param_fn_bounds: Vec::new(),
         };
         assert_eq!(
@@ -3144,11 +3331,7 @@ mod tests {
     fn a_written_bound_answers_its_own_argument() {
         let p = Program::default();
         let env = Env {
-            param_bounds: vec![vec![ParamBound {
-                trait_: EQ,
-                args: vec![decl(I32)].into(),
-            }]],
-            param_assoc: Vec::new(),
+            param_bounds: vec![vec![ParamBound::new(EQ, vec![decl(I32)].into())]],
             param_fn_bounds: Vec::new(),
         };
         assert_eq!(
@@ -3207,11 +3390,11 @@ mod tests {
         let p = Builder::default()
             .bounded(
                 BETA,
-                SolverType::Tuple(vec![SolverType::Pack(0)]),
+                SolverType::Tuple(vec![SolverType::Pack(0)].into()),
                 vec![ALPHA],
             )
             .build();
-        let own = SolverType::Tuple(vec![SolverType::Pack(0)]);
+        let own = SolverType::Tuple(vec![SolverType::Pack(0)].into());
         assert_eq!(
             holds(&p, &env(vec![vec![ALPHA]]), &own, BETA),
             Some(Holds::default())
@@ -3233,13 +3416,7 @@ mod tests {
     #[test]
     fn a_supertrait_clause_answers_at_the_arguments_it_writes() {
         let p = Builder::default()
-            .supertrait_args(
-                SUB,
-                ParamBound {
-                    trait_: BASE,
-                    args: vec![decl(I32)].into(),
-                },
-            )
+            .supertrait_args(SUB, ParamBound::new(BASE, vec![decl(I32)].into()))
             .build();
         let bound = env(vec![vec![SUB]]);
         let ask =
@@ -3257,25 +3434,15 @@ mod tests {
         let p = Builder::default()
             .supertrait_args(
                 ALPHA,
-                ParamBound {
-                    trait_: SUB,
-                    args: vec![SolverType::Param(0)].into(),
-                },
+                ParamBound::new(SUB, vec![SolverType::Param(0)].into()),
             )
             .supertrait_args(
                 SUB,
-                ParamBound {
-                    trait_: BASE,
-                    args: vec![SolverType::Param(0)].into(),
-                },
+                ParamBound::new(BASE, vec![SolverType::Param(0)].into()),
             )
             .build();
         let bound = Env {
-            param_bounds: vec![vec![ParamBound {
-                trait_: ALPHA,
-                args: vec![decl(I32)].into(),
-            }]],
-            param_assoc: Vec::new(),
+            param_bounds: vec![vec![ParamBound::new(ALPHA, vec![decl(I32)].into())]],
             param_fn_bounds: Vec::new(),
         };
         let ask = |trait_: TraitDeclId, args: &[SolverType]| {
@@ -3293,15 +3460,11 @@ mod tests {
         let p = Builder::default()
             .supertrait_args(
                 ALPHA,
-                ParamBound {
-                    trait_: BASE,
-                    args: vec![SolverType::Param(CLAUSE_SELF)].into(),
-                },
+                ParamBound::new(BASE, vec![SolverType::Param(CLAUSE_SELF)].into()),
             )
             .build();
         let bound = Env {
             param_bounds: vec![vec![ParamBound::bare(ALPHA)]],
-            param_assoc: Vec::new(),
             param_fn_bounds: Vec::new(),
         };
         let ask =
@@ -3318,10 +3481,7 @@ mod tests {
         let mut p = Builder::default()
             .supertrait_args(
                 ALPHA,
-                ParamBound {
-                    trait_: SUB,
-                    args: vec![SolverType::Param(0)].into(),
-                },
+                ParamBound::new(SUB, vec![SolverType::Param(0)].into()),
             )
             .build();
         p.traits.entry(ALPHA).or_default().arg_defaults = vec![Some(ArgDefault::SelfType)];
@@ -3340,28 +3500,27 @@ mod tests {
         let mut p = Builder::default()
             .supertrait_args(
                 ALPHA,
-                ParamBound {
-                    trait_: SUB,
-                    args: vec![SolverType::Tuple(vec![SolverType::Pack(0)])].into(),
-                },
+                ParamBound::new(
+                    SUB,
+                    vec![SolverType::Tuple(vec![SolverType::Pack(0)].into())].into(),
+                ),
             )
             .build();
         let alpha = p.traits.entry(ALPHA).or_default();
         alpha.arg_defaults = vec![None];
         alpha.pack = Some(0);
         let bound = Env {
-            param_bounds: vec![vec![ParamBound {
-                trait_: ALPHA,
-                args: vec![decl(I32), decl(POINT)].into(),
-            }]],
-            param_assoc: Vec::new(),
+            param_bounds: vec![vec![ParamBound::new(
+                ALPHA,
+                vec![decl(I32), decl(POINT)].into(),
+            )]],
             param_fn_bounds: Vec::new(),
         };
         let ask =
             |args: &[SolverType]| holds_with_args(&p, &bound, &SolverType::Param(0), SUB, args);
-        let pair = SolverType::Tuple(vec![decl(I32), decl(POINT)]);
+        let pair = SolverType::Tuple(vec![decl(I32), decl(POINT)].into());
         assert_eq!(ask(&[pair]), Some(Holds::default()));
-        assert_eq!(ask(&[SolverType::Tuple(vec![decl(I32)])]), None);
+        assert_eq!(ask(&[SolverType::Tuple(vec![decl(I32)].into())]), None);
     }
 
     /// A pack the bound stops short of absorbs nothing and moves no default:
@@ -3371,10 +3530,7 @@ mod tests {
         let mut p = Builder::default()
             .supertrait_args(
                 ALPHA,
-                ParamBound {
-                    trait_: SUB,
-                    args: vec![SolverType::Param(0)].into(),
-                },
+                ParamBound::new(SUB, vec![SolverType::Param(0)].into()),
             )
             .build();
         let alpha = p.traits.entry(ALPHA).or_default();
@@ -3384,7 +3540,7 @@ mod tests {
         let ask =
             |args: &[SolverType]| holds_with_args(&p, &bound, &SolverType::Param(0), SUB, args);
         assert_eq!(ask(&[decl(I32)]), Some(Holds::default()));
-        assert_eq!(ask(&[SolverType::Tuple(Vec::new())]), None);
+        assert_eq!(ask(&[SolverType::Tuple(Vec::new().into())]), None);
     }
 
     /// A clause writing no argument says the supertrait's declared defaults, so
@@ -3600,7 +3756,7 @@ mod tests {
     /// One parameter at two positions must be one type.
     #[test]
     fn a_repeated_parameter_must_match_one_type() {
-        let pair = |a: SolverType, b: SolverType| SolverType::Decl(LIST, vec![a, b]);
+        let pair = |a: SolverType, b: SolverType| SolverType::Decl(LIST, vec![a, b].into());
         let p = Builder::default()
             .bounded(
                 ALPHA,
@@ -3802,7 +3958,7 @@ mod tests {
             holds(
                 &p,
                 &Env::default(),
-                &SolverType::Decl(MY_LIST, vec![decl(I32)]),
+                &SolverType::Decl(MY_LIST, vec![decl(I32)].into()),
                 EQ
             ),
             Some(Holds::default())
@@ -3811,7 +3967,7 @@ mod tests {
             holds(
                 &p,
                 &Env::default(),
-                &SolverType::Decl(MY_LIST, vec![decl(POINT)]),
+                &SolverType::Decl(MY_LIST, vec![decl(POINT)].into()),
                 EQ
             ),
             None
@@ -3855,12 +4011,16 @@ mod tests {
     #[test]
     fn a_pack_target_matches_a_tuple_of_any_arity() {
         let p = Builder::default()
-            .bounded(ALPHA, SolverType::Tuple(vec![SolverType::Pack(0)]), vec![])
+            .bounded(
+                ALPHA,
+                SolverType::Tuple(vec![SolverType::Pack(0)].into()),
+                vec![],
+            )
             .build();
         for tuple in [
-            SolverType::Tuple(vec![]),
-            SolverType::Tuple(vec![decl(I32)]),
-            SolverType::Tuple(vec![decl(I32), decl(POINT)]),
+            SolverType::Tuple(vec![].into()),
+            SolverType::Tuple(vec![decl(I32)].into()),
+            SolverType::Tuple(vec![decl(I32), decl(POINT)].into()),
         ] {
             assert_eq!(
                 holds(&p, &Env::default(), &tuple, ALPHA),
@@ -3880,20 +4040,25 @@ mod tests {
                 params: vec![ParamDef::bounded(vec![BETA]), ParamDef::default()],
                 ..concrete(
                     ALPHA,
-                    SolverType::Tuple(vec![SolverType::Param(0), SolverType::Pack(1)]),
+                    SolverType::Tuple(vec![SolverType::Param(0), SolverType::Pack(1)].into()),
                 )
             })
             .concrete(BETA, decl(I32))
             .build();
         assert_eq!(
-            holds(&p, &Env::default(), &SolverType::Tuple(vec![]), ALPHA),
+            holds(
+                &p,
+                &Env::default(),
+                &SolverType::Tuple(vec![].into()),
+                ALPHA
+            ),
             None
         );
         assert_eq!(
             holds(
                 &p,
                 &Env::default(),
-                &SolverType::Tuple(vec![decl(I32)]),
+                &SolverType::Tuple(vec![decl(I32)].into()),
                 ALPHA
             ),
             Some(Holds::default())
@@ -3902,7 +4067,7 @@ mod tests {
             holds(
                 &p,
                 &Env::default(),
-                &SolverType::Tuple(vec![decl(I32), decl(POINT), decl(POINT)]),
+                &SolverType::Tuple(vec![decl(I32), decl(POINT), decl(POINT)].into()),
                 ALPHA
             ),
             Some(Holds::default())
@@ -3912,7 +4077,7 @@ mod tests {
             holds(
                 &p,
                 &Env::default(),
-                &SolverType::Tuple(vec![decl(POINT)]),
+                &SolverType::Tuple(vec![decl(POINT)].into()),
                 ALPHA
             ),
             None
@@ -3950,13 +4115,13 @@ mod tests {
         let p = Builder::default()
             .bounded(
                 ALPHA,
-                SolverType::Tuple(vec![SolverType::Pack(0), decl(I32)]),
+                SolverType::Tuple(vec![SolverType::Pack(0), decl(I32)].into()),
                 vec![],
             )
             .build();
         for tuple in [
-            SolverType::Tuple(vec![decl(I32)]),
-            SolverType::Tuple(vec![decl(POINT), decl(POINT), decl(I32)]),
+            SolverType::Tuple(vec![decl(I32)].into()),
+            SolverType::Tuple(vec![decl(POINT), decl(POINT), decl(I32)].into()),
         ] {
             assert_eq!(
                 holds(&p, &Env::default(), &tuple, ALPHA),
@@ -3965,8 +4130,8 @@ mod tests {
             );
         }
         for tuple in [
-            SolverType::Tuple(vec![]),
-            SolverType::Tuple(vec![decl(I32), decl(POINT)]),
+            SolverType::Tuple(vec![].into()),
+            SolverType::Tuple(vec![decl(I32), decl(POINT)].into()),
         ] {
             assert_eq!(holds(&p, &Env::default(), &tuple, ALPHA), None, "{tuple:?}");
         }
@@ -3980,13 +4145,14 @@ mod tests {
         let p = Builder::default()
             .bounded(
                 ALPHA,
-                SolverType::Tuple(vec![SolverType::Pack(0)]),
+                SolverType::Tuple(vec![SolverType::Pack(0)].into()),
                 vec![BETA],
             )
             .concrete(BETA, decl(I32))
             .build();
-        let ask =
-            |elems: Vec<SolverType>| holds(&p, &Env::default(), &SolverType::Tuple(elems), ALPHA);
+        let ask = |elems: Vec<SolverType>| {
+            holds(&p, &Env::default(), &SolverType::Tuple(elems.into()), ALPHA)
+        };
         assert_eq!(ask(vec![]), Some(Holds::default()));
         assert_eq!(ask(vec![decl(I32), decl(I32)]), Some(Holds::default()));
         assert_eq!(ask(vec![decl(I32), decl(POINT)]), None);
@@ -4041,13 +4207,9 @@ mod tests {
         let mut p = Builder::default()
             .impl_(ImplDef {
                 params: vec![ParamDef {
-                    bounds: vec![ParamBound::bare(MUL)],
-                    pins: vec![Pin {
-                        trait_: MUL,
-                        args: WrittenArgs::default(),
-                        assoc: OUTPUT,
-                        ty: SolverType::Param(0),
-                    }],
+                    bounds: vec![
+                        ParamBound::bare(MUL).asking(OUTPUT, Asked::Pin(SolverType::Param(0))),
+                    ],
                     ..ParamDef::default()
                 }],
                 ..concrete(PRODUCT, SolverType::Param(0))
@@ -4090,13 +4252,9 @@ mod tests {
             .impl_(ImplDef {
                 params: vec![
                     ParamDef {
-                        bounds: vec![ParamBound::bare(MUL)],
-                        pins: vec![Pin {
-                            trait_: MUL,
-                            args: WrittenArgs::default(),
-                            assoc: OUTPUT,
-                            ty: SolverType::Param(1),
-                        }],
+                        bounds: vec![
+                            ParamBound::bare(MUL).asking(OUTPUT, Asked::Pin(SolverType::Param(1))),
+                        ],
                         ..ParamDef::default()
                     },
                     ParamDef::default(),
@@ -4136,7 +4294,7 @@ mod tests {
             trait_: MUL,
             trait_args: None,
             assoc: OUTPUT,
-            args: Vec::new(),
+            args: Vec::new().into(),
         };
         p.assoc_bindings.insert(ImplId(0), vec![(OUTPUT, itself)]);
         let read = member(
@@ -4241,7 +4399,6 @@ mod tests {
             .insert(ImplId(0), vec![(OUT, SolverType::Param(0))]);
         let asker = Env {
             param_bounds: vec![Vec::new()],
-            param_assoc: vec![Vec::new()],
             param_fn_bounds: vec![None],
         };
         let read = member(
@@ -4328,13 +4485,10 @@ mod tests {
             .impl_(ImplDef {
                 params: vec![
                     ParamDef {
-                        bounds: vec![ParamBound::bare(ALPHA)],
-                        pins: vec![Pin {
-                            trait_: ALPHA,
-                            args: WrittenArgs::default(),
-                            assoc: FIELDS,
-                            ty: SolverType::Tuple(vec![SolverType::Pack(1)]),
-                        }],
+                        bounds: vec![ParamBound::bare(ALPHA).asking(
+                            FIELDS,
+                            Asked::Pin(SolverType::Tuple(vec![SolverType::Pack(1)].into())),
+                        )],
                         ..ParamDef::default()
                     },
                     ParamDef::bounded(vec![ARBITRARY]),

@@ -1,0 +1,24 @@
+// A bound naming `Self` is held to the receiver at the arguments the call
+// infers.
+
+trait Conv<I> with () { type Out; fn conv(&self, i: I) -> Self::Out; }
+
+struct Num { n: i32 }
+
+struct Bx<A> { a: A }
+
+impl<A> Bx<A> {
+    fn make<T: Conv<Self, Out = i32>>(t: T, a: A) -> i32 { return t.conv(Bx { a }); }
+}
+
+impl Conv<Bx<i32>> for Num { type Out = bool; fn conv(&self, i: Bx<i32>) -> bool { return i.a == self.n; } }
+
+export fn run() {
+    Bx::make(Num { n: 1 }, 1);
+    Bx::make(Num { n: 1 }, "a");
+}
+
+__DATA__
+{
+  "compile_error": ":17:5: analysis error: type 'Num' does not satisfy the associated type 'Conv::Out = i32': it is 'bool'; 18:5: type 'Num' does not implement trait 'Conv<Bx<String>>' required by bound on 'T'"
+}

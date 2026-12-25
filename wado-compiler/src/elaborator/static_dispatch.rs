@@ -176,7 +176,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.defer_uninferred_static_method_type_args(
             callee,
             &mut static_args,
-            Some(receiver_type),
+            receiver_type,
             call.span,
         );
         // Record `[impl_args, method_args]` — the same order
@@ -189,7 +189,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             combined.extend_from_slice(&static_args.method_args);
             self.record_generic_instantiation(call.id, combined, TypeTable::UNKNOWN);
         }
-        self.enforce_static_method_bounds(&static_args, Some(receiver_type), call.span);
+        self.enforce_static_method_bounds(callee, &static_args, receiver_type, call.span);
         // A generic receiver spelled without its arguments names a block only
         // by the ones the call inferred, else the ones its expected type holds.
         if self.receiver_generic_arity(receiver).is_some() {
@@ -1180,8 +1180,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // leaves out, by the one inference both spellings share.
             let inferred = lookup_receiver.as_ref().map(|receiver| {
                 self.infer_static_method_type_args(
+                    StaticCallee {
+                        receiver,
+                        method_name: &static_call.method,
+                    },
                     receiver,
-                    &static_call.method,
                     &static_call.args,
                     &at_base,
                     expected_at_base,

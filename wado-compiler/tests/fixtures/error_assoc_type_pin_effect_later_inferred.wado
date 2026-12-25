@@ -1,0 +1,71 @@
+// A pin whose trait argument or target names an effect parameter holds of a
+// type argument the statements after the call settle.
+
+use { Stdout, println } from "core:cli";
+
+trait Source<A> with () { type Out; }
+trait Yields with () { type Out; }
+
+struct Wrapped<T> { items: List<T> }
+
+impl<T> Wrapped<T> {
+    fn empty() -> Wrapped<T> { return Wrapped { items: [] }; }
+}
+
+impl<T> Source<fn() with Stdout> for Wrapped<T> { type Out = List<T>; }
+
+struct Bad {}
+
+impl Yields for Bad { type Out = bool; }
+
+struct Good {}
+
+impl Yields for Good { type Out = fn() with Stdout; }
+
+fn arg<H: Source<fn() with E, Out = List<i32>>, effect E>(h: H, f: fn() with E) -> H with E { f(); return h; }
+fn target<T: Yields<Out = fn() with E>, effect E>(f: fn() with E) -> List<T> with E { f(); return []; }
+
+struct Host<U> { u: U }
+
+impl<U> Host<U> {
+    fn arg<H: Source<fn() with E, Out = List<U>>, effect E>(&self, h: H, f: fn() with E) -> H with E { f(); return h; }
+    fn target<T: Yields<Out = fn() with E>, effect E>(&self, f: fn() with E) -> List<T> with E { f(); return []; }
+    fn arg_of<H: Source<fn() with E, Out = List<U>>, effect E>(_u: U, h: H, f: fn() with E) -> H with E { f(); return h; }
+    fn target_of<T: Yields<Out = fn() with E>, effect E>(_u: U, f: fn() with E) -> List<T> with E { f(); return []; }
+}
+
+fn accepted() with Stdout {
+    let host = Host { u: 1 };
+    let say = || { println("x"); };
+    let _a: List<i32> = arg(Wrapped::empty(), say).items;
+    let _b: List<i32> = host.arg(Wrapped::empty(), say).items;
+    let _c: List<i32> = Host::arg_of(1, Wrapped::empty(), say).items;
+    let _d: List<Good> = target(say);
+    let mut e = host.target(say);
+    e.push(Good {});
+    let mut f = Host::target_of(1, say);
+    f.push(Good {});
+}
+
+export fn run() with Stdout {
+    accepted();
+    let host = Host { u: 1 };
+    let say = || { println("x"); };
+    let a = arg(Wrapped::empty(), say);
+    let _a: List<String> = a.items;
+    let b = host.arg(Wrapped::empty(), say);
+    let _b: List<String> = b.items;
+    let c = Host::arg_of(1, Wrapped::empty(), say);
+    let _c: List<String> = c.items;
+    let mut d = target(say);
+    d.push(Bad {});
+    let mut e = host.target(say);
+    e.push(Bad {});
+    let mut f = Host::target_of(1, say);
+    f.push(Bad {});
+}
+
+__DATA__
+{
+  "compile_error": ":54:13: analysis error: type 'Wrapped<String>' does not satisfy the associated type 'Source::Out = List<i32>': it is 'List<String>'; 56:13: type 'Wrapped<String>' does not satisfy the associated type 'Source::Out = List<i32>': it is 'List<String>'; 58:13: type 'Wrapped<String>' does not satisfy the associated type 'Source::Out = List<i32>': it is 'List<String>'; 60:17: type 'Bad' does not satisfy the associated type 'Yields::Out = fn() -> () with Stdout': it is 'bool'; 62:17: type 'Bad' does not satisfy the associated type 'Yields::Out = fn() -> () with Stdout': it is 'bool'; 64:17: type 'Bad' does not satisfy the associated type 'Yields::Out = fn() -> () with Stdout': it is 'bool'"
+}

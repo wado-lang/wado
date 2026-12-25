@@ -244,7 +244,7 @@ fn collect(
                             open: def
                                 .trait_args
                                 .iter()
-                                .any(|arg| arg.is_open() || arg.mentions(&|_| true)),
+                                .any(|arg| arg.is_open() || arg.contents().param),
                             trait_args: def.trait_args.clone(),
                         };
                         (applied, false)
@@ -413,7 +413,7 @@ fn generality(target: &SolverType) -> Generality {
         | SolverType::Tuple(_)
         | SolverType::Projection { .. }
         | SolverType::OpenRow(_) => {
-            if target.mentions(&|_| true) {
+            if target.contents().param {
                 Generality::Head
             } else {
                 Generality::Exact
@@ -425,13 +425,13 @@ fn generality(target: &SolverType) -> Generality {
 
 /// Whether the target is the bare `[..T]` a variadic impl is written for.
 fn is_variadic(target: &SolverType) -> bool {
-    matches!(target, SolverType::Tuple(elems) if matches!(elems.as_slice(), [SolverType::Pack(_)]))
+    matches!(target, SolverType::Tuple(elems) if matches!(**elems, [SolverType::Pack(_)]))
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::program::{
-        ArgDefault, AssocId, ImplDef, ImplId, ImplOrigin, ModuleScope, ParamBound, ParamDef, Pin,
+        ArgDefault, Asked, AssocId, ImplDef, ImplId, ImplOrigin, ModuleScope, ParamBound, ParamDef,
         TypeDeclId, TypeDef,
     };
     use super::super::rank::{Selection, rank};
@@ -795,11 +795,11 @@ mod tests {
             Builder::default()
                 .impl_(generic(
                     1,
-                    concrete(TR, SolverType::Decl(BOX, vec![SolverType::Param(0)])),
+                    concrete(TR, SolverType::Decl(BOX, vec![SolverType::Param(0)].into())),
                 ))
-                .concrete(TR, SolverType::Decl(BOX, vec![decl(I32)])),
+                .concrete(TR, SolverType::Decl(BOX, vec![decl(I32)].into())),
         );
-        let found = ask(&p, &SolverType::Decl(BOX, vec![decl(I32)]));
+        let found = ask(&p, &SolverType::Decl(BOX, vec![decl(I32)].into()));
         assert_eq!(found.in_scope[0].generality, Generality::Head);
         assert_eq!(selected(&found), Some(ImplId(1)));
     }
@@ -810,12 +810,12 @@ mod tests {
             Builder::default()
                 .impl_(generic(
                     1,
-                    concrete(TR, SolverType::Decl(BOX, vec![SolverType::Param(0)])),
+                    concrete(TR, SolverType::Decl(BOX, vec![SolverType::Param(0)].into())),
                 ))
-                .concrete(TR, SolverType::Decl(BOX, vec![decl(I32)])),
+                .concrete(TR, SolverType::Decl(BOX, vec![decl(I32)].into())),
         );
         assert_eq!(
-            selected(&ask(&p, &SolverType::Decl(BOX, vec![decl(POINT)]))),
+            selected(&ask(&p, &SolverType::Decl(BOX, vec![decl(POINT)].into()))),
             Some(ImplId(0))
         );
     }
@@ -825,7 +825,7 @@ mod tests {
     /// what separates them.
     #[test]
     fn the_head_impl_outranks_a_value_blanket_the_receiver_also_answers() {
-        let boxed = |arg| SolverType::Decl(BOX, vec![arg]);
+        let boxed = |arg| SolverType::Decl(BOX, vec![arg].into());
         let p = program(
             Builder::default()
                 .concrete(LIMIT, boxed(decl(I32)))
@@ -872,9 +872,9 @@ mod tests {
         p.push_impl(ImplDef {
             trait_args: vec![SolverType::Param(0)].into(),
             params: vec![ParamDef::default()],
-            ..concrete(TR, SolverType::Decl(BOX, vec![SolverType::Param(0)]))
+            ..concrete(TR, SolverType::Decl(BOX, vec![SolverType::Param(0)].into()))
         });
-        let found = ask(&p, &SolverType::Decl(BOX, vec![decl(I32)]));
+        let found = ask(&p, &SolverType::Decl(BOX, vec![decl(I32)].into()));
         assert_eq!(found.in_scope[0].trait_args[..], [decl(I32)]);
     }
 
@@ -977,16 +977,16 @@ mod tests {
     fn a_variadic_impl_is_marked_as_one() {
         let p = program(Builder::default().impl_(generic(
             1,
-            concrete(TR, SolverType::Tuple(vec![SolverType::Pack(0)])),
+            concrete(TR, SolverType::Tuple(vec![SolverType::Pack(0)].into())),
         )));
-        let found = ask(&p, &SolverType::Tuple(vec![decl(I32), decl(I32)]));
+        let found = ask(&p, &SolverType::Tuple(vec![decl(I32), decl(I32)].into()));
         assert!(found.in_scope[0].is_variadic);
     }
 
     #[test]
     fn a_non_variadic_tuple_impl_is_not_marked_variadic() {
-        let p = program(Builder::default().concrete(TR, SolverType::Tuple(vec![decl(I32)])));
-        let found = ask(&p, &SolverType::Tuple(vec![decl(I32)]));
+        let p = program(Builder::default().concrete(TR, SolverType::Tuple(vec![decl(I32)].into())));
+        let found = ask(&p, &SolverType::Tuple(vec![decl(I32)].into()));
         assert!(!found.in_scope[0].is_variadic);
     }
 
@@ -997,7 +997,6 @@ mod tests {
         let p = program(Builder::default().bounded(TR, SolverType::Param(0), vec![LIMIT]));
         let env = Env {
             param_bounds: vec![vec![ParamBound::bare(LIMIT)]],
-            param_assoc: Vec::new(),
             param_fn_bounds: Vec::new(),
         };
         let found = candidates(
@@ -1020,13 +1019,9 @@ mod tests {
                 .concrete(LIMIT, decl(POINT))
                 .impl_(ImplDef {
                     params: vec![ParamDef {
-                        bounds: vec![ParamBound::bare(LIMIT)],
-                        pins: vec![Pin {
-                            trait_: LIMIT,
-                            args: WrittenArgs::default(),
-                            assoc: AssocId(0),
-                            ty: decl(I32),
-                        }],
+                        bounds: vec![
+                            ParamBound::bare(LIMIT).asking(AssocId(0), Asked::Pin(decl(I32))),
+                        ],
                         ..ParamDef::default()
                     }],
                     ..concrete(TR, SolverType::Param(0))

@@ -10,12 +10,13 @@ use std::hash::Hash;
 use std::mem::DropGuard;
 use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::ast;
 use crate::compiler_host::CompilerHost;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::tir::{TraitRef, TypeId, TypeParamId};
+use crate::tir::{ResolvedType, TraitRef, TypeId, TypeParamId};
 use crate::trait_solver::param_runs;
 use crate::type_table::{DeclaredBound, DeclaredParam, TypeTable};
 
@@ -43,6 +44,15 @@ impl ScopeParams {
         table
             .type_param_id(t)
             .is_some_and(|id| self.0.contains(&id))
+    }
+
+    /// Whether `t` is [owned](Self::owns), or a projection off one that is.
+    pub(super) fn own_projection(&self, table: &TypeTable, t: TypeId) -> bool {
+        let mut root = t;
+        while let ResolvedType::AssocTypeProjection { param_id, .. } = table.get(root) {
+            root = *param_id;
+        }
+        self.owns(table, root)
     }
 
     /// Whether `t` spreads a pack the scope does not own, which only the
@@ -79,15 +89,6 @@ impl ParamRef {
     /// The parameter `param` declares.
     pub(super) fn declared(param: &ast::GenericParam, resolutions: &Resolutions) -> Self {
         Self::of_binder(param.id, &param.name, resolutions)
-    }
-
-    /// The parameter a reference site written `name` resolves to, if it
-    /// resolves to one.
-    pub(super) fn at_site(site: ast::AstId, name: &str, resolutions: &Resolutions) -> Option<Self> {
-        match resolutions.get(site) {
-            Resolution::Binder(binder) => Some(Self::of_binder(binder, name, resolutions)),
-            Resolution::Def(_) | Resolution::Projection(_) | Resolution::Unresolved => None,
-        }
     }
 
     /// The parameter written `name` at `binder`.
@@ -1074,37 +1075,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         body(&mut scope)
     }
 
-    /// [`Self::with_type_params_bound`] for the parameters `declared` writes,
-    /// the first of them each standing for its type in `space`, which may
-    /// stop short of a parameter the call has no argument for, and carrying
-    /// the traits it
-    /// declares, read with `Self` the `self_binding`: a callee's `I: Src<Item
-    /// = J::Item>` read at a call projects `J::Item` off what `J` stands for
-    /// through the `Src` `J` declares. The pins are left off: they are the
-    /// equalities the call links, not facts in force where it reads them.
-    pub(super) fn with_declared_params_bound<R>(
-        &mut self,
-        declared: &[ast::GenericParam],
-        space: &[(ParamRef, TypeId)],
-        self_binding: Option<SelfBinding>,
-        body: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        assert!(space.len() <= declared.len(), "every slot is declared");
-        let mut scope = self.enter_inherited_type_param_scope();
-        let base = scope.annotate_ctx.trait_ctx.type_params.len() as u32;
-        for (slot, (decl, (param, type_id))) in declared.iter().zip(space).enumerate() {
-            let binder = BinderInScope::standing_for(base + slot as u32, *type_id, param);
-            let mut bounds = ScopedBound::pin_declared(decl, self_binding);
-            for bound in &mut bounds {
-                bound.bound.assoc_types.clear();
-            }
-            scope.bind_param(&param.name, binder, bounds);
-        }
-        // What the bounds owe is owed by the declaration that writes them.
-        let ((), _) = scope.holding_bounds(Self::resolve_frame_bounds);
-        body(&mut scope)
-    }
-
     /// Run `body` collecting into `collection` the numeric literals it meets
     /// at one of the collection's variables, and answer them with its result.
     pub(super) fn collecting_pending_literals<R>(
@@ -1237,25 +1207,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         util::replaced(self, |e| &mut e.annotate_ctx.resolving_home, module, body).0
     }
 
-    /// The supertraits `bounds` carry, each with the trait it was reached from
-    /// and the chain that reaches it. For a caller that reads the inherited
-    /// bound's own types, which are written in the declaring trait's space.
-    pub(super) fn inherited_bounds_of(
-        &self,
-        bounds: &[ast::TraitBound],
-    ) -> Vec<(InheritedBound, DefId)> {
-        bounds
-            .iter()
-            .filter(|bound| bound.names_a_trait())
-            .filter_map(|bound| self.trait_decl_of(bound))
-            .flat_map(|root| {
-                self.supertraits_of(root)
-                    .iter()
-                    .map(move |inherited| (inherited.clone(), root))
-            })
-            .collect()
-    }
-
     /// `bounds` expanded to include every bound's supertraits, so a declared
     /// `T: Ord` also demands `Eq`. One declaration stays one bound however
     /// spelled, so an alias never competes with its original.
@@ -1333,9 +1284,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }),
         };
         if let Some((existing, _)) = duplicate {
-            if existing.bound.assoc_types.is_empty() {
-                existing.bound.assoc_types.clone_from(&bound.assoc_types);
-            }
+            existing.bound.absorb_members(bound);
             return;
         }
         out.push((entry(), decl));
@@ -1465,14 +1414,25 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// `bound` resolved in this frame: the trait at the arguments it writes,
-    /// and what it pins each associated type to. `None` for a bound naming no
-    /// trait, which is reported where it is written.
+    /// and what it says of the trait's associated types. `None` for a bound
+    /// naming no trait, which is reported where it is written.
     pub(super) fn declared_bound(&mut self, bound: &ast::TraitBound) -> Option<DeclaredBound> {
         let trait_ = self.trait_ref_of(bound)?;
-        let pins = (bound.assoc_types.iter())
-            .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
+        let trait_env = Arc::clone(&self.tysys.trait_env);
+        let members = (trait_env.asked_members(&trait_.decl, bound).iter())
+            .map(|member| {
+                member.read_in(
+                    self,
+                    |e, ty| e.resolve_type(ty),
+                    |e, bound| e.declared_bound(bound),
+                )
+            })
             .collect();
-        Some(DeclaredBound { trait_, pins })
+        Some(DeclaredBound {
+            trait_,
+            written: bound.written_name(),
+            members,
+        })
     }
 
     /// What `Self` means at this frame: the type it stands for and the trait
@@ -1580,27 +1540,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         scope.release_bounds_here(held);
         if let Some(site) = site {
             let declared = scope.param_bounds_at(owning_trait, assoc, site, &params);
-            for (&param, refs) in params.iter().zip(&declared) {
-                scope.give_assoc_param_bounds(param, refs);
+            for (&param, bounds) in params.iter().zip(declared) {
+                scope.give_resolved_bounds(param, bounds);
             }
         }
         body(&mut scope)
     }
 
-    /// Have the family parameter `param` carry `refs` in this frame, by its
-    /// identity.
-    pub(super) fn give_assoc_param_bounds(&mut self, param: TypeId, refs: &[TraitRef]) {
-        let bounds = (refs.iter().cloned())
-            .map(|trait_| DeclaredBound {
-                trait_,
-                pins: Vec::new(),
-            })
-            .collect();
-        self.give_resolved_bounds(param, bounds);
-    }
-
-    /// Have `param` carry `bounds` in this frame, already resolved where the
-    /// frame stands.
+    /// Have `param` carry `bounds` in this frame, by its identity.
     pub(super) fn give_resolved_bounds(&mut self, param: TypeId, bounds: Vec<DeclaredBound>) {
         self.annotate_ctx
             .trait_ctx
@@ -1616,7 +1563,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         assoc: &str,
         site: &FamilySite,
         args: &[TypeId],
-    ) -> Vec<Vec<TraitRef>> {
+    ) -> Vec<Vec<DeclaredBound>> {
         // An impl may bind a name its trait does not declare, which is
         // reported where the two are compared. A family named in its own
         // declaration's bounds is asked while its signature is built, and the
@@ -1635,14 +1582,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let mut table = self.tysys.type_table.borrow_mut();
         sig.param_bounds
             .iter()
-            .map(|refs| {
-                table.instantiate_trait_refs(
-                    &sig,
-                    refs,
-                    site.base,
-                    site.trait_args.as_deref(),
-                    args,
-                )
+            .map(|bounds| {
+                table.instantiate_bounds(&sig, bounds, site.base, site.trait_args.as_deref(), args)
             })
             .collect()
     }
@@ -1656,12 +1597,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         assoc: &str,
         site: &FamilySite,
         args: &[TypeId],
-    ) -> Vec<TraitRef> {
+    ) -> Vec<DeclaredBound> {
         let sig = self.assoc_type_sig(owning_trait, assoc).unwrap_or_else(|| {
             panic!("associated type `{assoc}` of {owning_trait:?} has no signature")
         });
         let mut table = self.tysys.type_table.borrow_mut();
-        table.instantiate_trait_refs(
+        table.instantiate_bounds(
             &sig,
             &sig.bounds,
             site.base,

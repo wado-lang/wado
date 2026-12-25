@@ -1,0 +1,26 @@
+// A trait may list one supertrait more than once. An impl owes each listing, at
+// its own arguments and with what it says of the associated types.
+trait Conv<T> with () { fn conv(&self, v: T) -> i32; }
+trait Both: Conv<i32> + Conv<String> with () {}
+
+struct X {}
+impl Conv<i32> for X { fn conv(&self, v: i32) -> i32 { return v; } }
+impl Both for X {}
+
+trait Mid<T>: Conv<T> with () {}
+trait Through: Mid<i32> + Mid<String> with () {}
+impl Mid<i32> for X {}
+impl Through for X {}
+
+trait Holder with () { type Item; }
+trait Named with () {}
+trait Marked with () {}
+trait Held: Holder<Item: Named> + Holder<Item: Marked> with () {}
+impl Named for i32 {}
+impl Holder for X { type Item = i32; }
+impl Held for X {}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":8:1: analysis error: type 'X' implements trait 'Both' but not its supertrait 'Conv'; 13:1: type 'X' implements trait 'Through' but not its supertrait 'Mid'; 13:1: type 'X' implements trait 'Through' but not its supertrait 'Conv'; 21:1: type 'i32' does not implement trait 'Marked' required by bound on 'Holder::Item'"}

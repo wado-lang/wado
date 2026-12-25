@@ -1,0 +1,26 @@
+// A trailing comma closes a trait bound's list whether a `>` or a `>>` follows.
+
+trait Holder with () {
+    type Item;
+    fn held(&self) -> Self::Item;
+}
+
+struct Num { n: i32 }
+
+impl Holder for Num {
+    type Item = i32;
+    fn held(&self) -> i32 { return self.n; }
+}
+
+fn bounded<T: Holder<Item: Eq,>>(a: &T, b: &T) -> bool { return a.held() == b.held(); }
+
+fn spaced<T: Holder<Item: Eq,> >(a: &T, b: &T) -> bool { return a.held() == b.held(); }
+
+fn pinned<T: Holder<Item = i32,>>(t: &T) -> i32 { return t.held(); }
+
+test "a trailing comma in a bound" {
+    let n = Num { n: 3 };
+    assert bounded(&n, &Num { n: 3 });
+    assert !spaced(&n, &Num { n: 4 });
+    assert pinned(&n) == 3;
+}

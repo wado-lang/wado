@@ -23,7 +23,7 @@ resolver = "3"
 [workspace.package]
 version = "0.0.57"
 license = "MIT"
-rust-version = "1.100"
+rust-version = "1.101"
 
 [workspace.dependencies]
 datatest-mini = { version = "0.4" }
@@ -196,6 +196,7 @@ opt-level = 2
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+trim-paths = "object"
 
 # `profiling` is `release` with debug info kept, for sampling profilers
 # (samply, perf, Instruments). Build with
@@ -213,6 +214,7 @@ lto = "thin"
 codegen-units = 16
 debug = 2
 strip = false
+trim-paths = "none"
 
 # `debugger` is `dev` with the debuginfo `dev` deliberately drops, for stepping
 # under rust-gdb. `dev` sets `debug = "line-tables-only"` and optimizes the
@@ -223,7 +225,7 @@ strip = false
 # `cargo build --profile debugger --bin wado`; it lives in its own
 # `target/debugger/` dir, so it never invalidates the `dev` cache.
 #
-# It is not Cargo's built-in `debug` profile (as of Rust 1.100), which serves
+# It is not Cargo's built-in `debug` profile (as of Rust 1.101), which serves
 # the same purpose: `--profile debug` writes to `target/debug/`, the directory
 # `dev` writes to, so `target/debug/wado` would be whichever was built last.
 [profile.debugger]

@@ -1,8 +1,7 @@
 //! The checks that read the program alone — no receiver, no bounds in force.
 
 use super::program::{
-    FnBound, ImplDef, ImplId, ImplOrigin, ParamBound, Pin, Program, SolverType, TraitDeclId,
-    WrittenArgs,
+    FnBound, ImplDef, ImplId, ImplOrigin, ParamBound, Program, SolverType, TraitDeclId, WrittenArgs,
 };
 use crate::hashmap::IndexMap;
 
@@ -53,12 +52,12 @@ pub fn mark_rejected(program: &mut Program) {
 }
 
 /// What makes two impls one: trait, arguments at defaults, target, and each
-/// parameter's bounds and pins as sets, with its closure bound.
+/// parameter's bounds as a set, with its closure bound.
 type ImplKey = (
     TraitDeclId,
     WrittenArgs,
     SolverType,
-    Vec<(Vec<ParamBound>, Vec<Pin>, Option<FnBound>)>,
+    Vec<(Vec<ParamBound>, Option<FnBound>)>,
 );
 
 /// An inherent impl and a marker have no key: several inherent impls spread a
@@ -68,16 +67,10 @@ fn impl_key(program: &Program, def: &ImplDef) -> Option<ImplKey> {
         return None;
     }
     let trait_ = def.trait_?;
-    fn set<T: Ord + Clone>(items: &[T]) -> Vec<T> {
-        let mut items = items.to_vec();
-        items.sort_unstable();
-        items.dedup();
-        items
-    }
     let conditions = def
         .params
         .iter()
-        .map(|p| (set(&p.bounds), set(&p.pins), p.fn_bound.clone()))
+        .map(|p| (ParamBound::as_set(&p.bounds), p.fn_bound.clone()))
         .collect();
     let trait_args = program.effective_args(trait_, &def.trait_args, &def.target);
     Some((trait_, trait_args, def.target.clone(), conditions))
@@ -103,7 +96,7 @@ fn is_unbounded_value_blanket(def: &ImplDef) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::program::{ArgDefault, AssocId, ParamDef, TraitDef, TypeDeclId};
+    use super::super::program::{ArgDefault, Asked, AssocId, ParamDef, TraitDef, TypeDeclId};
     use super::super::testing::{Builder, bounded, concrete, decl, ref_to};
     use super::*;
 
@@ -116,7 +109,7 @@ mod tests {
     }
 
     fn boxed(inner: SolverType) -> SolverType {
-        SolverType::Decl(BOX, vec![inner])
+        SolverType::Decl(BOX, vec![inner].into())
     }
 
     const TR: TraitDeclId = TraitDeclId(0);
@@ -135,7 +128,7 @@ mod tests {
         let p = program([
             concrete(TR, point()),
             concrete(OTHER_TR, point()),
-            concrete(TR, SolverType::Decl(BOX, vec![])),
+            concrete(TR, SolverType::Decl(BOX, vec![].into())),
         ]);
         assert_eq!(coherence_errors(&p), vec![]);
     }
@@ -179,9 +172,9 @@ mod tests {
     #[test]
     fn one_trait_at_two_argument_lists_is_no_duplicate() {
         let mut a = concrete(TR, point());
-        a.trait_args = vec![SolverType::Decl(I32, vec![])].into();
+        a.trait_args = vec![SolverType::Decl(I32, vec![].into())].into();
         let mut b = concrete(TR, point());
-        b.trait_args = vec![SolverType::Decl(BOX, vec![])].into();
+        b.trait_args = vec![SolverType::Decl(BOX, vec![].into())].into();
         assert_eq!(coherence_errors(&program([a, b])), vec![]);
     }
 
@@ -263,16 +256,12 @@ mod tests {
     /// `T: B<Y = i32> + A<X = i32>` are one condition.
     #[test]
     fn two_blankets_at_reordered_pinned_bounds_are_a_duplicate() {
-        let pin = |trait_: TraitDeclId| Pin {
-            trait_,
-            args: WrittenArgs::default(),
-            assoc: AssocId(0),
-            ty: decl(I32),
+        let pinned = |trait_: TraitDeclId| {
+            ParamBound::bare(trait_).asking(AssocId(0), Asked::Pin(decl(I32)))
         };
         let blanket = |bounds: [TraitDeclId; 2]| ImplDef {
             params: vec![ParamDef {
-                bounds: bounds.map(ParamBound::bare).to_vec(),
-                pins: bounds.map(pin).to_vec(),
+                bounds: bounds.map(pinned).to_vec(),
                 ..ParamDef::default()
             }],
             ..concrete(TR, SolverType::Param(0))
