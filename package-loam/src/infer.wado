@@ -672,11 +672,6 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// `node`'s core operations, each checked as it is written: its function's
 /// body where its operator is a function, and its own otherwise.
 fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode<CoreOp>>, InferError> {
-<<<<<<< HEAD
-    let body = function_body(node, opset, &scope.elements, &scope.known).map_err(&|e| InferError::Decomposition(e))?;
-||||||| 7742117c5de
-    let body = function_body(node, opset, &scope.elements, &scope.known).map_err(|e| InferError::Decomposition(e))?;
-=======
     let mut extents: HashMap<String, List<Extent>> = HashMap::new();
     for let input of node.inputs {
         if scope.shapes.contains_key(input) || scope.known.contains_key(input) {
@@ -684,9 +679,8 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
         }
     }
     let body = function_body(node, opset, &scope.elements, &scope.known, &extents).map_err(
-        |e| InferError::Decomposition(e),
+        &|e| InferError::Decomposition(e),
     )?;
->>>>>>> origin/main
     let stretched = match &body {
         Some(b) => stretched_operands(node, &b.nodes),
         null => [] as List<i32>,
@@ -769,13 +763,7 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
             hold_known(operation, shape_of(&operation.operands[0], span, &scope.known, &scope.shapes), scope);
         },
         Computed(op) => {
-<<<<<<< HEAD
-            if let Some(k) = fold(operation, op, &scope.known).map_err(&|reason| refusal(&site, reason))? {
-||||||| 7742117c5de
-            if let Some(k) = fold(operation, op, &scope.known).map_err(|reason| refusal(&site, reason))? {
-=======
-            if let Some(k) = fold(operation, op, &scope.known, &scope.counts).map_err(|reason| refusal(&site, reason))? {
->>>>>>> origin/main
+            if let Some(k) = fold(operation, op, &scope.known, &scope.counts).map_err(&|reason| refusal(&site, reason))? {
                 hold_known(operation, k, scope);
                 return Result::Ok(());
             }
@@ -1364,7 +1352,7 @@ fn index_operand(
 ) -> Result<(), InferError> {
     let input = operation.operands[index];
     return index_checked(&input, elements.get(input), operation.origin.op).map_err(
-        |reason| refusal(operation, reason),
+        &|reason| refusal(operation, reason),
     );
 }
 

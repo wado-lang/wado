@@ -80,7 +80,7 @@ internal fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
         [node.inputs[1], decomposed.polys_of(1)?];
     };
     let axes = if node.has_operand(3) {
-        axis_indices(&decomposed.numbers_of(3)?, rank).map_err(|reason| `${site}: ${reason}`)?;
+        axis_indices(&decomposed.numbers_of(3)?, rank).map_err(&|reason| `${site}: ${reason}`)?;
     } else {
         (0..<rank).into_iter().collect::<List<i32>>();
     };
@@ -91,7 +91,7 @@ internal fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
         // A crop is written only where the build knows its count.
         if count.as_constant() matches { null } {
             owe(&mut decomposed.owed, &site, count, `the count of pads ${*count} must not be negative`).map_err(
-                |reason| `${site}: ${reason}`,
+                &|reason| `${site}: ${reason}`,
             )?;
         }
     }
@@ -108,7 +108,7 @@ internal fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
             ],
         ] as List<[i32, Option<i64>]>;
         y = body.cropped(&y, axis, &sides);
-        if sides.into_iter().all(|side| side[1] matches { Some(n) && n <= 0 }) {
+        if sides.into_iter().all(&|side| side[1] matches { Some(n) && n <= 0 }) {
             continue;
         }
         if mode == "constant" {

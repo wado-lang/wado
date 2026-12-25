@@ -795,12 +795,12 @@ impl Term {
     /// has a term dividing this one.
     fn range_within(&self, counts: &List<Poly>) -> [i128, i128] {
         let [mut low, mut high] = self.range();
-        if self.symbols.into_iter().any(|s| s.range[0] < 0) {
+        if self.symbols.into_iter().any(&|s| s.range[0] < 0) {
             return [low, high];
         }
         for let count of *counts {
             // A term is at most the whole only where no other is negative.
-            if !count.terms.into_iter().all(|t| t.range()[0] >= 0) {
+            if !count.terms.into_iter().all(&|t| t.range()[0] >= 0) {
                 continue;
             }
             for let t of count.terms {

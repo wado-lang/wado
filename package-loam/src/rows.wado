@@ -549,9 +549,9 @@ impl Judge {
     /// crosses the rows while another axis is each row's own length, so one
     /// row's padding meets another's valid elements.
     fn crossing(&self, shape: &Shape, axes: &List<i32>) -> Option<String> {
-        let crosses = shape.axes.position(|a| a.name == self.rows) matches { Some(at) && axes.contains(&at) };
+        let crosses = shape.axes.position(&|a| a.name == self.rows) matches { Some(at) && axes.contains(&at) };
         let mut kept = (0..<shape.rank()).into_iter().filter(|a| !axes.contains(&a));
-        if crosses && kept.any(|a| self.reads(&shape.axes[a].extent.poly())) {
+        if crosses && kept.any(&|a| self.reads(&shape.axes[a].extent.poly())) {
             return Option::Some(`it combines the rows of ${self.rows}, each valid to a length of its own`);
         }
         return null;

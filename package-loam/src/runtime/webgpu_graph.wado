@@ -2546,7 +2546,7 @@ fn slice_sources<I>(count: i32, index: &Tensor<i64, I>, dims: &ScatterDims) -> O
     let whole = dims.update_window_dims
         .into_iter()
         .enumerate()
-        .all(|w| w.0 + positions == w.1);
+        .all(&|w| w.0 + positions == w.1);
     if index.data.is_empty() || !whole || dims.inserted_window_dims != [0] || dims.scatter_dims_to_operand_dims != [0] {
         return null;
     }

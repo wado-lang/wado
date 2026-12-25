@@ -67,7 +67,7 @@ impl Decomposed {
         let Some(k) = self.known[index] else {
             return Result::Err(`${self.node.site()}: ${known_at_run_time(&input)}`);
         };
-        return polys_of(&k).map_err(|reason| `${self.node.site()}: ${reason}`);
+        return polys_of(&k).map_err(&|reason| `${self.node.site()}: ${reason}`);
     }
 
     /// Each position along axis `axis` of operand 1, broadcast along it against
@@ -118,13 +118,13 @@ impl Decomposed {
                 owe(&mut self.owed, &site, &slack, `${s} must be at most ${l}`);
             },
         };
-        return held.map_err(|reason| `${site}: ${reason}`);
+        return held.map_err(&|reason| `${site}: ${reason}`);
     }
 
     /// The axis attribute `name` gives, of `rank`, a negative one counted from
     /// the end.
     internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
-        let axes = axis_indices(&[self.int_attr(name)?], rank).map_err(|reason| `${self.node.site()}: ${reason}`)?;
+        let axes = axis_indices(&[self.int_attr(name)?], rank).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
         return Result::Ok(axes[0]);
     }
 
@@ -136,7 +136,7 @@ impl Decomposed {
     /// The indices, operand 1, in i64, which a position is computed in.
     internal fn indices(&self, body: &mut FunctionBody) -> Result<String, String> {
         let given = self.node.inputs[1];
-        index_checked(&given, self.elements[1], self.node.op).map_err(|reason| `${self.node.site()}: ${reason}`)?;
+        index_checked(&given, self.elements[1], self.node.op).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
         return Result::Ok(body.cast_to(given, ElementKind::I64));
     }
 
@@ -191,7 +191,7 @@ impl Decomposed {
     /// `value`, attribute `name` as read, noted as read and said at the node.
     internal fn noted<T>(&mut self, name: String, value: Result<T, AttrError>) -> Result<T, String> {
         self.read.push(name);
-        return value.map_err(|e| at_node(&self.node, e));
+        return value.map_err(&|e| at_node(&self.node, e));
     }
 
     /// The node, its attributes handed on to the nodes the body writes.
@@ -266,7 +266,7 @@ impl FunctionBody {
     /// The body of `node`, none of it written yet. Its tensors are named under
     /// the first output the node names, which no other node of the graph does.
     internal fn of(node: &Node) -> FunctionBody {
-        let named = node.outputs.into_iter().find(|o| o != "");
+        let named = node.outputs.into_iter().find(&|o| o != "");
         return FunctionBody { prefix: named.unwrap_or(node.op.name()), operand: node.inputs[0] };
     }
 
