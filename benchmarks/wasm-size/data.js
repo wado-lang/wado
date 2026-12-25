@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798235711193,
+  "lastUpdate": 1798237027341,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100905,6 +100905,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/eea0f84cdbf4e2e0af07f9746c7bb94ec104b9e1"
         },
         "date": 1798235710431,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "64115bb1ad6dc2c7177590a27f893775191c7aa0",
+          "message": "Merge pull request #3246 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove decode, compress and the round trip leave an empty heap",
+          "timestamp": "2026-12-26T06:55:26+09:00",
+          "tree_id": "2aa533d5a2ae179b2e86e31a21588931e91b842f",
+          "url": "https://github.com/wado-lang/wado/commit/64115bb1ad6dc2c7177590a27f893775191c7aa0"
+        },
+        "date": 1798237026051,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
