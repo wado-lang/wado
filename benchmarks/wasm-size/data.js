@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798179097423,
+  "lastUpdate": 1798180338103,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100353,6 +100353,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 343006,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b1e36bdb3889b9f0f2cd80f23be7b65fd97241f9",
+          "message": "Merge pull request #3239 from wado-lang/gfx/dazzling-wozniak-t1wz41\n\nfix(deflate): inflate a run of fixed blocks without rebuilding their tables",
+          "timestamp": "2026-12-25T14:58:00+09:00",
+          "tree_id": "ab5506a1e9b08b3693f913c5846c65224f2f308a",
+          "url": "https://github.com/wado-lang/wado/commit/b1e36bdb3889b9f0f2cd80f23be7b65fd97241f9"
+        },
+        "date": 1798180337030,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26326,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343227,
             "unit": "bytes"
           }
         ]
