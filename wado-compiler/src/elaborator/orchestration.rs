@@ -11,7 +11,7 @@ use std::sync::Arc;
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{
-    self, AstId, AstVisitor, GenericParam, HandleClasses, Item, Module, Type,
+    self, AssocName, AstId, AstVisitor, GenericParam, HandleClasses, Item, Module, Type,
     declared_handle_classes, declares_extern_handle, walk_type, world_import_of,
 };
 use crate::bail_with;
@@ -305,34 +305,16 @@ impl AstVisitor<'_> for BoundBindingsChecked<'_> {
             {
                 self.errors.push(miscount);
             }
-<<<<<<< HEAD
-            for binding in &bound.assoc_types {
-                match self.trait_env.assoc_type_named(&trait_, &binding.name) {
-||||||| bacc2deddb0
-            for binding in &bound.assoc_types {
-                let declared = self
-                    .trait_env
-                    .trait_declaring_assoc_type(&trait_, &binding.name)
-                    .and_then(|owner| self.trait_env.assoc_type_decl(&owner, &binding.name));
-                match declared {
-=======
-            let pinned = bound.assoc_types.iter().map(|a| (&a.name, a.span));
-            let bounded = bound.assoc_bounds.iter().map(|a| (&a.name, a.span));
-            for (name, span) in pinned.chain(bounded) {
-                let declared = self
-                    .trait_env
-                    .trait_declaring_assoc_type(&trait_, name)
-                    .and_then(|owner| self.trait_env.assoc_type_decl(&owner, name));
-                match declared {
->>>>>>> origin/main
+            for AssocName { name, span, .. } in bound.assoc_names() {
+                match self.trait_env.assoc_type_named(&trait_, name) {
                     None => self.errors.push(TypeError::AssocTypeNotInTrait {
                         trait_name: bound.written_name(),
-                        assoc_name: name.clone(),
+                        assoc_name: name.to_string(),
                         span,
                     }),
                     Some(decl) if !decl.type_params.is_empty() => {
                         self.errors.push(TypeError::BoundBindsAssocFamily {
-                            assoc_name: name.clone(),
+                            assoc_name: name.to_string(),
                             span,
                         });
                     }

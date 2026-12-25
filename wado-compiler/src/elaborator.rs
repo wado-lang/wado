@@ -160,8 +160,8 @@ impl<H: CompilerHost> AstVisitor<'_> for TypeReferences<'_, '_, H> {
             let Some(trait_) = self.0.tysys.resolutions.bound_decl(bound) else {
                 continue;
             };
-            for binding in &bound.assoc_types {
-                (self.0).record_assoc_type_reference(binding.id, trait_, &binding.name);
+            for assoc in bound.assoc_names() {
+                (self.0).record_assoc_type_reference(assoc.id, trait_, assoc.name);
             }
         }
         ast::walk_trait_bounds(self, bounds);

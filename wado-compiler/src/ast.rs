@@ -5084,6 +5084,14 @@ pub struct AssocTraitBounds {
     pub span: Span,
 }
 
+/// An associated type as a trait bound names it: `Item` in `Holder<Item = T>`
+/// and in `Holder<Item: Ord>`.
+pub struct AssocName<'a> {
+    pub id: AstId,
+    pub name: &'a str,
+    pub span: Span,
+}
+
 /// A single trait bound on a generic parameter.
 /// Simple: `Ord`; with the trait's own arguments: `Add<String>`; with
 /// associated type bindings: `Builder<Output = T>`.
@@ -5169,6 +5177,21 @@ impl TraitBound {
             }
         }
         self.assoc_bounds.extend_from_slice(&other.assoc_bounds);
+    }
+
+    /// Each associated type of its trait the bound names, to pin or to bound.
+    pub fn assoc_names(&self) -> impl Iterator<Item = AssocName<'_>> {
+        let pinned = self.assoc_types.iter().map(|assoc| AssocName {
+            id: assoc.id,
+            name: &assoc.name,
+            span: assoc.span,
+        });
+        let bounded = self.assoc_bounds.iter().map(|assoc| AssocName {
+            id: assoc.id,
+            name: &assoc.name,
+            span: assoc.span,
+        });
+        pinned.chain(bounded)
     }
 
     /// The bounds it puts on its trait's associated types.

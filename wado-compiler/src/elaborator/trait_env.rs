@@ -1869,7 +1869,6 @@ impl TraitEnv {
         self.supertrait_declaring_assoc_type(key, assoc_name)
     }
 
-<<<<<<< HEAD
     /// The declaration `assoc_name` names off the trait `key`, its own or a
     /// supertrait's.
     pub(super) fn assoc_type_named(
@@ -1879,8 +1878,8 @@ impl TraitEnv {
     ) -> Option<&ast::AssociatedTypeDecl> {
         let owner = self.trait_declaring_assoc_type(key, assoc_name)?;
         self.assoc_type_decl(&owner, assoc_name)
-||||||| bacc2deddb0
-=======
+    }
+
     /// What `bound`, on `trait_`, says of the trait's associated types. A name
     /// the trait does not declare and a bound naming no trait are left out:
     /// each is reported where it is written.
@@ -1906,7 +1905,6 @@ impl TraitEnv {
                 })
             })
             .collect()
->>>>>>> origin/main
     }
 
     /// Which of `bounds` declares `assoc_name`, making `T::assoc_name` mean

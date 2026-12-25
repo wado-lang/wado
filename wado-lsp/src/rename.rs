@@ -1544,6 +1544,7 @@ impl Source for A {
 impl<T: Eq> Source for B<T> { type Item = T; fn get(&self) -> T { return self.t; } }
 pub fn read<S: Source>(s: &S) -> S::Item { let got: S::Item = s.get(); return got; }
 pub fn sum<S: Source<Item = i32>>(s: &S) -> i32 { return s.get() + 1; }
+pub fn less<S: Source<Item: Ord>>(s: &S) -> bool { return s.get() < s.get(); }
 ";
         let b = "use { Source } from \"./a.wado\";
 struct C {}
