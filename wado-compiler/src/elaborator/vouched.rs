@@ -91,7 +91,7 @@ impl Finder<'_> {
                         .sem
                         .bindings
                         .references
-                        .get(&ident.id)
+                        .get(&ident.name_id())
                         .and_then(|&declared| self.contracts.resolutions.defs().of_ast_id(declared))
                         .into_iter()
                         .collect(),
