@@ -265,6 +265,15 @@ a part already built, and some of them also stop a build.
 
 An attribute Loam lowers its operator without stops the read naming it.
 
+An index outside its axis, which ONNX calls an error, is not refused. A gather
+or a scatter that flattens the axes it indexes, as `GatherND`, `ScatterElements`
+and a linear `TensorScatter` do, then reads or writes another row's element, and
+so does a `ReverseSequence` longer than its axis.
+
+A graph that breaks ONNX's type constraints, which ONNX's checker refuses, may
+build: an operator computed in one element casts each operand to it, so `Mod`
+or a `ScatterND` averaging its updates takes operands of two elements.
+
 ### Stage 0
 
 Where no generic signature relates an operation's operands to its result, the

@@ -82,9 +82,22 @@ impl Decomposed {
         fit: Fit,
     ) -> Result<String, String> {
         self.fitted([1, axis], [0, axis], fit)?;
-        let given = self.node.inputs[1];
-        let along = body.counted_to(0, &body.extents(&given, axis as i64, Option::Some(axis as i64 + 1)));
-        return Result::Ok(body.followed(&along, &body.ints([(rank - axis) as i64])));
+        return Result::Ok(body.positions_along(&self.node.inputs[1], axis, rank));
+    }
+
+    /// `own_positions` along each axis of the first `count`, which operand 1
+    /// shares with the data.
+    internal fn leading_positions(
+        &mut self,
+        body: &mut FunctionBody,
+        count: i32,
+        rank: i32,
+    ) -> Result<List<String>, String> {
+        let mut positions: List<String> = [];
+        for let axis of 0..<count {
+            positions.push(self.own_positions(body, axis, rank, _::Equal)?);
+        }
+        return Result::Ok(positions);
     }
 
     /// Owes that `given`, an operand and an axis of it, is as long as `into` or
@@ -358,6 +371,13 @@ impl FunctionBody {
             *end,
             self.ints([1]),
         ], []);
+    }
+
+    /// Each position along axis `axis` of `x`, broadcast along it against a
+    /// tensor of `rank`.
+    internal fn positions_along(&mut self, x: &String, axis: i32, rank: i32) -> String {
+        let along = self.counted_to(0, &self.extents(x, axis as i64, Option::Some(axis as i64 + 1)));
+        return self.followed(&along, &self.ints([(rank - axis) as i64]));
     }
 
     /// The extents of `x` from axis `start` up to `end`, or through its last.

@@ -2018,7 +2018,8 @@ impl Graph for CpuBackend {
     fn running_sum<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, run: &Accumulation) -> CpuTensor<E, Axes> {
         let x = &self.held(x);
         let along = x.extents[run.axis];
-        let step = row_major_strides(&x.extents)[run.axis];
+        // Not `row_major_strides`, whose step over an axis of 1 is 0.
+        let step = element_count(&x.extents[run.axis + 1..<x.extents.len()].to_list());
         let mut data = x.data;
         for let first of 0..<data.len() {
             // Each lane is summed once, from the element it starts at.
