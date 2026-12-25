@@ -984,6 +984,15 @@ test "a running sum adds up an inner axis from either end, with or without its o
     assert run(true, true) == [5, 50, 3, 30, 0, 0] as List<i64>;
 }
 
+test "a running sum along an axis of one element is that element, or 0 without it" {
+    let g = &mut CpuBackend {};
+    let mut run = |exclusive: bool| g
+        .running(&t::<f32>([7.0], [1]), &Accumulation { fold: _::Sum, axis: 0, exclusive, reverse: false })
+        .value().data;
+    assert run(false) == [7.0] as List<f32>;
+    assert run(true) == [0.0] as List<f32>;
+}
+
 test "a convolution slides its kernel over the padded input" {
     let g = &mut CpuBackend {};
     let x = cpu(Tensor::<f32, [A, B, C]> {

@@ -57,10 +57,7 @@ internal fn gather_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let first = batch as i32;
     let last = given.len() - 1;
     let count = decomposed.tuple_length(1, rank - first)?;
-    let mut coordinates: List<String> = [];
-    for let a of 0..<first {
-        coordinates.push(decomposed.own_positions(body, a, last, _::Equal)?);
-    }
+    let mut coordinates = decomposed.leading_positions(body, first, last)?;
     coordinates.extend(&body.tuple_coordinates(&decomposed.indices(body)?, count, last));
     let signed: List<i32> = (first..<first + count).into_iter().collect();
     body.output(body.gathered_at(&node.inputs[0], coordinates, signed), &node);
@@ -118,10 +115,7 @@ internal fn tensor_scatter(decomposed: &mut Decomposed, body: &mut FunctionBody)
         },
     };
     let rank = axis + 1;
-    let mut coordinates: List<String> = [];
-    for let a of 0..<axis {
-        coordinates.push(decomposed.own_positions(body, a, rank, _::Equal)?);
-    }
+    let mut coordinates = decomposed.leading_positions(body, axis, rank)?;
     let mut along = decomposed.own_positions(body, axis, rank, _::AtMost)?;
     if node.has_operand(2) {
         decomposed.ranked(2, 1)?;
@@ -155,13 +149,9 @@ internal fn reverse_sequence(decomposed: &mut Decomposed, body: &mut FunctionBod
     }
     decomposed.ranked(1, 1)?;
     decomposed.fitted([1, 0], [0, batch as i32], _::Equal)?;
-    let mut positions = |axis: i64| body.followed(
-        &body.counted_to(0, &body.extents(&x, axis, Option::Some(axis + 1))),
-        &body.ints([2 - axis]),
-    );
     let [row, step] = [
-        positions(batch),
-        positions(time),
+        body.positions_along(&x, batch as i32, 2),
+        body.positions_along(&x, time as i32, 2),
     ];
     let length = body.followed(&lengths, &body.ints([2 - batch]));
     let mirrored = body.binary(_::Sub, &body.binary(_::Sub, &length, &body.whole(1)), &step);

@@ -2062,7 +2062,8 @@ impl Graph for CpuBackend {
     fn running<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, along: &Accumulation) -> CpuTensor<E, Axes> {
         let x = &self.held(x);
         let extent = x.extents[along.axis];
-        let step = row_major_strides(&x.extents)[along.axis];
+        // Not `row_major_strides`, whose step over an axis of 1 is 0.
+        let step = element_count(&x.extents[along.axis + 1..<x.extents.len()].to_list());
         let start = along.fold.identity();
         let mut data = x.data;
         for let first of 0..<data.len() {

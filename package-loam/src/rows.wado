@@ -433,7 +433,7 @@ impl Judge {
             PackedGather(_) => self.gathered(&x(), 0),
             PackedMatMul(_) => {
                 let left = x();
-                self.masked(&left, left.rank() - 1);
+                self.first_masked(&left, &[left.rank() - 1]);
             },
             Experts(_) => null,
             Softmax(lane) => self.first_masked(&out, &lane.axes(out.rank())),
@@ -447,15 +447,23 @@ impl Judge {
                 }
                 self.scalar(&r.count(&x), "it averages over a valid length, which takes one for every row");
             },
-            ArgMax(r) => self.masked(&x(), r.axis),
+            ArgMax(r) => self.first_masked(&x(), &[r.axis]),
             Concat(axis) => self.joined(operation, *axis, checked),
             Gather(axis) => self.gathered(&x(), *axis),
-            Scatter(_) => self.scalar(
-                &x().axes[0].extent.poly(),
-                "it writes along a valid length, which takes one for every row",
-            ),
+            Scatter(_) => {
+                let x = x();
+                let why = "it writes along a valid length, which takes one for every row";
+                if let Some(refused) = self.scalar(&x.axes[0].extent.poly(), why) {
+                    return Option::Some(refused);
+                }
+                self.crossing(&x, &[0]);
+            },
             // One from the start folds a prefix, which holds no padding.
-            Running(along) => if along.reverse { self.masked(&x(), along.axis) } else { null },
+            Running(along) => if along.reverse {
+                self.first_masked(&x(), &[along.axis]);
+            } else {
+                self.crossing(&x(), &[along.axis]);
+            },
             Slice(cuts) => self.sliced(&x(), &out, cuts),
             MatMul(right) => self.multiplied(operation, *right, &out, checked),
             Conv(_) | MaxPool(_) => null,
@@ -526,12 +534,25 @@ impl Judge {
         return self.contracted(&under_batch(&left), batch + 1, &under_batch(&right), batch);
     }
 
-    /// Why a tensor of `shape` cannot be masked along each of `axes`.
+    /// Why an operation combining the elements of a tensor of `shape` along each
+    /// of `axes` cannot leave out what lies past each row's valid length.
     fn first_masked(&self, shape: &Shape, axes: &List<i32>) -> Option<String> {
         for let axis of *axes {
             if let Some(why) = self.masked(shape, axis) {
                 return Option::Some(why);
             }
+        }
+        return self.crossing(shape, axes);
+    }
+
+    /// Why an operation cannot combine a tensor of `shape` along `axes`: it
+    /// crosses the rows while another axis is each row's own length, so one
+    /// row's padding meets another's valid elements.
+    fn crossing(&self, shape: &Shape, axes: &List<i32>) -> Option<String> {
+        let crosses = shape.axes.position(|a| a.name == self.rows) matches { Some(at) && axes.contains(&at) };
+        let mut kept = (0..<shape.rank()).into_iter().filter(|a| !axes.contains(&a));
+        if crosses && kept.any(|a| self.reads(&shape.axes[a].extent.poly())) {
+            return Option::Some(`it combines the rows of ${self.rows}, each valid to a length of its own`);
         }
         return null;
     }
@@ -539,10 +560,10 @@ impl Judge {
     /// Why a product contracting `left`'s axis `l` with `right`'s `r` cannot
     /// mask both past each row's valid length.
     fn contracted(&self, left: &Shape, l: i32, right: &Shape, r: i32) -> Option<String> {
-        if let Some(why) = self.masked(left, l) {
+        if let Some(why) = self.first_masked(left, &[l]) {
             return Option::Some(why);
         }
-        return self.masked(right, r);
+        return self.first_masked(right, &[r]);
     }
 
     /// Why a `Concat` cannot join its operands, each written after the valid
