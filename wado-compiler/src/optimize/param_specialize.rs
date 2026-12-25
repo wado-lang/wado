@@ -27,7 +27,9 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::arena_query::{CalleeHeat, MarkerBuiltins, RareRuns, cold_functions};
+use super::arena_query::{
+    CalleeHeat, MarkerBuiltins, RareRuns, entries_by_heat, unreached_through,
+};
 use super::body_memo::BodyMemo;
 use super::const_branch_prune::BranchPruneRule;
 use super::const_folding::ConstFoldRule;
@@ -1672,7 +1674,10 @@ pub(super) fn specialize_const_params(
     let cached = state.cached_clones(project);
     let mut reachable =
         reachable_function_positions(project, descriptors, reachability, gate.exec(), cached);
-    let mut memos = RoundMemos::default();
+    let mut memos = RoundMemos {
+        live: reachable_function_positions(project, descriptors, reachability, gate.exec(), []),
+        ..RoundMemos::default()
+    };
     let changed =
         until_quiet(|| specialize_round(project, state, gate, heap, &mut memos, &mut reachable));
     gate.catch_up(GatedPass::ParamSpecialize, project.functions.len());
@@ -1688,6 +1693,12 @@ struct RoundMemos {
     call_constants: BodyMemo<CallConsts>,
     param_uses: BodyMemo<Vec<(u32, ParamFacts)>>,
     callers: BodyMemo<CallerScan>,
+    /// The functions the program reached before the first round: no clone kept
+    /// for a later call.
+    live: IndexSet<usize>,
+    /// The entries among `live`, from the first round's call sites. A later
+    /// round leaves a function no caller, and that makes it no entry.
+    entries: Option<Vec<usize>>,
 }
 
 /// One step deeper. `reachable` holds the callers whose arguments the call
@@ -1719,7 +1730,7 @@ fn specialize_round(
         &facts,
         &constants,
         markers,
-        &mut memos.callers,
+        memos,
         gate.exec(),
     );
     if per_caller.is_empty() {
@@ -1863,19 +1874,26 @@ fn collect_sites(
     facts: &IndexMap<(FuncId, u32), ParamFacts>,
     constants: &CallConsts,
     markers: MarkerBuiltins,
-    memo: &mut BodyMemo<CallerScan>,
+    RoundMemos {
+        callers,
+        live,
+        entries,
+        ..
+    }: &mut RoundMemos,
     exec: &Executor,
 ) -> Vec<(usize, Vec<Site>)> {
     let types = project.type_table.borrow();
     let types: &TypeTable = &types;
-    let scans = memo.refresh(project, exec, |func| {
+    let scans = callers.refresh(project, exec, |func| {
         let seed = state
             .param_consts
             .get(&func.id.expect("func_id assigned at lower"));
         scan_caller(func, types, signatures, seed, markers)
     });
     let functions = &project.functions;
-    let cold_functions = cold_functions(project, |caller| &scans[caller].callees);
+    let entries =
+        entries.get_or_insert_with(|| entries_by_heat(project, live, |i| &scans[i].callees));
+    let cold_functions = unreached_through(project, entries, |i| &scans[i].callees.hot);
     exec.filter_map_indices(functions.len(), |index| {
         let func = functions[index].borrow();
         let body = func.body.as_ref().filter(|_| !func.is_dead)?;

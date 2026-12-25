@@ -1101,29 +1101,40 @@ fn escapes_from<'a>(
     escaped
 }
 
-/// The functions no entry reaches through `edges`, indexed by store position:
-/// every path into one passes a site `edges` leaves out. A function no call site
-/// reaches is reached some other way (an export, a global initializer, a
-/// function reference), so it is an entry. `call_sites` counts each function's
-/// sites, and `edges` names what a function calls from the sites that count.
+/// The store positions of the functions among `live`, those the program reaches,
+/// that something other than a call reaches: an export, or one no live call
+/// site names (a global initializer's callee, a function reference's).
+/// `call_sites` counts each function's sites in the live functions. A function
+/// left with no caller but not yet removed is not live, so it is no entry.
+pub(super) fn entry_functions(
+    project: &NirPackage,
+    live: impl IntoIterator<Item = usize>,
+    call_sites: &[usize],
+) -> Vec<usize> {
+    live.into_iter()
+        .filter(|&i| {
+            let f = project.functions[i].borrow();
+            call_sites[i] == 0 || f.is_export || f.is_cm_export
+        })
+        .collect()
+}
+
+/// The functions `entries` do not reach through `edges`, indexed by store
+/// position: every path into one passes a site `edges` leaves out. `edges`
+/// names what a function calls from the sites that count.
 ///
 /// Over the sites no cold marker covers, it answers the cold
 /// functions: whatever runs in one runs only once a cold path is taken.
 pub(super) fn unreached_through<'a, Callees: IntoIterator<Item = &'a FuncId>>(
     project: &NirPackage,
-    call_sites: &[usize],
+    entries: &[usize],
     edges: impl Fn(usize) -> Callees,
 ) -> Vec<bool> {
-    let mut reached: Vec<bool> = project
-        .functions
-        .iter()
-        .zip(call_sites)
-        .map(|(f, &sites)| {
-            let f = f.borrow();
-            sites == 0 || f.is_export || f.is_cm_export
-        })
-        .collect();
-    let mut work: Vec<usize> = (0..reached.len()).filter(|&i| reached[i]).collect();
+    let mut reached = vec![false; project.functions.len()];
+    for &entry in entries {
+        reached[entry] = true;
+    }
+    let mut work = entries.to_vec();
     while let Some(caller) = work.pop() {
         for callee in edges(caller) {
             if !reached[callee.index()] {
@@ -1135,13 +1146,13 @@ pub(super) fn unreached_through<'a, Callees: IntoIterator<Item = &'a FuncId>>(
     reached.into_iter().map(|reached| !reached).collect()
 }
 
-/// What one live body calls, as [`cold_functions`] reads it.
+/// What one body calls.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct CalleeHeat {
     /// The callee of each call site.
     sites: Vec<FuncId>,
     /// The callees of the sites no cold marker covers.
-    hot: IndexSet<FuncId>,
+    pub(super) hot: IndexSet<FuncId>,
 }
 
 impl CalleeHeat {
@@ -1162,23 +1173,28 @@ impl CalleeHeat {
     }
 }
 
-/// The cold functions, by [`unreached_through`] over what each body calls,
-/// indexed by store position.
-pub(super) fn cold_functions<'a>(
+/// [`entry_functions`], with the call sites counted from `callees`.
+pub(super) fn entries_by_heat<'a>(
     project: &NirPackage,
+    live: &IndexSet<usize>,
     callees: impl Fn(usize) -> &'a CalleeHeat,
-) -> Vec<bool> {
+) -> Vec<usize> {
     let mut call_sites = vec![0usize; project.functions.len()];
-    for caller in 0..project.functions.len() {
+    for &caller in live {
         for callee in &callees(caller).sites {
             call_sites[callee.index()] += 1;
         }
     }
-    unreached_through(project, &call_sites, |caller| &callees(caller).hot)
+    entry_functions(project, live.iter().copied(), &call_sites)
 }
 
-/// [`cold_functions`] over a fresh walk of every live body.
-pub(super) fn cold_functions_of(project: &NirPackage, markers: MarkerBuiltins) -> Vec<bool> {
+/// The cold functions, by [`unreached_through`] over a fresh walk of the bodies
+/// among `live`, the functions the program reaches.
+pub(super) fn cold_functions_of(
+    project: &NirPackage,
+    live: &IndexSet<usize>,
+    markers: MarkerBuiltins,
+) -> Vec<bool> {
     let callees: Vec<CalleeHeat> = project
         .functions
         .iter()
@@ -1190,7 +1206,8 @@ pub(super) fn cold_functions_of(project: &NirPackage, markers: MarkerBuiltins) -
             CalleeHeat::of(body, &RareRuns::of(body, markers, Rarity::Cold).exprs(body))
         })
         .collect();
-    cold_functions(project, |caller| &callees[caller])
+    let entries = entries_by_heat(project, live, |caller| &callees[caller]);
+    unreached_through(project, &entries, |caller| &callees[caller].hot)
 }
 
 /// [`is_pure_expr`] for an operand: a promoted constant is pure.
