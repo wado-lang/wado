@@ -20,7 +20,14 @@ use {
     shrink,
     summed,
 } from "./function/elementwise.wado";
-use { gather_elements, gather_nd, scatter_nd } from "./function/indexing.wado";
+use {
+    gather_elements,
+    gather_nd,
+    reverse_sequence,
+    scatter_elements,
+    scatter_nd,
+    tensor_scatter,
+} from "./function/indexing.wado";
 use { depth_to_space, pad, size, space_to_depth, tile } from "./function/layout.wado";
 use {
     batch_normalization,
@@ -169,6 +176,10 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::GatherElements, needed: 2, stretched: [], write: gather_elements },
     Function { op: _::GatherND, needed: 2, stretched: [], write: gather_nd },
     Function { op: _::ScatterND, needed: 3, stretched: [], write: scatter_nd },
+    Function { op: _::ScatterElements, needed: 3, stretched: [], write: scatter_elements },
+    Function { op: _::Scatter, needed: 3, stretched: [], write: scatter_elements },
+    Function { op: _::TensorScatter, needed: 2, stretched: [], write: tensor_scatter },
+    Function { op: _::ReverseSequence, needed: 2, stretched: [], write: reverse_sequence },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

@@ -1033,12 +1033,13 @@ test "a SpaceToDepth over a symbolic height or width stops the build" {
 }
 
 test "a Pad, a Tile and a gather keep the symbolic axes they do not touch" {
-    let x = "float[B, S, 4] X, int64[B, T, 1] I, int64[K, 2] J";
+    let x = "float[B, S, 4] X, int64[B, T, 1] I, int64[K, 2] J, int64[B] L";
     for let [node, axes] of [
         ["Pad <mode = \"edge\"> (X, P)", "B=B,Y1=S + 3,X2=4"],
         ["Pad(X, P)", "B=B,Y1=S + 3,X2=4"],
         ["Tile(X, R)", "B=B,S=S,Merged<[Y20, X2]>=12"],
         ["GatherND <batch_dims = 1> (X, I)", "B=B,T=T,X2=4"],
+        ["ReverseSequence <batch_axis = 0, time_axis = 1> (X, L)", "B=B,Y1=S,X2=4"],
     ] as List<[String, String]> {
         let source = `<ir_version: 8, opset_import: ["" : 19]> g (${x}) => (float[?, ?, ?] Y)
             <int64[6] P = {0, 1, 0, 0, 2, 0}, int64[3] R = {1, 1, 3}> {
@@ -1055,12 +1056,12 @@ test "a Pad, a Tile or a gather its operands do not fit stops the build" {
         ["Pad(X, Three)", "3 pads are given for 2 axes"],
         ["Pad <mode = \"mirror\"> (X, Four)", "mode mirror is none of constant, reflect, edge and wrap"],
         ["Tile(X, Three)", "3 repeats are given for rank 2"],
-        ["GatherElements(X, I)", "the data has rank 2 and the indices 1"],
+        ["GatherElements(X, I)", "operand 1 has rank 1 and the operator reads rank 2"],
         ["GatherElements <axis = 2> (X, J)", "axis 2 is outside rank 2"],
         ["GatherND(X, J)", "a tuple indexes 3 axes, and 2 are there to index"],
         ["GatherND <batch_dims = 1> (X, I)", "batch_dims 1 is not below both ranks, 2 and 1"],
-        ["GatherElements(X, K)", "axis 1 of K must be at most X's, and it is not"],
-        ["GatherND <batch_dims = 1> (X, L)", "axis 0 of L must be X's, and it is not"],
+        ["GatherElements(X, K)", "axis 1 of K must be at most axis 1 of X, and it is not"],
+        ["GatherND <batch_dims = 1> (X, L)", "axis 0 of L must be axis 0 of X, and it is not"],
         ["GatherElements(X, F)", "operand F is f32, and GatherElements indexes with i64 or i32"],
         ["GatherND(X, F)", "operand F is f32, and GatherND indexes with i64 or i32"],
     ] as List<[String, String]> {
@@ -1079,27 +1080,28 @@ test "a gather owes that its indices fit the axes they do not index" {
     }`,
     );
     assert owed("GatherElements <axis = 1> (X, I)") == [
-        "Y = GatherElements: axis 0 of I must be at most X's (B - K >= 0)",
+        "Y = GatherElements: axis 0 of I must be at most axis 0 of X (B - K >= 0)",
     ] as List<String>;
     assert owed("GatherElements(X, I)").is_empty();
     assert owed("GatherND <batch_dims = 1> (X, J)").len() == 2;
 }
 
-test "a ScatterND and a CumSum keep every axis of the data" {
-    let given = "float[B, S, 4] X, int64[K, 1] Rows, float[K, S, 4] R, int64[K, 2] Pairs, float[K, 4] P, int64[K, 3] Full, float[K] F";
+test "a scatter and a CumSum keep every axis of the data" {
+    let given = "float[B, S, 4] X, int64[K, 1] Rows, float[K, S, 4] R, int64[K, 2] Pairs, float[K, 4] P, int64[K, 3] Full, float[K] F, int64[K, S, 2] Each, float[K, S, 2] E, float[B, T, 4] New, int64[B] At";
     for let node of [
+        "ScatterElements(X, Each, E)", "TensorScatter(X, New, At)", "TensorScatter <mode = \"circular\"> (X, New, At)",
         "ScatterND(X, Rows, R)", "ScatterND(X, Pairs, P)", "ScatterND <reduction = \"add\"> (X, Full, F)",
         "CumSum <exclusive = 1, reverse = 1> (X, One)",
     ] {
-        let source = `<ir_version: 8, opset_import: ["" : 18]> g (${given}) => (float[?, ?, ?] Y) <int64 One = {1}> {
+        let source = `<ir_version: 10, opset_import: ["" : 24]> g (${given}) => (float[?, ?, ?] Y) <int64 One = {1}> {
             Y = ${node}
         }`;
         assert y_axes(source) == Result::Ok("B=B,S=S,X2=4"), node;
     }
 }
 
-test "a ScatterND or a CumSum its operands do not fit stops the build" {
-    let inputs = "float[2, 3] X, int64[4, 1] I, int64[4, 3] J, float[4, 3] U, float[4] V, float[4, 2] W, float[4, 1] F, int64[4, 3] Z, int64 A";
+test "a scatter, a ReverseSequence or a CumSum its operands do not fit stops the build" {
+    let inputs = "float[2, 3] X, int64[4] Lens, int64[4, 1] I, int64[4, 3] J, float[4, 3] U, float[4] V, float[4, 2] W, float[4, 1] F, int64[4, 3] Z, int64 A";
     for let [node, reason] of [
         ["ScatterND(X, J, U)", "a tuple indexes 3 axes, and 2 are there to index"],
         ["ScatterND(X, I, V)", "operand 2 has rank 1 and the operator reads rank 2"],
@@ -1109,12 +1111,24 @@ test "a ScatterND or a CumSum its operands do not fit stops the build" {
         ["ScatterND(X, I, Z)", "Z is i64 and X is f32"],
         ["ScatterND(X, U, U)", "a tuple indexes 3 axes"],
         ["ScatterND(X, V, U)", "a tuple indexes 4 axes"],
-        ["ScatterND <reduction = \"mean\"> (X, I, U)", "is mean, which is not supported"],
+        ["ScatterND <reduction = \"sum\"> (X, I, U)", "is sum, which is not supported"],
+        ["ScatterElements(X, V, V)", "operand 1 has rank 1 and the operator reads rank 2"],
+        ["ScatterElements(X, I, V)", "operand 2 has rank 1 and the operator reads rank 2"],
+        ["TensorScatter(X, V)", "operand 1 has rank 1 and the operator reads rank 2"],
+        ["TensorScatter <axis = 1> (X, X, X)", "operand 2 has rank 2 and the operator reads rank 1"],
+        ["TensorScatter <axis = 1> (X, U)", "axis 0 of U must be axis 0 of X, and it is not"],
+        ["TensorScatter <axis = 0> (X, X)", "axis 0 is the batch, which no sequence runs along"],
+        ["TensorScatter <axis = 1, mode = \"ring\"> (X, X)", "mode ring is neither linear nor circular"],
+        ["TensorScatter <axis = 1> (X, X, Lens)", "axis 0 of Lens must be axis 0 of X, and it is not"],
+        ["ReverseSequence(X, Lens)", "axis 0 of Lens must be axis 1 of X, and it is not"],
+        ["ReverseSequence(X, Z)", "operand 1 has rank 2 and the operator reads rank 1"],
+        ["ReverseSequence(V, Lens)", "V has no axis 1"],
+        ["ReverseSequence <batch_axis = 1, time_axis = 1> (X, Lens)", "batch_axis 1 and time_axis 1 are not 0 and 1"],
         ["CumSum(X, A)", "operand A is computed at run time, and the build reads it"],
         ["CumSum(X, Two)", "axis 2 is outside rank 2"],
         ["CumSum(X, Both)", "Both holds 2 axes, and CumSum sums along one"],
     ] as List<[String, String]> {
-        let source = `<ir_version: 8, opset_import: ["" : 18]> g (${inputs}) => (float[?, ?] Y) <int64 Two = {2}, int64[2] Both = {0, 1}> {
+        let source = `<ir_version: 10, opset_import: ["" : 24]> g (${inputs}) => (float[?, ?] Y) <int64 Two = {2}, int64[2] Both = {0, 1}> {
             Y = ${node}
         }`;
         assert y_axes(source).unwrap_err().contains(&reason), `${node}: ${y_axes(source):?}`;

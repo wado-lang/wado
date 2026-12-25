@@ -720,6 +720,11 @@ pub fn operands_short(needed: i32, given: i32) -> String {
     return `reads ${counted(needed, "operand")} and was given ${given}`;
 }
 
+/// Why operand `index`, of `rank`, cannot be one read at rank `needed`.
+internal fn rank_apart(index: i32, rank: i32, needed: i32) -> String {
+    return `operand ${index} has rank ${rank} and the operator reads rank ${needed}`;
+}
+
 /// An attribute `node` cannot read as written, said at the node.
 internal fn at_node(node: &Node, e: AttrError) -> String {
     return `${node.site()}: ${e}`;
