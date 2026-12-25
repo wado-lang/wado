@@ -50,6 +50,10 @@ Test outward from the change:
 3. `mise run test-pjrt`, for a change `PjrtBackend` or the StableHLO writer
    runs. It does the same on XLA's CPU plugin, and compiles for a TPU.
 4. `wado test package-loam`.
+5. `wado check` on each program of the models under `example/` and
+   `benchmark/`, for a change to Loam's public API or to the code it generates.
+   CI and `wado test` leave most of them out, since building one downloads its
+   model.
 
 The operators alone run on a device through `wado test`, which takes
 `--test-name` to run one case:

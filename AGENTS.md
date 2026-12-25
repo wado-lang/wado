@@ -61,7 +61,10 @@ rerun after a Wado edit tests only what the edit reached. A rebuilt `wado`
 binary reruns everything.
 
 The full run is `mise run test`, then `mise run test-wado`. It runs once,
-before the branch goes up for review, and CI runs it on every push.
+before the branch goes up for review, and CI runs it on every push. Neither
+compiles Loam's model programs, so a change to what the language accepts also
+runs the `wado check` that [Loam's testing steps](./package-loam/docs/tools.md#testing)
+end with.
 
 Having invoked `/distill` on this branch earlier is not a reason to skip the
 next one, and answering review findings calls for another. The scope is the
