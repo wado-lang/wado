@@ -11,7 +11,7 @@ affine struct Cursor {
 }
 
 fn keep<T: RefMut>(p: &mut T) -> &mut T {
-    return p;
+    yield p;
 }
 
 fn apply(f: fn(&mut i32), n: &mut i32) {
@@ -22,7 +22,7 @@ test "a `RefMut` type is held" {
     let mut p = Point { x: 1 };
     let r = &mut p;
     r.x = 2;
-    let c = Cursor { at: keep(&mut p) };
+    let c = Cursor { at: &mut keep(&mut p) };
     c.at.x += 1;
     assert p.x == 3;
 }

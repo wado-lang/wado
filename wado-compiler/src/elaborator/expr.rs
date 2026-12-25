@@ -35,7 +35,7 @@ use super::typecheck::{
     check_assignable, meetings,
 };
 use super::types::TypeLookup;
-use super::types::{CallableKind, FunctionContext, TypeError, VarRef, scoped_writes};
+use super::types::{CallableKind, FunctionContext, TypeError, VarRef};
 use super::tysys::TypeSystem;
 use super::util;
 use crate::ast::{RangeExpr, Visibility};
@@ -56,7 +56,7 @@ use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
-use crate::source_place::{self, Write};
+use crate::source_place;
 use crate::tir::StructDef;
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
@@ -152,51 +152,36 @@ pub(super) fn negated_literal(unary: &ast::UnaryExpr) -> Option<&ast::LiteralExp
 }
 
 /// How a subscript is being used, which decides the indexing trait it selects:
-/// `&mut xs[i]` reaches the element through `IndexRefMut` so the mutability rides
-/// on the signature, while every other position reads it shared.
+/// a write into the element lends it to be written, and every other position
+/// lends it to be read.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum IndexAccess {
-    /// `xs[i]` — value semantics hand back a copy, through `IndexValue`.
-    Value,
-    /// `&xs[i]` — `IndexRef` aliases the element in place.
-    Shared,
-    /// `&mut xs[i]` — `IndexRefMut` carries the mutability in its signature.
-    Mutable,
-    /// `xs[i].m()` — read before the method says whether it writes, so a
-    /// container that serves the element only through `IndexRefMut` is
-    /// reached through it, and the call refuses it unless the method writes.
-    Receiver,
+    Read,
+    /// `&mut xs[i]`, which lends the element itself.
+    Lent,
+    /// `xs[i].f = v`, `&mut xs[i].f`, and a method on `xs[i]` that writes. An
+    /// element that is a reference or a cell is read, since the write lands in
+    /// what it names.
+    WrittenInto,
 }
 
 impl IndexAccess {
-    /// Which impls may serve it, and so which keys a literal may take. A
-    /// `&mut` subscript is served by a read as well, whose copy `IndexAssign`
-    /// stores back, or nothing does where the write lands behind a cell.
-    pub(super) fn keyed(self) -> KeyedAccess {
+    /// The indexing traits it dispatches to, in the order it tries them. A
+    /// concrete container and a bounded one both take the first their impls or
+    /// bounds declare at the key. A write tries `Index` too, since it may land
+    /// behind a reference the element holds.
+    pub(super) fn routes(self) -> &'static [CompilerItem] {
         match self {
-            Self::Value | Self::Shared => KeyedAccess::Read,
-            Self::Mutable | Self::Receiver => KeyedAccess::Either,
+            Self::Read => &[CompilerItem::Index],
+            Self::Lent | Self::WrittenInto => &[CompilerItem::IndexMut, CompilerItem::Index],
         }
     }
 
-    /// The indexing traits it dispatches to, in the order it tries them: the
-    /// table of `docs/spec-standard-traits.md` § Dispatch. A concrete
-    /// container and a bounded one both take the first their impls or bounds
-    /// declare at the key.
-    pub(super) fn routes(self) -> &'static [CompilerItem] {
+    /// Whether it dispatches to `route` where the element is an `element`.
+    pub(super) fn takes(self, route: CompilerItem, element: TypeId, types: &TypeTable) -> bool {
         match self {
-            Self::Value => &[CompilerItem::IndexValue, CompilerItem::IndexRef],
-            Self::Shared => &[CompilerItem::IndexRef, CompilerItem::IndexValue],
-            Self::Mutable => &[
-                CompilerItem::IndexRefMut,
-                CompilerItem::IndexRef,
-                CompilerItem::IndexValue,
-            ],
-            Self::Receiver => &[
-                CompilerItem::IndexValue,
-                CompilerItem::IndexRef,
-                CompilerItem::IndexRefMut,
-            ],
+            Self::Read | Self::Lent => true,
+            Self::WrittenInto => route == CompilerItem::Index || !types.names_elsewhere(element),
         }
     }
 }
@@ -363,16 +348,6 @@ fn handle_cast_hint(tt: &TypeTable, source: TypeId, target: TypeId) -> Option<St
                 .to_string(),
         ),
     }
-}
-
-/// The reason a cast to or from a cell is refused: a cell cast from a place
-/// would alias it, and one cast to a reference would outlive its `&mut`.
-fn cell_cast_hint(tt: &TypeTable, source: TypeId, target: TypeId) -> Option<String> {
-    (tt.is_cell(source) || tt.is_cell(target)).then(|| {
-        "a cell converts to no other type and from none; `Shared::new(value)` makes one, and \
-         `*c` reads what it holds"
-            .to_string()
-    })
 }
 
 /// The reason Rust's `as` refuses a cast between scalars, which Wado refuses
@@ -812,30 +787,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Expr::Unary(unary) => self.resolve_unary(unary, ctx, expected_type),
             Expr::Assign(assign) => self.resolve_assign(assign, ctx),
             Expr::TupleComprehension(comp) => self.resolve_tuple_comprehension(comp, ctx),
-            Expr::Call(call) => {
-                let ctx = &mut ctx.scoping_subscripts(None, &call.args);
-                let type_id = self.resolve_call(call, ctx, expected_type);
-                // A case holds its payload past the expression, so no point is
-                // late enough to store one back.
-                let constructs_case = self.sem.types.wrapped_cases.contains_key(&call.id)
-                    || matches!(&call.callee, Expr::Ident(ident)
-                        if self.sem.types.case_owners.contains_key(&ident.id));
-                if constructs_case {
-                    for write in scoped_writes(None, &call.args) {
-                        for index in self.landing_subscripts_of(write) {
-                            self.refuse_unscoped_element(index);
-                        }
-                    }
-                }
-                type_id
-            }
+            Expr::Call(call) => self.resolve_call(call, ctx, expected_type),
             Expr::MethodCall(method_call) => {
-                let ctx =
-                    &mut ctx.scoping_subscripts(Some(&method_call.receiver), &method_call.args);
                 self.resolve_method_call(method_call, ctx, expected_type)
             }
             Expr::StaticMethodCall(static_call) => {
-                let ctx = &mut ctx.scoping_subscripts(None, &static_call.args);
                 self.resolve_static_method_call(static_call, ctx, expected_type)
             }
             Expr::FieldAccess(field_access) => {
@@ -843,11 +799,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             Expr::Index(index) => {
                 let access = if ctx.mut_place_subscripts.contains(&index.id) {
-                    IndexAccess::Mutable
-                } else if ctx.receiver_subscripts.contains(&index.id) {
-                    IndexAccess::Receiver
+                    IndexAccess::WrittenInto
                 } else {
-                    IndexAccess::Value
+                    IndexAccess::Read
                 };
                 self.resolve_index(index, ctx, access, expected_type)
             }
@@ -1707,6 +1661,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return TypeTable::UNKNOWN;
         };
 
+        if sig.decl.lends.is_some() {
+            let _ = self.emit(TypeError::CallableAsValue {
+                name: ident.name.clone(),
+                callable: CallableKind::Projection,
+                span: ident.span,
+            });
+            return TypeTable::ERROR;
+        }
+
         let real_type_param_count = sig.decl.type_params.len();
 
         if real_type_param_count == 0 && ident.type_args.is_empty() {
@@ -2091,10 +2054,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     None => {}
                 }
             }
-            // A reference or a cell: look through to what it holds.
-            ResolvedType::Ref(inner)
-            | ResolvedType::MutRef(inner)
-            | ResolvedType::Shared(inner) => {
+            // A reference: look through to what it holds.
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
                 return self.lookup_field_type(inner, field_name, span);
             }
             // Newtype - look through to base type for field access
@@ -2279,8 +2240,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// [`Self::resolve_index`] for a subscript reached outside
     /// [`Self::resolve_expr`], which is otherwise the only place a visited
-    /// [`AstId`] is annotated. `&xs[i]` and `&mut xs[i]` resolve the subscript
-    /// by access mode, so they come through here instead.
+    /// [`AstId`] is annotated. `&mut xs[i]` resolves the subscript by access
+    /// mode, so it comes through here instead.
     pub(super) fn resolve_index_access(
         &mut self,
         index: &ast::IndexExpr,
@@ -2292,9 +2253,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         type_id
     }
 
-    /// Resolve an index expression. A by-value subscript projects as a method
+    /// Resolve an index expression. A subscript read projects as a method
     /// does: `same(one(1)[0], x)` gives the literal `x`'s type where one
-    /// `IndexValue` impl takes the key.
+    /// `Index` impl takes the key.
     pub(super) fn resolve_index(
         &mut self,
         index: &ast::IndexExpr,
@@ -2316,14 +2277,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if this.tysys.type_table.borrow().is_tuple(base) {
                     return true;
                 }
-                if !matches!(access, IndexAccess::Value | IndexAccess::Receiver) {
+                if access != IndexAccess::Read {
                     return false;
                 }
                 let class = key_class.get_or_init(|| this.synthesize_arg_class(&index.index, ctx));
                 this.index_key_type(receiver, class, KeyedAccess::Read)
-                    .and_then(|key| this.subscript_trait(CompilerItem::IndexValue, key))
+                    .and_then(|key| this.subscript_trait(CompilerItem::Index, key))
                     .is_some_and(|required| {
-                        this.receiver_waits(receiver, "index_value", index.span, Some(&required))
+                        this.receiver_waits(receiver, "index", index.span, Some(&required))
                     })
             },
             |this, receiver, ctx| this.resolve_index_of(index, receiver, ctx, access, &key_class),
@@ -2388,8 +2349,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.read_through(through_shared, read);
         }
 
-        // For List and custom types, look for Index or IndexValue trait implementation
-        // (List implements IndexValue<i32> with type Output = T)
         // For newtypes, the base type also answers the trait impl lookup
         let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
 
@@ -2399,10 +2358,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // expected type.
             let key_class = key_class.get_or_init(|| self.synthesize_arg_class(&index.index, ctx));
             let expected_key = self
-                .index_key_type_at(expr_type, key_class, access.keyed(), index.index.span())
+                .index_key_type_at(expr_type, key_class, KeyedAccess::Read, index.index.span())
                 .or_else(|| {
                     self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                        s.find_index_value_trait_impl(t, None)
+                        s.find_index_trait_impl(t, None)
                     })
                     .and_then(|(i, _)| i.index_type)
                 });
@@ -2457,48 +2416,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let type_name = self.tysys.type_table.borrow().name(receiver);
         let _ = self.emit(TypeError::MissingTraitImpl {
             type_name,
-            trait_name: "IndexValue or IndexRef".to_string(),
+            trait_name: "Index".to_string(),
             span,
         });
         TypeTable::ERROR
     }
 
-    /// Refuse a `&mut place` through each subscript it lands in and the call
-    /// being resolved does not hold for it ([`Self::refuse_unscoped_element`]).
-    pub(super) fn refuse_unscoped_elements(&self, place: &ast::Expr, ctx: &FunctionContext) {
-        for index in self.landing_subscripts_of(Write::Lend(place)) {
-            if !ctx.scoped_subscripts.contains(&index.id) {
-                self.refuse_unscoped_element(index);
-            }
-        }
-    }
-
-    /// Whether the subscript `index` dispatches to the indexing method named
-    /// `method`.
-    pub(super) fn subscript_dispatches_to(&self, index: AstId, method: &str) -> bool {
+    /// Whether the subscript `index` is lent through `Index`, which hands out
+    /// an element to read alone.
+    pub(super) fn subscript_lends_to_read(&self, index: AstId) -> bool {
         self.sem
             .types
             .operator_dispatch
             .get(&index)
             .and_then(|read| read.function_ref.method_info.as_ref())
-            .is_some_and(|info| info.method_name == method)
-    }
-
-    /// Refuse `&mut index` where it outlives a call: its element is a copy the
-    /// container stores back only once the call that takes it returns.
-    pub(super) fn refuse_unscoped_element(&self, index: &ast::IndexExpr) {
-        // An element `index_ref` hands out is the container's own object, a
-        // detached one whose whole-value writes the lowering refuses.
-        if self.subscript_dispatches_to(index.id, "index_value")
-            && self.sem.types.index_assign_dispatch.contains_key(&index.id)
-        {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: "a `&mut` to an element the container hands out as a copy lasts for \
-                          one call: pass it as an argument, or keep the element in a `Shared` cell"
-                    .to_string(),
-                span: index.span,
-            });
-        }
+            .is_some_and(|info| {
+                info.method_name == self.tysys.operator_method_name(CompilerItem::Index)
+            })
     }
 
     /// Dispatch the subscript `id` on a struct-headed `receiver` by a key of
@@ -2511,7 +2445,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         access: IndexAccess,
         index_type: TypeId,
     ) -> TypeId {
-        // A read and its store-back each take the impl that answers them.
         let base_type_id = self.tysys.index_subject(receiver, access.routes());
         let find = |this: &mut Self, base: TypeId, item: CompilerItem| {
             let method = this.tysys.operator_method_name(item);
@@ -2521,18 +2454,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
             .map(|(info, _)| info)
         };
-        let Some((route, info)) = access
-            .routes()
-            .iter()
-            .find_map(|&item| find(self, base_type_id, item).map(|info| (item, info)))
-        else {
+        let Some((route, info)) = access.routes().iter().find_map(|&item| {
+            let info = find(self, base_type_id, item)?;
+            access
+                .takes(item, info.output_type, &self.tysys.type_table.borrow())
+                .then_some((item, info))
+        }) else {
             if self.report_unmet_trait_impl_bound(
                 base_type_id,
-                &[
-                    CompilerItem::IndexValue,
-                    CompilerItem::IndexRef,
-                    CompilerItem::IndexRefMut,
-                ],
+                &[CompilerItem::Index],
                 Some(index_type),
                 span,
             ) {
@@ -2543,16 +2473,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         debug_assert_key_matches(info.index_type, index_type);
         let method = self.tysys.operator_method_name(route);
         let function_ref = self.indexing_function_ref(&info, &method, span);
-        // A reference `return_type` is reify's signal to wrap the call in the
-        // deref that reads the element.
-        let return_type = {
-            let mut tt = self.tysys.type_table.borrow_mut();
-            match route {
-                CompilerItem::IndexRef => tt.make_ref(info.output_type),
-                CompilerItem::IndexRefMut => tt.make_mut_ref(info.output_type),
-                _ => info.output_type,
-            }
-        };
+        let return_type = self.tysys.lent_element(route, info.output_type);
         self.record_operator_dispatch(
             id,
             OperatorDispatch {
@@ -2561,24 +2482,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self_kind: info.self_kind,
                 arg_ref_wraps: vec![false],
                 return_type,
-                needs_deref: route != CompilerItem::IndexValue,
             },
         );
-        self.settle_store_back(id, access, route, |this| {
-            let store = this
-                .tysys
-                .index_subject(receiver, &[CompilerItem::IndexAssign]);
-            let Some(assign) = find(this, store, CompilerItem::IndexAssign) else {
-                return false;
-            };
-            this.record_index_assign(id, span, &assign);
-            true
-        });
         info.output_type
     }
 
-    /// The key type of the `Index` / `IndexAssign` impl dispatching
-    /// `index_expr`'s receiver (`Index<K>` and `IndexAssign<K>` share `K`), or
+    /// The key type of the `Index` impl dispatching `index_expr`'s receiver, or
     /// `None` when there is none. Lets a compound assign resolve a hoisted
     /// subscript against its key type before the target is walked.
     pub(super) fn compound_index_key_type(
@@ -2589,7 +2498,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let recv_type = self.resolve_expr(&index_expr.expr, ctx, None);
         let read = self
             .tysys
-            .index_subject(recv_type, IndexAccess::Value.routes());
+            .index_subject(recv_type, IndexAccess::Read.routes());
         if !self.tysys.has_struct_head(read) {
             return None;
         }
@@ -2598,16 +2507,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             s.find_index_trait_impl(t, None)
         })
         .and_then(|(i, _)| i.index_type)
-        .or_else(|| {
-            let store = self
-                .tysys
-                .index_subject(recv_type, &[CompilerItem::IndexAssign]);
-            let store_lookup = self.tysys.newtype_base_lookup(store);
-            self.index_lookup_or_newtype_base(store, store_lookup, |s, t| {
-                s.find_index_assign_trait_impl(t, None)
-            })
-            .and_then(|(i, _)| i.index_type)
-        })
     }
 
     /// Resolve an if expression
@@ -3119,17 +3018,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// A pattern's scrutinee, where a `&mut xs[i]` is a scoped `&mut` the
-    /// match stores back.
-    pub(super) fn resolve_scrutinee(
-        &mut self,
-        scrutinee: &ast::Expr,
-        ctx: &mut FunctionContext,
-    ) -> TypeId {
-        let ctx = &mut ctx.scoping_subscripts(None, std::slice::from_ref(scrutinee));
-        self.resolve_expr(scrutinee, ctx, None)
-    }
-
     pub(super) fn resolve_match_expr(
         &mut self,
         match_expr: &ast::MatchExpr,
@@ -3153,7 +3041,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        let mut scrutinee_type = self.resolve_scrutinee(&match_expr.expr, ctx);
+        let mut scrutinee_type = self.resolve_expr(&match_expr.expr, ctx, None);
 
         // Resolve each arm for its facts (binding + guard + body). Surface only
         // the arm bodies' `(type_id, span)` — reify rebuilds the match node, so
@@ -3813,16 +3701,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         collector.writes
     }
 
-    /// Whether the cast is the one `Shared::new` makes a cell with: a `&mut T`
-    /// to the `Shared<T>` it is stored as, in the module declaring `Shared`.
-    /// Anywhere else it would let a cell alias a variable.
-    fn cast_is_shared_new(&self, source: TypeId, target: TypeId) -> bool {
-        let tt = self.tysys.type_table.borrow();
-        matches!(tt.get(target), ResolvedType::Shared(_))
-            && tt.cast_makes_cell(source, target)
-            && tt.impl_home(target).as_ref() == Some(&self.current_module_source)
-    }
-
     /// Whether the cast holds whatever the hints would say: an operand that
     /// yields no value or already failed, a newtype step, or one a
     /// `ReflectNewtype` bound proves for every type that settles it.
@@ -4043,14 +3921,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .cast_operand_type(source_type, target_type);
 
-        let refused_cast = if self.cast_needs_no_judgment(source_type, target_type)
-            || self.cast_is_shared_new(source_type, target_type)
-        {
+        let refused_cast = if self.cast_needs_no_judgment(source_type, target_type) {
             None
         } else {
             let tt = self.tysys.type_table.borrow();
-            cell_cast_hint(&tt, source_type, target_type)
-                .or_else(|| handle_cast_hint(&tt, source_type, target_type))
+            handle_cast_hint(&tt, source_type, target_type)
                 .or_else(|| scalar_cast_hint(&tt, source_type, target_type))
                 .or_else(|| ref_cast_hint(&tt, source_type, target_type))
                 .or_else(|| fn_cast_hint(&tt, source_type, target_type))
@@ -5465,8 +5340,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::TryInAsync { span: qm.span });
             return payload;
         }
-        if ctx.in_handler_method {
-            let _ = self.emit(TypeError::TryInHandler { span: qm.span });
+        if ctx.delivers != ast::ReturnKeyword::Return {
+            let _ = self.emit(TypeError::ReturnsInstead {
+                written: "?",
+                delivers: ctx.delivers,
+                span: qm.span,
+            });
             return payload;
         }
         let mismatch = match (is_option, ret_is_option, ret_is_result) {

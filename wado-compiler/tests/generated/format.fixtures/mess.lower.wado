@@ -208,15 +208,12 @@ struct "$tmpl$f86a99973c5f619d" {
     pub r2: core:prelude/string.wado/String,
 }
 
-struct "$tmpl$ee1953543d208807" {
+struct "$tmpl$5d09a9f8d325483d" {
     pub h0: &core:prelude/string.wado/String,
-    pub h1: &mut bool,
     pub s0: core:prelude/string.wado/String,
     pub r0: core:prelude/string.wado/String,
     pub s1: core:prelude/string.wado/String,
     pub r1: core:prelude/string.wado/String,
-    pub s2: core:prelude/string.wado/String,
-    pub r2: core:prelude/string.wado/String,
 }
 
 struct "$tmpl$ac8fec2d6428d13b" {
@@ -1488,17 +1485,12 @@ pub struct "TemplateHole<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:pre
     spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
 }
 
-pub struct "TemplateHole<core:prelude/async.wado/$tmpl$ee1953543d208807,core:prelude/string.wado/String>" {
+pub struct "TemplateHole<core:prelude/async.wado/$tmpl$5d09a9f8d325483d,core:prelude/string.wado/String>" {
     index: i32,
     spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
 }
 
-pub struct "TemplateHole<core:prelude/async.wado/$tmpl$ee1953543d208807,Shared<bool>>" {
-    index: i32,
-    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "TemplateHole<core:prelude/async.wado/$tmpl$ee1953543d208807,[core:prelude/string.wado/String,Shared<bool>]>" {
+pub struct "TemplateHole<core:prelude/async.wado/$tmpl$5d09a9f8d325483d,[core:prelude/string.wado/String]>" {
     index: i32,
     spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
 }
@@ -1971,7 +1963,15 @@ fn copy_result(packed: i32) -> core:prelude/async.wado/CopyResult {
 }
 
 fn cm_await_copy(handle: i32) -> i32 with WaitableSet {
-    return cm_raw_call waitable-set-new()."core:prelude/async.wado/WaitableSet::wait_copy"(ResourceId { handle: handle });
+    let mut $temp_1: core:prelude/async.wado/WaitableSet = null;
+    let $drop_spill_2: i32 = $block_0: {
+        $temp_1 = cm_raw_call waitable-set-new();
+        $temp_1;
+    }."core:prelude/async.wado/WaitableSet::wait_copy"(ResourceId { handle: handle });
+    if !"core:builtin::is_moved"($temp_1) {
+        cm_raw_call waitable-set-drop($temp_1);
+    }
+    return $drop_spill_2;
 }
 
 fn cm_packed_upper(packed: i32) -> i32 {
@@ -2995,7 +2995,7 @@ fn "core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/asy
         };
         if !$cond {
             "core:builtin::cold_path"();
-            "core:rt::panic"("core:prelude/string.wado::core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>"($tmpl$4432d2d1cbeba55c { h0: index, h1: $v_1, s0: String { repr: packed"Assertion failed in List::index_assign at core:prelude/list.wado:409\ncondition: 0 <= index < self.used\nindex: ", used: 110 }, r0: String { repr: packed"Assertion failed in List::index_assign at core:prelude/list.wado:409\ncondition: 0 <= index < self.used\nindex: ", used: 110 }, s1: String { repr: packed"\nself.used: ", used: 12 }, r1: String { repr: packed"\nself.used: ", used: 12 }, s2: String { repr: packed"\n", used: 1 }, r2: String { repr: packed"\n", used: 1 } }));
+            "core:rt::panic"("core:prelude/string.wado::core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>"($tmpl$4432d2d1cbeba55c { h0: index, h1: $v_1, s0: String { repr: packed"Assertion failed in List::index_assign at core:prelude/list.wado:413\ncondition: 0 <= index < self.used\nindex: ", used: 110 }, r0: String { repr: packed"Assertion failed in List::index_assign at core:prelude/list.wado:413\ncondition: 0 <= index < self.used\nindex: ", used: 110 }, s1: String { repr: packed"\nself.used: ", used: 12 }, r1: String { repr: packed"\nself.used: ", used: 12 }, s2: String { repr: packed"\n", used: 1 }, r2: String { repr: packed"\n", used: 1 } }));
         }
     }
     self.repr."Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign"(index, value);

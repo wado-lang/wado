@@ -1,19 +1,19 @@
-// A call's result is a value, so it is no place to assign: neither a
-// conversion that changes nothing nor an index accessor's reference.
+// A call's result is a value, so it is no place to assign, even where the call
+// hands back what it was given. Only a projection's result is a place.
 
 struct P { a: i32 }
+
+fn first(p: P) -> P { return p; }
 
 export fn run() {
     let x = 1;
     i32::from(x) = 2;
-    let mut l: List<P> = [P { a: 1 }];
-    let mut q = P { a: 2 };
-    l.index_ref_mut(0) = &mut q;
+    first(P { a: 1 }) = P { a: 2 };
     let mut y = 0;
     [y, i32::from(x)] = [y, 3];
 }
 
 __DATA__
 {
-    "compile_error": ":8:5: analysis error: cannot assign to an expression that is not a place; 11:5: cannot assign to an expression that is not a place; 13:9: cannot assign to an expression that is not a place"
+    "compile_error": ":10:5: analysis error: cannot assign to an expression that is not a place; 11:5: cannot assign to an expression that is not a place; 13:9: cannot assign to an expression that is not a place"
 }

@@ -11,7 +11,7 @@
 
 use { args, eprintln, println, Environment, Stderr, Stdout } from "core:cli";
 use { from_string } from "core:json";
-use { Cpu, Tensor } from "wado-lang:loam";
+use { CpuBackend, Tensor } from "wado-lang:loam";
 use { Tokenizer } from "../tests/models/tiny-gpt2/tokenizer.json"
     with {
         type: "hf-tokenizer",
@@ -57,12 +57,12 @@ fn best(logits: &Tensor<f32, [gpt2::BatchSize, gpt2::SequenceLength, gpt2::Logit
 /// The token after `tokens` and the `past_length` positions `cache` holds, and
 /// the cache grown by `tokens`' positions.
 fn decode(
-    cpu: &mut Cpu,
+    cpu: &mut CpuBackend,
     tokens: &List<i32>,
     past_length: i32,
-    cache: &gpt2::Cache<Cpu>,
-    model: &mut gpt2::Model<Cpu>,
-) -> [i32, gpt2::Cache<Cpu>] {
+    cache: &gpt2::Cache<CpuBackend>,
+    model: &mut gpt2::Model<CpuBackend>,
+) -> [i32, gpt2::Cache<CpuBackend>] {
     let length = past_length + tokens.len();
     let ids: List<i64> = tokens.into_iter().map(|id| id as i64).collect();
     let o = gpt2::compute(
@@ -86,7 +86,7 @@ fn decode(
 }
 
 /// `prompt` extended by `steps` tokens, each the one the model ranks first.
-fn greedy(cpu: &mut Cpu, prompt: &List<i32>, steps: i32, model: &mut gpt2::Model<Cpu>) -> List<i32> {
+fn greedy(cpu: &mut CpuBackend, prompt: &List<i32>, steps: i32, model: &mut gpt2::Model<CpuBackend>) -> List<i32> {
     assert 1 <= prompt.len() <= longest_prompt(steps);
     let mut ids = *prompt;
     let empty = gpt2::Cache::empty(cpu);
@@ -112,7 +112,7 @@ export fn run() with (Stdout, Stderr, Environment) {
         eprintln(`the prompt is ${ids.len()} tokens, and must be 1 to ${longest}`);
         return;
     }
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = gpt2::Model::new(gpt2::Params::embedded(&mut cpu));
     println(Tokenizer::decode(&greedy(&mut cpu, &ids, STEPS, &mut model)));
 }
@@ -130,7 +130,7 @@ struct Oracle {
 
 #[timeout(seconds = 30)]
 test "each prompt continues with the tokens onnxruntime picks greedily" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = gpt2::Model::new(gpt2::Params::embedded(&mut cpu));
     let oracle = from_string::<Oracle>(#include_str("../tests/models/tiny-gpt2/generate.json")).unwrap();
     for let case of oracle.generate {
@@ -146,7 +146,7 @@ test "each prompt continues with the tokens onnxruntime picks greedily" {
 #[timeout(seconds = 30)]
 test "the longest prompt fills every position the model reads" {
     let prompt = List::<i32>::filled(longest_prompt(2), 0);
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = gpt2::Model::new(gpt2::Params::embedded(&mut cpu));
     assert greedy(&mut cpu, &prompt, 2, &mut model).len() == positions() + 1;
 }

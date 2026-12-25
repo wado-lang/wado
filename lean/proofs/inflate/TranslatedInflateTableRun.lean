@@ -18,12 +18,12 @@ abbrev L16 := «core:prelude/list.wado/List<u16>»
 theorem get_yields (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
     (hi : i < n) (H : Mem → Prop) :
     Yields F
-      («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index»
         { repr := r, used := Int32.ofNat n } (Int32.ofNat i))
       r[i]! H := by
   simp (disch := omega) only [
-    «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     «core:prelude/list.wado/core:prelude/list.wado/List<u16>::len», i32_lit, i32_lt, i32_le,
     Nat.zero_le, hi, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
@@ -47,7 +47,7 @@ theorem set_yields (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 
 
 theorem code_pack_yields (op bits val F : Nat) (ho : op < 256) (hb : bits < 256) (hv : val < 32768)
     (H : Mem → Prop) :
-    Yields F («core:zlib/code_pack» (Int32.ofNat op) (Int32.ofNat bits) (Int32.ofNat val))
+    Yields F («core:deflate/code_pack» (Int32.ofNat op) (Int32.ofNat bits) (Int32.ofNat val))
       (Int32.ofNat (pack op bits val)) H := by
   apply Yields.pure_of_eq
   rw [show (255 : Int32) = Int32.ofNat (2 ^ 8 - 1) from rfl, show (65535 : Int32) = Int32.ofNat (2 ^ 16 - 1) from rfl,
@@ -169,7 +169,7 @@ theorem filled_succ (tab : Nat → Option Nat) (next curr hb h here i : Nat) (hc
 
 abbrev Locals := Table × L16 × UInt32 × Int32 × Int32 × Int32 × Int32 × Int32 × UInt32 × Int32 × Bool
 
-abbrev passBody := @«core:zlib/inflate_table$loop_7»
+abbrev passBody := @«core:deflate/inflate_table$loop_7»
 
 /-- Pass `i` of the fill loop writes the entry `2 ^ hb` below the last one. -/
 theorem fill_pass_runs (t : Table) (P lo N F : Nat) (Fr : Mem → Prop) (tab : Nat → Option Nat)
@@ -477,7 +477,7 @@ def cntList (cnt : Nat → Nat) : L16 :=
 
 theorem cntList_get (cnt : Nat → Nat) (k F : Nat) (hk : k < 16) (H : Mem → Prop) :
     Yields F
-      («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index»
         (cntList cnt) (Int32.ofNat k))
       (UInt16.ofNat (cnt k)) H := by
   have := get_yields (Array.ofFn (n := 16) (fun k => UInt16.ofNat (cnt k.val))) 16 (by simp) (by decide) k F hk H
@@ -565,8 +565,8 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
         { repr := ba, used := Int32.ofNat ba.size } { repr := ea, used := Int32.ofNat ea.size } (Int32.ofNat mv)
         (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E) (enc t s))
       (.next (enc t (step p s))) (Tbl P N s.tab Fr) (Tbl P N (step p s).tab Fr) := by
-  unfold passBody «core:zlib/inflate_table$loop_7» «core:zlib/inflate_table$loop_8» «core:zlib/inflate_table$loop_9»
-    «core:zlib/inflate_table$loop_10» enc
+  unfold passBody «core:deflate/inflate_table$loop_7» «core:deflate/inflate_table$loop_8» «core:deflate/inflate_table$loop_9»
+    «core:deflate/inflate_table$loop_10» enc
   simp (config := { zeta := false }) only [hdone]
   extract_lets table count huff sym len next curr drop_val low used done here_bits incr_rep fill min_save incr
     sym' lenIx next' drop' done' huff0 jp1 op0 jp0 op96

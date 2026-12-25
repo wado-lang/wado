@@ -49,7 +49,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(20)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(21)
 
-type "functype//./match_switch_large_range_body_shared.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(22)
+
+type "functype//./match_switch_large_range_body_shared.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -62,6 +64,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 fn "./match_switch_large_range_body_shared.wado/classify"(n) {
     return b0: block -> i32 {
@@ -176,6 +179,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_32: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -188,10 +192,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -229,7 +236,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./match_swi
     let q: u64;
     let is_negative_65: bool;
     let $sroa_out_used_486: i32;
-    let start_208: i32;
+    let start_216: i32;
     let tens: i32;
     let $sroa_out_repr_485: ref Array<u8>;
     let $sroa_write_back_488: ref "core:prelude/string.wado//String";
@@ -310,22 +317,22 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./match_swi
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_488(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_485, used: $sroa_out_used_486 }), is_negative_65);
         $sroa_out_repr_485 = $sroa_write_back_488.repr;
     }
-    start_208 = $sroa_out_used_486;
+    start_216 = $sroa_out_used_486;
     $sroa_out_used_486 = is_negative_65;
-    t = start_208 + t;
-    b40: block {
-        l41: loop {
-            break_if b40 (t - start_208) < 2;
+    t = start_216 + t;
+    b41: block {
+        l42: loop {
+            break_if b41 (t - start_216) < 2;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>($sroa_out_repr_485, t - 1, (48 + is_negative_65) - (tens * 10));
             builtin::array_set<u8>($sroa_out_repr_485, t - 2, 48 + tens);
             t = t - 2;
             x = q;
-            continue l41;
+            continue l42;
         };
     };
-    if t > start_208 {
-        builtin::array_set<u8>($sroa_out_repr_485, start_208, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if t > start_216 {
+        builtin::array_set<u8>($sroa_out_repr_485, start_216, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;

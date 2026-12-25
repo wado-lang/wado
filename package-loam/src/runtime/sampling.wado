@@ -19,7 +19,7 @@ use {
     strided_gather,
     written_at,
 } from "./hlo.wado";
-use { Cpu, Float, Holds, Tensor, refuse, to_extent, unmet } from "./tensor.wado";
+use { CpuBackend, Float, Holds, Tensor, refuse, to_extent, unmet } from "./tensor.wado";
 use { Any, Recorder, Untyped } from "./recorded.wado";
 
 /// One token of the vocabulary.
@@ -126,10 +126,10 @@ impl Sampling {
     /// The tokens `logits` picks for the position `at`, on the host, of `[..,
     /// tokens]`: what a pass over a prompt leaves to the program after it.
     pub fn first_tokens<F: Float, Axes>(&self, logits: &Tensor<F, Axes>, at: i64) -> List<i64> {
-        let mut cpu = Cpu {};
+        let mut cpu = CpuBackend {};
         let decoding = Decoding::new(&mut cpu, self, List::<bool>::filled(logits.extents[0], false), 1, [at]);
         let uploaded = cpu.upload(logits);
-        let rows = rows_of::<Cpu, F, Axes>(&mut cpu, &uploaded);
+        let rows = rows_of::<CpuBackend, F, Axes>(&mut cpu, &uploaded);
         let picks = picked(&mut cpu, &rows, &decoding, &scalar(&mut cpu, 0 as i64));
         return cpu.download(&picks).data;
     }
@@ -482,7 +482,7 @@ impl RequestSlots {
     }
 
     pub fn pasts(&self) -> &List<i64> {
-        return &self.pasts;
+        yield &self.pasts;
     }
 
     /// A request in `slot`, its prompt `past` positions long, `token` picked

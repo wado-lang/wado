@@ -1,4 +1,4 @@
-// Test IndexValue and IndexAssign trait lookup on newtypes
+// Test Index and IndexAssign trait lookup on newtypes
 use { println, Stdout } from "core:cli";
 
 struct IntStore {
@@ -7,21 +7,20 @@ struct IntStore {
     c: i32,
 }
 
-impl IndexValue<i32> for IntStore {
+impl Index<i32> for IntStore {
     type Output = i32;
-    fn index_value(&self, index: i32) -> Self::Output {
+    fn index(&self, index: i32) -> &Self::Output {
         if index == 0 {
-            return self.a;
+            yield &self.a;
         } else if index == 1 {
-            return self.b;
+            yield &self.b;
         } else {
-            return self.c;
+            yield &self.c;
         }
     }
 }
 
 impl IndexAssign<i32> for IntStore {
-    type Output = i32;
     fn index_assign(&mut self, index: i32, value: i32) {
         if index == 0 {
             self.a = value;
@@ -33,37 +32,37 @@ impl IndexAssign<i32> for IntStore {
     }
 }
 
-// Newtype wrapping a struct with IndexValue/IndexAssign
+// Newtype wrapping a struct with Index/IndexAssign
 type MyStore = IntStore;
 
 // A newtype's own impl open in its key answers every key, so a literal
 // subscript never reaches the `i64` impl it inherits.
 struct Narrow {}
 
-impl IndexValue<i64> for Narrow {
+impl Index<i64> for Narrow {
     type Output = i32;
-    fn index_value(&self, _index: i64) -> i32 {
-        return 1;
+    fn index(&self, _index: i64) -> &i32 {
+        yield &1;
     }
 }
 
 type Wide = Narrow;
 
-impl<I> IndexValue<I> for Wide {
+impl<I> Index<I> for Wide {
     type Output = i32;
-    fn index_value(&self, _index: I) -> i32 {
-        return 2;
+    fn index(&self, _index: I) -> &i32 {
+        yield &2;
     }
 }
 
 export fn run() with Stdout {
-    // IndexValue on newtype
+    // Index on newtype
     let store = IntStore { a: 10, b: 20, c: 30 } as MyStore;
     let first = store[0];
     let second = store[1];
     assert first == 10;
     assert second == 20;
-    println(`index_value: ${first}, ${second}`);
+    println(`index: ${first}, ${second}`);
 
     // IndexAssign on newtype
     let mut ms = IntStore { a: 1, b: 2, c: 3 } as MyStore;
@@ -81,4 +80,4 @@ export fn run() with Stdout {
 }
 
 __DATA__
-{"stdout": "index_value: 10, 20\nindex_assign: 100, 2, 300\nok\n"}
+{"stdout": "index: 10, 20\nindex_assign: 100, 2, 300\nok\n"}

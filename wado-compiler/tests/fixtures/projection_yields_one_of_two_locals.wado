@@ -1,0 +1,36 @@
+// Which local the write reaches is decided at run time, so no optimization may
+// write to a copy of either.
+
+fn larger(a: &mut i32, b: &mut i32) -> &mut i32 {
+    if *a >= *b {
+        yield a;
+    } else {
+        yield b;
+    }
+}
+
+fn set(p: &mut i32) {
+    *p = 7;
+}
+
+test "through a projection" {
+    let mut x = 1;
+    let mut y = 2;
+    larger(&mut x, &mut y) = 9;
+    let sum = x + y;
+    assert sum == 10;
+}
+
+test "through a block" {
+    let mut x = 1;
+    let mut y = 2;
+    set(pick: {
+        if x >= y {
+            break pick: &mut x;
+        } else {
+            break pick: &mut y;
+        }
+    });
+    let sum = x + y;
+    assert sum == 8;
+}

@@ -1,26 +1,24 @@
 // A subscript on a type parameter dispatches through its indexing bounds, as
 // an operator does through its operator trait's bound, whether the parameter
-// is held by value or by reference: a read through `IndexValue`, or through
-// `IndexRef` where only that bound is written, and a write through
-// `IndexAssign`. A `&mut` subscript goes through `IndexRefMut`, and a shared
-// one with only `IndexValue` written refers to a copy, as a write does where
-// the element is a `Shared` cell. The bound's key type types the key, so a
-// literal key takes `i64` where the bound names it.
+// is held by value or by reference: a read and a `&` through `Index`, an
+// assignment through `IndexAssign`, and a `&mut` through `IndexMut`. The
+// bound's key type types the key, so a literal key takes `i64` where the bound
+// names it.
 struct Squares {}
 
-impl IndexValue<i64> for Squares {
+impl Index<i64> for Squares {
     type Output = i64;
 
-    fn index_value(&self, index: i64) -> i64 {
-        return index * index;
+    fn index(&self, index: i64) -> &i64 {
+        yield &(index * index);
     }
 }
 
-fn first<B: IndexValue<i32, Output = u8>>(buf: &B) -> u8 {
+fn first<B: Index<i32, Output = u8>>(buf: &B) -> u8 {
     return buf[0];
 }
 
-fn sum<B: IndexValue<i32, Output = u8>>(buf: B, len: i32) -> i32 {
+fn sum<B: Index<i32, Output = u8>>(buf: B, len: i32) -> i32 {
     let mut total = 0;
     for let i of 0..<len {
         total += buf[i] as i32;
@@ -28,11 +26,11 @@ fn sum<B: IndexValue<i32, Output = u8>>(buf: B, len: i32) -> i32 {
     return total;
 }
 
-fn at_three<B: IndexValue<i64, Output = i64>>(table: &B) -> i64 {
+fn at_three<B: Index<i64, Output = i64>>(table: &B) -> i64 {
     return table[3];
 }
 
-fn first_copy<B: IndexValue<i32, Output = u8>>(buf: &B) -> u8 {
+fn first_lent<B: Index<i32, Output = u8>>(buf: &B) -> u8 {
     let shared = &buf[0];
     return *shared;
 }
@@ -41,11 +39,19 @@ fn put<B: IndexAssign<i32, Output = u8>>(buf: &mut B) {
     buf[0] = 5;
 }
 
-fn peek<B: IndexRef<i32, Output = String>>(names: &B) -> String {
+fn peek<B: Index<i32, Output = String>>(names: &B) -> String {
     return names[0];
 }
 
-fn grow<B: IndexRefMut<i32, Output = String>>(names: &mut B) {
+fn raise(n: &mut u8) {
+    *n += 1;
+}
+
+fn count<B: IndexMut<i32, Output = u8>>(buf: &mut B) {
+    raise(&mut buf[1]);
+}
+
+fn grow<B: IndexMut<i32, Output = String>>(names: &mut B) {
     let name = &mut names[0];
     name.push_str("bc");
 }
@@ -64,27 +70,28 @@ struct Gauge {
     tally: Tally,
 }
 
-// A write through the copy `IndexValue` gives reaches the cell it names.
-fn bump_first<B: IndexValue<i32, Output = Shared<Gauge>>>(gauges: B) {
-    gauges[0].tally.bump();
-    gauges[0].tally.n += 5;
+// A write behind a cell element is no write to the element.
+fn bump_first<B: Index<i32, Output = Shared<Gauge>>>(gauges: B) {
+    gauges[0].value.tally.bump();
+    gauges[0].value.tally.n += 5;
 }
 
-test "a write through a cell element needs no IndexRefMut bound" {
+test "a write through a cell element needs no IndexMut bound" {
     let g = Shared::new(Gauge { tally: Tally { n: 0 } });
     let gauges: List<Shared<Gauge>> = [g];
     bump_first(gauges);
-    assert g.tally.n == 6;
+    assert g.value.tally.n == 6;
 }
 
 test {
     let mut xs: List<u8> = [7, 8, 9];
     assert first(&xs) == 7;
     assert sum(xs, 3) == 24;
-    assert first_copy(&xs) == 7;
+    assert first_lent(&xs) == 7;
     assert at_three(&Squares {}) == 9;
     put(&mut xs);
-    assert xs[0] == 5;
+    count(&mut xs);
+    assert xs == [5, 9, 9];
     let mut names: List<String> = ["a"];
     assert peek(&names) == "a";
     grow(&mut names);

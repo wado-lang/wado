@@ -1,10 +1,10 @@
-// A method an `IndexValue` impl holds beside `index_value` is not what `a[i]`
+// A method an `Index` impl holds beside `index` is not what `a[i]`
 // dispatches to, so a place rooted in its call is not an indexed element.
 struct S { v: i32 }
 
-impl IndexValue<i32> for S {
+impl Index<i32> for S {
     type Output = i32;
-    fn index_value(&self, i: i32) -> i32 { return self.v + i; }
+    fn index(&self, i: i32) -> &i32 { yield &(self.v + i); }
     fn make() -> S { return S { v: 1 }; }
 }
 

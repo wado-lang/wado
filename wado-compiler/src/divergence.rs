@@ -8,7 +8,7 @@
 //! is left only by an unlabeled `break` it binds: a labeled one lands past the
 //! block it names, never right after the loop.
 
-use crate::ast::{self, AstVisitor};
+use crate::ast::{self, AstVisitor, ReturnKeyword};
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind};
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
@@ -29,7 +29,9 @@ fn stmt_always_exits(types: &impl ExprTypes, stmt: &ast::Stmt) -> bool {
         return true;
     }
     match stmt {
-        ast::Stmt::Return(_) | ast::Stmt::Break(_) | ast::Stmt::Continue(_) => true,
+        // A projection goes on past its `yield`.
+        ast::Stmt::Return(r) => r.keyword != ReturnKeyword::Yield,
+        ast::Stmt::Break(_) | ast::Stmt::Continue(_) => true,
         ast::Stmt::If(if_stmt) => {
             branches_always_exit(types, &if_stmt.then_block, if_stmt.else_block.as_ref())
         }
@@ -292,8 +294,10 @@ pub(crate) fn tir_stmt_always_exits(tt: &TypeTable, stmt: &TirStmt) -> bool {
         TirStmtKind::Let { value, .. } => value
             .as_ref()
             .is_some_and(|value| tir_expr_always_exits(tt, value)),
+        // A projection goes on past its `yield`.
         TirStmtKind::LetDestructure { value, .. }
         | TirStmtKind::Expr(value)
+        | TirStmtKind::Yield { value }
         | TirStmtKind::TaskReturn { value } => tir_expr_always_exits(tt, value),
         TirStmtKind::VariadicForOf { iterable, .. } => tir_expr_always_exits(tt, iterable),
         TirStmtKind::Return { .. } | TirStmtKind::Break { .. } | TirStmtKind::Continue => true,

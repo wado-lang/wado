@@ -30,8 +30,8 @@ pub fn checked<affine Bk: Backend>(backend: Bk) with (_, Stdout, Stderr, Preopen
     let Some([generate, expected]) = recorded("generate_q4.json", "build/logits_q4.bin") else {
         return;
     };
-    let mut loaded = match Q4Model::load(backend) {
-        Ok(loaded) => loaded,
+    let mut loaded = match Q4Model::load(move backend) {
+        Ok(loaded) => move loaded,
         Err(e) => {
             eprintln(`${e}; run fetch.sh first`);
             return;
@@ -52,13 +52,13 @@ pub struct Q4Model<affine Bk: Backend> {
 
 impl<affine Bk: Backend> Q4Model<Bk> {
     pub fn load(backend: Bk) -> Result<Q4Model<Bk>, LoadError> with (_, Preopens) {
-        let mut on = backend;
+        let mut on = move backend;
         let model = gemma::Model::new(gemma::Params::load(&mut on, &FileSource { dir: "build" })?);
-        return Ok(Q4Model { on, model });
+        return Ok(Q4Model { on: move on, model });
     }
 
     pub fn backend_mut(&mut self) -> &mut Bk {
-        return &mut self.on;
+        yield &mut self.on;
     }
 
     /// The `steps` tokens greedy decoding picks after `ids` from an empty

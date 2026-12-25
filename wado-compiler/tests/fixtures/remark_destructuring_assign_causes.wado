@@ -55,16 +55,16 @@ fn mutable_global_index() -> i32 {
 
 struct Shelf { rows: List<List<i32>> }
 
-impl IndexRef<i32> for Shelf {
+impl Index<i32> for Shelf {
     type Output = List<i32>;
 
-    fn index_ref(&self, index: i32) -> &List<i32> {
-        return &self.rows[index];
+    fn index(&self, index: i32) -> &List<i32> {
+        yield &self.rows[index];
     }
 }
 
 impl IndexAssign<i32> for Shelf {
-    type Output = List<i32>;
+    // The value replaces the row whole.
 
     fn index_assign(&mut self, index: i32, value: List<i32>) {
         self.rows[index] = value;

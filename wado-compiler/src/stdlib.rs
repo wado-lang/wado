@@ -149,7 +149,7 @@ stdlib_table! {
     "core:prelude/tuple.wado" => "core/prelude/tuple.wado",
     "core:prelude/option.wado" => "core/prelude/option.wado",
     "core:prelude/async.wado" => "core/prelude/async.wado",
-    "core:zlib" => "core/zlib.wado",
+    "core:deflate" => "core/deflate.wado",
     "core:base64" => "core/base64.wado",
     "core:fs" => "core/fs.wado",
     "core:benchmark" => "core/benchmark.wado",

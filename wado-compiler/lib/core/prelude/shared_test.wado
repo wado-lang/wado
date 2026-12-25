@@ -1,19 +1,13 @@
 test "new holds its argument, and a copy is the same cell" {
     let a = Shared::new(1);
     let b = a;
-    *b = 2;
-    assert *a == 2;
-}
-
-test "== compares what two cells hold" {
-    let a = Shared::new(1);
-    assert a == Shared::new(1);
-    assert a != Shared::new(2);
+    b.value = 2;
+    assert a.value == 2;
 }
 
 test "default holds the default of what it holds" {
     let c: Shared<i32> = Shared::default();
-    assert *c == 0;
+    assert c.value == 0;
 }
 
 test "inspect writes what the cell holds" {

@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use crate::call_args::CallArgs;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::nir::{FuncId, FuncParts, FuncRef, FunctionRef, NirFunction, NirUnaryOp, StructDecls};
+use crate::nir::{FuncId, FuncParts, FuncRef, NirFunction, NirUnaryOp, StructDecls};
 use crate::nir_arena::{
     ArenaCallArg, BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind,
 };
@@ -35,7 +35,7 @@ use super::arena_query::{
 use super::gate::{FunctionGate, GatedPass};
 use crate::compiler_item::{CompilerItem, SeqField};
 use crate::lower::plan::value_copy;
-use crate::name::{FqTraitName, LocalMethodName, minted_what};
+use crate::name::{FqTraitName, LocalMethodName, RefKind, minted_what};
 use crate::nir_value_graph::{ValueId, ValueKind};
 use crate::niri::{CtfeBuiltin, build_ctfe_builtin_map};
 
@@ -50,8 +50,9 @@ enum ListMethodKind {
     /// `fn(&mut List<T>, T)` storing one element (`push`), rewritten to one call
     /// per field on that field of the element.
     ElementWriter,
-    /// `fn(&List<T>, i32) -> T` (`index_value`), rewritten to one field's read
-    /// under a constant-index `FieldAccess`; a whole-value read escapes.
+    /// `fn(&List<T>, i32)` returning `T` or `&T` (`index`), rewritten to one
+    /// field's read under a constant-index `FieldAccess`; a whole-value read
+    /// escapes.
     IndexReader,
     /// `fn(&mut List<T>, i32, T)` (`index_assign`), rewritten to one call per
     /// field on the shared index.
@@ -93,6 +94,8 @@ fn classify_array_method_sig(func: &NirFunction, type_table: &TypeTable) -> Opti
     let ret = func.return_type;
 
     let is_t = |ty: TypeId| ty == elem;
+    let is_ref_of_t =
+        |ty: TypeId| type_table.reference(ty) == Some((RefKind::ImmutableReference, elem));
     let is_list_of_t = |ty: TypeId| type_table.as_list(ty).is_some_and(is_t);
     let is_ref_list_of_t =
         |ty: TypeId| matches!(type_table.get(ty), ResolvedType::Ref(inner) if is_list_of_t(*inner));
@@ -123,8 +126,8 @@ fn classify_array_method_sig(func: &NirFunction, type_table: &TypeTable) -> Opti
         [p0, p1] if is_mut_ref_list_of_t(*p0) && is_t(*p1) && is_unit(ret) => {
             Some(ListMethodKind::ElementWriter)
         }
-        // fn(&List<T>, i32) -> T — IndexReader
-        [p0, p1] if is_ref_list_of_t(*p0) && is_i32(*p1) && is_t(ret) => {
+        // fn(&List<T>, i32) -> T | &T — IndexReader
+        [p0, p1] if is_ref_list_of_t(*p0) && is_i32(*p1) && (is_t(ret) || is_ref_of_t(ret)) => {
             Some(ListMethodKind::IndexReader)
         }
         // fn(&mut List<T>, i32, T) -> () — IndexWriter
@@ -161,9 +164,15 @@ struct MethodSig {
     kind_index: IndexMap<(TypeId, ListMethodKind), SigKey>,
 }
 
-/// Lookup table: (element type `T_k`, (trait, method)) → `FunctionRef` for
-/// `List<T_k>::method`. Built once per pass.
-type MethodCatalog = IndexMap<(TypeId, SigKey), (FunctionRef, FuncId)>;
+/// Lookup table: (element type `T_k`, (trait, method)) → `List<T_k>::method`.
+/// Built once per pass.
+type MethodCatalog = IndexMap<(TypeId, SigKey), CatalogMethod>;
+
+#[derive(Clone, Copy)]
+struct CatalogMethod {
+    id: FuncId,
+    returns: TypeId,
+}
 
 /// A local that is a candidate for container SROA.
 struct Candidate {
@@ -198,10 +207,10 @@ struct Candidate {
 #[derive(Debug, Clone)]
 enum ElementLayout {
     /// `List<Tuple<T_0, T_1, ..., T_n>>` — decomposable sources are
-    /// `TupleLiteral` (or another decomposable container's `index_value`).
+    /// `TupleLiteral` (or another decomposable container's `index`).
     Tuple,
     /// `List<UserStruct>` — decomposable sources are `StructLiteral` of that
-    /// specific struct (or another decomposable container's `index_value`).
+    /// specific struct (or another decomposable container's `index`).
     /// The `key` identifies the exact struct type so we reject literals
     /// of a different (even structurally-compatible) struct.
     Struct { key: TypeId },
@@ -424,13 +433,15 @@ fn build_method_catalog(
             method_info.trait_name.clone(),
             method_info.method_name.clone(),
         );
-        let func_ref = FunctionRef::from_resolved(&func, func.module_source.clone());
         let func_id = func.id.expect("func_id assigned at lower");
         id_sigkeys.insert(func_id, sig_key.clone());
         // First-writer wins (there should only be one per (T, sig)).
         catalog
             .entry((element, sig_key.clone()))
-            .or_insert((func_ref, func_id));
+            .or_insert(CatalogMethod {
+                id: func_id,
+                returns: func.return_type,
+            });
 
         // Classify this method by signature shape. A method family (same
         // `SigKey`) has the same shape across all element types, so first-
@@ -873,7 +884,9 @@ impl ElementRoles<'_> {
         if let Some(&role) = self.memo.borrow().get(&ty) {
             return role;
         }
-        let role = if ty == self.element {
+        // A reader hands an element out by reference, and what looks through the
+        // reference inspects the element.
+        let role = if self.type_table.referent(ty).unwrap_or(ty) == self.element {
             ElementRole::Element
         } else if holds_element(self.type_table, ty, self.element) {
             ElementRole::Holder
@@ -898,7 +911,6 @@ fn type_components(type_table: &TypeTable, ty: TypeId) -> Vec<TypeId> {
     match type_table.get(ty) {
         ResolvedType::Ref(inner)
         | ResolvedType::MutRef(inner)
-        | ResolvedType::Shared(inner)
         | ResolvedType::BuiltinArray(inner) => vec![*inner],
         ResolvedType::Struct { type_args, .. }
         | ResolvedType::Tuple(type_args)
@@ -987,9 +999,12 @@ fn accepts_element_operand(
                 !is_element || matches!(body.exprs[*target].kind, ExprKind::Local { .. })
             }
             ExprKind::Match { expr, .. } => op != *expr,
-            ExprKind::FieldAccess { .. } | ExprKind::Index { .. } | ExprKind::Unary { .. } => {
-                !is_element
-            }
+            ExprKind::FieldAccess { .. } | ExprKind::Index { .. } => !is_element,
+            // `&element` and `*element` are the element again.
+            ExprKind::Unary { op, .. } => match op {
+                NirUnaryOp::Ref | NirUnaryOp::MutRef | NirUnaryOp::Deref => true,
+                NirUnaryOp::Neg | NirUnaryOp::Not | NirUnaryOp::BitNot => !is_element,
+            },
             ExprKind::Dead
             | ExprKind::PackedArray(_)
             | ExprKind::Local { .. }
@@ -1522,6 +1537,35 @@ fn list_method_kind(func_id: FuncId, sig: &MethodSig) -> Option<ListMethodKind> 
     sig.id_kinds.get(&func_id).copied()
 }
 
+/// `recv.index(i)`, the element `op` reads, past the dereference of the `&T` a
+/// read may return.
+struct IndexRead {
+    receiver: Operand,
+    reader: FuncId,
+    index: Operand,
+    ceiling: Heat,
+}
+
+fn index_read(body: &Body, e: ExprId, sig: &MethodSig) -> Option<IndexRead> {
+    let call = match &body.exprs[e].kind {
+        ExprKind::Unary {
+            op: NirUnaryOp::Deref,
+            expr,
+        } => &body.exprs[expr.as_expr()?].kind,
+        kind => kind,
+    };
+    let (receiver, reader, args) = call.as_method_call()?;
+    let [index] = args else {
+        return None;
+    };
+    (list_method_kind(reader, sig) == Some(ListMethodKind::IndexReader)).then(|| IndexRead {
+        receiver,
+        reader,
+        index: index.expr,
+        ceiling: call.ceiling(),
+    })
+}
+
 /// The callee's `SigKey` by its stamped `func_id` (the rewriter's catalog
 /// retarget key), or `None` for a non-`List`-method callee.
 fn sig_key_of_id(sig: &MethodSig, func_id: FuncId) -> Option<SigKey> {
@@ -1729,18 +1773,8 @@ impl WhitelistChecker<'_> {
                 true
             }
             // Element from another candidate: other.IndexReader(j)
-            kind if kind.as_method_call().is_some_and(|(_, f, _)| {
-                list_method_kind(f, self.sig) == Some(ListMethodKind::IndexReader)
-            }) =>
-            {
-                let Some((receiver, reader, args)) = kind.as_method_call() else {
-                    return false;
-                };
-                if args.len() != 1 {
-                    return false;
-                }
-                let arg0 = args[0].expr;
-                let Some(other) = receiver_local(body, receiver) else {
+            _ if let Some(read) = index_read(body, e, self.sig) => {
+                let Some(other) = receiver_local(body, read.receiver) else {
                     // Receiver isn't a bare local — recurse normally.
                     self.visit_expr(body, e);
                     return false;
@@ -1758,12 +1792,12 @@ impl WhitelistChecker<'_> {
                     return false;
                 }
                 // Index expression must be visited as a normal expression.
-                if let Some(e) = arg0.as_expr() {
+                if let Some(e) = read.index.as_expr() {
                     self.visit_expr(body, e);
                 }
                 // Record that `other` is being read via IndexReader so it
                 // needs that method monomorphization during rewrite.
-                self.record_use(other, ListMethodKind::IndexReader, reader);
+                self.record_use(other, ListMethodKind::IndexReader, read.reader);
                 true
             }
             _ => false,
@@ -1821,7 +1855,7 @@ impl WhitelistChecker<'_> {
                     }
                     return;
                 }
-                // Bare v.index_value(i) — safe only when the *enclosing*
+                // Bare v.index(i) — safe only when the *enclosing*
                 // expression is a `FieldAccess` (handled below). Reaching
                 // here directly means the whole struct value escapes.
                 (Some(ListMethodKind::IndexReader), 1) => {
@@ -1852,22 +1886,14 @@ impl WhitelistChecker<'_> {
             // v.IndexReader(i).K — safe read pattern
             ExprKind::FieldAccess { expr: inner, .. } => {
                 let inner = *inner;
-                let safe_read = if let Some(inner_e) = inner.as_expr()
-                    && let Some((receiver, func_id, args)) =
-                        body.exprs[inner_e].kind.as_method_call()
-                    && list_method_kind(func_id, self.sig) == Some(ListMethodKind::IndexReader)
-                    && args.len() == 1
-                    && let Some(rec_local) = receiver_local(body, receiver)
+                if let Some(inner_e) = inner.as_expr()
+                    && let Some(read) = index_read(body, inner_e, self.sig)
+                    && let Some(rec_local) = receiver_local(body, read.receiver)
                     && self.safe.contains(&rec_local)
                 {
-                    Some((rec_local, args[0].expr, func_id))
-                } else {
-                    None
-                };
-                if let Some((rec_local, idx_arg, reader)) = safe_read {
                     // Safe — just visit the index expression.
-                    self.record_use(rec_local, ListMethodKind::IndexReader, reader);
-                    if let Some(e) = idx_arg.as_expr() {
+                    self.record_use(rec_local, ListMethodKind::IndexReader, read.reader);
+                    if let Some(e) = read.index.as_expr() {
                         self.visit_expr(body, e);
                     }
                     return;
@@ -1930,7 +1956,7 @@ fn receiver_local(body: &Body, op: Operand) -> Option<u32> {
 /// function body. `rewrite_block` performs the statement-level expansion
 /// (candidate `Let` → N per-field `Let`s, and `push` / `index_assign`
 /// expression-statements → N per-field statements); `rewrite_expr` rewrites the
-/// remaining whitelisted reads (`len` / `is_empty`, `index_value(i).K`).
+/// remaining whitelisted reads (`len` / `is_empty`, `index(i).K`).
 struct Rewriter<'a, 'c> {
     ctx: &'c RewriteCtx<'a>,
 }
@@ -2186,14 +2212,8 @@ impl Rewriter<'_, '_> {
     /// temporary, ahead of any index read again per field.
     fn source_spills_index(&self, body: &Body, src: ExprId, src_all_scalar: bool) -> bool {
         let src = peel_source(body, src, src_all_scalar, self.ctx.value_copy_ids);
-        body.exprs[src]
-            .kind
-            .as_method_call()
-            .is_some_and(|(_, f, args)| {
-                list_method_kind(f, self.ctx.sig) == Some(ListMethodKind::IndexReader)
-                    && args.len() == 1
-                    && !is_duplicable_operand(body, args[0].expr)
-            })
+        index_read(body, src, self.ctx.sig)
+            .is_some_and(|read| !is_duplicable_operand(body, read.index))
     }
 
     /// Decompose a source expression into N per-field value operands.
@@ -2246,12 +2266,8 @@ impl Rewriter<'_, '_> {
                 }
                 Source::Struct(fields.iter().map(|f| (f.field_index, f.value)).collect())
             }
-            kind if kind.as_method_call().is_some_and(|(_, f, a)| {
-                list_method_kind(f, ctx.sig) == Some(ListMethodKind::IndexReader) && a.len() == 1
-            }) =>
-            {
-                let (receiver, func_id, args) = kind.as_method_call()?;
-                let other = receiver_local(engine.body, receiver)?;
+            _ if let Some(read) = index_read(engine.body, expr, ctx.sig) => {
+                let other = receiver_local(engine.body, read.receiver)?;
                 if !ctx.decomposed.contains(&other) {
                     return None;
                 }
@@ -2262,14 +2278,13 @@ impl Rewriter<'_, '_> {
                 if !layouts_compatible(expected_layout, &other_info.layout) {
                     return None;
                 }
-                let idx_expr = args[0].expr;
-                let sig = sig_key_of_id(ctx.sig, func_id)?;
+                let sig = sig_key_of_id(ctx.sig, read.reader)?;
                 Source::IndexRead {
                     other,
-                    idx: idx_expr,
+                    idx: read.index,
                     sig: Box::new(sig),
                     span: engine.body.exprs[expr].span,
-                    ceiling: kind.ceiling(),
+                    ceiling: read.ceiling,
                 }
             }
             _ => return None,
@@ -2336,7 +2351,7 @@ impl Rewriter<'_, '_> {
     }
 
     /// Rewrite an expression in place: `v.len()`/`v.is_empty()` → field-0 call;
-    /// `v.index_value(i).K` → `v_K.index_value(i)`; a writer call (`push` /
+    /// `v.index(i).K` → `v_K.index(i)`; a writer call (`push` /
     /// `index_assign`) at an expression position → a unit-valued `Block` of the
     /// per-field statements. All other expressions recurse.
     fn rewrite_expr(&self, engine: &mut Engine, e: ExprId) {
@@ -2360,7 +2375,7 @@ impl Rewriter<'_, '_> {
             return;
         }
 
-        // Handle FieldAccess on IndexValue first (read pattern).
+        // Handle FieldAccess on an element read first.
         let field_read = if let ExprKind::FieldAccess {
             expr: inner,
             field_index,
@@ -2370,17 +2385,12 @@ impl Rewriter<'_, '_> {
             let inner = *inner;
             let field_index = *field_index;
             if let Some(inner_e) = inner.as_expr()
-                && let Some((receiver, func_id, args)) =
-                    engine.body.exprs[inner_e].kind.as_method_call()
-                && list_method_kind(func_id, ctx.sig) == Some(ListMethodKind::IndexReader)
-                && args.len() == 1
-                && let Some(rec_local) = receiver_local(engine.body, receiver)
+                && let Some(read) = index_read(engine.body, inner_e, ctx.sig)
+                && let Some(rec_local) = receiver_local(engine.body, read.receiver)
                 && ctx.decomposed.contains(&rec_local)
             {
-                sig_key_of_id(ctx.sig, func_id).map(|sig| {
-                    let ceiling = engine.body.exprs[inner_e].kind.ceiling();
-                    (rec_local, field_index, args[0].expr, sig, ceiling)
-                })
+                sig_key_of_id(ctx.sig, read.reader)
+                    .map(|sig| (rec_local, field_index, read.index, sig, read.ceiling))
             } else {
                 None
             }
@@ -2426,11 +2436,7 @@ impl Rewriter<'_, '_> {
         if let Some((rec_local, sig)) = query {
             // Field 0 is representative: every writer keeps the lists in lockstep.
             let field = ctx.field_map[&(rec_local, 0)].clone();
-            let (_, new_func_id) = ctx
-                .catalog
-                .get(&(field.elem_type, sig))
-                .cloned()
-                .expect("Query monomorphization must exist for decomposed element type");
+            let new_func_id = field_method(&field, &sig, ctx).id;
             let span = engine.body.exprs[e].span;
             let ceiling = engine.body.exprs[e].kind.ceiling();
             let new_receiver = build_receiver(engine, &field, false, span);
@@ -2505,12 +2511,11 @@ fn build_receiver(engine: &mut Engine, field: &FieldList, mut_ref: bool, span: S
     )
 }
 
-/// The `func_id` of `List<field.elem_type>`'s method with signature `sig`.
-fn field_method(field: &FieldList, sig: &SigKey, ctx: &RewriteCtx) -> FuncId {
-    ctx.catalog
+/// `List<field.elem_type>`'s method with signature `sig`.
+fn field_method(field: &FieldList, sig: &SigKey, ctx: &RewriteCtx) -> CatalogMethod {
+    *ctx.catalog
         .get(&(field.elem_type, sig.clone()))
         .expect("method entry checked by required_methods_available")
-        .1
 }
 
 /// Build a `List<T_k>::Constructor(cap)` NIR call — e.g. `with_capacity(cap)`.
@@ -2523,7 +2528,7 @@ fn build_constructor_call(
 ) -> ExprId {
     let sig = field_constructor(&info.init, field.elem_type, ctx.sig)
         .expect("Constructor checked by required_methods_available");
-    let func_id = field_method(field, &sig, ctx);
+    let func_id = field_method(field, &sig, ctx).id;
     engine.alloc_expr(
         ExprKind::call(
             func_id,
@@ -2549,7 +2554,7 @@ fn build_element_writer_call(
     ceiling: Heat,
     ctx: &RewriteCtx,
 ) -> ExprId {
-    let func_id = field_method(field, sig, ctx);
+    let func_id = field_method(field, sig, ctx).id;
     let receiver = build_receiver(engine, field, true, span);
     engine.alloc_expr(
         ExprKind::method_call(
@@ -2578,7 +2583,7 @@ fn build_index_writer_call(
     ceiling: Heat,
     ctx: &RewriteCtx,
 ) -> ExprId {
-    let func_id = field_method(field, sig, ctx);
+    let func_id = field_method(field, sig, ctx).id;
     let receiver = build_receiver(engine, field, true, span);
     engine.alloc_expr(
         ExprKind::method_call(
@@ -2602,7 +2607,7 @@ fn build_index_writer_call(
     )
 }
 
-/// Build `v_field.IndexReader(index)` — e.g. `index_value(index)`.
+/// Build the element `v_field.IndexReader(index)` reads — e.g. `index(index)`.
 fn build_index_reader_call(
     engine: &mut Engine,
     field: &FieldList,
@@ -2612,11 +2617,11 @@ fn build_index_reader_call(
     ceiling: Heat,
     ctx: &RewriteCtx,
 ) -> ExprId {
-    let func_id = field_method(field, sig, ctx);
+    let method = field_method(field, sig, ctx);
     let receiver = build_receiver(engine, field, false, span);
-    engine.alloc_expr(
+    let call = engine.alloc_expr(
         ExprKind::method_call(
-            func_id,
+            method.id,
             receiver.into(),
             false,
             vec![ArenaCallArg {
@@ -2625,9 +2630,17 @@ fn build_index_reader_call(
             }],
         )
         .under(ceiling),
-        field.elem_type,
+        method.returns,
         span,
-    )
+    );
+    if method.returns == field.elem_type {
+        return call;
+    }
+    let read = ExprKind::Unary {
+        op: NirUnaryOp::Deref,
+        expr: call.into(),
+    };
+    engine.alloc_expr(read, field.elem_type, span)
 }
 
 /// Returns true if the expression can be safely duplicated (cloned and

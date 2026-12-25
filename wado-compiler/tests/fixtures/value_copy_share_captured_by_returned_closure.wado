@@ -48,13 +48,13 @@ fn nested_closure_stashed(c: &mut Class) -> i32 {
 }
 
 fn apply(h: fn() -> &Class) -> &Class {
-    return h();
+    yield h();
 }
 
 fn returned_ref_through_call(c: &mut Class) -> i32 {
     let f = *c;
     let k = || &f;
-    let r = apply(k);
+    let r = &apply(k);
     c.ranges[0].hi = 100;
     return r.ranges[0].hi;
 }

@@ -1,5 +1,5 @@
 // A pair of references has every operator its referents have and answers what
-// they answer: `&a + &b` is `a + b`, for `&T`, `&mut T` and `Shared<T>` alike.
+// they answer: `&a + &b` is `a + b`, for `&T` and `&mut T` alike.
 struct Point {
     x: i32,
     y: i32,
@@ -74,20 +74,6 @@ test "a pair of strings" {
     let s: String = "ab";
     let t: String = "cd";
     assert &s + &t == "abcd";
-}
-
-test "a pair of cells" {
-    let a = Shared::new(6);
-    let b = Shared::new(4);
-    assert a + b == 10;
-    assert a - b == 2;
-    assert a * b == 24;
-    assert a % b == 2;
-    assert -a == -6;
-    assert ~b == -5;
-    assert b < a;
-    *a += 1;
-    assert a + b == 11;
 }
 
 test "a reference pair satisfies a bound on its referents" {

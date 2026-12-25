@@ -83,10 +83,10 @@ fn new_dep() -> Dep {
 /// among them up to date first.
 fn unchanged(deps: &List<Seen>) -> bool {
     for let seen of deps {
-        if let Some(core) = seen.dep.readers.memo {
+        if let Some(core) = seen.dep.readers.value.memo {
             refresh(core);
         }
-        if seen.dep.readers.version != seen.version {
+        if seen.dep.readers.value.version != seen.version {
             return false;
         }
     }
@@ -94,36 +94,36 @@ fn unchanged(deps: &List<Seen>) -> bool {
 }
 
 fn refresh(core: Shared<MemoCore>) {
-    match core.freshness {
+    match core.value.freshness {
         _::Fresh => {
         },
         _::Check => {
-            if unchanged(&core.deps) {
-                core.freshness = Freshness::Fresh;
+            if unchanged(&core.value.deps) {
+                core.value.freshness = Freshness::Fresh;
             } else {
-                (core.recompute)();
+                (core.value.recompute)();
             }
         },
-        _::Stale => (core.recompute)(),
+        _::Stale => (core.value.recompute)(),
     }
 }
 
 fn id_of(observer: &Observer) -> i32 {
     return match observer {
-        Memo(core) => core.id,
-        Effect(watcher) => watcher.id,
+        Memo(core) => core.value.id,
+        Effect(watcher) => watcher.value.id,
     };
 }
 
 /// Whether the observer was not subscribed yet.
 fn subscribe(dep: Dep, observer: Observer) -> bool {
     let id = id_of(&observer);
-    for let subscribed of dep.readers.observers {
+    for let subscribed of dep.readers.value.observers {
         if id_of(&subscribed) == id {
             return false;
         }
     }
-    dep.readers.observers.push(observer);
+    dep.readers.value.observers.push(observer);
     return true;
 }
 
@@ -131,28 +131,28 @@ fn unsubscribe_all(deps: List<Seen>, id: i32) {
     for let seen of deps {
         let readers = seen.dep.readers;
         let mut rest: List<Observer> = [];
-        for let subscribed of readers.observers {
+        for let subscribed of readers.value.observers {
             if id_of(&subscribed) != id {
                 rest.push(subscribed);
             }
         }
-        readers.observers = rest;
+        readers.value.observers = rest;
     }
 }
 
 /// Marks what reads `dep`. A memo's readers learn only that it may have
 /// changed: whether it did is known once someone asks for it.
 fn notify(dep: Dep) {
-    for let observer of dep.readers.observers {
+    for let observer of dep.readers.value.observers {
         match observer {
             Memo(core) => {
-                if core.freshness matches { _::Fresh } {
-                    core.freshness = Freshness::Check;
-                    notify(core.dep);
+                if core.value.freshness matches { _::Fresh } {
+                    core.value.freshness = Freshness::Check;
+                    notify(core.value.dep);
                 }
             },
             Effect(watcher) => {
-                if !watcher.disposed {
+                if !watcher.value.disposed {
                     QUEUE.push(watcher);
                 }
             },
@@ -174,7 +174,7 @@ impl Track for Computation {
 
     fn read(&mut self, dep: Dep) {
         if let Some(observer) = self.observer && subscribe(dep, observer) {
-            self.deps.push(Seen { dep, version: dep.readers.version });
+            self.deps.push(Seen { dep, version: dep.readers.value.version });
         }
         resume ();
     }
@@ -197,7 +197,7 @@ fn dispose_all(owned: &mut List<fn mut() with Dom>) with Dom {
 }
 
 struct Cell<T> {
-    value: T,
+    current: T,
     dep: Dep,
 }
 
@@ -208,27 +208,27 @@ pub struct Signal<T> {
 }
 
 pub fn signal<T>(initial: T) -> Signal<T> {
-    return Signal { cell: Shared::new(Cell { value: initial, dep: new_dep() }) };
+    return Signal { cell: Shared::new(Cell { current: initial, dep: new_dep() }) };
 }
 
 impl<T> Signal<T> {
     pub fn get(&self) -> T with Track {
-        Track::read(self.cell.dep);
-        return self.cell.value;
+        Track::read(self.cell.value.dep);
+        return self.cell.value.current;
     }
 
     pub fn set(&self, value: T) {
         assert COMPUTING_MEMOS == 0, "a memo computes a value and writes nothing";
-        self.cell.value = value;
-        self.cell.dep.readers.version += 1;
-        notify(self.cell.dep);
+        self.cell.value.current = value;
+        self.cell.value.dep.readers.value.version += 1;
+        notify(self.cell.value.dep);
     }
 }
 
 /// Two signals are equal when they are the same signal, whatever they hold.
 impl<T> Eq for Signal<T> {
     fn eq(&self, other: &Self) -> bool {
-        return ref_eq(self.cell, other.cell);
+        return ref_eq(&self.cell, &other.cell);
     }
 }
 
@@ -256,72 +256,72 @@ pub fn memo<T: Eq>(compute: fn mut() -> T with Track) -> Memo<T> with Track {
         recompute: || {
         },
     });
-    core.dep.readers.memo = Option::Some(core);
+    core.value.dep.readers.value.memo = Option::Some(core);
     let state = Shared::new(MemoState { core, cached: null, compute });
-    core.recompute = || recompute(state);
+    core.value.recompute = || recompute(state);
     // Its readers still read it, and no write reaches them through it now.
     Track::own(|| {
-        core.freshness = Freshness::Stale;
-        unsubscribe_all(core.deps, core.id);
-        core.deps = [];
-        notify(core.dep);
+        core.value.freshness = Freshness::Stale;
+        unsubscribe_all(core.value.deps, core.value.id);
+        core.value.deps = [];
+        notify(core.value.dep);
     });
     return Memo { state };
 }
 
 fn recompute<T: Eq>(state: Shared<MemoState<T>>) {
-    let core = state.core;
-    unsubscribe_all(core.deps, core.id);
+    let core = state.value.core;
+    unsubscribe_all(core.value.deps, core.value.id);
     let mut computation = Computation {
         observer: Option::Some(Observer::Memo(core)),
         deps: [],
         owns: false,
         owned: [],
     };
-    let mut compute = state.compute;
-    core.freshness = Freshness::Fresh;
+    let mut compute = state.value.compute;
+    core.value.freshness = Freshness::Fresh;
     // `==` runs the value's own `Eq`, so it is part of the computation.
     COMPUTING_MEMOS += 1;
     let value = with Track => &mut computation do {
         compute();
     };
-    let same = state.cached matches { Some(was) && was == value };
+    let same = state.value.cached matches { Some(was) && was == value };
     COMPUTING_MEMOS -= 1;
-    core.deps = computation.deps;
+    core.value.deps = computation.deps;
     if same {
         return;
     }
-    state.cached = Option::Some(value);
-    core.dep.readers.version += 1;
+    state.value.cached = Option::Some(value);
+    core.value.dep.readers.value.version += 1;
 }
 
 /// Two memos are equal when they are the same memo.
 impl<T> Eq for Memo<T> {
     fn eq(&self, other: &Self) -> bool {
-        return ref_eq(self.state, other.state);
+        return ref_eq(&self.state, &other.state);
     }
 }
 
 impl<T> Memo<T> {
     pub fn get(&self) -> T with Track {
-        let core = self.state.core;
+        let core = self.state.value.core;
         refresh(core);
-        Track::read(core.dep);
-        return self.state.cached.unwrap();
+        Track::read(core.value.dep);
+        return self.state.value.cached.unwrap();
     }
 }
 
 /// Lets go of what the effect owns and of what it listens to.
 fn release(watcher: Shared<EffectCore>) with Dom {
-    unsubscribe_all(watcher.deps, watcher.id);
-    watcher.deps = [];
-    dispose_all(&mut watcher.owned);
+    unsubscribe_all(watcher.value.deps, watcher.value.id);
+    watcher.value.deps = [];
+    dispose_all(&mut watcher.value.owned);
 }
 
 fn run(watcher: Shared<EffectCore>) with Dom {
     release(watcher);
     // A disposer that ran during the release may have disposed of the effect.
-    if watcher.disposed {
+    if watcher.value.disposed {
         return;
     }
     let mut computation = Computation {
@@ -330,15 +330,15 @@ fn run(watcher: Shared<EffectCore>) with Dom {
         owns: true,
         owned: [],
     };
-    watcher.running = true;
+    watcher.value.running = true;
     with Track => &mut computation do {
-        (watcher.body)();
+        (watcher.value.body)();
     };
-    watcher.running = false;
-    watcher.deps = computation.deps;
-    watcher.owned = computation.owned;
+    watcher.value.running = false;
+    watcher.value.deps = computation.deps;
+    watcher.value.owned = computation.owned;
     // The body may have disposed of the effect it runs in.
-    if watcher.disposed {
+    if watcher.value.disposed {
         release(watcher);
     }
 }
@@ -357,7 +357,7 @@ pub fn observe(body: fn mut() with (Track, Dom)) with (Track, Dom) {
     });
     run(watcher);
     Track::own(|| {
-        watcher.disposed = true;
+        watcher.value.disposed = true;
         release(watcher);
     });
 }
@@ -396,16 +396,16 @@ pub fn flush() with Dom {
         QUEUE = [];
         let mut ran: List<i32> = [];
         for let marked of batch {
-            if marked.running {
+            if marked.value.running {
                 running.push(marked);
                 continue;
             }
-            if ran.contains(&marked.id) {
+            if ran.contains(&marked.value.id) {
                 continue;
             }
-            ran.push(marked.id);
+            ran.push(marked.value.id);
             // Marked through a memo that came out the same.
-            if unchanged(&marked.deps) {
+            if unchanged(&marked.value.deps) {
                 continue;
             }
             run(marked);

@@ -1,5 +1,6 @@
 //! Method lookup, operator resolution, and indexing trait dispatch.
 
+use super::expr::IndexAccess;
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams, trait_params_from_impl};
 use super::trait_env::ImplTargetKey;
 use super::trait_query::{DerivedAt, SelfBinding, UnmetImplBound, UnmetKind, Unsettled};
@@ -16,8 +17,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, LocalMethodName, MethodName, RefKind, SHARED_TYPE_NAME, TUPLE_TYPE_NAME,
-    display_generic_name,
+    ARRAY_TYPE_NAME, LocalMethodName, MethodName, RefKind, TUPLE_TYPE_NAME, display_generic_name,
 };
 use crate::source_place::{self, Step, Write, reachable_subscripts};
 use crate::tir::{
@@ -37,7 +37,6 @@ use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, BoundSite, DeclaredBound, Obligation};
 use super::instantiate::Instantiated;
 use super::operators::collect_compound_hoists;
-use super::operators::receiver_subscripts_of;
 use super::sig::{InstantiatedImplSig, InstantiatedSig, MethodSig, Param, ReceivedSig};
 use super::solver_bridge::{FrameEnv, ImplAsk, ImplReach, SolverBridge};
 use super::synth::{ArgClass, ArgSource, KeyedAccess, OpaqueReason};
@@ -347,7 +346,7 @@ impl TypeSystem {
     /// Whether `id` is a newtype over a reference (`type H = &mut T`).
     pub(crate) fn wraps_reference(&self, id: TypeId) -> bool {
         let tt = self.type_table.borrow();
-        matches!(tt.get(id), ResolvedType::Newtype { .. }) && tt.ref_pointee(id).is_some()
+        matches!(tt.get(id), ResolvedType::Newtype { .. }) && tt.is_reference(id)
     }
 
     /// The reference a newtype over one wraps, or `id` itself.
@@ -373,7 +372,7 @@ impl TypeSystem {
     /// `id` read through one reference, if it is represented as one: a newtype
     /// over a reference is that reference.
     pub(crate) fn through_ref(&self, id: TypeId) -> TypeId {
-        self.type_table.borrow().ref_pointee(id).unwrap_or(id)
+        self.type_table.borrow().referent(id).unwrap_or(id)
     }
 
     /// The type whose impl of one of `traits` answers `id`: `id` read through
@@ -402,6 +401,17 @@ impl TypeSystem {
         self.impl_subject(id, &traits)
     }
 
+    /// What the indexing trait `route` hands out of an `element`: the `&` or
+    /// the `&mut` it lends.
+    pub(crate) fn lent_element(&self, route: CompilerItem, element: TypeId) -> TypeId {
+        let kind = match route {
+            CompilerItem::Index => RefKind::ImmutableReference,
+            CompilerItem::IndexMut => RefKind::Mut,
+            other => panic!("`{other}` lends no element"),
+        };
+        self.type_table.borrow_mut().make_ref_of(kind, element)
+    }
+
     /// Whether `id` reaches `subject` through a `&`, spelled or represented by
     /// a newtype: a write to what `subject` holds is then refused.
     pub(crate) fn reaches_through_shared_ref(&self, id: TypeId, subject: TypeId) -> bool {
@@ -412,10 +422,8 @@ impl TypeSystem {
     }
 
     /// What a receiver fills the positions [`impl_target_args`] reads, a
-    /// reference read through to its pointee's (WEP 2026-08-12). A cell is
-    /// not read through: a method of what it holds is called on the `&mut`
-    /// it is stored as, so a cell receiver is one an impl for the cell
-    /// answers. A block targeting a function type reads
+    /// reference read through to its pointee's (WEP 2026-08-12). A block
+    /// targeting a function type reads
     /// [`TypeTable::function_target_position`] instead.
     pub(crate) fn impl_position_args(&self, receiver: TypeId) -> Option<Vec<TypeId>> {
         let tt = self.type_table.borrow();
@@ -1088,9 +1096,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ResolvedType::BuiltinArray(elem) => {
                 (ARRAY_TYPE_NAME.to_string(), None, Some(vec![*elem]), None)
             }
-            ResolvedType::Shared(held) => {
-                (SHARED_TYPE_NAME.to_string(), None, Some(vec![*held]), None)
-            }
             // Unit type () - search for impl blocks in loaded modules
             ResolvedType::Unit => (UNIT_TYPE_NAME.to_string(), None, None, None),
             // An enum: the declaration is the whole receiver, so its head names
@@ -1233,7 +1238,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether an `impl` block accepts a receiver with these type arguments —
     /// its target's concrete positions must match, and its type parameters'
     /// bounds must hold.
-    pub(super) fn impl_block_applies(
+    fn impl_block_applies(
         &self,
         def: DefId,
         receiver: TypeId,
@@ -1521,7 +1526,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether impl block `def` implements its trait at a first argument
-    /// `key` may take: `impl IndexValue<i32> for …` for an `i32` subscript.
+    /// `key` may take: `impl Index<i32> for …` for an `i32` subscript.
     pub(super) fn impl_takes_key(&self, def: DefId, key: TypeId) -> bool {
         let ask = ImplAsk::Whole {
             receiver: None,
@@ -2320,8 +2325,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Resolve the place `write` writes again as `&mut place` resolves it:
     /// each subscript it passes through, and the one it is, becomes a `&mut`
     /// subscript. A place that passes through no subscript reads and writes
-    /// alike, so it is left as read. The write-back pass stores back an
-    /// element no `IndexRefMut` reaches, or refuses it.
+    /// alike, so it is left as read.
     pub(super) fn resolve_written(&mut self, write: Write<'_>, ctx: &mut FunctionContext) {
         let place = write.place();
         let written: Vec<ast::AstId> = reachable_subscripts(write)
@@ -2351,30 +2355,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         let mut marked = ctx.marking_mut_places(&written);
         let mut settling = marked.settling(settled);
-        self.resolve_expr(place, &mut settling, None);
-        self.refuse_lost_writes(write);
-    }
-
-    /// Refuse a receiver read through a subscript that only `IndexRefMut`
-    /// serves: a method that does not write its receiver reads it, through
-    /// `IndexRef` or a copy `IndexValue` hands out. Whether any was refused.
-    pub(super) fn refuse_unread_receiver(&self, place: &ast::Expr, ctx: &FunctionContext) -> bool {
-        let mut refused = false;
-        for index in receiver_subscripts_of(place) {
-            if self.subscript_dispatches_to(index.id, "index_ref_mut")
-                && !ctx.mut_place_subscripts.contains(&index.id)
-            {
-                let container = *self
-                    .sem
-                    .types
-                    .expression_types
-                    .get(&index.expr.id())
-                    .expect("the read walk resolved the container");
-                self.report_not_indexable(container, index.span);
-                refused = true;
+        match (write, place) {
+            (Write::Lend(_), ast::Expr::Index(index)) => {
+                self.resolve_index_access(index, &mut settling, IndexAccess::Lent);
+            }
+            _ => {
+                self.resolve_expr(place, &mut settling, None);
             }
         }
-        refused
+        self.refuse_lost_writes(write);
     }
 
     /// Whether a write to a value of type `ty`, at `place` where it is one,
@@ -2434,14 +2423,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `&` further out grants reading alone to everything behind it. Works on
     /// the source AST plus recorded `expression_types` because annotate-time
     /// receiver TIR is a placeholder without structure. What a subscript hands
-    /// out is no such step: [`Self::settle_store_back`] judges the write into
+    /// out is no such step: [`Self::refuse_lost_writes`] judges the write into
     /// it. A field or subscript step auto-derefs every reference layer of its
     /// base, so any `&` among them refuses; an explicit `*` crosses only the
     /// outermost, and a deeper `*` judges the next.
     pub(super) fn place_roots_at_immutable_ref(&self, expr: &ast::Expr) -> bool {
         let (inner, explicit_deref) = match source_place::step(expr) {
             Some((step, inner)) => (inner, step == Step::Deref),
-            None => return false,
+            None => return self.call_lends(expr) == Some(RefKind::ImmutableReference),
         };
         let Some(inner_type) = self.sem.types.expression_types.get(&inner.id()).copied() else {
             return false;
@@ -2462,6 +2451,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && self.place_roots_at_immutable_ref(inner))
     }
 
+    /// How the resolved call `expr` lends its result, where it calls a
+    /// projection.
+    pub(super) fn call_lends(&self, expr: &ast::Expr) -> Option<RefKind> {
+        let types = &self.sem.types;
+        self.tysys.call_lends(
+            expr,
+            |id| types.method_dispatch.get(&id)?.method_def,
+            |id| types.static_method_dispatch.get(&id)?.method_def,
+        )
+    }
+
     /// Whether the place `expr` reaches its storage through a cell, which no
     /// binding's `mut` governs.
     pub(super) fn place_crosses_cell(&self, expr: &ast::Expr) -> bool {
@@ -2477,20 +2477,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             || self.place_crosses_cell(inner)
     }
 
-    /// Whether a step out of a base of type `ty` dereferences a cell: an
-    /// explicit `*` crosses the outermost layer alone, a field or subscript
-    /// step every one.
+    /// Whether a step out of a base of type `ty` reaches the `value` of a
+    /// cell: a field step crosses every reference on the way, and an explicit
+    /// `*` reaches the cell itself.
     pub(super) fn crosses_cell(&self, ty: TypeId, explicit_deref: bool) -> bool {
         let table = self.tysys.type_table.borrow();
-        let mut layer = table.representation_head(ty);
-        loop {
-            let inner = match table.get(layer) {
-                ResolvedType::Shared(_) => return true,
-                ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) if !explicit_deref => *inner,
-                _ => return false,
-            };
-            layer = table.representation_head(inner);
-        }
+        !explicit_deref && table.is_cell(table.peel_refs(ty))
     }
 
     /// Point `name` at another type, keeping the bounds it carries. A name
@@ -3738,7 +3730,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// arguments are elaborated *against* the chosen signature. Operators do not
     /// come through here —
     /// [`Self::find_indexing_trait_impl`] and friends pick by operand type, which
-    /// is how `List<T>` carries two `IndexValue` impls. `classes` is what each
+    /// is how `List<T>` carries several `Index` impls. `classes` is what each
     /// argument contributed, so the message can name the one that gave selection
     /// nothing to work with.
     fn trait_argument_ambiguity(
@@ -3861,92 +3853,80 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         None
     }
 
-    /// Refuse an indexing impl whose `Output` differs from the one another
-    /// indexing trait names on its target at its key, the target's own impl or
-    /// the one a newtype target inherits: a subscript takes whichever trait its
-    /// access needs, so they must agree on the element.
+    /// Refuse a newtype's own `Index` whose `Output` differs from its base's,
+    /// where the newtype inherits an `IndexMut` or an `IndexAssign`: those are
+    /// written over the base's `Index`, so a subscript would read one type and
+    /// write another.
     pub(super) fn enforce_index_outputs_agree(&self, impl_block: &ast::ImplBlock) {
-        let output_traits = KeyedAccess::Either.serving();
         let def = self.tysys.def_at(impl_block.id);
         let sig = self.tysys.signatures.impl_sig(def).clone();
-        let Some(position) = output_traits.iter().position(|&(item, _)| {
-            sig.trait_decl.is_some() && sig.trait_decl == self.tysys.compiler_trait_def(item)
-        }) else {
+        if sig.trait_decl.is_none()
+            || sig.trait_decl != self.tysys.compiler_trait_def(CompilerItem::Index)
+        {
+            return;
+        }
+        let ([key], Some(&output)) = (&sig.trait_type_args[..], sig.associated_types.get("Output"))
+        else {
             return;
         };
-        let item = output_traits[position].0;
-        let [key] = sig.trait_type_args[..] else {
-            return;
-        };
-        let Some(&output) = sig.associated_types.get("Output") else {
-            return;
-        };
+        let key = *key;
         let target = self.tysys.type_table.borrow().impl_target_whole(def);
-        let inherited_from = self.tysys.newtype_base_lookup(target);
-        for (at, &(other, _)) in output_traits.iter().enumerate() {
-            if at == position {
-                continue;
-            }
-            // This impl and one of `theirs` meet where `on`, the target as
-            // that impl names it, and their target take one instance, at one
-            // key: there both bounds must hold for the outputs to clash.
-            let meet = |on: TypeId, [their_target, their_key, _]: [TypeId; 3]| {
-                let mut tt = self.tysys.type_table.borrow_mut();
-                tt.meet([on, key], [their_target, their_key])
-            };
-            let at_meet =
-                |meet: &Meet, ty: TypeId| self.tysys.type_table.borrow_mut().at_meet(meet, ty);
-            // Each impl of an overlapping pair meets the other, so the pair is
-            // reported once, at the impl of the trait listed later. An impl a
-            // newtype inherits knows no newtype, so it is reported here.
-            let clash = |on: TypeId, theirs: &[(DefId, [TypeId; 3])]| {
-                theirs
-                    .iter()
-                    .find(|&&(block, head @ [_, _, their_output])| {
-                        let Some(meet) = meet(on, head) else {
+        let base = self.tysys.newtype_base_lookup(target);
+        if base == target {
+            return;
+        }
+        // This impl and one of the base's meet where the base, as each names
+        // it, takes one instance, at one key.
+        let meet = |[their_target, their_key]: [TypeId; 2]| {
+            let mut tt = self.tysys.type_table.borrow_mut();
+            tt.meet([base, key], [their_target, their_key])
+        };
+        let both_hold = |block: DefId, meet: &Meet| {
+            self.bounds_hold_at(def, meet, Unsettled::MayHold)
+                && self.bounds_hold_at(block, meet, Unsettled::MayHold)
+        };
+        let base_output = self
+            .index_impl_heads(base, CompilerItem::Index)
+            .into_iter()
+            .find_map(|(block, head)| {
+                let theirs = *self
+                    .tysys
+                    .signatures
+                    .impl_sig(block)
+                    .associated_types
+                    .get("Output")?;
+                let meet = meet(head)?;
+                let one = (self.tysys.type_table.borrow_mut()).one_at(&meet, output, theirs);
+                (!one && both_hold(block, &meet)).then_some(theirs)
+            });
+        let Some(base_output) = base_output else {
+            return;
+        };
+        for item in [CompilerItem::IndexMut, CompilerItem::IndexAssign] {
+            let own = self.index_impl_heads(target, item);
+            let inherited = self
+                .index_impl_heads(base, item)
+                .into_iter()
+                .find(|&(block, head)| {
+                    let Some(meet) = meet(head) else {
+                        return false;
+                    };
+                    // An own impl answering every instance and key where
+                    // the two meet shadows the inherited one.
+                    let specific = [target, key]
+                        .map(|ty| self.tysys.type_table.borrow_mut().at_meet(&meet, ty));
+                    let shadowed = own.iter().any(|&(block, general)| {
+                        let mut tt = self.tysys.type_table.borrow_mut();
+                        let Some(meet) = tt.meet(general, specific) else {
                             return false;
                         };
-                        !self
-                            .tysys
-                            .type_table
-                            .borrow_mut()
-                            .one_at(&meet, output, their_output)
-                            && self.bounds_hold_at(def, &meet, Unsettled::MayHold)
-                            && self.bounds_hold_at(block, &meet, Unsettled::MayHold)
-                    })
-                    .map(|&(_, head)| head)
-            };
-            let own = self.index_impl_heads(target, other);
-            // A newtype's own impl answering every instance and key where this
-            // impl and the inherited one meet shadows the inherited one.
-            let inherited: Vec<_> = if inherited_from == target {
-                Vec::new()
-            } else {
-                self.index_impl_heads(inherited_from, other)
-                    .into_iter()
-                    .filter(|&(_, head)| {
-                        let Some(meet) = meet(inherited_from, head) else {
-                            return false;
-                        };
-                        let specific = [target, key].map(|ty| at_meet(&meet, ty));
-                        !own.iter().any(|&(block, [own_target, own_key, _])| {
-                            let mut tt = self.tysys.type_table.borrow_mut();
-                            let general = [own_target, own_key];
-                            let Some(meet) = tt.meet(general, specific) else {
-                                return false;
-                            };
-                            let covers = tt.covers(general, specific);
-                            drop(tt);
-                            covers && self.bounds_hold_at(block, &meet, Unsettled::Fails)
-                        })
-                    })
-                    .collect()
-            };
-            let found = match clash(target, &own) {
-                Some(own) if at < position => Some(own),
-                _ => clash(inherited_from, &inherited),
-            };
-            let Some([_, other_key, other_output]) = found else {
+                        let covers = tt.covers(general, specific);
+                        drop(tt);
+                        covers && self.bounds_hold_at(block, &meet, Unsettled::Fails)
+                    });
+                    !shadowed && both_hold(block, &meet)
+                });
+            let Some((_, [_, inherited_key])) = inherited else {
                 continue;
             };
             let tt = self.tysys.type_table.borrow();
@@ -3962,15 +3942,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 )
             };
             let error = TypeError::IndexOutputsDisagree {
-                trait_name: at_key(item, key),
+                trait_name: at_key(CompilerItem::Index, key),
                 type_name: tt.name(target),
                 output: tt.name(output),
-                other_trait: at_key(other, other_key),
-                other_output: tt.name(other_output),
+                inherited: at_key(item, inherited_key),
+                inherited_output: tt.name(base_output),
                 span: impl_block.span,
             };
             drop(tt);
             let _ = self.emit(error);
+            return;
         }
     }
 
@@ -3993,10 +3974,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .is_none()
     }
 
-    /// The block and `[target, key, Output]` of each impl of the indexing
-    /// trait `item` declared on `target`'s declaration, whatever instance it
-    /// covers.
-    fn index_impl_heads(&self, target: TypeId, item: CompilerItem) -> Vec<(DefId, [TypeId; 3])> {
+    /// The block and `[target, key]` of each impl of the indexing trait `item`
+    /// declared on `target`'s declaration, whatever instance it covers.
+    fn index_impl_heads(&self, target: TypeId, item: CompilerItem) -> Vec<(DefId, [TypeId; 2])> {
         let Some(trait_) = self.tysys.compiler_trait_def(item) else {
             return Vec::new();
         };
@@ -4008,22 +3988,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .filter_map(|block| {
                 let sig = self.tysys.signatures.impl_sig(block);
                 match sig.trait_type_args[..] {
-                    [key] if sig.trait_decl == Some(trait_) => Some((
-                        block,
-                        [
-                            tt.impl_target_whole(block),
-                            key,
-                            *sig.associated_types.get("Output")?,
-                        ],
-                    )),
+                    [key] if sig.trait_decl == Some(trait_) => {
+                        Some((block, [tt.impl_target_whole(block), key]))
+                    }
                     _ => None,
                 }
             })
             .collect()
     }
 
-    /// Find an `IndexRef` impl for a type. `expected_index_type` disambiguates
-    /// overloaded impls (so a `Range` subscript does not match an `IndexRef<i32>`);
+    /// Find an `Index` impl for a type. `expected_index_type` disambiguates
+    /// overloaded impls (so a `Range` subscript does not match an `Index<i32>`);
     /// `None` matches by container name alone.
     pub(super) fn find_index_trait_impl(
         &mut self,
@@ -4032,24 +4007,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<IndexingTraitInfo> {
         self.find_indexing_trait_impl(
             base_type_id,
-            CompilerItem::IndexRef,
-            "index_ref",
+            CompilerItem::Index,
+            "index",
             expected_index_type,
         )
     }
 
-    /// [`Self::find_index_trait_impl`] over `IndexRefMut`, for a `&mut` subscript.
-    /// Its `Output: RefMut` bound is what declines a replace-on-assign element and
-    /// sends the caller back to the shared lookup.
-    pub(super) fn find_index_mut_trait_impl_as_ref(
+    /// [`Self::find_index_trait_impl`] over `IndexMut`, for a `&mut` subscript.
+    pub(super) fn find_index_mut_trait_impl(
         &mut self,
         base_type_id: TypeId,
         expected_index_type: Option<TypeId>,
     ) -> Option<IndexingTraitInfo> {
         self.find_indexing_trait_impl(
             base_type_id,
-            CompilerItem::IndexRefMut,
-            "index_ref_mut",
+            CompilerItem::IndexMut,
+            "index_mut",
             expected_index_type,
         )
     }
@@ -4194,21 +4167,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Find an `IndexValue` impl for a type. `expected_index_type` disambiguates
-    /// overloaded impls; `None` matches by container name alone.
-    pub(super) fn find_index_value_trait_impl(
-        &mut self,
-        base_type_id: TypeId,
-        expected_index_type: Option<TypeId>,
-    ) -> Option<IndexingTraitInfo> {
-        self.find_indexing_trait_impl(
-            base_type_id,
-            CompilerItem::IndexValue,
-            "index_value",
-            expected_index_type,
-        )
-    }
-
     /// Every impl `access` on the container may dispatch to
     /// ([`KeyedAccess::serving`]).
     pub(super) fn index_key_candidates(
@@ -4237,7 +4195,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The trait each impl of `item` on the container names, where the impl
-    /// leaves its key to the subscript (`impl<I: Show> IndexValue<I> for T`).
+    /// leaves its key to the subscript (`impl<I: Show> Index<I> for T`).
     fn open_indexing_trait_impls(
         &mut self,
         base_type_id: TypeId,
@@ -4358,8 +4316,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             | ResolvedType::Tuple(type_args) = table.get(receiver)
             {
                 type_args.clone()
-            } else if let ResolvedType::Shared(held) = table.get(receiver) {
-                vec![*held]
             } else {
                 Vec::new()
             }
@@ -4455,7 +4411,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // The *full* spelling (`Add<Feet>`), not the operator's
                     // base name: it is what the mangled method name
                     // discriminates instantiations on, exactly as the indexing
-                    // path records `IndexValue<i32>`.
+                    // path records `Index<i32>`.
                     trait_name: s
                         .tysys
                         .trait_env
@@ -4601,7 +4557,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // is set.
                 let trait_env = Arc::clone(&s.tysys.trait_env);
                 let header = impl_header(&trait_env, impl_ref);
-                // A slot only the key names (`I` in `impl<I> IndexValue<I> for
+                // A slot only the key names (`I` in `impl<I> Index<I> for
                 // T`) is the key's to settle, so such a block answers only a
                 // subscript whose key is known.
                 let block = impl_ref.0;
@@ -4622,6 +4578,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 } else {
                     (Cow::Borrowed(impl_sig), TypeArgMap::default())
                 };
+                let receiver_slots = (!slotted).then(|| {
+                    s.tysys
+                        .impl_slots(&s.annotate_ctx, block, &concrete_type_args)
+                });
                 let index_type = impl_sig.trait_type_args.first().copied();
                 if let Some(expected_idx_type) = expected_index_type
                     && let Some(resolved_trait_idx) = index_type
@@ -4646,25 +4606,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .tysys
                     .trait_env
                     .fq_trait_of_impl(header, &s.tysys.resolutions)?;
-                // Find the method. Only its receiver shape is needed here —
-                // the indexing types come from the impl's associated-type
-                // bindings.
                 let method_header = header.methods.iter().find(|m| m.name == method_name)?;
-                let self_kind = s.tysys.signatures.method_sig(method_header.def)?.self_kind;
+                let method_sig = s.tysys.signatures.method_sig(method_header.def)?;
+                let self_kind = method_sig.self_kind;
                 let impl_source = s.tysys.impl_block_module_source(impl_ref);
 
-                // `IndexSwap` declares no `Output`, and its dispatch reads none.
-                let assoc_type = impl_sig
-                    .associated_types
-                    .get("Output")
-                    .copied()
-                    .unwrap_or(TypeTable::UNKNOWN);
+                // `Index` alone names `Output`, so the element is read off the
+                // method: what it lends, or the value it stores.
+                let signature = method_sig.decl.instantiate_slots(
+                    &s.tysys.type_table,
+                    receiver_slots.as_ref().unwrap_or(&trait_arg_slots),
+                );
+                let output_type = if item == CompilerItem::IndexAssign {
+                    *signature.param_types.last()?
+                } else {
+                    signature.return_type
+                };
 
                 let instance_args = (!trait_arg_slots.is_empty())
                     .then(|| s.impl_instance_args(block, TypeArgMap::default(), &trait_arg_slots));
                 Some(IndexingTraitInfo {
                     method_def: method_header.def,
-                    output_type: assoc_type,
+                    output_type,
                     self_kind,
                     trait_name,
                     impl_module_source: impl_source,

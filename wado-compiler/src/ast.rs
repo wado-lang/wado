@@ -9,11 +9,12 @@ use std::fmt;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use crate::canonical::{CanonicalIntrinsic, RESOURCE_DROP};
 use crate::defs::DefId;
 use crate::escape::escape_string;
 use crate::hashmap::IndexMap;
 use crate::lexer::{LexError, WILDCARD};
-use crate::name::{UNIT_TYPE_NAME, repeated_element};
+use crate::name::{RefKind, UNIT_TYPE_NAME, repeated_element};
 use crate::path::is_cwd_relative;
 use crate::token::{Delimiter, Quote, Span};
 
@@ -2479,19 +2480,53 @@ impl ResourceDecl {
         binds_cm(&self.attrs) || self.methods.iter().any(|m| binds_cm(&m.attrs))
     }
 
-    /// Whether this resource declares a `drop` operation, which releases a
-    /// handle of it.
+    /// The operation releasing a handle of this resource, where it declares
+    /// one.
+    #[must_use]
+    pub fn release_operation(&self) -> Option<&Function> {
+        self.methods.iter().find(|m| m.releases_resource())
+    }
+
+    /// Whether this resource declares its release operation.
     #[must_use]
     pub fn droppable(&self) -> Droppable {
-        if self.methods.iter().any(|m| m.name == "drop") {
+        if self.release_operation().is_some() {
             Droppable::Yes
         } else {
             Droppable::No
         }
     }
+
+    /// The CM name this resource's release operation binds. None where it
+    /// declares none, or one no host answers. `Err` where it binds a name
+    /// ending no handle.
+    pub fn drop_cm_name(&self) -> Result<Option<String>, UnknownDrop> {
+        let Some(release) = self.release_operation() else {
+            return Ok(None);
+        };
+        for attr in &release.attrs {
+            if let Some(CmBoundary::Name(name)) = &attr.cm_boundary
+                && name != RESOURCE_DROP
+                && !CanonicalIntrinsic::names_handle_end(name)
+            {
+                return Err(UnknownDrop {
+                    cm_name: name.clone(),
+                    span: attr.span,
+                });
+            }
+        }
+        Ok(release.attrs.iter().find_map(Attribute::cm_identifier))
+    }
 }
 
-/// Whether a resource declares a `drop` operation.
+/// A release operation bound to a name that ends no handle.
+#[derive(Debug, Clone)]
+pub struct UnknownDrop {
+    pub cm_name: String,
+    pub span: Span,
+}
+
+/// Whether a resource declares its release operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Droppable {
     Yes,
@@ -3041,6 +3076,18 @@ pub struct ExportTarget {
 }
 
 impl Function {
+    /// Whether this operation of a resource releases its handle: the `drop`
+    /// taking `self` by value. A `drop` that keeps the handle, or takes none,
+    /// is an ordinary operation.
+    #[must_use]
+    pub fn releases_resource(&self) -> bool {
+        self.name == "drop"
+            && self
+                .params
+                .first()
+                .is_some_and(|p| p.self_kind == SelfKind::Value)
+    }
+
     /// The `contract` clauses: the leading statements of the body.
     pub fn contracts(&self) -> impl Iterator<Item = &AssertStmt> {
         self.body
@@ -3059,6 +3106,21 @@ impl Function {
             Some(t) => t.method_contracts(&self.name).collect(),
             None => self.contracts().collect(),
         }
+    }
+
+    /// How a call of this function lends its result, where it is a projection:
+    /// a declared function whose return type is written as a `&` or `&mut`.
+    /// The compiler's own bodyless functions return a reference instead.
+    #[must_use]
+    pub fn lends(&self) -> Option<RefKind> {
+        self.body.as_ref().and(self.written_lend())
+    }
+
+    /// [`Self::lends`] for a trait's method, whose body the trait may leave to
+    /// each impl.
+    #[must_use]
+    pub fn written_lend(&self) -> Option<RefKind> {
+        self.return_type.as_ref().and_then(RefKind::from_ast)
     }
 
     /// Whether this is the default method a trait declares, hidden, to hold
@@ -3250,8 +3312,8 @@ pub struct ExprStmt {
     pub span: Span,
 }
 
-/// `return value;`, or `resume value;` in an effect handler method. The two
-/// leave the function the same way; they differ in who may write them.
+/// `return value;`, `resume value;` in an effect handler method, or `yield
+/// value;` in a projection. Each hands its value to the caller.
 #[derive(Debug, Clone)]
 pub struct ReturnStmt {
     pub id: AstId,
@@ -3266,6 +3328,8 @@ pub enum ReturnKeyword {
     Return,
     /// Hands the value to the operation's caller.
     Resume,
+    /// Lends the value to the projection's caller.
+    Yield,
 }
 
 impl ReturnKeyword {
@@ -3275,6 +3339,7 @@ impl ReturnKeyword {
         match self {
             Self::Return => "return",
             Self::Resume => "resume",
+            Self::Yield => "yield",
         }
     }
 }

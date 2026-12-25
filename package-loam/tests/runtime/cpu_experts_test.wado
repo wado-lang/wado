@@ -16,7 +16,7 @@ use {
 use { ProjectionPlaces } from "../../src/runtime/recorded.wado";
 use { Experts, ProjectionShape } from "../../src/runtime/experts.wado";
 use { Quantized } from "../../src/runtime/hlo.wado";
-use { Cpu, Element, ElementKind, Holds, Tensor } from "../../src/runtime/tensor.wado";
+use { CpuBackend, Element, ElementKind, Holds, Tensor } from "../../src/runtime/tensor.wado";
 use { HostWeight } from "../../src/runtime/weight.wado";
 
 test "the host computes each expert as the decomposition does, its scales and biases f32 or f16" {
@@ -27,7 +27,7 @@ test "the host computes each expert as the decomposition does, its scales and bi
 /// Each expert of `experts_case`, its scales and biases stored as `E`, alone
 /// through `expert_row` and through `mixing` in f32.
 fn computes_as_decomposed<E: Element>() {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let mut c = experts_case(1);
     c.up.1 = c.up.1.converted::<E>().converted::<f32>();
     c.up.2 = c.up.2.converted::<E>().converted::<f32>();
@@ -45,17 +45,17 @@ fn computes_as_decomposed<E: Element>() {
         held(&HostWeight::of(&c.down.2.converted::<E>())),
     ];
     let up = HostProjection {
-        packed: up_experts[0].bytes(),
-        scales: up_experts[1].bytes(),
-        bias: Option::Some(up_experts[2].bytes()),
+        packed: &up_experts[0].bytes(),
+        scales: &up_experts[1].bytes(),
+        bias: Option::Some(&up_experts[2].bytes()),
         zero_points: null,
         kind: up_experts[1].kind,
         shape: ProjectionShape { rows: c.up.0.extents[1], blocks: 1, blob: c.up.0.extents[2], zero_bytes: 0 },
     };
     let down = HostProjection {
-        packed: down_experts[0].bytes(),
-        scales: down_experts[1].bytes(),
-        bias: Option::Some(down_experts[2].bytes()),
+        packed: &down_experts[0].bytes(),
+        scales: &down_experts[1].bytes(),
+        bias: Option::Some(&down_experts[2].bytes()),
         zero_points: null,
         kind: down_experts[1].kind,
         shape: ProjectionShape { rows: c.down.0.extents[1], blocks: 1, blob: c.down.0.extents[2], zero_bytes: 0 },
@@ -99,10 +99,10 @@ test "a block's zero point takes off what the center does of values shifted by i
     let projection = |at: i32, zero_pointed: bool| {
         let h = &held[at];
         return HostProjection {
-            packed: if zero_pointed { h[0].bytes() } else { h[2].bytes() },
-            scales: h[3].bytes(),
+            packed: &h[if zero_pointed { 0 } else { 2 }].bytes(),
+            scales: &h[3].bytes(),
             bias: null,
-            zero_points: if zero_pointed { Option::Some(h[1].bytes()) } else { null },
+            zero_points: if zero_pointed { Option::Some(&h[1].bytes()) } else { null },
             kind: ElementKind::F16,
             shape: ProjectionShape { rows: if at == 0 { 128 } else { 64 }, blocks: 2, blob: 16, zero_bytes: 1 },
         };
@@ -161,8 +161,8 @@ test "an expert of many blocks computes as its dequantized weights do" {
         HostExperts::of(&down[1]),
     ];
     let projection = |at: i32, rows: i32, blocks: i32| HostProjection {
-        packed: held[at].bytes(),
-        scales: held[at + 1].bytes(),
+        packed: &held[at].bytes(),
+        scales: &held[at + 1].bytes(),
         bias: null,
         zero_points: null,
         kind: ElementKind::F16,
@@ -232,8 +232,8 @@ fn made_up(rows: i32, blocks: i32, seed: i32) -> List<HostWeight> {
 /// Expert `e` of `weight`, made by `made_up`, dequantized, times `x`.
 fn dequantized_product(weight: &List<HostWeight>, e: i32, x: &List<f32>) -> List<f32> {
     let [rows, blocks] = [weight[0].extents[1], weight[0].extents[2]];
-    let packed = weight[0].bytes();
-    let scales = weight[1].bytes();
+    let packed = &weight[0].bytes();
+    let scales = &weight[1].bytes();
     let mut out: List<f32> = [];
     for let r of 0..<rows {
         let mut sum: f32 = 0.0;

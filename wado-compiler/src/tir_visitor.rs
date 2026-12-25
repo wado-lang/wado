@@ -245,7 +245,7 @@ pub trait TirMutVisitor {
                 self.visit_pattern(pattern);
                 self.visit_expr(value);
             }
-            TirStmtKind::TaskReturn { value } => {
+            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
                 self.visit_expr(value);
             }
             TirStmtKind::VariadicForOf {
@@ -670,7 +670,7 @@ pub trait TirRefVisitor {
                 self.visit_pattern(pattern);
                 self.visit_expr(value);
             }
-            TirStmtKind::TaskReturn { value } => {
+            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
                 self.visit_expr(value);
             }
             TirStmtKind::VariadicForOf { iterable, body, .. } => {
@@ -926,7 +926,9 @@ pub fn opt_walk_stmt(visitor: &mut impl TirOptVisitor, stmt: &mut TirStmt) -> bo
         TirStmtKind::Loop { body } => visitor.visit_block(body),
         TirStmtKind::LabeledBlock { block, .. } => visitor.visit_block(block),
         TirStmtKind::Continue => false,
-        TirStmtKind::TaskReturn { value } => visitor.visit_expr(value),
+        TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
+            visitor.visit_expr(value)
+        }
         TirStmtKind::VariadicForOf { iterable, body, .. } => {
             let mut changed = visitor.visit_expr(iterable);
             changed |= visitor.visit_block(body);
@@ -1106,7 +1108,9 @@ pub fn stmt_has_break_to(label: &str, stmt: &TirStmt) -> bool {
             block_has_break_to(label, body)
         }
         TirStmtKind::Continue => false,
-        TirStmtKind::TaskReturn { value } => expr_has_break_to(label, value),
+        TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
+            expr_has_break_to(label, value)
+        }
         TirStmtKind::VariadicForOf { iterable, body, .. } => {
             expr_has_break_to(label, iterable) || block_has_break_to(label, body)
         }

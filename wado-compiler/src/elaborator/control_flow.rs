@@ -83,9 +83,10 @@ pub(super) fn block_result_type(ctx: CtrlFlowCtx<'_>, block: &ast::Block) -> Typ
                 );
                 agree_branch_types(&ctx.type_table.borrow(), then_type, else_type)
             }),
-            ast::Stmt::Return(_) | ast::Stmt::Break(_) | ast::Stmt::Continue(_) => {
-                Some(TypeTable::NEVER)
+            ast::Stmt::Return(r) => {
+                (r.keyword != ast::ReturnKeyword::Yield).then_some(TypeTable::NEVER)
             }
+            ast::Stmt::Break(_) | ast::Stmt::Continue(_) => Some(TypeTable::NEVER),
             _ => None,
         })
         .unwrap_or(TypeTable::UNIT)

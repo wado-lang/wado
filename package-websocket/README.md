@@ -16,11 +16,12 @@ on port 8080:
 
 ```wado
 use { Stdout, println } from "core:cli";
+use { Command } from "wasi:cli";
 use { IpSocketAddress, Ipv4SocketAddress, TcpSocket } from "wasi:sockets";
 use { MonotonicClock } from "wasi:clocks";
 use { listen } from "wado-lang:websocket";
 
-export fn run() with (Stdout, TcpSocket, MonotonicClock) {
+export(Command::run) fn run() with (Stdout, TcpSocket, MonotonicClock) {
     let address = IpSocketAddress::Ipv4(Ipv4SocketAddress {
         port: 8080,
         address: [127, 0, 0, 1],
@@ -46,6 +47,10 @@ export fn run() with (Stdout, TcpSocket, MonotonicClock) {
 }
 ```
 
+`Limits { deflate_window_bits: Option::Some(12) }`, passed to `listen`, compresses
+messages for each client that offers permessage-deflate, as browsers do. It is
+off by default; [the security notes](#security-considerations) say what it costs.
+
 `Server::reject` refuses a handshake with an HTTP status instead, and
 `Limits` bounds what each client may cost. A program that waits on something of
 its own before answering, such as a lookup, hands it to `Server::wait_for`:
@@ -54,21 +59,22 @@ clients meanwhile.
 
 ## Protocol Conformance
 
-The server follows RFC 6455, and RFC 9112 and RFC 9110 for the request that
-opens a connection. [The design's conformance table](./docs/design.md#conformance)
+The server follows RFC 6455, RFC 7692 for permessage-deflate, and RFC 9112 and
+RFC 9110 for the request that opens a connection. [The design's conformance table](./docs/design.md#conformance)
 lists every MUST and SHOULD that binds a server, each with the test that holds
-it. Three are left out:
+it. Two are left out:
 
 - TLS. `wasi:tls` offers no server, so `wss://` takes a proxy in front.
-- Extensions. None is negotiated, permessage-deflate included, so a client that
-  asks for one is answered without it.
 - Verifying the `Origin`, which the program does, as
   [below](#security-considerations).
+
+No other extension is supported, so a client that asks for one is answered
+without it.
 
 [Autobahn|Testsuite](https://github.com/crossbario/autobahn-testsuite)'s
 `fuzzingclient` judges the server from outside, as the client. The run fails on
 any case it does not judge `OK` or `INFORMATIONAL`, so a `NON-STRICT` verdict
-fails it too. Cases 12 and 13 test permessage-deflate and are not run.
+fails it too. Cases 12 and 13 test permessage-deflate.
 `mise run autobahn` in this directory runs it, in Docker. CI does not.
 
 Autobahn sends only well-formed handshakes, and one connection at a time. The
@@ -79,15 +85,17 @@ the deadlines, and closing the TCP connection.
 
 Each bound in `Limits` holds per client:
 
-| Threat                                         | Bound                                                           |
-| ---------------------------------------------- | --------------------------------------------------------------- |
-| A large frame or message                       | `max_frame`, checked at the frame's header, and `max_message`   |
-| A large request head                           | `max_head`                                                      |
-| A request head sent slowly, or never           | `handshake_timeout`                                             |
-| A client that does not read what it is sent    | `max_backlog`: the client is cut off with 1008                  |
-| A client that never answers the server's Close | `close_timeout`                                                 |
-| Too many connections                           | `max_clients`; the rest wait in the kernel's backlog            |
-| Request smuggling through the handshake        | content, `Transfer-Encoding`, bare CRs and folded lines refused |
+| Threat                                           | Bound                                                                |
+| ------------------------------------------------ | -------------------------------------------------------------------- |
+| A large frame or message                         | `max_frame`, checked at the frame's header, and `max_message`        |
+| A small message that decompresses to a large one | `max_message`, which counts what it decompresses to                  |
+| Windows kept for compression                     | `deflate_window_bits`: off, or 13 KiB a client at 9 to 454 KiB at 15 |
+| A large request head                             | `max_head`                                                           |
+| A request head sent slowly, or never             | `handshake_timeout`                                                  |
+| A client that does not read what it is sent      | `max_backlog`: the client is cut off with 1008                       |
+| A client that never answers the server's Close   | `close_timeout`                                                      |
+| Too many connections                             | `max_clients`; the rest wait in the kernel's backlog                 |
+| Request smuggling through the handshake          | content, `Transfer-Encoding`, bare CRs and folded lines refused      |
 
 These hold nothing back:
 
@@ -97,7 +105,9 @@ These hold nothing back:
 - The bounds are per client, not per address or in total. One host can take
   every one of `max_clients`, and what the clients may make a server hold is
   each client's bound times `max_clients`. With the defaults that is tens of
-  GiB, so lower them to what the host can hold.
+  GiB, so lower them to what the host can hold. With permessage-deflate a client
+  sends about a thousandth of what it makes the server hold: 16 KiB fill the
+  default `max_message`, and stay held while the message is unfinished.
 - `max_backlog` does not bound one message the program sends. A client under its
   backlog is sent the whole message, however large, so the program bounds the
   size of what it sends.
@@ -105,6 +115,14 @@ These hold nothing back:
   any server, sending the cookies it holds for that server, so a server that
   authenticates by cookie reads `request.field("origin")` and refuses an origin
   it does not serve with `Server::reject(&id, 403)` (RFC 6455 §10.2).
+- With permessage-deflate, a message's length says how well it compressed. Where
+  one connection carries a secret and text an attacker chooses, the lengths leak
+  the secret, through TLS too (RFC 7692 §8). Leave it off for such a server.
+- With permessage-deflate, a client can make the server work on frames that
+  decompress to nothing, which `max_message` does not count. Empty blocks that
+  each bring new Huffman tables cost up to about 1 µs a byte, and the server
+  reads one frame whole before it turns to the next client. A lower `max_frame`
+  bounds that wait, but not the work a client causes by sending more frames.
 - `ws://` is plaintext. Put a TLS proxy in front of a server that the internet
   reaches.
 - One program answers every event in turn, so a slow answer to one client

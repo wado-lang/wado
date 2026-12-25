@@ -1,4 +1,4 @@
-//! The WebGPU backend: the kernels over `wasi:webgpu`, beside `Cpu`.
+//! The WebGPU backend: the kernels over `wasi:webgpu`, beside `CpuBackend`.
 //!
 //! An f32 tensor lives on the device from the kernel, `upload` or `keep` that
 //! writes it there until `compute` downloads it, and so does a `bool` one, as
@@ -16,7 +16,7 @@ use {
     Attention,
     BinaryOp,
     Holds,
-    Cpu,
+    CpuBackend,
     CpuTensor,
     Element,
     ElementKind,
@@ -145,7 +145,7 @@ internal fn slot_layout(kind: ElementKind, elements: i32) -> [i32, Option<Packed
 pub variant Placed<E, Axes> {
     Host(Tensor<E, Axes>),
     Device(DeviceTensor),
-    /// A weight the backend's `Cpu` keeps, of which a gather reads the rows it
+    /// A weight the backend's `CpuBackend` keeps, of which a gather reads the rows it
     /// takes alone.
     Kept(KeptWeight),
 }
@@ -251,14 +251,14 @@ impl<affine T: RefMut> Places<T> {
         let Some(value) = &self.held[at] else {
             unreachable();
         };
-        return value;
+        yield value;
     }
 
     fn get_mut(&mut self, at: i32) -> &mut T {
         let Some(value) = &mut self.held[at] else {
             unreachable();
         };
-        return value;
+        yield value;
     }
 
     /// Drops the value at `at`.
@@ -668,7 +668,7 @@ pub affine struct WebGpuBackend {
     dispatches: i32,
     bind_groups: i32,
     replays: i32,
-    internal cpu: Cpu,
+    internal cpu: CpuBackend,
     /// The constants of one value in every element a program keeps, by that
     /// value, its element and its extents: one held for every program reading
     /// it, since a program of each layer and shape class keeps its own.
@@ -884,7 +884,7 @@ impl WebGpuBackend {
             dispatches: 0,
             bind_groups: 0,
             replays: 0,
-            cpu: Cpu {},
+            cpu: CpuBackend {},
             kept_splats: HashMap::new(),
             experts_on_host: ExpertsOnHost::new(),
         });
@@ -1082,11 +1082,11 @@ impl WebGpuBackend {
     /// The buffer at `slot`: a held one where it is negative, one of the pass
     /// otherwise.
     fn buffer(&self, slot: i32) -> &GpuBuffer {
-        return &self.slot(slot).buffer;
+        yield &self.slot(slot).buffer;
     }
 
     fn slot(&self, slot: i32) -> &Slot {
-        return self.buffers.get(self.place(slot));
+        yield &self.buffers.get(self.place(slot));
     }
 
     /// The place in `buffers` of a held, the pass's or a carried buffer.
@@ -1559,7 +1559,7 @@ impl WebGpuBackend {
     }
 
     fn written_bytes(&self, slot: i32, from: i64, bytes: &LinearArray<u8>) with (GpuQueue, GpuBuffer) {
-        if self.queue.write_buffer_with_copy(self.buffer(slot), from as u64 as GpuSize64, bytes, null, null).is_err() {
+        if self.queue.write_buffer_with_copy(&self.buffer(slot), from as u64 as GpuSize64, bytes, null, null).is_err() {
             panic("loam: a host tensor did not write to the device");
         }
     }
@@ -1599,7 +1599,7 @@ impl WebGpuBackend {
             }
             if self.queue
                 .write_buffer_with_copy(
-                    self.buffer(c.slot),
+                    &self.buffer(c.slot),
                     bytes_of(c.from),
                     &c.bytes,
                     Option::Some(bytes_of(c.from)),
@@ -1726,9 +1726,9 @@ impl WebGpuBackend {
         match pool.packed {
             Some(_::U8) => {
                 assert width % 4 == 0, "a slot of bytes fills whole words";
-                self.write_linear(pool.slot, start as i64, row.bytes());
+                self.write_linear(pool.slot, start as i64, &row.bytes());
             },
-            Some(_::F16 | _::BF16) => self.write_linear(pool.slot, 2 * start as i64, row.bytes()),
+            Some(_::F16 | _::BF16) => self.write_linear(pool.slot, 2 * start as i64, &row.bytes()),
             null => self.write_values(pool.slot, start, row),
         }
     }
@@ -1767,7 +1767,7 @@ impl WebGpuBackend {
     internal fn host_only<E: Element, Axes>(&self, t: &Placed<E, Axes>) -> Tensor<E, Axes> {
         return match t {
             Host(h) => *h,
-            Kept(k) => *self.cpu.held(&CpuTensor::<E, Axes>::Kept(*k)),
+            Kept(k) => self.cpu.held(&CpuTensor::<E, Axes>::Kept(*k)),
             Device(_) => unreachable(),
         };
     }
@@ -1805,7 +1805,7 @@ impl WebGpuBackend {
         };
     }
 
-    /// `t` as `Cpu` computes on it.
+    /// `t` as `CpuBackend` computes on it.
     internal fn on_cpu<E: Element, Axes>(
         &mut self,
         t: &Placed<E, Axes>,
@@ -1946,7 +1946,7 @@ impl WebGpuBackend {
         for let [i, whole] of wholes.into_iter().enumerate() {
             if counts[i] > 0 {
                 encoder.copy_buffer_to_buffer(
-                    self.buffer(whole.slot),
+                    &self.buffer(whole.slot),
                     Option::Some((firsts[i] - skips[i] as i64) as u64 as GpuSize64),
                     &readback,
                     Option::Some(starts[i] as u64 as GpuSize64),
@@ -2199,7 +2199,7 @@ impl WebGpuBackend {
         let [x, y, z] = groups;
         self.dispatches += 1;
         self.read = [];
-        let cached = self.groups.get_mut(at);
+        let cached = &mut self.groups.get_mut(at);
         cached.used = self.passes;
         if self.recording.is_empty() {
             if let Some(p) = &self.profiler && p.timed.len() == PROFILED_DISPATCHES {
@@ -2282,7 +2282,7 @@ impl WebGpuBackend {
             entries.push(GpuBindGroupEntry {
                 binding: i as u32 as GpuIndex32,
                 resource: GpuBindingResource::GpuBufferBinding(GpuBufferBinding {
-                    buffer: self.buffer(s.slot),
+                    buffer: &self.buffer(s.slot),
                     offset: Option::Some(bytes_of(s.first)),
                     size: Option::Some(byte_size(s.count)),
                 }),
@@ -2356,7 +2356,7 @@ impl WebGpuBackend {
         let rank = extents.len();
         let row = element_count(&extents[rank - row_axes..<rank].to_list());
         let rows = element_count(&extents[0..<rank - row_axes].to_list());
-        // No elements leaves nothing to dispatch: `Cpu` writes what a row of
+        // No elements leaves nothing to dispatch: `CpuBackend` writes what a row of
         // none reduces to, reading only the values per row.
         if rows * row == 0 || rows * row > self.max_binding {
             return null;
@@ -3682,7 +3682,7 @@ impl WebGpuBackend {
         let rank = view.extents.len();
         let moved = permuted(&view, &moved_last(rank, &([axis] as List<i32>)));
         let lane = view.extents[axis];
-        // An empty axis breaks the contract the Cpu kernel states.
+        // An empty axis breaks the contract the CPU kernel states.
         if lane == 0 {
             return Placed::Host(arg_max(&self.host(t), axis));
         }
@@ -5170,7 +5170,7 @@ global ROUTED_EXPERTS: i32 = LANES;
 
 /// The WGSL of `before`, the order `arg_max` ranks by: whether `a` at `i`
 /// comes before `b` at `j`, greater or equal and earlier, `NONE` an index
-/// that holds nothing. A NaN is greatest, as `Cpu`'s `>` orders it; WGSL may
+/// that holds nothing. A NaN is greatest, as `CpuBackend`'s `>` orders it; WGSL may
 /// assume a comparison meets none, so its bits say what it is.
 global RANKED_WGSL: String = "
 const NONE = 0xffffffffu;

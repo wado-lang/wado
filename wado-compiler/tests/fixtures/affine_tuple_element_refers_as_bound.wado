@@ -15,38 +15,38 @@ struct Holder {
 }
 
 fn pass(t: &Tok) -> &Tok {
-    return t;
+    yield t;
 }
 
-fn escape(ext: &Tok) -> &Tok {
+fn escape(ext: &Tok) -> Holder {
     let a = Tok { id: 1 };
     let mut p = &a;
     let pair = [p, 0];
     p = ext;
     let _q = p;
-    return pair.0;
+    return Holder { r: pair.0 };
 }
 
-fn escape_through_element(ext: &Tok) -> &Tok {
+fn escape_through_element(ext: &Tok) -> Holder {
     let b = Tok { id: 3 };
     let mut h = Holder { r: ext };
     let t = [&mut h];
     t.0.r = &b;
-    return t.0.r;
+    return Holder { r: t.0.r };
 }
 
-fn escape_through_sibling(ext: &Tok) -> &Tok {
+fn escape_through_sibling(ext: &Tok) -> Holder {
     let c = Tok { id: 4 };
     let mut h = Holder { r: ext };
     let t = [&mut h, &c];
     t.0.r = &c;
-    return t.0.r;
+    return Holder { r: t.0.r };
 }
 
 export fn run() {
     let a = Tok { id: 1 };
     let t = [&a];
-    let f = || pass(t.0);
+    let f = || &pass(t.0);
     let r = f();
     builtin::drop(move a);
     let _n = r.id;

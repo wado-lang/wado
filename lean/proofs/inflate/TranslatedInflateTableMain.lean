@@ -20,7 +20,7 @@ namespace TranslatedInflateTableMain
 /-! ## Steps of the code before the main loop -/
 
 theorem from_yields (arr : Array UInt16) (F : Nat) (H : Mem → Prop) :
-    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from» arr)
+    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from» arr)
       { repr := arr, used := Int32.ofNat arr.size } H := fun _ _ => rfl
 
 theorem i32_max_yields (a b F : Nat) (H : Mem → Prop) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
@@ -195,7 +195,7 @@ theorem codes_min_pow {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.
   rw [hk, show 2 ^ p.M = 2 ^ p.l 0 * 2 ^ (p.M - p.l 0) by rw [← Nat.pow_add]; congr 1; omega] at hle
   exact Nat.le_of_mul_le_mul_right hle (Nat.two_pow_pos _)
 
-/-- The calls `core:zlib`'s decoder makes: the code length code (root 7,
+/-- The calls `core:deflate`'s decoder makes: the code length code (root 7,
 lengths of three bits), the length code (root 9: a dynamic one has at most 286
 symbols, the fixed one is no longer than 9 bits), and the distance code (root
 6 for at most 32 dynamic symbols, root 5 for the fixed one of 5 bits). -/
@@ -246,7 +246,7 @@ set_option hygiene false in
 the tables, the count, the longest length and the root bounded by it. Needs
 `hla`, `hnl`, `hl16`, `hc` and `hM` in the context. -/
 macro "inflate_head" : tactic => `(tactic| (
-  unfold «core:zlib/inflate_table»
+  unfold «core:deflate/inflate_table»
   refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
   refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
   refine Runs.bind (Yields.runs (from_yields _ F (fun _ => True)) (fun _ _ => trivial)) ?_
@@ -397,7 +397,7 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
     (hcall : Caller ct R0 n (down (cntOf la lo n) 15))
     (htp : t.block.ptr = Int32.ofNat P) (htl : t.len = Int32.ofNat N) (hEN : ts + enoughOf ct ≤ N)
     (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P ts N Fr) :
-    Runs F («core:zlib/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
+    Runs F («core:deflate/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
         (Int32.ofNat n) t (Int32.ofNat ts) (Int32.ofNat R0) { repr := wa0, used := Int32.ofNat nw })
       (((0 : Int32), Int32.ofNat (rootOf R0 (cntOf la lo n)),
           Int32.ofNat ts + Int32.ofNat (run (paramsOf ct R0 ts (cntOf la lo n) (workArr la lo (cntOf la lo n) wa0 n))

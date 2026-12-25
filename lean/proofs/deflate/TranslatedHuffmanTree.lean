@@ -260,14 +260,14 @@ theorem IntsHold.congr {l : Ints} {v v' : Nat → Int32} {M : Nat} (h : IntsHold
   ⟨h.used, h.size, h.small, fun x hx => by rw [← he x hx]; exact h.get x hx⟩
 
 theorem ints_get (l : Ints) (v : Nat → Int32) (M : Nat) (h : IntsHold l v M) (x : Nat) (hx : x < M) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
       l (Int32.ofNat x) = pure (v x) := by
   have hs := h.small
   have hz := h.size
   have hg := h.get x hx
   rw [getElem!_pos l.repr x (by omega)] at hg
-  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», h.used, Builtin.array_get_value,
     Int32.toInt_ofNat_of_lt (show x < 2 ^ 31 by omega), Int.toNat_natCast, getElem?_pos l.repr x (by omega), hg,
     i32_lit, i32_le 0 x (by omega) (by omega), i32_lt x M (by omega) (by omega), Nat.zero_le, hx, decide_true,
@@ -366,9 +366,9 @@ theorem walk_up (P : Nat → Option Nat) (M : Nat) (hP : Rising P M) (x p : Nat)
 
 theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHolds l P M) (hP : Rising P M)
     (x : Nat) (hx : x < M) (F : Nat) (hF : M < F) (H : Mem → Prop) :
-    Yields F («core:zlib/tree_depth» l (Int32.ofNat x)) (Int32.ofNat (walk P M x)) H := by
+    Yields F («core:deflate/tree_depth» l (Int32.ofNat x)) (Int32.ofNat (walk P M x)) H := by
   have hs := h.ints.small
-  simp only [«core:zlib/tree_depth», «core:zlib/tree_depth$loop_1».eq_unfold]
+  simp only [«core:deflate/tree_depth», «core:deflate/tree_depth$loop_1».eq_unfold]
   let I : Int32 × Int32 → Prop := fun s => ∃ y d, s = (Int32.ofNat d, Int32.ofNat y) ∧ y < M ∧
     d + walk P M y = walk P M x
   let μ : Int32 × Int32 → Nat := fun s => M - s.2.toBitVec.toNat
@@ -418,14 +418,14 @@ theorem merged_len (l : Pairs) (S t : Nat) (h : MergedHold l S t) :
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>::len», h.used]
 
 theorem merged_get (l : Pairs) (S t : Nat) (h : MergedHold l S t) (q : Nat) (hq : q < t) :
-    ∃ f, «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+    ∃ f, «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/Index<i32>::index»
       l (Int32.ofNat q) = pure (f, Int32.ofNat (S + q)) := by
   have hc := h.cap
   have hz := h.size
   obtain ⟨f, hf⟩ := h.get q hq
   refine ⟨f, ?_⟩
-  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/Index<i32>::index»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     merged_len l S t h, Builtin.array_get_value, Int32.toInt_ofNat_of_lt (show q < 2 ^ 31 by omega), Int.toNat_natCast,
     hf, i32_lit, i32_le 0 q (by omega) (by omega), i32_lt q t (by omega) (by omega), Nat.zero_le, hq, decide_true,
     Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, i32_lt q 0 (by omega) (by omega),
@@ -806,7 +806,7 @@ theorem dad_init (M : Nat) (hM : M < 2 ^ 30) :
 
 /-- The queue of merged nodes starts empty. -/
 theorem merged_init (S : Nat) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from» #[] =
+    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from» #[] =
       pure ⟨#[], 0⟩ ∧ MergedHold ⟨#[], 0⟩ S 0 :=
   ⟨rfl, ⟨rfl, Nat.le_refl _, by simp, fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
 
@@ -816,13 +816,13 @@ theorem huffman_parents_ok (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : 
     (hσ : ∀ p (hp : p < vs.length), vs[p].2.2 = Int32.ofNat (σ p))
     (hl : Leaves S vs.length (2 * S + 1) σ) (hn : 2 ≤ vs.length) (hnS : vs.length ≤ S) (hS : S < 2 ^ 28)
     (F : Nat) (hF : vs.length < F) (H : Mem → Prop) :
-    ∃ dl P, Yields F («core:zlib/huffman_parents» l (Int32.ofNat S)) dl H ∧ DadHolds dl P (2 * S + 1) ∧
+    ∃ dl P, Yields F («core:deflate/huffman_parents» l (Int32.ofNat S)) dl H ∧ DadHolds dl P (2 * S + 1) ∧
       Forest S vs.length (2 * S + 1) σ P (vs.length - 1) vs.length (vs.length - 2) (vs.length - 1) := by
   obtain ⟨dl, hdl, hd0⟩ := dad_init (2 * S + 1) (by omega)
   have h2S : (2 : Int32) * Int32.ofNat S + 1 = Int32.ofNat (2 * S + 1) := by
     simp only [i32_lit, i32_mul, i32_add]
-  simp only [«core:zlib/huffman_parents», «core:zlib/huffman_parents$loop_1».eq_unfold,
-    «core:zlib/huffman_parents$loop_2».eq_unfold]
+  simp only [«core:deflate/huffman_parents», «core:deflate/huffman_parents$loop_1».eq_unfold,
+    «core:deflate/huffman_parents$loop_2».eq_unfold]
   rw [h2S, hdl]
   simp only [(merged_init S).1, rows_len l vs hr, pure_bind]
   suffices h : ∃ b, (∃ P, DadHolds b P (2 * S + 1) ∧
@@ -951,9 +951,9 @@ theorem huffman_depths (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : Nat)
     (hσ : ∀ p (hp : p < vs.length), vs[p].2.2 = Int32.ofNat (σ p))
     (hl : Leaves S vs.length (2 * S + 1) σ) (hn : 2 ≤ vs.length) (hnS : vs.length ≤ S) (hS : S < 2 ^ 28)
     (F : Nat) (hF : 2 * S + 1 < F) (H : Mem → Prop) (N : Nat) (hN : vs.length ≤ N) :
-    ∃ dl, Yields F («core:zlib/huffman_parents» l (Int32.ofNat S)) dl H ∧ ∃ dep : Nat → Nat,
+    ∃ dl, Yields F («core:deflate/huffman_parents» l (Int32.ofNat S)) dl H ∧ ∃ dep : Nat → Nat,
       (∀ p, p < vs.length →
-        Yields F («core:zlib/tree_depth» dl (Int32.ofNat (σ p))) (Int32.ofNat (dep p)) H ∧
+        Yields F («core:deflate/tree_depth» dl (Int32.ofNat (σ p))) (Int32.ofNat (dep p)) H ∧
         1 ≤ dep p ∧ dep p < vs.length) ∧
       sumTo (fun p => 2 ^ (N - dep p)) vs.length = 2 ^ N := by
   obtain ⟨dl, P, hy, hd, hf⟩ := huffman_parents_ok l vs hr S σ hσ hl hn hnS hS F (by omega) H

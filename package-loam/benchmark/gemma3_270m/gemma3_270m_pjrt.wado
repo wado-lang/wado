@@ -1,0 +1,19 @@
+//! Gemma 3 (270M) on Loam's `PjrtBackend`, under `wado run-pjrt` with the
+//! model's directory as the one grant:
+//!
+//!     wado run-pjrt -O2 --no-spectre-mitigation --plugin libtpu.so --dir ../example/gemma3-270m gemma3_270m/gemma3_270m_pjrt.wado
+//!
+//! `timed_on_device` says what the argument `decode` does.
+
+use { Environment, Stderr, Stdout } from "core:cli";
+use { Preopens } from "core:fs";
+use { PjrtHost } from "wado-lang:pjrt";
+use { MonotonicClock } from "wasi:clocks";
+use { FileSource, PjrtBackend } from "wado-lang:loam";
+use { Model } from "../../example/gemma3-270m/model.wado";
+use { timed_on_device } from "./generate.wado";
+
+export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, PjrtHost) {
+    let mut model = Model::load(PjrtBackend::new(), &FileSource { dir: "build" }).unwrap();
+    timed_on_device(&mut model);
+}

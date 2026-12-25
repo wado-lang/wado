@@ -1,0 +1,249 @@
+//! permessage-deflate (RFC 7692 §7): what the two ends agree on in the opening
+//! handshake, and the compression of each message they then send.
+
+use {
+    DeflateError,
+    DeflateStream,
+    Format,
+    InflateStream,
+    Strategy,
+    DEFAULT_COMPRESSION,
+    MAX_WINDOW_BITS,
+} from "core:deflate";
+
+/// The registered extension name (§7).
+global NAME: String = "permessage-deflate";
+
+/// The smallest window either end may be held to is 2^this bytes (§7.1.2).
+global MIN_WINDOW_BITS: i32 = 8;
+
+/// Whether either end may be held to a window of 2^`bits` bytes (§7.1.2).
+internal fn is_window_bits(bits: i32) -> bool {
+    return MIN_WINDOW_BITS <= bits <= MAX_WINDOW_BITS;
+}
+
+/// One element of a client's `Sec-WebSocket-Extensions`: an extension, and its
+/// parameters in order, each with the value it carries, unquoted.
+internal struct ExtensionOffer {
+    internal name: String,
+    internal params: List<[String, Option<String>]>,
+}
+
+/// The "agreed parameters" (§7) a connection compresses its messages with.
+/// `Request::negotiate_deflate` makes them out of what a client offers.
+pub struct DeflateParams {
+    /// Whether each message the server sends starts with an empty window.
+    pub server_no_context_takeover: bool,
+    /// Whether each message the client sends starts with an empty window.
+    pub client_no_context_takeover: bool,
+    /// The server's window is at most 2^this bytes. None where the client
+    /// asked for no bound.
+    pub server_max_window_bits: Option<i32>,
+    /// The client's window is at most 2^this bytes. None where the client did
+    /// not offer to be bounded, and may use one of 2^15.
+    pub client_max_window_bits: Option<i32>,
+    /// The bound the server negotiated under.
+    internal max_window_bits: i32,
+}
+
+impl DeflateParams {
+    /// The element of `Sec-WebSocket-Extensions` that accepts the offer.
+    internal fn header_value(&self) -> String {
+        let mut value = NAME;
+        if self.server_no_context_takeover {
+            value.push_str("; server_no_context_takeover");
+        }
+        if self.client_no_context_takeover {
+            value.push_str("; client_no_context_takeover");
+        }
+        if let Some(bits) = self.server_max_window_bits {
+            value.push_str(`; server_max_window_bits=${bits}`);
+        }
+        if let Some(bits) = self.client_max_window_bits {
+            value.push_str(`; client_max_window_bits=${bits}`);
+        }
+        return value;
+    }
+}
+
+/// The parameters that answer the first acceptable offer, or None where
+/// `offers` holds none. Between messages the server then keeps no window of
+/// more than 2^`max_window_bits` bytes, in either direction.
+internal fn negotiate(offers: &List<ExtensionOffer>, max_window_bits: i32) -> Option<DeflateParams>
+    contract is_window_bits(max_window_bits)
+{
+    for let offer of offers {
+        if offer.name == NAME && let Some(params) = answer(offer, max_window_bits) {
+            return Option::Some(params);
+        }
+    }
+    return null;
+}
+
+/// The answer to one permessage-deflate offer, or None to decline it: a server
+/// "MUST decline" an offer with a parameter that is not defined, has an invalid
+/// value, or is repeated (§7).
+fn answer(offer: &ExtensionOffer, max_window_bits: i32) -> Option<DeflateParams> {
+    let mut params = DeflateParams {
+        server_no_context_takeover: false,
+        client_no_context_takeover: false,
+        server_max_window_bits: null,
+        client_max_window_bits: null,
+        max_window_bits,
+    };
+    let mut seen: List<String> = [];
+    for let [name, value] of offer.params {
+        if seen.contains_str(&name) {
+            return null;
+        }
+        seen.push(name);
+        match name {
+            "server_no_context_takeover" && value matches { null } => {
+                params.server_no_context_takeover = true;
+            },
+            "client_no_context_takeover" && value matches { null } => {
+                params.client_no_context_takeover = true;
+            },
+            // The answer carries "the same or smaller value as the offer"
+            // (§7.1.2.1).
+            "server_max_window_bits" => {
+                params.server_max_window_bits = Option::Some(i32::min(window_bits(&value?)?, max_window_bits));
+            },
+            // The value is optional in an offer (§7.1.2.2).
+            "client_max_window_bits" => {
+                let offered = if let Some(text) = value {
+                    window_bits(&text)?;
+                } else {
+                    MAX_WINDOW_BITS;
+                };
+                params.client_max_window_bits = Option::Some(i32::min(offered, max_window_bits));
+            },
+            _ => {
+                return null;
+            },
+        }
+    }
+    // The answer "MUST NOT include" a bound on the client's window it did not
+    // offer (§7.1.2.2). Without context takeover, which every client must
+    // support (§7.1.1.2), its window of 2^15 lasts one message only.
+    if params.client_max_window_bits matches { null } && max_window_bits < MAX_WINDOW_BITS {
+        params.client_no_context_takeover = true;
+    }
+    return Option::Some(params);
+}
+
+/// §7.1.2: "a decimal integer value without leading zeroes between 8 to 15,
+/// inclusive".
+fn window_bits(text: &String) -> Option<i32> {
+    for let bits of MIN_WINDOW_BITS..=MAX_WINDOW_BITS {
+        if *text == `${bits}` {
+            return Option::Some(bits);
+        }
+    }
+    return null;
+}
+
+/// The octets a sender removes from the end of a message, and a receiver puts
+/// back (§7.2.1, §7.2.2).
+global TAIL: ByteList = b"\x00\x00\xff\xff";
+
+/// How much input `MessageDeflate::inflate` hands its stream first after a
+/// final block.
+global FIRST_PIECE: i32 = 64;
+
+/// Compresses and decompresses the messages of one connection. Each
+/// direction's stream is made at the first message that needs it, and dropped
+/// after a message whose window the next does not take over, so a connection
+/// holds memory only for a window it keeps.
+internal affine struct MessageDeflate {
+    params: DeflateParams,
+    deflater: Option<DeflateStream>,
+    inflater: Option<InflateStream>,
+}
+
+impl MessageDeflate {
+    internal fn new(params: DeflateParams) -> MessageDeflate {
+        return MessageDeflate { params, deflater: null, inflater: null };
+    }
+
+    /// The compressed payload of a message (§7.2.1), or None to send the
+    /// message as it is.
+    internal fn compress(&mut self, message: &ByteList) -> Option<ByteList> {
+        if self.deflater matches { null } {
+            let window = self.params.server_max_window_bits.unwrap_or(self.params.max_window_bits);
+            self.deflater = Option::Some(
+                DeflateStream::new(Format::Raw, DEFAULT_COMPRESSION, Strategy::Default, window),
+            );
+        }
+        let Some(stream) = &mut self.deflater else {
+            unreachable();
+        };
+        let mut payload = stream.update(message);
+        payload.extend(&stream.flush());
+        payload.truncate(payload.len() - TAIL.len());
+        if self.params.server_no_context_takeover {
+            self.deflater = null;
+            // No later message refers to this one, so the client need not
+            // decompress it where that saves nothing (§7.3).
+            if payload.len() >= message.len() {
+                return null;
+            }
+        }
+        return Option::Some(payload);
+    }
+
+    /// What the next fragment of a compressed message decompresses to (§7.2.2).
+    /// Fails where that is more than `max_output` bytes, and where the final
+    /// fragment, `fin`, ends the message inside a DEFLATE block. Nothing is
+    /// decompressed after a failure.
+    internal fn decompress(&mut self, fragment: &ByteList, fin: bool, max_output: i32) -> Result<ByteList, DeflateError>
+        contract max_output >= 0
+    {
+        let mut out: ByteList = [];
+        self.inflate(fragment, max_output, &mut out)?;
+        if fin {
+            self.inflate(&TAIL, max_output, &mut out)?;
+            let Some(stream) = &self.inflater else {
+                unreachable();
+            };
+            if !stream.is_flushed() {
+                return Err(DeflateError::TruncatedDeflateData);
+            }
+            if self.params.client_no_context_takeover {
+                self.inflater = null;
+            }
+        }
+        return Ok(out);
+    }
+
+    /// Appends what `input` decompresses to, keeping `out` within `max_output`
+    /// bytes.
+    fn inflate(&mut self, input: &ByteList, max_output: i32, out: &mut ByteList) -> Result<(), DeflateError> {
+        if self.inflater matches { null } {
+            let window = self.params.client_max_window_bits.unwrap_or(MAX_WINDOW_BITS);
+            self.inflater = Option::Some(InflateStream::new(Format::Raw, window));
+        }
+        let Some(stream) = &mut self.inflater else {
+            unreachable();
+        };
+        // A message may hold any number of final blocks, each followed by more
+        // (§7.2.1). `update` copies all the input it is handed, so the input
+        // after one starts small and doubles: a message of nothing but final
+        // blocks then costs its size, not its square.
+        let mut at = 0;
+        let mut piece = input.len();
+        while at < input.len() {
+            piece = i32::min(piece, input.len() - at);
+            let inflated = stream.update(input.slice(at, at + piece) as ByteSlice, max_output - out.len())?;
+            out.extend(&inflated.output);
+            at += inflated.consumed;
+            if stream.is_finished() {
+                stream.next_stream();
+                piece = FIRST_PIECE;
+            } else {
+                piece += i32::min(piece, input.len() - at);
+            }
+        }
+        return Ok(());
+    }
+}

@@ -1,5 +1,5 @@
-//! The WebGPU backend's `Graph` computes what `Cpu`'s does. Each output of
-//! each graph prints how far it sits from `Cpu`'s. `wado test` cannot reach a
+//! The WebGPU backend's `Graph` computes what `CpuBackend`'s does. Each output of
+//! each graph prints how far it sits from `CpuBackend`'s. `wado test` cannot reach a
 //! device, so `wado-run-webgpu`'s tests run it:
 //!
 //!     wado run-webgpu package-loam/tests/conformance/webgpu_graph.wado
@@ -32,7 +32,7 @@ use {
     Backend,
     Binary,
     Comparison,
-    Cpu,
+    CpuBackend,
     CpuTensor,
     Element,
     Float,
@@ -97,7 +97,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         println("no WebGPU adapter");
         return;
     };
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
 
     let [x, ids] = cases::mixed_inputs();
     let want = cases::mixed(cpu, &cpu.upload(&x), &cpu.upload(&ids));
@@ -166,8 +166,8 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         let in_bf16 = cases::halved::<WebGpuBackend, bf16>(device, &held_x, &held_edges);
         assert device.read_backs() == read_before_halves, "a half is computed on the device";
         for let [name, got_half, want_half] of [
-            ["f16", in_f16, cases::halved::<Cpu, f16>(cpu, &cpu_x, &cpu_edges)],
-            ["bf16", in_bf16, cases::halved::<Cpu, bf16>(cpu, &cpu_x, &cpu_edges)],
+            ["f16", in_f16, cases::halved::<CpuBackend, f16>(cpu, &cpu_x, &cpu_edges)],
+            ["bf16", in_bf16, cases::halved::<CpuBackend, bf16>(cpu, &cpu_x, &cpu_edges)],
         ] {
             println(`halved ${name}${words} product ${apart(device, &got_half.0, &want_half.0)}`);
             println(`halved ${name}${words} summed ${apart(device, &got_half.1, &want_half.1)}`);
@@ -178,8 +178,8 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     // A gather of consecutive rows is a view of them, and dispatches nothing.
     let rows = rows_of::<[Rows, Run, Pair]>(1, 5);
     let cpu_rows = cpu.upload(&rows);
-    let from_one = full::<Cpu, i64, [Slots]>(cpu, 1, [1]);
-    let gathered = strided_gather::<Cpu, f32, [Rows, Run, Pair], [Rows, Run, Pair]>(
+    let from_one = full::<CpuBackend, i64, [Slots]>(cpu, 1, [1]);
+    let gathered = strided_gather::<CpuBackend, f32, [Rows, Run, Pair], [Rows, Run, Pair]>(
         cpu,
         &cpu_rows,
         1,
@@ -205,10 +205,10 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 
     // Rows of a mask a step apart are gathered on the device, as a causal
     // mask's are, read back by nothing.
-    let zero = full::<Cpu, f32, [Rows, Run, Pair]>(cpu, 0.0, [1, 5, 2]);
+    let zero = full::<CpuBackend, f32, [Rows, Run, Pair]>(cpu, 0.0, [1, 5, 2]);
     let positive = cpu.compare(Comparison::Gt, &cpu_rows, &zero);
-    let from_zero = full::<Cpu, i64, [Slots]>(cpu, 0, [1]);
-    let picked = strided_gather::<Cpu, bool, [Rows, Run, Pair], [Rows, Run, Pair]>(
+    let from_zero = full::<CpuBackend, i64, [Slots]>(cpu, 0, [1]);
+    let picked = strided_gather::<CpuBackend, bool, [Rows, Run, Pair], [Rows, Run, Pair]>(
         cpu,
         &positive,
         1,
@@ -217,7 +217,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         3,
         2,
     );
-    let held_mask = gpu.compare(Comparison::Gt, &uploaded, &gpu.upload(zero.value()));
+    let held_mask = gpu.compare(Comparison::Gt, &uploaded, &gpu.upload(&zero.value()));
     let read_before = gpu.read_backs();
     let start_zero = full::<WebGpuBackend, i64, [Slots]>(&mut gpu, 0, [1]);
     let alternate = strided_gather::<WebGpuBackend, bool, [Rows, Run, Pair], [Rows, Run, Pair]>(
@@ -234,7 +234,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 
     // Two masks join on the device, read back by nothing.
     let negative = cpu.compare(Comparison::Lt, &cpu_rows, &zero);
-    let held_negative = gpu.compare(Comparison::Lt, &uploaded, &gpu.upload(zero.value()));
+    let held_negative = gpu.compare(Comparison::Lt, &uploaded, &gpu.upload(&zero.value()));
     for let op of [Binary::And, Binary::Or, Binary::Xor] as List<Binary> {
         let read_before_join = gpu.read_backs();
         let joined = gpu.binary(op, &held_mask, &held_negative);
@@ -249,7 +249,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         data: [1, 0, 3],
         extents: [3],
     };
-    let row_runs = strided_gather::<Cpu, f32, [Rows, Run, Pair], [Rows, Run, Pair]>(
+    let row_runs = strided_gather::<CpuBackend, f32, [Rows, Run, Pair], [Rows, Run, Pair]>(
         cpu,
         &cpu.upload(&slotted),
         1,
@@ -457,8 +457,8 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     let [halves, bytes] = cases::written_pools(&mut gpu);
     let pooled_halves = typed::<WebGpuBackend, f16, Untyped>(&gpu, &halves);
     let pooled_bytes = typed::<WebGpuBackend, u8, Untyped>(&gpu, &bytes);
-    let cpu_halves = cpu.download(&typed::<Cpu, f16, Untyped>(cpu, &want_halves));
-    let cpu_bytes = cpu.download(&typed::<Cpu, u8, Untyped>(cpu, &want_bytes));
+    let cpu_halves = cpu.download(&typed::<CpuBackend, f16, Untyped>(cpu, &want_halves));
+    let cpu_bytes = cpu.download(&typed::<CpuBackend, u8, Untyped>(cpu, &want_bytes));
     println(`pool of halves ${apart(&mut gpu, &pooled_halves, &CpuTensor::Value(cpu_halves))}`);
     println(`pool of bytes ${apart(&mut gpu, &pooled_bytes, &CpuTensor::Value(cpu_bytes))}`);
     // A slot written in one pool leaves what was read back of another as read.
@@ -606,7 +606,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     ] {
         let read = gpu.download(&present);
         println(
-            `attending ${name} ${deviation(&leading(&read, valid).data, &leading(reference.value(), valid).data)}`,
+            `attending ${name} ${deviation(&leading(&read, valid).data, &leading(&reference.value(), valid).data)}`,
         );
     }
 
@@ -922,12 +922,12 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         data: [3.0e7, f32::NAN],
         extents: [2],
     };
-    let ones = full::<Cpu, i64, [cases::A]>(cpu, 1, [2]);
+    let ones = full::<CpuBackend, i64, [cases::A]>(cpu, 1, [2]);
     let reckoned = cpu.binary(Binary::Add, &cpu.convert::<f32, i64, [cases::A]>(&cpu.upload(&wide)), &ones);
     let converted = gpu.binary(
         Binary::Add,
         &gpu.convert::<f32, i64, [cases::A]>(&gpu.upload(&wide)),
-        &gpu.upload(ones.value()),
+        &gpu.upload(&ones.value()),
     );
     assert gpu.download(&converted).data == reckoned.value().data;
 
@@ -980,8 +980,8 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 }
 
 /// `cases::quantizing` over `E`, which runs in its kernels on the device, each
-/// against `Cpu`'s, printed as `quantized product${name}` and the gather's.
-/// Returns its input and indices on the device, and `Cpu`'s results.
+/// against `CpuBackend`'s, printed as `quantized product${name}` and the gather's.
+/// Returns its input and indices on the device, and `CpuBackend`'s results.
 fn quantized_in<E: Float>(
     gpu: &mut WebGpuBackend,
     name: String,
@@ -990,8 +990,8 @@ fn quantized_in<E: Float>(
     let a = q.a.converted::<E>();
     let scales = q.scales.converted::<E>();
     let table_scales = q.table_scales.converted::<E>();
-    let cpu = &mut Cpu {};
-    let computed = cases::quantizing::<Cpu, E>(
+    let cpu = &mut CpuBackend {};
+    let computed = cases::quantizing::<CpuBackend, E>(
         cpu,
         &CpuTensor::Value(a),
         &[
@@ -1057,8 +1057,8 @@ fn attention_in<E: Float>(
     ];
     let bias = case.bias.converted::<E>();
     let sinks = case.sinks.converted::<E>();
-    let cpu = &mut Cpu {};
-    let computed = cases::attending::<Cpu, E>(
+    let cpu = &mut CpuBackend {};
+    let computed = cases::attending::<CpuBackend, E>(
         cpu,
         &[
             CpuTensor::Value(inputs.0),
@@ -1127,7 +1127,7 @@ fn attention_in<E: Float>(
 
 /// `cases::attending` over `case` on `cpu`.
 fn attending_on_cpu(
-    cpu: &mut Cpu,
+    cpu: &mut CpuBackend,
     case: &cases::AttentionCase,
 ) -> [CpuTensor<f32, [cases::Bt, cases::St, cases::Qt]>, CpuTensor<f32, [cases::Bt, cases::Ht, cases::Tt, cases::Dt]>, CpuTensor<f32, [cases::Bt, cases::Ht, cases::Tt, cases::Dt]>] {
     let inputs = [
@@ -1190,7 +1190,7 @@ fn rows_of<Axes>(rows: i32, positions: i32) -> Tensor<f32, Axes> {
     };
 }
 
-/// How far `got` sits from `want`, what `Cpu` computed.
+/// How far `got` sits from `want`, what `CpuBackend` computed.
 fn apart<E: Element, Axes>(
     gpu: &mut WebGpuBackend,
     got: &Placed<E, Axes>,
@@ -1205,16 +1205,16 @@ fn apart<E: Element, Axes>(
 /// activations the harness holds to a bound of their own.
 fn stacked_apart(
     gpu: &mut WebGpuBackend,
-    cpu: &mut Cpu,
+    cpu: &mut CpuBackend,
     by: String,
     stacking: cases::Stacking,
     runs: &List<[i32, i64]>,
-    resident: &List<Any<Cpu>>,
+    resident: &List<Any<CpuBackend>>,
 ) -> ExpertCounts with (Stdout, Responder, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
     let [ran, counts] = cases::stacked_runs(gpu, 5, stacking, *runs);
     for let [k, result] of ran.into_iter().enumerate() {
         let fetched = typed::<WebGpuBackend, f32, Untyped>(gpu, &result);
-        let want = typed::<Cpu, f32, Untyped>(cpu, &resident[k]);
+        let want = typed::<CpuBackend, f32, Untyped>(cpu, &resident[k]);
         let kind = if runs[k].0 == 1 { "hosted" } else { "fetched" };
         println(`experts ${kind}${by} ${stacking}, run ${k} ${apart(gpu, &fetched, &want)}`);
     }

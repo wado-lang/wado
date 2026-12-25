@@ -1177,15 +1177,7 @@ impl OwnedEffectData {
             .collect();
         let drop_is_an_operation: IndexSet<DefId> = resource_decls
             .iter()
-            .filter(|resource| {
-                resource.methods.iter().any(|method| {
-                    method.name == RESOURCE_DROP
-                        && !method
-                            .params
-                            .first()
-                            .is_some_and(|p| matches!(p.self_kind, ast::SelfKind::Value))
-                })
-            })
+            .filter(|resource| resource.release_operation().is_none())
             .map(|resource| defs.def_at(resource.id))
             .collect();
 
@@ -1492,8 +1484,8 @@ struct EffectIndex<'a> {
     forwarding_blocks: &'a IndexSet<DefId>,
     /// Declared resources, for classifying a missing effect.
     resources: &'a IndexSet<EffectRef>,
-    /// The resources declaring a `drop` that keeps the handle, an ordinary
-    /// operation rather than the release.
+    /// The resources declaring no release operation, so a `drop` one declares
+    /// is an ordinary operation.
     drop_is_an_operation: &'a IndexSet<DefId>,
     /// Effect → implied resources propagation closure.
     closure: &'a Propagation,

@@ -22,7 +22,7 @@ on the definitions and proofs here, and what gets past it.
   can be the one at fault, and both can be.
 - What `wado lean` does is translating, never transpiling.
 - After changing a definition the oracle runs, run
-  `mise run lean-zlib-check` and refresh the speed table in the README.
+  `mise run lean-deflate-check` and refresh the speed table in the README.
 - After changing `Wado/Prelude.lean` or `wado-compiler/src/lean.rs`, run
   `mise run lean-translate`. A pull request's CI runs no Lean; the nightly
   `Lean` workflow does.

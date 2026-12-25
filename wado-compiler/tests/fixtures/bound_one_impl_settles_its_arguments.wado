@@ -109,15 +109,10 @@ test "a literal argument takes the one impl's type" {
 }
 
 struct Shapes { n: i32 }
-impl Source<&i32> for Shapes { fn first(&self) -> &i32 { return &self.n; } }
 impl Items<[i32, String]> for Shapes { fn items(&self) -> [i32, String] { return [self.n, "x"]; } }
 
 struct Thunk {}
 impl Source<fn() -> i32> for Thunk { fn first(&self) -> fn() -> i32 { return || 7; } }
-
-fn behind_ref<A, T: Source<&A>>(t: &T) -> A {
-    return *t.first();
-}
 
 fn in_tuple<A, T: Items<[A, String]>>(t: &T) -> A {
     return t.items().0;
@@ -128,12 +123,11 @@ fn returned<A, T: Source<fn() -> A>>(t: &T) -> A {
     return make();
 }
 
-test "behind a reference, in a tuple, in a function type" {
+test "in a tuple, in a function type" {
     let shapes = Shapes { n: 7 };
-    let r = behind_ref(&shapes);
     let t = in_tuple(&shapes);
     let f = returned(&Thunk {});
-    assert `${r}` == "7" && `${t}` == "7" && `${f}` == "7";
+    assert `${t}` == "7" && `${f}` == "7";
 }
 
 trait Pair<R, A> with () {

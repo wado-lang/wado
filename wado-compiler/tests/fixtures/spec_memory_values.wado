@@ -47,11 +47,11 @@ test {
 
 fn make_ref() -> &i32 {
     let x = 42;
-    return &x;  // OK in Wado (x is GC-managed and stays alive)
+    yield &x;  // OK in Wado (x is GC-managed and stays alive)
 }
 
 test {
-    let r = make_ref();
+    let r = &make_ref();
     assert *r == 42;
 }
 

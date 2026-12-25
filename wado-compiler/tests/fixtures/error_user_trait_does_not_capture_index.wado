@@ -1,22 +1,21 @@
-// Indexing names a declaration, as the operators do. `a[i]` matched any trait
-// whose spelling began `IndexValue`, so a user trait of that name answered it —
-// and `IndexRef` accepted an `IndexRefMut` impl by the same prefix.
+// Indexing names a declaration, as the operators do, so a user trait spelled
+// `Index` does not answer `a[i]`.
 use { println, Stdout } from "core:cli";
 
 struct Bag {
     xs: List<i32>,
 }
 
-internal trait IndexValue<K> with () {
+internal trait Index<K> with () {
     type Output;
 
-    fn index_value(&self, k: K) -> Self::Output;
+    fn index(&self, k: K) -> Self::Output;
 }
 
-impl IndexValue<i32> for Bag {
+impl Index<i32> for Bag {
     type Output = i32;
 
-    fn index_value(&self, k: i32) -> i32 {
+    fn index(&self, k: i32) -> i32 {
         return 999;
     }
 }

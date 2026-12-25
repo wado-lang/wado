@@ -26,7 +26,7 @@ The roadmap leads to onnxruntime parity: Loam runs every model onnxruntime's
 inference runs, computing what it computes within the tolerance. Training is
 out of scope (see Training).
 
-The devices keep in step. An item is finished on `Cpu`, `WebGpuBackend` and
+The devices keep in step. An item is finished on `CpuBackend`, `WebGpuBackend` and
 `PjrtBackend` alike, the last under the CPU plugin. A run on a TPU is measured
 beside the roadmap and holds no item up.
 
@@ -161,7 +161,7 @@ Work no roadmap item holds yet. It is unordered.
 - `double`. No roadmap item holds it, since an item finishes on every
   device alike and WGSL has no f64, so `WebGpuBackend` cannot compute in one.
   ONNX lets an implementation reject a model it cannot run, and Loam rejects a
-  `double` tensor naming it. Finished when `Cpu` and `PjrtBackend` compute each
+  `double` tensor naming it. Finished when `CpuBackend` and `PjrtBackend` compute each
   operator over `double` that onnxruntime does, and `WebGpuBackend` still
   rejects it.
 
@@ -401,8 +401,8 @@ on a shape class's first call.
 
 ### Devices
 
-A `Cpu` keeps every weight it is given until it drops: `kept_weight` and `pool`
-only add to `Cpu.kept`. A model loaded again on the same `Cpu` holds its weights
+A `CpuBackend` keeps every weight it is given until it drops: `kept_weight` and `pool`
+only add to `CpuBackend.kept`. A model loaded again on the same `CpuBackend` holds its weights
 twice in linear memory.
 
 [Loam on TPU and WebGPU](./docs/devices.md#known-gaps) lists the gaps of the

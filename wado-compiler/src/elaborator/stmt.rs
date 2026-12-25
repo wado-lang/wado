@@ -1241,6 +1241,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             return None;
         };
+        // TODO: `cells` rewrites no pattern on a cell.
+        if (self.tysys.type_table.borrow()).is_compiler_struct(head, CompilerItem::Shared) {
+            let _ = self.emit(TypeError::InvalidPattern {
+                message: "a struct pattern on a `Shared` is not supported yet; read its `value`"
+                    .to_string(),
+                span,
+            });
+            return None;
+        }
         let name_matches = type_name.is_none_or(|written| {
             let matches = self.tysys.pattern_qualifier_matches(type_name_id, head);
             if !matches {
@@ -1297,25 +1306,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_return(&mut self, ret_stmt: &ReturnStmt, ctx: &mut FunctionContext) {
         assert!(
             ret_stmt.keyword == ReturnKeyword::Return || ret_stmt.value.is_some(),
-            "the parser gives every `resume` a value"
+            "the parser gives every `resume` and `yield` a value"
         );
-        match (ret_stmt.keyword, ctx.in_handler_method) {
-            (ReturnKeyword::Return, false) | (ReturnKeyword::Resume, true) => {}
-            (ReturnKeyword::Return, true) => {
-                let _ = self.emit(TypeError::ReturnInHandler {
-                    span: ret_stmt.span,
+        let span = ret_stmt.span;
+        let misplaced = match ret_stmt.keyword {
+            written if written == ctx.delivers => None,
+            // Its value is still checked: the body has a result to hand over.
+            ReturnKeyword::Return => {
+                let _ = self.emit(TypeError::ReturnsInstead {
+                    written: "return",
+                    delivers: ctx.delivers,
+                    span,
                 });
+                None
             }
-            (ReturnKeyword::Resume, false) => {
-                let _ = self.emit(TypeError::ResumeOutsideHandler {
-                    span: ret_stmt.span,
-                });
-                // No operation's return type to check the value against.
-                if let Some(value) = &ret_stmt.value {
-                    self.resolve_expr(value, ctx, None);
-                }
-                return;
+            ReturnKeyword::Resume => Some(TypeError::ResumeOutsideHandler { span }),
+            ReturnKeyword::Yield => Some(TypeError::YieldOutsideProjection { span }),
+        };
+        if let Some(misplaced) = misplaced {
+            let _ = self.emit(misplaced);
+            if let Some(value) = &ret_stmt.value {
+                self.resolve_expr(value, ctx, None);
             }
+            return;
         }
         // An `async fn` names its result with `task return`; a bare `return`
         // still ends the function, carrying whatever was already delivered.
@@ -1413,7 +1426,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     expr,
                     span,
                 } => {
-                    let scrutinee_type = self.resolve_scrutinee(expr, ctx);
+                    let scrutinee_type = self.resolve_expr(expr, ctx, None);
                     self.resolve_if_pattern(pattern, scrutinee_type, ctx, *span);
                 }
                 ConditionElement::Expr(expr) => {
@@ -2657,17 +2670,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 );
             }
         } else {
-            // A cell walks as the `&mut` it is stored as, unless it holds an
-            // iterator that is not `RefMut`: no `&mut` of that lasts across
-            // turns, so the loop keeps the cell instead.
-            let walks_cell = self.loop_keeps_cell(iterable_type_id);
-            let iterable_type_id = if walks_cell {
-                iterable_type_id
-            } else {
-                let mut tt = self.tysys.type_table.borrow_mut();
-                tt.cell_mut_ref(iterable_type_id)
-                    .unwrap_or(iterable_type_id)
-            };
             let in_place = if is_enumerate {
                 None
             } else {
@@ -2722,8 +2724,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .into_iter()
                     .any(|(item, _)| implements(self, ty, item))
             };
-            let implements_into_iter = walks_cell
-                || walks(iterable_type_id)
+            let implements_into_iter = walks(iterable_type_id)
                 || walks(inner_type_id)
                 || matches!(
                     self.tysys.type_table.borrow().get(iterable_type_id),
@@ -2958,11 +2959,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let reference_states_its_walk = reference_starts_its_walk
             || self.reference_states(into_iter_receiver_type, CompilerItem::IntoIterator);
         // A loop walks an iterator as it stands, a reference advancing what
-        // it points to, and so a cell holding an iterator, whose `next`
-        // advances what it holds.
-        let walks_cell = self.loop_keeps_cell(into_iter_receiver_type);
-        let walks_operand = walks_cell
-            || in_place.is_some()
+        // it points to.
+        let walks_operand = in_place.is_some()
             || !reference_states_its_walk
                 && iterator.as_ref().is_some_and(|trait_| {
                     self.tysys.type_implements_trait(
@@ -3035,10 +3033,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
 
         // Iterator-trait conformance check, mirroring the pre-refactor
-        // surface error. A `ForOf` state answers `next` without being one, and
-        // so does a cell holding an iterator.
+        // surface error. A `ForOf` state answers `next` without being one.
         if !walks_value
-            && !walks_cell
             && !iterator.is_some_and(|trait_| {
                 self.tysys
                     .type_implements_trait(&self.annotate_ctx, iter_type, &trait_)
@@ -3071,14 +3067,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // `$iter_N.next()` — dispatch on the `$iter_N` local, no AST. A
         // `ForOf` state turns by its own `next`; anything else is an
-        // iterator, whose turn is `Iterator::next`. A kept cell's is that of
-        // what it holds, which no method an impl gives the cell answers for.
-        let next_receiver = if walks_cell {
-            let cell_ref = self.tysys.type_table.borrow_mut().cell_mut_ref(iter_type);
-            cell_ref.expect("a kept cell")
-        } else {
-            iter_type
-        };
+        // iterator, whose turn is `Iterator::next`.
         let next_trait = if walks_value {
             None
         } else {
@@ -3086,7 +3075,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let next_outcome = self.resolve_method_call_with(
             MethodCallInput {
-                receiver: next_receiver,
+                receiver: iter_type,
                 receiver_ast: None,
                 method_name: "next",
                 method_id: None,
@@ -3219,7 +3208,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             InPlaceWalk::EachTurn
         } else if self.borrows_in_place(iterable_type) {
             self.resolve_written(Write::Lend(iterable), ctx);
-            self.refuse_unscoped_elements(iterable, ctx);
             InPlaceWalk::Held
         } else {
             if reaches_element(iterable) {
@@ -3247,9 +3235,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(walk)
     }
 
-    /// Whether `expr` names storage: a variable, what a reference points to,
-    /// and a field or element of either, the reference read implicitly or
-    /// not: `x`, `self.f`, `f().g[i]` where `f` returns a reference.
+    /// Whether `expr` names storage: a variable, what a reference points to or
+    /// a cell holds, and a field or element of any, the reference read
+    /// implicitly or not, or the place a projection lends: `x`, `self.f`,
+    /// `f().g[i]`.
     fn names_storage(&self, expr: &ast::Expr) -> bool {
         let projects_storage = |base: &ast::Expr| {
             self.names_storage(base)
@@ -3258,14 +3247,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .types
                     .expression_types
                     .get(&base.id())
-                    .is_some_and(|&ty| self.tysys.type_table.borrow().is_spelled_reference(ty))
+                    .is_some_and(|&ty| self.tysys.type_table.borrow().names_elsewhere(ty))
         };
         match expr {
             ast::Expr::Ident(_) => true,
             ast::Expr::Unary(u) => u.op == ast::UnaryOp::Deref,
             ast::Expr::FieldAccess(fa) => projects_storage(&fa.expr),
             ast::Expr::Index(idx) => projects_storage(&idx.expr),
-            _ => false,
+            _ => self.call_lends(expr).is_some(),
         }
     }
 
@@ -3304,35 +3293,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
     }
 
-    /// Whether a loop over `operand` keeps it as a cell and advances what it
-    /// holds by a call each turn: it holds an iterator that the `&mut` the
-    /// cell is stored as does not walk, since that iterator is not `RefMut`.
-    fn loop_keeps_cell(&self, operand: TypeId) -> bool {
-        let Some(cell_ref) = self.tysys.type_table.borrow_mut().cell_mut_ref(operand) else {
-            return false;
-        };
-        let held = self
-            .tysys
-            .type_table
-            .borrow()
-            .spelled_ref_pointee(cell_ref)
-            .expect("a `&mut`");
-        self.tysys
-            .compiler_trait(CompilerItem::Iterator)
-            .is_some_and(|iterator| {
-                let implements = |ty: TypeId| {
-                    self.tysys
-                        .type_implements_trait(&self.annotate_ctx, ty, &iterator)
-                };
-                implements(held) && !implements(cell_ref)
-            })
-    }
-
     /// The walk `for let v of &mut c` takes by index where `&mut c` states no
-    /// walk of its own and `c` reads and assigns its elements at an `i32`:
-    /// each element held for one turn and assigned back as the turn ends, so
-    /// a write through `v` reaches `c` whatever the element's type (WEP:
-    /// Writable References).
+    /// walk of its own and `c` is a `Sequence` with an `IndexMut` at an `i32`:
+    /// each element is lent for one turn.
     fn index_walk(
         &mut self,
         operand: TypeId,
@@ -3362,11 +3325,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return None;
         }
         let lookup = self.tysys.newtype_base_lookup(container);
-        let (read, _) = self.index_lookup_or_newtype_base(container, lookup, |s, t| {
-            s.find_index_value_trait_impl(t, Some(TypeTable::I32))
-        })?;
-        let (write, _) = self.index_lookup_or_newtype_base(container, lookup, |s, t| {
-            s.find_index_assign_trait_impl(t, Some(TypeTable::I32))
+        let (lend, _) = self.index_lookup_or_newtype_base(container, lookup, |s, t| {
+            s.find_index_mut_trait_impl(t, Some(TypeTable::I32))
         })?;
         let len = self
             .resolve_method_call_with(
@@ -3386,35 +3346,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 ctx,
             )
             .dispatch?;
-        let read_func = self.indexing_function_ref(&read, "index_value", span);
-        let write_func = self.indexing_function_ref(&write, "index_assign", span);
+        let function_ref = self.indexing_function_ref(&lend, "index_mut", span);
+        let item_type = self
+            .tysys
+            .lent_element(CompilerItem::IndexMut, lend.output_type);
         Some(ForOfIndexWalk {
             len: ForOfStart {
                 def: len.method_def,
                 func: len.func,
                 self_kind: len.self_kind,
             },
-            read: OperatorDispatch {
-                function_ref: read_func,
-                method_def: Some(read.method_def),
-                self_kind: read.self_kind,
+            lend: OperatorDispatch {
+                function_ref,
+                method_def: Some(lend.method_def),
+                self_kind: lend.self_kind,
                 arg_ref_wraps: vec![false],
-                return_type: read.output_type,
-                needs_deref: false,
+                return_type: item_type,
             },
-            write: OperatorDispatch {
-                function_ref: write_func,
-                method_def: Some(write.method_def),
-                self_kind: write.self_kind,
-                arg_ref_wraps: vec![false, false],
-                return_type: TypeTable::UNIT,
-                needs_deref: false,
-            },
-            item_type: self
-                .tysys
-                .type_table
-                .borrow_mut()
-                .make_mut_ref(read.output_type),
+            item_type,
         })
     }
 

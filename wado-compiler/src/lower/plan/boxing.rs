@@ -237,8 +237,8 @@ fn remap_locals_in_stmt(stmt: &mut TirStmt, remap: &IndexMap<u32, u32>) {
             remap_locals_in_expr(v, remap);
         }
         TirStmtKind::Let { value: None, .. } | TirStmtKind::Return { value: None } => {}
-        TirStmtKind::TaskReturn { .. } => {
-            unreachable!("TaskReturn should be eliminated by synthesis before this phase")
+        TirStmtKind::TaskReturn { .. } | TirStmtKind::Yield { .. } => {
+            unreachable!("synthesis and `projection` run before this phase")
         }
         TirStmtKind::If {
             condition,

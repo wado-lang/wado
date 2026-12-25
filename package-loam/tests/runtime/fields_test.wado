@@ -8,7 +8,7 @@ use {
     zeroed_fields,
 } from "../../src/runtime/fields.wado";
 use { Any, Recorder } from "../../src/runtime/recorded.wado";
-use { Cpu, CpuTensor, Holds, Tensor } from "../../src/runtime/tensor.wado";
+use { CpuBackend, CpuTensor, Holds, Tensor } from "../../src/runtime/tensor.wado";
 
 struct X {
 }
@@ -21,8 +21,8 @@ struct Pair<affine G: Holds> {
     b: G::Tensor<i64, [X, Y]>,
 }
 
-fn pair() -> Pair<Cpu> {
-    return Pair::<Cpu> {
+fn pair() -> Pair<CpuBackend> {
+    return Pair::<CpuBackend> {
         a: CpuTensor::Value(Tensor {
             data: [1.5],
             extents: [1],
@@ -35,21 +35,21 @@ fn pair() -> Pair<Cpu> {
 }
 
 test "erasing walks the fields in their order" {
-    let erased = erased_fields(&Cpu {}, &pair());
+    let erased = erased_fields(&CpuBackend {}, &pair());
     assert erased.len() == 2;
     assert erased[0] matches { F32(_) } && erased[1] matches { I64(_) };
 }
 
 test "restoring builds the struct back from an offset" {
-    let g = Cpu {};
-    let mut held: List<Any<Cpu>> = [
+    let g = CpuBackend {};
+    let mut held: List<Any<CpuBackend>> = [
         Any::Bool(CpuTensor::Value(Tensor {
             data: [true],
             extents: [1],
         })),
     ];
     held.extend(&erased_fields(&g, &pair()));
-    let back: Pair<Cpu> = restored_fields(&g, &held, 1);
+    let back: Pair<CpuBackend> = restored_fields(&g, &held, 1);
     assert back.a.value().data == [1.5] && back.b.value().extents == [2, 3];
 }
 
@@ -71,11 +71,11 @@ fn round_trip<affine G: Graph>(g: &G, p: &Pair<G>) -> Pair<G> {
 }
 
 test "a caller generic over the backend" {
-    assert round_trip(&Cpu {}, &pair()).b.value().data == [1, 2, 3, 4, 5, 6];
+    assert round_trip(&CpuBackend {}, &pair()).b.value().data == [1, 2, 3, 4, 5, 6];
 }
 
 test "zeroing gives each field its own extents" {
-    let zeroed: Pair<Cpu> = zeroed_fields(&mut Cpu {}, &[
+    let zeroed: Pair<CpuBackend> = zeroed_fields(&mut CpuBackend {}, &[
         [2],
         [1, 3],
     ]);
@@ -85,7 +85,7 @@ test "zeroing gives each field its own extents" {
 }
 
 test "fitting cuts and grows each field along its own axes" {
-    let fitted: Pair<Cpu> = fitted_fields(&mut Cpu {}, &pair(), &[
+    let fitted: Pair<CpuBackend> = fitted_fields(&mut CpuBackend {}, &pair(), &[
         [
             [0, 3],
         ],
@@ -100,12 +100,12 @@ test "fitting cuts and grows each field along its own axes" {
 
 #[expect_trap]
 test "a walk refuses a list that is not one entry per field" {
-    let _fitted: Pair<Cpu> = fitted_fields(&mut Cpu {}, &pair(), &[[], [], []]);
+    let _fitted: Pair<CpuBackend> = fitted_fields(&mut CpuBackend {}, &pair(), &[[], [], []]);
 }
 
 test "writing puts the rows of one into another, fitted to its extents" {
-    let mut g = Cpu {};
-    let into: Pair<Cpu> = zeroed_fields(&mut g, &[
+    let mut g = CpuBackend {};
+    let into: Pair<CpuBackend> = zeroed_fields(&mut g, &[
         [1],
         [3, 4],
     ]);
@@ -113,7 +113,7 @@ test "writing puts the rows of one into another, fitted to its extents" {
         data: [0],
         extents: [1],
     });
-    let written: Pair<Cpu> = written_fields(&mut g, &into, &pair(), &[0, 1], &at);
+    let written: Pair<CpuBackend> = written_fields(&mut g, &into, &pair(), &[0, 1], &at);
     assert written.a.value().data == [1.5];
     assert written.b.value().data == [1, 2, 3, 0, 4, 5, 6, 0, 0, 0, 0, 0];
 }

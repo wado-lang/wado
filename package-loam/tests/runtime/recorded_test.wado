@@ -41,17 +41,17 @@ use {
 } from "../../src/runtime/graph_cases.wado";
 use { Any, Programs, Recorded, Recorder, Untyped, host_of, run, split, typed } from "../../src/runtime/recorded.wado";
 use { Binary, Graph, Slots, branched } from "../../src/runtime/hlo.wado";
-use { Cpu, CpuTensor, Element, ElementKind, Holds, Tensor } from "../../src/runtime/tensor.wado";
+use { CpuBackend, CpuTensor, Element, ElementKind, Holds, Tensor } from "../../src/runtime/tensor.wado";
 use { ExpertPicks, Picked, Pool, Tokens } from "../../src/runtime/experts.wado";
 
 /// What `cpu` computed, as a run hands it back.
-fn any_of<E: Element, Axes>(t: &CpuTensor<E, Axes>) -> Any<Cpu> {
-    return host_of(t.value());
+fn any_of<E: Element, Axes>(t: &CpuTensor<E, Axes>) -> Any<CpuBackend> {
+    return host_of(&t.value());
 }
 
 test "a recorded graph run on the CPU computes what the CPU computes as each operation is added" {
     let [x, ids] = mixed_inputs();
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let want = mixed(cpu, &CpuTensor::Value(x), &CpuTensor::Value(ids));
     let mut r = Recorder::new();
     let rx = r.parameter::<f32, [A, B]>(x.extents);
@@ -69,7 +69,7 @@ test "a recorded graph run on the CPU computes what the CPU computes as each ope
         any_of(&want.3),
         any_of(&want.4),
         any_of(&want.5),
-    ] as List<Any<Cpu>>;
+    ] as List<Any<CpuBackend>>;
 }
 
 test "an arg max records as one node, which a run computes as the backend's kernel does, a NaN greatest" {
@@ -82,16 +82,16 @@ test "an arg max records as one node, which a run computes as the backend's kern
     let ranked = r.arg_max(&rx, 1);
     let recorded = r.finished([ranked.id]);
     assert recorded.nodes.len() == 2;
-    assert run(&mut Cpu {}, &recorded, &[host_of(&x)]) == [
+    assert run(&mut CpuBackend {}, &recorded, &[host_of(&x)]) == [
         host_of(&Tensor::<i64, [A, B]> {
             data: [1, 0],
             extents: [2, 1],
         }),
-    ] as List<Any<Cpu>>;
+    ] as List<Any<CpuBackend>>;
 }
 
 test "every recorded elementwise operation computes the CPU's" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let [x, y] = elementwise_inputs();
     let want = elementwise(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
     let want_angles = angles(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
@@ -102,11 +102,11 @@ test "every recorded elementwise operation computes the CPU's" {
     ]) == [
         any_of(&want),
         any_of(&want_angles),
-    ] as List<Any<Cpu>>;
+    ] as List<Any<CpuBackend>>;
 }
 
 test "a recorded graph over halves stores each result in its half, as the CPU does" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let [x, edges] = halved_inputs();
     let mut r = Recorder::new();
     let rx = r.parameter::<f32, [A, B]>(x.extents);
@@ -118,8 +118,8 @@ test "a recorded graph over halves stores each result in its half, as the CPU do
         CpuTensor::Value(x),
         CpuTensor::Value(edges),
     ];
-    let want_narrow = halved::<Cpu, f16>(cpu, &cx, &cedges);
-    let want_wide = halved::<Cpu, bf16>(cpu, &cx, &cedges);
+    let want_narrow = halved::<CpuBackend, f16>(cpu, &cx, &cedges);
+    let want_wide = halved::<CpuBackend, bf16>(cpu, &cx, &cedges);
     assert want_narrow.0.value().data != want_wide.0.value().data, "each half rounds its own way";
     assert want_narrow.2.value().data[4] == f32::INFINITY && want_wide.2.value().data[4] == 65536.0;
     assert run(cpu, &recorded, &[
@@ -132,25 +132,25 @@ test "a recorded graph over halves stores each result in its half, as the CPU do
         any_of(&want_wide.0),
         any_of(&want_wide.1),
         any_of(&want_wide.2),
-    ] as List<Any<Cpu>>;
+    ] as List<Any<CpuBackend>>;
 }
 
 test "a recorded convolution and pooling compute the CPU's, an uploaded tensor a constant of the graph" {
     let x = windowed_input();
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let want = windowed(cpu, &CpuTensor::Value(x));
     let mut r = Recorder::new();
     let rx = r.parameter::<f32, [A, B, C]>(x.extents);
     let got = windowed(&mut r, &rx);
     let recorded = r.finished([got.id]);
     assert recorded.nodes[got.id].extents == want.value().extents;
-    assert run(cpu, &recorded, &[host_of(&x)]) == [any_of(&want)] as List<Any<Cpu>>;
+    assert run(cpu, &recorded, &[host_of(&x)]) == [any_of(&want)] as List<Any<CpuBackend>>;
 }
 
 test "a recorded conditional runs the branch its predicate picks, the first branch's results naming those of either" {
     for let p of [true, false] as List<bool> {
         let [pred, x] = branching_inputs(p);
-        let cpu = &mut Cpu {};
+        let cpu = &mut CpuBackend {};
         let want = branching(cpu, &CpuTensor::Value(pred), &CpuTensor::Value(x));
         let mut r = Recorder::new();
         let rpred = r.parameter::<bool, [C]>(pred.extents);
@@ -160,14 +160,14 @@ test "a recorded conditional runs the branch its predicate picks, the first bran
         assert run(cpu, &recorded, &[
             host_of(&pred),
             host_of(&x),
-        ]) == [any_of(&want)] as List<Any<Cpu>>;
+        ]) == [any_of(&want)] as List<Any<CpuBackend>>;
     }
 }
 
 test "a recorded loop runs its body as many times as its count, reading what lies outside it" {
     for let times of [0, 1, 3] as List<i64> {
         let [count, x, ids] = repeating_inputs(times);
-        let cpu = &mut Cpu {};
+        let cpu = &mut CpuBackend {};
         let want = repeating(cpu, &CpuTensor::Value(count), &CpuTensor::Value(x), &CpuTensor::Value(ids));
         let mut r = Recorder::new();
         let rcount = r.parameter::<i64, []>(count.extents);
@@ -182,7 +182,7 @@ test "a recorded loop runs its body as many times as its count, reading what lie
         ]) == [
             any_of(&want.0),
             any_of(&want.1),
-        ] as List<Any<Cpu>>;
+        ] as List<Any<CpuBackend>>;
     }
 }
 
@@ -225,7 +225,7 @@ test "a branch the host took in a loop's body adds nothing to what the loop retu
         data: [true],
         extents: [1],
     };
-    assert run(&mut Cpu {}, &recorded, &[
+    assert run(&mut CpuBackend {}, &recorded, &[
         host_of(&count),
         host_of(&x),
         host_of(&taken),
@@ -234,12 +234,12 @@ test "a branch the host took in a loop's body adds nothing to what the loop retu
             data: [4.0, 8.0],
             extents: [2],
         }),
-    ] as List<Any<Cpu>>;
+    ] as List<Any<CpuBackend>>;
 }
 
 test "a loop's body runs on the values the run before returned" {
     let [count, x, ids] = repeating_inputs(3);
-    let got = repeating(&mut Cpu {}, &CpuTensor::Value(count), &CpuTensor::Value(x), &CpuTensor::Value(ids));
+    let got = repeating(&mut CpuBackend {}, &CpuTensor::Value(count), &CpuTensor::Value(x), &CpuTensor::Value(ids));
     assert got.0.value().data == [8.0, 648.0] as List<f32>;
     assert got.1.value().data == [8, 10] as List<i64>;
 }
@@ -255,8 +255,8 @@ test "a loop's body returns what it carries, at its extents" {
 }
 
 #[expect_trap]
-test "a loop on Cpu holds its body to what it carries, as a recording does" {
-    let cpu = &mut Cpu {};
+test "a loop on CpuBackend holds its body to what it carries, as a recording does" {
+    let cpu = &mut CpuBackend {};
     let count = CpuTensor::Value(Tensor::<i64, []> {
         data: [1],
         extents: [],
@@ -269,7 +269,7 @@ test "a loop on Cpu holds its body to what it carries, as a recording does" {
         data: [1.0, 2.0],
         extents: [2],
     });
-    let start: List<Any<Cpu>> = [Any::F32(cpu.relabeled::<f32, [A], Untyped>(&x))];
+    let start: List<Any<CpuBackend>> = [Any::F32(cpu.relabeled::<f32, [A], Untyped>(&x))];
     cpu.repeated(&count, &start, |_, _| [Any::F32(cpu.relabeled::<f32, [A], Untyped>(&wider))]);
 }
 
@@ -290,7 +290,7 @@ test "a recorded attention composite computes the CPU's, its presents the buffer
 }
 
 test "a recorded mixture of experts computes the CPU's, by its picks and by its experts" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     for let tokens of [1, 3] {
         let c = experts_case(tokens);
         let up = [
@@ -306,7 +306,7 @@ test "a recorded mixture of experts computes the CPU's, by its picks and by its 
         let want = mixing(cpu, &CpuTensor::Value(c.x), &CpuTensor::Value(c.router), &up, &down);
         let mut r = Recorder::new();
         let recorded = mixing_pass(&mut r, tokens);
-        assert run(cpu, &recorded, &mixing_arguments(cpu, tokens)) == [any_of(&want)] as List<Any<Cpu>>;
+        assert run(cpu, &recorded, &mixing_arguments(cpu, tokens)) == [any_of(&want)] as List<Any<CpuBackend>>;
     }
 }
 
@@ -325,7 +325,7 @@ test "a mixture of experts records a step's experts as one composite, and a prom
 
 test "a recorded quantized product and gather compute the CPU's, as composites and decomposed" {
     let case = quantized_case();
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let weight = [
         CpuTensor::Value(case.weight),
         CpuTensor::Value(case.scales),
@@ -342,7 +342,7 @@ test "a recorded quantized product and gather compute the CPU's, as composites a
     ] as List<Recorder> {
         let recorded = quantized_pass(&mut r);
         assert recorded.nodes[recorded.body.results[1]].extents == want.1.value().extents;
-        let arguments: List<Any<Cpu>> = [
+        let arguments: List<Any<CpuBackend>> = [
             host_of(&case.a),
             host_of(&case.ids),
             host_of(&case.weight),
@@ -354,7 +354,7 @@ test "a recorded quantized product and gather compute the CPU's, as composites a
         assert run(cpu, &recorded, &arguments) == [
             any_of(&want.0),
             any_of(&want.1),
-        ] as List<Any<Cpu>>;
+        ] as List<Any<CpuBackend>>;
     }
 }
 
@@ -362,7 +362,7 @@ fn recorded_attention(case: &AttentionCase) {
     let [q, k, v] = case.inputs;
     let [past_k, past_v, length] = case.past;
     let [cos, sin] = case.rotation;
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let want = attending(
         cpu,
         &[
@@ -403,7 +403,7 @@ fn recorded_attention(case: &AttentionCase) {
     let got = attending(&mut r, &inputs, &past, &rotation, &bias, &sinks, &case.options);
     let recorded = r.finished([got.0.id, got.1.id, got.2.id]);
     assert recorded.nodes[got.1.id].extents == want.1.value().extents;
-    let arguments: List<Any<Cpu>> = [
+    let arguments: List<Any<CpuBackend>> = [
         host_of(&q),
         host_of(&k),
         host_of(&v),
@@ -419,7 +419,7 @@ fn recorded_attention(case: &AttentionCase) {
         any_of(&want.0),
         any_of(&want.1),
         any_of(&want.2),
-    ] as List<Any<Cpu>>;
+    ] as List<Any<CpuBackend>>;
 }
 
 /// `x + x`, then what the host gives back for it at step 7, plus the weight
@@ -451,15 +451,15 @@ test "a pass split at a host step hands the host what it reads, and the programs
         data: [10.0, 20.0, 30.0],
         extents: [3],
     };
-    let mut cpu = Cpu {};
-    let mut programs = Programs::<Cpu>::new();
+    let mut cpu = CpuBackend {};
+    let mut programs = Programs::<CpuBackend>::new();
     let mut steps = 0;
     let got = programs.run(&mut cpu, [
         [3],
     ], stepped_pass, || [host_of(&x)], || [host_of(&w)], |step, read, weights| {
         assert step == 7;
         steps += 1;
-        let doubled = *typed::<Cpu, f32, [A]>(&Cpu {}, &read[0]).value();
+        let doubled = typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
         assert doubled.data == [2.0, 4.0, 6.0] as List<f32>;
         weights[0] = host_of(&Tensor::<f32, [A]> {
             data: [1.0, 1.0, 1.0],
@@ -479,7 +479,7 @@ test "a pass split at a host step hands the host what it reads, and the programs
             extents: [3],
         }),
         host_of(&x),
-    ] as List<Any<Cpu>>;
+    ] as List<Any<CpuBackend>>;
 }
 
 /// `count` runs of a loop over `x` whose body hands its state to the host at
@@ -505,13 +505,17 @@ fn stepped_loop(r: &mut Recorder, extents: &List<List<i32>>) -> Recorded {
 
 /// The host step of `stepped_loop`: 100 more than it reads, the weight written
 /// as how many steps have run.
-fn hundred_more(steps: &mut i32, read: &List<Any<Cpu>>, weights: &mut List<Any<Cpu>>) -> List<Any<Cpu>> {
+fn hundred_more(
+    steps: &mut i32,
+    read: &List<Any<CpuBackend>>,
+    weights: &mut List<Any<CpuBackend>>,
+) -> List<Any<CpuBackend>> {
     *steps += 1;
     weights[0] = host_of(&Tensor::<f32, [A]> {
         data: List::<f32>::filled(3, *steps as f32),
         extents: [3],
     });
-    let state = *typed::<Cpu, f32, [A]>(&Cpu {}, &read[0]).value();
+    let state = typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
     return [
         host_of(&Tensor::<f32, [A]> {
             data: state.data.into_iter().map(|v| v + 100.0).collect(),
@@ -534,8 +538,8 @@ test "a loop holding a host step runs on the host, each run reading the weights 
             data: [runs],
             extents: [],
         };
-        let mut cpu = Cpu {};
-        let mut programs = Programs::<Cpu>::new();
+        let mut cpu = CpuBackend {};
+        let mut programs = Programs::<CpuBackend>::new();
         let mut steps = 0;
         let got = programs.run(&mut cpu, [
             [3],
@@ -554,7 +558,7 @@ test "a loop holding a host step runs on the host, each run reading the weights 
                 data: want,
                 extents: [3],
             }),
-        ] as List<Any<Cpu>>;
+        ] as List<Any<CpuBackend>>;
     }
 }
 
@@ -584,8 +588,8 @@ test "a branch holding a host step runs on the host, the step only where it is t
             data: [taken],
             extents: [],
         };
-        let mut cpu = Cpu {};
-        let mut programs = Programs::<Cpu>::new();
+        let mut cpu = CpuBackend {};
+        let mut programs = Programs::<CpuBackend>::new();
         let mut steps = 0;
         let got = programs.run(&mut cpu, [
             [3],
@@ -595,7 +599,7 @@ test "a branch holding a host step runs on the host, the step only where it is t
         ], || [], |step, read, _| {
             assert step == 5;
             steps += 1;
-            let given = *typed::<Cpu, f32, [A]>(&Cpu {}, &read[0]).value();
+            let given = typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
             return [
                 host_of(&Tensor::<f32, [A]> {
                     data: given.data.into_iter().map(|v| v + 100.0).collect(),
@@ -610,7 +614,7 @@ test "a branch holding a host step runs on the host, the step only where it is t
                 data: want,
                 extents: [3],
             }),
-        ] as List<Any<Cpu>>;
+        ] as List<Any<CpuBackend>>;
     }
 }
 
@@ -651,7 +655,7 @@ fn rewritten_branch(r: &mut Recorder, extents: &List<List<i32>>) -> Recorded {
 }
 
 /// A host step that writes 1s in the weight and gives back what it reads.
-fn ones_written(read: &List<Any<Cpu>>, weights: &mut List<Any<Cpu>>) -> List<Any<Cpu>> {
+fn ones_written(read: &List<Any<CpuBackend>>, weights: &mut List<Any<CpuBackend>>) -> List<Any<CpuBackend>> {
     weights[0] = host_of(&Tensor::<f32, [A]> {
         data: [1.0, 1.0, 1.0],
         extents: [3],
@@ -672,22 +676,22 @@ test "the host reads a value of the weights alone as the last host step left the
         data: [2.0, 2.0, 2.0],
         extents: [3],
     });
-    let mut cpu = Cpu {};
-    let got = Programs::<Cpu>::new().run(&mut cpu, [
+    let mut cpu = CpuBackend {};
+    let got = Programs::<CpuBackend>::new().run(&mut cpu, [
         [3],
     ], rewritten_pass, || [host_of(&x)], || [host_of(&w)], |_, read, weights| ones_written(read, weights));
-    assert got == [twos, twos] as List<Any<Cpu>>;
+    assert got == [twos, twos] as List<Any<CpuBackend>>;
     let pred = Tensor::<bool, []> {
         data: [true],
         extents: [],
     };
-    let yielded = Programs::<Cpu>::new().run(&mut cpu, [
+    let yielded = Programs::<CpuBackend>::new().run(&mut cpu, [
         [3],
     ], rewritten_branch, || [
         host_of(&x),
         host_of(&pred),
     ], || [host_of(&w)], |_, read, weights| ones_written(read, weights));
-    assert yielded == [twos] as List<Any<Cpu>>;
+    assert yielded == [twos] as List<Any<CpuBackend>>;
 }
 
 /// The routing of a weight's logits, its picks' weights read by the host at
@@ -718,15 +722,15 @@ test "the host reads a routing of the weights alone as the last host step left t
         data: [first, 0.0, 0.0, 0.0],
         extents: [1, 4],
     });
-    let mut cpu = Cpu {};
-    let got = Programs::<Cpu>::new().run(&mut cpu, [
+    let mut cpu = CpuBackend {};
+    let got = Programs::<CpuBackend>::new().run(&mut cpu, [
         [3],
     ], rewritten_routing, || [host_of(&x)], || [logits(3.0)], |_, read, weights| {
         weights[0] = logits(1.0);
         return [read[0]];
     });
     let e = f32::exp(1.0);
-    let weight = cpu.download(&typed::<Cpu, f32, [A, B]>(&cpu, &got[0])).data[0];
+    let weight = cpu.download(&typed::<CpuBackend, f32, [A, B]>(&cpu, &got[0])).data[0];
     assert f32::abs(weight - e / (e + 3.0)) < 1e-6;
 }
 
@@ -740,8 +744,10 @@ test "a pass whose parameters alone sit outside its host branch runs no program 
 }
 
 test "a pool's slot holds the row written there, and the other slots what they held" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let [halves, bytes] = written_pools(&mut cpu);
-    assert cpu.download(&typed::<Cpu, f16, [A, B]>(&cpu, &halves)).data == [3.0, 4.0, 0.25, 7.0, 5.0, 6.0] as List<f16>;
-    assert cpu.download(&typed::<Cpu, u8, [A, B]>(&cpu, &bytes)).data == [0, 128, 64, 32, 1, 2, 3, 255, 9, 8, 7, 6] as List<u8>;
+    assert cpu.download(&typed::<CpuBackend, f16, [A, B]>(&cpu, &halves)).data == [3.0, 4.0, 0.25, 7.0, 5.0, 6.0] as List<f16>;
+    assert cpu.download(&typed::<CpuBackend, u8, [A, B]>(&cpu, &bytes)).data == [
+        0, 128, 64, 32, 1, 2, 3, 255, 9, 8, 7, 6,
+    ] as List<u8>;
 }

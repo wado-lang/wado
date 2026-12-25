@@ -1,5 +1,5 @@
 //! GPT-2 (124M) on a WebGPU device. It continues each prompt `generate.json`
-//! records with eight greedy tokens, on the device and then on `Cpu`, and
+//! records with eight greedy tokens, on the device and then on `CpuBackend`, and
 //! says whether the device picks the tokens onnxruntime picks. It prints each
 //! backend's time per token, and the dispatches and read backs a token takes
 //! on the device. `README.md` says how to run it:
@@ -31,7 +31,7 @@ use {
     GpuSupportedLimits,
     RecordOptionGpuSize64,
 } from "wasi:webgpu";
-use { Backend, Cpu, FileSource, WebGpuBackend } from "wado-lang:loam";
+use { Backend, CpuBackend, FileSource, WebGpuBackend } from "wado-lang:loam";
 use { Model, Tokenizer } from "./model.wado";
 
 /// One prompt and the tokens onnxruntime picks after it, as
@@ -76,14 +76,14 @@ export fn run() with (Stdout, Stderr, Preopens, MonotonicClock, Responder, Webgp
         eprintln("no WebGPU adapter");
         return;
     };
-    let mut on_device = match Model::load(gpu, &weights) {
-        Ok(model) => model,
+    let mut on_device = match Model::load(move gpu, &weights) {
+        Ok(model) => move model,
         Err(e) => {
             eprintln(`${e}; run fetch.sh first`);
             return;
         },
     };
-    let mut on_cpu = Model::load(Cpu {}, &weights).unwrap();
+    let mut on_cpu = Model::load(CpuBackend {}, &weights).unwrap();
     for let g of oracle.generate {
         // Each token after the prompt's first, as onnxruntime's are timed.
         let steps = g.generated.len() - 1;

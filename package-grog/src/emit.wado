@@ -364,7 +364,7 @@ impl MessagePlan {
                 .emit(w, |w| self.write_merge_body(w));
             w.blank();
             FnSpec::new("unknown_fields").set_receiver("&mut self").set_return_type("&mut ByteList").emit(w, |w| {
-                w.line(`return &mut self.${UNKNOWN_FIELDS};`);
+                w.line(`yield &mut self.${UNKNOWN_FIELDS};`);
             });
         });
     }

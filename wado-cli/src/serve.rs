@@ -13,6 +13,9 @@ use futures::Stream;
 use futures::StreamExt as _;
 use futures::future::{Either, poll_fn, select};
 use futures::stream::FuturesUnordered;
+use http::Version;
+use http::header::HOST;
+use http::uri::{Authority, Scheme};
 use http_body::{Body as _, Frame};
 use http_body_util::BodyExt as _;
 use http_body_util::Full;
@@ -32,6 +35,7 @@ use wasmtime_wasi_http::p3::Request as WasiRequest;
 use wasmtime_wasi_http::p3::bindings::{Service, ServicePre};
 
 use crate::args::{self, CliExit};
+use crate::batch_yields::{BatchYields, HostCalls};
 use crate::build::build_for_driver;
 use crate::eval_host::{Caller, EvalHost, EvalSession};
 use crate::host_memory::FreedMemory;
@@ -663,6 +667,29 @@ async fn before_deadline<F: Future>(
     Some(fut.await)
 }
 
+/// The authority a request names: its target's own, or else its `Host`. The
+/// error is why the request must be answered with a 400 (RFC 9112, section 3.2).
+/// `None` is an HTTP/1.0 or HTTP/2 request that names neither.
+fn target_authority(parts: &http::request::Parts) -> Result<Option<Authority>, &'static str> {
+    let mut hosts = parts.headers.get_all(HOST).iter();
+    let host = hosts
+        .next()
+        .map(|host| {
+            Authority::try_from(host.as_bytes())
+                .ok()
+                .filter(|host| !host.as_str().contains('@'))
+                .ok_or("invalid Host header")
+        })
+        .transpose()?;
+    if hosts.next().is_some() {
+        return Err("more than one Host header");
+    }
+    if host.is_none() && parts.version == Version::HTTP_11 {
+        return Err("missing Host header");
+    }
+    Ok(parts.uri.authority().cloned().or(host))
+}
+
 /// Convert a hyper request into a job, run it on a worker, and render the
 /// outcome. One deadline covers the whole path to the response head, and
 /// leaving here drops `resp_rx`, which ends a handler still producing it.
@@ -672,11 +699,18 @@ async fn dispatch_request(
     req: HyperRequest<hyper::body::Incoming>,
 ) -> Result<HyperResponse<StreamingBody>> {
     let (parts, body) = req.into_parts();
+    let authority = match target_authority(&parts) {
+        Ok(authority) => authority,
+        Err(reason) => return Ok(error_response(400, reason.to_string())),
+    };
     let body = body.map_err(HttpError::from);
     let http_req = http::Request::from_parts(parts, body);
     // The hooks decide header policy only, and the Wado hooks change nothing
     // but outgoing requests, so the defaults give the same answer here.
-    let (wasi_req, io) = WasiRequest::from_http(wasmtime_wasi_http::default_hooks(), http_req);
+    let (mut wasi_req, io) = WasiRequest::from_http(wasmtime_wasi_http::default_hooks(), http_req);
+    wasi_req.authority = authority;
+    // The listener serves cleartext only.
+    wasi_req.scheme.get_or_insert(Scheme::HTTP);
 
     let (resp_tx, resp_rx) = oneshot::channel::<HandlerOutcome>();
     let job = RequestJob {
@@ -873,90 +907,91 @@ async fn worker_loop(
         // Outside the dispatch loop, so what ends the loop still leaves the
         // reading here to report.
         let mut reading: Option<FuelReading> = None;
-        let stop = store
-            .run_concurrent(async |accessor| {
-                let mut inflight = FuturesUnordered::new();
-                let mut handled: u64 = 0;
-                let mut stopping: Option<WorkerStop> = None;
-                loop {
-                    if let Some(stop) = stopping
-                        && inflight.is_empty()
-                    {
-                        return Ok(stop);
-                    }
-
-                    let mut job: Option<RequestJob> = None;
-                    let step = if inflight.len() >= max_inflight || stopping.is_some() {
-                        // At the bound, or draining towards a stop: take
-                        // nothing new, so the connections holding the queued
-                        // requests back-pressure.
-                        assert!(!inflight.is_empty());
-                        drain_or_tick(&mut inflight, &mut tick_rx).await;
-                        Step::Turn
-                    } else if inflight.is_empty() {
-                        // Idle — only a new job can wake us.
-                        job = job_rx.recv().await;
-                        Step::Job
-                    } else {
-                        // Accept new jobs and drain in-flight concurrently.
-                        let recv = pin!(job_rx.recv());
-                        let drain = pin!(drain_or_tick(&mut inflight, &mut tick_rx));
-                        match select(recv, drain).await {
-                            Either::Left((j, _drain)) => {
-                                job = j;
-                                Step::Job
-                            }
-                            Either::Right(((), _recv)) => Step::Turn,
-                        }
-                    };
-
-                    // The loop turned, so the worker is not starved by a
-                    // runaway guest: push the epoch deadline back out.
-                    accessor.with(|mut access| {
-                        access.as_context_mut().set_epoch_deadline(epoch_ticks);
-                    });
-
-                    let spent = accessor.with(|access| runtime::fuel_spent(access));
-                    if inflight.is_empty()
-                        && let Some(reading) = reading.as_mut()
-                    {
-                        let spent = spent.expect("a reading opens on a metered store");
-                        reading.report(spent, false);
-                    }
-
-                    match step {
-                        Step::Turn => {}
-                        Step::Job => match job {
-                            Some(job) => {
-                                if let Some(spent) = spent {
-                                    assert!(
-                                        inflight.is_empty(),
-                                        "--report-fuel serves one request at a time"
-                                    );
-                                    reading = Some(FuelReading::open(spent, &job.wasi_req));
-                                }
-                                // The `JoinHandle` is kept in `inflight` so a
-                                // recycle can wait for the request to finish;
-                                // the task itself is driven by `run_concurrent`.
-                                let task = HandlerTask {
-                                    service: Arc::clone(&service),
-                                    job,
-                                    idle_timeout: request_timeout,
-                                };
-                                inflight.push(
-                                    accessor
-                                        .spawn(async move |accessor| task.run(accessor).await)?,
-                                );
-                                handled += 1;
-                                if recycle_requests != 0 && handled >= recycle_requests {
-                                    stopping = Some(WorkerStop::Recycle);
-                                }
-                            }
-                            None => stopping = Some(WorkerStop::Shutdown),
-                        },
-                    }
+        let calls = HostCalls::default();
+        let serving = store.run_concurrent(async |accessor| {
+            let mut inflight = FuturesUnordered::new();
+            let mut handled: u64 = 0;
+            let mut stopping: Option<WorkerStop> = None;
+            loop {
+                if let Some(stop) = stopping
+                    && inflight.is_empty()
+                {
+                    return Ok(stop);
                 }
-            })
+
+                let mut job: Option<RequestJob> = None;
+                let step = if inflight.len() >= max_inflight || stopping.is_some() {
+                    // At the bound, or draining towards a stop: take
+                    // nothing new, so the connections holding the queued
+                    // requests back-pressure.
+                    assert!(!inflight.is_empty());
+                    drain_or_tick(&mut inflight, &mut tick_rx).await;
+                    Step::Turn
+                } else if inflight.is_empty() {
+                    // Idle — only a new job can wake us.
+                    job = job_rx.recv().await;
+                    Step::Job
+                } else {
+                    // Accept new jobs and drain in-flight concurrently.
+                    let recv = pin!(job_rx.recv());
+                    let drain = pin!(drain_or_tick(&mut inflight, &mut tick_rx));
+                    match select(recv, drain).await {
+                        Either::Left((j, _drain)) => {
+                            job = j;
+                            Step::Job
+                        }
+                        Either::Right(((), _recv)) => Step::Turn,
+                    }
+                };
+
+                // The loop turned, so the worker is not starved by a
+                // runaway guest: push the epoch deadline back out.
+                accessor.with(|mut access| {
+                    access.as_context_mut().set_epoch_deadline(epoch_ticks);
+                });
+
+                let spent = accessor.with(|access| runtime::fuel_spent(access));
+                if inflight.is_empty()
+                    && let Some(reading) = reading.as_mut()
+                {
+                    let spent = spent.expect("a reading opens on a metered store");
+                    reading.report(spent, false);
+                }
+
+                match step {
+                    Step::Turn => {}
+                    Step::Job => match job {
+                        Some(job) => {
+                            if let Some(spent) = spent {
+                                assert!(
+                                    inflight.is_empty(),
+                                    "--report-fuel serves one request at a time"
+                                );
+                                reading = Some(FuelReading::open(spent, &job.wasi_req));
+                            }
+                            // The `JoinHandle` is kept in `inflight` so a
+                            // recycle can wait for the request to finish;
+                            // the task itself is driven by `run_concurrent`.
+                            let task = HandlerTask {
+                                service: Arc::clone(&service),
+                                job,
+                                idle_timeout: request_timeout,
+                            };
+                            inflight.push(
+                                accessor.spawn(async move |accessor| task.run(accessor).await)?,
+                            );
+                            calls.started();
+                            handled += 1;
+                            if recycle_requests != 0 && handled >= recycle_requests {
+                                stopping = Some(WorkerStop::Recycle);
+                            }
+                        }
+                        None => stopping = Some(WorkerStop::Shutdown),
+                    },
+                }
+            }
+        });
+        let stop = BatchYields::new(serving, calls.clone())
             .await
             .and_then(|inner| inner);
 

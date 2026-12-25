@@ -216,21 +216,17 @@ Returns a reference to the value stored under text equal to `key`.
 
 ##### `fn index_assign(&mut self, key: K, value: Self::Output)`
 
-#### `impl IndexValue<K> for TreeMap<K, V>`
+#### `impl Index<K> for TreeMap<K, V>`
 
-##### `fn index_value(&self, key: K) -> Self::Output`
+##### `fn index(&self, key: K) -> &V`
+
+#### `impl IndexMut<K> for TreeMap<K, V>`
+
+##### `fn index_mut(&mut self, key: K) -> &mut V`
 
 #### `impl IndexSwap<K> for TreeMap<K, V>`
 
 ##### `fn index_swap(&mut self, a: K, b: K)`
-
-#### `impl IndexRef<K> for TreeMap<K, V>`
-
-##### `fn index_ref(&self, key: K) -> &V`
-
-#### `impl IndexRefMut<K> for TreeMap<K, V>`
-
-##### `fn index_ref_mut(&mut self, key: K) -> &mut V`
 
 #### `impl From<Array<[String, V]>> for TreeMap<String, V>`
 
@@ -472,21 +468,17 @@ Returns a reference to the value stored under text equal to `key`.
 
 `#[compiler_item("hash_map_index_assign")]`
 
-#### `impl IndexValue<K> for HashMap<K, V>`
+#### `impl Index<K> for HashMap<K, V>`
 
-##### `fn index_value(&self, key: K) -> Self::Output`
+##### `fn index(&self, key: K) -> &V`
+
+#### `impl IndexMut<K> for HashMap<K, V>`
+
+##### `fn index_mut(&mut self, key: K) -> &mut V`
 
 #### `impl IndexSwap<K> for HashMap<K, V>`
 
 ##### `fn index_swap(&mut self, a: K, b: K)`
-
-#### `impl IndexRef<K> for HashMap<K, V>`
-
-##### `fn index_ref(&self, key: K) -> &V`
-
-#### `impl IndexRefMut<K> for HashMap<K, V>`
-
-##### `fn index_ref_mut(&mut self, key: K) -> &mut V`
 
 #### `impl From<Array<[String, V]>> for HashMap<String, V>`
 

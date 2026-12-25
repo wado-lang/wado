@@ -70,7 +70,7 @@ impl<K: Ord, V> BTreeNode<K, V> {
 
         if !self.is_leaf {
             for let mut i = 0; i < self.children.len(); i += 1 {
-                self.children[i].compact();
+                self.children[i].value.compact();
             }
         }
     }
@@ -108,7 +108,7 @@ impl<K: Ord, V> TreeMap<K, V> {
 
     fn get(&self, key: &K) -> Option<V> {
         if let Some(root) = self.root {
-            return self.search_in_node(root, key);
+            return self.search_in_node(&root.value, key);
         }
         return null;
     }
@@ -131,7 +131,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             return null;
         }
 
-        return self.search_in_node(node.children[i], key);
+        return self.search_in_node(&node.children[i].value, key);
     }
 
     fn insert(&mut self, key: K, value: V) {
@@ -146,7 +146,7 @@ impl<K: Ord, V> TreeMap<K, V> {
         }
 
         if let Some(root) = self.root {
-            if root.is_full(self.max_keys()) {
+            if root.value.is_full(self.max_keys()) {
                 let mut new_root = BTreeNode::<K, V>::new_internal();
                 new_root.children.push(root);
                 self.split_child(&mut new_root, 0);
@@ -154,7 +154,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             }
 
             if let Some(r) = self.root {
-                self.insert_non_full(&mut *r, key, value);
+                self.insert_non_full(&mut r.value, key, value);
             }
         }
     }
@@ -187,7 +187,7 @@ impl<K: Ord, V> TreeMap<K, V> {
                 pos += 1;
             }
 
-            if node.children[pos].is_full(self.max_keys()) {
+            if node.children[pos].value.is_full(self.max_keys()) {
                 self.split_child(node, pos);
 
                 if key > node.keys[pos] {
@@ -195,34 +195,34 @@ impl<K: Ord, V> TreeMap<K, V> {
                 }
             }
 
-            self.insert_non_full(&mut *node.children[pos], key, value);
+            self.insert_non_full(&mut node.children[pos].value, key, value);
         }
     }
 
     fn split_child(&mut self, parent: &mut BTreeNode<K, V>, child_index: i32) {
         let full_child = parent.children[child_index];
         let mut new_sibling = BTreeNode::<K, V>::new_leaf();
-        if !full_child.is_leaf {
+        if !full_child.value.is_leaf {
             new_sibling = BTreeNode::<K, V>::new_internal();
         }
 
         let mid = self.t - 1;
 
-        for let mut i = mid + 1; i < full_child.keys.len(); i += 1 {
-            new_sibling.keys.push(full_child.keys[i]);
-            new_sibling.values.push(full_child.values[i]);
-            new_sibling.deleted.push(full_child.deleted[i]);
+        for let mut i = mid + 1; i < full_child.value.keys.len(); i += 1 {
+            new_sibling.keys.push(full_child.value.keys[i]);
+            new_sibling.values.push(full_child.value.values[i]);
+            new_sibling.deleted.push(full_child.value.deleted[i]);
         }
 
-        if !full_child.is_leaf {
-            for let mut i = mid + 1; i < full_child.children.len(); i += 1 {
-                new_sibling.children.push(full_child.children[i]);
+        if !full_child.value.is_leaf {
+            for let mut i = mid + 1; i < full_child.value.children.len(); i += 1 {
+                new_sibling.children.push(full_child.value.children[i]);
             }
         }
 
-        let promoted_key = full_child.keys[mid];
-        let promoted_value = full_child.values[mid];
-        let promoted_deleted = full_child.deleted[mid];
+        let promoted_key = full_child.value.keys[mid];
+        let promoted_value = full_child.value.values[mid];
+        let promoted_deleted = full_child.value.deleted[mid];
 
         parent.keys.push(promoted_key);
         parent.values.push(promoted_value);
@@ -254,7 +254,7 @@ impl<K: Ord, V> TreeMap<K, V> {
 
     fn delete(&mut self, key: &K) -> bool {
         if let Some(root) = self.root {
-            return self.delete_in_node(&mut *root, key);
+            return self.delete_in_node(&mut root.value, key);
         }
         return false;
     }
@@ -280,12 +280,12 @@ impl<K: Ord, V> TreeMap<K, V> {
             return false;
         }
 
-        return self.delete_in_node(&mut *node.children[i], key);
+        return self.delete_in_node(&mut node.children[i].value, key);
     }
 
     fn compact(&mut self) {
         if let Some(root) = self.root {
-            root.compact();
+            root.value.compact();
             self.deleted_count = 0;
         }
     }
@@ -305,7 +305,7 @@ impl<K: Ord, V> TreeMap<K, V> {
     fn iter(&self) -> List<[K, V]> {
         let mut result: List<[K, V]> = [];
         if let Some(root) = self.root {
-            self.collect_entries(root, &mut result);
+            self.collect_entries(&root.value, &mut result);
         }
         return result;
     }
@@ -315,7 +315,7 @@ impl<K: Ord, V> TreeMap<K, V> {
 
         while i < node.keys.len() {
             if !node.is_leaf && i < node.children.len() {
-                self.collect_entries(node.children[i], result);
+                self.collect_entries(&node.children[i].value, result);
             }
 
             if !node.deleted[i] {
@@ -326,7 +326,7 @@ impl<K: Ord, V> TreeMap<K, V> {
         }
 
         if !node.is_leaf && node.children.len() > i {
-            self.collect_entries(node.children[i], result);
+            self.collect_entries(&node.children[i].value, result);
         }
     }
 }

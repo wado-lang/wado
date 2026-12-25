@@ -681,8 +681,8 @@ fn binary_meets_suffix(rule: &ParserRule, lr_alts: &List<LrAlt>) -> bool {
                     continue;
                 }
                 let [sa, sb] = [
-                    a.second_token(*t),
-                    b.second_token(*t),
+                    &a.second_token(*t),
+                    &b.second_token(*t),
                 ];
                 if sa.is_empty() || sb.is_empty() || sets_overlap(sa, sb) {
                     return true;
@@ -2188,7 +2188,7 @@ fn strict_repeat_body(body: ScanElement, elem: &Element, ctx: &mut LowerContext)
     let Group(ge) = body else {
         return body;
     };
-    let Group(g) = peel_labels(elem) else {
+    let Group(g) = &peel_labels(elem) else {
         unreachable();
     };
     if scan_group_is_nullable(&g.alternatives, ctx) || alts_hold_non_greedy(&g.alternatives) {
@@ -2282,7 +2282,7 @@ fn scan_group_lenient(alts: &List<Alternative>, ctx: &mut LowerContext) -> bool 
 fn scan_group_is_decidable(alts: &List<Alternative>, ctx: &mut LowerContext) -> bool {
     for let alt of alts {
         for let e of &alt.elements {
-            if !peel_labels(e) matches { RuleRef(_) | TokenRef(_) | Literal(_) } {
+            if !&peel_labels(e) matches { RuleRef(_) | TokenRef(_) | Literal(_) } {
                 return false;
             }
             let mut visiting: List<String> = [];
@@ -2359,7 +2359,7 @@ fn lower_scan_repeat(
     follow_is_exact: bool,
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> ScanElement {
-    let inner = peel_labels(&rep.element);
+    let inner = &peel_labels(&rep.element);
     if !rep.non_greedy
         && rep.kind matches { _::Optional }
         && !optional_entry_decided_by_one_token(&rep.element, outer_follow, follow_is_exact, ctx)
@@ -2743,7 +2743,7 @@ fn lower_scan_shape_body(
             gates[placed].before_index = shape_elements.len();
             placed += 1;
         }
-        let actual = surface_unwrap_optional(&elements[idx]);
+        let actual = &surface_unwrap_optional(&elements[idx]);
         if let Group(g) = actual && g.alternatives.len() == 1 && g.alternatives[0].actions.is_empty() {
             shape_elements.extend(&g.alternatives[0].elements);
         } else {
@@ -2770,9 +2770,9 @@ fn lower_scan_shape_body(
 }
 
 fn surface_unwrap_optional(elem: &Element) -> &Element {
-    return match elem {
+    yield match elem {
         Repeat(rep) => if rep.kind matches { _::Optional } { &rep.element } else { elem },
-        Label(lab) => surface_unwrap_optional(&lab.element),
+        Label(lab) => &surface_unwrap_optional(&lab.element),
         Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => elem,
     };
 }
@@ -2825,7 +2825,7 @@ internal fn shape_lookahead_signature_for_alt(
 ) -> List<List<i32>> {
     let mut sig: List<List<i32>> = [];
     for let mut si = 0; si < shape.len(); si += 1 {
-        let actual = surface_unwrap_optional(&elements[shape[si]]);
+        let actual = &surface_unwrap_optional(&elements[shape[si]]);
         let [part, aligned] = shape_signature_positions(actual, ctx);
         for let position of &part {
             sig.push(*position);
@@ -3915,7 +3915,7 @@ fn lower_repeat_op<S: AsStrSlice>(
     // Every shape decision below reads the body the op was lowered from, not
     // the label wrapping it — a label changes a repeat's typing, never its
     // shape. Positional reads (`first_of_element`, scannability) take either.
-    let body_elem = peel_labels(&rep.element);
+    let body_elem = &peel_labels(&rep.element);
 
     // Pre-compute the inner's first set; used both by the strategy
     // decision (mask subtraction / suppression) and by the
@@ -4083,7 +4083,7 @@ fn lower_repeat_op<S: AsStrSlice>(
 /// disambiguation `non_greedy_static_cond` emits: when the inner is a single-alt `Group` of ≥ 2 elements,
 /// returns `first_of_elements_from(&elements, 1)`; otherwise `[]`.
 fn compute_body_second_position_first(elem: &Element, ctx: &mut LowerContext) -> List<i32> {
-    if let Group(g) = peel_labels(elem) {
+    if let Group(g) = &peel_labels(elem) {
         if g.alternatives.len() == 1 && g.alternatives[0].elements.len() >= 2 {
             return ctx.analysis.first_of_elements_from(&g.alternatives[0].elements, 1);
         }
@@ -4534,7 +4534,7 @@ fn repeat_continuations(
     if kind matches { _::Optional } {
         return [exit, exit];
     }
-    let again = Element::Repeat(RepeatElement { ..*repeat_at(&alt_elements[index]), kind: RepeatKind::Star });
+    let again = Element::Repeat(RepeatElement { ..repeat_at(&alt_elements[index]), kind: RepeatKind::Star });
     return [exit, continuation_arg(ctx, &follow_elements_of(&[again], &rest), 0)];
 }
 
@@ -4542,15 +4542,16 @@ fn repeat_continuations(
 /// transparent groups (`(a*)`) that lower to it.
 fn repeat_at(elem: &Element) -> &RepeatElement {
     if let Group(g) = elem && let Some(inner) = transparent_inner(g) {
-        return repeat_at(inner);
+        yield &repeat_at(inner);
+    } else {
+        yield match elem {
+            Repeat(rep) => rep,
+            Label(lab) => &repeat_at(&lab.element),
+            Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => {
+                panic("a repeat's exit stamps are read at the repeat");
+            },
+        };
     }
-    return match elem {
-        Repeat(rep) => rep,
-        Label(lab) => repeat_at(&lab.element),
-        Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => {
-            panic("a repeat's exit stamps are read at the repeat");
-        },
-    };
 }
 
 /// The tokens a loop the simulator decides needs asking about: those that
@@ -4572,7 +4573,7 @@ fn atn_asked_kinds(
     let Repeat(rep) = repeat else {
         panic("a loop's exit stamps are read at the loop");
     };
-    let refused = match peel_labels(&rep.element) {
+    let refused = match &peel_labels(&rep.element) {
         Wildcard(_) => [] as List<i32>,
         Not(ne) => ctx.analysis.excluded_kinds(&ne.element),
         _ => {

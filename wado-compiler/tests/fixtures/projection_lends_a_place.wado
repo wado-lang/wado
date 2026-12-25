@@ -1,0 +1,55 @@
+// A projection's result is a place: read, it is a copy; borrowed, it is the
+// place itself; written, the write lands there.
+
+struct Point { x: i32, y: i32 }
+
+struct Pair { a: Point, b: Point }
+
+impl Pair {
+    fn first(&self) -> &Point {
+        yield &self.a;
+    }
+
+    fn pick(&mut self, second: bool) -> &mut Point {
+        if second {
+            yield &mut self.b;
+        } else {
+            yield &mut self.a;
+        }
+    }
+}
+
+fn weight(p: &Point) -> i32 {
+    return p.x * 10 + p.y;
+}
+
+fn bump(p: &mut Point) {
+    p.y += 1;
+}
+
+fn pair() -> Pair {
+    return Pair { a: Point { x: 1, y: 2 }, b: Point { x: 3, y: 4 } };
+}
+
+test "a read copies" {
+    let mut p = pair();
+    let copy = p.first();
+    p.pick(false).x = 7;
+    assert copy.x == 1;
+    assert p.first().x == 7;
+}
+
+test "a borrow lends the place" {
+    let mut p = pair();
+    assert weight(&p.first()) == 12;
+    bump(&mut p.pick(true));
+    assert p.b.y == 5;
+}
+
+test "a write lands in the place" {
+    let mut p = pair();
+    p.pick(true).x += 1;
+    p.pick(false) = Point { x: 0, y: 9 };
+    assert p.b.x == 4;
+    assert p.a.x == 0 && p.a.y == 9;
+}

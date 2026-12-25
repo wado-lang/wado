@@ -263,8 +263,8 @@ macro_rules! with_body_facts {
             /// `IndexAssign` dispatch for `arr[i] = v` and `arr[i] OP= v`,
             /// keyed by the *inner* [`crate::ast::IndexExpr`]'s [`AstId`] and
             /// recorded in `assign_to_target` so both shapes feed one map. The
-            /// read-side `IndexValue` / `Index` dispatch cohabits under the
-            /// same key in `operator_dispatch`, via different traits.
+            /// read-side `Index` / `IndexMut` dispatch cohabits under the same
+            /// key in `operator_dispatch`.
             ann_index_assign_dispatch => index_assign_dispatch: $crate::elaborator::sem::types::OperatorDispatch,
             /// `IndexSwap` dispatch for a transposition within one container,
             /// keyed by the destructuring assignment's [`AstId`].
@@ -576,7 +576,7 @@ impl BodyFacts {
                     .map(move |def| (*id, def))
             })
             .chain(self.for_of_index_walks.iter().flat_map(|(id, walk)| {
-                [walk.len.def, walk.read.method_def, walk.write.method_def]
+                [walk.len.def, walk.lend.method_def]
                     .into_iter()
                     .flatten()
                     .map(move |def| (*id, def))
@@ -1280,18 +1280,9 @@ pub(crate) struct OperatorDispatch {
     /// for `IndexExpr`).
     pub(crate) arg_ref_wraps: Vec<bool>,
     /// Return type the elaborator resolved for the method call. Pinned
-    /// here so reify reads it without re-running impl-table lookups.
+    /// here so reify reads it without re-running impl-table lookups. A
+    /// subscript's is the reference to the element that `expr[i]` reads.
     pub(crate) return_type: TypeId,
-    /// `true` when reify must wrap the method call in an outer
-    /// `Unary { Deref }` — the `Index` trait returns `&Output`, so
-    /// `expr[i]` lowers to `*expr.index(i)`. `IndexValue` and the
-    /// arithmetic/comparison operator dispatches return the value
-    /// directly and set this `false`. Recorded explicitly because the
-    /// return-type shape alone is ambiguous: an `IndexValue` whose
-    /// `Output` is itself a reference (`List<&i32>::index_value` →
-    /// `&i32`) would otherwise be mistaken for the `Index` shape and
-    /// double-dereferenced.
-    pub(crate) needs_deref: bool,
 }
 
 impl OperatorDispatch {
@@ -1306,8 +1297,7 @@ impl OperatorDispatch {
 }
 
 /// How many references the `Self` of the impl `func` belongs to holds over
-/// `receiver`'s pointee: a value's impl none, but the ones a cell's own impl's
-/// `Self` is (the cell's and any its `T` holds), one for `&X`'s, and every one
+/// `receiver`'s pointee: a value's impl none, one for `&X`'s, and every one
 /// `receiver` holds for a blanket `&T`'s, whose `T` takes the rest.
 pub(crate) fn impl_self_layers(
     func: &FunctionRef,
@@ -1315,41 +1305,9 @@ pub(crate) fn impl_self_layers(
     type_table: &TypeTable,
 ) -> usize {
     match func.method_info.as_ref().map(|info| &info.receiver) {
-        None => 0,
-        Some(Receiver::Type(_)) if dispatched_on_cell(func, receiver, type_table) => {
-            type_table.spelled_ref_depth(type_table.peel_spelled_refs(receiver))
-        }
-        Some(Receiver::Type(_)) => 0,
+        None | Some(Receiver::Type(_)) => 0,
         Some(Receiver::RefTo(..)) => 1,
         Some(Receiver::Ref(_)) => type_table.spelled_ref_depth(receiver),
-    }
-}
-
-/// Whether `func` is an impl written for the cell `receiver` reaches, or for a
-/// newtype on the way down to it: the cell's own method rather than one of
-/// what it holds.
-pub(crate) fn dispatched_on_cell(
-    func: &FunctionRef,
-    receiver: TypeId,
-    type_table: &TypeTable,
-) -> bool {
-    let Some(written) = func.method_info.as_ref().map(|info| &info.receiver) else {
-        return false;
-    };
-    let mut link = type_table.peel_spelled_refs(receiver);
-    if !type_table.is_cell(link) {
-        return false;
-    }
-    loop {
-        if *written == type_table.impl_receiver_key(link) {
-            return true;
-        }
-        if matches!(type_table.get(link), ResolvedType::Shared(_)) {
-            return false;
-        }
-        link = type_table
-            .link_below(link)
-            .expect("a cell's chain ends at it");
     }
 }
 
@@ -1394,8 +1352,8 @@ pub(crate) enum InPlaceWalk {
 /// without re-dispatching.
 #[derive(Clone)]
 pub(crate) struct ForOfIteratorInfo {
-    /// What the loop walks the operand as: a cell is walked as the `&mut` it
-    /// is stored as, unless it is an iterator of its own.
+    /// What the loop walks the operand as: a newtype over a reference is
+    /// walked as the reference.
     pub(crate) operand_type: TypeId,
     /// The call that turns the operand into what the loop walks. `None` where
     /// the loop walks the operand as it stands: an iterator.
@@ -1423,14 +1381,13 @@ pub(crate) struct ForOfIteratorInfo {
     pub(crate) iter_type: TypeId,
 }
 
-/// A `for let v of &mut xs` that walks `xs` by index, its element read into a
-/// temp each turn and assigned back when the turn ends (WEP: Writable
-/// References).
+/// A `for let v of &mut xs` that walks `xs` by index, its element lent for one
+/// turn.
 #[derive(Clone)]
 pub(crate) struct ForOfIndexWalk {
     pub(crate) len: ForOfStart,
-    pub(crate) read: OperatorDispatch,
-    pub(crate) write: OperatorDispatch,
+    /// The `IndexMut` dispatch lending each element.
+    pub(crate) lend: OperatorDispatch,
     /// What the loop variable binds: `&mut` of the element.
     pub(crate) item_type: TypeId,
 }

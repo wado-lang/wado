@@ -51,7 +51,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(22)
 
-type "functype//./opt_value_copy_accessor_at_last_use.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(23)
+
+type "functype//./opt_value_copy_accessor_at_last_use.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -64,6 +66,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./opt_value_copy_accessor_at_last_use.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 
@@ -75,7 +78,7 @@ fn "./opt_value_copy_accessor_at_last_use.wado/$cm_export__run"() {
     let t_533: i32;
     let $sroa_out_used_1377: i32;
     let is_negative_585: bool;
-    let start_765: i32;
+    let start_783: i32;
     let $sroa_out_repr_1376: ref Array<u8>;
     let new_repr_51: ref Array<u8>;
     let x_589: i64;
@@ -101,9 +104,9 @@ fn "./opt_value_copy_accessor_at_last_use.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1379(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1376, used: $sroa_out_used_1377 }), is_negative_585);
         $sroa_out_repr_1376 = $sroa_write_back_1379.repr;
     }
-    start_765 = $sroa_out_used_1377;
+    start_783 = $sroa_out_used_1377;
     $sroa_out_used_1377 = is_negative_585;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1376, start_765, x_589, t_533);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1376, start_783, x_589, t_533);
     if @unlikely(local.tee t_533($sroa_out_used_1377 + 1) > builtin::array_len($sroa_out_repr_1376)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1379(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1376, used: $sroa_out_used_1377 }), t_533);
@@ -152,9 +155,9 @@ fn "./opt_value_copy_accessor_at_last_use.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1379(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1376, used: $sroa_out_used_1377 }), is_negative_585);
         $sroa_out_repr_1376 = $sroa_write_back_1379.repr;
     }
-    start_765 = $sroa_out_used_1377;
+    start_783 = $sroa_out_used_1377;
     $sroa_out_used_1377 = is_negative_585;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1376, start_765, x_589, t_533);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1376, start_783, x_589, t_533);
     $inline_core_prelude_string_wado_String__format___opt_value_copy_accessor_at_last_use_wado__tmpl_fb51c04d54491732__i32___specialized0_6__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__format___opt_value_copy_accessor_at_last_use_wado__tmpl_fb51c04d54491732__i32___specialized0_6__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
@@ -306,6 +309,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_31: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -318,10 +322,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_19 = builtin::load_i32(record + 4);
+            packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_4: count_19;
+            if (count_19 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_19);
+            }
+            break $inline_cm_stream_write_once_4: packed_31;
         }) >>u 4;
         if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;

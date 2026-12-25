@@ -248,7 +248,7 @@ executes before and after.
 
 ## Breaking `adler32`'s dependency chain (2026-09-29)
 
-`adler32` in `core:zlib` adds each byte into `s1` and then `s1` into `s2`, so
+`adler32` in `core:deflate` adds each byte into `s1` and then `s1` into `s2`, so
 both sums form a serial chain. Rewriting the 16-byte block as
 `s2 += 16 * s1 + Σ (16 - k) * b_k` and `s1 += Σ b_k`, over four independent
 partial sums, shortens that chain. It measured **11% slower** over twitter.json

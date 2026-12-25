@@ -22,12 +22,18 @@ struct NumHolder {
     num: Number,
 }
 
-impl IndexRefMut<i32> for NumHolder {
+impl Index<i32> for NumHolder {
     type Output = Number;
 
-    fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {
+    fn index(&self, _idx: i32) -> &Self::Output {
+        yield &self.num;
+    }
+}
+
+impl IndexMut<i32> for NumHolder {
+    fn index_mut(&mut self, _idx: i32) -> &mut Self::Output {
         while builtin::black_box(false) { builtin::black_box(_idx); }
-        return &mut self.num;
+        yield &mut self.num;
     }
 }
 

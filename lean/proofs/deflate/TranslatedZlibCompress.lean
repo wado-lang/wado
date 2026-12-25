@@ -32,14 +32,14 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
-    ∃ m1 P, «core:zlib/lower_padded» input mem0 F = .ok (linAt P (x.length + 16), m1) ∧
-      ∃ view m2, «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered»
+    (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (hF : 2 ^ 28 < F) :
+    ∃ m1 P, «core:deflate/lower_padded» input mem0 F = .ok (linAt P (x.length + 16), m1) ∧
+      ∃ view m2, «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/469>::lowered»
           (linAt P (x.length + 16)) m1 F = .ok (view, m2) ∧
         view.ptr = Int32.ofNat P ∧ view.len = Int32.ofNat (x.length + 16) ∧ view.«$moved» = false ∧
         Viewed P (bytesOf x) 0 x.length view.released m2 ∧
         «$drop$core:linear/ListView<u8>» view m2 F = .ok ((), { m2 with cells := m2.cells.set! view.released.id 1 }) ∧
-        ∃ out m3, «core:zlib/deflate_lowered» input (linAt P (x.length + 16)) (Int32.ofNat k) strategy
+        ∃ out m3, «core:deflate/deflate_lowered» input (linAt P (x.length + 16)) (Int32.ofNat k) strategy
             { m2 with cells := m2.cells.set! view.released.id 1 } F = .ok (out, m3) ∧ Inflates out x ∧
           ∃ bs' bins' fr', Heap bs' bins' fr' m3 ∧ fr' < 2 ^ 31 := by
   have hsz := bytesOf_size x
@@ -60,19 +60,19 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
-    ∃ out mem', «core:zlib/zlib_compress» input (Int32.ofNat k) strategy mem0 F = .ok (out, mem') ∧
+    (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (hF : 2 ^ 28 < F) :
+    ∃ out mem', «core:deflate/zlib_compress» input (Int32.ofNat k) strategy mem0 F = .ok (out, mem') ∧
       (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
   have hsz := bytesOf_size x
   have hu := hin.hu
   rw [hsz] at hu
   obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩,
     bs3, bins3, fr3, h3, hfr3⟩ := lowered_deflated mem0 mem F hfirst input x hin hx h hroom k hk strategy hF
-  have hadl : «core:zlib/adler32» 1 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.adler32 (bytesOf x), m2) := by
+  have hadl : «core:deflate/adler32» 1 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.adler32 (bytesOf x), m2) := by
     rw [TranslatedAdler32.spec_eq_G, hsz]
     exact TranslatedAdler32.checked_yields (bytesOf x) view P 1 0 0 x.length (x.length + 16) F hp hl
       (by omega) (by omega) (by decide) (by decide) (by omega) m2 (by rwa [Nat.zero_add])
-  simp only [«core:zlib/zlib_compress», «core:zlib/adler32_init», pure_bind,
+  simp only [«core:deflate/zlib_compress», «core:deflate/adler32_init», pure_bind,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu]
   rw [bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ ev, bind_ok _ _ _ _ _ _ hadl]
   simp only [hmv, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, bind_pure]
@@ -87,13 +87,13 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (hfirst : ReallocsAs mem0 mem F) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F)
-    (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray)
+    (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (hF : 2 ^ 28 < F)
+    (w : «core:deflate/GzipHeader») (os : Nat) (e n c : ByteArray)
     (hos : w.os = Int32.ofNat os) (hos8 : os < 256) (he : HoldsBytes w.extra.repr w.extra.used e)
     (hn : HoldsBytes w.name.repr w.name.used n) (hc : HoldsBytes w.comment.repr w.comment.used c)
     (he16 : e.size < 65536) (hn0 : ∀ k < n.size, n[k]! ≠ 0) (hc0 : ∀ k < c.size, c[k]! ≠ 0)
     (hsz : e.size + n.size + c.size < 2 ^ 26) :
-    ∃ out mem', «core:zlib/gzip_compress» input (Int32.ofNat k) strategy w mem0 F = .ok (out, mem') ∧
+    ∃ out mem', «core:deflate/gzip_compress» input (Int32.ofNat k) strategy w mem0 F = .ok (out, mem') ∧
       (∃ D, Filled out D ∧ D.size < 2 ^ 28 - 2 ^ 24 ∧ decodeAt .gzip D 0 = .ok (bytesOf x, D.size) ∧
         (∃ rest, D = headerBytes (specOf w os e n c) ++ rest) ∧
         Zlib.gzipHeader D 0 = .ok (specOf w os e n c, (headerBytes (specOf w os e n c)).size)) ∧
@@ -103,11 +103,11 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   rw [hbs] at hu
   obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩,
     bs3, bins3, fr3, h3, hfr3⟩ := lowered_deflated mem0 mem F hfirst input x hin hx h hroom k hk strategy hF
-  have hcrc : «core:zlib/crc32» 0 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.crc32 (bytesOf x), m2) := by
+  have hcrc : «core:deflate/crc32» 0 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.crc32 (bytesOf x), m2) := by
     rw [Zlib.crc32, foldl_go, show (0xFFFFFFFF : UInt32) = 0 ^^^ 0xFFFFFFFF from rfl, hbs]
     exact TranslatedCrc32.checked_yields (bytesOf x) view P 0 x.length (x.length + 16) F 0 hp hl
       (by omega) (by omega) (by omega) m2 (by rwa [Nat.zero_add])
-  simp only [«core:zlib/gzip_compress», «core:zlib/crc32_init», pure_bind,
+  simp only [«core:deflate/gzip_compress», «core:deflate/crc32_init», pure_bind,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu]
   rw [bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ ev, bind_ok _ _ _ _ _ _ hcrc]
   simp only [hmv, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte]

@@ -62,7 +62,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(25)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(26)
 
-type "functype//./range_check_unsigned_copied_length.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(27)
+
+type "functype//./range_check_unsigned_copied_length.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -75,6 +77,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./range_check_unsigned_copied_length.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(-1, 0, 2, 3);
 global global:./range_check_unsigned_copied_length.wado::$const_obj_1: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20, 30), used: 3 };
@@ -100,10 +103,10 @@ fn "./range_check_unsigned_copied_length.wado/pick"(out, xs, i) {
 
 fn "./range_check_unsigned_copied_length.wado/run"() with Stdout {
     let item: i32;
-    let $sroa_$iter_0_index_54: i32;
+    let $sroa_$iter_0_index_21: i32;
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
-    let $cse_56: i32;
+    let $cse_53: i32;
     let new_repr: ref Array<u8>;
     let $mv$message_23$repr: ref Array<u8>;
     let xs: ref "core:prelude/list.wado//List<i32>";
@@ -111,19 +114,19 @@ fn "./range_check_unsigned_copied_length.wado/run"() with Stdout {
     let $cm_pair_7: i64;
     xs = black_box(global:./range_check_unsigned_copied_length.wado::$const_obj_1);
     out = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
-    $sroa_$iter_0_index_54 = 0;
+    $sroa_$iter_0_index_21 = 0;
     b3: block {
         l4: loop {
-            break_if b3 $sroa_$iter_0_index_54 >= 4;
-            item = builtin::array_get_value<i32>(global:./range_check_unsigned_copied_length.wado::$const_obj_0, $sroa_$iter_0_index_54);
-            $sroa_$iter_0_index_54 = $sroa_$iter_0_index_54 + 1;
+            break_if b3 $sroa_$iter_0_index_21 >= 4;
+            item = builtin::array_get_value<i32>(global:./range_check_unsigned_copied_length.wado::$const_obj_0, $sroa_$iter_0_index_21);
+            $sroa_$iter_0_index_21 = $sroa_$iter_0_index_21 + 1;
             multivalue_bind [$mv$message_23$repr, item] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./range_check_unsigned_copied_length.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./range_check_unsigned_copied_length.wado/pick"(out, xs, black_box(item)));
             $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
             $sroa_$pattern_temp_0_0_13 = "./range_check_unsigned_copied_length.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
-            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_56(item + 1))), 0, $mv$message_23$repr, 0, item);
+            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_53(item + 1))), 0, $mv$message_23$repr, 0, item);
             builtin::array_set<u8>(new_repr, item, 10);
-            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr, $cse_56);
+            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr, $cse_53);
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
             continue l4;
@@ -199,6 +202,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$dat
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_32: i32;
     if $mv$data$end == 0 {
         return;
     }
@@ -211,10 +215,13 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$dat
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if (((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -259,7 +266,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./range_che
     let q: u64;
     let is_negative_65: bool;
     let $sroa_out_used_486: i32;
-    let start_208: i32;
+    let start_216: i32;
     let tens: i32;
     let $sroa_out_repr_485: ref Array<u8>;
     let $sroa_write_back_488: ref "core:prelude/string.wado//String";
@@ -340,22 +347,22 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./range_che
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_488(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_485, used: $sroa_out_used_486 }), is_negative_65);
         $sroa_out_repr_485 = $sroa_write_back_488.repr;
     }
-    start_208 = $sroa_out_used_486;
+    start_216 = $sroa_out_used_486;
     $sroa_out_used_486 = is_negative_65;
-    t = start_208 + t;
-    b41: block {
-        l42: loop {
-            break_if b41 (t - start_208) < 2;
+    t = start_216 + t;
+    b42: block {
+        l43: loop {
+            break_if b42 (t - start_216) < 2;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>($sroa_out_repr_485, t - 1, (48 + is_negative_65) - (tens * 10));
             builtin::array_set<u8>($sroa_out_repr_485, t - 2, 48 + tens);
             t = t - 2;
             x = q;
-            continue l42;
+            continue l43;
         };
     };
-    if t > start_208 {
-        builtin::array_set<u8>($sroa_out_repr_485, start_208, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if t > start_216 {
+        builtin::array_set<u8>($sroa_out_repr_485, start_216, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;

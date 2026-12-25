@@ -7,6 +7,7 @@
 )]
 
 pub mod args;
+mod batch_yields;
 pub mod build;
 pub mod build_dep;
 pub mod cache;

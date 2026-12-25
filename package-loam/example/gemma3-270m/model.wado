@@ -42,19 +42,19 @@ impl<affine Bk: Backend> Model<Bk> {
     /// Loads the weights onto `backend` from `source`, which serves the
     /// `model.onnx_data` beside the `model.onnx` the build read.
     pub fn load<affine Src: WeightSource>(backend: Bk, source: &Src) -> Result<Model<Bk>, LoadError> with _ {
-        let mut on = backend;
+        let mut on = move backend;
         let model = gemma::Model::new(gemma::Params::load(&mut on, source)?);
         let cache = gemma::Cache::empty(&mut on);
-        return Ok(Model { backend: on, model, seen: [], cache });
+        return Ok(Model { backend: move on, model, seen: [], cache });
     }
 
     /// The backend the model runs on.
     pub fn backend(&self) -> &Bk {
-        return &self.backend;
+        yield &self.backend;
     }
 
     pub fn backend_mut(&mut self) -> &mut Bk {
-        return &mut self.backend;
+        yield &mut self.backend;
     }
 
     /// How many positions the model reads: one per row of the rotary caches.

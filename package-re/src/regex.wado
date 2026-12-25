@@ -49,22 +49,14 @@ impl Lazy {
 }
 
 // What a search caches is no part of the expression: two that compile alike
-// stay equal, hash alike and print alike whichever has searched.
+// stay equal and print alike whichever has searched.
 
-impl Eq for Lazy {
-    fn eq(&self, _other: &Lazy) -> bool {
-        return true;
-    }
-}
-
-impl Ord for Lazy {
-    fn cmp(&self, _other: &Lazy) -> Ordering {
-        return Ordering::Equal;
-    }
-}
-
-impl Hash for Lazy {
-    fn hash<H: Hasher>(&self, _h: &mut H) {
+impl Eq for Regex {
+    fn eq(&self, other: &Regex) -> bool {
+        return self.program == other.program
+            && self.lookarounds == other.lookarounds
+            && self.names == other.names
+            && self.tree == other.tree;
     }
 }
 
@@ -170,14 +162,14 @@ impl Regex {
     /// Whether the DFAs can search `text`. An empty text is both of its ends
     /// at once, which a DFA's states do not tell apart.
     fn scans(&self, text: StrSlice) -> bool {
-        return !self.lazy.off && !text.is_empty();
+        return !self.lazy.value.off && !text.is_empty();
     }
 
     /// Where the forward DFA's scan from `start` ends, with the oracle of
-    /// `text`. Once it gave up, the answer means nothing and `self.lazy.off`
+    /// `text`. Once it gave up, the answer means nothing and `self.lazy.value.off`
     /// is set.
     fn end_by_dfa(&self, text: StrSlice, oracle: &Oracle, start: i32, earliest: bool) -> Option<i32> {
-        let lazy = self.lazy;
+        let lazy = &mut self.lazy.value;
         if lazy.forward matches { null } {
             lazy.forward = Some(Dfa::new(self.program, Scan::End, &self.lookarounds));
         }
@@ -194,7 +186,7 @@ impl Regex {
     /// Where the match ending at `end` and starting leftmost, at or after
     /// `floor`, starts, by the reverse DFA and under `end_by_dfa`'s terms.
     fn start_by_dfa(&self, text: StrSlice, oracle: &Oracle, floor: i32, end: i32) -> i32 {
-        let lazy = self.lazy;
+        let lazy = &mut self.lazy.value;
         if lazy.reverse matches { null } {
             // The forward program compiled, and this one is no larger.
             let program = compile(&self.tree, self.names.len() - 1, Direction::Reverse).unwrap();
@@ -228,7 +220,7 @@ impl Regex {
     fn slots_by_dfa(&self, cache: &mut Cache, text: StrSlice, start: i32, groups: bool) -> Option<List<i32>> {
         if self.scans(text) {
             let end = self.end_by_dfa(text, &cache.oracle, start, false);
-            if !self.lazy.off {
+            if !self.lazy.value.off {
                 let Some(end) = end else {
                     return null;
                 };
@@ -236,7 +228,7 @@ impl Regex {
                     Some(len) => end - len,
                     null => self.start_by_dfa(text, &cache.oracle, start, end),
                 };
-                if !self.lazy.off {
+                if !self.lazy.value.off {
                     if !groups || self.program.captures == 2 {
                         return Some([from, end]);
                     }
@@ -252,14 +244,14 @@ impl Regex {
 
     /// Where the pattern's lookarounds pass in `text`.
     fn oracle_of(&self, text: StrSlice) -> Oracle {
-        return Oracle::of(&self.lookarounds, &mut self.lazy.markers, text);
+        return Oracle::of(&self.lookarounds, &mut self.lazy.value.markers, text);
     }
 
     /// Whether `text` holds a match.
     pub fn is_match<S: AsStrSlice>(&self, text: S) -> bool {
         let view = text.as_str_slice();
         if self.lookarounds.is_empty() {
-            if let Some(found) = self.matches_by_dfa(view, &self.lazy.no_oracle) {
+            if let Some(found) = self.matches_by_dfa(view, &self.lazy.value.no_oracle) {
                 return found;
             }
             return self.matches_by_pike(view, &mut Cache::new());
@@ -277,7 +269,7 @@ impl Regex {
     fn matches_by_dfa(&self, text: StrSlice, oracle: &Oracle) -> Option<bool> {
         if self.scans(text) {
             let end = self.end_by_dfa(text, oracle, 0, true);
-            if !self.lazy.off {
+            if !self.lazy.value.off {
                 return Some(end matches { Some(_) });
             }
         }
@@ -555,19 +547,19 @@ impl Captures {
     }
 }
 
-impl IndexValue<i32> for Captures {
+impl Index<i32> for Captures {
     type Output = Option<Match>;
 
-    fn index_value(&self, index: i32) -> Option<Match> {
-        return self.get(index);
+    fn index(&self, index: i32) -> &Option<Match> {
+        yield &self.get(index);
     }
 }
 
-impl IndexValue<String> for Captures {
+impl Index<String> for Captures {
     type Output = Option<Match>;
 
-    fn index_value(&self, name: String) -> Option<Match> {
-        return self.name(name);
+    fn index(&self, name: String) -> &Option<Match> {
+        yield &self.name(name);
     }
 }
 
@@ -686,8 +678,8 @@ test "a DFA with too many states hands over to the Pike VM, and is released" {
     }
     let m = forward.find(&text).unwrap();
     assert m.start() == 0 && m.end() == last + 14;
-    assert forward.lazy.off;
-    assert forward.lazy.forward matches { null };
+    assert forward.lazy.value.off;
+    assert forward.lazy.value.forward matches { null };
 
     let reverse = Regex::new(#"[ab]{13}a[ab]*"#).unwrap();
     let mut first = 13;
@@ -696,18 +688,18 @@ test "a DFA with too many states hands over to the Pike VM, and is released" {
     }
     let tail = reverse.find(&text).unwrap();
     assert tail.start() == first - 13 && tail.end() == bytes.len();
-    assert reverse.lazy.off;
-    assert reverse.lazy.reverse matches { null };
+    assert reverse.lazy.value.off;
+    assert reverse.lazy.value.reverse matches { null };
 }
 
 test "the DFAs run a pattern of few lookarounds, and the Pike VM one of more" {
     let few = Regex::new(#"(?<!\d)\d{2}(?!\d)"#).unwrap();
     assert few.find_iter("a12b345 67").count() == 2;
-    assert !few.lazy.off;
-    assert few.lazy.forward matches { Some(_) };
+    assert !few.lazy.value.off;
+    assert few.lazy.value.forward matches { Some(_) };
 
     let many = Regex::new(#"(?<=a)(?=b)(?!c)(?<!d)|x"#).unwrap();
-    assert many.lazy.off;
+    assert many.lazy.value.off;
     assert many.find("cab").unwrap().start() == 2;
 }
 
@@ -732,22 +724,23 @@ test "a lookaround whose DFA gives up is read by the oracle's own scan" {
     let r = Regex::new(#"(?<=a[ab]{13})c"#).unwrap();
     assert r.find_iter(&text).count() == expected;
     assert expected > 100;
-    assert r.lazy.markers.each[0].off;
-    assert !r.lazy.off;
+    assert r.lazy.value.markers.each[0].off;
+    assert !r.lazy.value.off;
 }
 
+#[timeout(seconds = 30)]
 test "a one-byte body whose DFA gives up is read by the oracle's own scan" {
     // The branch that never matches holds a thread for each `a?`.
     let r = Regex::new(#"(?<=(?:a?){499990}[]|z)"#).unwrap();
     assert r.find("z").unwrap().start() == 1;
-    assert r.lazy.markers.each[0].off;
+    assert r.lazy.value.markers.each[0].off;
 }
 
 test "a DFA whose states are large gives up before its tables are" {
     let text = "a".repeat(1300);
     let r = Regex::new(#"a[ab]{1200}b"#).unwrap();
     assert !r.is_match(&text);
-    assert r.lazy.off;
+    assert r.lazy.value.off;
 }
 
 test "what a search caches is no part of the expression" {

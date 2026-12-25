@@ -271,7 +271,7 @@ internal fn case_names_for_rule(alts: &List<Alternative>) -> List<String> {
 /// Returns true only for exact terminal matches (TokenRef or Literal).
 /// Unwraps Labels to compare inner elements.
 internal fn elements_match(consumed: &Element, expected: &Element) -> bool {
-    let exp = unwrap_label(expected);
+    let exp = &unwrap_label(expected);
     return match consumed {
         TokenRef(a) => *exp matches { TokenRef(b) && b.name == a.name },
         Literal(a) => *exp matches { Literal(b) && b.text == a.text },

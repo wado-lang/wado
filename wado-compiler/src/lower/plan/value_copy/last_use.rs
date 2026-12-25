@@ -13,15 +13,16 @@ use super::points_to::{LocalReach, Locations, PointsTo};
 use super::reach::StorageReach;
 use super::retention::{CallRetention, FunctorRows, RESULT, Retained};
 use super::{is_scalar_type, needs_value_copy};
+use crate::call_args::CallArgs;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::place::field_owner;
 use crate::lower::plan::value_copy::{ValueCopyPlan, analyze, modref, place};
 use crate::module_source::ModuleSource;
 use crate::tir;
 use crate::tir::{
-    BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction,
-    TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
-    for_each_binding,
+    BuiltinDeclarations, CallArg, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind,
+    TirFunction, TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    capture_source_locals, for_each_binding,
 };
 use crate::tir_place::{
     Step, base_through, field_root, local_index, past_deref, root, root_local, step, strip_casts,
@@ -1711,6 +1712,16 @@ struct Analyzer<'a> {
     list_element_assigns: &'a FuncKeySet,
 }
 
+/// What goes on from a call to the form that reads it.
+#[derive(Clone, Copy)]
+enum HandedOn {
+    /// What the call returns.
+    Result,
+    /// The value, of this type, that the returned reference names. The
+    /// reference ends where it is read, and whatever keeps the value copies it.
+    Referent(TypeId),
+}
+
 /// What a call does with a reference handed at one argument position.
 #[derive(Clone)]
 enum Kept {
@@ -1838,6 +1849,13 @@ impl<'a> Analyzer<'a> {
             {
                 self.read_base(root, top, live, record);
             }
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: inner,
+            } if let TirExprKind::Call { func, args, .. } = &inner.kind => {
+                let referent = HandedOn::Referent(expr.type_id);
+                self.walk_named_call(inner, (func, args), referent, live, record);
+            }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
@@ -1906,7 +1924,7 @@ impl<'a> Analyzer<'a> {
                 self.walk_expr(index, live, record);
                 self.ref_read(inner, live, record)
             }
-            // A call handing back a projection of an argument (`index_value`)
+            // A call handing back a projection of an argument (`index`)
             // is a place of that argument's root.
             TirExprKind::Call { .. }
                 if let Names::Place(projected) = self.resolver.names(place) =>
@@ -1946,14 +1964,11 @@ impl<'a> Analyzer<'a> {
             .contains(&func.module_source, &func.name)
     }
 
-    /// What `call`, a named call of `arity` arguments, keeps of them. A result
+    /// What a call of `callee` with `arity` arguments keeps of them. A result
     /// that cannot hold a reference hands none back.
-    fn retained_by(&self, callee: &FunctionRef, arity: usize, call: &TirExpr) -> Retained {
-        self.calls.of_call(
-            callee,
-            arity,
-            !is_scalar_type(call.type_id, self.type_table),
-        )
+    fn retained_by(&self, callee: &FunctionRef, arity: usize, result: TypeId) -> Retained {
+        self.calls
+            .of_call(callee, arity, !is_scalar_type(result, self.type_table))
     }
 
     /// What a call keeps of each argument, off what `retained` says of its
@@ -2392,7 +2407,8 @@ impl<'a> Analyzer<'a> {
     }
 
     /// [`Self::walk_ref`] for a caller that records the write itself. A
-    /// reference to a call's result keeps that temporary as `kept` says.
+    /// reference into a call's result, or into what that result refers to,
+    /// keeps the result as `kept` says.
     fn hold_ref(
         &mut self,
         op: TirUnaryOp,
@@ -2401,7 +2417,8 @@ impl<'a> Analyzer<'a> {
         live: &mut IndexSet<u32>,
         record: bool,
     ) {
-        if record && is_call(place) {
+        // An index is a value of its own, which would take what is kept.
+        if record && is_call(base_through(place, |step| step != Step::Index)) {
             self.result_kept = Some(kept.clone());
         }
         if let Some(r) = self.ref_read(place, live, record)
@@ -2933,7 +2950,7 @@ impl<'a> Analyzer<'a> {
         else {
             return None;
         };
-        let retained = self.retained_by(func, args.len(), call);
+        let retained = self.retained_by(func, args.len(), call.type_id);
         if clean_root(referent) != Some(place.root) || retained.keeps(u32::try_from(param).unwrap())
         {
             return None;
@@ -2962,7 +2979,7 @@ impl<'a> Analyzer<'a> {
                 }
             }
             TirExprKind::Call { func, args, .. } if let (Some(receiver), _) = args.split() => {
-                let retained = self.retained_by(func, args.len(), expr);
+                let retained = self.retained_by(func, args.len(), expr.type_id);
                 let receiver = &receiver.expr;
                 let (recv_place, recv_ref) = match &receiver.kind {
                     TirExprKind::Unary {
@@ -2987,7 +3004,7 @@ impl<'a> Analyzer<'a> {
                 }
             }
             TirExprKind::Call { func, args, .. } => {
-                let retained = self.retained_by(func, args.len(), expr);
+                let retained = self.retained_by(func, args.len(), expr.type_id);
                 for (pos, a) in args.iter().enumerate() {
                     self.scan_call_arg_place_use(&a.expr, Some(&retained), pos, conflict);
                 }
@@ -3223,8 +3240,8 @@ impl<'a> Analyzer<'a> {
             TirStmtKind::LabeledBlock { label, block } => {
                 self.walk_labeled_block(label, block, live, record);
             }
-            TirStmtKind::TaskReturn { .. } => {
-                unreachable!("TaskReturn should be eliminated by synthesis before this phase")
+            TirStmtKind::TaskReturn { .. } | TirStmtKind::Yield { .. } => {
+                unreachable!("synthesis and `projection` run before this phase")
             }
             TirStmtKind::VariadicForOf { .. } => unreachable!("filtered by has_unsupported_form"),
         }
@@ -3441,6 +3458,98 @@ impl<'a> Analyzer<'a> {
             .collect()
     }
 
+    /// `call`, which calls `func` with `args`.
+    fn walk_named_call(
+        &mut self,
+        call: &'a TirExpr,
+        (func, args): (&FunctionRef, &'a CallArgs<CallArg>),
+        handed_on: HandedOn,
+        live: &mut IndexSet<u32>,
+        record: bool,
+    ) {
+        let result = self.result_kept.take().unwrap_or(Kept::Frame);
+        // A path call (`IndexAssign::index_assign(&mut xs, i, v)`) passes
+        // the receiver first, as the method spelling does.
+        let takes_self_by_ref = self
+            .ref_receiver_methods
+            .contains(&func.module_source, &func.name);
+        let receiver = args
+            .receiver()
+            .or_else(|| args.iter().next().filter(|_| takes_self_by_ref))
+            .map(|r| &r.expr);
+        let mutated_receiver = receiver.filter(|_| self.mutates_receiver(func));
+        let exprs: Vec<&TirExpr> = args.iter().map(|a| &a.expr).collect();
+        // A call that never returns writes nothing anyone reads after.
+        let start = self.start_call(
+            !self.type_table.is_never(call.type_id)
+                && self.mod_ref.writes_beyond_handed(func, self.builtins),
+        );
+        self.hold_loans(&exprs, live);
+        // A `&self` / `&mut self` receiver is a place the callee reads
+        // through rather than a value it takes.
+        let ref_receiver = receiver.is_some() && takes_self_by_ref;
+        if record {
+            self.hand(&exprs);
+            if let Some(receiver) = mutated_receiver {
+                let start = self.mutations.len();
+                self.record_call_mutation(func, receiver, receiver, 0, live);
+                self.note_element_site(call, func, receiver, start, live);
+            }
+            // `walk_call_arg` records a `&mut place` argument's writes,
+            // and the branch above a mutated receiver's.
+            let receiver_recorded = mutated_receiver.is_some();
+            self.note_call_writes(
+                start,
+                |i| {
+                    if i == 0 && (receiver_recorded || ref_receiver) {
+                        return receiver_recorded;
+                    }
+                    matches!(
+                        exprs[i].kind,
+                        TirExprKind::Unary {
+                            op: TirUnaryOp::MutRef,
+                            ..
+                        }
+                    )
+                },
+                live,
+            );
+        }
+        let kept = if record {
+            let (result_type, fresh) = match handed_on {
+                HandedOn::Result => (
+                    call.type_id,
+                    self.returns_owned.contains(&func.module_source, &func.name),
+                ),
+                HandedOn::Referent(ty) => (ty, true),
+            };
+            self.kept_through(
+                &self.retained_by(func, args.len(), result_type),
+                &exprs,
+                &result,
+                Some((result_type, fresh)),
+            )
+        } else {
+            Vec::new()
+        };
+        for (pos, arg) in args.iter().enumerate().rev() {
+            // A `&mut self` receiver mutates for the whole call, so it is
+            // what the other arguments are checked against, not one of
+            // them.
+            if record && !(pos == 0 && mutated_receiver.is_some()) {
+                self.defer_write_check(&arg.expr, start, start.handed + pos);
+            }
+            self.walk_call_arg(
+                &arg.expr,
+                Some((func, pos as u32)),
+                kept.get(pos).unwrap_or(&Kept::Transient),
+                ref_receiver && pos == 0,
+                live,
+                record,
+            );
+        }
+    }
+
     fn walk_expr(&mut self, expr: &'a TirExpr, live: &mut IndexSet<u32>, record: bool) {
         match &expr.kind {
             TirExprKind::Local { index, .. } => self.read(*index, expr, live, record),
@@ -3507,82 +3616,7 @@ impl<'a> Analyzer<'a> {
             // holds, so a field moved out before it is read no later.
             TirExprKind::Call { func, .. } if func.is_builtin_named("is_moved") => {}
             TirExprKind::Call { func, args, .. } => {
-                let result = self.result_kept.take().unwrap_or(Kept::Frame);
-                // A path call (`IndexAssign::index_assign(&mut xs, i, v)`) passes
-                // the receiver first, as the method spelling does.
-                let takes_self_by_ref = self
-                    .ref_receiver_methods
-                    .contains(&func.module_source, &func.name);
-                let receiver = args
-                    .receiver()
-                    .or_else(|| args.iter().next().filter(|_| takes_self_by_ref))
-                    .map(|r| &r.expr);
-                let mutated_receiver = receiver.filter(|_| self.mutates_receiver(func));
-                let exprs: Vec<&TirExpr> = args.iter().map(|a| &a.expr).collect();
-                // A call that never returns writes nothing anyone reads after.
-                let start = self.start_call(
-                    !self.type_table.is_never(expr.type_id)
-                        && self.mod_ref.writes_beyond_handed(func, self.builtins),
-                );
-                self.hold_loans(&exprs, live);
-                if record {
-                    self.hand(&exprs);
-                    if let Some(receiver) = mutated_receiver {
-                        let start = self.mutations.len();
-                        self.record_call_mutation(func, receiver, receiver, 0, live);
-                        self.note_element_site(expr, func, receiver, start, live);
-                    }
-                    // `walk_call_arg` records a `&mut place` argument's writes,
-                    // and the branch above a mutated receiver's.
-                    let receiver_recorded = mutated_receiver.is_some();
-                    let ref_receiver = receiver.is_some() && takes_self_by_ref;
-                    self.note_call_writes(
-                        start,
-                        |i| {
-                            if i == 0 && (receiver_recorded || ref_receiver) {
-                                return receiver_recorded;
-                            }
-                            matches!(
-                                exprs[i].kind,
-                                TirExprKind::Unary {
-                                    op: TirUnaryOp::MutRef,
-                                    ..
-                                }
-                            )
-                        },
-                        live,
-                    );
-                }
-                // A `&self` / `&mut self` receiver is a place the callee reads
-                // through rather than a value it takes.
-                let ref_receiver = receiver.is_some() && takes_self_by_ref;
-                let kept = if record {
-                    let fresh = self.returns_owned.contains(&func.module_source, &func.name);
-                    self.kept_through(
-                        &self.retained_by(func, args.len(), expr),
-                        &exprs,
-                        &result,
-                        Some((expr.type_id, fresh)),
-                    )
-                } else {
-                    Vec::new()
-                };
-                for (pos, arg) in args.iter().enumerate().rev() {
-                    // A `&mut self` receiver mutates for the whole call, so it is
-                    // what the other arguments are checked against, not one of
-                    // them.
-                    if record && !(pos == 0 && mutated_receiver.is_some()) {
-                        self.defer_write_check(&arg.expr, start, start.handed + pos);
-                    }
-                    self.walk_call_arg(
-                        &arg.expr,
-                        Some((func, pos as u32)),
-                        kept.get(pos).unwrap_or(&Kept::Transient),
-                        ref_receiver && pos == 0,
-                        live,
-                        record,
-                    );
-                }
+                self.walk_named_call(expr, (func, args), HandedOn::Result, live, record);
             }
             TirExprKind::CmRawCall { args, .. } => {
                 let start = self.start_call(true);
@@ -3695,7 +3729,7 @@ impl<'a> Analyzer<'a> {
             | TirExprKind::Index { .. }
                 if is_scalar_type(expr.type_id, self.type_table) =>
             {
-                self.ref_read(expr, live, record);
+                self.hold_ref(TirUnaryOp::Ref, expr, &Kept::Transient, live, record);
             }
             // A newtype cast hands over the storage it wraps, so a local under
             // one is taken as the bare local would be.
@@ -3709,13 +3743,13 @@ impl<'a> Analyzer<'a> {
             TirExprKind::FieldAccess { .. } => self.walk_place_base(expr, live, record),
             TirExprKind::VariantPayload { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
-            | TirExprKind::Reinterpret { expr: inner }
-            | TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr: inner,
-            } => {
+            | TirExprKind::Reinterpret { expr: inner } => {
                 self.walk_place_base(inner, live, record);
             }
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                ..
+            } => self.walk_place_base(expr, live, record),
             TirExprKind::Index { expr: inner, index } => {
                 self.walk_expr(index, live, record);
                 self.walk_place_base(inner, live, record);

@@ -260,7 +260,7 @@ pub(super) fn is_place_prefix(q: &Place, p: &Place) -> bool {
 /// projections — field access, indexing, variant payload, a transparent cast,
 /// and `&`/`&mut`/`*` — but not an arithmetic unary. The root-only query for the
 /// escape / aliasing / mutation analyses. `None` does not mean fresh:
-/// `container.index_value(i)` still aliases, so pair it with a freshness gate.
+/// `container.index(i)` still aliases, so pair it with a freshness gate.
 pub(super) fn storage_root(body: &Body, expr: ExprId) -> Option<u32> {
     match &body.exprs[expr].kind {
         ExprKind::Local { index, .. } => Some(*index),

@@ -1,17 +1,23 @@
 //! Echoes every message on `ws://127.0.0.1:9001`, the server Autobahn's
 //! `fuzzingclient` judges.
 
+use { Command } from "wasi:cli";
 use { IpSocketAddress, Ipv4SocketAddress, TcpSocket } from "wasi:sockets";
 use { MonotonicClock } from "wasi:clocks";
 use { listen, Limits } from "../src/lib.wado";
 
-export fn run() with (TcpSocket, MonotonicClock) {
+export(Command::run) fn run() with (TcpSocket, MonotonicClock) {
     let address = IpSocketAddress::Ipv4(Ipv4SocketAddress {
         port: 9001,
         address: [127, 0, 0, 1],
     });
     // Autobahn's 9.x cases send frames and messages of up to 16 MiB.
-    let mut server = listen(address, Limits { max_frame: 1 << 25, max_message: 1 << 25 }).unwrap();
+    let limits = Limits {
+        max_frame: 1 << 25,
+        max_message: 1 << 25,
+        deflate_window_bits: Option::Some(15),
+    };
+    let mut server = listen(address, limits).unwrap();
     while let Some(event) = server.next() {
         match event {
             Connecting([id, _]) => server.accept(&id, null),
