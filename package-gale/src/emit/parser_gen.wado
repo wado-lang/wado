@@ -3154,7 +3154,12 @@ fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ct
                     }
                     f.set_prunable();
                     let body = rule_alt_body(lowered_rule, alt_index).unwrap();
-                    emit_seeded_alt_fn(w, &mut f, ctx, &mut |w| gen_alt_body(w, header, body, alt_index, &NO_AFTER, ctx));
+                    emit_seeded_alt_fn(
+                        w,
+                        &mut f,
+                        ctx,
+                        &mut |w| gen_alt_body(w, header, body, alt_index, &NO_AFTER, ctx),
+                    );
                     w.blank();
 
                     // Emit the per-alt scan helper only when the dispatch

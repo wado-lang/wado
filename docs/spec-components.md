@@ -612,7 +612,7 @@ let n: Option<Node> = r;                    // ERROR: Option is invariant
 
 ```wado
 let r: Option<HtmlInputElement> = Option::Some(input);
-let n: Option<Node> = r.map(|el| el as Node);  // OK: each element is upcast
+let n: Option<Node> = r.map(&|el| el as Node);  // OK: each element is upcast
 assert n matches { Some(_: HtmlInputElement) };
 ```
 

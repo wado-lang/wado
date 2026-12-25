@@ -4660,7 +4660,18 @@ test "a failed own-invocation predicate closes no other invocation's path" {
     let p = [left_edge_pred_id(&g, 1, 0)] as List<i32>;
     let stack: List<i32> = [-1, atn.call_site_returns[0]];
     let a = ([kind_of(&tk, "TokenKind::A"), eof] as List<TokenKind>).to_array();
-    let picked = atn_predict_with_stack(&sim, rule_block_decision(&atn, 1), &stack, &a, 0, eof, 0, &p, &p, &mut |_| false);
+    let picked = atn_predict_with_stack(
+        &sim,
+        rule_block_decision(&atn, 1),
+        &stack,
+        &a,
+        0,
+        eof,
+        0,
+        &p,
+        &p,
+        &mut |_| false,
+    );
     assert picked == 1;
 }
 

@@ -713,7 +713,9 @@ impl EmitContext {
             f.add_param({ name: "k", type: "TokenKind" });
             f.set_return_type("bool");
             f.set_prunable();
-            f.emit(w, &mut |w| w.line(`return k matches { ${constant_patterns(&vocabulary.token_names_of(&canonical))} };`));
+            f.emit(w, &mut |w| w.line(
+                `return k matches { ${constant_patterns(&vocabulary.token_names_of(&canonical))} };`,
+            ));
             w.blank();
         });
         return self.cursor.noted(helper);

@@ -679,7 +679,10 @@ test "the host reads a value of the weights alone as the last host step left the
     let mut cpu = CpuBackend {};
     let got = Programs::<CpuBackend>::new().run(&mut cpu, [
         [3],
-    ], &rewritten_pass, &mut || [host_of(&x)], &mut || [host_of(&w)], &mut |_, read, weights| ones_written(read, weights));
+    ], &rewritten_pass, &mut || [host_of(&x)], &mut || [host_of(&w)], &mut |_, read, weights| ones_written(
+        read,
+        weights,
+    ));
     assert got == [twos, twos] as List<Any<CpuBackend>>;
     let pred = Tensor::<bool, []> {
         data: [true],

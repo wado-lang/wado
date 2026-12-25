@@ -266,7 +266,7 @@ fn by_picks<affine G: Graph, E: Float>(
 ) -> G::Tensor<f32, [Picked, Hidden]> with _ {
     let plane = g.extents_of(rows);
     let count = plane[0] * experts.k;
-    let mut column = |t:G::Tensor<i64, [Tokens, ExpertPicks]>| -> G::Tensor<i64, [ExpertPicks, One]> {
+    let mut column = |t: G::Tensor<i64, [Tokens, ExpertPicks]>| -> G::Tensor<i64, [ExpertPicks, One]> {
         return g.reshape(&t, [count, 1]);
     };
     let experts_picked = column(*picks);
@@ -275,7 +275,7 @@ fn by_picks<affine G: Graph, E: Float>(
     let token_rows: G::Tensor<i64, [Picked, Hidden]> = g.iota(plane, 0);
     let zero = full::<G, f32, [Picked, Hidden]>(g, 0.0, plane);
     return summed(g, &scalar(g, count as i64), &zero, &mut |run| {
-        let mut of = |t:&G::Tensor<i64, [ExpertPicks, One]>| -> G::Tensor<i64, [One]> {
+        let mut of = |t: &G::Tensor<i64, [ExpertPicks, One]>| -> G::Tensor<i64, [One]> {
             return g.reshape(&rows_at::<G, i64, ExpertPicks, One, One>(g, t, run), [1]);
         };
         let [expert, token] = [

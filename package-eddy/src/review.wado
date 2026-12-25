@@ -276,7 +276,10 @@ pub fn review(
 ) -> Reviewed with (Client, Preopens, Process, MonotonicClock) {
     assert 1 <= reviewers <= MAX_REVIEWERS;
     let parts: List<List<Unit>> = match ws {
-        Some(w) => batches(&units(&change.diff, &as_checked_out(ws, commit, &mut || sources(w, &change.diff))), reviewers),
+        Some(w) => batches(
+            &units(&change.diff, &as_checked_out(ws, commit, &mut || sources(w, &change.diff))),
+            reviewers,
+        ),
         null => [],
     };
     let mut tasks: List<[String, Task]> = [];

@@ -343,7 +343,7 @@ fn linear(g: &mut Graph, x: &mut List<Shared<Value>>, w: &mut List<List<Shared<V
 fn softmax(g: &mut Graph, logits: &mut List<Shared<Value>>) -> List<Shared<Value>> {
     let max_val = logits.into_iter().fold(f64::NEG_INFINITY, &|acc, val| f64::max(acc, val.value.data));
     let mut exps: List<Shared<Value>> = [];
-    for let logit of logits {
+    for let logit of logits.into_iter() {
         let shifted = g.sub_num(logit, max_val);
         exps.push(g.exp(shifted));
     }
@@ -357,7 +357,7 @@ fn softmax(g: &mut Graph, logits: &mut List<Shared<Value>>) -> List<Shared<Value
 
 fn rmsnorm(g: &mut Graph, x: &mut List<Shared<Value>>) -> List<Shared<Value>> {
     let mut squares: List<Shared<Value>> = [];
-    for let xi of x {
+    for let xi of x.into_iter() {
         squares.push(g.mul(xi, xi));
     }
     let sum_sq = g.sum(&mut squares);
@@ -365,7 +365,7 @@ fn rmsnorm(g: &mut Graph, x: &mut List<Shared<Value>>) -> List<Shared<Value>> {
     let shifted = g.add_num(ms, 1e-5);
     let scale = g.pow(shifted, -0.5);
     let mut out: List<Shared<Value>> = [];
-    for let xi of x {
+    for let xi of x.into_iter() {
         out.push(g.mul(xi, scale));
     }
     return out;

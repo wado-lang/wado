@@ -355,12 +355,7 @@ fn minimize<T: Shrink>(failing: T, prop: &fn(&T) -> bool) -> T {
     }
 }
 
-fn check<T: Arbitrary + Shrink + Inspect>(
-    name: String,
-    runs: i32,
-    seed: u64,
-    prop: &fn(&T) -> bool,
-) -> bool with Stdout {
+fn check<T: Arbitrary + Shrink + Inspect>(name: String, runs: i32, seed: u64, prop: &fn(&T) -> bool) -> bool with Stdout {
     let mut g = Gen::new(seed);
     for let mut attempt = 1; attempt <= runs; attempt += 1 {
         let value = T::arbitrary(&mut g);

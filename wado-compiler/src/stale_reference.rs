@@ -232,9 +232,17 @@ struct Taken {
     copied: TypeId,
 }
 
+/// What a closure literal holds of the variables around it.
+struct Captured {
+    copies: Vec<Taken>,
+    /// The variables it is lent, which running it writes.
+    lent: Vec<Place>,
+}
+
 /// A read of a copy a write left behind.
 struct StaleRead {
     span: Span,
+    /// What holds the copy, as the message calls it.
     holder: String,
     taken: Taken,
     written: Span,
@@ -263,7 +271,7 @@ impl StaleRead {
             Copier::Closure => ("write", "a closure that only reads a variable".to_string()),
         };
         format!(
-            "`{}` holds a copy of `{}` from before the {write} at {}:{}, \
+            "{} holds a copy of `{}` from before the {write} at {}:{}, \
              since {copier} copies the value{instance}; \
              `#[allow(stale_reference)]` waives this",
             self.holder, self.taken.spelled, self.written.line, self.written.column,
@@ -312,21 +320,24 @@ impl Walk<'_> {
                 let taken = self.taken(Copier::Reference, inner);
                 self.held.copies.insert(holder, taken.into_iter().collect());
             }
-            TirExprKind::Block(block)
-                if matches!(
-                    block.tail_expr().map(|tail| &tail.kind),
-                    Some(TirExprKind::Closure { .. })
-                ) =>
-            {
-                self.take_closure(holder, block);
+            _ => {
+                if let Some(captured) = self.captured(value) {
+                    self.held.copies.insert(holder, captured.copies);
+                    self.held.lent.insert(holder, captured.lent);
+                }
             }
-            _ => {}
         }
     }
 
-    /// Take what the closure `block` makes captured, each variable bound by one
-    /// of the `let`s ahead of it.
-    fn take_closure(&mut self, holder: u32, block: &TirBlock) {
+    /// What the closure literal `expr` captured, each variable bound by one of
+    /// the `let`s ahead of it.
+    fn captured(&self, expr: &TirExpr) -> Option<Captured> {
+        let TirExprKind::Block(block) = &expr.kind else {
+            return None;
+        };
+        if !matches!(block.tail_expr()?.kind, TirExprKind::Closure { .. }) {
+            return None;
+        }
         let mut copies = Vec::new();
         let mut lent = Vec::new();
         for stmt in &block.stmts {
@@ -344,8 +355,56 @@ impl Walk<'_> {
                 _ => copies.extend(self.taken(Copier::Closure, value)),
             }
         }
-        self.held.copies.insert(holder, copies);
-        self.held.lent.insert(holder, lent);
+        Some(Captured { copies, lent })
+    }
+
+    /// Report each closure among the arguments of one call that copied what
+    /// another of them writes: the callee runs both, and the copy stays as it
+    /// was before the call.
+    fn beside<'e>(&mut self, args: impl Iterator<Item = &'e TirExpr>) {
+        let closures: Vec<(String, Span, Captured)> =
+            args.filter_map(|arg| self.closure_argument(arg)).collect();
+        for (at, (holder, span, reader)) in closures.iter().enumerate() {
+            let stale = closures
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != at)
+                .find_map(|(_, (_, written, writer))| {
+                    let taken = reader.copies.iter().find(|taken| {
+                        writer
+                            .lent
+                            .iter()
+                            .any(|place| matches!(place.effect_on(&taken.place), Effect::Replaces))
+                    })?;
+                    Some((taken.clone(), *written))
+                });
+            if let Some((taken, written)) = stale {
+                self.found.push(StaleRead {
+                    span: *span,
+                    holder: holder.clone(),
+                    taken,
+                    written,
+                });
+            }
+        }
+    }
+
+    /// The closure an argument is, lends or names, as a message calls it.
+    fn closure_argument(&self, arg: &TirExpr) -> Option<(String, Span, Captured)> {
+        let closure = match &arg.kind {
+            TirExprKind::Unary {
+                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+                expr: lent,
+            } => lent,
+            _ => arg,
+        };
+        if let TirExprKind::Local { index, name } = &closure.kind {
+            let copies = self.held.copies.get(index).cloned().unwrap_or_default();
+            let lent = self.held.lent.get(index)?.clone();
+            return Some((format!("`{name}`"), arg.span, Captured { copies, lent }));
+        }
+        let captured = self.captured(closure)?;
+        Some(("this closure".to_string(), arg.span, captured))
     }
 
     fn taken(&self, copier: Copier, copied: &TirExpr) -> Option<Taken> {
@@ -413,7 +472,7 @@ impl Walk<'_> {
             self.held.copies.swap_remove(&index);
             self.found.push(StaleRead {
                 span,
-                holder: self.func.locals[index as usize].name.clone(),
+                holder: format!("`{}`", self.func.locals[index as usize].name),
                 taken,
                 written,
             });
@@ -511,6 +570,14 @@ impl TirRefVisitor for Walk<'_> {
             } if !expr.marks().capture_box => {
                 self.visit_expr(target);
                 self.write(target, expr.span);
+            }
+            TirExprKind::Call { args, .. } => {
+                self.walk_expr_in_frame(expr);
+                self.beside(args.iter().map(|arg| &arg.expr));
+            }
+            TirExprKind::IndirectCall { args, .. } => {
+                self.walk_expr_in_frame(expr);
+                self.beside(args.iter());
             }
             _ => self.walk_expr_in_frame(expr),
         }

@@ -473,11 +473,11 @@ An index outside the list traps ([Bounds Checks](#bounds-checks)).
 
 Every sort is stable and O(n log n) in the worst case:
 
-| Method        | Mutates? | Comparator                          |
-| ------------- | -------- | ----------------------------------- |
-| `sort()`      | Yes      | `Ord::cmp` (requires `T: Ord`)      |
+| Method        | Mutates? | Comparator                       |
+| ------------- | -------- | -------------------------------- |
+| `sort()`      | Yes      | `Ord::cmp` (requires `T: Ord`)   |
 | `sort_by()`   | Yes      | Custom `&fn(&T, &T) -> Ordering` |
-| `sorted()`    | No       | `Ord::cmp` (requires `T: Ord`)      |
+| `sorted()`    | No       | `Ord::cmp` (requires `T: Ord`)   |
 | `sorted_by()` | No       | Custom `&fn(&T, &T) -> Ordering` |
 
 `sort()` and `sorted()` put every NaN in a list of floats last. See

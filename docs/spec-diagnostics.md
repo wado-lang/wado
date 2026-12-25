@@ -598,7 +598,9 @@ A closure [copies the variables it reads](./spec-functions.md#capture), so the
 lint also warns where a closure bound by a `let` is called or lent after such a
 variable was written. Every write counts, whatever the variable's type: an
 assignment to it or a part of it, a `&mut` of it such as a `&mut self` call
-takes, and a use of a closure that writes it.
+takes, and a use of a closure that writes it. It warns as well where one call is
+passed both a closure that writes a variable and another that only reads it: the
+callee runs both, and the second keeps the value from before the call.
 
 <!-- {"fixture":"spec_diagnostics_stale_closure.wado"} -->
 

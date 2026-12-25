@@ -8,13 +8,13 @@ test "an effect reruns once for a batch of writes" {
         let b = signal(10);
         let seen: Shared<List<i32>> = Shared::new([]);
         observe(|| seen.value.push(a.get() + b.get()));
-        assert seen.value ==[11];
+        assert seen.value == [11];
 
         a.set(2);
         b.set(20);
-        assert seen.value ==[11];
+        assert seen.value == [11];
         flush();
-        assert seen.value ==[11, 22];
+        assert seen.value == [11, 22];
     };
 }
 
@@ -41,14 +41,14 @@ test "a diamond is computed once and never seen half updated" {
         let sum = memo(|| doubled.get() + tripled.get());
         let seen: Shared<List<i32>> = Shared::new([]);
         observe(|| seen.value.push(sum.get()));
-        assert seen.value ==[5];
-        assert computed.value ==1;
+        assert seen.value == [5];
+        assert computed.value == 1;
 
         count.set(10);
-        assert computed.value ==1;
+        assert computed.value == 1;
         flush();
-        assert seen.value ==[5, 50];
-        assert computed.value ==2;
+        assert seen.value == [5, 50];
+        assert computed.value == 2;
     };
 }
 
@@ -63,11 +63,11 @@ test "a dependency no longer read does not rerun the effect" {
 
         use_first.set(false);
         flush();
-        assert seen.value ==[1, 2];
+        assert seen.value == [1, 2];
 
         first.set(100);
         flush();
-        assert seen.value ==[1, 2];
+        assert seen.value == [1, 2];
     };
 }
 
@@ -85,7 +85,7 @@ test "a dependency a memo no longer reads does not recompute it" {
         flush();
         first.set(100);
         flush();
-        assert seen.value ==[1, 2];
+        assert seen.value == [1, 2];
     };
 }
 
@@ -102,7 +102,7 @@ test "a write an effect makes to what it read reruns it" {
             }
         });
         flush();
-        assert seen.value ==[2, 4];
+        assert seen.value == [2, 4];
     };
 }
 
@@ -121,14 +121,14 @@ test "disposing of a scope stops its effects and runs their cleanups" {
 
         count.set(1);
         flush();
-        assert seen.value ==[0, 1];
-        assert cleaned.value ==1;
+        assert seen.value == [0, 1];
+        assert cleaned.value == 1;
 
         dispose();
-        assert cleaned.value ==2;
+        assert cleaned.value == 2;
         count.set(2);
         flush();
-        assert seen.value ==[0, 1];
+        assert seen.value == [0, 1];
     };
 }
 
@@ -145,15 +145,15 @@ test "an effect made by an effect is disposed when its maker reruns" {
                 inner_runs.value += 1;
             });
         });
-        assert inner_runs.value ==1;
+        assert inner_runs.value == 1;
 
         outer.set(1);
         flush();
-        assert inner_runs.value ==2;
+        assert inner_runs.value == 2;
 
         inner.set(1);
         flush();
-        assert inner_runs.value ==3;
+        assert inner_runs.value == 3;
     };
 }
 
@@ -181,7 +181,7 @@ test "an effect disposed while it runs keeps nothing it made" {
 
         count.set(2);
         flush();
-        assert inner_runs.value ==after;
+        assert inner_runs.value == after;
     };
 }
 
@@ -205,8 +205,8 @@ test "a cleanup that disposes of its own scope runs once" {
         });
         count.set(1);
         flush();
-        assert cleaned.value ==1;
-        assert runs.value ==1;
+        assert cleaned.value == 1;
+        assert runs.value == 1;
     };
 }
 
@@ -227,7 +227,7 @@ test "an effect that flushes inside its own run keeps every cleanup" {
         count.set(1);
         flush();
         dispose();
-        assert cleaned.value ==3;
+        assert cleaned.value == 3;
     };
 }
 
@@ -246,13 +246,13 @@ test "a memo that comes out the same reruns none of its dependents" {
 
         count.set(3);
         flush();
-        assert seen.value ==["odd"];
-        assert labelled.value ==1;
+        assert seen.value == ["odd"];
+        assert labelled.value == 1;
 
         count.set(4);
         flush();
-        assert seen.value ==["odd", "even"];
-        assert labelled.value ==2;
+        assert seen.value == ["odd", "even"];
+        assert labelled.value == 2;
     };
 }
 
@@ -268,7 +268,7 @@ test "an effect that read a memo and a signal reruns for the signal alone" {
         count.set(3);
         name.set("b");
         flush();
-        assert seen.value ==["a1", "b1"];
+        assert seen.value == ["a1", "b1"];
     };
 }
 
@@ -286,7 +286,7 @@ test "an effect reading a disposed memo reruns once a read restarts it with a ne
         count.set(2);
         assert doubled.get() == 4;
         flush();
-        assert seen.value ==[2, 4];
+        assert seen.value == [2, 4];
     };
 }
 
@@ -316,11 +316,11 @@ test "a memo over values holding signals compares them as the same signals" {
 
         items.set([first]);
         flush();
-        assert runs.value ==1;
+        assert runs.value == 1;
 
         first.done.set(true);
         flush();
-        assert runs.value ==2;
+        assert runs.value == 2;
     };
 }
 
@@ -343,11 +343,11 @@ test "an effect marked through an unchanged memo is skipped when it flushed insi
         write_next.value = true;
         count.set(2);
         flush();
-        assert seen.value ==[1, 0];
+        assert seen.value == [1, 0];
 
         count.set(5);
         flush();
-        assert seen.value ==[1, 0, 1];
+        assert seen.value == [1, 0, 1];
     };
 }
 
@@ -374,7 +374,7 @@ test "a memo reading one a read restarts mid-run comes out from both new values"
         tick.set(1);
         let seen: Shared<List<[i32, i32]>> = Shared::new([]);
         observe(|| seen.value.push(pair.get()));
-        assert seen.value ==[
+        assert seen.value == [
             [4, 4],
         ];
     };
@@ -451,6 +451,6 @@ test "a disposed memo listens again when it is read" {
         observe(|| seen.value.push(doubled.get()));
         count.set(3);
         flush();
-        assert seen.value ==[4, 6];
+        assert seen.value == [4, 6];
     };
 }

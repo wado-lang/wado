@@ -38,7 +38,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     };
     eprintln(`reducing: ${target}`);
     let mut tests = 0;
-    let reduced = reduce(source, tree_of, |text| {
+    let reduced = reduce(source, tree_of, &mut |text| {
         tests += 1;
         return match verified(text) {
             Err(m) => m.decision == target.decision && m.picker == target.picker,

@@ -81,7 +81,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
 
     // The same graph over a weight the device holds in bf16.
     let kept = device
-        .kept_weights(|r| r.finished([]), 0, 1, |_| Result::<HostWeight, ()>::Ok(HostWeight::of(&x)))
+        .kept_weights(&|r| r.finished([]), 0, 1, &|_| Result::<HostWeight, ()>::Ok(HostWeight::of(&x)))
         .unwrap();
     assert device.weight_bytes()[0] == 12, "every element of the weight fits bf16";
     let over_half = cases::compiled_from(device, |r| {
@@ -158,7 +158,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
 
     // The packed weights a model keeps, as it keeps them.
     let q = cases::quantized_case();
-    let packed = device.kept_weights(cases::quantized_pass, 2, 5, cases::quantized_weight).unwrap();
+    let packed = device.kept_weights(&cases::quantized_pass, 2, 5, &cases::quantized_weight).unwrap();
     let quantizing = cases::compiled_from(device, cases::quantized_pass, &packed, &[]);
     let dequantized = device.executed(&quantizing, &[
         Any::F32(untyped(device, &device.upload(&q.a))),

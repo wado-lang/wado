@@ -55,7 +55,12 @@ fn gen_lexer_match_fn<S: AsStrSlice>(w: &mut CodeWriter, m: &LexerMatcherFn, ea:
         Static(s) => {
             let mut ids = IdGen::new();
             let mut e = LexerEmit { ci: s.ci, hm, ids: &mut ids };
-            emit_lexer_matcher(w, &fn_name, m.calls_super, hm, sc_name, &mut |w| lexer_matcher_body(w, &s.plan, &mut e, ea));
+            emit_lexer_matcher(w, &fn_name, m.calls_super, hm, sc_name, &mut |w| lexer_matcher_body(
+                w,
+                &s.plan,
+                &mut e,
+                ea,
+            ));
         },
     }
 }
