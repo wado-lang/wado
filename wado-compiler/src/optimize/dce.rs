@@ -72,6 +72,8 @@ struct FunctionAnalysis {
     /// Pending `$Closure_N^Inspect::inspect` edges, added to the graph by
     /// `apply_inspect_edges` once the inspectable-signature set is known.
     pending_inspects: Vec<PendingInspectEdge>,
+    /// The closures' `$call`s this takes the value of.
+    taken: IndexSet<FuncId>,
     /// `(module-path-joined-by-::, name)` pairs that this function reads via
     /// `GlobalVarGet`. Globals only written to (via `GlobalVarSet`) are not
     /// recorded here — those are dead per `remove_unreachable_globals`.
@@ -152,7 +154,7 @@ pub(super) fn analyze_dce(
     let mut graph = build_analysis_graph(project, descriptors, exec);
 
     let mut analysis = DceAnalysis::empty();
-    let reachable = compute_function_reachability(project, &mut graph, &[]);
+    let (reachable, _) = compute_function_reachability(project, &mut graph, &[]);
     resolve_imports(project, &graph, &reachable);
     analysis.functions = stored_positions(&reachable).collect();
     analysis.globals = compute_global_reachability(&graph, &analysis.functions);
@@ -160,15 +162,23 @@ pub(super) fn analyze_dce(
     analysis
 }
 
-/// The functions reachable from the entries and from `cached`, the clones a
-/// later call may be pointed at.
+/// The functions the program reaches, by position in `project.functions`.
+pub(super) struct ReachableFunctions {
+    pub(super) all: IndexSet<usize>,
+    /// Those something other than a call reaches: an export, a function a body
+    /// takes the value of, and one whose calls the compiler has yet to write.
+    pub(super) entries: IndexSet<usize>,
+}
+
+/// The functions reachable from the exports and from `cached`, the clones a
+/// later call may be pointed at. A clone is no entry for being in `cached`.
 pub(super) fn reachable_function_positions(
     project: &NirPackage,
     cache: &mut DescriptorCache,
     walks: &mut ReachabilityCache,
     exec: &Executor,
     cached: impl IntoIterator<Item = FuncId>,
-) -> IndexSet<usize> {
+) -> ReachableFunctions {
     let descriptors = cache.descriptors(project);
     let functors = functor_methods(project);
     let (analyses, positions, resolved) = walks.analyses(project, exec, descriptors, &functors);
@@ -183,8 +193,11 @@ pub(super) fn reachable_function_positions(
         .into_iter()
         .map(|id| Target::Stored(id.index()))
         .collect();
-    let reachable = compute_function_reachability(project, &mut graph, &roots);
-    stored_positions(&reachable).collect()
+    let (reachable, entries) = compute_function_reachability(project, &mut graph, &roots);
+    ReachableFunctions {
+        all: stored_positions(&reachable).collect(),
+        entries,
+    }
 }
 
 /// `NirPackage::callee_descriptors_from` held across the whole of optimization,
@@ -253,17 +266,24 @@ pub(super) fn callee_descriptor(descriptors: &[FunctionRef], func_id: FuncId) ->
 /// Consumes the call graph (and its pending inspect edges) built in the single
 /// AST walk of [`build_analysis_graph`]; mutates the graph by adding the gated
 /// per-functor `$Closure_N^Inspect` edges once the inspectable-signature set
-/// is known. `extra_roots` are reached as entries are, so every phase below
+/// is known. `extra_roots` are reached as the exports are, so every phase below
 /// sees what they reach.
+///
+/// Beside what is reached are the [`ReachableFunctions::entries`].
 fn compute_function_reachability(
     project: &NirPackage,
     graph: &mut AnalysisGraph,
     extra_roots: &[Target],
-) -> Reached {
+) -> (Reached, IndexSet<usize>) {
+    let mut entries: IndexSet<usize> = exported_functions(project).collect();
+    let roots: Vec<Target> = (entries.iter().copied().map(Target::Stored))
+        .chain(extra_roots.iter().cloned())
+        .collect();
+
     // Phase 2a: compute the provisional reachable set from the raw graph
     // (without per-functor `$Closure_N^Inspect` edges). This is what
     // determines whether a `:?` / `:#?` call site is actually live.
-    let reachable_v1 = compute_reachable_from_entries(project, graph, extra_roots);
+    let reachable_v1 = compute_reachable(graph, roots.iter().cloned());
 
     // Phase 2b: derive the inspectable `(arity, ret)` set from the reachable
     // functions only, then add the gated inspect edges to the call graph. The
@@ -274,13 +294,17 @@ fn compute_function_reachability(
     apply_inspect_edges(graph, &inspectable);
 
     // Phase 2c: re-compute the reachable set from the augmented graph.
-    let mut reachable = compute_reachable_from_entries(project, graph, extra_roots);
+    let mut reachable = compute_reachable(graph, roots);
 
     // Phase 3: extend reachable set with optimizer-induced virtual edges.
     // A pass may *synthesize* calls during the optimization loop. Their targets
     // must survive the DCE that runs before it, or the rewrite cannot fire.
-    extend_reachable_for_optimizer_passes(project, graph, &mut reachable);
-    reachable
+    extend_reachable_for_optimizer_passes(project, graph, &mut reachable, &mut entries);
+
+    for pos in stored_positions(&reachable) {
+        entries.extend(graph.taken(pos));
+    }
+    (reachable, entries)
 }
 
 /// The positions in `project.functions` among `reachable`, in its order.
@@ -293,11 +317,13 @@ fn stored_positions(reachable: &Reached) -> impl Iterator<Item = usize> + '_ {
 
 /// Add functions the NIR optimizer's rewrites reach without a call edge: the
 /// functions `#[optimizer_callee(from = ...)]` names, and `array_clone::<T>`'s
-/// helper.
+/// helper. Each is an entry, but for a rewrite's target a call reaches too:
+/// those calls say how it runs until the rewrite adds its own.
 fn extend_reachable_for_optimizer_passes(
     project: &NirPackage,
     graph: &AnalysisGraph,
     reachable: &mut Reached,
+    entries: &mut IndexSet<usize>,
 ) {
     let items: Vec<(CompilerItem, Target)> = project
         .functions
@@ -305,13 +331,13 @@ fn extend_reachable_for_optimizer_passes(
         .enumerate()
         .filter_map(|(pos, func_rc)| Some((func_rc.borrow().compiler_item?, Target::Stored(pos))))
         .collect();
-    let rewrites: Vec<(Vec<CompilerItem>, Target)> = project
+    let rewrites: Vec<(Vec<CompilerItem>, usize)> = project
         .functions
         .iter()
         .enumerate()
         .filter_map(|(pos, func_rc)| {
             let from = func_rc.borrow().rewritten_from().to_vec();
-            (!from.is_empty()).then_some((from, Target::Stored(pos)))
+            (!from.is_empty()).then_some((from, pos))
         })
         .collect();
     // Rooted wherever what a rewrite replaces is reachable, though the rewrite
@@ -324,17 +350,22 @@ fn extend_reachable_for_optimizer_passes(
             .filter(|(_, target)| reachable.contains(target))
             .map(|(item, _)| *item)
             .collect();
-        let rooted: Vec<Target> = rewrites
+        let rooted: Vec<usize> = rewrites
             .iter()
             .filter(|(from, target)| {
-                !reachable.contains(target) && from.iter().any(|f| reached_items.contains(f))
+                !reachable.contains(&Target::Stored(*target))
+                    && from.iter().any(|f| reached_items.contains(f))
             })
-            .map(|(_, target)| target.clone())
+            .map(|&(_, target)| target)
             .collect();
         if rooted.is_empty() {
             break;
         }
-        reachable.extend(compute_reachable(graph, rooted));
+        entries.extend(&rooted);
+        reachable.extend(compute_reachable(
+            graph,
+            rooted.into_iter().map(Target::Stored),
+        ));
     }
 
     // An `array_clone::<T>` site reaches its helper through the element type
@@ -369,6 +400,7 @@ fn extend_reachable_for_optimizer_passes(
                 }
                 if let Some(helper) = project.value_copy_helpers.get(type_id, &type_table) {
                     assert!(helper.index() < functions, "a helper is in the store");
+                    entries.insert(helper.index());
                     let helper = Target::Stored(helper.index());
                     if !reachable.contains(&helper) {
                         fresh.push(helper);
@@ -383,17 +415,11 @@ fn extend_reachable_for_optimizer_passes(
     }
 }
 
-/// Compute reachable functions from all entry points via call graph traversal.
-///
-/// Entry points are:
+/// The positions of the functions the component or a core module exports:
 /// - `is_cm_export`: synthesized CM export wrappers (world-specific, always correct)
 /// - `is_export` in `wasm_module` sources: raw wasm exports with no CM wrapper
-fn compute_reachable_from_entries(
-    project: &NirPackage,
-    graph: &AnalysisGraph,
-    extra_roots: &[Target],
-) -> Reached {
-    let roots = project
+fn exported_functions(project: &NirPackage) -> impl Iterator<Item = usize> + '_ {
+    project
         .functions
         .iter()
         .enumerate()
@@ -404,10 +430,8 @@ fn compute_reachable_from_entries(
                     && project
                         .wasm_module_sources
                         .contains_key(&func.module_source));
-            is_root.then_some(Target::Stored(pos))
+            is_root.then_some(pos)
         })
-        .chain(extra_roots.iter().cloned());
-    compute_reachable(graph, roots)
 }
 
 /// Resolve WASI imports and populate `project.imports` and `project.used_wasi_functions`
@@ -629,6 +653,14 @@ impl AnalysisGraph<'_> {
         )
     }
 
+    /// The positions of the functions the one at `pos` takes the value of: a
+    /// closure's `$call`, and its `^Inspect` impl where a call may reach that.
+    fn taken(&self, pos: usize) -> impl Iterator<Item = usize> {
+        let calls = self.analyses[pos].taken.iter().map(|id| id.index());
+        let inspects = self.inspect_edges.get(&pos).into_iter().flatten();
+        calls.chain(inspects.map(|name| self.func_positions[name]))
+    }
+
     /// The position of the function `name` names, or `name` where none does.
     fn locate<'s>(&'s self, name: &'s FunctionId) -> Result<usize, &'s FunctionId> {
         self.func_positions.get(name).copied().ok_or(name)
@@ -789,7 +821,7 @@ fn assemble_analysis_graph<'a>(
 fn apply_inspect_edges(graph: &mut AnalysisGraph, sigs: &InspectableSignatures) {
     for (pos, analysis) in graph.analyses.iter().enumerate() {
         for edge in &analysis.pending_inspects {
-            if sigs.contains(&edge.key) && !analysis.callees.contains(&edge.inspect) {
+            if sigs.contains(&edge.key) {
                 graph
                     .inspect_edges
                     .entry(pos)
@@ -1231,6 +1263,7 @@ impl<'a> DceWalker<'a> {
                 "a functor whose closure a live body converts reaches its `$call`, so DCE keeps it",
             );
         self.analysis.callees.insert(call.name.clone());
+        self.analysis.taken.insert(call.id);
         self.analysis.named.extend([call.id, inspect.id]);
 
         // A per-functor `$Closure_N^Inspect` impl only needs to stay alive
