@@ -23,9 +23,8 @@ use crate::name::{
     ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, Receiver, RefKind, TUPLE_TYPE_NAME,
     TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name, assoc_type_projection_name,
     display_assoc_type_projection, display_generic_name, display_tuple_type, format_type_name,
-    mangle_builtin_array_type, mangle_declared, mangle_generic_name, mangle_local_item_name,
-    mangle_tuple_type, minted_name, pack_element_name, ref_type_name, repeated_element,
-    template_shape_name, type_pack_name,
+    mangle_declared, mangle_generic_name, mangle_local_item_name, mangle_tuple_type, minted_name,
+    pack_element_name, ref_type_name, repeated_element, template_shape_name, type_pack_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
@@ -6405,46 +6404,8 @@ impl TypeTable {
     /// name that matches the post-erasure call site, whose `field_ty` is
     /// erased.
     pub fn mangle_type_arg_erased(&self, id: TypeId) -> String {
-        if let Some(held) = self.cell_value(id) {
-            return ref_type_name(RefKind::Mut, &self.mangle_type_arg_erased(held));
-        }
-        match self.get(id) {
-            ResolvedType::Newtype { .. } | ResolvedType::Flags { .. } => {
-                self.mangle_type_arg_erased(self.representation_head(id))
-            }
-            ResolvedType::Tuple(elems) => mangle_tuple_type(
-                &elems
-                    .iter()
-                    .map(|t| self.mangle_type_arg_erased(*t))
-                    .collect::<Vec<_>>(),
-            ),
-            ResolvedType::Struct {
-                def: StructDef::Decl(def),
-                type_args,
-            }
-            | ResolvedType::Resource { def, type_args }
-            | ResolvedType::Variant { def, type_args } => {
-                let args: Vec<String> = type_args
-                    .iter()
-                    .map(|t| self.mangle_type_arg_erased(*t))
-                    .collect();
-                let unqualified = mangle_generic_name(&self.decl_mangled_name(*def), &args);
-                mangle_declared(self.def_module(*def), &unqualified)
-            }
-            ResolvedType::Ref(inner) => ref_type_name(
-                RefKind::ImmutableReference,
-                &self.mangle_type_arg_erased(*inner),
-            ),
-            ResolvedType::MutRef(inner) => {
-                ref_type_name(RefKind::Mut, &self.mangle_type_arg_erased(*inner))
-            }
-            ResolvedType::BuiltinArray(elem) => {
-                mangle_builtin_array_type(&self.mangle_type_arg_erased(*elem))
-            }
-            _ => self
-                .fq_type_name_spelled_in(id, RowSpelling::Erased)
-                .to_mangled(),
-        }
+        self.fq_type_name_spelled_in(id, TypeSpelling::Erased)
+            .to_mangled()
     }
 
     /// The base type name without type arguments: the head's own name, so
@@ -6605,24 +6566,31 @@ impl TypeTable {
     /// the name stays structured all the way to its consumers.
     #[must_use]
     pub fn fq_type_name(&self, id: TypeId) -> FqTypeName {
-        self.fq_type_name_spelled_in(id, RowSpelling::Full)
+        self.fq_type_name_spelled_in(id, TypeSpelling::Full)
     }
 
     /// [`Self::fq_type_name`] with no effect variable spelled: the name of an
     /// instance whose rows the effect check has yet to solve, which a variable
     /// solved to nothing would otherwise tell apart from the instance it is.
     pub fn fq_type_name_solved(&self, id: TypeId) -> FqTypeName {
-        self.fq_type_name_spelled_in(id, RowSpelling::Solved)
+        self.fq_type_name_spelled_in(id, TypeSpelling::Solved)
     }
 
-    /// [`Self::fq_type_name`], with function types' rows spelled as `rows`
-    /// says.
-    fn fq_type_name_spelled_in(&self, id: TypeId, rows: RowSpelling) -> FqTypeName {
+    /// [`Self::fq_type_name`], with `id` and every type it names spelled as
+    /// `spelling` says.
+    fn fq_type_name_spelled_in(&self, id: TypeId, spelling: TypeSpelling) -> FqTypeName {
+        let name_of = |id: TypeId| self.fq_type_name_spelled_in(id, spelling);
         let args_of = |type_args: &[TypeId]| -> Vec<FqTypeName> {
-            type_args
-                .iter()
-                .map(|t| self.fq_type_name_spelled_in(*t, rows))
-                .collect()
+            type_args.iter().map(|&t| name_of(t)).collect()
+        };
+        let id = match spelling {
+            TypeSpelling::Full | TypeSpelling::Solved => id,
+            TypeSpelling::Erased => {
+                if let Some(held) = self.cell_value(id) {
+                    return name_of(held).with_reference(RefKind::Mut);
+                }
+                self.representation_head(id)
+            }
         };
         // The erased view, unlike [`Self::fq_base_type_name`]: this spelling
         // also names representation-level functions minted after erasure — a
@@ -6665,14 +6633,11 @@ impl TypeTable {
                 }
             }
             ResolvedType::Tuple(elems) => FqTypeName::tuple(args_of(elems)),
-            ResolvedType::BuiltinArray(elem) => FqTypeName::builtin(ARRAY_TYPE_NAME)
-                .with_args(vec![self.fq_type_name_spelled_in(*elem, rows)]),
-            ResolvedType::Ref(inner) => self
-                .fq_type_name_spelled_in(*inner, rows)
-                .with_reference(RefKind::ImmutableReference),
-            ResolvedType::MutRef(inner) => self
-                .fq_type_name_spelled_in(*inner, rows)
-                .with_reference(RefKind::Mut),
+            ResolvedType::BuiltinArray(elem) => {
+                FqTypeName::builtin(ARRAY_TYPE_NAME).with_args(args_of(&[*elem]))
+            }
+            ResolvedType::Ref(inner) => name_of(*inner).with_reference(RefKind::ImmutableReference),
+            ResolvedType::MutRef(inner) => name_of(*inner).with_reference(RefKind::Mut),
             // Structural, so substituting the base reaches it: the base is what
             // a monomorphized call answers, and the projection follows.
             ResolvedType::AssocTypeProjection {
@@ -6695,17 +6660,14 @@ impl TypeTable {
                 return_type,
                 effects,
             } => FqTypeName::function(
-                params
-                    .iter()
-                    .map(|&p| self.fq_type_name_spelled_in(p, rows))
-                    .collect(),
-                self.fq_type_name_spelled_in(*return_type, rows),
-                match rows {
-                    RowSpelling::Full => effects.clone(),
-                    RowSpelling::Solved => {
+                args_of(params),
+                name_of(*return_type),
+                match spelling {
+                    TypeSpelling::Full => effects.clone(),
+                    TypeSpelling::Solved => {
                         effects.iter().filter(|e| !e.is_var()).cloned().collect()
                     }
-                    RowSpelling::Erased => Vec::new(),
+                    TypeSpelling::Erased => Vec::new(),
                 },
             ),
             ResolvedType::InferVar(var) | ResolvedType::PackVar { var, .. } => {
@@ -8151,16 +8113,15 @@ static NO_ROWS: EffectRows = IndexMap::with_hasher(FxBuildHasher);
 static NO_SUBTERMS: IndexMap<TypeId, TypeId> = IndexMap::with_hasher(FxBuildHasher);
 static NO_RENAMES: IndexMap<TypeParamId, TypeParamId> = IndexMap::with_hasher(FxBuildHasher);
 
-/// Which effects a type's spelling writes in its function types' rows. A row
-/// selects an impl, so instances whose arguments differ only there answer
-/// different names.
+/// What a type's name tells apart. A function type's row selects an impl, so
+/// instances whose arguments differ only there answer different names.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RowSpelling {
-    /// Every effect, variables included.
+enum TypeSpelling {
+    /// Every effect of a row, variables included.
     Full,
-    /// Every effect but a variable.
+    /// Every effect of a row but a variable.
     Solved,
-    /// No effect: a function type as [`TypeTable::erase_type`] leaves it.
+    /// A type as [`TypeTable::erase_type`] leaves it, cells included.
     Erased,
 }
 

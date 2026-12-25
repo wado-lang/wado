@@ -24,11 +24,10 @@ use crate::trait_solver::{
     Declaration, Env, Fact, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound, MemberRead,
     MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule, Said,
     Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
-    answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
-    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
-    impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
-    newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
-    written_over,
+    answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args, candidates,
+    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
+    instance_candidates, mark_rejected, member, members_refuted, names_unanswered, newtype_base,
+    owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 

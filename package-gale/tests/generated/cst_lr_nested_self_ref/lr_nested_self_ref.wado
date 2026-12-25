@@ -1878,7 +1878,15 @@ impl RealStacks {
             return cached;
         }
         let from = self.pending_edges.len();
-        atn_merge_edges(&self.nodes, a, b, &mut self.pending_edges, &mut |x| x, &mut |y| y, &mut |x, y| self.merge(x, y));
+        atn_merge_edges(
+            &self.nodes,
+            a,
+            b,
+            &mut self.pending_edges,
+            &mut |x| x,
+            &mut |y| y,
+            &mut |x, y| self.merge(x, y),
+        );
         let id = self.nodes.intern_moved(&mut self.pending_edges, from);
         self.merge_cache[ck] = id;
         return id;
@@ -2453,7 +2461,15 @@ impl CtxArena {
         }
         let reads = self.merge_reads();
         let from = self.pending_edges.len();
-        atn_merge_edges(&self.nodes, a, b, &mut self.pending_edges, &mut |x| x, &mut |y| y, &mut |x, y| self.merge(x, y));
+        atn_merge_edges(
+            &self.nodes,
+            a,
+            b,
+            &mut self.pending_edges,
+            &mut |x| x,
+            &mut |y| y,
+            &mut |x, y| self.merge(x, y),
+        );
         let id = self.intern_pending(from);
         match self.merge_reach(reads) {
             _::Anywhere => self.merge_cache[ck] = id,
