@@ -436,6 +436,16 @@ impl FunctionBody {
         return self.node(_::Reshape, [*x, self.joined(extents)], [int_holder("allowzero", 1)]);
     }
 
+    /// `x`, of `rank` axes, with its axis `from` at `to` and the others in order.
+    internal fn moved(&mut self, x: &String, rank: i32, from: i32, to: i32) -> String {
+        if from == to {
+            return *x;
+        }
+        let mut order: List<i64> = (0..<rank as i64).into_iter().filter(|a| a != from as i64).collect();
+        order.insert(to, from as i64);
+        return self.node(_::Transpose, [*x], [ints_holder("perm", &order)]);
+    }
+
     /// The int64 scalar `value`.
     internal fn whole(&mut self, value: i64) -> String {
         return self.node(_::Constant, [], [int_holder("value_int", value)]);

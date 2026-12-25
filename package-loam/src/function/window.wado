@@ -81,13 +81,9 @@ internal fn lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
 /// pads[start_i] - pads[end_i]".
 internal fn conv_transpose(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let site = node.site();
     let spatial = spatial_axes(decomposed)?;
     let weight = weight_extents(decomposed, spatial)?;
-    let group = decomposed.int_attr("group")?;
-    if group <= 0 || weight[0] % group != 0 {
-        return Result::Err(`${site}: group ${group} does not divide the ${weight[0]} input channels`);
-    }
+    let group = grouping(decomposed, "group", weight[0], "input")?;
     let strides = listed(decomposed, "strides", spatial, 1)?;
     let dilations = listed(decomposed, "dilations", spatial, 1)?;
     let cuts = transposed_pads(decomposed, &weight, &strides, &dilations)?;
@@ -193,15 +189,12 @@ fn transposed_pads(
 fn exchanged(body: &mut FunctionBody, w: &String, weight: &List<i64>, group: i64) -> String {
     let [inputs, outputs] = [weight[0], weight[1]];
     let kernel = weight[2..<weight.len()].to_list();
-    let rank = weight.len() as i64;
     let mut grouped: List<i64> = [group, inputs / group, outputs];
     grouped.extend(&kernel);
-    let mut order: List<i64> = [0, 2, 1];
-    order.extend(&(3..=rank).into_iter().collect::<List<i64>>());
     let mut merged: List<i64> = [group * outputs, inputs / group];
     merged.extend(&kernel);
     let apart = body.shaped(w, [body.ints(grouped)]);
-    let turned = body.node(_::Transpose, [apart], [ints_holder("perm", &order)]);
+    let turned = body.moved(&apart, weight.len() + 1, 1, 2);
     let mut y = body.shaped(&turned, [body.ints(merged)]);
     for let [i, k] of kernel.into_iter().enumerate() {
         if k > 1 {
@@ -221,15 +214,9 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let [given, offset] = [node.inputs[0], node.inputs[2]];
     let spatial = spatial_axes(decomposed)?;
     let weight = weight_extents(decomposed, spatial)?;
-    let group = decomposed.int_attr("group")?;
-    if group <= 0 || weight[0] % group != 0 {
-        return Result::Err(`${site}: group ${group} does not divide the ${weight[0]} output channels`);
-    }
+    let group = grouping(decomposed, "group", weight[0], "output")?;
     let channels = group * weight[1];
-    let moved = decomposed.int_attr("offset_group")?;
-    if moved <= 0 || channels % moved != 0 {
-        return Result::Err(`${site}: offset_group ${moved} does not divide the ${channels} input channels`);
-    }
+    let moved = grouping(decomposed, "offset_group", channels, "input")?;
     let strides = listed(decomposed, "strides", spatial, 1)?;
     let dilations = listed(decomposed, "dilations", spatial, 1)?;
     let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
@@ -270,10 +257,7 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
         body.ints([moved, channels / moved]),
         body.extents(&given, 2, null),
     ]);
-    let mut last: List<i64> = [0, 1];
-    last.extend(&(3..<rank as i64).into_iter().collect::<List<i64>>());
-    last.push(2);
-    let image = body.node(_::Transpose, [apart], [ints_holder("perm", &last)]);
+    let image = body.moved(&apart, rank, 2, rank - 1);
     let mut after: List<i64> = [0];
     after.extend(&(2..<rank as i64).into_iter().collect::<List<i64>>());
     let groups = body.binary(_::Unsqueeze, &body.counted_to(0, &body.ints([moved])), &body.ints(after));
@@ -285,7 +269,12 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
             let axis = if i == 0 { 0 } else { i + 1 };
             decomposed.fitted([4, axis], [2, axis], _::Equal)?;
         }
-        let kept = body.shaped(&body.cast(node.inputs[4]), [batch, body.ints([moved, count]), output, body.ints([1])]);
+        let kept = body.shaped(&body.cast(node.inputs[4]), [
+            batch,
+            body.ints([moved, count]),
+            output,
+            body.ints([1]),
+        ]);
         values = body.binary(_::Mul, &values, &kept);
     }
 
@@ -312,9 +301,7 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
         decomposed.extent_is([3, 0], &Poly::constant(weight[0]))?;
         y = body.binary(_::Add, &y, &body.cast(node.inputs[3]));
     }
-    let mut first: List<i64> = [0, spatial as i64 + 1];
-    first.extend(&(1..=spatial as i64).into_iter().collect::<List<i64>>());
-    y = body.node(_::Transpose, [y], [ints_holder("perm", &first)]);
+    y = body.moved(&y, spatial + 2, spatial + 1, 1);
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
 }
@@ -422,6 +409,17 @@ internal fn max_unpool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     let filled = body.scattered(decomposed, &empty, &at, &flat(&x), "none");
     body.output(body.shaped(&filled, [shape]), &node);
     return Result::Ok(());
+}
+
+/// How many groups attribute `name` cuts the `channels` of `side` into, evenly.
+fn grouping(decomposed: &mut Decomposed, name: String, channels: i64, side: String) -> Result<i64, String> {
+    let groups = decomposed.int_attr(name)?;
+    if groups <= 0 || channels % groups != 0 {
+        return Result::Err(
+            `${decomposed.node.site()}: ${name} ${groups} does not divide the ${channels} ${side} channels`,
+        );
+    }
+    return Result::Ok(groups);
 }
 
 /// The extents of a convolution's weight, operand 1, over `spatial` axes, which

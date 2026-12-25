@@ -87,7 +87,7 @@ internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
             weight: Option::Some(tapped.weight),
         });
     }
-    let image = body.node(_::Transpose, [body.cast(given)], [ints_holder("perm", &[0, 2, 3, 1])]);
+    let image = body.moved(&body.cast(given), 4, 1, 3);
     let batch = body.followed(&node.inputs[2], &body.ints([3]));
     let samples = sampled(body, &image, [batch], 3, read, sampling);
     let binned = body.shaped(&samples, [
@@ -96,7 +96,7 @@ internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
         body.extents(&given, 1, Option::Some(2)),
     ]);
     let pooled = body.reduced_away(pooling, &binned, [2, 4]);
-    let y = body.node(_::Transpose, [pooled], [ints_holder("perm", &[0, 3, 1, 2])]);
+    let y = body.moved(&pooled, 4, 3, 1);
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
 }
@@ -160,7 +160,7 @@ internal fn max_roi_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -
     }
     let leading = body.ints([0]);
     let listed = tables.into_iter().map(|t| body.binary(_::Unsqueeze, &t, &leading)).collect();
-    let stacked = body.node(_::Transpose, [body.joined(listed)], [ints_holder("perm", &[0, 1, 3, 4, 2])]);
+    let stacked = body.moved(&body.joined(listed), 5, 2, 4);
 
     // Each bin, `[regions, rows, columns]`, and then the runs that cover it.
     let scale = body.constant(decomposed.float_attr("spatial_scale")?);
@@ -232,7 +232,7 @@ internal fn max_roi_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -
         greatest,
         body.constant(0.0),
     ], []);
-    let y = body.node(_::Transpose, [pooled], [ints_holder("perm", &[0, 3, 1, 2])]);
+    let y = body.moved(&pooled, 4, 3, 1);
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
 }

@@ -3,7 +3,7 @@
 use { ElementKind } from "../runtime/tensor.wado";
 use { Poly } from "../poly.wado";
 use { axis_indices } from "../fold.wado";
-use { Decomposed, FunctionBody, int_holder, ints_holder } from "./body.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { Kernel, Place, Taps, positions, sampled, taps } from "./sampling.wado";
 
 /// One axis a `Resize` samples.
@@ -576,16 +576,11 @@ internal fn grid_sample(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     }
 
     // `[N, D1, ..., C]`, so that a position picks every channel at once.
-    let mut last: List<i64> = [0];
-    last.extend(&(2..<rank as i64).into_iter().collect::<List<i64>>());
-    last.push(1);
     let x = if kernel matches { Some(_) } { body.cast(given) } else { given };
-    let turned = body.node(_::Transpose, [x], [ints_holder("perm", &last)]);
+    let turned = body.moved(&x, rank, 1, rank - 1);
     let row = body.positions_along(&grid, 0, rank - 1);
     let samples = sampled(body, &turned, [row], rank - 1, read);
-    let mut first: List<i64> = [0, rank as i64 - 1];
-    first.extend(&(1..<rank as i64 - 1).into_iter().collect::<List<i64>>());
-    let mut y = body.node(_::Transpose, [samples], [ints_holder("perm", &first)]);
+    let mut y = body.moved(&samples, rank, rank - 1, 1);
     if kernel matches { Some(_) } {
         y = body.binary(_::CastLike, &y, &given);
     }
