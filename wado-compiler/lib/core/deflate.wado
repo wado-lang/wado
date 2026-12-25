@@ -747,6 +747,10 @@ affine struct InflateState {
     lenbits: i32,
     distbits: i32,
 
+    // whether the code tables are those `load_fixed_tables` builds
+
+    fixed: bool,
+
     // code lengths, and inflate_table's scratch
 
     lens: List<u16>,
@@ -765,6 +769,7 @@ impl InflateState {
             distcode_off: 0,
             lenbits: 0,
             distbits: 0,
+            fixed: false,
             lens: List::filled(320, 0),
             work: List::filled(288, 0),
         };
@@ -1155,8 +1160,15 @@ fn open_block(state: &mut InflateState, input: &LinearArray<u8>) -> Result<[bool
         return Result::Ok([last_block, Some(stored_length(state, input)?)]);
     }
     if block_type == 1 {
-        state.load_fixed_tables();
+        // An empty fixed block takes 10 bits, so a table built for each would
+        // let a small input ask for a great deal of work.
+        if !state.fixed {
+            state.load_fixed_tables();
+            state.fixed = true;
+        }
     } else if block_type == 2 {
+        // Even a header that fails has overwritten the tables.
+        state.fixed = false;
         read_dynamic_tables(state, input)?;
     } else {
         builtin::cold_path();
