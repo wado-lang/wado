@@ -12,18 +12,9 @@ use crate::name::{FqTraitName, display_generic_name, unalias_namespace_member};
 use crate::resolve::Resolution;
 use crate::source_place;
 use crate::tir::{
-<<<<<<< HEAD
-    EffectRows, FunctionRef, ResolvedType, TraitFrame, TypeArgMap, TypeId, TypeParamId,
-};
-use crate::type_table::TypeTable;
-||||||| e47d91f21524
-use crate::tir::{EffectRows, FunctionRef, ResolvedType, TypeArgMap, TypeId, TypeParamId};
-use crate::type_table::TypeTable;
-=======
-    EffectRows, FunctionRef, ResolvedType, TraitRef, TypeArgMap, TypeId, TypeParamId,
+    EffectRows, FunctionRef, ResolvedType, TraitFrame, TraitRef, TypeArgMap, TypeId, TypeParamId,
 };
 use crate::type_table::{DeclaredAsk, DeclaredBound, TypeTable};
->>>>>>> origin/main
 
 use super::callee::CalleeRef;
 use super::coercion::{Evidence, ExpectedReturn, PendingLiterals, ReturnHints, answers_last};
@@ -35,13 +26,7 @@ use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticRecei
 use super::method_lookup::settled_args;
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams};
 use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
-<<<<<<< HEAD
-use super::sig::{DeclSig, MethodSig, Param, TraitMethod};
-||||||| e47d91f21524
-use super::sig::{DeclSig, MethodSig, Param};
-=======
-use super::sig::{DeclSig, HeaderFill, MethodSig, Param};
->>>>>>> origin/main
+use super::sig::{DeclSig, HeaderFill, MethodSig, Param, TraitMethod};
 use super::static_call::ReceiverId;
 use super::static_call::StaticQuery;
 use super::trait_env;
@@ -1103,7 +1088,7 @@ impl TypeSystem {
     /// block's own frame, as a method the block writes is.
     pub(super) fn inherited_default_sig(&self, impl_def: DefId, method: &str) -> Option<MethodSig> {
         let trait_decl = self.signatures.impl_trait(impl_def)?;
-        let (frame, declared) = self.trait_declaration(trait_decl, method)?;
+        let (_, declared) = self.trait_declaration(trait_decl, method)?;
         if !declared.is_inherited() {
             return None;
         }
@@ -1111,24 +1096,6 @@ impl TypeSystem {
         sig.trait_frame =
             (self.signatures).trait_frame_at(impl_def, &mut self.type_table.borrow_mut());
         let own = sig.decl.type_params.split_off(sig.declaring_split());
-<<<<<<< HEAD
-        sig.trait_frame = {
-            let mut table = self.type_table.borrow_mut();
-            let target = table.impl_target_whole(impl_def);
-            let trait_args = &self.signatures.impl_sig(impl_def).trait_type_args;
-            table.frame_slots(&frame, target, trait_args)
-        };
-||||||| e47d91f21524
-        // The trait's `Self`, then its arguments as the block writes them.
-        sig.trait_frame = {
-            let table = self.type_table.borrow();
-            let frame: Vec<TypeId> = std::iter::once(table.impl_target_whole(impl_def))
-                .chain(self.signatures.impl_sig(impl_def).trait_type_args.clone())
-                .collect();
-            table.bind_params(&sig.decl.type_param_ids(), &frame)
-        };
-=======
->>>>>>> origin/main
         let in_frame = (sig.decl).instantiate_slots(&self.type_table, &sig.trait_frame);
         sig.decl.param_types = in_frame.param_types;
         if sig.decl.return_type.is_some() {
@@ -2395,17 +2362,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             inst.links = Some(SlotLinks {
                 owners: slot_decls,
                 impl_args,
-<<<<<<< HEAD
-                self_binding: self_type.map(|receiver| SelfBinding::of_static(receiver, None)),
-                span,
-||||||| e47d91f21524
-                self_binding: self_type.map(|receiver| SelfBinding::of_static(receiver, None)),
-                span: call.span,
-=======
                 self_binding: (self_type.or(block_target))
                     .map(|receiver| SelfBinding::of_static(receiver, None)),
-                span: call.span,
->>>>>>> origin/main
+                span,
             });
         }
         for &(declared, written) in &settled {
@@ -2447,7 +2406,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // `type Listed<T> = Wrap<List<T>>`.
                     let slots = self.instantiate_types(&callee_slots[..declaring_slot_count], inst);
                     let owner_args = self.declaring_slot_values(&sig, &slots, &[]);
-                    self.newtype_at_base_args(receiver.key(), owner.decl(), &owner_args, call.span);
+                    self.newtype_at_base_args(receiver.key(), owner.decl(), &owner_args, span);
                 }
                 self.at_inherited_base(newtype, owner.decl(), &[], expected_type)
                     .1
@@ -3197,24 +3156,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if let Some(sig) =
                     self.static_call_sig_or_inherited(owner, method_name, SigChoice::Unique, &[])
                 {
-<<<<<<< HEAD
                     // Naming a newtype that takes no arguments writes the
                     // instance its link is.
                     let named = link.filter(|_| self.receiver_generic_arity(receiver).is_none());
                     let settled = (named.and_then(|link| link.ty()))
                         .map(|link| self.settled_by_spelling(&sig, link, method_name, &[], 0));
-                    let slot_decls = self.sig_slots(&sig);
+                    let slot_decls = self.slot_decls(&sig);
                     return Some(CalleeSignature {
                         settled: settled.unwrap_or_default(),
                         ..CalleeSignature::of_method(&sig, slot_decls)
                     });
-||||||| e47d91f21524
-                    let slot_decls = self.sig_slots(&sig);
-                    return Some(CalleeSignature::of_method(&sig, slot_decls));
-=======
-                    let slot_decls = self.slot_decls(&sig);
-                    return Some(CalleeSignature::of_method(&sig, slot_decls));
->>>>>>> origin/main
                 }
                 if let Some(sig) = self.derived_method_signature(key, method_name) {
                     return Some(sig);
@@ -3297,16 +3248,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             declaring_slot_count: slots.len(),
             slots,
             return_type: Some(return_type),
-<<<<<<< HEAD
-            slot_decls: (names, owners),
-            ..CalleeSignature::default()
-||||||| e47d91f21524
-            slot_decls: (names, owners),
-            trait_frame: TypeArgMap::default(),
-=======
             slot_decls,
-            trait_frame: TypeArgMap::default(),
->>>>>>> origin/main
+            ..CalleeSignature::default()
         })
     }
 

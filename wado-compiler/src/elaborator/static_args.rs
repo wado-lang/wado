@@ -12,7 +12,6 @@ use super::call::SettledFrame;
 use super::call::SigChoice;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
-use super::call::slot_names;
 use super::infer_hole::{BoundRows, BoundSite};
 use super::instantiate::InstanceKind;
 use super::instantiate::Instantiation;
@@ -25,7 +24,9 @@ use super::method_call::StaticReceiver;
 use super::method_call::render_type_list;
 use super::method_call::render_type_list_qualified;
 use super::method_lookup::MethodInferenceInput;
+use super::sig::HeaderFill;
 use super::sig::MethodSig;
+use super::solver_bridge::ImplAsk;
 use super::static_call::ReceiverId;
 use super::static_call::Selector;
 use super::static_call::StaticLookup;
@@ -53,12 +54,11 @@ use std::sync::Arc;
 
 /// A static call as [`Elaborator::solve_static_slots`] reads it.
 pub(super) struct StaticSolve<'a> {
+    /// The static as the call names it, whose receiver `Self` means in a slot's
+    /// default.
+    pub(super) callee: StaticCallee<'a>,
     /// The receiver at the link of a newtype chain the callee is declared on.
     pub(super) receiver: &'a ReceiverId,
-    /// What `Self` means in a slot's default, where not the type `receiver`
-    /// declares.
-    pub(super) self_type: Option<TypeId>,
-    pub(super) method_name: &'a str,
     pub(super) raw_args: &'a [Expr],
     pub(super) args: &'a [TypeId],
     pub(super) expected_type: Option<TypeId>,
@@ -119,22 +119,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let solved = if names_own && block_declares_none {
             (Vec::new(), written)
         } else {
-<<<<<<< HEAD
             let (mut impl_args, inferred) = self.infer_static_method_type_args(
-||||||| e47d91f21524
-            let (impl_args, inferred) = self.infer_static_method_type_args(
-=======
-            let (impl_args, inferred) = self.infer_static_method_type_args(
                 callee,
->>>>>>> origin/main
                 callee.receiver,
-<<<<<<< HEAD
-                callee.method_name,
                 picked,
-||||||| e47d91f21524
-                callee.method_name,
-=======
->>>>>>> origin/main
                 raw_args,
                 args,
                 expected_type,
@@ -194,33 +182,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver_type: TypeId,
         span: token::Span,
     ) {
-<<<<<<< HEAD
         let declaring_trait =
             (type_args.sig.as_ref()).and_then(|sig| self.tysys.signatures.declaring_trait(sig));
-        let self_binding =
-            receiver.map(|receiver| SelfBinding::of_static(receiver, declaring_trait));
-||||||| e47d91f21524
-        let self_binding = receiver.map(|receiver| SelfBinding::of_static(receiver, None));
-=======
         let receiver =
             self.static_receiver_at_call(callee, receiver_type, &type_args.impl_args, span);
->>>>>>> origin/main
         // A call that infers nothing settles no argument of the block.
         let impl_args = (type_args.sig.as_ref()).map_or_else(Vec::new, |sig| {
             self.static_frame_args(sig, &type_args.impl_args)
         });
         let site = BoundSite {
-            self_binding: Some(SelfBinding::of_static(receiver, None)),
+            self_binding: Some(SelfBinding::of_static(receiver, declaring_trait)),
             impl_args: &impl_args,
             rows: BoundRows::All(&type_args.effect_rows),
         };
         self.enforce_type_arg_bounds(&type_args.params, &type_args.method_args, site, span);
     }
 
-    /// The type a static call is made on: `receiver_type` as written, or where
-    /// it is a generic one spelled without its arguments, the instance at the
-    /// `impl_args` the call inferred. They start with the arguments of the type
-    /// that owns the static, which a newtype inheriting it is solved from.
+    /// The type a static call is made on: the receiver's own where the call
+    /// knows it, or where it is a generic one, `receiver_type`, spelled without
+    /// its arguments, the instance at the `impl_args` the call inferred. They
+    /// start with the arguments of the type that owns the static, which a
+    /// newtype inheriting it is solved from.
     fn static_receiver_at_call(
         &mut self,
         callee: StaticCallee,
@@ -228,6 +210,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         impl_args: &[TypeId],
         span: token::Span,
     ) -> TypeId {
+        if let Some(known) = callee.receiver.ty() {
+            return known;
+        }
         let owner = self.static_owner_key(callee.receiver, callee.method_name);
         if let Some(inherited) =
             self.inherited_static(callee.receiver.key(), &owner, impl_args, span)
@@ -268,13 +253,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         callee: StaticCallee,
         receiver: &ReceiverId,
-<<<<<<< HEAD
-        method_name: &str,
         picked: Option<&MethodSig>,
-||||||| e47d91f21524
-        method_name: &str,
-=======
->>>>>>> origin/main
         raw_args: &[Expr],
         args: &[TypeId],
         expected_type: Option<TypeId>,
@@ -292,13 +271,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.infer_through_newtype(
                 callee,
                 owner,
-<<<<<<< HEAD
-                method_name,
                 picked,
-||||||| e47d91f21524
-                method_name,
-=======
->>>>>>> origin/main
                 raw_args,
                 args,
                 expected_type,
@@ -314,9 +287,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.solve_static_slots(
             &sig,
             StaticSolve {
+                callee,
                 receiver,
-                self_type: None,
-                method_name,
                 raw_args,
                 args,
                 expected_type,
@@ -336,9 +308,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         solve: StaticSolve<'_>,
     ) -> (Vec<TypeId>, Vec<TypeId>) {
         let StaticSolve {
+            callee,
             receiver,
-            self_type,
-            method_name,
             raw_args,
             args,
             expected_type,
@@ -355,13 +326,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `args` are the arguments as written, so they begin with the receiver
         // when the method declares one. Dropping it here would slide every pair
         // one position left and solve each slot from the wrong argument.
-<<<<<<< HEAD
-        let (names, owners) = self.sig_slots(sig);
-||||||| e47d91f21524
-        let (names, owners) = self.sig_slots(&sig);
-=======
-        let owners = self.slot_decls(&sig);
->>>>>>> origin/main
+        let owners = self.slot_decls(sig);
         let fresh;
         let given = given.filter(|given| given.slots == all_param_ids);
         let inst = if let Some(given) = given {
@@ -371,7 +336,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &all_param_ids,
                 &Instantiation {
                     trait_frame: Some(&sig.trait_frame),
-                    ..Instantiation::of(InstanceKind::Method, method_name, span)
+                    ..Instantiation::of(InstanceKind::Method, callee.method_name, span)
                 },
             );
             &fresh
@@ -413,33 +378,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // A method-level slot the arguments do not pin takes the default its
         // declaration wrote (WEP 2026-04-11), as the instance spelling does.
-<<<<<<< HEAD
-        self.fill_static_default_type_args(
-            sig,
-            &receiver.at_type(self_type),
-            &mut inferred[split..],
-        );
-||||||| e47d91f21524
-        let defaulted = self.fill_static_default_type_args(
-            &sig,
-            &receiver.at_type(None),
-            &mut inferred[split..],
-        );
-        if !defaulted && !answered_any {
-            return (vec![], vec![]);
-        }
-=======
-        let defaulted = self.fill_static_default_type_args(&sig, callee, &mut inferred, args, span);
-        if !defaulted && !answered_any {
-            return (vec![], vec![]);
-        }
->>>>>>> origin/main
+        self.fill_static_default_type_args(sig, callee, &mut inferred, args, span);
         // A slot the arguments reach only through a bound's associated type
         // (`impl<T> W<T> { fn of<S: AsSlice<Elem = T>>(s: &S) }`, or the
         // block's own `impl<T: Tr<Out = U>, U>`) is projected off the owner
         // the arguments did settle.
-<<<<<<< HEAD
-        self.resolve_assoc_bounds_in(&owners, 0, &names, &mut inferred);
+        self.resolve_assoc_bound_args(&owners, &mut inferred);
         let reached = (self.tysys).packs_args_reach(&sig.decl.param_types, args.len());
         let mut own = inferred.split_off(split);
         self.settle_unreached_packs(
@@ -452,19 +396,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let still_open = |i: usize| left_open[i] && inferred[i] == all_param_ids[i];
         if (0..inferred.len()).all(still_open) {
             return (vec![], vec![]);
-||||||| e47d91f21524
-        self.resolve_assoc_bounds_in(&owners, 0, &names, &mut inferred);
-        // The arguments were typed by the given variables, which a default or
-        // a projection above answers too.
-        if given.is_some() {
-            self.record_instantiation(inst, &inferred);
-=======
-        self.resolve_assoc_bound_args(&owners, &mut inferred);
-        // The arguments were typed by the given variables, which a default or
-        // a projection above answers too.
-        if given.is_some() {
-            self.record_instantiation(inst, &inferred);
->>>>>>> origin/main
         }
         // An argument's type may hold these variables, or one they met, which a
         // default or a projection above answers too.
@@ -473,13 +404,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         self.record_instantiation(inst, &answers);
         (
-<<<<<<< HEAD
-            self.declaring_slot_values(sig, &inferred[..split]),
-||||||| e47d91f21524
-            self.declaring_slot_values(&sig, &inferred[..split]),
-=======
-            self.declaring_slot_values(&sig, &inferred[..split], args),
->>>>>>> origin/main
+            self.declaring_slot_values(sig, &inferred[..split], args),
             inferred[split..].to_vec(),
         )
     }
@@ -497,13 +422,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         callee: StaticCallee,
         base_key: ImplTargetKey,
-<<<<<<< HEAD
-        method_name: &str,
         picked: Option<&MethodSig>,
-||||||| e47d91f21524
-        method_name: &str,
-=======
->>>>>>> origin/main
         raw_args: &[Expr],
         args: &[TypeId],
         expected_type: Option<TypeId>,
@@ -520,13 +439,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (inferred, method_args) = self.infer_static_method_type_args(
             callee,
             &base,
-<<<<<<< HEAD
-            method_name,
             picked,
-||||||| e47d91f21524
-            method_name,
-=======
->>>>>>> origin/main
             raw_args,
             &base_args,
             expected_at_base,
@@ -556,19 +469,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Defer the slots a static call left unanswered to the end of the body,
     /// as [`Self::defer_or_report_uninferred_fn_type_args`] does a free
     /// function's: a slot left as the callee's own binder would read as
-<<<<<<< HEAD
-    /// whatever the caller declares under that name. `receiver` is what `Self`
-    /// means at the call, and `sig` the one signature that can answer it: none
+    /// whatever the caller declares under that name. `receiver_type` is the
+    /// receiver as written, and `sig` the one signature that can answer it: none
     /// where several impls declare the name and the call has picked none yet,
     /// since complaining about one of their slots names a declaration the
     /// arguments may not even select.
-||||||| e47d91f21524
-    /// whatever the caller declares under that name. `receiver` is what `Self`
-    /// means at the call.
-=======
-    /// whatever the caller declares under that name. `receiver_type` is the
-    /// receiver as written.
->>>>>>> origin/main
     pub(super) fn defer_uninferred_static_method_type_args(
         &mut self,
         callee: StaticCallee,
@@ -627,16 +532,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 type_args[*slot] = self.defer_slot(inferred, span, owner.clone(), name);
             }
         }
-<<<<<<< HEAD
-        let (names, owners) = self.sig_slots(sig);
+        let owners = self.slot_decls(sig);
         let impl_slots = self.declaring_slots(sig);
-||||||| e47d91f21524
-        let (names, owners) = self.sig_slots(&sig);
-        let impl_slots = self.declaring_slots(&sig);
-=======
-        let owners = self.slot_decls(&sig);
-        let impl_slots = self.declaring_slots(&sig);
->>>>>>> origin/main
         let args: Vec<TypeId> = (impl_slots.iter())
             .map(|&(_, slot)| impl_type_args[slot])
             .chain(method_type_args.iter().copied())
@@ -646,24 +543,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|(i, _)| i)
             .chain((method_unresolved.iter()).map(|(i, _)| impl_slots.len() + i))
             .collect();
-<<<<<<< HEAD
-        let trait_args = self.default_trait_args(sig, impl_type_args);
+        let trait_args = self.trait_args_of_sig(sig, impl_type_args);
         let declaring_trait = self.tysys.signatures.declaring_trait(sig);
-||||||| e47d91f21524
-        let trait_args = self.default_trait_args(&sig, impl_type_args);
-=======
-        let trait_args = self.trait_args_of_sig(&sig, impl_type_args);
         let receiver = self.static_receiver_at_call(callee, receiver_type, impl_type_args, span);
->>>>>>> origin/main
         let site = BoundSite {
-<<<<<<< HEAD
-            self_binding: receiver
-                .map(|receiver| SelfBinding::of_static(receiver, declaring_trait)),
-||||||| e47d91f21524
-            self_binding: receiver.map(|receiver| SelfBinding::of_static(receiver, None)),
-=======
-            self_binding: Some(SelfBinding::of_static(receiver, None)),
->>>>>>> origin/main
+            self_binding: Some(SelfBinding::of_static(receiver, declaring_trait)),
             impl_args: &trait_args,
             rows: BoundRows::Unbound,
         };
@@ -847,22 +731,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .unwrap_or_default();
         let slots = self
             .tysys
-<<<<<<< HEAD
             .impl_spelled_slots(&self.annotate_ctx, id, &spelled);
-        SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), id, &slots)
-||||||| e47d91f21524
-            .impl_slots(&self.annotate_ctx, id, &declaring_args);
-        slots.extend(written);
-        let frame = SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), id, &slots);
-        (declaring_args, frame)
-=======
-            .impl_slots(&self.annotate_ctx, id, &declaring_args);
-        slots.extend(written);
-        let ask = ImplAsk::Positions(&declaring_args);
-        let fill = self.tysys.header_fill(id, ask, slots);
-        let frame = SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), id, &fill);
-        (declaring_args, frame)
->>>>>>> origin/main
+        let fill = (self.tysys).header_fill(id, ImplAsk::Positions(&spelled), slots);
+        SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), id, &fill)
     }
 
     /// Report an argument list a static method's signature cannot accept,
@@ -1100,13 +971,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ) {
             return ControlFlow::Break(TypeTable::ERROR);
         }
-        let slot_names = slot_names(&sig.own_params, &self.tysys.resolutions);
         let signature = CalleeSignature {
             param_types: at_frame.param_types,
             slots: sig.own_type_param_ids(),
             declaring_slot_count: 0,
             return_type: sig.decl.return_type.map(|_| at_frame.return_type),
-            slot_decls: (slot_names, sig.own_params),
+            slot_decls: sig.own_params,
             trait_frame: sig.trait_frame,
             settled: Vec::new(),
         };
@@ -1305,89 +1175,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         survey
     }
 
-<<<<<<< HEAD
-    /// Enforce the bounds of the impl block a static call selected at `slots`,
-    /// what the call settled its parameters to, which no lookup filtered the
-    /// block by: now where they are decided, and once settled where they are
-    /// open.
-    fn enforce_static_block_bounds(&mut self, block: DefId, slots: &TypeArgMap, span: Span) {
-        self.require_impl_bounds_of(block, slots, span);
+    /// Enforce the bounds of the impl block a static call selected at `fill`,
+    /// what the call settled its header to, which no lookup filtered the block
+    /// by: now where they are decided, and once settled where they are open.
+    fn enforce_static_block_bounds(&mut self, block: DefId, fill: &HeaderFill, span: Span) {
+        self.require_impl_bounds_of(block, fill, span);
         let unmet =
             self.tysys
-                .unmet_slot_bound(&self.annotate_ctx, block, slots, Unsettled::MayHold);
-||||||| e47d91f21524
-    /// Enforce the bounds of the impl block a static call selected at the
-    /// receiver arguments it names, which no lookup filtered the block by:
-    /// now where they are decided, and once settled where they are open.
-    fn enforce_static_block_bounds(
-        &mut self,
-        block: Option<DefId>,
-        receiver_args: &[TypeId],
-        span: Span,
-    ) {
-        let Some(block) = block else {
-            return;
-        };
-        self.require_impl_bounds_at(block, ImplAsk::Positions(receiver_args), span);
-        let unmet = self
-            .tysys
-            .unmet_impl_bound(
-                &self.annotate_ctx,
-                block,
-                None,
-                Some(receiver_args),
-                Unsettled::MayHold,
-            )
-            .or_else(|| {
-                // A list past the receiver's positions spells the slots only
-                // the trait arguments name, whose bounds no position reaches.
-                if !self.tysys.type_table.borrow().impl_trait_sets_params(block) {
-                    return None;
-                }
-                let slots = self
-                    .tysys
-                    .impl_spelled_slots(&self.annotate_ctx, block, receiver_args);
-                self.tysys
-                    .unmet_slot_bound(&self.annotate_ctx, block, &slots, Unsettled::MayHold)
-            });
-=======
-    /// Enforce the bounds of the impl block a static call selected at the
-    /// receiver arguments it names, which no lookup filtered the block by:
-    /// now where they are decided, and once settled where they are open.
-    fn enforce_static_block_bounds(
-        &mut self,
-        block: Option<DefId>,
-        receiver_args: &[TypeId],
-        span: Span,
-    ) {
-        let Some(block) = block else {
-            return;
-        };
-        let ask = ImplAsk::Positions(receiver_args);
-        self.require_impl_bounds_at(block, ask, span);
-        let unmet = self
-            .tysys
-            .unmet_impl_bound(
-                &self.annotate_ctx,
-                block,
-                None,
-                Some(receiver_args),
-                Unsettled::MayHold,
-            )
-            .or_else(|| {
-                // A list past the receiver's positions spells the slots only
-                // the trait arguments name, whose bounds no position reaches.
-                if !self.tysys.type_table.borrow().impl_trait_sets_params(block) {
-                    return None;
-                }
-                let slots = self
-                    .tysys
-                    .impl_spelled_slots(&self.annotate_ctx, block, receiver_args);
-                let fill = self.tysys.header_fill(block, ask, slots);
-                self.tysys
-                    .unmet_slot_bound(&self.annotate_ctx, block, &fill, Unsettled::MayHold)
-            });
->>>>>>> origin/main
+                .unmet_slot_bound(&self.annotate_ctx, block, fill, Unsettled::MayHold);
         if let Some(unmet) = unmet {
             self.report_unmet(unmet, span);
         }
@@ -1413,40 +1208,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Vec<TypeId> {
         let instance_args = block
             .and_then(|block| {
-<<<<<<< HEAD
-                let given = (self.tysys).impl_spelled_slots(&self.annotate_ctx, block, positions);
-                self.enforce_static_block_bounds(block, &given, span);
-                self.slot_instance_args(block, given, params, args, return_type, span)
-||||||| e47d91f21524
-                let mut given =
-                    (self.tysys).impl_spelled_slots(&self.annotate_ctx, block, positions);
-                if !written.is_empty() {
-                    let written: TypeArgMap = written
-                        .iter()
-                        .map(|(&slot, &arg)| (slot, self.apply_infer_holes(arg)))
-                        .collect();
-                    self.owe_trait_arg_bounds(block, &given, &written, span);
-                    *return_type = (self.tysys.type_table.borrow_mut())
-                        .substitute_type_params(*return_type, &written);
-                    given.extend(written);
-                }
-                self.slot_instance_args(block, given, params, args, return_type, span)
-=======
                 let slots = (self.tysys).impl_spelled_slots(&self.annotate_ctx, block, positions);
-                let mut given =
-                    (self.tysys).header_fill(block, ImplAsk::Positions(positions), slots);
-                if !written.is_empty() {
-                    let written: TypeArgMap = written
-                        .iter()
-                        .map(|(&slot, &arg)| (slot, self.apply_infer_holes(arg)))
-                        .collect();
-                    self.owe_trait_arg_bounds(block, &given, &written, span);
-                    *return_type = (self.tysys.type_table.borrow_mut())
-                        .substitute_type_params(*return_type, &written);
-                    given = given.beside(&written);
-                }
+                let given = (self.tysys).header_fill(block, ImplAsk::Positions(positions), slots);
+                self.enforce_static_block_bounds(block, &given, span);
                 self.slot_instance_args(block, &given, params, args, return_type, span)
->>>>>>> origin/main
             })
             .unwrap_or_else(|| receiver_args.to_vec());
         *return_type = self.answer_frame_projections(*return_type);
@@ -1462,28 +1227,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         sig: &MethodSig,
         callee: StaticCallee,
         inferred: &mut [TypeId],
-<<<<<<< HEAD
-    ) {
-||||||| e47d91f21524
-    ) -> bool {
-=======
         args: &[TypeId],
         span: Span,
-    ) -> bool {
->>>>>>> origin/main
+    ) {
         if !sig.own_params.iter().any(|p| p.default.is_some()) {
             return;
         }
-<<<<<<< HEAD
-        let Some(receiver_type) = self.static_receiver_type(receiver) else {
+        let Some(receiver_type) = self.static_receiver_type(callee.receiver) else {
             return;
-||||||| e47d91f21524
-        let Some(receiver_type) = self.static_receiver_type(receiver) else {
-            return false;
-=======
-        let Some(receiver_type) = self.static_receiver_type(&callee.receiver.at_type(None)) else {
-            return false;
->>>>>>> origin/main
         };
         let declaring_module = Some(sig.defaults_module.clone());
         let trait_decl = self.tysys.signatures.declaring_trait(sig);
@@ -1497,16 +1248,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &frame,
             &sig.own_type_param_ids(),
             declaring_module,
-<<<<<<< HEAD
-            inferred,
-        );
-||||||| e47d91f21524
-            inferred,
-        )
-=======
             own,
-        )
->>>>>>> origin/main
+        );
     }
 
     /// [`Self::bind_method_type_args`] for a static whose arguments resolved

@@ -1326,15 +1326,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The bounds impl block `def` places on `slots`, what a call settled its
-    /// parameters to, owed where one of them names a variable.
-    pub(super) fn require_impl_bounds_of(&mut self, def: DefId, slots: &TypeArgMap, span: Span) {
+    /// The bounds impl block `def` places on its parameters at `fill`, what a
+    /// call settled its header to, owed where one of them names a variable.
+    pub(super) fn require_impl_bounds_of(&mut self, def: DefId, fill: &HeaderFill, span: Span) {
         let open = {
             let table = self.tysys.type_table.borrow();
-            slots.values().any(|&ty| table.contains_infer_var(ty))
+            (fill.slots().values()).any(|&ty| table.contains_infer_var(ty))
         };
         if open {
-            self.defer_impl_bounds(def, slots, slots, span, OwedBounds::All);
+            self.defer_impl_bounds(def, fill, fill.slots(), span, OwedBounds::All);
         }
     }
 

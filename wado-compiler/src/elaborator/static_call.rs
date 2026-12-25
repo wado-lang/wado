@@ -537,26 +537,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(def) => (self.tysys).represent_newtype_in_type(ty, def, owner_key.decl()),
             None => ty,
         };
-<<<<<<< HEAD
         let arg_types: Option<Vec<TypeId>> =
-            (query.arg_types).map(|types| types.iter().map(|&t| at_link(self, t)).collect());
-||||||| e47d91f21524
-        let arg_types: Vec<TypeId> = query.arg_types.iter().map(|&t| at_link(self, t)).collect();
-=======
-        let arg_types: Vec<TypeId> = query.arg_types.iter().map(|&t| at_owner(t)).collect();
+            (query.arg_types).map(|types| types.iter().map(|&t| at_owner(t)).collect());
         let expected_return = query.expected_return.map(at_owner);
->>>>>>> origin/main
         let at = StaticQuery {
-<<<<<<< HEAD
             arg_types: arg_types.as_deref(),
-            expected_return: query.expected_return.map(|t| at_link(self, t)),
-||||||| e47d91f21524
-            arg_types: &arg_types,
-            expected_return: query.expected_return.map(|t| at_link(self, t)),
-=======
-            arg_types: &arg_types,
             expected_return,
->>>>>>> origin/main
             ..owner.query(&query)
         };
         let mut lookup = match offer {
