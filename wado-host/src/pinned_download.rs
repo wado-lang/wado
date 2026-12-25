@@ -247,8 +247,10 @@ fn tar_members(tar: &[u8], members: &[Member]) -> Result<Vec<Vec<u8>>> {
     {
         let text = |field: Range<usize>| {
             let field = &header[field];
-            let end = field.iter().position(|&b| b == 0).unwrap_or(field.len());
-            String::from_utf8_lossy(&field[..end]).trim().to_owned()
+            let text = field
+                .split_once(|&b| b == 0)
+                .map_or(field, |(text, _)| text);
+            String::from_utf8_lossy(text).trim().to_owned()
         };
         ensure!(
             header[257..262] == *b"ustar",

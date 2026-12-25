@@ -28,6 +28,7 @@
 
 use std::alloc::{Layout, alloc, dealloc};
 use std::future::Future;
+use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
@@ -324,7 +325,7 @@ fn encode(status: u32, payload: &[u8]) -> *const u8 {
 fn block_on<F: Future>(fut: F) -> F::Output {
     let waker = Waker::noop();
     let mut cx = Context::from_waker(waker);
-    let mut fut = Box::pin(fut);
+    let mut fut = pin!(fut);
     let Poll::Ready(v) = fut.as_mut().poll(&mut cx) else {
         panic!("future suspended, but the compiler host never yields");
     };
