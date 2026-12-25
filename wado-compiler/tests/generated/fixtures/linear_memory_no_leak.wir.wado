@@ -6327,31 +6327,15 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let q: u64;
     digit_count = offset + digit_count;
-<<<<<<< HEAD
-    b944: block {
-        l945: loop {
-            break_if b944 (digit_count - offset) < 2;
-||||||| ce392b9d82e
     b945: block {
         l946: loop {
             break_if b945 (digit_count - offset) < 2;
-=======
-    b946: block {
-        l947: loop {
-            break_if b946 (digit_count - offset) < 2;
->>>>>>> origin/main
             tens = local.tee pair(builtin::i32_wrap_i64(val - (local.tee q(val /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-<<<<<<< HEAD
-            continue l945;
-||||||| ce392b9d82e
             continue l946;
-=======
-            continue l947;
->>>>>>> origin/main
         };
     };
     if digit_count > offset {
@@ -6499,28 +6483,12 @@ fn "core:prelude/string.wado/utf8_prefix_end"(repr, start, len, char_count) {
     let seen: i32;
     end = 0;
     seen = 0;
-<<<<<<< HEAD
-    b981: block {
-        l982: loop {
-            break_if b981 ((end < len) & (seen < char_count)) == 0;
-||||||| ce392b9d82e
     b982: block {
         l983: loop {
             break_if b982 ((end < len) & (seen < char_count)) == 0;
-=======
-    b983: block {
-        l984: loop {
-            break_if b983 ((end < len) & (seen < char_count)) == 0;
->>>>>>> origin/main
             end = end + "core:prelude/string.wado/utf8_seq_len"(builtin::array_get_value<u8>(repr, start + end));
             seen = seen + 1;
-<<<<<<< HEAD
-            continue l982;
-||||||| ce392b9d82e
             continue l983;
-=======
-            continue l984;
->>>>>>> origin/main
         };
     };
     if end > len {
@@ -6535,83 +6503,35 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-<<<<<<< HEAD
-    b984: block {
-        l985: loop {
-            break_if b984 i > $licm_arith_9;
-||||||| ce392b9d82e
     b985: block {
         l986: loop {
             break_if b985 i > $licm_arith_9;
-=======
-    b986: block {
-        l987: loop {
-            break_if b986 i > $licm_arith_9;
->>>>>>> origin/main
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, local.tee at_5(src_start + i))), builtin::array_get_value<u8>(arr, at_5 + 1)), builtin::array_get_value<u8>(arr, at_5 + 2)), builtin::array_get_value<u8>(arr, at_5 + 3)), builtin::array_get_value<u8>(arr, at_5 + 4)), builtin::array_get_value<u8>(arr, at_5 + 5)), builtin::array_get_value<u8>(arr, at_5 + 6)), builtin::array_get_value<u8>(arr, at_5 + 7)), builtin::array_get_value<u8>(arr, at_5 + 8)), builtin::array_get_value<u8>(arr, at_5 + 9)), builtin::array_get_value<u8>(arr, at_5 + 10)), builtin::array_get_value<u8>(arr, at_5 + 11)), builtin::array_get_value<u8>(arr, at_5 + 12)), builtin::array_get_value<u8>(arr, at_5 + 13)), builtin::array_get_value<u8>(arr, at_5 + 14)), builtin::array_get_value<u8>(arr, at_5 + 15)));
             i = i + 16;
-<<<<<<< HEAD
-            continue l985;
-||||||| ce392b9d82e
             continue l986;
-=======
-            continue l987;
->>>>>>> origin/main
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, local.tee $licm_arith_9(src_start + i))) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 7)) << 56_i64));
         i = i + 8;
     }
-<<<<<<< HEAD
-    b987: block {
-        l988: loop {
-            break_if b987 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-||||||| ce392b9d82e
     b988: block {
         l989: loop {
             break_if b988 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-=======
-    b989: block {
-        l990: loop {
-            break_if b989 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
->>>>>>> origin/main
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-<<<<<<< HEAD
-            continue l988;
-||||||| ce392b9d82e
             continue l989;
-=======
-            continue l990;
->>>>>>> origin/main
         };
     };
-<<<<<<< HEAD
-    b989: block {
-        l990: loop {
-            break_if b989 i >= len;
-||||||| ce392b9d82e
     b990: block {
         l991: loop {
             break_if b990 i >= len;
-=======
-    b991: block {
-        l992: loop {
-            break_if b991 i >= len;
->>>>>>> origin/main
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-<<<<<<< HEAD
-            continue l990;
-||||||| ce392b9d82e
             continue l991;
-=======
-            continue l992;
->>>>>>> origin/main
         };
     };
 }
@@ -6657,13 +6577,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     }
     ptr_13 = builtin::i32_wrap_i64("core:rt/gc_array_to_memory"($mv$data$repr, 0, local.tee ptr_13("mem/realloc"(0, 0, 1, $mv$data$end)), $mv$data$end); builtin::i64_extend_i32_u(ptr_13) | (builtin::i64_extend_i32_s($mv$data$end) << 32_i64));
     taken = 0;
-<<<<<<< HEAD
-    l992: loop {
-||||||| ce392b9d82e
     l993: loop {
-=======
-    l994: loop {
->>>>>>> origin/main
         record = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
             if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19($mv$data$end - taken), 268435455))) != -1 {
                 break $inline_cm_stream_write_once_4: count_19;
@@ -6691,13 +6605,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
             return count_19;
         }
-<<<<<<< HEAD
-        continue l992;
-||||||| ce392b9d82e
         continue l993;
-=======
-        continue l994;
->>>>>>> origin/main
     };
 }
 
@@ -6761,21 +6669,9 @@ fn "core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$sroa
     } else {
         unreachable;
     }).0;
-<<<<<<< HEAD
-    b1008: block {
-||||||| ce392b9d82e
-    b1009: block {
-=======
-    b1011: block {
->>>>>>> origin/main
+    b1010: block {
         loop {
-<<<<<<< HEAD
-            break b1008;
-||||||| ce392b9d82e
-            break b1009;
-=======
-            break b1011;
->>>>>>> origin/main
+            break b1010;
         };
     };
     if @unlikely($v_19_38 != $mv$input$used) {
@@ -6798,19 +6694,9 @@ fn "core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$sroa
         cold_path;
         "core:deflate/core:deflate/Output::to_list$cold0$sroa[self.len]"($v_19_38, $mv$input$used);
         unreachable;
-<<<<<<< HEAD
-    }; $mv$input$used = output_3.bytes.block.ptr; $mv$input$repr = builtin::array_new<u8>($v_19_38); $mv$$vr_15$0 = 0; $mv$$vr_15$1 = $v_19_38 - 8; b1016: block {
-        l1017: loop {
-            break_if b1016 $mv$$vr_15$0 > $mv$$vr_15$1;
-||||||| ce392b9d82e
-    }; $mv$input$used = output_3.bytes.block.ptr; $mv$input$repr = builtin::array_new<u8>($v_19_38); $mv$$vr_15$0 = 0; $mv$$vr_15$1 = $v_19_38 - 8; b1017: block {
-        l1018: loop {
-            break_if b1017 $mv$$vr_15$0 > $mv$$vr_15$1;
-=======
-    }; $mv$input$used = output_3.bytes.block.ptr; $mv$input$repr = builtin::array_new<u8>($v_19_38); $mv$$vr_15$0 = 0; $mv$$vr_15$1 = $v_19_38 - 8; b1019: block {
-        l1020: loop {
-            break_if b1019 $mv$$vr_15$0 > $mv$$vr_15$1;
->>>>>>> origin/main
+    }; $mv$input$used = output_3.bytes.block.ptr; $mv$input$repr = builtin::array_new<u8>($v_19_38); $mv$$vr_15$0 = 0; $mv$$vr_15$1 = $v_19_38 - 8; b1018: block {
+        l1019: loop {
+            break_if b1018 $mv$$vr_15$0 > $mv$$vr_15$1;
             builtin::array_set<u8>($mv$input$repr, $mv$$vr_15$0, builtin::i32_wrap_i64(local.tee w(builtin::load_i64($mv$input$used + $mv$$vr_15$0))));
             builtin::array_set<u8>($mv$input$repr, $mv$$vr_15$0 + 1, builtin::i32_wrap_i64(w >> 8_i64));
             builtin::array_set<u8>($mv$input$repr, $mv$$vr_15$0 + 2, builtin::i32_wrap_i64(w >> 16_i64));
@@ -6820,36 +6706,14 @@ fn "core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$sroa
             builtin::array_set<u8>($mv$input$repr, $mv$$vr_15$0 + 6, builtin::i32_wrap_i64(w >> 48_i64));
             builtin::array_set<u8>($mv$input$repr, $mv$$vr_15$0 + 7, builtin::i32_wrap_i64(w >> 56_i64));
             $mv$$vr_15$0 = $mv$$vr_15$0 + 8;
-<<<<<<< HEAD
-            continue l1017;
-||||||| ce392b9d82e
-            continue l1018;
-=======
-            continue l1020;
->>>>>>> origin/main
+            continue l1019;
         };
-<<<<<<< HEAD
-    }; b1018: block {
-        l1019: loop {
-            break_if b1018 $mv$$vr_15$0 >= $v_19_38;
-||||||| ce392b9d82e
-    }; b1019: block {
-        l1020: loop {
-            break_if b1019 $mv$$vr_15$0 >= $v_19_38;
-=======
-    }; b1021: block {
-        l1022: loop {
-            break_if b1021 $mv$$vr_15$0 >= $v_19_38;
->>>>>>> origin/main
+    }; b1020: block {
+        l1021: loop {
+            break_if b1020 $mv$$vr_15$0 >= $v_19_38;
             builtin::array_set<u8>($mv$input$repr, $mv$$vr_15$0, builtin::load_u8($mv$input$used + $mv$$vr_15$0));
             $mv$$vr_15$0 = $mv$$vr_15$0 + 1;
-<<<<<<< HEAD
-            continue l1019;
-||||||| ce392b9d82e
-            continue l1020;
-=======
-            continue l1022;
->>>>>>> origin/main
+            continue l1021;
         };
     }; struct.new "core:prelude/list.wado//List<u8>" { repr: $mv$input$repr, used: $v_19_38 }, 2: 0 };
     if ref.is_null(output_3) == 0 {
@@ -6899,28 +6763,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u8>$dae[st
     i = 0;
     $licm_buf_35 = f.buf;
     $licm_arith_36 = limit >= 0;
-<<<<<<< HEAD
-    b1027: block {
-        l1028: loop {
-            break_if b1027 i >= end;
-||||||| ce392b9d82e
-    b1028: block {
-        l1029: loop {
-            break_if b1028 i >= end;
-=======
-    b1030: block {
-        l1031: loop {
-            break_if b1030 i >= end;
->>>>>>> origin/main
+    b1029: block {
+        l1030: loop {
+            break_if b1029 i >= end;
             if select i32($licm_arith_36, shown >= limit, 0) {
                 truncated = 1;
-<<<<<<< HEAD
-                break b1027;
-||||||| ce392b9d82e
-                break b1028;
-=======
-                break b1030;
->>>>>>> origin/main
+                break b1029;
             }
             if shown > 0 {
                 "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($licm_buf_35, global:core:prelude/array.wado::$const_obj_10);
@@ -6928,13 +6776,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u8>$dae[st
             "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(builtin::array_get_value<u8>(repr, i), f);
             shown = shown + 1;
             i = i + 1;
-<<<<<<< HEAD
-            continue l1028;
-||||||| ce392b9d82e
-            continue l1029;
-=======
-            continue l1031;
->>>>>>> origin/main
+            continue l1030;
         };
     };
     if truncated {
@@ -6963,41 +6805,19 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<u8>$da
     i = 0;
     $licm_buf_27 = f.buf;
     $licm_arith_28 = limit >= 0;
-<<<<<<< HEAD
-    b1034: block {
-        l1035: loop {
-            break_if b1034 i >= end;
-||||||| ce392b9d82e
-    b1035: block {
-        l1036: loop {
-            break_if b1035 i >= end;
-=======
-    b1037: block {
-        l1038: loop {
-            break_if b1037 i >= end;
->>>>>>> origin/main
+    b1036: block {
+        l1037: loop {
+            break_if b1036 i >= end;
             if select i32($licm_arith_28, shown >= limit, 0) {
                 truncated = 1;
-<<<<<<< HEAD
-                break b1034;
-||||||| ce392b9d82e
-                break b1035;
-=======
-                break b1037;
->>>>>>> origin/main
+                break b1036;
             }
             "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
             "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(builtin::array_get_value<u8>(repr, i), f);
             "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"($licm_buf_27, 44);
             shown = shown + 1;
             i = i + 1;
-<<<<<<< HEAD
-            continue l1035;
-||||||| ce392b9d82e
-            continue l1036;
-=======
-            continue l1038;
->>>>>>> origin/main
+            continue l1037;
         };
     };
     if truncated {
@@ -7714,25 +7534,11 @@ fn "core:deflate/build_huffman_tree$specialized0$dae[max_sym,max_bits]"($mv$freq
     $licm_repr_74 = leaves.repr;
     $hfs_used_73 = 0;
     if $mv$freqs$used >= 286 {
-<<<<<<< HEAD
-        b1065: block {
-            l1066: loop {
-||||||| ce392b9d82e
-        b1066: block {
-            l1067: loop {
-=======
-        b1068: block {
-            l1069: loop {
->>>>>>> origin/main
+        b1067: block {
+            l1068: loop {
                 if i >= 286 {
                     leaves.used = $hfs_used_73;
-<<<<<<< HEAD
-                    break b1065;
-||||||| ce392b9d82e
-                    break b1066;
-=======
-                    break b1068;
->>>>>>> origin/main
+                    break b1067;
                 }
                 if builtin::array_get_value<i32>($mv$freqs$repr, i) > 0 {
                     value_35 = struct.new "tuple//[i32, i32, i32]" { 0: 0, 1: builtin::array_get_value<i32>($mv$freqs$repr, i), 2: i };
@@ -7746,35 +7552,15 @@ fn "core:deflate/build_huffman_tree$specialized0$dae[max_sym,max_bits]"($mv$freq
                     $hfs_used_73 = $hfs_used_73 + 1;
                 }
                 i = i + 1;
-<<<<<<< HEAD
-                continue l1066;
-||||||| ce392b9d82e
-                continue l1067;
-=======
-                continue l1069;
->>>>>>> origin/main
+                continue l1068;
             };
         };
     } else {
-<<<<<<< HEAD
-        b1070: block {
-            l1071: loop {
-||||||| ce392b9d82e
-        b1071: block {
-            l1072: loop {
-=======
-        b1073: block {
-            l1074: loop {
->>>>>>> origin/main
+        b1072: block {
+            l1073: loop {
                 if i >= 286 {
                     leaves.used = $hfs_used_73;
-<<<<<<< HEAD
-                    break b1070;
-||||||| ce392b9d82e
-                    break b1071;
-=======
-                    break b1073;
->>>>>>> origin/main
+                    break b1072;
                 }
                 if @unlikely(i >= $mv$freqs$used) {
                     cold_path;
@@ -7793,13 +7579,7 @@ fn "core:deflate/build_huffman_tree$specialized0$dae[max_sym,max_bits]"($mv$freq
                     $hfs_used_73 = $hfs_used_73 + 1;
                 }
                 i = i + 1;
-<<<<<<< HEAD
-                continue l1071;
-||||||| ce392b9d82e
-                continue l1072;
-=======
-                continue l1074;
->>>>>>> origin/main
+                continue l1073;
             };
         };
     }
@@ -7844,25 +7624,11 @@ fn "core:deflate/build_huffman_tree$specialized1$dae[max_sym,max_bits]"($mv$freq
     $licm_repr_74 = leaves.repr;
     $hfs_used_73 = 0;
     if $mv$freqs$used >= 30 {
-<<<<<<< HEAD
-        b1081: block {
-            l1082: loop {
-||||||| ce392b9d82e
-        b1082: block {
-            l1083: loop {
-=======
-        b1084: block {
-            l1085: loop {
->>>>>>> origin/main
+        b1083: block {
+            l1084: loop {
                 if i >= 30 {
                     leaves.used = $hfs_used_73;
-<<<<<<< HEAD
-                    break b1081;
-||||||| ce392b9d82e
-                    break b1082;
-=======
-                    break b1084;
->>>>>>> origin/main
+                    break b1083;
                 }
                 if builtin::array_get_value<i32>($mv$freqs$repr, i) > 0 {
                     value_35 = struct.new "tuple//[i32, i32, i32]" { 0: 0, 1: builtin::array_get_value<i32>($mv$freqs$repr, i), 2: i };
@@ -7876,35 +7642,15 @@ fn "core:deflate/build_huffman_tree$specialized1$dae[max_sym,max_bits]"($mv$freq
                     $hfs_used_73 = $hfs_used_73 + 1;
                 }
                 i = i + 1;
-<<<<<<< HEAD
-                continue l1082;
-||||||| ce392b9d82e
-                continue l1083;
-=======
-                continue l1085;
->>>>>>> origin/main
+                continue l1084;
             };
         };
     } else {
-<<<<<<< HEAD
-        b1086: block {
-            l1087: loop {
-||||||| ce392b9d82e
-        b1087: block {
-            l1088: loop {
-=======
-        b1089: block {
-            l1090: loop {
->>>>>>> origin/main
+        b1088: block {
+            l1089: loop {
                 if i >= 30 {
                     leaves.used = $hfs_used_73;
-<<<<<<< HEAD
-                    break b1086;
-||||||| ce392b9d82e
-                    break b1087;
-=======
-                    break b1089;
->>>>>>> origin/main
+                    break b1088;
                 }
                 if @unlikely(i >= $mv$freqs$used) {
                     cold_path;
@@ -7923,13 +7669,7 @@ fn "core:deflate/build_huffman_tree$specialized1$dae[max_sym,max_bits]"($mv$freq
                     $hfs_used_73 = $hfs_used_73 + 1;
                 }
                 i = i + 1;
-<<<<<<< HEAD
-                continue l1087;
-||||||| ce392b9d82e
-                continue l1088;
-=======
-                continue l1090;
->>>>>>> origin/main
+                continue l1089;
             };
         };
     }
@@ -7973,19 +7713,9 @@ fn "core:deflate/gen_huffman_codes$specialized0$dae[max_sym,max_bits]"($mv$lengt
     repr_37 = builtin::array_new<i32>(16);
     i_2 = 0;
     if 286 <= $mv$lengths$used {
-<<<<<<< HEAD
-        b1097: block {
-            l1098: loop {
-                break_if b1097 i_2 >= 286;
-||||||| ce392b9d82e
-        b1098: block {
-            l1099: loop {
-                break_if b1098 i_2 >= 286;
-=======
-        b1100: block {
-            l1101: loop {
-                break_if b1100 i_2 >= 286;
->>>>>>> origin/main
+        b1099: block {
+            l1100: loop {
+                break_if b1099 i_2 >= 286;
                 if @unlikely(local.tee $ca_1(builtin::array_get_value<u8>($mv$lengths$repr, i_2)) >= 16) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1987"), used: 17 });
@@ -7993,29 +7723,13 @@ fn "core:deflate/gen_huffman_codes$specialized0$dae[max_sym,max_bits]"($mv$lengt
                 }
                 builtin::array_set<i32>(repr_37, $ca_1, builtin::array_get_value<i32>(repr_37, $ca_1) + 1);
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1098;
-||||||| ce392b9d82e
-                continue l1099;
-=======
-                continue l1101;
->>>>>>> origin/main
+                continue l1100;
             };
         };
     } else {
-<<<<<<< HEAD
-        b1100: block {
-            l1101: loop {
-                break_if b1100 i_2 >= 286;
-||||||| ce392b9d82e
-        b1101: block {
-            l1102: loop {
-                break_if b1101 i_2 >= 286;
-=======
-        b1103: block {
-            l1104: loop {
-                break_if b1103 i_2 >= 286;
->>>>>>> origin/main
+        b1102: block {
+            l1103: loop {
+                break_if b1102 i_2 >= 286;
                 if @unlikely(i_2 >= $mv$lengths$used) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i_2, $mv$lengths$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1987"), used: 17 });
@@ -8028,13 +7742,7 @@ fn "core:deflate/gen_huffman_codes$specialized0$dae[max_sym,max_bits]"($mv$lengt
                 }
                 builtin::array_set<i32>(repr_37, $ca_1, builtin::array_get_value<i32>(repr_37, $ca_1) + 1);
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1101;
-||||||| ce392b9d82e
-                continue l1102;
-=======
-                continue l1104;
->>>>>>> origin/main
+                continue l1103;
             };
         };
     }
@@ -8042,41 +7750,9 @@ fn "core:deflate/gen_huffman_codes$specialized0$dae[max_sym,max_bits]"($mv$lengt
     i_2 = 0;
     builtin::array_set<i32>(repr_37, 0, 0);
     $ca_1 = 1;
-<<<<<<< HEAD
-    b1104: block {
-        l1105: loop {
-            break_if b1104 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
-            builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            $ca_1 = $ca_1 + 1;
-            continue l1105;
-        };
-    };
     b1106: block {
         l1107: loop {
-            break_if b1106 $ca_1 > 15;
-||||||| ce392b9d82e
-    b1105: block {
-        l1106: loop {
-            break_if b1105 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
-            builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            $ca_1 = $ca_1 + 1;
-            continue l1106;
-        };
-    };
-    b1107: block {
-        l1108: loop {
-            break_if b1107 $ca_1 > 15;
-=======
-    b1107: block {
-        l1108: loop {
-            break_if b1107 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
->>>>>>> origin/main
+            break_if b1106 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
             builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
@@ -8085,63 +7761,33 @@ fn "core:deflate/gen_huffman_codes$specialized0$dae[max_sym,max_bits]"($mv$lengt
             continue l1107;
         };
     };
-    b1109: block {
-        l1110: loop {
-            break_if b1109 $ca_1 > 15;
+    b1108: block {
+        l1109: loop {
+            break_if b1108 $ca_1 > 15;
             builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             $ca_1 = $ca_1 + 1;
-            continue l1110;
+            continue l1109;
         };
     };
     repr_37 = builtin::array_new<i32>(286);
     i_2 = 0;
     if $mv$lengths$used >= 286 {
-<<<<<<< HEAD
-        b1109: block {
-            l1110: loop {
-                break_if b1109 i_2 >= 286;
-||||||| ce392b9d82e
-        b1110: block {
-            l1111: loop {
-                break_if b1110 i_2 >= 286;
-=======
-        b1112: block {
-            l1113: loop {
-                break_if b1112 i_2 >= 286;
->>>>>>> origin/main
+        b1111: block {
+            l1112: loop {
+                break_if b1111 i_2 >= 286;
                 value_46 = local.tee $ca_1(builtin::array_get_value<u8>($mv$lengths$repr, i_2)) >= 16;
                 if $ca_1 != 0 {
                     builtin::array_set<i32>(repr_37, i_2, (if @unlikely(value_46) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2002"), used: 17 });
                         unreachable;
-<<<<<<< HEAD
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1113: block {
-                        l1114: loop {
-||||||| ce392b9d82e
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1114: block {
-                        l1115: loop {
-=======
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1116: block {
-                        l1117: loop {
->>>>>>> origin/main
+                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1115: block {
+                        l1116: loop {
                             res = res | (code_109 & 1);
                             code_109 = code_109 >>u 1;
-<<<<<<< HEAD
-                            break_if b1113 local.tee l(l - 1) <= 0;
-||||||| ce392b9d82e
-                            break_if b1114 local.tee l(l - 1) <= 0;
-=======
-                            break_if b1116 local.tee l(l - 1) <= 0;
->>>>>>> origin/main
+                            break_if b1115 local.tee l(l - 1) <= 0;
                             res = res << 1;
-<<<<<<< HEAD
-                            continue l1114;
-||||||| ce392b9d82e
-                            continue l1115;
-=======
-                            continue l1117;
->>>>>>> origin/main
+                            continue l1116;
                         };
                     }; res & 65535) | (($ca_1 & 255) << 16));
                     if @unlikely(value_46) {
@@ -8158,29 +7804,13 @@ fn "core:deflate/gen_huffman_codes$specialized0$dae[max_sym,max_bits]"($mv$lengt
                     builtin::array_set<u32>(repr_63, $ca_1, code_109);
                 }
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1110;
-||||||| ce392b9d82e
-                continue l1111;
-=======
-                continue l1113;
->>>>>>> origin/main
+                continue l1112;
             };
         };
     } else {
-<<<<<<< HEAD
-        b1117: block {
-            l1118: loop {
-                break_if b1117 i_2 >= 286;
-||||||| ce392b9d82e
-        b1118: block {
-            l1119: loop {
-                break_if b1118 i_2 >= 286;
-=======
-        b1120: block {
-            l1121: loop {
-                break_if b1120 i_2 >= 286;
->>>>>>> origin/main
+        b1119: block {
+            l1120: loop {
+                break_if b1119 i_2 >= 286;
                 value_46 = local.tee $ca_1(if @unlikely(i_2 >= $mv$lengths$used) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i_2, $mv$lengths$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2000"), used: 17 });
@@ -8191,33 +7821,13 @@ fn "core:deflate/gen_huffman_codes$specialized0$dae[max_sym,max_bits]"($mv$lengt
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2002"), used: 17 });
                         unreachable;
-<<<<<<< HEAD
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1122: block {
-                        l1123: loop {
-||||||| ce392b9d82e
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1123: block {
-                        l1124: loop {
-=======
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1125: block {
-                        l1126: loop {
->>>>>>> origin/main
+                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1124: block {
+                        l1125: loop {
                             res = res | (code_109 & 1);
                             code_109 = code_109 >>u 1;
-<<<<<<< HEAD
-                            break_if b1122 local.tee l(l - 1) <= 0;
-||||||| ce392b9d82e
-                            break_if b1123 local.tee l(l - 1) <= 0;
-=======
-                            break_if b1125 local.tee l(l - 1) <= 0;
->>>>>>> origin/main
+                            break_if b1124 local.tee l(l - 1) <= 0;
                             res = res << 1;
-<<<<<<< HEAD
-                            continue l1123;
-||||||| ce392b9d82e
-                            continue l1124;
-=======
-                            continue l1126;
->>>>>>> origin/main
+                            continue l1125;
                         };
                     }; res & 65535) | (($ca_1 & 255) << 16));
                     if @unlikely(value_46) {
@@ -8234,13 +7844,7 @@ fn "core:deflate/gen_huffman_codes$specialized0$dae[max_sym,max_bits]"($mv$lengt
                     builtin::array_set<u32>(repr_63, $ca_1, code_109);
                 }
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1118;
-||||||| ce392b9d82e
-                continue l1119;
-=======
-                continue l1121;
->>>>>>> origin/main
+                continue l1120;
             };
         };
     }
@@ -8259,19 +7863,9 @@ fn "core:deflate/gen_huffman_codes$specialized1$dae[max_sym,max_bits]"($mv$lengt
     repr_37 = builtin::array_new<i32>(16);
     i_2 = 0;
     if 30 <= $mv$lengths$used {
-<<<<<<< HEAD
-        b1127: block {
-            l1128: loop {
-                break_if b1127 i_2 >= 30;
-||||||| ce392b9d82e
-        b1128: block {
-            l1129: loop {
-                break_if b1128 i_2 >= 30;
-=======
-        b1130: block {
-            l1131: loop {
-                break_if b1130 i_2 >= 30;
->>>>>>> origin/main
+        b1129: block {
+            l1130: loop {
+                break_if b1129 i_2 >= 30;
                 if @unlikely(local.tee $ca_1(builtin::array_get_value<u8>($mv$lengths$repr, i_2)) >= 16) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1987"), used: 17 });
@@ -8279,29 +7873,13 @@ fn "core:deflate/gen_huffman_codes$specialized1$dae[max_sym,max_bits]"($mv$lengt
                 }
                 builtin::array_set<i32>(repr_37, $ca_1, builtin::array_get_value<i32>(repr_37, $ca_1) + 1);
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1128;
-||||||| ce392b9d82e
-                continue l1129;
-=======
-                continue l1131;
->>>>>>> origin/main
+                continue l1130;
             };
         };
     } else {
-<<<<<<< HEAD
-        b1130: block {
-            l1131: loop {
-                break_if b1130 i_2 >= 30;
-||||||| ce392b9d82e
-        b1131: block {
-            l1132: loop {
-                break_if b1131 i_2 >= 30;
-=======
-        b1133: block {
-            l1134: loop {
-                break_if b1133 i_2 >= 30;
->>>>>>> origin/main
+        b1132: block {
+            l1133: loop {
+                break_if b1132 i_2 >= 30;
                 if @unlikely(i_2 >= $mv$lengths$used) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i_2, $mv$lengths$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1987"), used: 17 });
@@ -8314,13 +7892,7 @@ fn "core:deflate/gen_huffman_codes$specialized1$dae[max_sym,max_bits]"($mv$lengt
                 }
                 builtin::array_set<i32>(repr_37, $ca_1, builtin::array_get_value<i32>(repr_37, $ca_1) + 1);
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1131;
-||||||| ce392b9d82e
-                continue l1132;
-=======
-                continue l1134;
->>>>>>> origin/main
+                continue l1133;
             };
         };
     }
@@ -8328,41 +7900,9 @@ fn "core:deflate/gen_huffman_codes$specialized1$dae[max_sym,max_bits]"($mv$lengt
     i_2 = 0;
     builtin::array_set<i32>(repr_37, 0, 0);
     $ca_1 = 1;
-<<<<<<< HEAD
-    b1134: block {
-        l1135: loop {
-            break_if b1134 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
-            builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            $ca_1 = $ca_1 + 1;
-            continue l1135;
-        };
-    };
     b1136: block {
         l1137: loop {
-            break_if b1136 $ca_1 > 15;
-||||||| ce392b9d82e
-    b1135: block {
-        l1136: loop {
-            break_if b1135 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
-            builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            $ca_1 = $ca_1 + 1;
-            continue l1136;
-        };
-    };
-    b1137: block {
-        l1138: loop {
-            break_if b1137 $ca_1 > 15;
-=======
-    b1137: block {
-        l1138: loop {
-            break_if b1137 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
->>>>>>> origin/main
+            break_if b1136 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
             builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
@@ -8371,63 +7911,33 @@ fn "core:deflate/gen_huffman_codes$specialized1$dae[max_sym,max_bits]"($mv$lengt
             continue l1137;
         };
     };
-    b1139: block {
-        l1140: loop {
-            break_if b1139 $ca_1 > 15;
+    b1138: block {
+        l1139: loop {
+            break_if b1138 $ca_1 > 15;
             builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             $ca_1 = $ca_1 + 1;
-            continue l1140;
+            continue l1139;
         };
     };
     repr_37 = builtin::array_new<i32>(30);
     i_2 = 0;
     if $mv$lengths$used >= 30 {
-<<<<<<< HEAD
-        b1139: block {
-            l1140: loop {
-                break_if b1139 i_2 >= 30;
-||||||| ce392b9d82e
-        b1140: block {
-            l1141: loop {
-                break_if b1140 i_2 >= 30;
-=======
-        b1142: block {
-            l1143: loop {
-                break_if b1142 i_2 >= 30;
->>>>>>> origin/main
+        b1141: block {
+            l1142: loop {
+                break_if b1141 i_2 >= 30;
                 value_46 = local.tee $ca_1(builtin::array_get_value<u8>($mv$lengths$repr, i_2)) >= 16;
                 if $ca_1 != 0 {
                     builtin::array_set<i32>(repr_37, i_2, (if @unlikely(value_46) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2002"), used: 17 });
                         unreachable;
-<<<<<<< HEAD
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1143: block {
-                        l1144: loop {
-||||||| ce392b9d82e
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1144: block {
-                        l1145: loop {
-=======
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1146: block {
-                        l1147: loop {
->>>>>>> origin/main
+                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1145: block {
+                        l1146: loop {
                             res = res | (code_109 & 1);
                             code_109 = code_109 >>u 1;
-<<<<<<< HEAD
-                            break_if b1143 local.tee l(l - 1) <= 0;
-||||||| ce392b9d82e
-                            break_if b1144 local.tee l(l - 1) <= 0;
-=======
-                            break_if b1146 local.tee l(l - 1) <= 0;
->>>>>>> origin/main
+                            break_if b1145 local.tee l(l - 1) <= 0;
                             res = res << 1;
-<<<<<<< HEAD
-                            continue l1144;
-||||||| ce392b9d82e
-                            continue l1145;
-=======
-                            continue l1147;
->>>>>>> origin/main
+                            continue l1146;
                         };
                     }; res & 65535) | (($ca_1 & 255) << 16));
                     if @unlikely(value_46) {
@@ -8444,29 +7954,13 @@ fn "core:deflate/gen_huffman_codes$specialized1$dae[max_sym,max_bits]"($mv$lengt
                     builtin::array_set<u32>(repr_63, $ca_1, code_109);
                 }
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1140;
-||||||| ce392b9d82e
-                continue l1141;
-=======
-                continue l1143;
->>>>>>> origin/main
+                continue l1142;
             };
         };
     } else {
-<<<<<<< HEAD
-        b1147: block {
-            l1148: loop {
-                break_if b1147 i_2 >= 30;
-||||||| ce392b9d82e
-        b1148: block {
-            l1149: loop {
-                break_if b1148 i_2 >= 30;
-=======
-        b1150: block {
-            l1151: loop {
-                break_if b1150 i_2 >= 30;
->>>>>>> origin/main
+        b1149: block {
+            l1150: loop {
+                break_if b1149 i_2 >= 30;
                 value_46 = local.tee $ca_1(if @unlikely(i_2 >= $mv$lengths$used) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i_2, $mv$lengths$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2000"), used: 17 });
@@ -8477,33 +7971,13 @@ fn "core:deflate/gen_huffman_codes$specialized1$dae[max_sym,max_bits]"($mv$lengt
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2002"), used: 17 });
                         unreachable;
-<<<<<<< HEAD
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1152: block {
-                        l1153: loop {
-||||||| ce392b9d82e
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1153: block {
-                        l1154: loop {
-=======
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1155: block {
-                        l1156: loop {
->>>>>>> origin/main
+                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1154: block {
+                        l1155: loop {
                             res = res | (code_109 & 1);
                             code_109 = code_109 >>u 1;
-<<<<<<< HEAD
-                            break_if b1152 local.tee l(l - 1) <= 0;
-||||||| ce392b9d82e
-                            break_if b1153 local.tee l(l - 1) <= 0;
-=======
-                            break_if b1155 local.tee l(l - 1) <= 0;
->>>>>>> origin/main
+                            break_if b1154 local.tee l(l - 1) <= 0;
                             res = res << 1;
-<<<<<<< HEAD
-                            continue l1153;
-||||||| ce392b9d82e
-                            continue l1154;
-=======
-                            continue l1156;
->>>>>>> origin/main
+                            continue l1155;
                         };
                     }; res & 65535) | (($ca_1 & 255) << 16));
                     if @unlikely(value_46) {
@@ -8520,13 +7994,7 @@ fn "core:deflate/gen_huffman_codes$specialized1$dae[max_sym,max_bits]"($mv$lengt
                     builtin::array_set<u32>(repr_63, $ca_1, code_109);
                 }
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1148;
-||||||| ce392b9d82e
-                continue l1149;
-=======
-                continue l1151;
->>>>>>> origin/main
+                continue l1150;
             };
         };
     }
@@ -8545,19 +8013,9 @@ fn "core:deflate/gen_huffman_codes$specialized2$dae[max_sym,max_bits]"($mv$lengt
     repr_37 = builtin::array_new<i32>(8);
     i_2 = 0;
     if 19 <= $mv$lengths$used {
-<<<<<<< HEAD
-        b1157: block {
-            l1158: loop {
-                break_if b1157 i_2 >= 19;
-||||||| ce392b9d82e
-        b1158: block {
-            l1159: loop {
-                break_if b1158 i_2 >= 19;
-=======
-        b1160: block {
-            l1161: loop {
-                break_if b1160 i_2 >= 19;
->>>>>>> origin/main
+        b1159: block {
+            l1160: loop {
+                break_if b1159 i_2 >= 19;
                 if @unlikely(local.tee $ca_1(builtin::array_get_value<u8>($mv$lengths$repr, i_2)) >= 8) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1987"), used: 17 });
@@ -8565,29 +8023,13 @@ fn "core:deflate/gen_huffman_codes$specialized2$dae[max_sym,max_bits]"($mv$lengt
                 }
                 builtin::array_set<i32>(repr_37, $ca_1, builtin::array_get_value<i32>(repr_37, $ca_1) + 1);
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1158;
-||||||| ce392b9d82e
-                continue l1159;
-=======
-                continue l1161;
->>>>>>> origin/main
+                continue l1160;
             };
         };
     } else {
-<<<<<<< HEAD
-        b1160: block {
-            l1161: loop {
-                break_if b1160 i_2 >= 19;
-||||||| ce392b9d82e
-        b1161: block {
-            l1162: loop {
-                break_if b1161 i_2 >= 19;
-=======
-        b1163: block {
-            l1164: loop {
-                break_if b1163 i_2 >= 19;
->>>>>>> origin/main
+        b1162: block {
+            l1163: loop {
+                break_if b1162 i_2 >= 19;
                 if @unlikely(i_2 >= $mv$lengths$used) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i_2, $mv$lengths$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1987"), used: 17 });
@@ -8600,13 +8042,7 @@ fn "core:deflate/gen_huffman_codes$specialized2$dae[max_sym,max_bits]"($mv$lengt
                 }
                 builtin::array_set<i32>(repr_37, $ca_1, builtin::array_get_value<i32>(repr_37, $ca_1) + 1);
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1161;
-||||||| ce392b9d82e
-                continue l1162;
-=======
-                continue l1164;
->>>>>>> origin/main
+                continue l1163;
             };
         };
     }
@@ -8614,41 +8050,9 @@ fn "core:deflate/gen_huffman_codes$specialized2$dae[max_sym,max_bits]"($mv$lengt
     i_2 = 0;
     builtin::array_set<i32>(repr_37, 0, 0);
     $ca_1 = 1;
-<<<<<<< HEAD
-    b1164: block {
-        l1165: loop {
-            break_if b1164 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 7_i64;
-            builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            $ca_1 = $ca_1 + 1;
-            continue l1165;
-        };
-    };
     b1166: block {
         l1167: loop {
-            break_if b1166 $ca_1 > 7;
-||||||| ce392b9d82e
-    b1165: block {
-        l1166: loop {
-            break_if b1165 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 7_i64;
-            builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            $ca_1 = $ca_1 + 1;
-            continue l1166;
-        };
-    };
-    b1167: block {
-        l1168: loop {
-            break_if b1167 $ca_1 > 7;
-=======
-    b1167: block {
-        l1168: loop {
-            break_if b1167 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 7_i64;
->>>>>>> origin/main
+            break_if b1166 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 7_i64;
             builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
@@ -8657,63 +8061,33 @@ fn "core:deflate/gen_huffman_codes$specialized2$dae[max_sym,max_bits]"($mv$lengt
             continue l1167;
         };
     };
-    b1169: block {
-        l1170: loop {
-            break_if b1169 $ca_1 > 7;
+    b1168: block {
+        l1169: loop {
+            break_if b1168 $ca_1 > 7;
             builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             $ca_1 = $ca_1 + 1;
-            continue l1170;
+            continue l1169;
         };
     };
     repr_37 = builtin::array_new<i32>(19);
     i_2 = 0;
     if $mv$lengths$used >= 19 {
-<<<<<<< HEAD
-        b1169: block {
-            l1170: loop {
-                break_if b1169 i_2 >= 19;
-||||||| ce392b9d82e
-        b1170: block {
-            l1171: loop {
-                break_if b1170 i_2 >= 19;
-=======
-        b1172: block {
-            l1173: loop {
-                break_if b1172 i_2 >= 19;
->>>>>>> origin/main
+        b1171: block {
+            l1172: loop {
+                break_if b1171 i_2 >= 19;
                 value_46 = local.tee $ca_1(builtin::array_get_value<u8>($mv$lengths$repr, i_2)) >= 8;
                 if $ca_1 != 0 {
                     builtin::array_set<i32>(repr_37, i_2, (if @unlikely(value_46) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2002"), used: 17 });
                         unreachable;
-<<<<<<< HEAD
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1173: block {
-                        l1174: loop {
-||||||| ce392b9d82e
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1174: block {
-                        l1175: loop {
-=======
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1176: block {
-                        l1177: loop {
->>>>>>> origin/main
+                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1175: block {
+                        l1176: loop {
                             res = res | (code_109 & 1);
                             code_109 = code_109 >>u 1;
-<<<<<<< HEAD
-                            break_if b1173 local.tee l(l - 1) <= 0;
-||||||| ce392b9d82e
-                            break_if b1174 local.tee l(l - 1) <= 0;
-=======
-                            break_if b1176 local.tee l(l - 1) <= 0;
->>>>>>> origin/main
+                            break_if b1175 local.tee l(l - 1) <= 0;
                             res = res << 1;
-<<<<<<< HEAD
-                            continue l1174;
-||||||| ce392b9d82e
-                            continue l1175;
-=======
-                            continue l1177;
->>>>>>> origin/main
+                            continue l1176;
                         };
                     }; res & 65535) | (($ca_1 & 255) << 16));
                     if @unlikely(value_46) {
@@ -8730,29 +8104,13 @@ fn "core:deflate/gen_huffman_codes$specialized2$dae[max_sym,max_bits]"($mv$lengt
                     builtin::array_set<u32>(repr_63, $ca_1, code_109);
                 }
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1170;
-||||||| ce392b9d82e
-                continue l1171;
-=======
-                continue l1173;
->>>>>>> origin/main
+                continue l1172;
             };
         };
     } else {
-<<<<<<< HEAD
-        b1177: block {
-            l1178: loop {
-                break_if b1177 i_2 >= 19;
-||||||| ce392b9d82e
-        b1178: block {
-            l1179: loop {
-                break_if b1178 i_2 >= 19;
-=======
-        b1180: block {
-            l1181: loop {
-                break_if b1180 i_2 >= 19;
->>>>>>> origin/main
+        b1179: block {
+            l1180: loop {
+                break_if b1179 i_2 >= 19;
                 value_46 = local.tee $ca_1(if @unlikely(i_2 >= $mv$lengths$used) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i_2, $mv$lengths$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2000"), used: 17 });
@@ -8763,33 +8121,13 @@ fn "core:deflate/gen_huffman_codes$specialized2$dae[max_sym,max_bits]"($mv$lengt
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2002"), used: 17 });
                         unreachable;
-<<<<<<< HEAD
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1182: block {
-                        l1183: loop {
-||||||| ce392b9d82e
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1183: block {
-                        l1184: loop {
-=======
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1185: block {
-                        l1186: loop {
->>>>>>> origin/main
+                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1184: block {
+                        l1185: loop {
                             res = res | (code_109 & 1);
                             code_109 = code_109 >>u 1;
-<<<<<<< HEAD
-                            break_if b1182 local.tee l(l - 1) <= 0;
-||||||| ce392b9d82e
-                            break_if b1183 local.tee l(l - 1) <= 0;
-=======
-                            break_if b1185 local.tee l(l - 1) <= 0;
->>>>>>> origin/main
+                            break_if b1184 local.tee l(l - 1) <= 0;
                             res = res << 1;
-<<<<<<< HEAD
-                            continue l1183;
-||||||| ce392b9d82e
-                            continue l1184;
-=======
-                            continue l1186;
->>>>>>> origin/main
+                            continue l1185;
                         };
                     }; res & 65535) | (($ca_1 & 255) << 16));
                     if @unlikely(value_46) {
@@ -8806,13 +8144,7 @@ fn "core:deflate/gen_huffman_codes$specialized2$dae[max_sym,max_bits]"($mv$lengt
                     builtin::array_set<u32>(repr_63, $ca_1, code_109);
                 }
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1178;
-||||||| ce392b9d82e
-                continue l1179;
-=======
-                continue l1181;
->>>>>>> origin/main
+                continue l1180;
             };
         };
     }
@@ -8836,19 +8168,9 @@ fn "core:deflate/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"($mv$lengt
     repr_37 = builtin::array_new<i32>(16);
     i_2 = 0;
     if 288 <= $mv$lengths$used {
-<<<<<<< HEAD
-        b1187: block {
-            l1188: loop {
-                break_if b1187 i_2 >= 288;
-||||||| ce392b9d82e
-        b1188: block {
-            l1189: loop {
-                break_if b1188 i_2 >= 288;
-=======
-        b1190: block {
-            l1191: loop {
-                break_if b1190 i_2 >= 288;
->>>>>>> origin/main
+        b1189: block {
+            l1190: loop {
+                break_if b1189 i_2 >= 288;
                 if @unlikely(local.tee $ca_1(builtin::array_get_value<u8>($mv$lengths$repr, i_2)) >= 16) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1987"), used: 17 });
@@ -8856,29 +8178,13 @@ fn "core:deflate/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"($mv$lengt
                 }
                 builtin::array_set<i32>(repr_37, $ca_1, builtin::array_get_value<i32>(repr_37, $ca_1) + 1);
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1188;
-||||||| ce392b9d82e
-                continue l1189;
-=======
-                continue l1191;
->>>>>>> origin/main
+                continue l1190;
             };
         };
     } else {
-<<<<<<< HEAD
-        b1190: block {
-            l1191: loop {
-                break_if b1190 i_2 >= 288;
-||||||| ce392b9d82e
-        b1191: block {
-            l1192: loop {
-                break_if b1191 i_2 >= 288;
-=======
-        b1193: block {
-            l1194: loop {
-                break_if b1193 i_2 >= 288;
->>>>>>> origin/main
+        b1192: block {
+            l1193: loop {
+                break_if b1192 i_2 >= 288;
                 if @unlikely(i_2 >= $mv$lengths$used) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i_2, $mv$lengths$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1987"), used: 17 });
@@ -8891,13 +8197,7 @@ fn "core:deflate/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"($mv$lengt
                 }
                 builtin::array_set<i32>(repr_37, $ca_1, builtin::array_get_value<i32>(repr_37, $ca_1) + 1);
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1191;
-||||||| ce392b9d82e
-                continue l1192;
-=======
-                continue l1194;
->>>>>>> origin/main
+                continue l1193;
             };
         };
     }
@@ -8905,41 +8205,9 @@ fn "core:deflate/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"($mv$lengt
     i_2 = 0;
     builtin::array_set<i32>(repr_37, 0, 0);
     $ca_1 = 1;
-<<<<<<< HEAD
-    b1194: block {
-        l1195: loop {
-            break_if b1194 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
-            builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            $ca_1 = $ca_1 + 1;
-            continue l1195;
-        };
-    };
     b1196: block {
         l1197: loop {
-            break_if b1196 $ca_1 > 15;
-||||||| ce392b9d82e
-    b1195: block {
-        l1196: loop {
-            break_if b1195 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
-            builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
-            $ca_1 = $ca_1 + 1;
-            continue l1196;
-        };
-    };
-    b1197: block {
-        l1198: loop {
-            break_if b1197 $ca_1 > 15;
-=======
-    b1197: block {
-        l1198: loop {
-            break_if b1197 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
->>>>>>> origin/main
+            break_if b1196 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
             builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             builtin::array_set<u32>(repr_63, local.tee $ca_1($ca_1 + 1), local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
@@ -8948,63 +8216,33 @@ fn "core:deflate/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"($mv$lengt
             continue l1197;
         };
     };
-    b1199: block {
-        l1200: loop {
-            break_if b1199 $ca_1 > 15;
+    b1198: block {
+        l1199: loop {
+            break_if b1198 $ca_1 > 15;
             builtin::array_set<u32>(repr_63, $ca_1, local.tee i_2((i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1));
             $ca_1 = $ca_1 + 1;
-            continue l1200;
+            continue l1199;
         };
     };
     repr_37 = builtin::array_new<i32>(288);
     i_2 = 0;
     if $mv$lengths$used >= 288 {
-<<<<<<< HEAD
-        b1199: block {
-            l1200: loop {
-                break_if b1199 i_2 >= 288;
-||||||| ce392b9d82e
-        b1200: block {
-            l1201: loop {
-                break_if b1200 i_2 >= 288;
-=======
-        b1202: block {
-            l1203: loop {
-                break_if b1202 i_2 >= 288;
->>>>>>> origin/main
+        b1201: block {
+            l1202: loop {
+                break_if b1201 i_2 >= 288;
                 value_46 = local.tee $ca_1(builtin::array_get_value<u8>($mv$lengths$repr, i_2)) >= 16;
                 if $ca_1 != 0 {
                     builtin::array_set<i32>(repr_37, i_2, (if @unlikely(value_46) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2002"), used: 17 });
                         unreachable;
-<<<<<<< HEAD
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1203: block {
-                        l1204: loop {
-||||||| ce392b9d82e
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1204: block {
-                        l1205: loop {
-=======
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1206: block {
-                        l1207: loop {
->>>>>>> origin/main
+                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1205: block {
+                        l1206: loop {
                             res = res | (code_109 & 1);
                             code_109 = code_109 >>u 1;
-<<<<<<< HEAD
-                            break_if b1203 local.tee l(l - 1) <= 0;
-||||||| ce392b9d82e
-                            break_if b1204 local.tee l(l - 1) <= 0;
-=======
-                            break_if b1206 local.tee l(l - 1) <= 0;
->>>>>>> origin/main
+                            break_if b1205 local.tee l(l - 1) <= 0;
                             res = res << 1;
-<<<<<<< HEAD
-                            continue l1204;
-||||||| ce392b9d82e
-                            continue l1205;
-=======
-                            continue l1207;
->>>>>>> origin/main
+                            continue l1206;
                         };
                     }; res & 65535) | (($ca_1 & 255) << 16));
                     if @unlikely(value_46) {
@@ -9021,29 +8259,13 @@ fn "core:deflate/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"($mv$lengt
                     builtin::array_set<u32>(repr_63, $ca_1, code_109);
                 }
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1200;
-||||||| ce392b9d82e
-                continue l1201;
-=======
-                continue l1203;
->>>>>>> origin/main
+                continue l1202;
             };
         };
     } else {
-<<<<<<< HEAD
-        b1207: block {
-            l1208: loop {
-                break_if b1207 i_2 >= 288;
-||||||| ce392b9d82e
-        b1208: block {
-            l1209: loop {
-                break_if b1208 i_2 >= 288;
-=======
-        b1210: block {
-            l1211: loop {
-                break_if b1210 i_2 >= 288;
->>>>>>> origin/main
+        b1209: block {
+            l1210: loop {
+                break_if b1209 i_2 >= 288;
                 value_46 = local.tee $ca_1(if @unlikely(i_2 >= $mv$lengths$used) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i_2, $mv$lengths$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2000"), used: 17 });
@@ -9054,33 +8276,13 @@ fn "core:deflate/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"($mv$lengt
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($ca_1, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:2002"), used: 17 });
                         unreachable;
-<<<<<<< HEAD
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1212: block {
-                        l1213: loop {
-||||||| ce392b9d82e
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1213: block {
-                        l1214: loop {
-=======
-                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1215: block {
-                        l1216: loop {
->>>>>>> origin/main
+                    }; code_109 = builtin::array_get_value<u32>(repr_63, $ca_1); res = 0; l = $ca_1; b1214: block {
+                        l1215: loop {
                             res = res | (code_109 & 1);
                             code_109 = code_109 >>u 1;
-<<<<<<< HEAD
-                            break_if b1212 local.tee l(l - 1) <= 0;
-||||||| ce392b9d82e
-                            break_if b1213 local.tee l(l - 1) <= 0;
-=======
-                            break_if b1215 local.tee l(l - 1) <= 0;
->>>>>>> origin/main
+                            break_if b1214 local.tee l(l - 1) <= 0;
                             res = res << 1;
-<<<<<<< HEAD
-                            continue l1213;
-||||||| ce392b9d82e
-                            continue l1214;
-=======
-                            continue l1216;
->>>>>>> origin/main
+                            continue l1215;
                         };
                     }; res & 65535) | (($ca_1 & 255) << 16));
                     if @unlikely(value_46) {
@@ -9097,13 +8299,7 @@ fn "core:deflate/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"($mv$lengt
                     builtin::array_set<u32>(repr_63, $ca_1, code_109);
                 }
                 i_2 = i_2 + 1;
-<<<<<<< HEAD
-                continue l1208;
-||||||| ce392b9d82e
-                continue l1209;
-=======
-                continue l1211;
->>>>>>> origin/main
+                continue l1210;
             };
         };
     }
@@ -9130,35 +8326,15 @@ fn "core:deflate/huffman_parents$specialized0$dae[max_sym]"($mv$leaves$repr, $mv
     leaf_idx = 0;
     merged_idx = 0;
     roots = $mv$leaves$used;
-<<<<<<< HEAD
-    b1216: block {
-        l1217: loop {
-            break_if b1216 roots <= 1;
-||||||| ce392b9d82e
-    b1217: block {
-        l1218: loop {
-            break_if b1217 roots <= 1;
-=======
-    b1219: block {
-        l1220: loop {
-            break_if b1219 roots <= 1;
->>>>>>> origin/main
+    b1218: block {
+        l1219: loop {
+            break_if b1218 roots <= 1;
             parent = 286 + $sroa_merged_used_95;
             freq = 0;
             k = 0;
-<<<<<<< HEAD
-            b1218: block {
-                l1219: loop {
-                    break_if b1218 k >= 2;
-||||||| ce392b9d82e
-            b1219: block {
-                l1220: loop {
-                    break_if b1219 k >= 2;
-=======
-            b1221: block {
-                l1222: loop {
-                    break_if b1221 k >= 2;
->>>>>>> origin/main
+            b1220: block {
+                l1221: loop {
+                    break_if b1220 k >= 2;
                     if (if leaf_idx < $mv$leaves$used -> i32 {
                         if merged_idx >= $sroa_merged_used_95 -> i32 {
                             1;
@@ -9191,13 +8367,7 @@ fn "core:deflate/huffman_parents$specialized0$dae[max_sym]"($mv$leaves$repr, $mv
                     }
                     builtin::array_set<i32>(repr, index_75, parent);
                     k = k + 1;
-<<<<<<< HEAD
-                    continue l1219;
-||||||| ce392b9d82e
-                    continue l1220;
-=======
-                    continue l1222;
->>>>>>> origin/main
+                    continue l1221;
                 };
             };
             value_85 = struct.new "tuple//[i32, i32]" { 0: freq, 1: parent };
@@ -9209,13 +8379,7 @@ fn "core:deflate/huffman_parents$specialized0$dae[max_sym]"($mv$leaves$repr, $mv
             builtin::array_set<ref "tuple//[i32, i32]">($sroa_merged_repr_94, $sroa_merged_used_95, value_85);
             $sroa_merged_used_95 = $sroa_merged_used_95 + 1;
             roots = roots - 1;
-<<<<<<< HEAD
-            continue l1217;
-||||||| ce392b9d82e
-            continue l1218;
-=======
-            continue l1220;
->>>>>>> origin/main
+            continue l1219;
         };
     };
     return struct.new "core:prelude/list.wado//List<i32>" { repr: repr, used: 573 };
@@ -9235,47 +8399,21 @@ fn "core:deflate/clamped_depths$specialized0$dae[max_bits]"($mv$leaves$repr, $mv
     p = 0;
     $licm_repr_79 = count.repr;
     $licm_repr_82 = ranked.repr;
-<<<<<<< HEAD
-    b1227: block {
-        l1228: loop {
-            break_if b1227 p >= $mv$leaves$used;
-||||||| ce392b9d82e
-    b1228: block {
-        l1229: loop {
-            break_if b1228 p >= $mv$leaves$used;
-=======
-    b1230: block {
-        l1231: loop {
-            break_if b1230 p >= $mv$leaves$used;
->>>>>>> origin/main
+    b1229: block {
+        l1230: loop {
+            break_if b1229 p >= $mv$leaves$used;
             node = builtin::array_get_value<ref "tuple//[i32, i32, i32]">($mv$leaves$repr, p).2;
             d_84 = 0;
-<<<<<<< HEAD
-            b1229: block {
-                l1230: loop {
-                    break_if b1229 if @unlikely(node >=u $mv$dad$used) {
-||||||| ce392b9d82e
-            b1230: block {
-                l1231: loop {
-                    break_if b1230 if @unlikely(node >=u $mv$dad$used) {
-=======
-            b1232: block {
-                l1233: loop {
-                    break_if b1232 if @unlikely(node >=u $mv$dad$used) {
->>>>>>> origin/main
+            b1231: block {
+                l1232: loop {
+                    break_if b1231 if @unlikely(node >=u $mv$dad$used) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(node, $mv$dad$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1883"), used: 17 });
                         unreachable;
                     }; builtin::array_get_value<i32>($mv$dad$repr, node) < 0;
                     d_84 = d_84 + 1;
                     node = builtin::array_get_value<i32>($mv$dad$repr, node);
-<<<<<<< HEAD
-                    continue l1230;
-||||||| ce392b9d82e
-                    continue l1231;
-=======
-                    continue l1233;
->>>>>>> origin/main
+                    continue l1232;
                 };
             };
             if @unlikely(local.tee node(select i32(d_84 < 15, d_84, 15)) >=u 16) {
@@ -9293,13 +8431,7 @@ fn "core:deflate/clamped_depths$specialized0$dae[max_bits]"($mv$leaves$repr, $mv
             builtin::array_set<ref "tuple//[i32, i32, i32]">($licm_repr_82, node, value_55);
             ranked.used = node + 1;
             p = p + 1;
-<<<<<<< HEAD
-            continue l1228;
-||||||| ce392b9d82e
-            continue l1229;
-=======
-            continue l1231;
->>>>>>> origin/main
+            continue l1230;
         };
     };
     return count, ranked;
@@ -9325,35 +8457,15 @@ fn "core:deflate/huffman_parents$specialized1$dae[max_sym]"($mv$leaves$repr, $mv
     leaf_idx = 0;
     merged_idx = 0;
     roots = $mv$leaves$used;
-<<<<<<< HEAD
-    b1234: block {
-        l1235: loop {
-            break_if b1234 roots <= 1;
-||||||| ce392b9d82e
-    b1235: block {
-        l1236: loop {
-            break_if b1235 roots <= 1;
-=======
-    b1237: block {
-        l1238: loop {
-            break_if b1237 roots <= 1;
->>>>>>> origin/main
+    b1236: block {
+        l1237: loop {
+            break_if b1236 roots <= 1;
             parent = 30 + $sroa_merged_used_95;
             freq = 0;
             k = 0;
-<<<<<<< HEAD
-            b1236: block {
-                l1237: loop {
-                    break_if b1236 k >= 2;
-||||||| ce392b9d82e
-            b1237: block {
-                l1238: loop {
-                    break_if b1237 k >= 2;
-=======
-            b1239: block {
-                l1240: loop {
-                    break_if b1239 k >= 2;
->>>>>>> origin/main
+            b1238: block {
+                l1239: loop {
+                    break_if b1238 k >= 2;
                     if (if leaf_idx < $mv$leaves$used -> i32 {
                         if merged_idx >= $sroa_merged_used_95 -> i32 {
                             1;
@@ -9386,13 +8498,7 @@ fn "core:deflate/huffman_parents$specialized1$dae[max_sym]"($mv$leaves$repr, $mv
                     }
                     builtin::array_set<i32>(repr, index_75, parent);
                     k = k + 1;
-<<<<<<< HEAD
-                    continue l1237;
-||||||| ce392b9d82e
-                    continue l1238;
-=======
-                    continue l1240;
->>>>>>> origin/main
+                    continue l1239;
                 };
             };
             value_85 = struct.new "tuple//[i32, i32]" { 0: freq, 1: parent };
@@ -9404,13 +8510,7 @@ fn "core:deflate/huffman_parents$specialized1$dae[max_sym]"($mv$leaves$repr, $mv
             builtin::array_set<ref "tuple//[i32, i32]">($sroa_merged_repr_94, $sroa_merged_used_95, value_85);
             $sroa_merged_used_95 = $sroa_merged_used_95 + 1;
             roots = roots - 1;
-<<<<<<< HEAD
-            continue l1235;
-||||||| ce392b9d82e
-            continue l1236;
-=======
-            continue l1238;
->>>>>>> origin/main
+            continue l1237;
         };
     };
     return struct.new "core:prelude/list.wado//List<i32>" { repr: repr, used: 61 };
@@ -9436,35 +8536,15 @@ fn "core:deflate/huffman_parents$specialized2$dae[max_sym]"($mv$leaves$repr, $mv
     leaf_idx = 0;
     merged_idx = 0;
     roots = $mv$leaves$used;
-<<<<<<< HEAD
-    b1245: block {
-        l1246: loop {
-            break_if b1245 roots <= 1;
-||||||| ce392b9d82e
-    b1246: block {
-        l1247: loop {
-            break_if b1246 roots <= 1;
-=======
-    b1248: block {
-        l1249: loop {
-            break_if b1248 roots <= 1;
->>>>>>> origin/main
+    b1247: block {
+        l1248: loop {
+            break_if b1247 roots <= 1;
             parent = 19 + $sroa_merged_used_95;
             freq = 0;
             k = 0;
-<<<<<<< HEAD
-            b1247: block {
-                l1248: loop {
-                    break_if b1247 k >= 2;
-||||||| ce392b9d82e
-            b1248: block {
-                l1249: loop {
-                    break_if b1248 k >= 2;
-=======
-            b1250: block {
-                l1251: loop {
-                    break_if b1250 k >= 2;
->>>>>>> origin/main
+            b1249: block {
+                l1250: loop {
+                    break_if b1249 k >= 2;
                     if (if leaf_idx < $mv$leaves$used -> i32 {
                         if merged_idx >= $sroa_merged_used_95 -> i32 {
                             1;
@@ -9497,13 +8577,7 @@ fn "core:deflate/huffman_parents$specialized2$dae[max_sym]"($mv$leaves$repr, $mv
                     }
                     builtin::array_set<i32>(repr, index_75, parent);
                     k = k + 1;
-<<<<<<< HEAD
-                    continue l1248;
-||||||| ce392b9d82e
-                    continue l1249;
-=======
-                    continue l1251;
->>>>>>> origin/main
+                    continue l1250;
                 };
             };
             value_85 = struct.new "tuple//[i32, i32]" { 0: freq, 1: parent };
@@ -9515,13 +8589,7 @@ fn "core:deflate/huffman_parents$specialized2$dae[max_sym]"($mv$leaves$repr, $mv
             builtin::array_set<ref "tuple//[i32, i32]">($sroa_merged_repr_94, $sroa_merged_used_95, value_85);
             $sroa_merged_used_95 = $sroa_merged_used_95 + 1;
             roots = roots - 1;
-<<<<<<< HEAD
-            continue l1246;
-||||||| ce392b9d82e
-            continue l1247;
-=======
-            continue l1249;
->>>>>>> origin/main
+            continue l1248;
         };
     };
     return struct.new "core:prelude/list.wado//List<i32>" { repr: repr, used: 39 };
@@ -9541,47 +8609,21 @@ fn "core:deflate/clamped_depths$specialized1$dae[max_bits]"($mv$leaves$repr, $mv
     p = 0;
     $licm_repr_79 = count.repr;
     $licm_repr_82 = ranked.repr;
-<<<<<<< HEAD
-    b1256: block {
-        l1257: loop {
-            break_if b1256 p >= $mv$leaves$used;
-||||||| ce392b9d82e
-    b1257: block {
-        l1258: loop {
-            break_if b1257 p >= $mv$leaves$used;
-=======
-    b1259: block {
-        l1260: loop {
-            break_if b1259 p >= $mv$leaves$used;
->>>>>>> origin/main
+    b1258: block {
+        l1259: loop {
+            break_if b1258 p >= $mv$leaves$used;
             node = builtin::array_get_value<ref "tuple//[i32, i32, i32]">($mv$leaves$repr, p).2;
             d_84 = 0;
-<<<<<<< HEAD
-            b1258: block {
-                l1259: loop {
-                    break_if b1258 if @unlikely(node >=u $mv$dad$used) {
-||||||| ce392b9d82e
-            b1259: block {
-                l1260: loop {
-                    break_if b1259 if @unlikely(node >=u $mv$dad$used) {
-=======
-            b1261: block {
-                l1262: loop {
-                    break_if b1261 if @unlikely(node >=u $mv$dad$used) {
->>>>>>> origin/main
+            b1260: block {
+                l1261: loop {
+                    break_if b1260 if @unlikely(node >=u $mv$dad$used) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(node, $mv$dad$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1883"), used: 17 });
                         unreachable;
                     }; builtin::array_get_value<i32>($mv$dad$repr, node) < 0;
                     d_84 = d_84 + 1;
                     node = builtin::array_get_value<i32>($mv$dad$repr, node);
-<<<<<<< HEAD
-                    continue l1259;
-||||||| ce392b9d82e
-                    continue l1260;
-=======
-                    continue l1262;
->>>>>>> origin/main
+                    continue l1261;
                 };
             };
             if @unlikely(local.tee node(select i32(d_84 < 7, d_84, 7)) >=u 8) {
@@ -9599,13 +8641,7 @@ fn "core:deflate/clamped_depths$specialized1$dae[max_bits]"($mv$leaves$repr, $mv
             builtin::array_set<ref "tuple//[i32, i32, i32]">($licm_repr_82, node, value_55);
             ranked.used = node + 1;
             p = p + 1;
-<<<<<<< HEAD
-            continue l1257;
-||||||| ce392b9d82e
-            continue l1258;
-=======
-            continue l1260;
->>>>>>> origin/main
+            continue l1259;
         };
     };
     return count, ranked;
@@ -9623,25 +8659,11 @@ fn "core:deflate/build_huffman_tree$specialized2$sroa[freqs.repr]$dae[max_sym,ma
     i = 0;
     $licm_repr_73 = leaves.repr;
     $hfs_used_72 = 0;
-<<<<<<< HEAD
-    b1263: block {
-        l1264: loop {
-||||||| ce392b9d82e
-    b1264: block {
-        l1265: loop {
-=======
-    b1266: block {
-        l1267: loop {
->>>>>>> origin/main
+    b1265: block {
+        l1266: loop {
             if i >= 19 {
                 leaves.used = $hfs_used_72;
-<<<<<<< HEAD
-                break b1263;
-||||||| ce392b9d82e
-                break b1264;
-=======
-                break b1266;
->>>>>>> origin/main
+                break b1265;
             }
             if builtin::array_get_value<i32>(freqs, i) > 0 {
                 value_35 = struct.new "tuple//[i32, i32, i32]" { 0: 0, 1: builtin::array_get_value<i32>(freqs, i), 2: i };
@@ -9655,13 +8677,7 @@ fn "core:deflate/build_huffman_tree$specialized2$sroa[freqs.repr]$dae[max_sym,ma
                 $hfs_used_72 = $hfs_used_72 + 1;
             }
             i = i + 1;
-<<<<<<< HEAD
-            continue l1264;
-||||||| ce392b9d82e
-            continue l1265;
-=======
-            continue l1267;
->>>>>>> origin/main
+            continue l1266;
         };
     };
     if @unlikely(local.tee i(leaves.used) <= 0) {
@@ -9697,69 +8713,21 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-<<<<<<< HEAD
-    b1272: block {
-        l1273: loop {
-            break_if b1272 i > $licm_arith_9;
-||||||| ce392b9d82e
-    b1273: block {
-        l1274: loop {
-            break_if b1273 i > $licm_arith_9;
-=======
-    b1275: block {
-        l1276: loop {
-            break_if b1275 i > $licm_arith_9;
->>>>>>> origin/main
+    b1274: block {
+        l1275: loop {
+            break_if b1274 i > $licm_arith_9;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
             i = i + 16;
-<<<<<<< HEAD
-            continue l1273;
-||||||| ce392b9d82e
-            continue l1274;
-=======
-            continue l1276;
->>>>>>> origin/main
+            continue l1275;
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
         i = i + 8;
     }
-<<<<<<< HEAD
-    b1275: block {
-        l1276: loop {
-            break_if b1275 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            continue l1276;
-        };
-    };
     b1277: block {
         l1278: loop {
-            break_if b1277 i >= len;
-||||||| ce392b9d82e
-    b1276: block {
-        l1277: loop {
-            break_if b1276 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            continue l1277;
-        };
-    };
-    b1278: block {
-        l1279: loop {
-            break_if b1278 i >= len;
-=======
-    b1278: block {
-        l1279: loop {
-            break_if b1278 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
->>>>>>> origin/main
+            break_if b1277 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
@@ -9768,12 +8736,12 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
             continue l1278;
         };
     };
-    b1280: block {
-        l1281: loop {
-            break_if b1280 i >= len;
+    b1279: block {
+        l1280: loop {
+            break_if b1279 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l1281;
+            continue l1280;
         };
     };
 }
@@ -9799,50 +8767,20 @@ fn "core:deflate/adler32$unchecked$dae[adler]$specialized0$dae[offset]"($mv$buf$
     v_40 = v128.const(46731464021736996680499442666635280);
     v_58 = v128.const(5192455318486707404433266433261576);
     zero = v128.const(0);
-<<<<<<< HEAD
     $licm_arith_121 = (local.tee $licm_value_114($mv$buf$released.value) == 0) == 0;
-    b1279: block {
-        l1280: loop {
-            break_if b1279 local.tee $cse_115(len - pos) < 16;
+    b1281: block {
+        l1282: loop {
+            break_if b1281 local.tee $cse_115(len - pos) < 16;
             $cse_115 = select i32($cse_115 < 2048, local.tee $cse_115($cse_115 >> 4), 2048);
-||||||| ce392b9d82e
-    $licm_arith_123 = (local.tee $licm_value_116($mv$buf$released.value) == 0) == 0;
-    b1280: block {
-        l1281: loop {
-            break_if b1280 local.tee $cse_117(len - pos) < 16;
-            $cse_117 = select i32($cse_117 < 2048, local.tee $cse_117($cse_117 >> 4), 2048);
-=======
-    $licm_arith_123 = (local.tee $licm_value_116($mv$buf$released.value) == 0) == 0;
-    b1282: block {
-        l1283: loop {
-            break_if b1282 local.tee $cse_117(len - pos) < 16;
-            $cse_117 = select i32($cse_117 < 2048, local.tee $cse_117($cse_117 >> 4), 2048);
->>>>>>> origin/main
             sums = zero;
             prefix_sums = zero;
             weighted = zero;
-<<<<<<< HEAD
             $sroa_$iter_16_next_107 = 0;
-            b1281: block {
-                l1282: loop {
-                    break_if b1281 $sroa_$iter_16_next_107 >= $cse_115;
+            b1283: block {
+                l1284: loop {
+                    break_if b1283 $sroa_$iter_16_next_107 >= $cse_115;
                     $sroa_$iter_16_next_107 = $sroa_$iter_16_next_107 + 1;
                     if @unlikely($licm_arith_121) {
-||||||| ce392b9d82e
-            $sroa_$iter_16_next_109 = 0;
-            b1282: block {
-                l1283: loop {
-                    break_if b1282 $sroa_$iter_16_next_109 >= $cse_117;
-                    $sroa_$iter_16_next_109 = $sroa_$iter_16_next_109 + 1;
-                    if @unlikely($licm_arith_123) {
-=======
-            $sroa_$iter_16_next_109 = 0;
-            b1284: block {
-                l1285: loop {
-                    break_if b1284 $sroa_$iter_16_next_109 >= $cse_117;
-                    $sroa_$iter_16_next_109 = $sroa_$iter_16_next_109 + 1;
-                    if @unlikely($licm_arith_123) {
->>>>>>> origin/main
                         cold_path;
                         "core:linear/core:linear/ListView<u8>::load_at$unchecked<v128>$cold0$dae[self,offset]"($licm_value_114);
                         unreachable;
@@ -9852,57 +8790,25 @@ fn "core:deflate/adler32$unchecked$dae[adler]$specialized0$dae[offset]"($mv$buf$
                     sums = sums i32x4.add i32x4.extadd_pairwise_i16x8_u(i16x8.extadd_pairwise_i8x16_u(bytes));
                     weighted = weighted i32x4.add ((i16x8.extend_low_i8x16_u(bytes) i32x4.dot_i16x8_s v_40) i32x4.add (i16x8.extend_high_i8x16_u(bytes) i32x4.dot_i16x8_s v_58));
                     pos = pos + 16;
-<<<<<<< HEAD
-                    continue l1282;
-||||||| ce392b9d82e
-                    continue l1283;
-=======
-                    continue l1285;
->>>>>>> origin/main
+                    continue l1284;
                 };
             };
             s2 = (((s2 + ((16_i64 * builtin::i64_extend_i32_s($cse_115)) * s1)) + (16_i64 * (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, prefix_sums)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, prefix_sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, prefix_sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, prefix_sums))))) + (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, weighted)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, weighted))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, weighted))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, weighted)))) %u 65521_i64;
             s1 = (s1 + (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, sums)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, sums)))) %u 65521_i64;
-<<<<<<< HEAD
-            continue l1280;
-||||||| ce392b9d82e
-            continue l1281;
-=======
-            continue l1283;
->>>>>>> origin/main
+            continue l1282;
         };
     };
-<<<<<<< HEAD
     $licm_arith_121 = ($licm_value_114 == 0) == 0;
-    b1284: block {
-        l1285: loop {
-            break_if b1284 pos >= len;
+    b1286: block {
+        l1287: loop {
+            break_if b1286 pos >= len;
             s2 = s2 + local.tee s1(s1 + builtin::i64_extend_i32_u(if @unlikely($licm_arith_121) {
-||||||| ce392b9d82e
-    $licm_arith_123 = (local.tee $licm_value_116($mv$buf$released.value) == 0) == 0;
-    b1285: block {
-        l1286: loop {
-            break_if b1285 pos >= len;
-            s2 = s2 + local.tee s1(s1 + builtin::i64_extend_i32_u(if @unlikely($licm_arith_123) {
-=======
-    $licm_arith_123 = (local.tee $licm_value_116($mv$buf$released.value) == 0) == 0;
-    b1287: block {
-        l1288: loop {
-            break_if b1287 pos >= len;
-            s2 = s2 + local.tee s1(s1 + builtin::i64_extend_i32_u(if @unlikely($licm_arith_123) {
->>>>>>> origin/main
                 cold_path;
                 "core:linear/core:linear/ListView<u8>::at$unchecked$cold0$dae[self,index]"($licm_value_114);
                 unreachable;
             }; builtin::load_u8($mv$buf$ptr + pos)));
             pos = pos + 1;
-<<<<<<< HEAD
-            continue l1285;
-||||||| ce392b9d82e
-            continue l1286;
-=======
-            continue l1288;
->>>>>>> origin/main
+            continue l1287;
         };
     };
     return builtin::i32_wrap_i64((s1 %u 65521_i64) | ((s2 %u 65521_i64) << 16_i64));
@@ -9913,69 +8819,21 @@ fn "core:rt/gc_array_to_memory$specialized1$dae[src_start]"(arr, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-<<<<<<< HEAD
-    b1287: block {
-        l1288: loop {
-            break_if b1287 i > $licm_arith_9;
-||||||| ce392b9d82e
-    b1288: block {
-        l1289: loop {
-            break_if b1288 i > $licm_arith_9;
-=======
-    b1290: block {
-        l1291: loop {
-            break_if b1290 i > $licm_arith_9;
->>>>>>> origin/main
+    b1289: block {
+        l1290: loop {
+            break_if b1289 i > $licm_arith_9;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
             i = i + 16;
-<<<<<<< HEAD
-            continue l1288;
-||||||| ce392b9d82e
-            continue l1289;
-=======
-            continue l1291;
->>>>>>> origin/main
+            continue l1290;
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
         i = i + 8;
     }
-<<<<<<< HEAD
-    b1290: block {
-        l1291: loop {
-            break_if b1290 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            continue l1291;
-        };
-    };
     b1292: block {
         l1293: loop {
-            break_if b1292 i >= len;
-||||||| ce392b9d82e
-    b1291: block {
-        l1292: loop {
-            break_if b1291 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            continue l1292;
-        };
-    };
-    b1293: block {
-        l1294: loop {
-            break_if b1293 i >= len;
-=======
-    b1293: block {
-        l1294: loop {
-            break_if b1293 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
->>>>>>> origin/main
+            break_if b1292 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
@@ -9984,12 +8842,12 @@ fn "core:rt/gc_array_to_memory$specialized1$dae[src_start]"(arr, ptr, len) {
             continue l1293;
         };
     };
-    b1295: block {
-        l1296: loop {
-            break_if b1295 i >= len;
+    b1294: block {
+        l1295: loop {
+            break_if b1294 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l1296;
+            continue l1295;
         };
     };
 }
@@ -10099,19 +8957,9 @@ fn "core:deflate/core:deflate/InflateState::load_fixed_tables"(self) {
             sym = 144;
         }
     } else {
-<<<<<<< HEAD
-        b1313: block {
-            l1314: loop {
-                break_if b1313 sym >= 144;
-||||||| ce392b9d82e
-        b1314: block {
-            l1315: loop {
-                break_if b1314 sym >= 144;
-=======
-        b1316: block {
-            l1317: loop {
-                break_if b1316 sym >= 144;
->>>>>>> origin/main
+        b1315: block {
+            l1316: loop {
+                break_if b1315 sym >= 144;
                 if @unlikely(sym >= $licm_used_60) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(sym, $licm_used_60);
@@ -10119,13 +8967,7 @@ fn "core:deflate/core:deflate/InflateState::load_fixed_tables"(self) {
                 }
                 builtin::array_set<u16>($licm_repr_61, sym, 8);
                 sym = sym + 1;
-<<<<<<< HEAD
-                continue l1314;
-||||||| ce392b9d82e
-                continue l1315;
-=======
-                continue l1317;
->>>>>>> origin/main
+                continue l1316;
             };
         };
     }
@@ -10136,19 +8978,9 @@ fn "core:deflate/core:deflate/InflateState::load_fixed_tables"(self) {
             sym = 256;
         }
     } else {
-<<<<<<< HEAD
-        b1318: block {
-            l1319: loop {
-                break_if b1318 sym >= 256;
-||||||| ce392b9d82e
-        b1319: block {
-            l1320: loop {
-                break_if b1319 sym >= 256;
-=======
-        b1321: block {
-            l1322: loop {
-                break_if b1321 sym >= 256;
->>>>>>> origin/main
+        b1320: block {
+            l1321: loop {
+                break_if b1320 sym >= 256;
                 if @unlikely(sym >=u $licm_used_60) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(sym, $licm_used_60);
@@ -10156,13 +8988,7 @@ fn "core:deflate/core:deflate/InflateState::load_fixed_tables"(self) {
                 }
                 builtin::array_set<u16>($licm_repr_61, sym, 9);
                 sym = sym + 1;
-<<<<<<< HEAD
-                continue l1319;
-||||||| ce392b9d82e
-                continue l1320;
-=======
-                continue l1322;
->>>>>>> origin/main
+                continue l1321;
             };
         };
     }
@@ -10173,19 +8999,9 @@ fn "core:deflate/core:deflate/InflateState::load_fixed_tables"(self) {
             sym = 280;
         }
     } else {
-<<<<<<< HEAD
-        b1323: block {
-            l1324: loop {
-                break_if b1323 sym >= 280;
-||||||| ce392b9d82e
-        b1324: block {
-            l1325: loop {
-                break_if b1324 sym >= 280;
-=======
-        b1326: block {
-            l1327: loop {
-                break_if b1326 sym >= 280;
->>>>>>> origin/main
+        b1325: block {
+            l1326: loop {
+                break_if b1325 sym >= 280;
                 if @unlikely(sym >=u $licm_used_60) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(sym, $licm_used_60);
@@ -10193,13 +9009,7 @@ fn "core:deflate/core:deflate/InflateState::load_fixed_tables"(self) {
                 }
                 builtin::array_set<u16>($licm_repr_61, sym, 7);
                 sym = sym + 1;
-<<<<<<< HEAD
-                continue l1324;
-||||||| ce392b9d82e
-                continue l1325;
-=======
-                continue l1327;
->>>>>>> origin/main
+                continue l1326;
             };
         };
     }
@@ -10209,19 +9019,9 @@ fn "core:deflate/core:deflate/InflateState::load_fixed_tables"(self) {
             builtin::array_fill<u16>($licm_repr_61, sym, 8, 288 - sym);
         }
     } else {
-<<<<<<< HEAD
-        b1328: block {
-            l1329: loop {
-                break_if b1328 sym >= 288;
-||||||| ce392b9d82e
-        b1329: block {
-            l1330: loop {
-                break_if b1329 sym >= 288;
-=======
-        b1331: block {
-            l1332: loop {
-                break_if b1331 sym >= 288;
->>>>>>> origin/main
+        b1330: block {
+            l1331: loop {
+                break_if b1330 sym >= 288;
                 if @unlikely(sym >=u $licm_used_60) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(sym, $licm_used_60);
@@ -10229,13 +9029,7 @@ fn "core:deflate/core:deflate/InflateState::load_fixed_tables"(self) {
                 }
                 builtin::array_set<u16>($licm_repr_61, sym, 8);
                 sym = sym + 1;
-<<<<<<< HEAD
-                continue l1329;
-||||||| ce392b9d82e
-                continue l1330;
-=======
-                continue l1332;
->>>>>>> origin/main
+                continue l1331;
             };
         };
     }
@@ -10250,46 +9044,18 @@ fn "core:deflate/core:deflate/InflateState::load_fixed_tables"(self) {
             builtin::array_fill<u16>($licm_repr_61, sym, 5, 32 - sym);
         }
     } else if $licm_used_60 >= 32 {
-<<<<<<< HEAD
-        b1334: block {
-            l1335: loop {
-                break_if b1334 sym >= 32;
-                builtin::array_set<u16>($licm_repr_61, sym, 5);
-                sym = sym + 1;
-                continue l1335;
-            };
-        };
-    } else {
         b1336: block {
             l1337: loop {
                 break_if b1336 sym >= 32;
-||||||| ce392b9d82e
-        b1335: block {
-            l1336: loop {
-                break_if b1335 sym >= 32;
                 builtin::array_set<u16>($licm_repr_61, sym, 5);
                 sym = sym + 1;
-                continue l1336;
+                continue l1337;
             };
         };
     } else {
-        b1337: block {
-            l1338: loop {
-                break_if b1337 sym >= 32;
-=======
-        b1337: block {
-            l1338: loop {
-                break_if b1337 sym >= 32;
-                builtin::array_set<u16>($licm_repr_61, sym, 5);
-                sym = sym + 1;
-                continue l1338;
-            };
-        };
-    } else {
-        b1339: block {
-            l1340: loop {
-                break_if b1339 sym >= 32;
->>>>>>> origin/main
+        b1338: block {
+            l1339: loop {
+                break_if b1338 sym >= 32;
                 if @unlikely(sym >=u $licm_used_60) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(sym, $licm_used_60);
@@ -10297,13 +9063,7 @@ fn "core:deflate/core:deflate/InflateState::load_fixed_tables"(self) {
                 }
                 builtin::array_set<u16>($licm_repr_61, sym, 5);
                 sym = sym + 1;
-<<<<<<< HEAD
-                continue l1337;
-||||||| ce392b9d82e
-                continue l1338;
-=======
-                continue l1340;
->>>>>>> origin/main
+                continue l1339;
             };
         };
     }
@@ -10327,13 +9087,7 @@ fn "core:deflate/core:deflate/InflateState::decode$sroa[return]"(self, input, ta
     $licm_ptr_68 = input.block.ptr;
     $hfs_hold_72 = self.hold;
     $hfs_bits_73 = self.bits;
-<<<<<<< HEAD
-    l1339: loop {
-||||||| ce392b9d82e
-    l1340: loop {
-=======
-    l1342: loop {
->>>>>>> origin/main
+    l1341: loop {
         $inline_decode_entry_sroa_codes_block_ptr__0: block {
             if @unlikely((local.tee op(local.tee here_16(builtin::load_i32($licm_ptr_48 + ((table + builtin::i32_wrap_i64($hfs_hold_72 & $licm_arith_49)) * 4))) & 255) != 0) & ((op & 240) == 0)) {
                 cold_path;
@@ -10358,25 +9112,11 @@ fn "core:deflate/core:deflate/InflateState::decode$sroa[return]"(self, input, ta
             unreachable;
         }
         op = self.next;
-<<<<<<< HEAD
-        b1343: block {
-            l1344: loop {
-||||||| ce392b9d82e
-        b1344: block {
-            l1345: loop {
-=======
-        b1346: block {
-            l1347: loop {
->>>>>>> origin/main
+        b1345: block {
+            l1346: loop {
                 if $hfs_bits_73 >= here_16 {
                     self.next = op;
-<<<<<<< HEAD
-                    break b1343;
-||||||| ce392b9d82e
-                    break b1344;
-=======
-                    break b1346;
->>>>>>> origin/main
+                    break b1345;
                 }
                 if @unlikely(op == root_bits) {
                     cold_path;
@@ -10389,22 +9129,10 @@ fn "core:deflate/core:deflate/InflateState::decode$sroa[return]"(self, input, ta
                 $hfs_hold_72 = $hfs_hold_72 | (builtin::i64_extend_i32_u(builtin::load_u8($licm_ptr_68 + op)) << builtin::i64_extend_i32_s($hfs_bits_73));
                 $hfs_bits_73 = $hfs_bits_73 + 8;
                 op = op + 1;
-<<<<<<< HEAD
-                continue l1344;
-||||||| ce392b9d82e
-                continue l1345;
-=======
-                continue l1347;
->>>>>>> origin/main
+                continue l1346;
             };
         };
-<<<<<<< HEAD
-        continue l1339;
-||||||| ce392b9d82e
-        continue l1340;
-=======
-        continue l1342;
->>>>>>> origin/main
+        continue l1341;
     };
 }
 
@@ -10421,26 +9149,12 @@ fn "core:deflate/core:deflate/BitWriter::write_code"(self, entry) {
     self.bits = $load_7 + entry;
     $licm_repr_28 = local.tee $licm_output_6(self.output).repr;
     entry = self.bits;
-<<<<<<< HEAD
-    b1347: block {
-        l1348: loop {
-||||||| ce392b9d82e
-    b1348: block {
-        l1349: loop {
-=======
-    b1350: block {
-        l1351: loop {
->>>>>>> origin/main
+    b1349: block {
+        l1350: loop {
             if entry < 32 {
                 self.bits = entry;
                 self.buf = $load_32;
-<<<<<<< HEAD
-                break b1347;
-||||||| ce392b9d82e
-                break b1348;
-=======
-                break b1350;
->>>>>>> origin/main
+                break b1349;
             }
             bits = builtin::i64_extend_i32_u(builtin::i32_wrap_i64($load_32));
             if @unlikely(local.tee value_3($licm_output_6.used + 4) > builtin::array_len($licm_repr_28)) {
@@ -10450,47 +9164,21 @@ fn "core:deflate/core:deflate/BitWriter::write_code"(self, entry) {
             }
             value_3 = 0;
             $load_7 = $licm_output_6.used;
-<<<<<<< HEAD
-            b1351: block {
-                l1352: loop {
-||||||| ce392b9d82e
-            b1352: block {
-                l1353: loop {
-=======
-            b1354: block {
-                l1355: loop {
->>>>>>> origin/main
+            b1353: block {
+                l1354: loop {
                     if value_3 >= 4 {
                         $licm_output_6.used = $load_7;
-<<<<<<< HEAD
-                        break b1351;
-||||||| ce392b9d82e
-                        break b1352;
-=======
-                        break b1354;
->>>>>>> origin/main
+                        break b1353;
                     }
                     builtin::array_set<u8>($licm_repr_28, $load_7, builtin::i32_wrap_i64(bits >>u builtin::i64_extend_i32_s(value_3 * 8)));
                     $load_7 = $load_7 + 1;
                     value_3 = value_3 + 1;
-<<<<<<< HEAD
-                    continue l1352;
-||||||| ce392b9d82e
-                    continue l1353;
-=======
-                    continue l1355;
->>>>>>> origin/main
+                    continue l1354;
                 };
             };
             $load_32 = $load_32 >>u 32_i64;
             entry = entry - 32;
-<<<<<<< HEAD
-            continue l1348;
-||||||| ce392b9d82e
-            continue l1349;
-=======
-            continue l1351;
->>>>>>> origin/main
+            continue l1350;
         };
     };
 }
@@ -10513,29 +9201,13 @@ fn "core:deflate/core:deflate/Matcher::insert_run"($mv$self$bytes, $mv$self$len,
     $licm_ptr_52 = $licm_block_49.ptr;
     $licm_ptr_53 = $licm_block_50.ptr;
     $mv$self$window = $mv$self$window - 1;
-<<<<<<< HEAD
-    b1354: block {
-        l1355: loop {
-            break_if b1354 run >= $mv$self$len;
-||||||| ce392b9d82e
-    b1355: block {
-        l1356: loop {
-            break_if b1355 run >= $mv$self$len;
-=======
-    b1357: block {
-        l1358: loop {
-            break_if b1357 run >= $mv$self$len;
->>>>>>> origin/main
+    b1356: block {
+        l1357: loop {
+            break_if b1356 run >= $mv$self$len;
             builtin::store_i32($licm_ptr_53 + ((local.tee $cse_54(pos + run) & $mv$self$window) * 4), builtin::load_i32(local.tee bucket($licm_ptr_52 + ((local.tee h(((h << 5) ^ builtin::load_u8($licm_ptr_51 + ($cse_54 + 2))) & 32767) & $mv$self$window) * 4))));
             builtin::store_i32(bucket, $cse_54);
             run = run + 1;
-<<<<<<< HEAD
-            continue l1355;
-||||||| ce392b9d82e
-            continue l1356;
-=======
-            continue l1358;
->>>>>>> origin/main
+            continue l1357;
         };
     };
 }
@@ -10660,28 +9332,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"($mv
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"($mv$self$indent, $mv$self$buf) {
     let i: i32;
     i = 0;
-<<<<<<< HEAD
-    b1362: block {
-        l1363: loop {
-            break_if b1362 i >= $mv$self$indent;
-||||||| ce392b9d82e
-    b1363: block {
-        l1364: loop {
-            break_if b1363 i >= $mv$self$indent;
-=======
-    b1365: block {
-        l1366: loop {
-            break_if b1365 i >= $mv$self$indent;
->>>>>>> origin/main
+    b1364: block {
+        l1365: loop {
+            break_if b1364 i >= $mv$self$indent;
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$self$buf, global:core:prelude/format.wado::$const_obj_5);
             i = i + 1;
-<<<<<<< HEAD
-            continue l1363;
-||||||| ce392b9d82e
-            continue l1364;
-=======
-            continue l1366;
->>>>>>> origin/main
+            continue l1365;
         };
     };
 }
@@ -10727,35 +9383,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     let $mv$$match_2$0: i32;
     let $mv$$match_2$1: char;
     n = 0;
-<<<<<<< HEAD
-    b1365: block {
-        l1366: loop {
-||||||| ce392b9d82e
-    b1366: block {
-        l1367: loop {
-=======
-    b1368: block {
-        l1369: loop {
->>>>>>> origin/main
+    b1367: block {
+        l1368: loop {
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-<<<<<<< HEAD
-                break b1365;
-||||||| ce392b9d82e
-                break b1366;
-=======
-                break b1368;
->>>>>>> origin/main
+                break b1367;
             }
-<<<<<<< HEAD
-            continue l1366;
-||||||| ce392b9d82e
-            continue l1367;
-=======
-            continue l1369;
->>>>>>> origin/main
+            continue l1368;
         };
     };
     return n;
@@ -11471,25 +10107,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-<<<<<<< HEAD
-    b1402: block {
-        l1403: loop {
-||||||| ce392b9d82e
     b1404: block {
         l1405: loop {
-=======
-    b1406: block {
-        l1407: loop {
->>>>>>> origin/main
             if i >= n {
                 self.used = $hfs_used_35;
-<<<<<<< HEAD
-                break b1402;
-||||||| ce392b9d82e
                 break b1404;
-=======
-                break b1406;
->>>>>>> origin/main
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -11513,13 +10135,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_35 = $hfs_used_35 + "core:prelude/string.wado/encode_char"($licm_repr_32, $hfs_used_35, c);
             };
             i = i + 1;
-<<<<<<< HEAD
-            continue l1403;
-||||||| ce392b9d82e
             continue l1405;
-=======
-            continue l1407;
->>>>>>> origin/main
         };
     };
 }
@@ -11534,31 +10150,15 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized1$dae[alt_prefix]"(f, self < 0, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
     arr = f.buf.repr;
     self = is_negative + self;
-<<<<<<< HEAD
-    b1408: block {
-        l1409: loop {
-            break_if b1408 (self - is_negative) < 2;
-||||||| ce392b9d82e
     b1410: block {
         l1411: loop {
             break_if b1410 (self - is_negative) < 2;
-=======
-    b1412: block {
-        l1413: loop {
-            break_if b1412 (self - is_negative) < 2;
->>>>>>> origin/main
             tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, self - 2, 48 + tens);
             self = self - 2;
             x = q;
-<<<<<<< HEAD
-            continue l1409;
-||||||| ce392b9d82e
             continue l1411;
-=======
-            continue l1413;
->>>>>>> origin/main
         };
     };
     if self > is_negative {
@@ -11978,31 +10578,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./linear_me
     start_174 = $sroa_out_used_444;
     $sroa_out_used_444 = is_negative_65;
     t = start_174 + t;
-<<<<<<< HEAD
-    b1463: block {
-        l1464: loop {
-            break_if b1463 (t - start_174) < 2;
-||||||| ce392b9d82e
     b1465: block {
         l1466: loop {
             break_if b1465 (t - start_174) < 2;
-=======
-    b1467: block {
-        l1468: loop {
-            break_if b1467 (t - start_174) < 2;
->>>>>>> origin/main
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>($sroa_out_repr_443, t - 1, (48 + is_negative_65) - (tens * 10));
             builtin::array_set<u8>($sroa_out_repr_443, t - 2, 48 + tens);
             t = t - 2;
             x = q;
-<<<<<<< HEAD
-            continue l1464;
-||||||| ce392b9d82e
             continue l1466;
-=======
-            continue l1468;
->>>>>>> origin/main
         };
     };
     if t > start_174 {
