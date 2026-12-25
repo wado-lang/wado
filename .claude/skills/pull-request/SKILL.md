@@ -23,19 +23,8 @@ the user decides what is minor.
 
 ## Check mergeability
 
-Check mergeability by exit status, before any step below. Run it alone and read
-the result before going on: chained to a later step, it stops nothing.
-
-```sh
-git fetch origin main &&
-  git merge-tree --write-tree --no-messages --name-only HEAD origin/main
-```
-
-Exit 0 = mergeable; exit 1 = conflicts, printing the merged tree OID followed
-by one conflicted path per line. This runs the real (ort) merge in memory and
-touches neither the worktree nor the index.
-
-If conflicting, resolve with the `git-upstream-sync` skill.
+Run the conflict check of the `git-upstream-sync` skill before any step below,
+and resolve a conflict with that skill.
 
 ## Before writing
 

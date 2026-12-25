@@ -1,14 +1,36 @@
 ---
 name: git-upstream-sync
-description: Applies to every merge of origin/main into a branch, whatever prompts it and whether or not it conflicts. Read this skill every time, rather than relying on memory of it.
+description: Applies to checking whether a branch conflicts with origin/main, and to every merge of origin/main into a branch, whatever prompts it and whether or not it conflicts. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Overview
 
-Merge origin/main into the current branch. Follow every step whether or not the
-merge conflicts: a clean merge still ends with the sanity check.
+Check whether the current branch conflicts with origin/main, and merge
+origin/main into it.
+
+## Conflict check
+
+Run it alone and read the result before going on: chained to a later step, it
+stops nothing.
+
+```sh
+mise run setup-git   # the merge driver the recorded baselines use
+git fetch origin main &&
+  git merge-tree --write-tree --no-messages --name-only HEAD origin/main
+```
+
+Exit 0 = no conflict; exit 1 = conflicts, printing the merged tree OID followed
+by one conflicted path per line; anything else = the check itself failed. This
+runs the real (ort) merge in memory and touches neither the worktree nor the
+index.
+
+If it conflicts, follow the procedure below. If it does not, the check asks for
+no merge.
 
 ## Procedure
+
+Follow every step whether or not the merge conflicts: a clean merge still ends
+with the sanity check.
 
 ### 1. Fetch and merge with zdiff3
 
