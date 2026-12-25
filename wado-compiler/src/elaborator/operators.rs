@@ -1100,10 +1100,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             (UnaryOp::MutRef, ast::Expr::Index(index)) => {
                 self.resolve_index_access(index, ctx, IndexAccess::Lent)
             }
-            _ => match negated_int_literal(unary) {
+            (UnaryOp::Ref, operand) => self.resolve_expr(
+                operand,
+                &mut ctx.lending(operand, LendTaken::Ref),
+                inner_expected,
+            ),
+            (UnaryOp::MutRef, operand) => self.resolve_expr(
+                operand,
+                &mut ctx.lending(operand, LendTaken::MutRef),
+                inner_expected,
+            ),
+            (
+                UnaryOp::Neg
+                | UnaryOp::Not
+                | UnaryOp::BitNot
+                | UnaryOp::Deref
+                | UnaryOp::Vouched
+                | UnaryOp::Move,
+                operand,
+            ) => {
                 // Not resolved on its own: reading `NUM` alone would judge it
                 // against the *positive* `i32` boundary.
-                Some((lit, repr)) => {
+                if let Some((lit, repr)) = negated_int_literal(unary) {
                     if expected_type.is_none() {
                         self.check_default_int_literal(repr, true, unary.span);
                     } else {
@@ -1111,23 +1129,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     }
                     self.record_expression_type(lit.id, TypeTable::I32);
                     TypeTable::I32
+                } else {
+                    self.resolve_expr(operand, ctx, inner_expected)
                 }
-                None => {
-                    let taken = match unary.op {
-                        UnaryOp::Ref => Some(LendTaken::Ref),
-                        UnaryOp::MutRef => Some(LendTaken::MutRef),
-                        _ => None,
-                    };
-                    match taken {
-                        Some(taken) => self.resolve_expr(
-                            &unary.expr,
-                            &mut ctx.lending(&unary.expr, taken),
-                            inner_expected,
-                        ),
-                        None => self.resolve_expr(&unary.expr, ctx, inner_expected),
-                    }
-                }
-            },
+            }
         };
 
         if unary.op == UnaryOp::MutRef {

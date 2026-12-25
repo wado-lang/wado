@@ -1254,7 +1254,7 @@ impl SolverBridge {
             let head = TypeDeclId(u32::try_from(index).expect("fewer than 2^32 declarations"));
             let copies = match self.lowering.decl_key(head) {
                 DeclKey::Builtin(name) => name != ARRAY_TYPE_NAME,
-                DeclKey::FnShape { .. } => true,
+                DeclKey::FnShape => true,
                 DeclKey::Def(_)
                 | DeclKey::AnonymousStruct
                 | DeclKey::TemplateShape
@@ -1467,7 +1467,7 @@ impl SolverBridge {
             DeclKey::AnonymousStruct => Some(CompilerItem::ReflectStruct),
             DeclKey::TemplateShape => Some(CompilerItem::ReflectTemplate),
             DeclKey::Builtin(_)
-            | DeclKey::FnShape { .. }
+            | DeclKey::FnShape
             | DeclKey::UndeclaredEffect
             | DeclKey::EffectParam(_) => None,
         };
@@ -2223,7 +2223,7 @@ impl SolverBridge {
             let (is_ref, is_ref_mut) = match key {
                 DeclKey::Def(_)
                 | DeclKey::Builtin(_)
-                | DeclKey::FnShape { .. }
+                | DeclKey::FnShape
                 | DeclKey::UndeclaredEffect
                 | DeclKey::EffectParam(_) => {
                     let Some(shape) = representative(tysys, table, lowering.tuple, key) else {
@@ -2615,7 +2615,7 @@ impl SolverBridge {
                         })
                         .collect(),
                     DeclKey::Builtin(_)
-                    | DeclKey::FnShape { .. }
+                    | DeclKey::FnShape
                     | DeclKey::UndeclaredEffect
                     | DeclKey::EffectParam(_) => Vec::new(),
                 }
