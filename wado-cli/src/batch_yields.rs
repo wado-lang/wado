@@ -4,7 +4,8 @@
 //! wasmtime yields to the executor before it starts each call the host makes
 //! into a guest. A worker that returned to tokio at each of those would switch
 //! between tasks once per request, and lose the cache every time. A guest
-//! yields too, to give the host a turn, and that yield does reach tokio.
+//! yields too, to give the host a turn, so one yield reaches tokio for each of
+//! the guest's.
 //!
 //! FIXME: this works around how wasmtime 52 fixed
 //! bytecodealliance/wasmtime#14769, which queues those calls at low priority
@@ -64,8 +65,9 @@ impl HostCalls {
         self.0.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Takes one yield as a call's. False where every call has had its own, so
-    /// this one is the guest's.
+    /// Takes one yield as a call's. False where every call started has had one.
+    /// wasmtime does not say whose a yield is, so a guest's may be taken for
+    /// that of a call queued behind it. The call's then reaches tokio instead.
     fn take_yield(&self) -> bool {
         self.0
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |calls| {
