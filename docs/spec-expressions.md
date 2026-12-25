@@ -101,7 +101,7 @@ fn touch(h: &Holder) {
 
 ```wado
 fn inner(p: &Pair) -> &mut Inner {
-    return &mut p.inner;   // Error: `p.inner` is reached through `&Pair`
+    yield &mut p.inner;   // Error: `p.inner` is reached through `&Pair`
 }
 ```
 
@@ -112,7 +112,7 @@ For the same reason, a `&mut T` read through a `&` is a `&T`, as `*` on a
 
 ```wado
 fn target(h: &Holder) -> &mut S {
-    return h.r;   // Error: `h.r` is a `&S` here
+    yield h.r;   // Error: `h.r` is a `&S` here
 }
 ```
 
@@ -143,9 +143,8 @@ fn poke(xs: &List<&mut S>) {
 }
 ```
 
-A container that indexes by `IndexRef` and has no `IndexAssign`, such as a
-`Slice<T>`, is a read-only view: `&mut` on an element is an error, since nothing
-stores the element back.
+A container that implements `Index` and not `IndexMut`, such as a `Slice<T>`, is
+a read-only view: `&mut` on an element is an error.
 
 <!-- {"fixture":"error_mut_subscript_of_read_only_view.wado"} -->
 

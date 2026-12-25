@@ -69,34 +69,19 @@ enum LiteralKey {
 /// Which impls a subscript's key is typed for ([`Elaborator::index_key_type`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum KeyedAccess {
+    /// Every subscript but a [`Self::Write`]'s, one written through included:
+    /// `IndexMut` takes a key `Index` takes.
     Read,
     /// `c[i] = v`, which writes the element whole.
     Write,
-    /// A subscript a write passes through, or a method call's receiver, read
-    /// or written as the method says.
-    Either,
 }
 
 impl KeyedAccess {
-    /// The indexing traits whose impls serve the access, each with its method:
-    /// `IndexValue` and `IndexRef` for a read, `IndexAssign` and `IndexRefMut`
-    /// for a whole-element write, and all four otherwise.
+    /// The indexing traits whose impls serve the access, each with its method.
     pub(super) fn serving(self) -> &'static [(CompilerItem, &'static str)] {
         match self {
-            Self::Read => &[
-                (CompilerItem::IndexValue, "index_value"),
-                (CompilerItem::IndexRef, "index_ref"),
-            ],
-            Self::Write => &[
-                (CompilerItem::IndexAssign, "index_assign"),
-                (CompilerItem::IndexRefMut, "index_ref_mut"),
-            ],
-            Self::Either => &[
-                (CompilerItem::IndexValue, "index_value"),
-                (CompilerItem::IndexRef, "index_ref"),
-                (CompilerItem::IndexAssign, "index_assign"),
-                (CompilerItem::IndexRefMut, "index_ref_mut"),
-            ],
+            Self::Read => &[(CompilerItem::Index, "index")],
+            Self::Write => &[(CompilerItem::IndexAssign, "index_assign")],
         }
     }
 }
@@ -1135,11 +1120,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let lookup_type = self.tysys.newtype_base_lookup(base);
         let found = self
             .index_lookup_or_newtype_base(base, lookup_type, |s, t| {
-                s.find_index_value_trait_impl(t, Some(key))
-                    .map(|i| i.output_type)
-                    .or_else(|| s.find_index_trait_impl(t, Some(key)).map(|i| i.output_type))
+                s.find_index_trait_impl(t, Some(key))
             })
-            .map(|(output, _)| output);
+            .map(|(info, _)| info.output_type);
         match found {
             Some(output) => self.class_of_type(output),
             None => ArgClass::Opaque(OpaqueReason::Inference),

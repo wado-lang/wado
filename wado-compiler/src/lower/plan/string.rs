@@ -123,8 +123,8 @@ impl StringCollector {
             TirStmtKind::LetDestructure { value, .. } => {
                 self.collect_expr(value);
             }
-            TirStmtKind::TaskReturn { .. } => {
-                unreachable!("TaskReturn should be eliminated by synthesis before this phase")
+            TirStmtKind::TaskReturn { .. } | TirStmtKind::Yield { .. } => {
+                unreachable!("synthesis and `projection` run before this phase")
             }
             TirStmtKind::VariadicForOf { .. } => {
                 unreachable!("VariadicForOf should be expanded during monomorphization")

@@ -23,6 +23,7 @@ shape. Each module's doc says how it works.
 | Synthesis            | TIR              | `synthesis/`                                    |
 | Link                 | One flat package | `link.rs`                                       |
 | Monomorphize / Erase | Concrete TIR     | `monomorphize/`                                 |
+| Projections          | TIR              | `projection/`                                   |
 | Lower                | NIR              | `lower/`                                        |
 | Optimize             | NIR              | `optimize/`                                     |
 | WIR Build            | WIR              | `wir_build/`                                    |
@@ -125,6 +126,15 @@ then take their `-D` values. Monomorphize instantiates each generic item per
 concrete type argument and expands variadic packs. Then newtypes collapse to
 their base type and flags to `u32`. Dispatch needed the distinction, and nothing
 after it does. Functions nothing reaches are dropped before lower.
+
+## Projections
+
+A projection ends in `yield` and resumes once its caller's use of the place ends
+([the specification](./spec-functions.md#projections)). This phase compiles every
+`yield` away. Where nothing is left to run past it, the `yield` becomes a
+`return` of the reference. Otherwise the projection is split in two: a function
+that returns the reference with what the rest of the body reads, and one that
+runs the rest. Each use of the call then runs the second on every way out.
 
 ## Lower
 

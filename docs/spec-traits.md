@@ -1296,9 +1296,9 @@ branches agree on, and a block by its trailing statement.
 
 A range, or a named literal of a generic struct, selects by its head type alone.
 `0..<n` is a `RangeExclusive` whatever its endpoints are, which is enough to tell
-`IndexValue<i32>` from `IndexValue<RangeExclusive<i32>>`. Two impls sharing that
-head, such as `Take<RangeExclusive<i32>>` beside `Take<RangeExclusive<i64>>`,
-stay ambiguous for such an argument.
+`Index<i32>` from `Index<RangeExclusive<i32>>`. Two impls sharing that head,
+such as `Take<RangeExclusive<i32>>` beside `Take<RangeExclusive<i64>>`, stay
+ambiguous for such an argument.
 
 A function argument selects by its type, row included. A function named as a
 value has the row its declaration states, and a closure the row its body
@@ -1442,9 +1442,9 @@ A newtype receiver inherits its base's impls as candidates, and the same
 selection applies to them.
 
 Operators and indexing resolve their impl by operand type on the same principle.
-That is why `List<T>` implements `IndexValue<i32>`,
-`IndexValue<RangeExclusive<i32>>`, and `IndexValue<RangeInclusive<i32>>` at
-once, and why the same impls answer the method spelling, `l.index_value(i)`.
+That is why `List<T>` implements `Index<i32>`, `Index<RangeExclusive<i32>>`, and
+`Index<RangeInclusive<i32>>` at once, and why the same impls answer the method
+spelling, `l.index(i)`.
 
 A trait's associated function obeys the same rule. It has no receiver to fix
 `Self`, so the type is written out, and the arguments choose among the impls

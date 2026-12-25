@@ -326,14 +326,28 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./wir_optim
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
-    let $sroa_out_used_442: i32;
-    let start_164: i32;
+    let $sroa_out_used_310: i32;
+    let start_172: i32;
     let tens: i32;
+<<<<<<< HEAD
     let $sroa_out_repr_441: ref Array<u8>;
     let $sroa_write_back_445: ref "core:prelude/string.wado//String";
     $sroa_out_repr_441 = builtin::array_new<u8>(22);
     $sroa_out_used_442 = 6;
     builtin::array_copy<u8>($sroa_out_repr_441, 0, global:core:prelude/string.wado::$const_obj_0, 0, 6);
+||||||| 383e3ca49
+    let $sroa_out_repr_441: ref Array<u8>;
+    let $sroa_write_back_445: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_441 = builtin::array_new<u8>(22);
+    $sroa_out_used_442 = 6;
+    builtin::array_copy<u8>($sroa_out_repr_441, 0, global:core:prelude/string.wado::$const_obj_1, 0, 6);
+=======
+    let $sroa_out_repr_309: ref Array<u8>;
+    let $sroa_write_back_313: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_309 = builtin::array_new<u8>(22);
+    $sroa_out_used_310 = 6;
+    builtin::array_copy<u8>($sroa_out_repr_309, 0, global:core:prelude/string.wado::$const_obj_1, 0, 6);
+>>>>>>> origin/main
     is_negative_65 = t < 0;
     x = select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(t)), x);
     t = $inline_count_digits_u64_31: block -> i32 {
@@ -397,36 +411,36 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./wir_optim
         break $inline_count_digits_u64_31: 20;
     };
     if is_negative_65 {
-        $sroa_out_used_442 = 7;
-        builtin::array_set<u8>($sroa_out_repr_441, 6, 45);
+        $sroa_out_used_310 = 7;
+        builtin::array_set<u8>($sroa_out_repr_309, 6, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_65($sroa_out_used_442 + t) > 22) {
+    if @unlikely(local.tee is_negative_65($sroa_out_used_310 + t) > 22) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_445(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_441, used: $sroa_out_used_442 }), is_negative_65);
-        $sroa_out_repr_441 = $sroa_write_back_445.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_313(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_309, used: $sroa_out_used_310 }), is_negative_65);
+        $sroa_out_repr_309 = $sroa_write_back_313.repr;
     }
-    start_164 = $sroa_out_used_442;
-    $sroa_out_used_442 = is_negative_65;
-    t = start_164 + t;
+    start_172 = $sroa_out_used_310;
+    $sroa_out_used_310 = is_negative_65;
+    t = start_172 + t;
     b65: block {
         l66: loop {
-            break_if b65 (t - start_164) < 2;
+            break_if b65 (t - start_172) < 2;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>($sroa_out_repr_441, t - 1, (48 + is_negative_65) - (tens * 10));
-            builtin::array_set<u8>($sroa_out_repr_441, t - 2, 48 + tens);
+            builtin::array_set<u8>($sroa_out_repr_309, t - 1, (48 + is_negative_65) - (tens * 10));
+            builtin::array_set<u8>($sroa_out_repr_309, t - 2, 48 + tens);
             t = t - 2;
             x = q;
             continue l66;
         };
     };
-    if t > start_164 {
-        builtin::array_set<u8>($sroa_out_repr_441, start_164, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if t > start_172 {
+        builtin::array_set<u8>($sroa_out_repr_309, start_172, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_41: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_41;
     };
-    return $sroa_out_repr_441, $sroa_out_used_442;
+    return $sroa_out_repr_309, $sroa_out_used_310;
 }
 
 export fn "./wir_optimize_value_copy_str_bytes_loop.wado/$cm_export__run" as "run"

@@ -1,0 +1,50 @@
+// A later argument that grows the collection moves its storage. The element
+// lent goes back to the storage the collection has then.
+
+use { HashMap, TreeMap } from "core:collections";
+
+fn add(p: &mut i32, n: i32) {
+    *p += n;
+}
+
+fn grow(xs: &mut List<i32>) -> i32 {
+    for let i of 0..<100 {
+        xs.push(i);
+    }
+    return 5;
+}
+
+fn grow_map(m: &mut HashMap<String, i32>) -> i32 {
+    for let i of 0..<100 {
+        m[`k${i}`] = i;
+    }
+    return 5;
+}
+
+fn grow_tree(m: &mut TreeMap<String, i32>) -> i32 {
+    for let i of 0..<100 {
+        m[`k${i}`] = i;
+    }
+    return 5;
+}
+
+#[allow(lost_write)]
+test "list" {
+    let mut xs: List<i32> = [1];
+    add(&mut xs[0], grow(&mut xs));
+    assert xs[0] == 6;
+}
+
+#[allow(lost_write)]
+test "map" {
+    let mut m = { b: 1 } as HashMap<String, i32>;
+    add(&mut m["b"], grow_map(&mut m));
+    assert m["b"] == 6;
+}
+
+#[allow(lost_write)]
+test "tree" {
+    let mut m = { b: 1 } as TreeMap<String, i32>;
+    add(&mut m["b"], grow_tree(&mut m));
+    assert m["b"] == 6;
+}

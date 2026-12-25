@@ -9,7 +9,9 @@ use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId
 use crate::nir_engine::{Engine, Rule};
 use crate::nir_package::NirPackage;
 
-use super::arena_query::{block_contains_loop, contains_loop, mentions_local_except, strip_refs};
+use super::arena_query::{
+    block_contains_loop, contains_loop, is_local_operand, mentions_local_except, strip_refs,
+};
 use super::assign_to_let::promote_lone_assignments;
 use super::gate::{FunctionGate, GatedPass};
 
@@ -171,17 +173,54 @@ fn flattenable_inner_block(body: &Body, sid: StmtId) -> Option<(ExprId, BlockId,
     // block gives that up where its tail exposes a literal for SROA. An
     // argument never does, since it is the callee that reads the value
     // (`ctfe_struct_result`).
-    let literal_tail = value_e == bound
-        && tail_value.as_expr().is_some_and(|e| {
-            matches!(
-                body.exprs[e].kind,
-                ExprKind::StructLiteral { .. } | ExprKind::TupleLiteral { .. }
-            )
-        });
-    if !literal_tail && block_contains_loop(body, inner) {
+    let literal = tail_value
+        .as_expr()
+        .filter(|_| value_e == bound)
+        .and_then(|e| literal_elements(&body.exprs[e].kind));
+    if literal.is_none() && block_contains_loop(body, inner) {
         return None;
     }
-    (!leading.iter().any(|&s| is_shadow_copy(body, s))).then_some((value_e, inner, Opening::Whole))
+    let elements = literal.unwrap_or_default();
+    (!leading
+        .iter()
+        .any(|&s| is_shadow_copy(body, s) && !stores_reference(body, s, &elements)))
+    .then_some((value_e, inner, Opening::Whole))
+}
+
+/// The elements of a struct or tuple literal.
+fn literal_elements(kind: &ExprKind) -> Option<Vec<Operand>> {
+    match kind {
+        ExprKind::StructLiteral { fields, .. } => Some(fields.iter().map(|f| f.value).collect()),
+        ExprKind::TupleLiteral { elements } => Some(elements.clone()),
+        _ => None,
+    }
+}
+
+/// Whether `stmt` binds a reference that is itself one of `elements`. No
+/// session dissolves such a shadow, since the literal keeps the reference:
+/// only `sroa` parts the two, once the block is flattened.
+fn stores_reference(body: &Body, stmt: StmtId, elements: &[Operand]) -> bool {
+    let StmtKind::Let {
+        value: Some(value),
+        local_index,
+        ..
+    } = body.stmts[stmt].kind
+    else {
+        return false;
+    };
+    let is_reference = value.as_expr().is_some_and(|e| {
+        matches!(
+            body.exprs[e].kind,
+            ExprKind::Unary {
+                op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
+                ..
+            }
+        )
+    });
+    is_reference
+        && elements
+            .iter()
+            .any(|&element| is_local_operand(body, element, local_index))
 }
 
 /// Whether `binding` binds a local that `reader` reads.

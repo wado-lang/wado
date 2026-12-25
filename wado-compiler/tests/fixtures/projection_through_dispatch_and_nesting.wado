@@ -1,0 +1,75 @@
+// A projection dispatched through a trait, one yielding its own recursion, two
+// open at once, and calls in a closure, a condition and a scrutinee.
+
+trait Slot with () { type T; fn slot(&mut self) -> &mut Self::T; }
+struct Holder<T> { v: T, ends: i32 }
+impl<T> Slot for Holder<T> {
+    type T = T;
+    fn slot(&mut self) -> &mut Self::T { yield &mut self.v; self.ends += 1; }
+}
+fn put<S: Slot>(s: &mut S, v: S::T) { s.slot() = v; }
+
+struct Node { value: i32, depth: i32, next: Option<Node> }
+impl Node {
+    fn last(&mut self) -> &mut i32 {
+        self.depth += 1;
+        if let Some(n) = &mut self.next {
+            yield &mut n.last();
+        } else {
+            yield &mut self.value;
+        }
+        self.depth += 10;
+    }
+}
+
+struct Tally { n: i32, log: List<String> }
+impl Tally {
+    fn at(&mut self, name: String) -> &mut i32 {
+        let text = `${name}:${self.n}`;
+        yield &mut self.n;
+        self.log.push(`${text}->${self.n}`);
+    }
+}
+fn twice(a: &mut i32, b: &mut i32) { *a += 1; *b += 10; }
+
+test "generic" {
+    let mut b = Holder { v: 1, ends: 0 };
+    put(&mut b, 5);
+    assert b.v == 5 && b.ends == 1;
+    let mut s = Holder { v: "a", ends: 0 };
+    s.slot().push_str("b");
+    put(&mut s, `${s.v}c`);
+    assert s.v == "abc" && s.ends == 2;
+}
+
+test "recursion" {
+    let mut n = Node { value: 1, depth: 0, next: Some(Node { value: 2, depth: 0, next: null }) };
+    n.last() += 5;
+    assert n.depth == 11;
+    if let Some(m) = n.next { assert m.value == 7 && m.depth == 11; }
+}
+
+test "two at once, last opened first finished" {
+    let mut a = Tally { n: 1, log: [] };
+    let mut b = Tally { n: 2, log: [] };
+    twice(&mut a.at("a"), &mut b.at("b"));
+    assert a.log[0] == "a:1->2" && b.log[0] == "b:2->12";
+}
+
+test "in a closure" {
+    let mut a = Tally { n: 1, log: [] };
+    let mut f = |by: i32| { a.at("f") += by; };
+    f(3);
+    f(4);
+    assert a.n == 8 && a.log.len() == 2;
+}
+
+test "in conditions" {
+    let mut a = Tally { n: 1, log: [] };
+    if a.at("x") > 0 && a.log.len() == 1 { a.n = 3; }
+    assert a.n == 3;
+    while a.at("w") > 0 { a.n -= 1; }
+    assert a.log.len() == 5;
+    let s = match a.at("m") { 0 => "zero", _ => "more" };
+    assert s == "zero" && a.log.len() == 6;
+}

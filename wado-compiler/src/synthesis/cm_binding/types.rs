@@ -48,16 +48,15 @@ pub struct CmStdlibNames {
     /// `Result::Err` case name + zero-based index.
     pub err_name: String,
     pub err_index: u32,
-    /// The `IndexValue` trait the list adapters call through, as the
-    /// declaration the registry records — never a spelling a user trait could
-    /// share.
-    pub index_value: FqTraitName,
+    /// The `Index` trait the list adapters call through, as the declaration
+    /// the registry records — never a spelling a user trait could share.
+    pub index: FqTraitName,
     /// `List`'s head, likewise the declaration the registry records.
     pub array_fq: FqTypeName,
     /// `List::len`, the declaration a list adapter's length call instantiates.
     pub list_len: TemplateId,
-    /// `List`'s `index_value`, likewise for the element read.
-    pub list_index_value: TemplateId,
+    /// `List`'s `index`, likewise for the element read.
+    pub list_index: TemplateId,
 }
 
 impl CmStdlibNames {
@@ -82,10 +81,10 @@ impl CmStdlibNames {
             ok_index,
             err_name: err_name.to_string(),
             err_index,
-            index_value: items.trait_fq(CompilerItem::IndexValue),
+            index: items.trait_fq(CompilerItem::Index),
             array_fq: type_table.compiler_struct_fq_name(CompilerItem::List),
             list_len: items.require_template(CompilerItem::ListLen),
-            list_index_value: items.require_template(CompilerItem::ListIndexValue),
+            list_index: items.require_template(CompilerItem::ListIndex),
         }
     }
 }

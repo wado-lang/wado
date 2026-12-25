@@ -2,8 +2,8 @@
 //
 // In the same loop, the immutable ref's field read hoists, while the mutable
 // ref's field is read after `increment` writes it on every iteration, which
-// the output shows. The config is a list element, so no pass scalarizes it
-// before LICM sees the read. `run` prints `limit`, so the twin's write to it
+// the output shows. The config is an element of an opaque list, so no pass
+// scalarizes it before LICM sees the read. `run` prints `limit`, so the twin's write to it
 // survives dead field elimination.
 
 use { println, Stdout } from "core:cli";
@@ -29,7 +29,7 @@ fn increment(ctr: &mut Counter) {
 }
 
 export fn run() with Stdout {
-    let configs: List<Config> = [Config { threshold: builtin::black_box(10), scale: 2 }];
+    let configs: List<Config> = builtin::black_box([Config { threshold: 10, scale: 2 }]);
     let mut counter = Counter { value: 0, limit: 100 };
     let cr = &configs[0];
     let cm = &mut counter;

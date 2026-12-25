@@ -1,27 +1,31 @@
-// `&mut a[0]` and `&a[0]` reach an element by every trait a settled receiver
-// would: an `IndexValue` copy stored back through `IndexAssign` among them. The
+// `&mut a[0]` and `&a[0]` choose their impl once the receiver settles: each
 // subscript waits for the line settling `T` to `f64`.
 
 struct Bx<T> { v: T }
 
-impl IndexValue<i32> for Bx<f64> {
+impl Index<i32> for Bx<f64> {
     type Output = f64;
-    fn index_value(&self, _i: i32) -> f64 {
-        return self.v;
+    fn index(&self, _i: i32) -> &f64 {
+        yield &self.v;
     }
 }
 
-impl IndexAssign<i32> for Bx<f64> {
-    type Output = f64;
-    fn index_assign(&mut self, _i: i32, value: f64) {
-        self.v = value;
+impl IndexMut<i32> for Bx<f64> {
+    fn index_mut(&mut self, _i: i32) -> &mut f64 {
+        yield &mut self.v;
     }
 }
 
-impl IndexValue<i32> for Bx<f32> {
+impl Index<i32> for Bx<f32> {
     type Output = f32;
-    fn index_value(&self, _i: i32) -> f32 {
-        return self.v;
+    fn index(&self, _i: i32) -> &f32 {
+        yield &self.v;
+    }
+}
+
+impl IndexMut<i32> for Bx<f32> {
+    fn index_mut(&mut self, _i: i32) -> &mut f32 {
+        yield &mut self.v;
     }
 }
 

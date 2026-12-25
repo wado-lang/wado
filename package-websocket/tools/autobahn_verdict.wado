@@ -6,6 +6,7 @@ use { HashMap } from "core:collections";
 use { from_string } from "core:json";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
+use { Command } from "wasi:cli";
 
 #[wire(name_policy = "camelCase")]
 struct Case {
@@ -17,7 +18,7 @@ fn passes(verdict: &String) -> bool {
     return *verdict == "OK" || *verdict == "INFORMATIONAL";
 }
 
-export fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
     let path = args().get(0).unwrap_or("build/autobahn/reports/index.json");
     let text = fs::read_to_string(&path).unwrap();
     let agents = from_string::<HashMap<String, HashMap<String, Case>>>(&text).unwrap();

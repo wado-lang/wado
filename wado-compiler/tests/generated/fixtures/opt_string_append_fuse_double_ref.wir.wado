@@ -72,7 +72,7 @@ global global:./opt_string_append_fuse_double_ref.wado::$const_obj_0: ref Array<
 
 fn "./opt_string_append_fuse_double_ref.wado/run"() with Stdout {
     let $sroa_out_used_80: i32;
-    let $sroa_$iter_0_index_82: i32;
+    let $sroa_$iter_0_index_58: i32;
     let end_11: i32;
     let n_24: i32;
     let new_used_28: i32;
@@ -80,27 +80,27 @@ fn "./opt_string_append_fuse_double_ref.wado/run"() with Stdout {
     let $sroa_out_repr_79: ref Array<u8>;
     let new_repr: ref Array<u8>;
     let ref_val: ref "core:prelude/string.wado//String";
-    let $sroa_write_back_84: ref "core:prelude/string.wado//String";
+    let $sroa_write_back_81: ref "core:prelude/string.wado//String";
     let lines: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     let $cm_pair_7: i64;
-    let $sroa_$iter_0_repr_81: ref "Array<core:prelude/string.wado/String>";
+    let $sroa_$iter_0_repr_57: ref "Array<core:prelude/string.wado/String>";
     lines = black_box(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 98), used: 2 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(99, 100, 101), used: 3 }), used: 2 });
     $sroa_out_repr_79 = builtin::array_new<u8>(0);
     $sroa_out_used_80 = 0;
     end_11 = lines.used;
-    $sroa_$iter_0_repr_81 = lines.repr;
-    $sroa_$iter_0_index_82 = 0;
+    $sroa_$iter_0_repr_57 = lines.repr;
+    $sroa_$iter_0_index_58 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_index_82 >= end_11;
-            ref_val = builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_$iter_0_repr_81, $sroa_$iter_0_index_82);
-            $sroa_$iter_0_index_82 = $sroa_$iter_0_index_82 + 1;
+            break_if b0 $sroa_$iter_0_index_58 >= end_11;
+            ref_val = builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_$iter_0_repr_57, $sroa_$iter_0_index_58);
+            $sroa_$iter_0_index_58 = $sroa_$iter_0_index_58 + 1;
             $inline_core_prelude_string_wado_String__internal_push_string_9: block {
                 break_if $inline_core_prelude_string_wado_String__internal_push_string_9 local.tee n_24(ref_val.used) == 0;
                 if @unlikely(local.tee new_used_28($sroa_out_used_80 + n_24) > builtin::array_len($sroa_out_repr_79)) {
                     cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_84(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_79, used: $sroa_out_used_80 }), new_used_28);
-                    $sroa_out_repr_79 = $sroa_write_back_84.repr;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_81(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_79, used: $sroa_out_used_80 }), new_used_28);
+                    $sroa_out_repr_79 = $sroa_write_back_81.repr;
                 }
                 start_29 = $sroa_out_used_80;
                 $sroa_out_used_80 = new_used_28;
@@ -118,12 +118,12 @@ fn "./opt_string_append_fuse_double_ref.wado/run"() with Stdout {
         };
     };
     end_11 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$iter_0_index_82 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$iter_0_index_58 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     end_11 = "./opt_string_append_fuse_double_ref.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(end_11);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_80 + 1)), 0, $sroa_out_repr_79, 0, $sroa_out_used_80);
     builtin::array_set<u8>(new_repr, $sroa_out_used_80, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$iter_0_index_82, new_repr, $sroa_out_used_80 + 1));
-    "wasi/stream-drop-writable"($sroa_$iter_0_index_82);
+    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$iter_0_index_58, new_repr, $sroa_out_used_80 + 1));
+    "wasi/stream-drop-writable"($sroa_$iter_0_index_58);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(end_11);
 }
 

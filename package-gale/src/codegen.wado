@@ -285,11 +285,11 @@ fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> Emit
     let LowerContext { analysis, settings, follow, tables, diagnostics, marks, decisions, .. } = lctx;
     let mut analysis = analysis;
     let plan = plan_parser(lowered, &mut analysis, &settings, &marks, atn);
-    let rules = lowered.parser_rules.iter_ref().map(|r| *rule_header(r)).collect();
+    let rules = lowered.parser_rules.iter_ref().map(|r| rule_header(r)).collect();
     return EmitContext::new(
         rules,
         analysis.vocabulary(),
-        *analysis.actions(),
+        analysis.actions(),
         settings,
         follow,
         tables,

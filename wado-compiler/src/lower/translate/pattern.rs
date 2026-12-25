@@ -1334,8 +1334,8 @@ impl<'a> PatternLowerer<'a> {
             TirStmtKind::Continue => {
                 out.push(TirStmt::new(TirStmtKind::Continue, stmt.span));
             }
-            TirStmtKind::TaskReturn { .. } => {
-                unreachable!("TaskReturn should be eliminated by synthesis before this phase")
+            TirStmtKind::TaskReturn { .. } | TirStmtKind::Yield { .. } => {
+                unreachable!("synthesis and `projection` run before this phase")
             }
             TirStmtKind::VariadicForOf { .. } => {
                 unreachable!("VariadicForOf should be expanded during monomorphization")
@@ -1406,7 +1406,7 @@ impl<'a> PatternLowerer<'a> {
                 .locals
                 .get(*index as usize)
                 .is_none_or(|local| local.is_mut),
-            // `xs[0]` is `xs.index_value(0)` by now, and such an accessor hands
+            // `xs[0]` is `xs.index(0)` by now, and such an accessor hands
             // back a piece of its receiver.
             TirExprKind::Call { func, args, .. }
                 if self

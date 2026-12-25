@@ -555,19 +555,19 @@ impl Captures {
     }
 }
 
-impl IndexValue<i32> for Captures {
+impl Index<i32> for Captures {
     type Output = Option<Match>;
 
-    fn index_value(&self, index: i32) -> Option<Match> {
-        return self.get(index);
+    fn index(&self, index: i32) -> &Option<Match> {
+        yield &self.get(index);
     }
 }
 
-impl IndexValue<String> for Captures {
+impl Index<String> for Captures {
     type Output = Option<Match>;
 
-    fn index_value(&self, name: String) -> Option<Match> {
-        return self.name(name);
+    fn index(&self, name: String) -> &Option<Match> {
+        yield &self.name(name);
     }
 }
 

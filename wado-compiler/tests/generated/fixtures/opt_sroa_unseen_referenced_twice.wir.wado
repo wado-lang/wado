@@ -190,7 +190,7 @@ fn "./opt_sroa_unseen_referenced_twice.wado/f"(a, bad) with Stdout {
     let x: i64;
     let q: u64;
     let out_7: ref "core:prelude/string.wado//String";
-    let start_193: i32;
+    let start_200: i32;
     let tens: i32;
     let arr: ref Array<u8>;
     let p: ref "./opt_sroa_unseen_referenced_twice.wado//Point";
@@ -278,22 +278,22 @@ fn "./opt_sroa_unseen_referenced_twice.wado/f"(a, bad) with Stdout {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_7, bad);
         }
-        start_193 = out_7.used;
+        start_200 = out_7.used;
         out_7.used = bad;
-        builtin::array_set<u8>(out_7.repr, start_193, 45);
+        builtin::array_set<u8>(out_7.repr, start_200, 45);
     } else {
     }
     if @unlikely(local.tee bad(out_7.used + a) > builtin::array_len(out_7.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_7, bad);
     }
-    start_193 = out_7.used;
+    start_200 = out_7.used;
     out_7.used = bad;
     arr = out_7.repr;
-    a = start_193 + a;
+    a = start_200 + a;
     b25: block {
         l26: loop {
-            break_if b25 (a - start_193) < 2;
+            break_if b25 (a - start_200) < 2;
             tens = local.tee bad(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, a - 1, (48 + bad) - (tens * 10));
             builtin::array_set<u8>(arr, a - 2, 48 + tens);
@@ -302,8 +302,8 @@ fn "./opt_sroa_unseen_referenced_twice.wado/f"(a, bad) with Stdout {
             continue l26;
         };
     };
-    if a > start_193 {
-        builtin::array_set<u8>(arr, start_193, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if a > start_200 {
+        builtin::array_set<u8>(arr, start_200, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_40: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_40;
@@ -311,9 +311,9 @@ fn "./opt_sroa_unseen_referenced_twice.wado/f"(a, bad) with Stdout {
     a = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     bad = builtin::i32_wrap_i64(x >> 32_i64);
     a = "./opt_sroa_unseen_referenced_twice.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(a);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_193(out_7.used) + 1)), 0, out_7.repr, 0, start_193);
-    builtin::array_set<u8>(arr, start_193, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"(bad, arr, start_193 + 1));
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_200(out_7.used) + 1)), 0, out_7.repr, 0, start_200);
+    builtin::array_set<u8>(arr, start_200, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"(bad, arr, start_200 + 1));
     "wasi/stream-drop-writable"(bad);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(a);
 }

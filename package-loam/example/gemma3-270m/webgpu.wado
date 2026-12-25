@@ -37,7 +37,7 @@ export fn run() with (Stdout, Stderr, Preopens, MonotonicClock, Responder, Webgp
         eprintln("no WebGPU adapter");
         return;
     };
-    let Some(mut model) = loaded(gpu) else {
+    let Some(mut model) = loaded(move gpu) else {
         return;
     };
     continued(generate, |ids, count, room| model.next_tokens(ids, count, &Sampling {}, room), || [

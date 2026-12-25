@@ -267,7 +267,7 @@ impl<affine T, affine P> VariantCase<T, P> {
     /// The payload of this case in `v`, by reference, so an affine payload is
     /// not copied. Traps unless `holds(v)`.
     pub fn extract_ref(&self, v: &T) -> &P {
-        return builtin::variant_case_ref(v, self.index);
+        yield builtin::variant_case_ref(v, self.index);
     }
 }
 
@@ -416,7 +416,7 @@ impl<T, affine V> TemplateHole<T, V> {
     /// A reference to the hole's value in `t`, which copies nothing, so it
     /// reaches a hole of an affine type as well.
     pub fn get_ref(&self, t: &T) -> &V {
-        return builtin::hole_ref(t, self.index);
+        yield builtin::hole_ref(t, self.index);
     }
 
     /// Renders the value through the trait method the specifier's type
@@ -464,7 +464,7 @@ impl<affine T, affine F> StructField<T, F> {
 
     /// This field in `v`, by reference.
     pub fn get_ref(&self, v: &T) -> &F {
-        return builtin::struct_field_ref(v, self.index);
+        yield builtin::struct_field_ref(v, self.index);
     }
 }
 

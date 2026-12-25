@@ -139,14 +139,14 @@ impl PathParams {
 
 /// `params["id"]` is `params.get("id")`, but panics when the route has no
 /// such parameter.
-impl IndexValue<String> for PathParams {
+impl Index<String> for PathParams {
     type Output = String;
 
-    fn index_value(&self, name: String) -> String {
-        return match self.get(name) {
-            Some(v) => v,
-            null => panic(`path param '${name}' not found`),
+    fn index(&self, name: String) -> &String {
+        let Some(value) = self.get(name) else {
+            panic(`path param '${name}' not found`);
         };
+        yield &value;
     }
 }
 

@@ -191,20 +191,22 @@ unmarked one is lent a `&F` where that meets its bounds
 
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 
-### Returning References to Local Variables
+### Lending Local Variables
 
-A reference to a local variable stays valid after the function returns:
+A function whose result is a reference is a
+[projection](./spec-functions.md#projections). It may lend a local variable of
+its own:
 
 <!-- {"fixture":"spec_memory_values.wado"} -->
 
 ```wado
 fn make_ref() -> &i32 {
     let x = 42;
-    return &x;  // OK in Wado (x is GC-managed and stays alive)
+    yield &x;  // OK in Wado (x is GC-managed and stays alive)
 }
 
 test {
-    let r = make_ref();
+    let r = &make_ref();
     assert *r == 42;
 }
 ```
@@ -232,7 +234,7 @@ A place may have any number of writers. The one limit is on two
 
 A function may keep a reference parameter past its return: it may store it in a
 global, or write it through a `&mut` parameter the caller still holds. It may
-also return a reference into a parameter's storage. Each is safe, because the
+also lend a place in a parameter's storage. Each is safe, because the
 referent is GC-managed and cannot dangle.
 
 A function with a body declares nothing about what it keeps: that is inferred
