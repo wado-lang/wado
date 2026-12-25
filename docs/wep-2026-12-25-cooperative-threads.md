@@ -122,6 +122,14 @@ The Component Model has no built-in that ends one thread, and needs none. The
 compiler can wake a waiting thread, and what is missing is leaving its functions.
 Wasm exceptions are the candidate for that.
 
+Only a call that may suspend can be where a thread is cancelled. The compiler
+therefore adds code for this only where all three hold:
+
+- the program spawns a thread;
+- the function holds a value with something to drop;
+- while it holds that value, it makes a call that may suspend. A call of a
+  function value counts as one unless the compiler knows the function.
+
 ### Exceptions stay out of the language
 
 If the compiler uses Wasm exceptions, it uses them only to run drops.
@@ -163,7 +171,9 @@ without cooperative threads.
 2. An investigation of Wasm exceptions. Done when a research document says
    whether wasmtime, the browsers and Node run them beside GC values and
    suspended threads, which traps they cannot stand in for, and what they cost
-   in size and speed where nothing is thrown.
+   in size and speed where nothing is thrown. It compares them with a check
+   after each call that may suspend, which returns early once the thread is
+   cancelled and needs no exceptions.
 3. `core:thread`. Done when a fixture runs two threads that take turns at their
    waits, one shows that `run` returning ends a waiting thread, one shows that
    a mock answers a thread its body started, and one shows that a `with` in one
