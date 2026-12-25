@@ -3,8 +3,8 @@
 
 use { Named, index_checked } from "../element.wado";
 use { Extent } from "../extent.wado";
-use { known_at_run_time, polys_of } from "../fold.wado";
-use { Attr, AttrError, Known, Node, at_node } from "../graph.wado";
+use { axis_indices, known_at_run_time, polys_of } from "../fold.wado";
+use { Attr, AttrError, Known, Node, at_node, rank_apart } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { Condition, Poly, owe, owe_equal } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
@@ -51,6 +51,15 @@ impl Decomposed {
         return self.extents[index].ok_or(`${self.node.site()}: operand ${input} has no shape the build knows`);
     }
 
+    /// Refused where operand `index` is not of rank `needed`.
+    internal fn ranked(&self, index: i32, needed: i32) -> Result<(), String> {
+        let rank = self.extents_of(index)?.len();
+        if rank != needed {
+            return Result::Err(`${self.node.site()}: ${rank_apart(index, rank, needed)}`);
+        }
+        return Result::Ok(());
+    }
+
     /// The integers operand `index` holds, which the build must know, symbolic
     /// or not.
     internal fn polys_of(&self, index: i32) -> Result<List<Poly>, String> {
@@ -61,10 +70,10 @@ impl Decomposed {
         return polys_of(&k).map_err(|reason| `${self.node.site()}: ${reason}`);
     }
 
-    /// Each position along axis `axis` of the indices, operand 1, broadcast
-    /// along it against a tensor of `rank`: where the body reads the data,
-    /// operand 0, along the same axis. Owes that the indices' axis fits the
-    /// data's as `fit` says.
+    /// Each position along axis `axis` of operand 1, broadcast along it against
+    /// a tensor of `rank`: where the body reads or writes the data, operand 0,
+    /// along the same axis. Owes that operand 1's axis fits the data's as `fit`
+    /// says.
     internal fn own_positions(
         &mut self,
         body: &mut FunctionBody,
@@ -72,22 +81,56 @@ impl Decomposed {
         rank: i32,
         fit: Fit,
     ) -> Result<String, String> {
+        self.fitted([1, axis], [0, axis], fit)?;
+        return Result::Ok(body.positions_along(&self.node.inputs[1], axis, rank));
+    }
+
+    /// `own_positions` along each axis of the first `count`, which operand 1
+    /// shares with the data.
+    internal fn leading_positions(
+        &mut self,
+        body: &mut FunctionBody,
+        count: i32,
+        rank: i32,
+    ) -> Result<List<String>, String> {
+        let mut positions: List<String> = [];
+        for let axis of 0..<count {
+            positions.push(self.own_positions(body, axis, rank, _::Equal)?);
+        }
+        return Result::Ok(positions);
+    }
+
+    /// Owes that `given`, an operand and an axis of it, is as long as `into` or
+    /// at most, as `fit` says.
+    internal fn fitted(&mut self, given: [i32, i32], into: [i32, i32], fit: Fit) -> Result<(), String> {
         let site = self.node.site();
-        let [data, indices] = [
-            self.extents_of(0)?[axis].poly(),
-            self.extents_of(1)?[axis].poly(),
+        let [short, long] = [
+            self.extents_of(given[0])?[given[1]].poly(),
+            self.extents_of(into[0])?[into[1]].poly(),
         ];
-        let [x, i] = [self.node.inputs[0], self.node.inputs[1]];
+        let [s, l] = [
+            `axis ${given[1]} of ${self.node.inputs[given[0]]}`, `axis ${into[1]} of ${self.node.inputs[into[0]]}`,
+        ];
         let held = match fit {
-            _::Equal => owe_equal(&mut self.owed, &site, &data, &indices, `axis ${axis} of ${i} must be ${x}'s`),
+            _::Equal => owe_equal(&mut self.owed, &site, &long, &short, `${s} must be ${l}`),
             _::AtMost => {
-                let slack = data.try_sub(&indices).ok_or(`${site}: ${data} - ${indices} leaves i64`)?;
-                owe(&mut self.owed, &site, &slack, `axis ${axis} of ${i} must be at most ${x}'s`);
+                let slack = long.try_sub(&short).ok_or(`${site}: ${long} - ${short} leaves i64`)?;
+                owe(&mut self.owed, &site, &slack, `${s} must be at most ${l}`);
             },
         };
-        held.map_err(|reason| `${site}: ${reason}`)?;
-        let along = body.counted_to(0, &body.extents(&i, axis as i64, Option::Some(axis as i64 + 1)));
-        return Result::Ok(body.followed(&along, &body.ints([(rank - axis) as i64])));
+        return held.map_err(|reason| `${site}: ${reason}`);
+    }
+
+    /// The axis attribute `name` gives, of `rank`, a negative one counted from
+    /// the end.
+    internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
+        let axes = axis_indices(&[self.int_attr(name)?], rank).map_err(|reason| `${self.node.site()}: ${reason}`)?;
+        return Result::Ok(axes[0]);
+    }
+
+    /// The `reduction` of a scatter, which has one from opset 16 on.
+    internal fn reduction(&mut self) -> Result<String, String> {
+        return if self.since < 16 { Result::Ok("none") } else { self.string_attr("reduction") };
     }
 
     /// The indices, operand 1, in i64, which a position is computed in.
@@ -98,8 +141,8 @@ impl Decomposed {
     }
 
     /// How many axes each tuple of operand 1, along its last axis, indexes, of
-    /// `most`.
-    internal fn tuple_length(&self, most: i32) -> Result<i32, String> {
+    /// `most`, `fewest` or more.
+    internal fn tuple_length(&self, fewest: i32, most: i32) -> Result<i32, String> {
         let site = self.node.site();
         let indices = self.node.inputs[1];
         let given = self.extents_of(1)?;
@@ -109,7 +152,7 @@ impl Decomposed {
         let Static(count) = given[given.len() - 1] else {
             return Result::Err(`${site}: only the run knows how many axes a tuple of ${indices} indexes`);
         };
-        if !(1 <= count <= most) {
+        if !(fewest <= count <= most) {
             return Result::Err(`${site}: a tuple indexes ${count} axes, and ${most} are there to index`);
         }
         return Result::Ok(count);
@@ -337,6 +380,13 @@ impl FunctionBody {
         ], []);
     }
 
+    /// Each position along axis `axis` of `x`, broadcast along it against a
+    /// tensor of `rank`.
+    internal fn positions_along(&mut self, x: &String, axis: i32, rank: i32) -> String {
+        let along = self.counted_to(0, &self.extents(x, axis as i64, Option::Some(axis as i64 + 1)));
+        return self.followed(&along, &self.ints([(rank - axis) as i64]));
+    }
+
     /// The extents of `x` from axis `start` up to `end`, or through its last.
     internal fn extents(&mut self, x: &String, start: i64, end: Option<i64>) -> String {
         let mut attrs: List<Attr> = [int_holder("start", start)];
@@ -490,6 +540,56 @@ impl FunctionBody {
         return Flattened { data, position };
     }
 
+    /// `x` with `updates` written at `coordinates` along its first axes, each
+    /// read as `gathered_at` reads it, by a scatter's `reduction`. The body
+    /// computes nothing else where that is `mean`.
+    internal fn scattered_at(
+        &mut self,
+        decomposed: &Decomposed,
+        x: &String,
+        coordinates: List<String>,
+        signed: List<i32>,
+        updates: &String,
+        reduction: String,
+    ) -> String {
+        let flat = self.flattened_at(x, coordinates, signed);
+        let at = self.binary(_::Unsqueeze, &flat.position, &self.ints([-1]));
+        let written = self.scattered(decomposed, &flat.data, &at, updates, reduction);
+        return self.shaped(&written, [self.unary(_::Shape, x)]);
+    }
+
+    /// `data` with `updates` written along its first axis at `at`, whose last
+    /// axis is 1, by a scatter's `reduction`. `mean`, "output = (x + u_1 + ... +
+    /// u_N) / (N + 1)", divides one sum by another, of ones. "Integer results
+    /// are rounded toward negative infinity. Floating-point results are
+    /// converted to the input element type after division."
+    internal fn scattered(
+        &mut self,
+        decomposed: &Decomposed,
+        data: &String,
+        at: &String,
+        updates: &String,
+        reduction: String,
+    ) -> String {
+        let mut written = |into: String, from: String, by: String| self.node(
+            _::ScatterND,
+            [into, *at, from],
+            [string_holder("reduction", by)],
+        );
+        if reduction != "mean" {
+            return written(*data, *updates, reduction);
+        }
+        self.computes_widened(decomposed, 0);
+        let one = self.constant(1.0);
+        let mut ones = |like: &String| self.binary(_::Expand, &one, &self.unary(_::Shape, like));
+        let mut sum = written(self.cast(*data), self.cast(*updates), "add");
+        let count = written(ones(data), ones(updates), "add");
+        if self.computes_integers() {
+            sum = self.binary(_::Sub, &sum, &self.wrapped(&sum, &count));
+        }
+        return self.binary(_::CastLike, &self.binary(_::Div, &sum, &count), data);
+    }
+
     /// `given`, one element for each channel of `x`, its axis 1, broadcast along
     /// that axis. The reshape refuses a count other than the channels'. An `x`
     /// of one axis has one channel.
@@ -580,12 +680,17 @@ impl FunctionBody {
         return self.node(_::Cast, [given], [int_holder("to", element.number())]);
     }
 
-    /// Operand `index` in the element the body then computes in: i64 for an
+    /// Operand `index` in the element the body then computes in.
+    internal fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
+        self.computes_widened(decomposed, index);
+        return self.cast(decomposed.node.inputs[index]);
+    }
+
+    /// Sets the element the body computes in by operand `index`'s: i64 for an
     /// integer, so its arithmetic stays exact and meets a folded integer, which
     /// is held in i64 whatever its type, and f32 for any other.
-    internal fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
+    fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
         self.computes_in(if decomposed.is_integer_operand(index) { ElementKind::I64 } else { ElementKind::F32 });
-        return self.cast(decomposed.node.inputs[index]);
     }
 
     /// Whether the body computes in an integer.

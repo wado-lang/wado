@@ -1640,6 +1640,58 @@ test "ScatterND adding int64 updates" {
     agrees_on_cpu::<cases::ScatterNDAddInt64Case>();
 }
 
+test "ScatterND averaging int64s rounds down" {
+    agrees_on_cpu::<cases::ScatterNDMeanInt64Case>();
+}
+
+test "ScatterND by tuples of none writes the whole of the data" {
+    agrees_on_cpu::<cases::ScatterNDWholeCase>();
+}
+
+test "ScatterElements by indices smaller than the data beside their axis" {
+    agrees_on_cpu::<cases::ScatterElementsCase>();
+}
+
+test "ScatterElements along the last axis" {
+    agrees_on_cpu::<cases::ScatterElementsLastCase>();
+}
+
+test "ScatterElements adding two updates to one element" {
+    agrees_on_cpu::<cases::ScatterElementsAddCase>();
+}
+
+test "ScatterElements averaging each element with its updates" {
+    agrees_on_cpu::<cases::ScatterElementsMeanCase>();
+}
+
+test "Scatter before opset 11" {
+    agrees_on_cpu::<cases::ScatterBefore11Case>();
+}
+
+test "TensorScatter from an index for each batch" {
+    agrees_on_cpu::<cases::TensorScatterCase>();
+}
+
+test "TensorScatter without indices writes at the start" {
+    agrees_on_cpu::<cases::TensorScatterFromStartCase>();
+}
+
+test "TensorScatter wrapping around the cache" {
+    agrees_on_cpu::<cases::TensorScatterCircularCase>();
+}
+
+test "TensorScatter along the last axis" {
+    agrees_on_cpu::<cases::TensorScatterLastCase>();
+}
+
+test "ReverseSequence of a length for each batch" {
+    agrees_on_cpu::<cases::ReverseSequenceCase>();
+}
+
+test "ReverseSequence with the batch axis first" {
+    agrees_on_cpu::<cases::ReverseSequenceBatchFirstCase>();
+}
+
 test "CumSum along the first axis" {
     agrees_on_cpu::<cases::CumSumCase>();
 }

@@ -22,6 +22,8 @@
     clippy::similar_names
 )]
 
+mod indexing;
+
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
@@ -316,11 +318,13 @@ fn rounds_nothing(node: &Node) -> bool {
         "Abs" | "And" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr" | "BitwiseXor"
         | "Cast" | "CastLike" | "Ceil" | "Clip" | "Concat" | "Constant" | "ConstantOfShape"
         | "DepthToSpace" | "Dropout" | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather"
-        | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
-        | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "Min" | "Mod" | "Neg" | "Not"
-        | "Or" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape" | "Round" | "Shape" | "Shrink"
-        | "Sign" | "Size" | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "ThresholdedRelu"
-        | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
+        | "GatherElements" | "GatherND" | "GlobalMaxPool" | "Greater" | "GreaterOrEqual"
+        | "Hardmax" | "Identity" | "IsInf" | "IsNaN" | "Less" | "LessOrEqual" | "Max"
+        | "MaxPool" | "Min" | "Mod" | "Neg" | "Not" | "Or" | "Pad" | "ReduceMax" | "ReduceMin"
+        | "Relu" | "Reshape" | "ReverseSequence" | "Round" | "Scatter" | "Shape" | "Shrink"
+        | "Sign" | "Size" | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "TensorScatter"
+        | "ThresholdedRelu" | "Tile" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
+        "ScatterElements" | "ScatterND" => node.attr("reduction").is_none(),
         "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
         _ => false,
     }
@@ -1006,19 +1010,18 @@ fn floor_mod_exact(_: &Spec, given: &Named) -> Values {
 /// The dims of the operands `A` and `B` `given` names, which share them, and
 /// their elements.
 fn paired(given: &Named) -> (Vec<i64>, [&Elements; 2]) {
-    let operand = |name: &str| {
-        let (_, t) = given
-            .iter()
-            .find(|(n, _)| n == name)
-            .expect("the case feeds A and B");
-        t
-    };
-    let [a, b] = [operand("A"), operand("B")];
+    let [(a, x), (b, y)] = [operand(given, "A"), operand(given, "B")];
     assert_eq!(a.dims, b.dims, "the case broadcasts nothing");
-    let [Some(x), Some(y)] = [&a.values, &b.values] else {
-        panic!("every operand is valued")
-    };
     (a.dims.clone(), [x, y])
+}
+
+/// The operand `name`, which `given` holds, and its elements.
+fn operand<'a>(given: &'a Named, name: &str) -> (&'a T, &'a Elements) {
+    let (_, t) = given
+        .iter()
+        .find(|(n, _)| n == name)
+        .expect("the case feeds the operand");
+    (t, t.values.as_ref().expect("the operand is valued"))
 }
 
 /// `BitShift` at opset 28, which onnxruntime does not run, over `A` and `B`
@@ -1081,11 +1084,7 @@ fn shift_exact(c: &Spec, given: &Named) -> Values {
 
 /// The operand `A` a case feeds, and its elements.
 fn only_operand(given: &Named) -> (&T, &Elements) {
-    let (_, a) = given
-        .iter()
-        .find(|(n, _)| n == "A")
-        .expect("the case feeds A");
-    (a, a.values.as_ref().expect("A is valued"))
+    operand(given, "A")
 }
 
 /// `Expm1`, "`exp(x) - 1` element-wise", or `Log1p`, "`ln(1 + x)`", which
@@ -1123,29 +1122,21 @@ fn near_zero_exact(c: &Spec, given: &Named) -> Values {
 /// onnxruntime drops that cast on the way to the second.
 fn half_group_normalization_exact(_: &Spec, given: &Named) -> Values {
     let half = |v: f64| f64::from(f16::from_f64(v));
-    let operand = |name: &str| {
-        let (_, t) = given
-            .iter()
-            .find(|(n, _)| n == name)
-            .expect("the case feeds A and holds C and B");
-        t.values.as_ref().expect("every operand is valued").floats()
-    };
-    let (a, _) = only_operand(given);
+    let (a, values) = operand(given, "A");
+    let [scale, bias] = ["C", "B"].map(|name| operand(given, name).1.floats());
     let [batch, channels, length] = a.dims[..] else {
         panic!("A has three axes")
     };
     let group = (channels / 2 * length) as usize;
     let mut data = Vec::new();
-    for (g, x) in operand("A").chunks(group).enumerate() {
+    for (g, x) in values.floats().chunks(group).enumerate() {
         let n = group as f64;
         let mean = x.iter().sum::<f64>() / n;
         let variance = x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n;
         for (at, v) in x.iter().enumerate() {
             let channel = g % 2 * (channels as usize / 2) + at / length as usize;
             let normalized = half((v - mean) / (variance + 1e-5).sqrt());
-            data.push(half(
-                half(normalized * operand("C")[channel]) + operand("B")[channel],
-            ));
+            data.push(half(half(normalized * scale[channel]) + bias[channel]));
         }
     }
     assert_eq!(data.len(), (batch * channels * length) as usize);
@@ -3619,139 +3610,7 @@ fn cases() -> Vec<(String, Spec)> {
     add("TileMiddle", tiled(float(&[2, 3, 2]), &[1, 2, 1]));
     add("TileOnce", tiled(float(&[2, 3]), &[1, 1]));
 
-    // `A` indexed by the operand `I`, which the run alone knows.
-    let indexed = |op: &str, a: T, indices: T, attrs: &[(&str, Attr)]| {
-        Spec::new(&[("A", a), ("I", indices)], one(op, &["A", "I"], attrs))
-    };
-    // The indices cover less of the axes beside theirs than the data holds.
-    add(
-        "GatherElements",
-        indexed(
-            "GatherElements",
-            float(&[3, 4, 3]),
-            int64(&[2, 3, 2], &[0, 2, 1, 1, 2, 0, 0, -1, -3, 1, 2, 2]),
-            &[],
-        ),
-    );
-    add(
-        "GatherElementsLast",
-        indexed(
-            "GatherElements",
-            float(&[2, 4]),
-            int64(&[2, 3], &[3, 0, -1, 1, 1, 2]),
-            &[("axis", i(-1))],
-        ),
-    );
-    add(
-        "GatherElementsVector",
-        indexed("GatherElements", float(&[5]), int64(&[3], &[4, 0, -2]), &[]),
-    );
-    add(
-        "GatherNDElements",
-        indexed(
-            "GatherND",
-            float(&[2, 3, 4]),
-            int64(&[2, 3], &[0, 2, 3, 1, -1, 0]),
-            &[],
-        ),
-    );
-    add(
-        "GatherNDSlices",
-        indexed(
-            "GatherND",
-            float(&[2, 3, 4]),
-            int64(&[2, 1, 2], &[1, 0, 0, -2]),
-            &[],
-        ),
-    );
-    add(
-        "GatherNDRows",
-        indexed("GatherND", float(&[3, 4]), int64(&[2, 1], &[2, -3]), &[]),
-    );
-    add(
-        "GatherNDOneTuple",
-        indexed("GatherND", float(&[3, 4]), int64(&[2], &[1, 2]), &[]),
-    );
-    add(
-        "GatherNDBatched",
-        indexed(
-            "GatherND",
-            float(&[2, 3, 4]),
-            int64(&[2, 2, 1], &[0, 2, 1, -1]),
-            &[("batch_dims", i(1))],
-        ),
-    );
-
-    // `A` written over by the operand `U` at the operand `I`.
-    let scattered = |a: T, indices: T, updates: T| {
-        Spec::new(
-            &[("A", a), ("I", indices), ("U", updates)],
-            one("ScatterND", &["A", "I", "U"], &[]),
-        )
-    };
-    add(
-        "ScatterNDElements",
-        scattered(
-            float(&[2, 3, 4]),
-            int64(&[2, 3], &[0, 2, 3, 1, -1, 0]),
-            floats(&[2], &[10.5, -20.0]),
-        ),
-    );
-    add(
-        "ScatterNDSlices",
-        scattered(
-            float(&[2, 3, 4]),
-            int64(&[2, 1, 2], &[1, 0, 0, -2]),
-            float(&[2, 1, 4]),
-        ),
-    );
-    add(
-        "ScatterNDRows",
-        scattered(
-            float(&[4, 3]),
-            int64(&[2, 1], &[3, -3]),
-            floats(&[2, 3], &[10.0, 11.0, 12.0, 13.0, 14.0, 15.0]),
-        ),
-    );
-    add(
-        "ScatterNDOneTuple",
-        scattered(float(&[3, 4]), int64(&[2], &[1, 2]), floats(&[], &[9.0])),
-    );
-    add(
-        "ScatterNDInt64",
-        scattered(
-            int64(&[4], &[1, 2, 3, 1 << 40]),
-            int64(&[2, 1], &[2, 0]),
-            int64(&[2], &[-(1 << 41), 5]),
-        )
-        .out(INT64),
-    );
-    // Two updates reach one row, which folds with both.
-    let folded = |reduction: &str, a: T, updates: T| {
-        Spec::new(
-            &[("A", a), ("I", int64(&[3, 1], &[1, 2, 1])), ("U", updates)],
-            one(
-                "ScatterND",
-                &["A", "I", "U"],
-                &[("reduction", s(reduction))],
-            ),
-        )
-        .opset(18)
-    };
-    let rows = || floats(&[3, 2], &[1.5, -2.0, 0.5, 4.0, -3.0, 2.5]);
-    add("ScatterNDAdd", folded("add", float(&[3, 2]), rows()));
-    add("ScatterNDMul", folded("mul", float(&[3, 2]), rows()));
-    add("ScatterNDMax", folded("max", float(&[3, 2]), rows()));
-    add("ScatterNDMin", folded("min", float(&[3, 2]), rows()));
-    add(
-        "ScatterNDAddInt64",
-        folded(
-            "add",
-            int64(&[3], &[1, 1 << 40, 3]),
-            int64(&[3], &[10, -7, 1 << 41]),
-        )
-        .out(INT64),
-    );
+    indexing::cases(&mut add);
 
     let accumulated = |a: T, axis: i64, attrs: &[(&str, Attr)]| {
         Spec::new(&[("A", a)], one("CumSum", &["A", "X"], attrs))
