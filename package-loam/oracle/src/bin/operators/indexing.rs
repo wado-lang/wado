@@ -2,30 +2,23 @@
 
 use loam_oracle::model::{Attr, INT64};
 
-use super::{Elements, Named, Spec, T, Values, float, floats, i, int64, one, s};
+use super::{Elements, Named, Spec, T, Values, float, floats, i, int64, one, operand, s};
 
 /// A scatter's `mean` over the vector `A`, which opset 29 adds and onnxruntime
 /// does not run: `output = (x + u_1 + ... + u_N) / (N + 1)`, where "Integer
 /// results are rounded toward negative infinity".
 fn scattered_mean_exact(_: &Spec, given: &Named) -> Values {
-    let operand = |name: &str| {
-        let (_, t) = given
-            .iter()
-            .find(|(n, _)| n == name)
-            .expect("the case feeds A, I and U");
-        t
-    };
-    let values = |name: &str| operand(name).values.as_ref().expect("the case values it");
-    let length = operand("A").dims[0];
+    let (a, data) = operand(given, "A");
+    let [(_, indices), (_, updates)] = ["I", "U"].map(|name| operand(given, name));
+    let length = a.dims[0];
     let groups: Vec<Vec<usize>> = (0..length)
         .map(|at| {
-            (0..values("I").ints().len())
-                .filter(|&u| values("I").ints()[u].rem_euclid(length) == at)
+            (0..indices.ints().len())
+                .filter(|&u| indices.ints()[u].rem_euclid(length) == at)
                 .collect()
         })
         .collect();
-    let updates = values("U");
-    let data = match values("A") {
+    let data = match data {
         Elements::Float(a) => Elements::Float(
             a.iter()
                 .zip(&groups)
