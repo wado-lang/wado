@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798216388453,
+  "lastUpdate": 1798223567134,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100729,6 +100729,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/88f3ce7ec995b3de6492c695df6fc4e1d9b8ce21"
         },
         "date": 1798216387493,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8385e04faf596742da46c2d0478638e96cccdcae",
+          "message": "Merge pull request #3253 from wado-lang/loam-indexing-operators\n\nfeat(loam): build graphs that pad, tile, gather and scatter by index, or sum cumulatively",
+          "timestamp": "2026-12-26T03:17:21+09:00",
+          "tree_id": "071957ecbd5acc5913d1cdd50b33752587fcdb1d",
+          "url": "https://github.com/wado-lang/wado/commit/8385e04faf596742da46c2d0478638e96cccdcae"
+        },
+        "date": 1798223566411,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
