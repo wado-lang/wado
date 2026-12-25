@@ -197,6 +197,10 @@ choice. With `Format::Gzip` it goes on to the file's next member. A zlib stream
 or a gzip member stands alone, so a match in it never reaches into the one
 before.
 
+The stream reads past a gzip member's header, and offers none of its fields.
+Few callers want them, and a name or a comment may be of any length, which a
+stream would have to hold or refuse. `decode` returns them.
+
 A call that ends without completing a message is not an error. `is_flushed`
 tells a message that ended from one cut short.
 
@@ -302,8 +306,6 @@ repairs it, since a pull request's CI runs no Lean.
 
 ## Known gaps
 
-- `InflateStream` reads past a gzip member's header, and offers its name, time
-  and other fields nowhere. `decode` returns them.
 - A preset dictionary (RFC 1950, FDICT) is still refused, though a stream's
   window could hold one.
 - `compress` writes one block however long its input is, so its codes do not
