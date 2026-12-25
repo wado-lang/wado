@@ -342,7 +342,11 @@ fn bad() {
 }
 ```
 
-A resource's drop is an operation of its effect too, but an ambient one: a
+A resource's drop is its `drop` operation taking `self` by value. A `drop`
+taking `&self` or `&mut self`, or no `self`, keeps the handle. It is an ordinary
+operation, which no scope exit calls.
+
+The drop is an operation of the resource's effect too, but an ambient one: a
 function declares no effect for a drop it performs. Every drop of the resource
 reaches an installed handler, a written `x.drop()` and an implicit one alike
 ([Drop](./spec-affine.md#drop)), so a test double that counts drops sees both. A
@@ -351,7 +355,7 @@ double that leaves its other operations to `..trap` answers `drop` itself.
 With no handler installed, a drop of the host's object ends it through the
 Component Model's `resource.drop`. A drop of a backed handle ends with the value
 backing it, which the collector reclaims. A resource no host implements is
-dropped only where it declares a `drop` operation.
+dropped only where it declares that operation.
 
 ### Implied Resources
 
