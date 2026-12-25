@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798233064557,
+  "lastUpdate": 1798235711193,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100861,6 +100861,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f51d5962e64e5163ee109683f16beb5c72443e04"
         },
         "date": 1798233063589,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eea0f84cdbf4e2e0af07f9746c7bb94ec104b9e1",
+          "message": "Merge pull request #3256 from wado-lang/loam-one-hot\n\nfeat(loam): build masks and one-hot encodings by position, and crop, pad and normalize images",
+          "timestamp": "2026-12-26T06:39:39+09:00",
+          "tree_id": "bec08e8b77997d708744af3d427b27da6920b024",
+          "url": "https://github.com/wado-lang/wado/commit/eea0f84cdbf4e2e0af07f9746c7bb94ec104b9e1"
+        },
+        "date": 1798235710431,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
