@@ -716,9 +716,10 @@ chip: the plugin asks 34.74 GB of temporaries for that program, past its
   with another input a step changes, such as `position_ids`.
 - A loop has no early exit, so a row that ends keeps running to the last step of
   its call, on every backend.
-- `Graph` has no running sum, so each filter of a drawn step takes `BISECTIONS`
-  and one sums over the vocabulary, and the draw one for each bit of the
-  vocabulary's size. A greedy step takes none.
+- A drawn step computes no running sum, which WebGPU would compute on the host.
+  So each of its filters takes `BISECTIONS` and one sums over the vocabulary,
+  and the draw one for each bit of the vocabulary's size. A greedy step takes
+  none.
 - Backends add up a row's probabilities in their own order, so a draw landing
   within rounding of a token's edge can pick apart on two of them. Greedy cannot.
 - On WebGPU a device-held `i64` is an index `arg_max` ranked, as the f32 it
