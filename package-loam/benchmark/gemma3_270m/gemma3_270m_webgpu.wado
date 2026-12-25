@@ -37,20 +37,5 @@ export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Res
         return;
     };
     let mut model = Model::load(move gpu, &FileSource { dir: "build" }).unwrap();
-<<<<<<< HEAD
-    if args().contains_str("decode") {
-        timed_by("gemma3-270m", &mut model, |m, ids| m.next_tokens(ids, STEPS, &Sampling {}));
-    } else {
-        timed("gemma3-270m", &mut model);
-    }
-||||||| ce392b9d82e
-    let mut model = Model::load(gpu, &FileSource { dir: "build" }).unwrap();
-    if args().contains_str("decode") {
-        timed_by("gemma3-270m", &mut model, |m, ids| m.next_tokens(ids, STEPS, &Sampling {}));
-    } else {
-        timed("gemma3-270m", &mut model);
-    }
-=======
     timed_on_device(&mut model);
->>>>>>> origin/main
 }
