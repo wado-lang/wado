@@ -168,7 +168,6 @@ pub(super) struct HeldMembers {
 /// (`H: Holder<Item: Ord>`, `S: ReflectStruct<FieldTypes = [..F]>`), read once
 /// the argument is answered: each is held to what the bound says, and answers
 /// what it leaves open.
-
 pub(super) struct MembersOwed {
     pub(super) owner: TypeId,
     /// A pack's bound holds of each element of the tuple the pack answers.
