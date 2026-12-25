@@ -238,19 +238,12 @@ identifier
 // where a statement begins.
 name
     : IDENTIFIER
-<<<<<<< HEAD
-    | 'resume' | clauseKeyword
+    | 'resume' | 'yield' | clauseKeyword
     ;
 
 // A keyword only where a declaration or a clause reads it, and a name elsewhere.
 clauseKeyword
     : 'from' | 'of' | 'type' | 'flags' | 'extends'
-||||||| 383e3ca49ea
-    | 'resume'
-=======
-    | 'resume'
-    | 'yield'
->>>>>>> origin/main
     ;
 
 bindingName

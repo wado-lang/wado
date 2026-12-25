@@ -38,15 +38,7 @@ use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, BoundSite, MembersOwed, Obligation, SlotBound};
 use super::instantiate::Instantiated;
 use super::operators::collect_compound_hoists;
-<<<<<<< HEAD
-use super::operators::receiver_subscripts_of;
 use super::sig::{HeaderFill, InstantiatedImplSig, InstantiatedSig, MethodSig, Param, ReceivedSig};
-||||||| 383e3ca49ea
-use super::operators::receiver_subscripts_of;
-use super::sig::{InstantiatedImplSig, InstantiatedSig, MethodSig, Param, ReceivedSig};
-=======
-use super::sig::{InstantiatedImplSig, InstantiatedSig, MethodSig, Param, ReceivedSig};
->>>>>>> origin/main
 use super::solver_bridge::{FrameEnv, ImplAsk, ImplReach, SolverBridge};
 use super::synth::{ArgClass, ArgSource, KeyedAccess, OpaqueReason};
 use super::trait_env::{ImplHeader, ImplMethodHeader, TraitEnv, header_as_written};
@@ -4564,7 +4556,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // subscript whose key is known.
                 let block = impl_ref.0;
                 let slotted = s.tysys.type_table.borrow().impl_trait_sets_params(block);
-                let (impl_sig, trait_arg_slots) = if slotted {
+                let (impl_sig, fill) = if slotted {
                     let key = expected_index_type?;
                     let ask = ImplAsk::Whole {
                         receiver: Some(base_type_id),
@@ -4577,14 +4569,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .signatures
                         .impl_sig(block)
                         .instantiate(&s.tysys.type_table, &fill);
-                    (Cow::Owned(settled), fill.slots().clone())
+                    (Cow::Owned(settled), fill)
                 } else {
-                    (Cow::Borrowed(impl_sig), TypeArgMap::default())
+                    let slots = s
+                        .tysys
+                        .impl_slots(&s.annotate_ctx, block, &concrete_type_args);
+                    let ask = ImplAsk::receiver(base_type_id);
+                    let fill = s.tysys.header_fill(block, ask, slots);
+                    (Cow::Borrowed(impl_sig), fill)
                 };
-                let receiver_slots = (!slotted).then(|| {
-                    s.tysys
-                        .impl_slots(&s.annotate_ctx, block, &concrete_type_args)
-                });
                 let index_type = impl_sig.trait_type_args.first().copied();
                 if let Some(expected_idx_type) = expected_index_type
                     && let Some(resolved_trait_idx) = index_type
@@ -4616,16 +4609,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
                 // `Index` alone names `Output`, so the element is read off the
                 // method: what it lends, or the value it stores.
-                let signature = method_sig.decl.instantiate_slots(
-                    &s.tysys.type_table,
-                    receiver_slots.as_ref().unwrap_or(&trait_arg_slots),
-                );
+                let signature = method_sig
+                    .decl
+                    .instantiate_in_block(&s.tysys.type_table, &fill);
                 let output_type = if item == CompilerItem::IndexAssign {
                     *signature.param_types.last()?
                 } else {
                     signature.return_type
                 };
 
+                let trait_arg_slots = if slotted {
+                    fill.slots().clone()
+                } else {
+                    TypeArgMap::default()
+                };
                 let instance_args = (!trait_arg_slots.is_empty())
                     .then(|| s.impl_instance_args(block, TypeArgMap::default(), &trait_arg_slots));
                 Some(IndexingTraitInfo {

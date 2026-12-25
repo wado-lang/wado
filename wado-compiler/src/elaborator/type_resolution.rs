@@ -1721,26 +1721,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         decl: DefId,
         trait_: DefId,
     ) -> Vec<Vec<TypeId>> {
-<<<<<<< HEAD
-        let Some(args) = self.bound_trait_args(base, bound, space, decl) else {
-            return Vec::new();
-        };
-        self.args_inherited(decl, &args, base, trait_)
-    }
-
-    /// Each argument list `decl`, reached at `args` on `base`, reaches its
-    /// supertrait `trait_` at, one per path the closure inherits it by.
-    pub(super) fn args_inherited(
-        &mut self,
-        decl: DefId,
-        args: &[TypeId],
-        base: TypeId,
-||||||| 383e3ca49ea
-        let Some(args) = self.bound_trait_args(base, bound, space, decl) else {
-            return Vec::new();
-        };
-        self.inherited_clauses(decl, &args, base)
-=======
         match self.bound_trait_args(base, bound, space, decl) {
             Some(args) => self.supertrait_args(base, decl, &args, trait_),
             None => Vec::new(),
@@ -1748,13 +1728,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Each argument list `decl`, reached at `args` on `base`, reaches its
-    /// supertrait `trait_` at.
-    fn supertrait_args(
+    /// supertrait `trait_` at, one per path the closure inherits it by.
+    pub(super) fn supertrait_args(
         &mut self,
         base: TypeId,
         decl: DefId,
         args: &[TypeId],
->>>>>>> origin/main
         trait_: DefId,
     ) -> Vec<Vec<TypeId>> {
         self.inherited_clauses(decl, args, base)

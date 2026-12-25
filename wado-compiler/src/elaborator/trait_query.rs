@@ -3773,10 +3773,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if declaring == trait_.decl {
             return vec![TraitRef::new(declaring, at)];
         }
-        let lists: IndexSet<Vec<TypeId>> = (self
-            .args_inherited(trait_.decl, &at, subject, declaring)
-            .into_iter())
-        .collect();
+        let lists: IndexSet<Vec<TypeId>> = self
+            .supertrait_args(subject, trait_.decl, &at, declaring)
+            .into_iter()
+            .collect();
         lists
             .into_iter()
             .map(|args| TraitRef::new(declaring, args))

@@ -12,9 +12,9 @@ impl<effect E> Add for Job<fn() with E> {
     }
 }
 
-impl<effect E> IndexValue<i32> for Job<fn() with E> {
+impl<effect E> Index<i32> for Job<fn() with E> {
     type Output = fn() with E;
-    fn index_value(&self, _index: i32) -> fn() with E { return self.run; }
+    fn index(&self, _index: i32) -> &(fn() with E) { yield &self.run; }
 }
 
 trait Runner with () { type Run; fn runner(&self) -> Self::Run; }

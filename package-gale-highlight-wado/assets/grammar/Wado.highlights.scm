@@ -71,7 +71,7 @@
 (typeAtom "flags" @type)
 (typeAtom "extends" @type)
 (typeAtom "resume" @type)
-<<<<<<< HEAD
+(typeAtom "yield" @type)
 (traitBound (IDENTIFIER) @type)
 (traitBound "from" @type)
 (traitBound "of" @type)
@@ -79,6 +79,7 @@
 (traitBound "flags" @type)
 (traitBound "extends" @type)
 (traitBound "resume" @type)
+(traitBound "yield" @type)
 (implTarget (IDENTIFIER) @type)
 (implTarget "from" @type)
 (implTarget "of" @type)
@@ -86,10 +87,7 @@
 (implTarget "flags" @type)
 (implTarget "extends" @type)
 (implTarget "resume" @type)
-||||||| 383e3ca49ea
-=======
-(typeAtom "yield" @type)
->>>>>>> origin/main
+(implTarget "yield" @type)
 (genericParam (IDENTIFIER) @type)
 (genericParam "from" @type)
 (genericParam "of" @type)
@@ -153,7 +151,7 @@
 (name "resume" @variable)
 (name "yield" @variable)
 (bindingName "resume" @variable)
-<<<<<<< HEAD
+(bindingName "yield" @variable)
 ; A type's name can be a clause's keyword, and so can any other `name`.
 (typeName "from" @type)
 (typeName "of" @type)
@@ -161,10 +159,6 @@
 (typeName "flags" @type)
 (typeName "extends" @type)
 (clauseKeyword) @variable
-||||||| 383e3ca49ea
-=======
-(bindingName "yield" @variable)
->>>>>>> origin/main
 
 ; Operators, matching the compiler's `is_highlight_operator` set. `&` / `|`
 ; (references, unions, closure params) and `::` / `?` / `..` / `...` double as

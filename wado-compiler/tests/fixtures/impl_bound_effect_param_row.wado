@@ -35,9 +35,12 @@ impl<effect E, H: Uses<fn() with E>> Add for Wrap<fn() with E, H> {
     fn add(&self, _rhs: &Self) -> i32 { return self.h.tag(); }
 }
 
-impl<effect E, H: Uses<fn() with E>> IndexValue<i32> for Wrap<fn() with E, H> {
+impl<effect E, H: Uses<fn() with E>> Index<i32> for Wrap<fn() with E, H> {
     type Output = i32;
-    fn index_value(&self, index: i32) -> i32 { return self.h.tag() + index; }
+    fn index(&self, index: i32) -> &i32 {
+        let sum = self.h.tag() + index;
+        yield &sum;
+    }
 }
 
 fn settled(w: &Wrap<fn() with Stdout, S<i32>>) -> i32 {
