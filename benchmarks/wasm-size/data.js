@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798237027341,
+  "lastUpdate": 1798238393657,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100949,6 +100949,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/64115bb1ad6dc2c7177590a27f893775191c7aa0"
         },
         "date": 1798237026051,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eaf4f0bf99ce02d5680e119aeacf026078ef5c33",
+          "message": "Merge pull request #3249 from wado-lang/gfx/one-static-call\n\nfix(compiler): every spelling of a static call infers the same type arguments",
+          "timestamp": "2026-12-26T06:59:28+09:00",
+          "tree_id": "7c947ba3e9a6ddafac55a3eb00b236c71813e313",
+          "url": "https://github.com/wado-lang/wado/commit/eaf4f0bf99ce02d5680e119aeacf026078ef5c33"
+        },
+        "date": 1798238393246,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
