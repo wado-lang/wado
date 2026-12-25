@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798203796007,
+  "lastUpdate": 1798211965239,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100553,6 +100553,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0bbd649b1366c4dad4e1b49db6d0b25689cf9760"
         },
         "date": 1798203795319,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26066,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6b1451035469471d600184d0230e689842d90984",
+          "message": "Merge pull request #3243 from wado-lang/gfx/bold-fermat-uwkxii\n\nchore: build on Rust 1.101 and trim build paths from release binaries",
+          "timestamp": "2026-12-25T23:54:55+09:00",
+          "tree_id": "4ff9329a801ad0dbb5d493e380171b40e121ee5f",
+          "url": "https://github.com/wado-lang/wado/commit/6b1451035469471d600184d0230e689842d90984"
+        },
+        "date": 1798211964426,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
