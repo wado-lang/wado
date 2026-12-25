@@ -24,7 +24,7 @@ pub fn derive(program: &mut Program, trait_: TraitDeclId, declarations: &[Declar
         let id = program.push_impl(ImplDef {
             trait_: Some(trait_),
             trait_args: WrittenArgs::default(),
-            target: SolverType::Decl(decl.id, decl_params(decl)),
+            target: SolverType::Decl(decl.id, decl_params(decl).into()),
             params: bounds.iter().cloned().map(ParamDef::bounded).collect(),
             origin: ImplOrigin::Derived,
         });
@@ -106,7 +106,7 @@ fn covered_head(program: &Program, def: &ImplDef) -> Option<TypeDeclId> {
 /// the impl derived for it stands for. A trait with no sources needs none.
 #[must_use]
 pub fn sourced(program: &Program, trait_: TraitDeclId, decl: &Declaration) -> bool {
-    let ty = SolverType::Decl(decl.id, decl_params(decl));
+    let ty = SolverType::Decl(decl.id, decl_params(decl).into());
     program.sources.get(&trait_).is_none_or(|sources| {
         sources
             .iter()
@@ -254,7 +254,10 @@ mod tests {
 
     #[test]
     fn a_target_of_distinct_binders_covers_every_instance() {
-        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0), SolverType::Param(1)]);
+        let target = SolverType::Decl(
+            WRAPPER,
+            vec![SolverType::Param(0), SolverType::Param(1)].into(),
+        );
         assert!(covering(target, vec![ParamDef::default(); 2]));
     }
 
@@ -265,7 +268,10 @@ mod tests {
 
     #[test]
     fn a_pack_binder_covers_every_arity() {
-        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0), SolverType::Pack(1)]);
+        let target = SolverType::Decl(
+            WRAPPER,
+            vec![SolverType::Param(0), SolverType::Pack(1)].into(),
+        );
         assert!(covering(target, vec![ParamDef::default(); 2]));
     }
 
@@ -273,13 +279,16 @@ mod tests {
     /// arguments agree.
     #[test]
     fn a_binder_written_twice_reaches_some_instances() {
-        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0), SolverType::Param(0)]);
+        let target = SolverType::Decl(
+            WRAPPER,
+            vec![SolverType::Param(0), SolverType::Param(0)].into(),
+        );
         assert!(!covering(target, vec![ParamDef::default()]));
     }
 
     #[test]
     fn a_concrete_argument_reaches_some_instances() {
-        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0), decl(I32)]);
+        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0), decl(I32)].into());
         assert!(!covering(target, vec![ParamDef::default()]));
     }
 
@@ -287,7 +296,7 @@ mod tests {
     /// but its head is `&`, of which it reaches one kind of referent.
     #[test]
     fn a_reference_target_reaches_some_instances() {
-        let target = ref_to(SolverType::Decl(WRAPPER, vec![SolverType::Param(0)]));
+        let target = ref_to(SolverType::Decl(WRAPPER, vec![SolverType::Param(0)].into()));
         assert!(!covering(target, vec![ParamDef::default()]));
     }
 
@@ -302,7 +311,7 @@ mod tests {
             }),
             ..ParamDef::default()
         };
-        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0)]);
+        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0)].into());
         assert!(!covering(target, vec![bounded]));
     }
 
@@ -318,7 +327,7 @@ mod tests {
     /// A program where `i32: Eq` and the prelude's `impl<T: Eq> Eq for List<T>`
     /// and `impl<T: Eq> Eq for Option<T>` exist.
     fn prelude() -> Program {
-        let of = |head| SolverType::Decl(head, vec![SolverType::Param(0)]);
+        let of = |head| SolverType::Decl(head, vec![SolverType::Param(0)].into());
         Builder::default()
             .concrete(EQ, decl(I32))
             .bounded(EQ, of(LIST), vec![EQ])
@@ -369,12 +378,15 @@ mod tests {
         const NEVER: TypeDeclId = TypeDeclId(7);
         let [types, inputs] = [AssocId(0), AssocId(1)];
         let fact = |input: SolverType| Fact {
-            assoc: vec![(types, SolverType::Tuple(vec![decl(I32)])), (inputs, input)],
+            assoc: vec![
+                (types, SolverType::Tuple(vec![decl(I32)].into())),
+                (inputs, input),
+            ],
         };
-        let pinned = || Asked::Pin(SolverType::Tuple(vec![SolverType::Pack(1)]));
+        let pinned = || Asked::Pin(SolverType::Tuple(vec![SolverType::Pack(1)].into()));
         let mut p = Builder::default()
             .concrete(EQ, decl(I32))
-            .fact(POINT, KIND, fact(SolverType::Tuple(vec![decl(I32)])))
+            .fact(POINT, KIND, fact(SolverType::Tuple(vec![decl(I32)].into())))
             .fact(OPAQUE, KIND, fact(decl(NEVER)))
             .build();
         p.sources.insert(
@@ -414,13 +426,15 @@ mod tests {
             trait_: HOLDS,
             trait_args: Some(WrittenArgs::default()),
             assoc: T,
-            args: vec![],
+            args: vec![].into(),
         };
         let mut p = prelude();
         let dev = p.push_impl(concrete(HOLDS, decl(DEV)));
         let opaque = p.push_impl(concrete(HOLDS, decl(OPAQUE)));
-        p.assoc_bindings
-            .insert(dev, vec![(T, SolverType::Decl(LIST, vec![decl(I32)]))]);
+        p.assoc_bindings.insert(
+            dev,
+            vec![(T, SolverType::Decl(LIST, vec![decl(I32)].into()))],
+        );
         p.assoc_bindings.insert(opaque, vec![(T, decl(OPAQUE))]);
         let declarations = [
             declaration(WRAPPER, 1, vec![projected]),
@@ -430,7 +444,7 @@ mod tests {
         assert!(d.iter().all(|def| def.params == vec![ParamDef::default()]));
         derive(&mut p, EQ, &declarations);
         let at = |head, arg| {
-            let ty = SolverType::Decl(head, vec![decl(arg)]);
+            let ty = SolverType::Decl(head, vec![decl(arg)].into());
             holds(&p, &Env::default(), &ty, EQ).is_some()
         };
         assert!(at(WRAPPER, DEV) && at(NODE, DEV));
@@ -453,7 +467,11 @@ mod tests {
             prelude(),
             &[
                 declaration(POINT, 0, vec![decl(I32)]),
-                declaration(WRAPPER, 0, vec![SolverType::Decl(LIST, vec![decl(POINT)])]),
+                declaration(
+                    WRAPPER,
+                    0,
+                    vec![SolverType::Decl(LIST, vec![decl(POINT)].into())],
+                ),
             ],
         );
         assert_eq!(targets(&d), vec![decl(POINT), decl(WRAPPER)]);
@@ -465,7 +483,11 @@ mod tests {
         let d = derived(
             prelude(),
             &[
-                declaration(WRAPPER, 0, vec![SolverType::Decl(LIST, vec![decl(POINT)])]),
+                declaration(
+                    WRAPPER,
+                    0,
+                    vec![SolverType::Decl(LIST, vec![decl(POINT)].into())],
+                ),
                 declaration(POINT, 0, vec![decl(OPAQUE)]),
             ],
         );
@@ -482,7 +504,7 @@ mod tests {
             &[declaration(
                 WRAPPER,
                 1,
-                vec![SolverType::Decl(LIST, vec![SolverType::Param(0)])],
+                vec![SolverType::Decl(LIST, vec![SolverType::Param(0)].into())],
             )],
         );
         assert_eq!(
@@ -490,7 +512,7 @@ mod tests {
             vec![ImplDef {
                 trait_: Some(EQ),
                 trait_args: WrittenArgs::default(),
-                target: SolverType::Decl(WRAPPER, vec![SolverType::Param(0)]),
+                target: SolverType::Decl(WRAPPER, vec![SolverType::Param(0)].into()),
                 params: vec![ParamDef::bounded(vec![EQ])],
                 origin: ImplOrigin::Derived,
             }]
@@ -515,11 +537,11 @@ mod tests {
         };
         let mut p = prelude();
         derive(&mut p, EQ, &[shape]);
-        let of = |elems| SolverType::Decl(WRAPPER, vec![SolverType::Tuple(elems)]);
+        let of = |elems| SolverType::Decl(WRAPPER, vec![SolverType::Tuple(elems)].into());
         let at = |ty: &SolverType| holds(&p, &Env::default(), ty, EQ).is_some();
-        assert!(at(&of(vec![decl(I32), decl(I32)])));
-        assert!(at(&of(vec![])));
-        assert!(!at(&of(vec![decl(I32), decl(OPAQUE)])));
+        assert!(at(&of(vec![decl(I32), decl(I32)].into())));
+        assert!(at(&of(vec![].into())));
+        assert!(!at(&of(vec![decl(I32), decl(OPAQUE)].into())));
     }
 
     /// The types whose bodies `ty: Eq` owes, after `derive` over `declarations`.
@@ -545,10 +567,10 @@ mod tests {
             declaration(
                 WRAPPER,
                 1,
-                vec![SolverType::Decl(LIST, vec![SolverType::Param(0)])],
+                vec![SolverType::Decl(LIST, vec![SolverType::Param(0)].into())],
             ),
         ];
-        let wrapper = SolverType::Decl(WRAPPER, vec![decl(POINT)]);
+        let wrapper = SolverType::Decl(WRAPPER, vec![decl(POINT)].into());
         assert_eq!(
             owed_at(&declarations, &wrapper),
             vec![decl(POINT), wrapper.clone()]
@@ -561,7 +583,7 @@ mod tests {
         let node = [declaration(
             NODE,
             0,
-            vec![SolverType::Decl(OPTION, vec![decl(NODE)])],
+            vec![SolverType::Decl(OPTION, vec![decl(NODE)].into())],
         )];
         assert_eq!(owed_at(&node, &decl(NODE)), vec![decl(NODE)]);
     }
@@ -578,7 +600,7 @@ mod tests {
         ];
         let shape = SolverType::Decl(
             WRAPPER,
-            vec![SolverType::Tuple(vec![decl(POINT), decl(I32)])],
+            vec![SolverType::Tuple(vec![decl(POINT), decl(I32)].into())].into(),
         );
         assert_eq!(
             owed_at(&declarations, &shape),
@@ -595,7 +617,7 @@ mod tests {
             &[declaration(
                 NODE,
                 0,
-                vec![SolverType::Decl(OPTION, vec![decl(NODE)])],
+                vec![SolverType::Decl(OPTION, vec![decl(NODE)].into())],
             )],
         );
         assert_eq!(targets(&d), vec![decl(NODE)]);
@@ -610,8 +632,8 @@ mod tests {
         let both = derived(
             prelude(),
             &[
-                a_of(vec![SolverType::Decl(OPTION, vec![decl(NODE)])]),
-                b_of(vec![SolverType::Decl(OPTION, vec![decl(POINT)])]),
+                a_of(vec![SolverType::Decl(OPTION, vec![decl(NODE)].into())]),
+                b_of(vec![SolverType::Decl(OPTION, vec![decl(POINT)].into())]),
             ],
         );
         assert_eq!(targets(&both), vec![decl(POINT), decl(NODE)]);
@@ -619,9 +641,9 @@ mod tests {
         let neither = derived(
             prelude(),
             &[
-                a_of(vec![SolverType::Decl(OPTION, vec![decl(NODE)])]),
+                a_of(vec![SolverType::Decl(OPTION, vec![decl(NODE)].into())]),
                 b_of(vec![
-                    SolverType::Decl(OPTION, vec![decl(POINT)]),
+                    SolverType::Decl(OPTION, vec![decl(POINT)].into()),
                     decl(OPAQUE),
                 ]),
             ],
@@ -655,7 +677,7 @@ mod tests {
     /// and the derived impl yields where the written one reaches.
     #[test]
     fn a_written_impl_at_some_instances_leaves_the_rest_derived() {
-        let wrapper_of = |arg| SolverType::Decl(WRAPPER, vec![arg]);
+        let wrapper_of = |arg| SolverType::Decl(WRAPPER, vec![arg].into());
         let mut p = prelude();
         p.push_impl(concrete(EQ, wrapper_of(decl(I32))));
         derive(
@@ -666,7 +688,7 @@ mod tests {
         let asked = |ty| holds(&p, &Env::default(), &ty, EQ).map(|h| h.requests.len());
         assert_eq!(asked(wrapper_of(decl(I32))), Some(0));
         assert_eq!(
-            asked(wrapper_of(SolverType::Decl(LIST, vec![decl(I32)]))),
+            asked(wrapper_of(SolverType::Decl(LIST, vec![decl(I32)].into()))),
             Some(1)
         );
     }
@@ -714,7 +736,7 @@ mod tests {
     const ORD: TraitDeclId = TraitDeclId(1);
 
     fn wrapper_of(arg: SolverType) -> SolverType {
-        SolverType::Decl(WRAPPER, vec![arg])
+        SolverType::Decl(WRAPPER, vec![arg].into())
     }
 
     /// `impl<T: Ord> Ord for Wrapper<T>` gives `impl<T: Ord> Eq for Wrapper<T>`,
@@ -745,7 +767,7 @@ mod tests {
     /// Every other instance compares its members.
     #[test]
     fn a_written_ord_at_some_instances_decides_eq_at_those() {
-        let node_of = |a, b| SolverType::Decl(NODE, vec![a, b]);
+        let node_of = |a, b| SolverType::Decl(NODE, vec![a, b].into());
         let mut p = prelude();
         p.push_impl(concrete(EQ, decl(OPAQUE)));
         p.push_impl(bounded(
