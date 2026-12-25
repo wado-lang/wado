@@ -3756,11 +3756,11 @@ fn cases() -> Vec<(String, Spec)> {
     add("CumSumLast", accumulated(float(&[2, 3, 4]), -1, &[]));
     add(
         "CumSumExclusive",
-        accumulated(float(&[2, 3, 4]), 1, &[exclusive.clone()]),
+        accumulated(float(&[2, 3, 4]), 1, std::slice::from_ref(&exclusive)),
     );
     add(
         "CumSumReverse",
-        accumulated(float(&[3, 4]), 1, &[reverse.clone()]),
+        accumulated(float(&[3, 4]), 1, std::slice::from_ref(&reverse)),
     );
     add(
         "CumSumExclusiveReverse",

@@ -63,9 +63,10 @@ beside the roadmap and holds no item up.
      taking the last of equal elements.
    - Normalization: `LRN`.
    - Indexing and layout: `ScatterND` averaging its updates or by tuples of no
-     index, `ScatterElements` and the `Scatter` before it, `OneHot`, `Trilu`, `TopK`, `NonZero`, `Compress`, `Unique`,
-     `ReverseSequence`, `EyeLike`, `CenterCropPad`, `TensorScatter`, `BitCast`,
-     `Pack` and `Unpack`, and `Tile` along one axis, as before opset 6.
+     index, `ScatterElements` and the `Scatter` before it, `OneHot`,
+     `Trilu`, `TopK`, `NonZero`, `Compress`, `Unique`, `ReverseSequence`,
+     `EyeLike`, `CenterCropPad`, `TensorScatter`, `BitCast`, `Pack` and
+     `Unpack`, and `Tile` along one axis, as before opset 6.
    - Convolution, pooling and images: `ConvTranspose`, `DeformConv`,
      `Col2Im`, `AveragePool`, `LpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`,
      `Upsample`, `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression`
@@ -359,8 +360,8 @@ The WebGPU backend runs `convolution`, `reduce_window`, a running sum and a
 `scatter` that folds on the CPU, each downloading its operands. So does a
 kernel over an element type other than a float or `bool`, a product with more
 batch elements or tiles than one dispatch dimension holds, and an elementwise
-kernel, a row kernel or a product whose output outgrows one binding. A model whose graph alternates the two crosses
-the boundary at every such node.
+kernel, a row kernel or a product whose output outgrows one binding. A model
+whose graph alternates the two crosses the boundary at every such node.
 
 An operation over weights alone runs on every call to `compute`, where
 onnxruntime folds it into the weight once. MNIST-12 regroups its last weight
