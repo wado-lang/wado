@@ -24,7 +24,7 @@ use crate::name::{
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
 use crate::token::{Quote, Span};
-use crate::type_table::{AnonStructId, TypeTable};
+use crate::type_table::{AnonStructId, DeclaredBound, TypeTable};
 
 /// `ReflectNewtype`'s only associated type (`type Base`): what the newtype
 /// wraps. Sealed and compiler-defined, so its spelling is fixed rather than
@@ -1012,9 +1012,9 @@ pub struct AssocTypeSig {
     /// The associated type's own parameters, in declaration order.
     pub params: Vec<TypeId>,
     /// The bounds each of [`Self::params`] declares.
-    pub param_bounds: Vec<Vec<TraitRef>>,
+    pub param_bounds: Vec<Vec<DeclaredBound>>,
     /// The bounds the associated type declares on itself (`type A: Bound`).
-    pub bounds: Vec<TraitRef>,
+    pub bounds: Vec<DeclaredBound>,
 }
 
 /// Every argument a projection names apart from its base: the associated

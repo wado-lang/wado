@@ -42,7 +42,6 @@ pub fn derive(program: &mut Program, trait_: TraitDeclId, declarations: &[Declar
                         .collect()
                 })
                 .collect(),
-            param_assoc: Vec::new(),
             param_fn_bounds: Vec::new(),
         };
         standing.push((decl, id, env));
@@ -230,7 +229,7 @@ fn derived_bounds(
 mod tests {
     use super::super::holds::owed;
     use super::super::program::{
-        ArgDefault, AssocId, Fact, FnBound, ParamDef, Pin, Source, TypeDef,
+        ArgDefault, Asked, AssocId, Fact, FnBound, ParamDef, Source, TypeDef,
     };
     use super::super::testing::{Builder, bounded, concrete, decl, holds, ref_to};
     use super::*;
@@ -372,12 +371,7 @@ mod tests {
         let fact = |input: SolverType| Fact {
             assoc: vec![(types, SolverType::Tuple(vec![decl(I32)])), (inputs, input)],
         };
-        let pin = |assoc| Pin {
-            trait_: KIND,
-            args: WrittenArgs::default(),
-            assoc,
-            ty: SolverType::Tuple(vec![SolverType::Pack(1)]),
-        };
+        let pinned = || Asked::Pin(SolverType::Tuple(vec![SolverType::Pack(1)]));
         let mut p = Builder::default()
             .concrete(EQ, decl(I32))
             .fact(POINT, KIND, fact(SolverType::Tuple(vec![decl(I32)])))
@@ -386,8 +380,11 @@ mod tests {
         p.sources.insert(
             EQ,
             vec![Source {
-                bounds: vec![ParamBound::bare(KIND)],
-                pins: vec![pin(types), pin(inputs)],
+                bounds: vec![
+                    ParamBound::bare(KIND)
+                        .asking(types, pinned())
+                        .asking(inputs, pinned()),
+                ],
                 params: 2,
             }],
         );

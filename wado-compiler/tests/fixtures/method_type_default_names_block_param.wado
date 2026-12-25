@@ -1,0 +1,44 @@
+// The default of a method's type parameter may name a parameter of the block or
+// trait around the method, or `Self`. It is read at the receiver of the call.
+
+struct Bx<A> { a: A }
+
+impl<A> Bx<A> {
+    fn fresh<U: Default = List<A>>(a: A) -> U { return U::default(); }
+
+    fn fresh_self<U: Default = Self>(a: A) -> U { return U::default(); }
+
+    fn on_value<U: Default = List<A>>(&self) -> U { return U::default(); }
+
+    fn given<U: Default = List<A>>(a: A, u: U = U::default()) -> U { return u; }
+}
+
+impl Default for Bx<i32> { fn default() -> Self { return Bx { a: 7 }; } }
+
+trait Make<X> with () {
+    fn make<U: Default = List<X>>(&self) -> U { return U::default(); }
+}
+
+impl Make<bool> for Bx<i32> {}
+
+fn forwarded<K>(k: K) -> List<K> { return Bx::fresh(k); }
+
+fn forwarded_bound<K>(k: K) -> List<K> {
+    let made = Bx::fresh(k);
+    return made;
+}
+
+test {
+    let bx: Bx<i32> = Bx { a: 1 };
+    let mut a = Bx::fresh(1);
+    a.push(2);
+    assert a == [2];
+    assert Bx::<i32>::fresh(1).len() == 0;
+    assert Bx::fresh_self(bx.a).a == 7;
+    assert bx.on_value().len() == 0;
+    assert Bx::given("a").len() == 0;
+    let mut made = bx.make();
+    made.push(true);
+    assert made[0];
+    assert forwarded("k").len() == 0 && forwarded_bound("k").len() == 0;
+}

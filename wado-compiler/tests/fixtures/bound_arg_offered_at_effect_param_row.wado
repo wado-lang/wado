@@ -1,0 +1,43 @@
+// The one impl that offers `A` in `T: Uses<A>` writes its effect parameter
+// there, and `A` takes the row the receiver has.
+use { println, Stdout } from "core:cli";
+
+trait Uses<A> with () {
+    fn give(&self) -> A;
+}
+
+struct Wrap<F> {
+    f: F,
+}
+
+impl<effect E> Uses<fn() -> i32 with E> for Wrap<fn() -> i32 with E> {
+    fn give(&self) -> fn() -> i32 with E {
+        return self.f;
+    }
+}
+
+fn none_of<A, T: Uses<A>>(_t: &T) -> Option<A> {
+    return null;
+}
+
+fn loud(w: &Wrap<fn() -> i32 with Stdout>) -> i32 with Stdout {
+    if let Some(f) = none_of(w) {
+        return f();
+    }
+    return -1;
+}
+
+fn quiet(w: &Wrap<fn() -> i32>) -> i32 {
+    if let Some(f) = none_of(w) {
+        return f();
+    }
+    return -2;
+}
+
+test "the row of a function that prints" {
+    assert loud(&Wrap { f: || { println("x"); return 1; } }) == -1;
+}
+
+test "the empty row" {
+    assert quiet(&Wrap { f: || 1 }) == -2;
+}

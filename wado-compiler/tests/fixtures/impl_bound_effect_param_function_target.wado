@@ -1,0 +1,26 @@
+// The effect parameter a function-type target writes is the receiver's row, so
+// a bound naming it holds of what that row is.
+use { Stdout, println } from "core:cli";
+
+trait Uses<F> with () { fn uses(&self) -> i32; }
+struct Loud { n: i32 }
+impl Uses<fn() with Stdout> for Loud { fn uses(&self) -> i32 { return self.n; } }
+
+trait Go with () { fn go(&self) -> i32; }
+impl<effect E, H: Uses<fn() with E>> Go for fn(H) with E { fn go(&self) -> i32 { return 1; } }
+
+trait Take<X> with () { fn take(&self, x: X) -> i32; }
+impl<effect E, H: Uses<fn() with E>> Take<H> for fn() with E {
+    fn take(&self, x: H) -> i32 { return x.uses(); }
+}
+
+type Job = fn() with Stdout;
+
+test {
+    let taker: fn(Loud) with Stdout = |loud| { println(`${loud.n}`); };
+    assert taker.go() == 1;
+    let bare: fn() with Stdout = || { println("bare"); };
+    assert bare.take(Loud { n: 2 }) == 2;
+    let job: Job = || { println("job"); };
+    assert job.take(Loud { n: 3 }) == 3;
+}

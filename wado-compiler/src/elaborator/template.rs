@@ -53,7 +53,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// A specifier binds under any tag, whether or not the tag renders the
     /// hole, so the check reads the declared bounds rather than a call.
     pub(super) fn check_hole_format_trait(
-        &self,
+        &mut self,
         hole_type: TypeId,
         spec: Option<&str>,
         span: Span,
@@ -82,11 +82,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         // A variable an enclosing call has yet to answer (a closure parameter
         // typed by the callee's own parameter) has no bounds to read here.
-        if self.tysys.is_unbound_type_param(receiver)
-            && !self
-                .scope_type_param_ids()
-                .owns(&self.tysys.type_table.borrow(), receiver)
-        {
+        if self.is_open_slot(receiver, &self.scope_type_param_ids()) {
             return;
         }
         let trait_ = self

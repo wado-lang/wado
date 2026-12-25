@@ -181,7 +181,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             callee,
             picked.as_ref(),
             &mut static_args,
-            Some(receiver_type),
+            receiver_type,
             call.span,
         );
         // Record `[impl_args, method_args]` — the same order
@@ -194,7 +194,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             combined.extend_from_slice(&static_args.method_args);
             self.record_generic_instantiation(call.id, combined, TypeTable::UNKNOWN);
         }
-        self.enforce_static_method_bounds(&static_args, Some(receiver_type), call.span);
+        self.enforce_static_method_bounds(callee, &static_args, receiver_type, call.span);
         // A generic receiver spelled without its arguments names a block only
         // by the ones the call inferred, else the ones its expected type holds.
         if self.receiver_generic_arity(receiver).is_some() {
@@ -1128,6 +1128,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 None,
             )
         };
+<<<<<<< HEAD
         let given = inst.as_ref().map(|inst| GivenSlots {
             slots: &slots,
             inst,
@@ -1159,13 +1160,131 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             );
             self.defer_uninferred_static_method_type_args(
                 StaticCallee {
+||||||| e47d91f21524
+        let mut args: Vec<TypeId> = if receiver_holes.is_empty() {
+            args
+        } else {
+            let (at_base, expected_at_base) =
+                self.at_inherited_base(newtype, declaring_link, &args, expected_type);
+            // A `_` is answered as the bare spelling answers the slot it
+            // leaves out, by the one inference both spellings share.
+            let inferred = lookup_receiver.as_ref().map(|receiver| {
+                self.infer_static_method_type_args(
+=======
+        let mut args: Vec<TypeId> = if receiver_holes.is_empty() {
+            args
+        } else {
+            let (at_base, expected_at_base) =
+                self.at_inherited_base(newtype, declaring_link, &args, expected_type);
+            // A `_` is answered as the bare spelling answers the slot it
+            // leaves out, by the one inference both spellings share.
+            let inferred = lookup_receiver.as_ref().map(|receiver| {
+                self.infer_static_method_type_args(
+                    StaticCallee {
+                        receiver,
+                        method_name: &static_call.method,
+                    },
+>>>>>>> origin/main
                     receiver,
+<<<<<<< HEAD
                     method_name: &static_call.method,
                 },
                 Some(sig),
                 &mut settled,
                 Some(target_type_id),
                 static_call.span,
+||||||| e47d91f21524
+                    &static_call.method,
+                    &static_call.args,
+                    &at_base,
+                    expected_at_base,
+                    static_call.span,
+                    None,
+                )
+                .0
+            });
+            // The one block declaring the callee fixes a slot its target
+            // writes concretely: `impl Wrap<i32>` answers `Wrap::<_>` itself.
+            let block_target: Vec<TypeId> = callee_sig
+                .as_ref()
+                .and_then(|sig| sig.declaring_impl)
+                .map(|id| self.tysys.type_table.borrow().impl_target_args(id).to_vec())
+                .unwrap_or_default();
+            // Both answer at the callee's link of a newtype chain, so each is
+            // matched against the `_`s as that link spells them.
+            let vars = &receiver_holes;
+            let answers: Vec<Option<TypeId>> = (0..callee_args.len())
+                .map(|j| {
+                    inferred
+                        .as_ref()
+                        .and_then(|impl_args| impl_args.get(j).copied())
+                        .or_else(|| block_target.get(j).copied())
+                })
+                .collect();
+            let solved = self.answer_receiver_vars(vars, &callee_args, &answers);
+            for (&var, answer) in vars.iter().zip(solved) {
+                if answer != var {
+                    self.equate(var, answer);
+                }
+            }
+            declaring_args = self.apply_infer_holes_each(&declaring_args);
+            target_type_id =
+                self.with_written_args(target_type_id, &declaring_args, Some(static_call.span));
+            let callee_args =
+                self.args_at_callee(target_type_id, &declaring_args, callee_sig.as_ref());
+            self.instantiate_static_params(
+                callee_sig.as_ref(),
+                &callee_args,
+                &method_type_args,
+                self_in_args,
+                inherited.then_some(target_type_id),
+                &mut param_types,
+=======
+                    &static_call.args,
+                    &at_base,
+                    expected_at_base,
+                    static_call.span,
+                    None,
+                )
+                .0
+            });
+            // The one block declaring the callee fixes a slot its target
+            // writes concretely: `impl Wrap<i32>` answers `Wrap::<_>` itself.
+            let block_target: Vec<TypeId> = callee_sig
+                .as_ref()
+                .and_then(|sig| sig.declaring_impl)
+                .map(|id| self.tysys.type_table.borrow().impl_target_args(id).to_vec())
+                .unwrap_or_default();
+            // Both answer at the callee's link of a newtype chain, so each is
+            // matched against the `_`s as that link spells them.
+            let vars = &receiver_holes;
+            let answers: Vec<Option<TypeId>> = (0..callee_args.len())
+                .map(|j| {
+                    inferred
+                        .as_ref()
+                        .and_then(|impl_args| impl_args.get(j).copied())
+                        .or_else(|| block_target.get(j).copied())
+                })
+                .collect();
+            let solved = self.answer_receiver_vars(vars, &callee_args, &answers);
+            for (&var, answer) in vars.iter().zip(solved) {
+                if answer != var {
+                    self.equate(var, answer);
+                }
+            }
+            declaring_args = self.apply_infer_holes_each(&declaring_args);
+            target_type_id =
+                self.with_written_args(target_type_id, &declaring_args, Some(static_call.span));
+            let callee_args =
+                self.args_at_callee(target_type_id, &declaring_args, callee_sig.as_ref());
+            self.instantiate_static_params(
+                callee_sig.as_ref(),
+                &callee_args,
+                &method_type_args,
+                self_in_args,
+                inherited.then_some(target_type_id),
+                &mut param_types,
+>>>>>>> origin/main
             );
             self.enforce_static_method_bounds(&settled, Some(target_type_id), static_call.span);
             impl_args = self.apply_infer_holes_each(&settled.impl_args);

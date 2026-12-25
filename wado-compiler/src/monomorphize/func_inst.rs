@@ -2598,7 +2598,7 @@ impl Monomorphizer {
             "a receiver awaiting substitution records each trait argument's type: {info:?}"
         );
         let args: Vec<FqTypeName> = self
-            .substitute_types(&info.trait_type_args[..spelled], substitution, type_table)
+            .substitute_type_run(&info.trait_type_args[..spelled], substitution, type_table)
             .into_iter()
             .map(|arg| type_table.fq_type_name(arg))
             .collect();
@@ -2952,7 +2952,7 @@ impl Monomorphizer {
         substitution: &TypeArgMap,
         type_table: &mut TypeTable,
     ) -> Vec<TypeId> {
-        self.substitute_types(&info.trait_type_args, substitution, type_table)
+        self.substitute_type_run(&info.trait_type_args, substitution, type_table)
     }
 
     /// Every slot of `template`'s block at `receiver`, where its trait reference

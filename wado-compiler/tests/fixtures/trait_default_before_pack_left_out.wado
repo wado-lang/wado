@@ -1,0 +1,21 @@
+// A trait named without arguments fills a defaulted parameter and leaves the
+// pack after it empty.
+
+trait Before<A: Eq = i32, ..P: Eq> with () {
+    fn n(&self) -> i32;
+}
+
+struct Num { n: i32 }
+
+impl Before for Num { fn n(&self) -> i32 { return self.n; } }
+
+impl Before<bool, String, char> for Num { fn n(&self) -> i32 { return self.n * 10; } }
+
+fn read<T: Before>(t: &T) -> i32 { return t.n(); }
+
+fn read_run<T: Before<bool, String, char>>(t: &T) -> i32 { return t.n(); }
+
+test {
+    assert read(&Num { n: 1 }) == 1;
+    assert read_run(&Num { n: 2 }) == 20;
+}
