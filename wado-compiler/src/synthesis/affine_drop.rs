@@ -298,12 +298,12 @@ impl<'a> AffineTypes<'a> {
         let resource = self.tt.borrow().resource_def_of(base);
         if let Some(def) = resource {
             let tt = self.tt.borrow();
-            if tt.is_unrestricted_resource(def) || tt.is_undroppable_hostless_resource(def) {
+            if tt.is_unrestricted_resource(def) {
                 return Layout::Opaque;
             }
             // `resource.drop` names the resource it releases, so it binds only
             // a registered one. Another built-in releases by itself.
-            let released = tt.is_hostless_resource(def)
+            let released = tt.is_droppable_hostless_resource(def)
                 || tt
                     .resource_drop_cm_name(def)
                     .is_some_and(|name| name != RESOURCE_DROP)
