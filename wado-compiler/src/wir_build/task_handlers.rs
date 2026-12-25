@@ -5,6 +5,11 @@
 //! that may suspend goes through a wrapper that saves the slots, empties them,
 //! and puts them back once the call returns. The task that runs meanwhile, and
 //! any task the host starts then, finds the slots as the program began.
+//!
+//! A dependency's call back into the program is a task the host starts too, and
+//! the handlers of the task waiting for the dependency answer it. Nothing tells
+//! the program which task that is, so where a dependency may call during a wait
+//! the slots stay filled.
 
 use super::context::WirContext;
 use crate::hashmap::IndexMap;
@@ -15,6 +20,13 @@ use crate::wir::{
     WirName, WirType,
 };
 use crate::wir_visitor::WirMutVisitor;
+
+/// What the slots hold while the task that filled them waits.
+#[derive(Clone, Copy)]
+enum DuringWait {
+    Emptied,
+    Filled,
+}
 
 /// Send every call of a suspending import through its wrapper. A program with
 /// no handler slot has nothing to keep, and calls the imports as they are.
@@ -33,11 +45,16 @@ pub fn suspend_with_handlers(ctx: &mut WirContext<'_>) {
         return;
     }
 
+    let during_wait = if ctx.package.answers_while_waiting() {
+        DuringWait::Filled
+    } else {
+        DuringWait::Emptied
+    };
     let body_count = ctx.functions.len();
     let wrappers = suspending_imports(ctx)
         .into_iter()
         .map(|import| {
-            let wrapper = register_wrapper(ctx, &import, &slots);
+            let wrapper = register_wrapper(ctx, &import, &slots, during_wait);
             (import.index(), wrapper)
         })
         .collect();
@@ -62,6 +79,7 @@ fn register_wrapper(
     ctx: &mut WirContext<'_>,
     import: &WirFuncId,
     slots: &[WirGlobal],
+    during_wait: DuringWait,
 ) -> WirFuncId {
     let type_id = ctx
         .imports
@@ -94,10 +112,13 @@ fn register_wrapper(
                 result_ty: slot.ty.clone(),
             }),
         });
-        body.push(WirInstr::GlobalSet {
-            name: slot.name.clone(),
-            value: Box::new(slot.init.clone()),
-        });
+        match during_wait {
+            DuringWait::Emptied => body.push(WirInstr::GlobalSet {
+                name: slot.name.clone(),
+                value: Box::new(slot.init.clone()),
+            }),
+            DuringWait::Filled => {}
+        }
         restore.push(WirInstr::GlobalSet {
             name: slot.name.clone(),
             value: Box::new(local_get(saved, &slot.ty)),
