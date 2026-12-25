@@ -1012,13 +1012,14 @@ test "a block rearrangement scales each symbolic axis of space" {
     assert y.contains("=2,") && y.contains("2 * H") && y.contains("2 * W"), y;
 }
 
-test "a block rearrangement owes the run no count of its elements" {
+test "a reshape inside a decomposition owes the run no count of its elements" {
     for let [image, node] of [
+        ["float[N, 8, H, W] X, float[8] S", "GroupNormalization <num_groups = 8> (X, S, S)"],
         ["float[N, 8, H, W] X", "DepthToSpace <blocksize = 2> (X)"],
         ["float[N, 8, H, W] X", "DepthToSpace <blocksize = 2, mode = \"CRD\"> (X)"],
         ["float[N, 2, 4, 6] X", "SpaceToDepth <blocksize = 2> (X)"],
     ] {
-        let source = `<ir_version: 7, opset_import: ["" : 13]> g (${image}) => (float[?, ?, ?, ?] Y) {
+        let source = `<ir_version: 7, opset_import: ["" : 21]> g (${image}) => (float[?, ?, ?, ?] Y) {
             Y = ${node}
         }`;
         assert infer(read(&source).unwrap()).unwrap().checked.owed.is_empty(), node;

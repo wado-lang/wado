@@ -1255,7 +1255,8 @@ fn group_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     computes_in_stash(decomposed, body)?;
     let grouped = body.shaped(&body.cast(given), [
         body.extents(&given, 0, Option::Some(1)),
-        body.ints([groups, -1]),
+        body.ints([groups]),
+        body.binary(_::Div, &body.extents(&given, 1, Option::Some(2)), &body.ints([groups])),
         body.extents(&given, 2, null),
     ]);
     let axes = body.axes_from(2, &grouped);
@@ -1548,7 +1549,6 @@ fn depth_to_space(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resul
     let [block, depth_first] = blocks_read(decomposed)?;
     let sides = body.ints([block, block]);
     let batch = body.extents(&x, 0, Option::Some(1));
-    // Not a `-1`, which would owe a count of the elements that fits in 64 bits.
     let channels = body.binary(_::Div, &body.extents(&x, 1, Option::Some(2)), &body.ints([block * block]));
     let space = body.extents(&x, 2, null);
     let split: List<String> = if depth_first {
@@ -2133,8 +2133,9 @@ impl FunctionBody {
         return self.node(_::Shape, [*x], attrs);
     }
 
-    /// `x` in the shape `extents` give one after another, each read as written
-    /// but for a `-1`: a 0 is an empty axis.
+    /// `x` in the shape `extents` give one after another. A 0 is an empty axis.
+    /// None is a `-1`: over symbolic axes it owes a product of the others, which
+    /// may pass 64 bits and stop the build.
     fn shaped(&mut self, x: &String, extents: List<String>) -> String {
         return self.node(_::Reshape, [*x, self.joined(extents)], [int_holder("allowzero", 1)]);
     }
