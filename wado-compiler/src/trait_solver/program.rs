@@ -1260,7 +1260,7 @@ impl Program {
         };
         let held = |elem: &SolverType| match elem {
             SolverType::Decl(head, inner) if Some(*head) == self.held_by_ref => {
-                let [element] = inner.as_slice() else {
+                let [element] = &inner[..] else {
                     unreachable!("a held element is one type");
                 };
                 element.clone()

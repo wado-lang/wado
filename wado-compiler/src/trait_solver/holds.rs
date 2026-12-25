@@ -3581,16 +3581,16 @@ mod tests {
     fn a_fact_reads_an_element_held_by_reference_as_the_element() {
         let holes = AssocId(0);
         let fact = Fact {
-            assoc: vec![(holes, SolverType::Tuple(vec![SolverType::Pack(0)]))],
+            assoc: vec![(holes, SolverType::Tuple(vec![SolverType::Pack(0)].into()))],
         };
         let mut p = Builder::default().fact(LIST, EQ, fact).build();
         p.held_by_ref = Some(POINT);
-        let held = SolverType::Decl(POINT, vec![decl(I32)]);
-        let ty = SolverType::Decl(LIST, vec![SolverType::Tuple(vec![held, decl(I32)])]);
+        let held = SolverType::Decl(POINT, vec![decl(I32)].into());
+        let ty = list_of(SolverType::Tuple(vec![held, decl(I32)].into()));
         let answer = holds(&p, &Env::default(), &ty, EQ).expect("the fact answers");
         assert_eq!(
             answer.assoc_at(holes, &[]),
-            Some(SolverType::Tuple(vec![decl(I32), decl(I32)]))
+            Some(SolverType::Tuple(vec![decl(I32), decl(I32)].into()))
         );
     }
 

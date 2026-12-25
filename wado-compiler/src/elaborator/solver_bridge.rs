@@ -777,7 +777,6 @@ impl Lowering {
                 ..
             } => {
                 if let Some(template) = table.template_shape(*shape) {
-<<<<<<< HEAD
                     let holes = said(template.holes.iter().map(|hole| {
                         let ty = lower(hole.ty)?;
                         if table.hole_held_by_ref(hole.ty) {
@@ -787,45 +786,6 @@ impl Lowering {
                         }
                     }))?;
                     return decl(DeclKey::TemplateShape, vec![SolverType::Tuple(holes)]);
-||||||| 049adc9de
-                    let holes: Vec<SolverType> =
-                        said(template.holes.iter().map(|hole| lower(hole.ty)))?;
-                    let fields = (template.holes.iter().zip(&holes))
-                        .map(|(hole, held)| {
-                            if table.hole_held_by_ref(hole.ty) {
-                                SolverType::Ref {
-                                    is_mut: false,
-                                    inner: Box::new(held.clone()),
-                                }
-                            } else {
-                                held.clone()
-                            }
-                        })
-                        .collect();
-                    return decl(
-                        DeclKey::TemplateShape,
-                        vec![SolverType::Tuple(holes), SolverType::Tuple(fields)],
-                    );
-=======
-                    let holes: Vec<SolverType> =
-                        said(template.holes.iter().map(|hole| lower(hole.ty)))?;
-                    let fields = (template.holes.iter().zip(&holes))
-                        .map(|(hole, held)| {
-                            if table.hole_held_by_ref(hole.ty) {
-                                SolverType::Ref {
-                                    is_mut: false,
-                                    inner: Box::new(held.clone()),
-                                }
-                            } else {
-                                held.clone()
-                            }
-                        })
-                        .collect();
-                    return decl(
-                        DeclKey::TemplateShape,
-                        vec![SolverType::Tuple(holes.into()), SolverType::Tuple(fields)],
-                    );
->>>>>>> origin/main
                 }
                 if table.anon_struct_is_synthetic(*shape) {
                     return Err(Unsaid::Unsayable);
@@ -2162,19 +2122,7 @@ impl SolverBridge {
         // argument, the tuple of them. Every field of a shape is as visible as
         // the shape, so it is open.
         for &(head, kind) in shapes {
-<<<<<<< HEAD
-            let members = SolverType::Tuple(vec![SolverType::Pack(0)]);
-||||||| 049adc9de
-            let members = match kind {
-                OnBoundTrait::ReflectTemplate => SolverType::Param(0),
-                _ => SolverType::Tuple(vec![SolverType::Pack(0)]),
-            };
-=======
-            let members = match kind {
-                OnBoundTrait::ReflectTemplate => SolverType::Param(0),
-                _ => SolverType::Tuple(vec![SolverType::Pack(0)].into()),
-            };
->>>>>>> origin/main
+            let members = SolverType::Tuple(vec![SolverType::Pack(0)].into());
             let inputs = (kind == OnBoundTrait::ReflectStruct)
                 .then(|| (REFLECT_FIELD_INPUTS_ASSOC, members.clone()));
             state(head, kind, Some(members), inputs.into_iter().collect());

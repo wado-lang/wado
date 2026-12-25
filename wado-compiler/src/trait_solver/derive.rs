@@ -79,33 +79,7 @@ fn copyable_params(
             param.bounds.iter().cloned().chain(marker).collect()
         });
         let env = Env {
-<<<<<<< HEAD
             param_bounds: bounds.collect(),
-            param_assoc: Vec::new(),
-||||||| 049adc9de
-            param_bounds: bounds
-                .iter()
-                .map(|b| {
-                    b.iter()
-                        .copied()
-                        .chain(program.copyable)
-                        .map(ParamBound::bare)
-                        .collect()
-                })
-                .collect(),
-            param_assoc: Vec::new(),
-=======
-            param_bounds: bounds
-                .iter()
-                .map(|b| {
-                    b.iter()
-                        .copied()
-                        .chain(program.copyable)
-                        .map(ParamBound::bare)
-                        .collect()
-                })
-                .collect(),
->>>>>>> origin/main
             param_fn_bounds: Vec::new(),
         };
         // A projected member is asked at each instance instead.
@@ -291,13 +265,7 @@ fn derived_bounds(
 mod tests {
     use super::super::holds::owed;
     use super::super::program::{
-<<<<<<< HEAD
-        ArgDefault, AssocId, Fact, FnBound, ParamDef, Pin, RefRule, Source, TypeDef,
-||||||| 049adc9de
-        ArgDefault, AssocId, Fact, FnBound, ParamDef, Pin, Source, TypeDef,
-=======
-        ArgDefault, Asked, AssocId, Fact, FnBound, ParamDef, Source, TypeDef,
->>>>>>> origin/main
+        ArgDefault, Asked, AssocId, Fact, FnBound, ParamDef, RefRule, Source, TypeDef,
     };
     use super::super::testing::{Builder, bounded, concrete, decl, holds, ref_to};
     use super::*;
@@ -540,7 +508,7 @@ mod tests {
             .build();
         p.copyable = Some(COPYABLE);
         p.traits.entry(EQ).or_default().on_ref = RefRule::Never;
-        let of = |a, b| SolverType::Decl(WRAPPER, vec![a, b]);
+        let of = |a, b| SolverType::Decl(WRAPPER, vec![a, b].into());
         let declarations = [
             declaration(NODE, 1, vec![of(SolverType::Param(0), decl(I32))]),
             declaration(
@@ -553,8 +521,8 @@ mod tests {
         let at = |ty: &SolverType| holds(&p, &Env::default(), ty, EQ).is_some();
         assert!(at(&of(decl(I32), decl(OPAQUE))));
         assert!(!at(&of(decl(OPAQUE), decl(I32))));
-        assert!(at(&SolverType::Decl(NODE, vec![decl(I32)])));
-        assert!(!at(&SolverType::Decl(NODE, vec![decl(OPAQUE)])));
+        assert!(at(&SolverType::Decl(NODE, vec![decl(I32)].into())));
+        assert!(!at(&SolverType::Decl(NODE, vec![decl(OPAQUE)].into())));
     }
 
     /// A plain `enum` or `flags` has no members and derives unconditionally.
