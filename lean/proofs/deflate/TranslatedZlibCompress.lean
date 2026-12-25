@@ -26,7 +26,7 @@ def RoomyHeap (mem : Mem) : Prop := ∃ bs bins fr, Heap bs bins fr mem ∧ fr <
 /-- What both containers do before their checksum and after it: `lower_padded`
 hands out a block whose view holds the input, and once the view is dropped,
 `deflate_lowered` writes blocks that inflate to the input and leaves a heap with
-the upper half of the address space free. -/
+the upper half of the address space free and no block but those `mem` held. -/
 theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
     (hfirst : ReallocsAs mem0 mem F)
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
@@ -41,7 +41,7 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
         «$drop$core:linear/ListView<u8>» view m2 F = .ok ((), { m2 with cells := m2.cells.set! view.released.id 1 }) ∧
         ∃ out m3, «core:deflate/deflate_lowered» input (linAt P (x.length + 16)) (Int32.ofNat k) strategy
             { m2 with cells := m2.cells.set! view.released.id 1 } F = .ok (out, m3) ∧ Inflates out x ∧
-          ∃ bs' bins' fr', Heap bs' bins' fr' m3 ∧ fr' < 2 ^ 31 := by
+          (∃ bs' bins' fr', Heap bs' bins' fr' m3 ∧ fr' < 2 ^ 31) ∧ ∀ y ∈ m3.blocks, y ∈ mem.blocks := by
   have hsz := bytesOf_size x
   have hl := h.core.tiles.length
   have h32 := h.core.hfr32
@@ -52,8 +52,14 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   refine ⟨m1, P, e1, _, _, lowered_eq _ m1 F, rfl, rfl, rfl,
     ⟨by rw [← hsz]; exact holds_unpadded (hsz ▸ hd), by simp⟩, ?_, ?_⟩
   · exact drop_view_eq _ _ F rfl (by simp)
-  exact deflate_lowered_ok _ F input x hin hx P (heap_recell h1 ((m1.cells.push 0).set! m1.cells.size 1)) (by rw [hbl]; exact List.mem_cons_self ..) hd k
+  obtain ⟨out, m3, e3, hi, hh3, hk3⟩ := deflate_lowered_ok _ F input x hin hx P
+    (heap_recell h1 ((m1.cells.push 0).set! m1.cells.size 1)) (by rw [hbl]; exact List.mem_cons_self ..) hd k
     hk strategy (by omega) hF
+  refine ⟨out, m3, e3, hi, hh3, fun y hy => ?_⟩
+  obtain ⟨hy1, hyP⟩ := hk3 y hy
+  have hy1' : y ∈ m1.blocks := hy1
+  rw [hbl, List.mem_cons] at hy1'
+  exact hy1'.resolve_left fun e => hyP (by rw [e])
 
 theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
     (hfirst : ReallocsAs mem0 mem F)
@@ -62,12 +68,13 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
     (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:deflate/zlib_compress» input (Int32.ofNat k) strategy mem0 F = .ok (out, mem') ∧
-      (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
+      (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' ∧
+      ∀ y ∈ mem'.blocks, y ∈ mem.blocks := by
   have hsz := bytesOf_size x
   have hu := hin.hu
   rw [hsz] at hu
   obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩,
-    bs3, bins3, fr3, h3, hfr3⟩ := lowered_deflated mem0 mem F hfirst input x hin hx h hroom k hk strategy hF
+    ⟨bs3, bins3, fr3, h3, hfr3⟩, hl3⟩ := lowered_deflated mem0 mem F hfirst input x hin hx h hroom k hk strategy hF
   have hadl : «core:deflate/adler32» 1 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.adler32 (bytesOf x), m2) := by
     rw [TranslatedAdler32.spec_eq_G, hsz]
     exact TranslatedAdler32.checked_yields (bytesOf x) view P 1 0 0 x.length (x.length + 16) F hp hl
@@ -79,7 +86,7 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   rw [bind_ok _ _ _ _ _ _ ed, bind_ok _ _ _ _ _ _ e3]
   have hD : (packBits (stream 0 bks)).size + 6 < 2 ^ 28 := by rw [packBits_size]; omega
   obtain ⟨flg, hh, -, w, ew, hw⟩ := zlib_wrap_ok F (by omega) out _ hfill hD (Int32.ofNat k) (Zlib.adler32 (bytesOf x))
-  refine ⟨w, m3, ew _ trivial, ⟨_, hw, ?_⟩, bs3, bins3, fr3, h3, by omega⟩
+  refine ⟨w, m3, ew _ trivial, ⟨_, hw, ?_⟩, ⟨bs3, bins3, fr3, h3, by omega⟩, hl3⟩
   have := Zlib.ContainerWrite.zlibAt_whole 120 flg hh bks hne hok x hex
   rwa [Zlib.ContainerWrite.zlibBytes] at this
 
@@ -97,12 +104,12 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
       (∃ D, Filled out D ∧ D.size < 2 ^ 28 - 2 ^ 24 ∧ decodeAt .gzip D 0 = .ok (bytesOf x, D.size) ∧
         (∃ rest, D = headerBytes (specOf w os e n c) ++ rest) ∧
         Zlib.gzipHeader D 0 = .ok (specOf w os e n c, (headerBytes (specOf w os e n c)).size)) ∧
-      RoomyHeap mem' := by
+      RoomyHeap mem' ∧ ∀ y ∈ mem'.blocks, y ∈ mem.blocks := by
   have hbs := bytesOf_size x
   have hu := hin.hu
   rw [hbs] at hu
   obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩,
-    bs3, bins3, fr3, h3, hfr3⟩ := lowered_deflated mem0 mem F hfirst input x hin hx h hroom k hk strategy hF
+    ⟨bs3, bins3, fr3, h3, hfr3⟩, hl3⟩ := lowered_deflated mem0 mem F hfirst input x hin hx h hroom k hk strategy hF
   have hcrc : «core:deflate/crc32» 0 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.crc32 (bytesOf x), m2) := by
     rw [Zlib.crc32, foldl_go, show (0xFFFFFFFF : UInt32) = 0 ^^^ 0xFFFFFFFF from rfl, hbs]
     exact TranslatedCrc32.checked_yields (bytesOf x) view P 0 x.length (x.length + 16) F 0 hp hl
@@ -122,7 +129,7 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     unfold headerBytes; split <;> simp only [ByteArray.size_append, le16_size, specOf, hds] <;> omega
   have hD := packBits_size (stream 0 bks)
   rw [hdr.hu, show (64 : Int32) = Int32.ofNat 64 from rfl, i32_add]
-  obtain ⟨hb, m4, bs4, bins4, fr4, eh, hhf, h4', -, hfr4⟩ := gzip_header_bytes_ok w os e n c
+  obtain ⟨hb, m4, bs4, bins4, fr4, eh, hhf, h4', hbl4, hfr4⟩ := gzip_header_bytes_ok w os e n c
     ((packBits (stream 0 bks)).size + 64) hos hos8 he hn hc he16 (by omega) (by omega) m3 F h3 hF
     (by unfold wide; rw [specOf, hds]; omega)
   rw [bind_ok _ _ _ _ _ _ eh]
@@ -137,7 +144,7 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
       fun x hx => by rw [opt_some hx]; exact hc0⟩
   have hwf : wide (fieldsBytes (specOf w os e n c)).size < 2 ^ 27 := by unfold wide; rw [specOf, hds]; omega
   refine ⟨l3, m4, ?_, ⟨_, h3', ?_, ?_, ⟨_, by simp only [ByteArray.append_assoc]; exact rfl⟩, ?_⟩,
-    bs4, bins4, fr4, h4', by omega⟩
+    ⟨bs4, bins4, fr4, h4', by omega⟩, fun y hy => hl3 y (hbl4 ▸ hy)⟩
   · simp only [extend_eq, hdr.hu]
     simp only [Nat.zero_add] at e1'
     rw [show (0 : Int32) = Int32.ofNat 0 from rfl, e1']

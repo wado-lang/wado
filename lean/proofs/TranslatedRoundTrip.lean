@@ -130,20 +130,21 @@ theorem decode_left (mem : Mem) (hm : mem = default ∨ RoomyHeap mem) (out : By
       Q hreach
 
 /-- Run after `init`, `c` and then `decode` of what `c` returned give back `x`,
-where `c` returns one whole stream holding `x` and leaves memory `decode_left`
-takes. -/
+leaving no block in the heap, where `c` returns one whole stream holding `x`
+and leaves memory `decode_left` takes, with no block in its heap. -/
 theorem round_trip_of {c : M Bytes} {x : List UInt8} {F : Nat} {out : Bytes} {m1 : Mem} {D : ByteArray}
-    (e : (init *> c) default F = .ok (out, m1)) (hm : m1 = default ∨ RoomyHeap m1) (hfill : Filled out D)
+    (e : (init *> c) default F = .ok (out, m1)) (hm : m1 = default ∨ RoomyHeap m1) (hb : m1.blocks = [])
+    (hfill : Filled out D)
     (hx : x.length < 2 ^ 26) (fmt : «core:deflate/Format») (M : Except Error (ByteArray × Nat))
     (hD : M = .ok (Zlib.BlockWrite.bytesOf x, D.size)) (hnone : D.size = 0 → ∀ r, M ≠ .ok r) (mx : Nat)
     (hxm : x.length ≤ mx) (hmx : mx < 2 ^ 31) (hF : 2 ^ 34 < F) (Q : TranslatedInflateCodes.Output → Prop)
     {Hd : HdrOpt → Prop} (hreach : FirstReaches out D fmt M mx F 0 (Zlib.BlockWrite.bytesOf x).size Q Hd) :
     ∃ r mem', (init *> (c >>= fun out =>
         «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» out fmt (Int32.ofNat mx))) default F =
-      .ok (r, mem') ∧ ReadsBack x Hd r := by
-  obtain ⟨r, m2, ed, -, h⟩ := decode_left m1 hm out D hfill.rep fmt M _ hD
+      .ok (r, mem') ∧ mem'.blocks = [] ∧ ReadsBack x Hd r := by
+  obtain ⟨r, m2, ed, hl, h⟩ := decode_left m1 hm out D hfill.rep fmt M _ hD
     (by rw [Zlib.BlockWrite.bytesOf_size]; omega) hnone mx F hmx hF Q hreach
-  refine ⟨r, m2, ?_, ?_⟩
+  refine ⟨r, m2, ?_, nil_of_within (hb ▸ hl), ?_⟩
   · rw [after_init _ F (by omega)] at e ⊢
     rw [bind_ok _ _ _ _ _ _ e]
     exact ed
@@ -152,39 +153,39 @@ theorem round_trip_of {c : M Bytes} {x : List UInt8} {F : Nat} {out : Bytes} {m1
     exact ⟨_, rfl, rfl, by simp [hfill.rep.hu], hH⟩
 
 /-- `decode` of the raw DEFLATE stream `compress` writes returns the input,
-with nothing after it and no header. -/
+with nothing after it and no header, leaving no block in the heap. -/
 theorem round_trip_raw (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : Rep input (Zlib.BlockWrite.bytesOf x)) (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9)
     (strategy : «core:deflate/Strategy»)
     (w : «core:deflate/GzipHeader») (mx : Nat) (hxm : x.length ≤ mx) (hmx : mx < 2 ^ 31) (F : Nat) (hF : 2 ^ 34 < F) :
     ∃ r mem', (init *> («core:deflate/compress» input .Raw (Int32.ofNat k) strategy w >>= fun out =>
         «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» out .Raw (Int32.ofNat mx))) default F =
-      .ok (r, mem') ∧ ReadsBack x (· = .None) r := by
-  obtain ⟨out, m1, e, ⟨D, hfill, hD⟩, hm⟩ := compress_raw_ok input x hin hx k hk strategy w F (by omega)
+      .ok (r, mem') ∧ mem'.blocks = [] ∧ ReadsBack x (· = .None) r := by
+  obtain ⟨out, m1, e, ⟨D, hfill, hD⟩, hm, hb⟩ := compress_raw_ok input x hin hx k hk strategy w F (by omega)
   have hp : TranslatedInflateRaw.rawPeak D = (Zlib.BlockWrite.bytesOf x).size :=
     TranslatedInflateRaw.rawAt_peak D _ hD
-  exact round_trip_of e hm hfill hx .Raw _ hD (TranslatedInflateRaw.raw_none D) mx hxm hmx hF _
+  exact round_trip_of e hm hb hfill hx .Raw _ hD (TranslatedInflateRaw.raw_none D) mx hxm hmx hF _
     (hp ▸ TranslatedInflateRaw.raw_first out D hfill.rep mx F 0 (by have := hfill.rep.h30; omega))
 
 /-- `decode` of the zlib stream `compress` writes returns the input, with
-nothing after it and no header. -/
+nothing after it and no header, leaving no block in the heap. -/
 theorem round_trip_zlib (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : Rep input (Zlib.BlockWrite.bytesOf x)) (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9)
     (strategy : «core:deflate/Strategy»)
     (w : «core:deflate/GzipHeader») (mx : Nat) (hxm : x.length ≤ mx) (hmx : mx < 2 ^ 31) (F : Nat) (hF : 2 ^ 34 < F) :
     ∃ r mem', (init *> («core:deflate/compress» input .Zlib (Int32.ofNat k) strategy w >>= fun out =>
         «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» out .Zlib (Int32.ofNat mx))) default F =
-      .ok (r, mem') ∧ ReadsBack x (· = .None) r := by
-  obtain ⟨out, m1, e, ⟨D, hfill, hD⟩, hm⟩ := compress_zlib_ok input x hin hx k hk strategy w F (by omega)
+      .ok (r, mem') ∧ mem'.blocks = [] ∧ ReadsBack x (· = .None) r := by
+  obtain ⟨out, m1, e, ⟨D, hfill, hD⟩, hm, hb⟩ := compress_zlib_ok input x hin hx k hk strategy w F (by omega)
   have hp : peak D = (Zlib.BlockWrite.bytesOf x).size := zlibAt_peak D _ hD
-  exact round_trip_of e (.inr hm) hfill hx .Zlib _ hD
+  exact round_trip_of e (.inr hm) hb hfill hx .Zlib _ hD
     (fun h0 r hz => by have := zlibAt_bounds D r.1 r.2 hz; omega) mx hxm hmx hF _
     (hp ▸ zlib_first out D hfill.rep mx F 0 (by have := hfill.rep.h30; omega))
 
 /-- `decode` of the gzip member `compress` writes returns the input, with
-nothing after it, and a header that agrees with the spec's reading of `w`'s.
-`holds_of_agrees` turns that into `w`'s fields where its name and comment are
-UTF-8. -/
+nothing after it, and a header that agrees with the spec's reading of `w`'s,
+leaving no block in the heap. `holds_of_agrees` turns that into `w`'s fields
+where its name and comment are UTF-8. -/
 theorem round_trip_gzip (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : Rep input (Zlib.BlockWrite.bytesOf x)) (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9)
     (strategy : «core:deflate/Strategy»)
@@ -196,13 +197,13 @@ theorem round_trip_gzip (input : «core:prelude/list.wado/List<u8>») (x : List 
     (mx : Nat) (hxm : x.length ≤ mx) (hmx : mx < 2 ^ 31) (F : Nat) (hF : 2 ^ 34 < F) :
     ∃ r mem', (init *> («core:deflate/compress» input .Gzip (Int32.ofNat k) strategy w >>= fun out =>
         «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» out .Gzip (Int32.ofNat mx))) default F =
-      .ok (r, mem') ∧
+      .ok (r, mem') ∧ mem'.blocks = [] ∧
       ReadsBack x (fun h => ∃ w', h = .Some w' ∧ HeaderAgrees w' (specOf w os e n c)) r := by
-  obtain ⟨out, m1, ec, ⟨D, hfill, hDs, hD, -, hgz⟩, hm⟩ :=
+  obtain ⟨out, m1, ec, ⟨D, hfill, hDs, hD, -, hgz⟩, hm, hb⟩ :=
     compress_gzip_ok input x hin hx k hk strategy F (by omega) w os e n c hos hos8 he hn hc he16 hn0 hc0 hsz
-  obtain ⟨r, m2, er, d, rfl, hout, hrest, w', hw', hall⟩ := round_trip_of ec (.inr hm) hfill hx .Gzip _ hD
-    (gzip_none D) mx hxm hmx hF _
+  obtain ⟨r, m2, er, hbl, d, rfl, hout, hrest, w', hw', hall⟩ := round_trip_of ec (.inr hm) hb hfill hx .Gzip _
+    hD (gzip_none D) mx hxm hmx hF _
     (gzip_first out D hfill.rep mx F 0 _ (Nat.le_of_eq (gzipAt_peak D 0 _ hD)) (by omega) (by omega))
-  exact ⟨_, m2, er, d, rfl, hout, hrest, w', hw', hall _ _ hgz⟩
+  exact ⟨_, m2, er, hbl, d, rfl, hout, hrest, w', hw', hall _ _ hgz⟩
 
 end TranslatedRoundTrip

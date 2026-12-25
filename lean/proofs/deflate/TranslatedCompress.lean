@@ -16,7 +16,7 @@ over an input below `2^26` bytes.
 namespace TranslatedCompress
 
 /-- `deflate_raw` writes blocks that inflate to its input, and leaves `mem0` as
-it was or a `RoomyHeap`. -/
+it was or a `RoomyHeap` holding no block but those `mem` held. -/
 theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
     (hfirst : ReallocsAs mem0 mem F)
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
@@ -24,7 +24,7 @@ theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
     (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:deflate/deflate_raw» input (Int32.ofNat k) strategy mem0 F = .ok (out, mem') ∧
-      Inflates out x ∧ (mem' = mem0 ∨ RoomyHeap mem') := by
+      Inflates out x ∧ (mem' = mem0 ∨ RoomyHeap mem' ∧ ∀ y ∈ mem'.blocks, y ∈ mem.blocks) := by
   have hsz := bytesOf_size x
   by_cases hk0 : k = 0
   · subst hk0
@@ -38,13 +38,16 @@ theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     lower_padded_ok mem0 mem F hfirst input (bytesOf x) hin h (by omega) (by omega) (by rw [hsz]; omega)
   rw [padded_size, hsz] at hd
   rw [hsz] at e1 hbl hfr1
-  obtain ⟨out, m3, e3, hinf, bs3, bins3, fr3, h3, hfr3⟩ := deflate_lowered_ok m1 F input x hin hx P h1
+  obtain ⟨out, m3, e3, hinf, ⟨bs3, bins3, fr3, h3, hfr3⟩, hk3⟩ := deflate_lowered_ok m1 F input x hin hx P h1
     (by rw [hbl]; exact List.mem_cons_self ..) hd k hk strategy (by omega) hF
   have hl0 : (Int32.ofNat k == Int32.ofNat 0) = false := by rw [i32_beq k 0 (by omega) (by omega)]; simpa using hk0
-  refine ⟨out, m3, ?_, hinf, .inr ⟨bs3, bins3, fr3, h3, by omega⟩⟩
-  simp only [«core:deflate/deflate_raw», i32_lit, hl0, Bool.false_eq_true, ↓reduceIte]
-  rw [bind_ok _ _ _ _ _ _ e1]
-  exact e3
+  refine ⟨out, m3, ?_, hinf, .inr ⟨⟨bs3, bins3, fr3, h3, by omega⟩, fun y hy => ?_⟩⟩
+  · simp only [«core:deflate/deflate_raw», i32_lit, hl0, Bool.false_eq_true, ↓reduceIte]
+    rw [bind_ok _ _ _ _ _ _ e1]
+    exact e3
+  obtain ⟨hy1, hyP⟩ := hk3 y hy
+  rw [hbl, List.mem_cons] at hy1
+  exact hy1.resolve_left fun e => hyP (by rw [e])
 
 /-- `init` leaves a fresh instance as it found it. -/
 theorem after_init {α : Type} (f : M α) (F : Nat) (hF : 650 ≤ F) : (init *> f) default F = f default F := by
@@ -65,35 +68,41 @@ theorem started_room (x : List UInt8) (hx : x.length < 2 ^ 26) :
   unfold wide; omega
 
 /-- `compress` to a raw DEFLATE stream writes one stream, the whole of its
-output, that holds the input. -/
+output, that holds the input, leaving no block in the heap. -/
 theorem compress_raw_ok (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (w : «core:deflate/GzipHeader»)
     (F : Nat) (hF : 2 ^ 28 < F) :
     ∃ out mem', (init *> «core:deflate/compress» input .Raw (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
-      (∃ D, Filled out D ∧ decodeAt .raw D 0 = .ok (bytesOf x, D.size)) ∧ (mem' = default ∨ RoomyHeap mem') := by
+      (∃ D, Filled out D ∧ decodeAt .raw D 0 = .ok (bytesOf x, D.size)) ∧ (mem' = default ∨ RoomyHeap mem') ∧
+      mem'.blocks = [] := by
   obtain ⟨out, mem', e, ⟨bs, hfill, -, hne, hok, hex⟩, hm⟩ :=
     deflate_raw_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF
-  refine ⟨out, mem', ?_, ⟨_, hfill, Zlib.ContainerWrite.rawAt_whole bs hne hok x hex⟩, hm⟩
-  rw [after_init _ F (by omega), compress_checked _ _ k hk]
-  exact e
+  refine ⟨out, mem', ?_, ⟨_, hfill, Zlib.ContainerWrite.rawAt_whole bs hne hok x hex⟩, hm.imp_right (·.1), ?_⟩
+  · rw [after_init _ F (by omega), compress_checked _ _ k hk]
+    exact e
+  rcases hm with rfl | ⟨-, hl⟩
+  · rfl
+  · exact nil_of_within (started_heap.nil_blocks ▸ hl)
 
 /-- `compress` to a zlib stream writes one stream, the whole of its output,
-that holds the input. -/
+that holds the input, leaving no block in the heap. -/
 theorem compress_zlib_ok (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (w : «core:deflate/GzipHeader»)
     (F : Nat) (hF : 2 ^ 28 < F) :
     ∃ out mem', (init *> «core:deflate/compress» input .Zlib (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
-      (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
-  obtain ⟨out, mem', e, hD, hm⟩ :=
+      (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' ∧
+      mem'.blocks = [] := by
+  obtain ⟨out, mem', e, hD, hm, hl⟩ :=
     zlib_compress_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF
-  refine ⟨out, mem', ?_, hD, hm⟩
+  refine ⟨out, mem', ?_, hD, hm, nil_of_within (started_heap.nil_blocks ▸ hl)⟩
   rw [after_init _ F (by omega), compress_checked _ _ k hk]
   exact e
 
 /-- `compress` to a gzip member writes one member, the whole of its output,
-that holds the input, under a header that reads back as the fields `w` holds. -/
+that holds the input, under a header that reads back as the fields `w` holds,
+leaving no block in the heap. -/
 theorem compress_gzip_ok (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : «core:deflate/Strategy») (F : Nat) (hF : 2 ^ 28 < F)
     (w : «core:deflate/GzipHeader») (os : Nat) (e n c : ByteArray)
@@ -105,11 +114,11 @@ theorem compress_gzip_ok (input : «core:prelude/list.wado/List<u8>») (x : List
       (∃ D, Filled out D ∧ D.size < 2 ^ 28 - 2 ^ 24 ∧ decodeAt .gzip D 0 = .ok (bytesOf x, D.size) ∧
         (∃ rest, D = headerBytes (specOf w os e n c) ++ rest) ∧
         Zlib.gzipHeader D 0 = .ok (specOf w os e n c, (headerBytes (specOf w os e n c)).size)) ∧
-      RoomyHeap mem' := by
-  obtain ⟨out, mem', ec, hD, hm⟩ :=
+      RoomyHeap mem' ∧ mem'.blocks = [] := by
+  obtain ⟨out, mem', ec, hD, hm, hl⟩ :=
     gzip_compress_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF w os e n c hos hos8 he hn hc he16 hn0 hc0 hsz
-  refine ⟨out, mem', ?_, hD, hm⟩
+  refine ⟨out, mem', ?_, hD, hm, nil_of_within (started_heap.nil_blocks ▸ hl)⟩
   rw [after_init _ F (by omega), compress_checked _ _ k hk]
   exact ec
 

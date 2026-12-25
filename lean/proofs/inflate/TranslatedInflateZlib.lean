@@ -543,20 +543,6 @@ theorem drops_within {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr :
   obtain ⟨hx0, hxP⟩ := hk1 x hx1
   exact ((hall x hx0).resolve_left hxP).resolve_left hxQ
 
-/-- Dropping the output's block and the input's, or the input's alone,
-returns. -/
-theorem drops {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (v : α) (mem : Mem) (F P B Q C : Nat)
-    (h : Heap bs bins fr mem) (hP : Owns mem P B) (hQ : Owns mem Q C) (hPQ : (Q, C) ∈ mem.blocks → Q ≠ P) :
-    (∃ mem', («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-        { ptr := Int32.ofNat P, bytes := Int32.ofNat B } >>= fun _ =>
-      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-        { ptr := Int32.ofNat Q, bytes := Int32.ofNat C } >>= fun _ => pure v) mem F = .ok (v, mem')) ∧
-    ∃ mem', («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-        { ptr := Int32.ofNat Q, bytes := Int32.ofNat C } >>= fun _ => pure v) mem F = .ok (v, mem') := by
-  obtain ⟨m2, h2, -⟩ := drops_within (E := mem.blocks) v mem F P B Q C h hP hQ hPQ fun _ hx => .inr (.inr hx)
-  obtain ⟨m3, -, -, h3, -, -⟩ := drop_ok mem F Q C h hQ
-  exact ⟨⟨m2, h2⟩, ⟨m3, by rw [bind_ok _ _ _ _ _ _ h3]; rfl⟩⟩
-
 /-- Dropping the output's block and the input's leaves only the blocks `E`,
 the only others `OutG` lets the heap hold. -/
 theorem outG_drops {base s p n : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
@@ -574,9 +560,6 @@ theorem outG_drops {base s p n : Nat} {pre : ByteArray} {E : List (Nat × Nat)} 
   · exact .inl h
   · exact .inr (.inl (by rw [List.mem_singleton.mp h]))
   · exact .inr (.inr h)
-
-theorem nil_of_within {l : List (Nat × Nat)} (h : ∀ x ∈ l, x ∈ ([] : List (Nat × Nat))) : l = [] :=
-  List.eq_nil_iff_forall_not_mem.mpr fun x hx => List.not_mem_nil (h x hx)
 
 /-- Each path through the drops that end `decompress`: the blocks whose flags
 say they were not moved are dropped. -/
