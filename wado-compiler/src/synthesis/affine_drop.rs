@@ -23,7 +23,7 @@ use crate::name::{
     DROP_GLUE_PREFIX, Receiver, checked_name, drop_glue_name, is_contract_holder, minted_name,
 };
 use crate::package::Package;
-use crate::synthesis::cm_binding::resource_drop_call;
+use crate::synthesis::cm_binding::{RESOURCE_DROP, resource_drop_call};
 use crate::synthesis::common;
 use crate::synthesis::common::{
     assign, binary, block_arm, builtin_call, case_arm, deref_expr, expr_stmt, if_stmt,
@@ -301,8 +301,12 @@ impl<'a> AffineTypes<'a> {
             if tt.is_unrestricted_resource(def) || tt.is_undroppable_hostless_resource(def) {
                 return Layout::Opaque;
             }
+            // `resource.drop` names the resource it releases, so it binds only
+            // a registered one. Another built-in releases by itself.
             let released = tt.is_hostless_resource(def)
-                || tt.resource_drop_cm_name(def).is_some()
+                || tt
+                    .resource_drop_cm_name(def)
+                    .is_some_and(|name| name != RESOURCE_DROP)
                 || self
                     .reg
                     .resource_cm_name_of(tt.defs().ast_id(def))
