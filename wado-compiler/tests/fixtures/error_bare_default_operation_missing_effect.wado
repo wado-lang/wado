@@ -1,0 +1,11 @@
+// A member-imported operation demands its interface as `E::op` does, even where
+// the operation has a default implementation, whose body performs nothing.
+use { println, Stdout } from "core:cli";
+use { Greeting::{hello} } from "./sub/member_import_op_iface.wado";
+
+export fn run() with Stdout {
+    println(hello("x"));
+}
+
+__DATA__
+{"compile_error": ":7:13: analysis error: missing effect 'Greeting' required by 'hello'"}

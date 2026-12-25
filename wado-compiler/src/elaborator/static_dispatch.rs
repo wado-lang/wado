@@ -884,6 +884,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return self.resolve_args_without_callee(&static_call.args, ctx);
             }
             self.record_case_owner(static_call.id, owner.def);
+            self.record_reference_to_def(static_call.method_id, case_data.ast_id);
             self.unwrite_holes_in(target_type_id);
             let Some(written) = self.case_written(
                 &owner,

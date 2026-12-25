@@ -962,6 +962,7 @@ impl Builder {
         Type::Generic(GenericType {
             id: self.id(),
             name: name.to_string(),
+            name_span: syn(),
             args,
             span: syn(),
         })
