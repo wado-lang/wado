@@ -2147,24 +2147,15 @@ fn members(item: &Item) -> impl Iterator<Item = (AstId, Member<'_>)> {
         ItemBodies::Functions(functions) => functions,
         ItemBodies::Test(_) | ItemBodies::Global(_) | ItemBodies::None => &[],
     };
-    let (declared, bound) = match item {
-        Item::Trait(t) => (t.associated_types.as_slice(), [].as_slice()),
-        Item::Impl(b) => ([].as_slice(), b.associated_types.as_slice()),
-        Item::Use(_)
-        | Item::Function(_)
-        | Item::Struct(_)
-        | Item::Enum(_)
-        | Item::Variant(_)
-        | Item::Flags(_)
-        | Item::Newtype(_)
-        | Item::TupleTypeDecl(_)
-        | Item::BuiltinTypeDecl(_)
-        | Item::Resource(_)
-        | Item::Interface(_)
-        | Item::World(_)
-        | Item::Test(_)
-        | Item::Global(_)
-        | Item::Error(_) => Default::default(),
+    let declared = if let Item::Trait(t) = item {
+        t.associated_types.as_slice()
+    } else {
+        &[]
+    };
+    let bound = if let Item::Impl(b) = item {
+        b.associated_types.as_slice()
+    } else {
+        &[]
     };
     (functions.iter().map(|f| (f.id, Member::Function(&f.name))))
         .chain((declared.iter()).map(|t| (t.id, Member::AssocType(&t.name))))
