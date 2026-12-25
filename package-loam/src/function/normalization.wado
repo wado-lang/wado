@@ -1,0 +1,229 @@
+//! The functions that standardize or scale by a statistic of the elements.
+
+use { kind_of_number } from "../element.wado";
+use { Node } from "../graph.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody } from "./body.wado";
+
+internal fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let [x, axes, epsilon] = normalization_read(decomposed, body)?;
+    normalized_rows(&node, body, &x, &axes, epsilon, node.inputs[1]);
+    return Result::Ok(());
+}
+
+/// What a normalization reads: its first operand in the stash type, the axes
+/// from `axis` through that operand's last, and `epsilon`.
+fn normalization_read(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[String, String, f32], String> {
+    let given = decomposed.node.inputs[0];
+    let axes = body.axes_from(decomposed.int_attr("axis")?, &given);
+    computes_in_stash(decomposed, body)?;
+    return Result::Ok([
+        body.cast(given),
+        axes,
+        decomposed.float_attr("epsilon")?,
+    ]);
+}
+
+/// Sets the element `stash_type` names as the one the body computes in.
+fn computes_in_stash(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let stash = decomposed.int_attr("stash_type")?;
+    if let Some(e) = kind_of_number(stash) && e.is_float() {
+        body.computes_in(e);
+        return Result::Ok(());
+    }
+    return Result::Err(`${decomposed.node.site()}: stash_type is element type ${stash}, which is not a float`);
+}
+
+/// ONNX's function (opset 17): `X` standardized over the trailing axes in the
+/// stash type, cast back to `X`'s element, then scaled by `Scale` and shifted by
+/// `B`. The mean and the inverse deviation are its other outputs.
+internal fn layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let [x, axes, epsilon] = normalization_read(decomposed, body)?;
+    let { mean, centered, inverse } = body.moments(&x, &axes, epsilon);
+    if node.has_output(1) {
+        body.output_to(_::Identity, [mean], node.outputs[1]);
+    }
+    if node.has_output(2) {
+        body.output_to(_::Identity, [inverse], node.outputs[2]);
+    }
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+    let normalized = body.binary(_::CastLike, &body.binary(_::Mul, &centered, &inverse), &given);
+    let mut y = body.binary(_::Mul, &normalized, &node.inputs[1]);
+    if node.has_operand(2) {
+        y = body.binary(_::Add, &y, &node.inputs[2]);
+    }
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// "y = scale * (x - mean) / sqrt(variance + epsilon) + B, where mean and
+/// variance are computed per instance per channel", in f32 rounded once.
+internal fn instance_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(given);
+    let axes = body.axes_from(2, &given);
+    let { centered, inverse, .. } = body.moments(&x, &axes, decomposed.float_attr("epsilon")?);
+    let scale = body.cast(body.per_channel(&node.inputs[1], &given));
+    let shift = body.cast(body.per_channel(&node.inputs[2], &given));
+    let scaled = body.binary(_::Mul, &body.binary(_::Mul, &centered, &inverse), &scale);
+    body.output(body.binary(_::CastLike, &body.binary(_::Add, &scaled, &shift), &given), &node);
+    return Result::Ok(());
+}
+
+/// `GroupNormalization` from opset 21: "the first stage normalizes the elements
+/// to have zero mean and unit variance for each instance in each group, and the
+/// second stage scales and shifts the results of the first stage". The first
+/// computes in the stash type and is cast back before the second. The groups are
+/// an axis of their own, so a channel count they do not divide stops the build.
+internal fn group_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let groups = decomposed.int_attr("num_groups")?;
+    if groups <= 0 {
+        return Result::Err(`${node.site()}: num_groups ${groups} is not positive`);
+    }
+    computes_in_stash(decomposed, body)?;
+    let grouped = body.shaped(&body.cast(given), [
+        body.extents(&given, 0, Option::Some(1)),
+        body.ints([groups]),
+        body.binary(_::Div, &body.extents(&given, 1, Option::Some(2)), &body.ints([groups])),
+        body.extents(&given, 2, null),
+    ]);
+    let axes = body.axes_from(2, &grouped);
+    let { centered, inverse, .. } = body.moments(&grouped, &axes, decomposed.float_attr("epsilon")?);
+    let normalized = body.shaped(&body.binary(_::Mul, &centered, &inverse), [body.extents(&given, 0, null)]);
+    let scaled = body.binary(
+        _::Mul,
+        &body.binary(_::CastLike, &normalized, &given),
+        &body.per_channel(&node.inputs[1], &given),
+    );
+    body.output(body.binary(_::Add, &scaled, &body.per_channel(&node.inputs[2], &given)), &node);
+    return Result::Ok(());
+}
+
+/// `BatchNormalization` in inference, "Y = (X - input_mean) / sqrt(input_var +
+/// epsilon) * scale + B", in f32 rounded once. Training updates running
+/// statistics, so it is refused: a place for an output past `Y`, which stays
+/// where the output is not kept, a `training_mode`, or before opset 7 an
+/// `is_test` of 0. At opset 7, `spatial = 0` gives each statistic the shape of
+/// X's axes past the batch, which broadcasts as it stands.
+internal fn batch_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let since = decomposed.since;
+    let trains = since < 7 && decomposed.int_attr("is_test")? == 0
+        || since >= 14 && decomposed.int_attr("training_mode")? != 0;
+    if trains || node.outputs.len() > 1 {
+        return Result::Err(`${node.site()}: trains, which updates its running statistics`);
+    }
+    // Only training reads these, but for `spatial` at opset 7.
+    decomposed.attr("momentum");
+    decomposed.attr("spatial");
+    let spatial = since != 7 || decomposed.int_attr("spatial")? != 0;
+    let given = node.inputs[0];
+    body.computes_in(ElementKind::F32);
+    let statistic = |body: &mut FunctionBody, index: i32| -> String {
+        let s = node.inputs[index];
+        return body.cast(if spatial { body.per_channel(&s, &given) } else { s });
+    };
+    let centered = body.binary(_::Sub, &body.cast(given), &statistic(body, 3));
+    let variance = statistic(body, 4);
+    let epsilon = body.constant(decomposed.float_attr("epsilon")?);
+    let deviation = body.unary(_::Sqrt, &body.binary(_::Add, &variance, &epsilon));
+    let scaled = body.binary(_::Mul, &body.binary(_::Div, &centered, &deviation), &statistic(body, 1));
+    body.output(body.binary(_::CastLike, &body.binary(_::Add, &scaled, &statistic(body, 2)), &given), &node);
+    return Result::Ok(());
+}
+
+/// "output = input / Lp_norm(input, axis)", in f32 rounded once, and "When the
+/// Lp norm is zero [...] the output is defined to be zero".
+internal fn lp_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let p = decomposed.int_attr("p")?;
+    if p != 1 && p != 2 {
+        return Result::Err(`${node.site()}: p ${p} is neither 1 nor 2`);
+    }
+    let axis = body.ints([decomposed.int_attr("axis")?]);
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(node.inputs[0]);
+    let norm = body.lp_norm(&x, p as f32, &axis);
+    let zero = body.constant(0.0);
+    let y = body.node(_::Where, [
+        body.binary(_::Equal, &norm, &zero),
+        zero,
+        body.binary(_::Div, &x, &norm),
+    ], []);
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// onnxruntime's `SkipSimplifiedLayerNormalization`: the RMS normalization of
+/// `input + skip + bias`, and that sum as its fourth output. The sum is computed
+/// in f32, and the normalization reads it there: onnxruntime normalizes a sum
+/// of halves past a half's range, which the fourth output rounds to infinity.
+internal fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let epsilon = decomposed.float_attr("epsilon")?;
+    if node.has_output(1) || node.has_output(2) {
+        return Result::Err(`${node.site()}: names a mean or an inverse deviation, which only training reads`);
+    }
+    let given = node.inputs[0];
+    body.computes_in(ElementKind::F32);
+    let mut sum = body.binary(_::Add, &body.cast(given), &body.cast(node.inputs[1]));
+    if node.has_operand(3) {
+        sum = body.binary(_::Add, &sum, &body.cast(node.inputs[3]));
+    }
+    if node.has_output(3) {
+        body.output_to(_::CastLike, [sum, given], node.outputs[3]);
+    }
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+    normalized_rows(&node, body, &sum, &body.ints([-1]), epsilon, node.inputs[2]);
+    return Result::Ok(());
+}
+
+/// `x` normalized by the root of its mean square over `axes`, then scaled by
+/// `scale`, whose element the result takes.
+fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, axes: &String, epsilon: f32, scale: String) {
+    let mean = body.binary(_::ReduceMean, &body.binary(_::Mul, x, x), axes);
+    let root = body.unary(_::Sqrt, &body.binary(_::Add, &mean, &body.constant(epsilon)));
+    // The result takes the scale's element, which may differ from the input's.
+    let normalized = body.binary(_::CastLike, &body.binary(_::Div, x, &root), &scale);
+    body.output(body.binary(_::Mul, &normalized, &scale), node);
+}
+
+/// `X` less its mean over `axes`, over its deviation there, computed in f32 and
+/// rounded once. Each version defines the deviation its own way: from opset 9
+/// the root of the mean squared difference; from 13 the root of the mean square
+/// less the squared mean, plus 1e-9; from 29 the first again, plus `epsilon`.
+internal fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let axes = body.ints(decomposed.ints_attr("axes")?);
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(given);
+    let mean = body.binary(_::ReduceMean, &x, &axes);
+    let centered = body.binary(_::Sub, &x, &mean);
+    let spread = |body: &mut FunctionBody| -> String {
+        return body.unary(_::Sqrt, &body.binary(_::ReduceMean, &body.binary(_::Mul, &centered, &centered), &axes));
+    };
+    let deviation = match decomposed.since {
+        9 => spread(body),
+        13 => {
+            let square_mean = body.binary(_::ReduceMean, &body.binary(_::Mul, &x, &x), &axes);
+            let variance = body.binary(_::Sub, &square_mean, &body.binary(_::Mul, &mean, &mean));
+            body.binary(_::Add, &body.unary(_::Sqrt, &variance), &body.constant(1e-9));
+        },
+        29 => body.binary(_::Add, &spread(body), &body.constant(decomposed.float_attr("epsilon")?)),
+        _ => unreachable(),
+    };
+    body.output(body.binary(_::CastLike, &body.binary(_::Div, &centered, &deviation), &given), &node);
+    return Result::Ok(());
+}
