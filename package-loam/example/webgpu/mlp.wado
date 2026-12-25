@@ -26,7 +26,7 @@ use {
     RecordOptionGpuSize64,
 } from "wasi:webgpu";
 use { deviation, noise } from "./compare.wado";
-use { Cpu, Tensor, WebGpuBackend, element_count } from "wado-lang:loam";
+use { CpuBackend, Tensor, WebGpuBackend, element_count } from "wado-lang:loam";
 use { Model, N as Batch, Weights, X1 as In, compute } from "./mlp.onnxtext"
     with {
         type: "onnxtext",
@@ -60,7 +60,7 @@ export fn run() with (Stdout, MonotonicClock, Responder, Webgpu, Gpu, GpuAdapter
         return;
     };
     let w = weights();
-    let mut host = Cpu {};
+    let mut host = CpuBackend {};
     let mut on_host = Model::new(w.params(&mut host));
     let mut on_device = Model::new(w.params(&mut gpu));
     let x = tensor::<[Batch, In]>([BATCH, 1024], 7, 1.0);

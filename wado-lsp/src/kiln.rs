@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use wado_compiler::ast::{AstIdSpace, Module};
 use wado_compiler::kiln::metadata::{METADATA_VERSION, Metadata, metadata_filename};
 use wado_compiler::kiln::{
-    InvocationIndex, InvocationPath, Unloaded, harvest_module_graph, remap_decl_files,
+    Invocation, InvocationIndex, InvocationPath, Unloaded, harvest_module_graph, remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 
@@ -23,10 +23,10 @@ use crate::host::discovery::absolute;
 /// The redirect index the loader resolves `use … from "<schema>"` through,
 /// with every clause and its options checked along the way.
 ///
-/// `override_index` is the index a runtime-backed host built by actually
-/// running the generators. It replaces the on-disk discovery, but not the
-/// checks: those describe the source the user is editing, so they hold
-/// whoever produced the index.
+/// `supplied` is the index a runtime-backed host built by actually running the
+/// generators, empty from a host that runs none. A clause it leaves out is
+/// resolved from the outputs on disk. The checks cover every clause: they
+/// describe the source the user is editing, whoever produced its redirect.
 ///
 /// **Contract**: `entry_filename` and `entry_ast` must be the same filename and
 /// bytes the caller then passes to `wado_compiler::load` — otherwise the
@@ -34,12 +34,12 @@ use crate::host::discovery::absolute;
 pub async fn prepare_invocations<H: CompilerHost>(
     entry_filename: &str,
     entry_ast: &Module,
-    override_index: Option<InvocationIndex>,
+    supplied: InvocationIndex,
     host: &H,
 ) -> InvocationIndex {
     let entry_path = Path::new(entry_filename);
     let Some(manifest_root) = nearest_manifest_dir(entry_path, host).await else {
-        return override_index.unwrap_or_default();
+        return supplied;
     };
 
     // What generated code reaches is walked once the index says where it was
@@ -47,28 +47,18 @@ pub async fn prepare_invocations<H: CompilerHost>(
     // walked with, as a build's rounds do. It takes no round limit: it runs
     // no generator, so it ends where the outputs on disk do, however many
     // rounds the build that wrote them was allowed.
-    // A supplied index replaces the outputs on disk, so nothing is read from
-    // there, and its walk is the only one.
-    let outputs = match override_index {
-        Some(_) => Outputs::Supplied,
-        None => Outputs::OnDisk,
-    };
-    let mut index = override_index.clone().unwrap_or_default();
+    let mut index = supplied.clone();
     loop {
         let round = walk_round(
             entry_filename,
             entry_ast,
             &manifest_root,
+            &supplied,
             &index,
-            outputs,
             host,
         )
         .await;
-        let settled = match outputs {
-            Outputs::Supplied => true,
-            Outputs::OnDisk => round.index.entries().eq(index.entries()),
-        };
-        if !settled {
+        if !round.index.entries().eq(index.entries()) {
             index = round.index;
             continue;
         }
@@ -78,23 +68,14 @@ pub async fn prepare_invocations<H: CompilerHost>(
             host.emit_diagnostic(diagnostic);
         }
         options::check_all(&round.invocations, &manifest_root, &round.packages, host).await;
-        return override_index.unwrap_or(round.index);
+        return round.index;
     }
 }
 
-/// Where the outputs a walk follows are recorded.
-#[derive(Clone, Copy)]
-enum Outputs {
-    /// In the metadata a native build wrote beside them.
-    OnDisk,
-    /// In the index the caller supplied.
-    Supplied,
-}
-
-/// What one walk under `index` found: the clauses, the index the on-disk
-/// outputs give them, and what to report of either.
+/// What one walk under `index` found: the clauses, the index `supplied` and
+/// the on-disk outputs give them, and what to report of either.
 struct Round {
-    invocations: Vec<wado_compiler::kiln::Invocation>,
+    invocations: Vec<Invocation>,
     packages: wado_compiler::hashmap::IndexMap<String, Option<String>>,
     index: InvocationIndex,
     diagnostics: Vec<Diagnostic>,
@@ -104,8 +85,8 @@ async fn walk_round<H: CompilerHost>(
     entry_filename: &str,
     entry_ast: &Module,
     manifest_root: &Path,
+    supplied: &InvocationIndex,
     index: &InvocationIndex,
-    outputs: Outputs,
     host: &H,
 ) -> Round {
     // The entry's tree comes from the editor buffer; every module it imports is
@@ -142,11 +123,13 @@ async fn walk_round<H: CompilerHost>(
     }
 
     let mut found = InvocationIndex::new();
-    let on_disk = match outputs {
-        Outputs::OnDisk => invocations.as_slice(),
-        Outputs::Supplied => &[],
+    let is_supplied = |invocation: &Invocation| {
+        invocation.decl_sites.iter().all(|site| {
+            let decl_file = (harvest.identities.get(&site.module)).unwrap_or(&site.module);
+            supplied.redirect(decl_file, site.source.as_str()).is_some()
+        })
     };
-    for invocation in on_disk {
+    for invocation in invocations.iter().filter(|i| !is_supplied(i)) {
         match resolve_invocation(manifest_root, invocation, host).await {
             Ok(entry_uri) => found.insert_invocation(invocation, &entry_uri),
             Err(reason) => {
@@ -162,6 +145,7 @@ async fn walk_round<H: CompilerHost>(
     // The loader asks under the identity it resolved the declaring module by,
     // which is the harvest key only for the entry.
     diagnostics.extend(remap_decl_files(&mut found, &harvest.identities));
+    found.extend(supplied.clone());
     Round {
         invocations,
         packages: harvest.packages,
@@ -207,7 +191,7 @@ fn use_decl_span_for(
 /// [`Code::KilnStaleCache`].
 async fn resolve_invocation<H: CompilerHost>(
     manifest_root: &Path,
-    invocation: &wado_compiler::kiln::Invocation,
+    invocation: &Invocation,
     host: &H,
 ) -> Result<String, String> {
     let Some(output_dir_abs) = safe_join(manifest_root, invocation.output_dir.as_str()) else {

@@ -102,7 +102,7 @@ runs.
 | onnxruntime CUDA     | `gpt2_124m/onnxruntime.cpp`                |
 | onnxruntime WebGPU   | `onnxruntime_webgpu.mjs`, Node             |
 | Loam `WebGpuBackend` | `gpt2_124m_webgpu.wado`, `wado run-webgpu` |
-| Loam `Cpu`           | `gpt2_124m.wado`, `wado run`               |
+| Loam `CpuBackend`    | `gpt2_124m.wado`, `wado run`               |
 
 Every arm generated "John. I'm a writer, and I'm a writer. I'm a writer. I'm a
 writer. I'm a writer. I'm a writer".
@@ -111,10 +111,22 @@ writer. I'm a writer. I'm a writer".
 
 | Implementation           |      Throughput |     ms/iter | vs best |
 | ------------------------ | --------------: | ----------: | ------- |
+<<<<<<< HEAD
 | onnxruntime CUDA         | 377.88 tokens/s |   84.682 ms | 1.00x   |
 | **Loam** `WebGpuBackend` | 292.62 tokens/s |  109.359 ms | 1.29x   |
 | onnxruntime WebGPU       |  48.58 tokens/s |  658.667 ms | 7.78x   |
 | **Loam** `Cpu`           |   7.57 tokens/s | 4229.074 ms | 49.94x  |
+||||||| 3c61f16231e
+| onnxruntime CUDA         | 380.94 tokens/s |   84.003 ms | 1.00x   |
+| **Loam** `WebGpuBackend` | 311.19 tokens/s |  102.832 ms | 1.22x   |
+| onnxruntime WebGPU       |  52.07 tokens/s |  614.575 ms | 7.32x   |
+| **Loam** `Cpu`           |   7.55 tokens/s | 4237.188 ms | 50.44x  |
+=======
+| onnxruntime CUDA         | 380.94 tokens/s |   84.003 ms | 1.00x   |
+| **Loam** `WebGpuBackend` | 311.19 tokens/s |  102.832 ms | 1.22x   |
+| onnxruntime WebGPU       |  52.07 tokens/s |  614.575 ms | 7.32x   |
+| **Loam** `CpuBackend`    |   7.55 tokens/s | 4237.188 ms | 50.44x  |
+>>>>>>> origin/main
 
 <!-- END GENERATED -->
 
@@ -131,7 +143,7 @@ Google ships no F16 GGUF and ggml-org only Q8_0, so it is unsloth's conversion.
 | llama.cpp Vulkan            | `llama_cpp.cpp`                                     |
 | Loam `WebGpuBackend`        | `gemma3_270m_webgpu.wado`, `wado run-webgpu`        |
 | Loam `WebGpuBackend` decode | `gemma3_270m_webgpu.wado decode`, `wado run-webgpu` |
-| Loam `Cpu`                  | `gemma3_270m.wado`, `wado run --collector drc`      |
+| Loam `CpuBackend`           | `gemma3_270m.wado`, `wado run --collector drc`      |
 
 The `WebGpuBackend` arm reads a token back at each step. Its `decode` arm picks
 the first token on the host and the rest in one program, with one read back.
@@ -145,12 +157,28 @@ picks other tokens from the 19th on.
 
 | Implementation                  |      Throughput |      ms/iter | vs best |
 | ------------------------------- | --------------: | -----------: | ------- |
+<<<<<<< HEAD
 | **Loam** `WebGpuBackend` decode | 283.96 tokens/s |   112.691 ms | 1.00x   |
 | llama.cpp Vulkan                | 264.23 tokens/s |   121.107 ms | 1.07x   |
 | **Loam** `WebGpuBackend`        | 236.46 tokens/s |   135.331 ms | 1.20x   |
 | onnxruntime CUDA                | 161.87 tokens/s |   197.690 ms | 1.75x   |
 | onnxruntime WebGPU              | 108.33 tokens/s |   295.393 ms | 2.62x   |
 | **Loam** `Cpu`                  |   3.10 tokens/s | 10309.894 ms | 91.49x  |
+||||||| 3c61f16231e
+| **Loam** `WebGpuBackend` decode | 295.50 tokens/s |   108.291 ms | 1.00x   |
+| llama.cpp Vulkan                | 264.95 tokens/s |   120.778 ms | 1.12x   |
+| **Loam** `WebGpuBackend`        | 259.84 tokens/s |   123.151 ms | 1.14x   |
+| onnxruntime CUDA                | 155.15 tokens/s |   206.249 ms | 1.90x   |
+| onnxruntime WebGPU              | 107.12 tokens/s |   298.743 ms | 2.76x   |
+| **Loam** `Cpu`                  |   3.04 tokens/s | 10526.001 ms | 97.20x  |
+=======
+| **Loam** `WebGpuBackend` decode | 295.50 tokens/s |   108.291 ms | 1.00x   |
+| llama.cpp Vulkan                | 264.95 tokens/s |   120.778 ms | 1.12x   |
+| **Loam** `WebGpuBackend`        | 259.84 tokens/s |   123.151 ms | 1.14x   |
+| onnxruntime CUDA                | 155.15 tokens/s |   206.249 ms | 1.90x   |
+| onnxruntime WebGPU              | 107.12 tokens/s |   298.743 ms | 2.76x   |
+| **Loam** `CpuBackend`           |   3.04 tokens/s | 10526.001 ms | 97.20x  |
+>>>>>>> origin/main
 
 <!-- END GENERATED -->
 

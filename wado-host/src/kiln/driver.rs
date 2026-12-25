@@ -143,6 +143,9 @@ pub enum ExecuteError {
     /// A generator output does not open with the `#![generated]` header that
     /// marks it as Kiln's.
     MissingHeader { path: String },
+    /// A file without that header is where an output goes. `path` is from the
+    /// project root.
+    HandWritten { path: String },
 }
 
 impl std::fmt::Display for ExecuteError {
@@ -162,6 +165,11 @@ impl std::fmt::Display for ExecuteError {
                 f,
                 "kiln: generated file {path:?} does not open with a `#![generated]` header; \
                  write `req.origin().header()` first"
+            ),
+            ExecuteError::HandWritten { path } => write!(
+                f,
+                "kiln: {path:?} is not a generated file, so no output replaces it; \
+                 move it, or name another `output_dir`"
             ),
         }
     }
@@ -191,6 +199,8 @@ impl std::error::Error for ExecuteError {}
 ///   path that escapes the output directory.
 /// - [`ExecuteError::MissingHeader`] if an output does not open with a
 ///   `#![generated]` header.
+/// - [`ExecuteError::HandWritten`] if an output would replace a file without
+///   that header.
 /// - [`ExecuteError::Io`] for filesystem failures.
 pub async fn execute<H: CompilerHost>(
     invocation: &Invocation,
@@ -269,6 +279,7 @@ pub async fn execute<H: CompilerHost>(
 
     // Every file is checked before any is written, so a refused response
     // leaves the output directory as it was.
+    let output_dir_abs = manifest_root.join(invocation.output_dir.as_str());
     let mut checked = Vec::with_capacity(response.files.len());
     for file in &response.files {
         let rel = validate_rel_output_path(&file.path)?;
@@ -284,13 +295,28 @@ pub async fn execute<H: CompilerHost>(
                 path: file.path.clone(),
             });
         }
-        checked.push((rel, InvocationPath(normalized), file));
+        let full_path = output_dir_abs.join(&rel);
+        let existing = match std::fs::read(&full_path) {
+            Ok(existing) => Some(existing),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(source) => {
+                return Err(ExecuteError::Io {
+                    path: full_path,
+                    source,
+                });
+            }
+        };
+        if let Some(existing) = &existing
+            && !has_generated_marker(&String::from_utf8_lossy(existing))
+        {
+            return Err(ExecuteError::HandWritten { path: normalized });
+        }
+        let differs = existing.is_some_and(|existing| existing != file.content.as_bytes());
+        checked.push((full_path, differs, InvocationPath(normalized), file));
     }
 
-    let output_dir_abs = manifest_root.join(invocation.output_dir.as_str());
     let mut outputs = Vec::with_capacity(checked.len());
-    for (rel, normalized, file) in checked {
-        let full_path = output_dir_abs.join(&rel);
+    for (full_path, differs, normalized, file) in checked {
         let bytes = file.content.as_bytes();
 
         if let Some(parent) = full_path.parent() {
@@ -299,9 +325,7 @@ pub async fn execute<H: CompilerHost>(
                 source,
             })?;
         }
-        if let Ok(existing) = std::fs::read(&full_path)
-            && existing != bytes
-        {
+        if differs {
             emit_generated_regenerated_notice(
                 host,
                 &invocation.decl_site().synthetic_id,
@@ -2010,6 +2034,49 @@ mod tests {
 
             assert!(matches!(err, ExecuteError::MissingHeader { path } if path == "bare.wado"));
             assert!(!tmp.path().join("build/kiln/proto").exists());
+        }
+
+        /// The error of a run whose outputs are `lib.wado` and a `taken.wado`
+        /// that `occupy` already put something at, given its path.
+        fn refused_over(occupy: impl FnOnce(&Path)) -> ExecuteError {
+            let tmp = tempfile::tempdir().unwrap();
+            let out_dir = tmp.path().join("build/kiln/proto");
+            std::fs::create_dir_all(&out_dir).unwrap();
+            occupy(&out_dir.join("taken.wado"));
+            let output = |path: &str, is_entry| GeneratorOutputFile {
+                path: path.to_string(),
+                content: format!("{HEADER}pub fn hello() {{}}\n"),
+                is_entry,
+            };
+            let host = MockHost::new(
+                &[("schema.proto", b"x"), ("dep.proto", b"y")],
+                Ok(GeneratorResponse {
+                    files: vec![output("lib.wado", true), output("taken.wado", false)],
+                }),
+            );
+
+            let err = current_thread_runtime()
+                .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
+                .unwrap_err();
+            assert!(!out_dir.join("lib.wado").exists());
+            err
+        }
+
+        #[test]
+        fn refuses_to_replace_a_hand_written_file_and_writes_nothing() {
+            let err = refused_over(|path| std::fs::write(path, "pub fn by_hand() {}\n").unwrap());
+            assert!(
+                err.to_string()
+                    .contains("\"./build/kiln/proto/taken.wado\" is not a generated file"),
+                "{err}"
+            );
+        }
+
+        #[test]
+        fn refuses_a_destination_it_cannot_read_and_writes_nothing() {
+            // A directory is unreadable as a file to every user, root included.
+            let err = refused_over(|path| std::fs::create_dir(path).unwrap());
+            assert!(matches!(err, ExecuteError::Io { path, .. } if path.ends_with("taken.wado")));
         }
 
         #[test]

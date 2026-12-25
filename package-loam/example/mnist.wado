@@ -8,7 +8,7 @@
 //!     wado run package-loam/example/mnist.wado
 
 use { println, Stdout } from "core:cli";
-use { Cpu, Tensor } from "wado-lang:loam";
+use { CpuBackend, Tensor } from "wado-lang:loam";
 use mnist from "../tests/models/mnist-12/model.onnx"
     with {
         type: "onnx",
@@ -75,8 +75,8 @@ fn image_of(rows: &List<String>) -> Tensor<f32, [mnist::Input30, mnist::Input31,
 }
 
 fn classify(
-    cpu: &mut Cpu,
-    model: &mut mnist::Model<Cpu>,
+    cpu: &mut CpuBackend,
+    model: &mut mnist::Model<CpuBackend>,
     image: &Tensor<f32, [mnist::Input30, mnist::Input31, mnist::Input32, mnist::Input33]>,
 ) -> i32 {
     let logits = mnist::compute(cpu, image, model);
@@ -90,7 +90,7 @@ fn classify(
 }
 
 export fn run() with Stdout {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = mnist::Model::new(mnist::Params::embedded(&mut cpu));
     for let digit of [&SEVEN, &ZERO, &ONE] {
         for let row of *digit {
@@ -101,7 +101,7 @@ export fn run() with Stdout {
 }
 
 test "each drawn digit is classified as the digit it is" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = mnist::Model::new(mnist::Params::embedded(&mut cpu));
     assert classify(&mut cpu, &mut model, &image_of(&SEVEN)) == 7;
     assert classify(&mut cpu, &mut model, &image_of(&ZERO)) == 0;
