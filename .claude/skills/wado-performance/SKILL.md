@@ -504,8 +504,8 @@ this row's spread.
 
 `WADO_SKIP_PASS=<pass>` is a third arm off the same binary, which is how a
 regression is attributed to one pass without a third build. `WADO_BENCH_FLAGS`
-sweeps a knob the same way; the harness appends it to every `wado compile` and
-`wado run` it issues, so only a knob both accept can be swept.
+sweeps a knob the same way; the harness appends it to every `wado run` it
+issues.
 
 **Give a threshold a temporary env override and sweep it, rather than
 rebuilding per value** — and reach for it the moment a change looks like it only

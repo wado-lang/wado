@@ -92,8 +92,8 @@ at the first verdict.
 
 ## Sweeping a compiler knob
 
-`WADO_BENCH_FLAGS` is appended to every `wado compile` / `wado run` the harness
-issues, so an arm costs a benchmark run rather than a rebuild:
+`WADO_BENCH_FLAGS` is appended to every `wado run` the harness issues, so an arm
+costs a benchmark run rather than a rebuild:
 
 ```sh
 set -e  # a failed arm would leave pick.wado choosing among the rest
@@ -105,12 +105,11 @@ cd benchmark && wado run tools/pick.wado -- results/thr{13,20,32}.jsonl
 
 Read the sweep with `pick.wado` the same way as a best-of-three: it keys rows by
 (benchmark, implementation, phase), so its `runN` column names the winning arm
-per row, in the order the files were given. Only a knob both `wado compile` and `wado run` accept can be swept this
-way, since the harness passes the flags to both. A knob only the engine reads
-goes in `WADO_RUN_FLAGS`, which the harness
-appends to `wado run` and `wado serve` alone. The knob a sweep settles on is
-a default in `optimize.rs`, not a flag the README's numbers were taken under —
-re-run the suite unflagged before updating the tables.
+per row, in the order the files were given. A knob the engine reads goes in
+`WADO_RUN_FLAGS`, which the harness appends to http-routing's `wado serve` too.
+The knob a sweep settles on is a default in `optimize.rs`, not a flag the
+README's numbers were taken under: re-run the suite unflagged before updating
+the tables.
 
 Comparing the settled default against `origin/main` is a different measurement,
 and `WADO_BIN` plus `ab.wado` is how: see the `wado-performance` skill.
