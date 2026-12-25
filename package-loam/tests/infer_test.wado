@@ -1777,6 +1777,34 @@ test "MaxPool rounds its output extent up under ceil_mode" {
     assert y_axes(source).unwrap() == "X0=1,X1=1,Y2=3,Y3=3";
 }
 
+test "the pools and the undone windows compute over a batch and an image the run sizes" {
+    let given = "float[B, 4, H, W] X, float[4, 2, 3, 3] K, float[B, 8, 9] C, int64[B, 4, H, W] I";
+    let consts = "int64[2] Image = {4, 4}, int64[2] Block = {2, 2}";
+    let axes = |node: String| y_axes(`g (${given}) => (float[?, ?, ?, ?] Y) <${consts}> { Y = ${node} }`).unwrap();
+    let pool = `<kernel_shape = [3, 3], pads = [1, 1, 1, 1]> (X)`;
+    let shapes: List<String> = [
+        axes(`AveragePool ${pool}`),
+        axes(`LpPool ${pool}`),
+        axes("ConvTranspose <strides = [2, 2], pads = [1, 1, 1, 1], output_padding = [1, 1]> (X, K)"),
+        axes("Col2Im (C, Image, Block)"),
+        axes("MaxUnpool <kernel_shape = [2, 2], strides = [2, 2]> (X, I)"),
+    ];
+    assert shapes == [
+        "B=B,X1=4,Y2=H,Y3=W", "B=B,X1=4,Y2=H,Y3=W", "B=B,Y1=2,Y2=2 * H,Y3=2 * W", "B=B,Y1=2,Y2=4,Y3=4",
+        "B=B,Y1=4,Y2=2 * H,Y3=2 * W",
+    ], `${shapes:?}`;
+}
+
+test "a ConvTranspose refuses what it cannot pad" {
+    let given = "float[1, 4, H, 5] X, float[4, 2, 3, 3] K";
+    let refused = |attrs: String| refused(
+        `g (${given}) => (float[?, ?, ?, ?] Y) { Y = ConvTranspose <${attrs}> (X, K) }`,
+    );
+    assert refused("output_shape = [9, 9]") == "Y = ConvTranspose: only the run knows how output_shape pads H";
+    assert refused("group = 3") == "Y = ConvTranspose: group 3 does not divide the 4 input channels";
+    assert refused(`auto_pad = "SAME"`) == "Y = ConvTranspose: auto_pad SAME is none of NOTSET, VALID, SAME_UPPER and SAME_LOWER";
+}
+
 test "Conv under SAME_UPPER keeps the spatial extents, on axes of its own" {
     let source = `g (float[1, 1, 28, 28] X) => (float[1, 8, 28, 28] Y) <float[8, 1, 5, 5] W> {
         Y = Conv <kernel_shape = [5, 5], auto_pad = "SAME_UPPER"> (X, W)

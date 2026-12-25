@@ -1,0 +1,334 @@
+//! The functions that slide a window over the spatial axes, or undo one that
+//! slid over them.
+
+use { Attr } from "../graph.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { ints } from "../window.wado";
+use { Decomposed, FunctionBody, int_holder, ints_holder } from "./body.wado";
+
+/// The attributes that place a pool's window.
+global WINDOW: List<String> = ["auto_pad", "ceil_mode", "dilations", "kernel_shape", "pads", "strides"];
+
+/// `AveragePool`: "The output of each pooling window is divided by the number of
+/// elements (exclude pad when attribute count_include_pad is zero)", in f32
+/// rounded once. The core pool divides by all the kernel holds, so where a
+/// window may hold less, its mean is divided by the mean of the ones it holds.
+/// The padding of a window that `ceil_mode` takes past `pads` is counted by
+/// neither.
+internal fn average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let spatial = spatial_axes(decomposed)?;
+    let window = window_attrs(decomposed);
+    let explicit = decomposed.string_attr("auto_pad")? == "NOTSET";
+    let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+    // Opset 7 adds the one and opset 10 the other.
+    let counted = decomposed.since >= 7 && decomposed.int_attr("count_include_pad")? != 0;
+    let past = decomposed.since >= 10 && decomposed.int_attr("ceil_mode")? != 0;
+    body.computes_in(ElementKind::F32);
+    let mut y = body.node(_::AveragePool, [body.cast(given)], window);
+    let padded = !explicit || pads.into_iter().any(|n| n != 0);
+    if explicit && past || padded && !counted {
+        let mut held = body.extents(&given, 2, null);
+        let mut around = window;
+        if counted {
+            let both: List<i64> = (0..<spatial).into_iter().map(|i| pads[i] + pads[spatial + i]).collect();
+            held = body.binary(_::Add, &held, &body.ints(both));
+            around = window.into_iter().filter(|a| a.name != "pads").collect();
+        }
+        let ones = body.binary(_::Expand, &body.constant(1.0), &body.joined([body.ints([1, 1]), held]));
+        y = body.binary(_::Div, &y, &body.node(_::AveragePool, [ones], around));
+    }
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
+
+/// `LpPool`, "computing the Lp norm on all values of a subset of the input
+/// tensor", in f32 rounded once.
+internal fn lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let p = decomposed.norm_order()?;
+    let window = window_attrs(decomposed);
+    let count = listed(decomposed, "kernel_shape", spatial_axes(decomposed)?, 1)?
+        .into_iter()
+        .fold(1.0 as f32, |count, k| count * k as f32);
+    body.computes_in(ElementKind::F32);
+    let norm = body.lp_norm(
+        &body.cast(given),
+        p,
+        |body, powers| body.binary(_::Mul, &body.node(_::AveragePool, [*powers], window), &body.constant(count)),
+    );
+    body.output(body.binary(_::CastLike, &norm, &given), &node);
+    return Result::Ok(());
+}
+
+/// `ConvTranspose`, as the convolution whose gradient it is: over the input with
+/// `strides - 1` zeros after each element, by the weight reversed along each
+/// spatial axis and its two channel axes exchanged, padded to where the kernel
+/// reaches one element. "output_shape[i] = stride[i] * (input_size[i] - 1) +
+/// output_padding[i] + ((kernel_shape[i] - 1) * dilations[i] + 1) -
+/// pads[start_i] - pads[end_i]".
+internal fn conv_transpose(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let spatial = spatial_axes(decomposed)?;
+    decomposed.ranked(1, spatial + 2)?;
+    let mut weight: List<i64> = [];
+    for let extent of decomposed.extents_of(1)? {
+        weight.push(extent.poly().as_constant().ok_or(`${site}: only the run knows the extents of ${node.inputs[1]}`)?);
+    }
+    // Conv reads the kernel's extents off the weight as well.
+    decomposed.attr("kernel_shape");
+    let group = decomposed.int_attr("group")?;
+    if group <= 0 || weight[0] % group != 0 {
+        return Result::Err(`${site}: group ${group} does not divide the ${weight[0]} input channels`);
+    }
+    let strides = listed(decomposed, "strides", spatial, 1)?;
+    let dilations = listed(decomposed, "dilations", spatial, 1)?;
+    let cuts = transposed_pads(decomposed, &weight, &strides, &dilations)?;
+
+    let zero = body.constant(0.0);
+    let mut x = node.inputs[0];
+    let mut pads = List::<i64>::filled(2 * spatial, 0);
+    for let i of 0..<spatial {
+        let axis = i + 2;
+        let stride = strides[i];
+        if stride > 1 {
+            let apart = body.binary(_::Unsqueeze, &x, &body.ints([axis as i64 + 1]));
+            let spaced = body.resized(&apart, axis + 1, [0, stride - 1], &zero);
+            x = body.shaped(&spaced, [
+                body.extents(&x, 0, Option::Some(axis as i64)),
+                body.binary(
+                    _::Mul,
+                    &body.extents(&x, axis as i64, Option::Some(axis as i64 + 1)),
+                    &body.ints([stride]),
+                ),
+                body.extents(&x, axis as i64 + 1, null),
+            ]);
+        }
+        let reach = dilations[i] * (weight[axis] - 1);
+        let sides: [i64, i64] = [reach - cuts[i], reach - cuts[spatial + i] - (stride - 1)];
+        // A window pads by no negative count, so one is cropped first.
+        x = body.resized(&x, axis, [
+            i64::min(sides.0, 0),
+            i64::min(sides.1, 0),
+        ], &zero);
+        pads[i] = i64::max(sides.0, 0);
+        pads[spatial + i] = i64::max(sides.1, 0);
+    }
+    let kernel = exchanged(body, &node.inputs[1], &weight, group);
+    let mut inputs = [x, kernel] as List<String>;
+    if node.has_operand(2) {
+        inputs.push(node.inputs[2]);
+    }
+    body.output(body.node(_::Conv, inputs, [
+        int_holder("group", group),
+        ints_holder("dilations", &dilations),
+        ints_holder("pads", &pads),
+    ]), &node);
+    return Result::Ok(());
+}
+
+/// How many elements a `ConvTranspose` drops before each spatial axis and then
+/// after each, `output_padding` taken off the second: a negative count adds as
+/// many zeros. "total_padding[i] = stride[i] * (input_size[i] - 1) +
+/// output_padding[i] + ((kernel_shape[i] - 1) * dilations[i] + 1) -
+/// output_shape[i]", where `output_shape` is given or `auto_pad` makes it
+/// "input_shape[i] * strides[i]".
+fn transposed_pads(
+    decomposed: &mut Decomposed,
+    weight: &List<i64>,
+    strides: &List<i64>,
+    dilations: &List<i64>,
+) -> Result<List<i64>, String> {
+    let site = decomposed.node.site();
+    let spatial = strides.len();
+    let extents = decomposed.extents_of(0)?;
+    let mut cuts = listed(decomposed, "pads", 2 * spatial, 0)?;
+    let added = listed(decomposed, "output_padding", spatial, 0)?;
+    let mode = decomposed.string_attr("auto_pad")?;
+    let shape = match decomposed.attr("output_shape") {
+        Some(_) => Option::Some(listed(decomposed, "output_shape", spatial, 1)?),
+        null => null,
+    };
+    if !mode matches { "NOTSET" | "VALID" | "SAME_UPPER" | "SAME_LOWER" } {
+        return Result::Err(`${site}: auto_pad ${mode} is none of NOTSET, VALID, SAME_UPPER and SAME_LOWER`);
+    }
+    for let i of 0..<spatial {
+        if shape matches { Some(_) } || mode matches { "SAME_UPPER" | "SAME_LOWER" } {
+            // Past `stride * input_size`.
+            let past = added[i] + (weight[i + 2] - 1) * dilations[i] + 1 - strides[i];
+            let total = match shape {
+                Some(out) => {
+                    let given = extents[i + 2].poly();
+                    let Some(n) = given.as_constant() else {
+                        return Result::Err(`${site}: only the run knows how output_shape pads ${given}`);
+                    };
+                    strides[i] * n + past - out[i];
+                },
+                null => past,
+            };
+            let half = total / 2;
+            cuts[i] = if mode == "SAME_UPPER" { half } else { total - half };
+            cuts[spatial + i] = total - cuts[i];
+        } else if mode == "VALID" {
+            cuts[i] = 0;
+            cuts[spatial + i] = 0;
+        }
+        cuts[spatial + i] -= added[i];
+    }
+    return Result::Ok(cuts);
+}
+
+/// `w`, `[C, M / group, ...]` of extents `weight`, as a `Conv` from `M` channels'
+/// gradient reads it: `[M, C / group, ...]`, reversed along each axis past them.
+fn exchanged(body: &mut FunctionBody, w: &String, weight: &List<i64>, group: i64) -> String {
+    let [inputs, outputs] = [weight[0], weight[1]];
+    let kernel = weight[2..<weight.len()].to_list();
+    let rank = weight.len() as i64;
+    let mut grouped: List<i64> = [group, inputs / group, outputs];
+    grouped.extend(&kernel);
+    let mut order: List<i64> = [0, 2, 1];
+    order.extend(&(3..=rank).into_iter().collect::<List<i64>>());
+    let mut merged: List<i64> = [group * outputs, inputs / group];
+    merged.extend(&kernel);
+    let apart = body.shaped(w, [body.ints(grouped)]);
+    let turned = body.node(_::Transpose, [apart], [ints_holder("perm", &order)]);
+    let mut y = body.shaped(&turned, [body.ints(merged)]);
+    for let [i, k] of kernel.into_iter().enumerate() {
+        if k > 1 {
+            y = body.reversed(&y, i + 2);
+        }
+    }
+    return y;
+}
+
+/// `Col2Im`, "[N, C * n-ary-product(block_shape), L]" into the image the `L`
+/// blocks were taken from, "enumerated in increasing lexicographic-order of
+/// their indices": where blocks overlap, their elements are summed.
+internal fn col2im(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    decomposed.ranked(0, 3)?;
+    let image = decomposed.numbers_of(1)?;
+    let block = decomposed.numbers_of(2)?;
+    let spatial = image.len();
+    if block.len() != spatial {
+        return Result::Err(`${site}: the block has ${block.len()} axes and the image ${spatial}`);
+    }
+    let strides = listed(decomposed, "strides", spatial, 1)?;
+    let dilations = listed(decomposed, "dilations", spatial, 1)?;
+    let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+
+    let mut padded: List<i64> = [];
+    let mut counts: List<i64> = [];
+    let mut held: i64 = 1;
+    let mut coordinates: List<String> = [];
+    for let i of 0..<spatial {
+        padded.push(image[i] + pads[i] + pads[spatial + i]);
+        let span = padded[i] - dilations[i] * (block[i] - 1) - 1;
+        if block[i] <= 0 || span < 0 {
+            return Result::Err(`${site}: a block of ${block[i]} does not fit the image's ${image[i]} along axis ${i}`);
+        }
+        counts.push(span / strides[i] + 1);
+        held *= block[i];
+        let mut stepped = |axis: i32, count: i64, step: i64| body.binary(
+            _::Mul,
+            &body.followed(&body.counted_to(0, &body.ints([count])), &body.ints([(2 * spatial - axis) as i64])),
+            &body.whole(step),
+        );
+        coordinates.push(body.binary(
+            _::Add,
+            &stepped(i, block[i], dilations[i]),
+            &stepped(spatial + i, counts[i], strides[i]),
+        ));
+    }
+
+    let x = node.inputs[0];
+    let batch = body.extents(&x, 0, Option::Some(1));
+    let channels = body.binary(_::Div, &body.extents(&x, 1, Option::Some(2)), &body.ints([held]));
+    let apart = body.shaped(&x, [
+        batch,
+        channels,
+        body.ints(block),
+        body.ints(counts),
+    ]);
+    let mut first: List<i64> = (2..<2 * spatial as i64 + 2).into_iter().collect();
+    first.extend(&([0, 1] as List<i64>));
+    let updates = body.node(_::Transpose, [apart], [ints_holder("perm", &first)]);
+    let empty = body.binary(
+        _::Expand,
+        &body.constant(0.0),
+        &body.joined([body.ints(padded), batch, channels]),
+    );
+    let summed = body.scattered_at(decomposed, &empty, coordinates, [], &updates, "add");
+    let mut last: List<i64> = [spatial as i64, spatial as i64 + 1];
+    last.extend(&(0..<spatial as i64).into_iter().collect::<List<i64>>());
+    let mut y = body.node(_::Transpose, [summed], [ints_holder("perm", &last)]);
+    for let i of 0..<spatial {
+        y = body.resized(&y, i + 2, [-pads[i], -pads[spatial + i]], &body.constant(0.0));
+    }
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// `MaxUnpool`: each element written where its index in the output "flattened
+/// [...] assuming row-major storage" says, and 0 elsewhere. The output is as long
+/// as the input `MaxPool` took at the least, or as `output_shape` says.
+internal fn max_unpool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let spatial = spatial_axes(decomposed)?;
+    let kernel = listed(decomposed, "kernel_shape", spatial, 1)?;
+    let strides = listed(decomposed, "strides", spatial, 1)?;
+    let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+    let x = node.inputs[0];
+    let shape = if node.has_operand(2) {
+        node.inputs[2];
+    } else {
+        let mut past: List<i64> = [];
+        for let i of 0..<spatial {
+            past.push(kernel[i] - strides[i] - pads[i] - pads[spatial + i]);
+        }
+        let stepped = body.binary(_::Mul, &body.extents(&x, 2, null), &body.ints(strides));
+        body.joined([
+            body.extents(&x, 0, Option::Some(2)),
+            body.binary(_::Add, &stepped, &body.ints(past)),
+        ]);
+    };
+    let mut flat = |t: &String| body.binary(_::Reshape, t, &body.ints([-1]));
+    let empty = flat(&body.binary(_::Expand, &body.constant(0.0), &shape));
+    let at = body.binary(_::Unsqueeze, &flat(&decomposed.indices(body)?), &body.ints([-1]));
+    let filled = body.scattered(decomposed, &empty, &at, &flat(&x), "none");
+    body.output(body.shaped(&filled, [shape]), &node);
+    return Result::Ok(());
+}
+
+/// How many axes operand 0 has past its first two, which a window slides over.
+fn spatial_axes(decomposed: &Decomposed) -> Result<i32, String> {
+    let rank = decomposed.extents_of(0)?.len();
+    if rank < 3 {
+        return Result::Err(
+            `${decomposed.node.site()}: the operand has rank ${rank}, and a window slides over axes past the second`,
+        );
+    }
+    return Result::Ok(rank - 2);
+}
+
+/// The node's attributes that place its window, as the core pool reads them.
+fn window_attrs(decomposed: &mut Decomposed) -> List<Attr> {
+    let mut given: List<Attr> = [];
+    for let name of WINDOW {
+        if let Some(a) = decomposed.attr(name) {
+            given.push(a);
+        }
+    }
+    return given;
+}
+
+/// The `count` integers attribute `name` lists, none below `least`, each `least`
+/// where the attribute is absent.
+fn listed(decomposed: &mut Decomposed, name: String, count: i32, least: i32) -> Result<List<i64>, String> {
+    let given = decomposed.noted(name, ints(&decomposed.node, name, count, least))?;
+    return Result::Ok(given.into_iter().map(|n| n as i64).collect());
+}

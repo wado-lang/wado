@@ -69,17 +69,15 @@ internal fn global_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
 }
 
 /// The `p` norm over every axis past the first two, kept as axes of 1, in f32
-/// rounded once. `p` is a float before opset 2.
+/// rounded once.
 internal fn global_lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let p = if decomposed.since < 2 { decomposed.float_attr("p")? } else { decomposed.int_attr("p")? as f32 };
-    if !(p > 0.0) {
-        return Result::Err(`${node.site()}: p ${p} is not positive`);
-    }
+    let p = decomposed.norm_order()?;
     let given = node.inputs[0];
     let axes = body.axes_from(2, &given);
     body.computes_in(ElementKind::F32);
-    body.output(body.binary(_::CastLike, &body.lp_norm(&body.cast(given), p, &axes), &given), &node);
+    let norm = body.lp_norm(&body.cast(given), p, |body, powers| body.binary(_::ReduceSum, powers, &axes));
+    body.output(body.binary(_::CastLike, &norm, &given), &node);
     return Result::Ok(());
 }
 

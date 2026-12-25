@@ -1,4 +1,4 @@
-//! A sliding window's geometry, which `Conv` and `MaxPool` share: the
+//! A sliding window's geometry, which `Conv` and the pools share: the
 //! attributes ONNX gives both, and the output extents they imply.
 
 use { AttrError, Node } from "./graph.wado";
@@ -16,7 +16,7 @@ pub struct Geometry {
 }
 
 /// The window of `kernel` extents that `node` slides over the spatial extents
-/// `input`. `ceil` rounds a partial last step up, as `MaxPool`'s `ceil_mode`
+/// `input`. `ceil` rounds a partial last step up, as a pool's `ceil_mode`
 /// does. `owed` gains that the padded input holds the kernel, where only the
 /// run knows.
 pub fn window_over(
@@ -66,6 +66,9 @@ pub fn window_over(
             &span,
             `the padded input's ${padded} must hold the kernel's reach of ${reach} along spatial axis ${i}`,
         ).map_err(|reason| AttrError { attr: "kernel_shape", reason })?;
+        // `VALID` gives "ceil((input - reach + 1) / stride)" windows under
+        // `ceil_mode` too, which are those that fit.
+        let ceil = ceil && mode == "NOTSET";
         let steps = if ceil { Poly::ceil_div(&span, &stride, &site) } else { Poly::floor_div(&span, &stride, &site) };
         let mut out = add(&steps, &Poly::constant(1));
         if ceil {

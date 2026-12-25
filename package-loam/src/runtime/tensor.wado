@@ -1,5 +1,5 @@
 use { LinearArray } from "core:linear";
-use { Fold } from "./hlo.wado";
+use { Fold, binary_f32 } from "./hlo.wado";
 use { HostWeight } from "./weight.wado";
 
 /// A tensor of `E` over the axis list `Axes`, row-major.
@@ -481,15 +481,16 @@ pub struct Attention {
     pub hidden: Option<f32> = null,
 }
 
-/// ONNX's `MaxPool` over `window`: each position's greatest value under the
-/// kernel, a padded position counting as none.
-pub fn max_pool<N, C, ..In, ..Out>(x: &Tensor<f32, [N, C, ..In]>, window: &Window) -> Tensor<f32, [N, C, ..Out]> {
+/// Each position's fold by `fold` of the values under the kernel `window`
+/// slides, a padded position counting as none.
+pub fn folded_windows<N, C, ..In, ..Out>(x: &Tensor<f32, [N, C, ..In]>, window: &Window, fold: Fold) -> Tensor<f32, [N, C, ..Out]> {
+    let op = fold.binary();
     let input = spatial_extents(&x.extents);
     let planes = x.extents[0] * x.extents[1];
     let in_size = element_count(&input);
     let out_size = element_count(&window.output);
     let extents = windowed_extents(x.extents[0], x.extents[1], window);
-    let mut out = List::<f32>::filled(element_count(&extents), -f32::INFINITY);
+    let mut out = List::<f32>::filled(element_count(&extents), fold.identity());
     for let at of 0..<out_size {
         for let tap of 0..<element_count(&window.kernel) {
             let offset = tap_offset(&input, window, at, tap);
@@ -497,7 +498,8 @@ pub fn max_pool<N, C, ..In, ..Out>(x: &Tensor<f32, [N, C, ..In]>, window: &Windo
                 continue;
             }
             for let plane of 0..<planes {
-                out[plane * out_size + at] = f32::ieee754_max(
+                out[plane * out_size + at] = binary_f32(
+                    op,
                     out[plane * out_size + at],
                     x.data[plane * in_size + offset],
                 );

@@ -1,0 +1,276 @@
+//! The cases of the operators that slide a window over the spatial axes, or undo
+//! one that slid over them.
+
+use loam_oracle::model::Attr;
+
+use super::{
+    Elements, Named, Spec, Values, float, floats, i, int64, ints, one, only_operand, operand,
+    over_halves, s,
+};
+
+/// A pool by 2 over 5 by 5 with `auto_pad = VALID` and `ceil_mode`: its extents are
+/// "ceil((input - ((kernel - 1) * dilations + 1) + 1) / strides)", 2 each, where
+/// onnxruntime gives 3.
+fn valid_pool_exact(c: &Spec, given: &Named) -> Values {
+    let (a, values) = only_operand(given);
+    let mut data = Vec::new();
+    for plane in values.floats().chunks(25) {
+        for corner in [0, 2, 10, 12] {
+            let window = [0, 1, 5, 6].map(|at| f64::from(plane[corner + at] as f32));
+            data.push(match c.nodes[0].op.as_str() {
+                "MaxPool" => window.into_iter().fold(f64::NEG_INFINITY, f64::max),
+                "AveragePool" => window.iter().sum::<f64>() / 4.0,
+                "LpPool" => window.iter().map(|v| v * v).sum::<f64>().sqrt(),
+                other => panic!("{other} is no pool"),
+            });
+        }
+    }
+    Values {
+        dims: vec![a.dims[0], a.dims[1], 2, 2],
+        data: Elements::Float(data.iter().map(|y| f64::from(*y as f32)).collect()),
+    }
+}
+
+/// `MaxUnpool` into 5 by 5, each index "linear, i.e. computed considering the
+/// tensor as flattened 1-D tensor", which onnxruntime reads against the extents
+/// the window implies.
+fn unpool_exact(_: &Spec, given: &Named) -> Values {
+    let (_, values) = operand(given, "A");
+    let (_, indices) = operand(given, "I");
+    let mut data = vec![0.0; 25];
+    for (value, at) in values.floats().iter().zip(indices.ints()) {
+        data[*at as usize] = *value;
+    }
+    Values {
+        dims: vec![1, 1, 5, 5],
+        data: Elements::Float(data),
+    }
+}
+
+pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
+    pools(add);
+    transposed(add);
+    images(add);
+}
+
+/// `op` over an input of `dims`.
+fn pool(op: &str, dims: &[i64], attrs: &[(&str, Attr)]) -> Spec {
+    Spec::new(&[("A", float(dims))], one(op, &["A"], attrs))
+}
+
+fn pools(add: &mut impl FnMut(&str, Spec)) {
+    let [two, three] = [&[2, 2], &[3, 3]].map(|k: &[i64; 2]| ("kernel_shape", ints(k)));
+    let by_two = ("strides", ints(&[2, 2]));
+    let ceil = ("ceil_mode", i(1));
+    let around = ("pads", ints(&[1, 1, 1, 1]));
+    for op in ["MaxPool", "AveragePool", "LpPool"] {
+        // The version that gives `LpPool` its `ceil_mode` and `dilations`.
+        let pool = |dims: &[i64], attrs: &[(&str, Attr)]| pool(op, dims, attrs).opset(19);
+        add(op, pool(&[1, 2, 4, 4], &[two.clone(), by_two.clone()]));
+        add(
+            &format!("{op}Padded"),
+            pool(&[1, 2, 4, 4], &[three.clone(), around.clone()]),
+        );
+        add(
+            &format!("{op}Ceil"),
+            pool(&[1, 2, 5, 5], &[two.clone(), by_two.clone(), ceil.clone()]),
+        );
+        add(
+            &format!("{op}ValidCeil"),
+            pool(
+                &[1, 2, 5, 5],
+                &[
+                    two.clone(),
+                    by_two.clone(),
+                    ceil.clone(),
+                    ("auto_pad", s("VALID")),
+                ],
+            )
+            .exact(valid_pool_exact),
+        );
+        add(
+            &format!("{op}SameUpper"),
+            pool(
+                &[1, 2, 5, 5],
+                &[three.clone(), by_two.clone(), ("auto_pad", s("SAME_UPPER"))],
+            ),
+        );
+        add(
+            &format!("{op}SameLower"),
+            pool(&[1, 2, 4, 4], &[two.clone(), ("auto_pad", s("SAME_LOWER"))]),
+        );
+        add(
+            &format!("{op}Dilated"),
+            pool(&[1, 2, 5, 5], &[two.clone(), ("dilations", ints(&[2, 2]))]),
+        );
+        add(
+            &format!("{op}1D"),
+            pool(
+                &[1, 2, 7],
+                &[("kernel_shape", ints(&[3])), ("strides", ints(&[2]))],
+            ),
+        );
+    }
+    let counted = ("count_include_pad", i(1));
+    let average = |dims: &[i64], attrs: &[(&str, Attr)]| pool("AveragePool", dims, attrs);
+    add(
+        "AveragePoolCounted",
+        average(
+            &[1, 2, 4, 4],
+            &[three.clone(), around.clone(), counted.clone()],
+        ),
+    );
+    add(
+        "AveragePoolCountedCeil",
+        average(
+            &[1, 1, 4, 5],
+            &[three.clone(), by_two, around.clone(), ceil, counted],
+        )
+        .opset(19),
+    );
+    add(
+        "AveragePoolHalf",
+        over_halves(average(&[1, 2, 4, 4], &[three, around]), &["A"]),
+    );
+    for (name, p) in [("LpPoolOne", 1), ("LpPoolThree", 3)] {
+        add(
+            name,
+            pool("LpPool", &[1, 2, 4, 4], &[two.clone(), ("p", i(p))]),
+        );
+    }
+}
+
+fn transposed(add: &mut impl FnMut(&str, Spec)) {
+    let transposed = |a: &[i64], w: &[i64], attrs: &[(&str, Attr)]| {
+        Spec::new(
+            &[("A", float(a)), ("W", float(w))],
+            one("ConvTranspose", &["A", "W"], attrs),
+        )
+    };
+    let by_two = ("strides", ints(&[2, 2]));
+    add(
+        "ConvTranspose",
+        Spec::new(
+            &[
+                ("A", float(&[1, 2, 3, 3])),
+                ("W", float(&[2, 3, 3, 3])),
+                ("B", float(&[3])),
+            ],
+            one("ConvTranspose", &["A", "W", "B"], &[]),
+        ),
+    );
+    // Padded past the kernel's reach, so that the input itself is cropped.
+    add(
+        "ConvTransposePads",
+        transposed(
+            &[1, 1, 3, 4],
+            &[1, 2, 2, 3],
+            &[by_two.clone(), ("pads", ints(&[2, 1, 0, 1]))],
+        ),
+    );
+    add(
+        "ConvTransposeGrouped",
+        transposed(&[2, 4, 2, 2], &[4, 1, 2, 2], &[("group", i(2))]),
+    );
+    add(
+        "ConvTransposeDilated",
+        transposed(
+            &[1, 1, 3, 3],
+            &[1, 1, 2, 2],
+            &[
+                by_two.clone(),
+                ("dilations", ints(&[2, 3])),
+                ("output_padding", ints(&[1, 0])),
+            ],
+        ),
+    );
+    add(
+        "ConvTransposeOutputShape",
+        transposed(
+            &[1, 1, 3, 3],
+            &[1, 1, 3, 3],
+            &[by_two.clone(), ("output_shape", ints(&[6, 5]))],
+        ),
+    );
+    for mode in ["SAME_UPPER", "SAME_LOWER", "VALID"] {
+        add(
+            &format!(
+                "ConvTranspose{}",
+                match mode {
+                    "SAME_UPPER" => "SameUpper",
+                    "SAME_LOWER" => "SameLower",
+                    _ => "Valid",
+                }
+            ),
+            transposed(
+                &[1, 1, 3, 3],
+                &[1, 1, 3, 3],
+                &[by_two.clone(), ("auto_pad", s(mode))],
+            ),
+        );
+    }
+    add(
+        "ConvTranspose1D",
+        transposed(&[1, 1, 4], &[1, 1, 3], &[("strides", ints(&[3]))]),
+    );
+    add(
+        "ConvTransposeHalf",
+        over_halves(
+            transposed(&[1, 2, 3, 3], &[2, 1, 3, 3], &[by_two]),
+            &["A", "W"],
+        ),
+    );
+}
+
+fn images(add: &mut impl FnMut(&str, Spec)) {
+    let image = |a: &[i64], shape: &[i64], block: &[i64], attrs: &[(&str, Attr)]| {
+        let count = [shape.len() as i64];
+        Spec::new(&[("A", float(a))], one("Col2Im", &["A", "S", "K"], attrs))
+            .inits(&[("S", int64(&count, shape)), ("K", int64(&count, block))])
+            .opset(18)
+    };
+    add("Col2Im", image(&[2, 10, 5], &[5, 5], &[1, 5], &[]));
+    add(
+        "Col2ImOverlapping",
+        image(
+            &[1, 8, 4],
+            &[4, 5],
+            &[2, 2],
+            &[
+                ("pads", ints(&[0, 1, 1, 0])),
+                ("strides", ints(&[2, 2])),
+                ("dilations", ints(&[1, 2])),
+            ],
+        ),
+    );
+    add(
+        "Col2Im3D",
+        image(
+            &[1, 4, 8],
+            &[2, 3, 4],
+            &[1, 2, 2],
+            &[("strides", ints(&[1, 1, 2]))],
+        ),
+    );
+
+    let unpooled = |indices: [i64; 4], operands: &[&str]| {
+        Spec::new(
+            &[
+                ("A", floats(&[1, 1, 2, 2], &[1.0, 2.0, 3.0, 4.0])),
+                ("I", int64(&[1, 1, 2, 2], &indices)),
+            ],
+            one(
+                "MaxUnpool",
+                operands,
+                &[("kernel_shape", ints(&[2, 2])), ("strides", ints(&[2, 2]))],
+            ),
+        )
+    };
+    add("MaxUnpool", unpooled([5, 7, 13, 15], &["A", "I"]));
+    add(
+        "MaxUnpoolOutputShape",
+        unpooled([6, 8, 16, 18], &["A", "I", "S"])
+            .inits(&[("S", int64(&[4], &[1, 1, 5, 5]))])
+            .exact(unpool_exact),
+    );
+}
