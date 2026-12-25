@@ -12,6 +12,14 @@ test "a syntax error is a diagnostic" {
     assert result.diagnostics.len() > 0;
 }
 
+test "a function type bounds a type parameter, and nothing an impl answers" {
+    assert parse("fn f<F: fn() -> i32>(_f: F) {}\n").ok();
+    assert parse("trait Shelf: Eq { type Slot: Eq + Ord; }\n").ok();
+    assert !parse("trait Shelf { type Slot: fn(); }\n").ok();
+    assert !parse("trait Shelf: fn() {}\n").ok();
+    assert !parse("fn f<S: Shelf<Slot: fn()>>(_s: S) {}\n").ok();
+}
+
 test "diagnose renders each diagnostic, and nothing for a well-formed program" {
     assert diagnose("fn main() -> i32 { return 1; }\n").len() == 0;
     let source = "fn main( { let = ; }\n";

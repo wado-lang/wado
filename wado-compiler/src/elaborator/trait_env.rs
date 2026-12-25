@@ -19,7 +19,7 @@ use crate::name;
 use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::tir::{TemplateId, TypeId};
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredAsk, DeclaredMember, TypeTable};
 use crate::unparse::{unparse_generic_params_into, unparse_type_into};
 
 /// Namespace-import alias (`use ns from "…"`) → the namespace's module.
@@ -375,11 +375,8 @@ fn blanket_param_sources(
                     .iter()
                     .flat_map(|other| &other.bounds)
                     .find(|bound| {
-                        bound.assoc_types.iter().any(|assoc| {
-                            let mut named = Vec::new();
-                            assoc.ty.mentioned_names(&mut named);
-                            named.iter().any(|n| n == &tp.name)
-                        })
+                        let name = std::slice::from_ref(&tp.name);
+                        bound.pins().iter().any(|pin| pin.ty.mentions_any(name))
                     })
                 else {
                     return BlanketParamSource::Unresolved;
@@ -715,16 +712,11 @@ pub(super) struct InheritedBound {
 }
 
 impl InheritedBound {
-    /// The trait that wrote [`Self::bound`], reached from `root`.
+    /// The trait that wrote [`Self::bound`], reached from `root`: its
+    /// `Self::X` is that trait's `X`.
     pub(super) fn writer(&self, root: DefId) -> DefId {
-        clause_writer(root, &self.via)
+        self.via.last().map_or(root, |step| step.decl)
     }
-}
-
-/// The trait that wrote the clause `via` reaches from `root`: its `Self::X` is
-/// that trait's `X`.
-pub(super) fn clause_writer(root: DefId, via: &[ViaClause]) -> DefId {
-    via.last().map_or(root, |step| step.decl)
 }
 
 /// One step of an [`InheritedBound::via`] chain: the clause as its trait wrote
@@ -1877,6 +1869,7 @@ impl TraitEnv {
         self.supertrait_declaring_assoc_type(key, assoc_name)
     }
 
+<<<<<<< HEAD
     /// The declaration `assoc_name` names off the trait `key`, its own or a
     /// supertrait's.
     pub(super) fn assoc_type_named(
@@ -1886,6 +1879,34 @@ impl TraitEnv {
     ) -> Option<&ast::AssociatedTypeDecl> {
         let owner = self.trait_declaring_assoc_type(key, assoc_name)?;
         self.assoc_type_decl(&owner, assoc_name)
+||||||| bacc2deddb0
+=======
+    /// What `bound`, on `trait_`, says of the trait's associated types. A name
+    /// the trait does not declare and a bound naming no trait are left out:
+    /// each is reported where it is written.
+    pub(super) fn asked_members<'b>(
+        &self,
+        trait_: &DefId,
+        bound: &'b ast::TraitBound,
+    ) -> Vec<DeclaredMember<&'b ast::Type, &'b ast::TraitBound>> {
+        let pins = (bound.assoc_types.iter()).map(|pin| {
+            let (ty, spreads_pack) = (&pin.ty, pin.spreads_pack());
+            (&pin.name, DeclaredAsk::Pin { ty, spreads_pack })
+        });
+        let bounds = (bound.assoc_bounds.iter()).map(|asked| {
+            let named = asked.bounds.iter().filter(|bound| bound.names_a_trait());
+            (&asked.name, DeclaredAsk::Bounds(named.collect()))
+        });
+        pins.chain(bounds)
+            .filter_map(|(name, asks)| {
+                Some(DeclaredMember {
+                    declaring: self.trait_declaring_assoc_type(trait_, name)?,
+                    name: name.clone(),
+                    asks,
+                })
+            })
+            .collect()
+>>>>>>> origin/main
     }
 
     /// Which of `bounds` declares `assoc_name`, making `T::assoc_name` mean
@@ -2205,9 +2226,7 @@ fn push_unique_inherited(bounds: &mut Vec<InheritedBound>, bound: &InheritedBoun
         bounds.push(bound.clone());
         return;
     };
-    if existing.bound.assoc_types.is_empty() && !bound.bound.assoc_types.is_empty() {
-        *existing = bound.clone();
-    }
+    existing.bound.absorb_members(&bound.bound);
 }
 
 /// An inherited bound with `direct` prepended to the chain that reaches it:

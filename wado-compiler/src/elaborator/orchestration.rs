@@ -305,17 +305,35 @@ impl AstVisitor<'_> for BoundBindingsChecked<'_> {
             {
                 self.errors.push(miscount);
             }
+<<<<<<< HEAD
             for binding in &bound.assoc_types {
                 match self.trait_env.assoc_type_named(&trait_, &binding.name) {
+||||||| bacc2deddb0
+            for binding in &bound.assoc_types {
+                let declared = self
+                    .trait_env
+                    .trait_declaring_assoc_type(&trait_, &binding.name)
+                    .and_then(|owner| self.trait_env.assoc_type_decl(&owner, &binding.name));
+                match declared {
+=======
+            let pinned = bound.assoc_types.iter().map(|a| (&a.name, a.span));
+            let bounded = bound.assoc_bounds.iter().map(|a| (&a.name, a.span));
+            for (name, span) in pinned.chain(bounded) {
+                let declared = self
+                    .trait_env
+                    .trait_declaring_assoc_type(&trait_, name)
+                    .and_then(|owner| self.trait_env.assoc_type_decl(&owner, name));
+                match declared {
+>>>>>>> origin/main
                     None => self.errors.push(TypeError::AssocTypeNotInTrait {
                         trait_name: bound.written_name(),
-                        assoc_name: binding.name.clone(),
-                        span: binding.span,
+                        assoc_name: name.clone(),
+                        span,
                     }),
                     Some(decl) if !decl.type_params.is_empty() => {
                         self.errors.push(TypeError::BoundBindsAssocFamily {
-                            assoc_name: binding.name.clone(),
-                            span: binding.span,
+                            assoc_name: name.clone(),
+                            span,
                         });
                     }
                     Some(_) => {}
@@ -2406,11 +2424,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
             reject_constant_overrides(&signatures, &state.tysys, logger);
             let tysys = &state.tysys;
-            signatures.inherit_trait_param_defaults(tysys.resolutions.defs(), &|block, param| {
-                tysys
-                    .trait_env
-                    .in_impl_frame(block, param, &tysys.resolutions)
-            });
+            signatures.inherit_trait_method_decls(
+                tysys.resolutions.defs(),
+                &mut tysys.type_table.borrow_mut(),
+                &|block, param| {
+                    tysys
+                        .trait_env
+                        .in_impl_frame(block, param, &tysys.resolutions)
+                },
+            );
             state.tysys.signatures = Rc::new(signatures);
         }
         for (module_source, violation) in inherent_impl_overlaps(

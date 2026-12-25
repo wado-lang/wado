@@ -16,6 +16,7 @@ mod closure;
 pub(crate) mod coercion;
 mod control_flow;
 mod declaration_attrs;
+mod declared_use;
 mod default_check;
 mod exhaustiveness;
 mod expr;

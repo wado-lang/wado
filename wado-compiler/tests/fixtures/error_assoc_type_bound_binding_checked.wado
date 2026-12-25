@@ -1,6 +1,6 @@
-// A bound binding an associated type names one its trait declares, and one
-// that takes no parameters of its own: a family is no type until a projection
-// gives it arguments.
+// A bound saying something of an associated type names one its trait declares,
+// and one that takes no parameters of its own: a family is no type until a
+// projection gives it arguments.
 
 trait Store with () {
     type Item;
@@ -11,10 +11,17 @@ fn misspelled<S: Store<Itme = i32>>(s: &S) {}
 
 fn family<S: Store<Buf = List<i32>>>(s: &S) {}
 
+fn misspelled_bound<S: Store<Itme: Ord>>(s: &S) {}
+
+fn family_bound<S: Store<Buf: Ord>>(s: &S) {}
+
+trait Lists with () {
+    type By<F: fn(i32) -> i32>;
+}
+
 export fn run() {}
 
 __DATA__
 {
-  "compile_error": ":10:24: analysis error: trait 'Store' declares no associated type 'Itme'",
-  "compile_errors_contains": ["associated type `Buf` takes type parameters, so a bound cannot bind it to one type"]
+  "compile_error": ":10:24: analysis error: trait 'Store' declares no associated type 'Itme'; 12:20: associated type `Buf` takes type parameters, so a bound names no one type by it; 14:30: trait 'Store' declares no associated type 'Itme'; 16:26: associated type `Buf` takes type parameters, so a bound names no one type by it; 19:13: associated type `By` takes only plain type parameters, which `F` is not"
 }

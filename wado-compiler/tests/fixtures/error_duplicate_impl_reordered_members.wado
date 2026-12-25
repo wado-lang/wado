@@ -1,0 +1,44 @@
+// The order a bound says things of its trait's associated types in is no
+// difference between two impls, nested bounds included.
+
+trait Pairing<P> with () {
+    type Left;
+    type Right;
+}
+
+trait Tag with () {
+    fn tag(&self) -> i32;
+}
+
+struct Pinned<T> {
+    value: T,
+}
+
+impl<T: Pairing<bool, Left = i32, Right = String>> Tag for Pinned<T> {
+    fn tag(&self) -> i32 { return 1; }
+}
+
+impl<T: Pairing<bool, Right = String, Left = i32>> Tag for Pinned<T> {
+    fn tag(&self) -> i32 { return 2; }
+}
+
+struct Bounded<T> {
+    value: T,
+}
+
+impl<T: Pairing<bool, Left: Eq + Ord, Right: Eq>> Tag for Bounded<T> {
+    fn tag(&self) -> i32 { return 1; }
+}
+
+impl<T: Pairing<bool, Right: Eq, Left: Ord + Eq>> Tag for Bounded<T> {
+    fn tag(&self) -> i32 { return 2; }
+}
+
+__DATA__
+{
+    "compile_error": ":21:1: analysis error: duplicate impl",
+    "compile_errors_contains": [
+        "duplicate impl `impl<T: Pairing<bool, Right = String, Left = i32>> Tag for Pinned<T>`",
+        "duplicate impl `impl<T: Pairing<bool, Right: Eq, Left: Ord + Eq>> Tag for Bounded<T>`"
+    ]
+}

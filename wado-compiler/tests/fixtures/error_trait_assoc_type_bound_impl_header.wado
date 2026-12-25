@@ -1,0 +1,47 @@
+// An impl whose parameter is bounded through an associated type applies only
+// to an argument whose impl binds one that meets it.
+
+trait Mark with () { fn mark(&self) -> i32; }
+
+impl Mark for bool { fn mark(&self) -> i32 { return 1; } }
+
+trait Holder with () { type Item; }
+
+struct Held<T> { v: Option<T> }
+
+impl<T> Holder for Held<T> { type Item = T; }
+
+struct Bounded<T> { t: T }
+
+impl<T: Holder<Item: Mark>> Bounded<T> { fn get(&self) -> i32 { return 1; } }
+
+impl<T: Holder<Item: Mark>> Eq for Bounded<T> {
+    fn eq(&self, _other: &Self) -> bool { return true; }
+}
+
+struct Pinned<T> { t: T }
+
+impl<T: Holder<Item = bool>> Pinned<T> { fn get(&self) -> i32 { return 1; } }
+
+impl<T: Holder<Item = bool>> Eq for Pinned<T> {
+    fn eq(&self, _other: &Self) -> bool { return true; }
+}
+
+fn of_param<H: Holder>(h: H) -> i32 { return Bounded { t: h }.get(); }
+
+export fn run() {
+    let ok = Bounded { t: Held { v: Some(true) } };
+    assert ok.get() == 1 && ok == ok;
+    let bounded = Bounded { t: Held::<i32> { v: null } };
+    let pinned = Pinned { t: Held::<i32> { v: null } };
+    bounded.get();
+    pinned.get();
+    let _b = bounded == bounded;
+    let _p = pinned == pinned;
+    Bounded { t: Held { v: Some(1) } }.get();
+}
+
+__DATA__
+{
+  "compile_error": ":30:46: analysis error: type 'H::Item' does not implement trait 'Mark' required by bound on 'Holder::Item'; 37:5: type 'i32' does not implement trait 'Mark' required by bound on 'Holder::Item'; 38:5: type 'Held<i32>' does not satisfy the associated type 'Holder::Item = bool': it is 'i32'; 39:14: type 'i32' does not implement trait 'Mark' required by bound on 'Holder::Item'; 40:14: type 'Held<i32>' does not satisfy the associated type 'Holder::Item = bool': it is 'i32'; 41:5: type 'i32' does not implement trait 'Mark' required by bound on 'Holder::Item'"
+}

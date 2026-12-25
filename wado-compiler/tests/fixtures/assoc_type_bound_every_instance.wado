@@ -1,0 +1,26 @@
+// A subtrait reaching one trait at two argument lists answers a bound on its
+// associated type at both, and a pin settles from either.
+
+trait Conv<I> with () { type Out; fn conv(&self, i: I) -> Self::Out; }
+
+trait Both: Conv<i32> + Conv<String> with () {}
+
+struct Num { n: i32 }
+
+impl Conv<i32> for Num { type Out = i64; fn conv(&self, i: i32) -> i64 { return (self.n + i) as i64; } }
+
+impl Conv<String> for Num { type Out = i64; fn conv(&self, i: String) -> i64 { return i.len() as i64; } }
+
+impl Both for Num {}
+
+fn less<T: Both<Out: Ord>>(t: &T) -> bool { return t.conv(1) < t.conv(2) && t.conv("a") < t.conv("ab"); }
+
+fn total<T: Both<Out = P>, P: Add<Output = P>>(t: &T) -> P { return t.conv(1) + t.conv("abc"); }
+
+fn forwarded<T: Both<Out = P>, P: Add<Output = P>>(t: &T) -> P { return total(t); }
+
+test {
+    assert less(&Num { n: 1 });
+    assert total(&Num { n: 1 }) == 5;
+    assert forwarded(&Num { n: 2 }) == 6;
+}

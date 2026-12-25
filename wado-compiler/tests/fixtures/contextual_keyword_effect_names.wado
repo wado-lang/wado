@@ -1,0 +1,17 @@
+// A keyword only a declaration or a clause reads as one names an interface, and
+// a `with` clause reads it as that name.
+interface from { fn one() -> i32 { return 1; } }
+interface of { fn two() -> i32 { return 2; } }
+interface type { fn three() -> i32 { return 3; } }
+interface flags { fn four() -> i32 { return 4; } }
+interface extends { fn five() -> i32 { return 5; } }
+
+fn first() -> i32 with from { return from::one(); }
+fn rest() -> i32 with (of, type, flags, extends) {
+    return of::two() + type::three() + flags::four() + extends::five();
+}
+
+test { assert first() + rest() == 15; }
+
+__DATA__
+{"test": {}}
