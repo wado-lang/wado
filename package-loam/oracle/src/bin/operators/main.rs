@@ -23,6 +23,9 @@
 )]
 
 mod indexing;
+mod layout;
+mod normalization;
+mod reduction;
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -316,14 +319,15 @@ impl Spec {
 fn rounds_nothing(node: &Node) -> bool {
     match node.op.as_str() {
         "Abs" | "And" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr" | "BitwiseXor"
-        | "Cast" | "CastLike" | "Ceil" | "Clip" | "Concat" | "Constant" | "ConstantOfShape"
-        | "DepthToSpace" | "Dropout" | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather"
-        | "GatherElements" | "GatherND" | "GlobalMaxPool" | "Greater" | "GreaterOrEqual"
-        | "Hardmax" | "Identity" | "IsInf" | "IsNaN" | "Less" | "LessOrEqual" | "Max"
-        | "MaxPool" | "Min" | "Mod" | "Neg" | "Not" | "Or" | "Pad" | "ReduceMax" | "ReduceMin"
-        | "Relu" | "Reshape" | "ReverseSequence" | "Round" | "Scatter" | "Shape" | "Shrink"
-        | "Sign" | "Size" | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "TensorScatter"
-        | "ThresholdedRelu" | "Tile" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
+        | "Cast" | "CastLike" | "Ceil" | "CenterCropPad" | "EyeLike" | "OneHot" | "Trilu"
+        | "Clip" | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout"
+        | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
+        | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
+        | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "Min" | "Mod" | "Neg" | "Not"
+        | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape" | "ReverseSequence"
+        | "Round" | "Scatter" | "Shape" | "Shrink" | "Sign" | "Size" | "Slice" | "SpaceToDepth"
+        | "Split" | "Squeeze" | "TensorScatter" | "ThresholdedRelu" | "Tile" | "Transpose"
+        | "Unsqueeze" | "Where" | "Xor" => true,
         "ScatterElements" | "ScatterND" => node.attr("reduction").is_none(),
         "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
         _ => false,
@@ -1545,15 +1549,28 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .inits(&[("R", floats(&[], &[0.5])), ("T", integers(BOOL, &[], &[0]))]),
     );
+    // Before opset 12 the specification leaves the mask's elements open, and
+    // before opset 10 it is of the data's type.
+    for (name, opset) in [("DropoutMask", 13), ("DropoutMaskBefore12", 10)] {
+        add(
+            name,
+            Spec::new(
+                &[("A", float(&[2, 3]))],
+                vec![
+                    node("Dropout", &["A"], &["D", "M"], &[]),
+                    node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+                ],
+            )
+            .opset(opset),
+        );
+    }
     add(
-        "DropoutMask",
+        "DropoutMaskBefore10",
         Spec::new(
             &[("A", float(&[2, 3]))],
-            vec![
-                node("Dropout", &["A"], &["D", "M"], &[]),
-                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-            ],
-        ),
+            vec![node("Dropout", &["A"], &["D", "Y"], &[])],
+        )
+        .opset(7),
     );
     add(
         "DropoutRatio",
@@ -3611,30 +3628,9 @@ fn cases() -> Vec<(String, Spec)> {
     add("TileOnce", tiled(float(&[2, 3]), &[1, 1]));
 
     indexing::cases(&mut add);
-
-    let accumulated = |a: T, axis: i64, attrs: &[(&str, Attr)]| {
-        Spec::new(&[("A", a)], one("CumSum", &["A", "X"], attrs))
-            .inits(&[("X", int64(&[], &[axis]))])
-    };
-    let [exclusive, reverse] = [("exclusive", i(1)), ("reverse", i(1))];
-    add("CumSum", accumulated(float(&[3, 4]), 0, &[]));
-    add("CumSumLast", accumulated(float(&[2, 3, 4]), -1, &[]));
-    add(
-        "CumSumExclusive",
-        accumulated(float(&[2, 3, 4]), 1, std::slice::from_ref(&exclusive)),
-    );
-    add(
-        "CumSumReverse",
-        accumulated(float(&[3, 4]), 1, std::slice::from_ref(&reverse)),
-    );
-    add(
-        "CumSumExclusiveReverse",
-        accumulated(float(&[3, 4]), 0, &[exclusive, reverse]),
-    );
-    add(
-        "CumSumInt64",
-        accumulated(int64(&[2, 3], &[1, 1, 0, 1 << 40, 1, 1]), 1, &[]).out(INT64),
-    );
+    layout::cases(&mut add);
+    normalization::cases(&mut add);
+    reduction::cases(&mut add);
 
     cases
 }

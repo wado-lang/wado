@@ -1,0 +1,48 @@
+// A supertrait clause may read what its sibling pins: `Conv<Self::Item>` is
+// `Conv<i32>` beside `Src<Item = i32>`, whichever is written first.
+trait Src with () {
+    type Item;
+    fn get(&self) -> Self::Item;
+}
+
+trait Conv<X> with () {
+    fn conv(&self, x: X) -> X;
+}
+
+trait PinFirst: Src<Item = i32> + Conv<Self::Item> with () {}
+
+trait PinLast: Conv<Self::Item> + Src<Item = i32> with () {}
+
+struct Box {
+    v: i32,
+}
+
+impl Src for Box {
+    type Item = i32;
+    fn get(&self) -> i32 {
+        return self.v;
+    }
+}
+
+impl Conv<i32> for Box {
+    fn conv(&self, x: i32) -> i32 {
+        return x + 1;
+    }
+}
+
+impl PinFirst for Box {}
+
+impl PinLast for Box {}
+
+fn first<T: PinFirst>(t: &T) -> i32 {
+    return t.conv(t.get());
+}
+
+fn last<T: PinLast>(t: &T) -> i32 {
+    return t.conv(t.get());
+}
+
+test "a clause reads its sibling's pin" {
+    assert first(&Box { v: 7 }) == 8;
+    assert last(&Box { v: 8 }) == 9;
+}

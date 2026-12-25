@@ -79,14 +79,20 @@ wado_row() {
     recorded "$1" true "${@:2}"
 }
 
-# One benchmark's two Wado rows: `$1` with its recorded profile, and again
-# without one, which is how the C and Rust rows beside it are built.
+# One row of Wado with its profile, just recorded: `pgo_row <impl> <file>`.
+pgo_row() {
+    ../tools/record-profile.sh "$2"
+    wado_row "$1" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$2"
+}
+
+# One benchmark's two Wado rows: `$1` with its profile, and again without one,
+# which is how the C and Rust rows beside it are built.
 wado_rows() {
     local plain
     case $1 in
     *\)) plain="${1%)}, no-pgo)" ;;
     *) plain="$1 (no-pgo)" ;;
     esac
-    wado_row "$1" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$2"
+    pgo_row "$1" "$2"
     wado_row "$plain" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS -f no-pgo "$2"
 }

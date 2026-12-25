@@ -1692,6 +1692,86 @@ test "ReverseSequence with the batch axis first" {
     agrees_on_cpu::<cases::ReverseSequenceBatchFirstCase>();
 }
 
+test "CenterCropPad cropping one axis and padding another" {
+    agrees_on_cpu::<cases::CenterCropPadCase>();
+}
+
+test "CenterCropPad over the axes it names" {
+    agrees_on_cpu::<cases::CenterCropPadAxesCase>();
+}
+
+test "CenterCropPad of int64" {
+    agrees_on_cpu::<cases::CenterCropPadInt64Case>();
+}
+
+test "OneHot of indices past either end" {
+    agrees_on_cpu::<cases::OneHotCase>();
+}
+
+test "OneHot along a first axis" {
+    agrees_on_cpu::<cases::OneHotFirstCase>();
+}
+
+test "OneHot of int64 values along a middle axis" {
+    agrees_on_cpu::<cases::OneHotMiddleInt64Case>();
+}
+
+test "OneHot truncates a float index" {
+    agrees_on_cpu::<cases::OneHotOfFloatsCase>();
+}
+
+test "OneHot before opset 11" {
+    agrees_on_cpu::<cases::OneHotBefore11Case>();
+}
+
+test "Trilu keeps each matrix's upper triangle" {
+    agrees_on_cpu::<cases::TriluCase>();
+}
+
+test "Trilu keeps the lower triangle" {
+    agrees_on_cpu::<cases::TriluLowerCase>();
+}
+
+test "Trilu above a diagonal past the main one" {
+    agrees_on_cpu::<cases::TriluAboveCase>();
+}
+
+test "Trilu below a diagonal under the main one" {
+    agrees_on_cpu::<cases::TriluLowerBelowCase>();
+}
+
+test "Trilu of int64" {
+    agrees_on_cpu::<cases::TriluInt64Case>();
+}
+
+test "Trilu by a diagonal the run computes" {
+    agrees_on_cpu::<cases::TriluByOperandCase>();
+}
+
+test "EyeLike of a float" {
+    agrees_on_cpu::<cases::EyeLikeCase>();
+}
+
+test "EyeLike above the main diagonal in a type of its own" {
+    agrees_on_cpu::<cases::EyeLikeAboveCase>();
+}
+
+test "EyeLike of int64 below the main diagonal" {
+    agrees_on_cpu::<cases::EyeLikeBelowCase>();
+}
+
+test "LRN over an even number of channels" {
+    agrees_on_cpu::<cases::LRNEvenCase>();
+}
+
+test "LRN with its defaults" {
+    agrees_on_cpu::<cases::LRNCase>();
+}
+
+test "LRN of halves" {
+    agrees_on_cpu::<cases::LRNOfHalvesCase>();
+}
+
 test "CumSum along the first axis" {
     agrees_on_cpu::<cases::CumSumCase>();
 }
@@ -1714,4 +1794,92 @@ test "CumSum from the end leaving out each element's own" {
 
 test "CumSum of int64" {
     agrees_on_cpu::<cases::CumSumInt64Case>();
+}
+
+test "CumSum of halves" {
+    agrees_on_cpu::<cases::CumSumOfHalvesCase>();
+}
+
+test "CumProd along the first axis" {
+    agrees_on_cpu::<cases::CumProdCase>();
+}
+
+test "CumProd along the last axis" {
+    agrees_on_cpu::<cases::CumProdLastCase>();
+}
+
+test "CumProd leaving out each element's own" {
+    agrees_on_cpu::<cases::CumProdExclusiveCase>();
+}
+
+test "CumProd from the end" {
+    agrees_on_cpu::<cases::CumProdReverseCase>();
+}
+
+test "CumProd from the end leaving out each element's own" {
+    agrees_on_cpu::<cases::CumProdExclusiveReverseCase>();
+}
+
+test "CumProd of int64" {
+    agrees_on_cpu::<cases::CumProdInt64Case>();
+}
+
+test "CumProd of halves" {
+    agrees_on_cpu::<cases::CumProdOfHalvesCase>();
+}
+
+test "LogCumSumExp along the last axis" {
+    agrees_on_cpu::<cases::LogCumSumExpCase>();
+}
+
+test "LogCumSumExp of elements far apart, infinite and NaN" {
+    agrees_on_cpu::<cases::LogCumSumExpSpecialCase>();
+}
+
+test "ArgMax of int64 an f32 cannot tell apart" {
+    agrees_on_cpu::<cases::ArgMaxInt64Case>();
+}
+
+test "ArgMax takes the last of equal greatest elements" {
+    agrees_on_cpu::<cases::ArgMaxLastCase>();
+}
+
+test "ArgMax of int32 dropping its axis" {
+    agrees_on_cpu::<cases::ArgMaxLastInt32DroppedCase>();
+}
+
+test "ArgMin of int64 an f32 cannot tell apart" {
+    agrees_on_cpu::<cases::ArgMinInt64Case>();
+}
+
+test "ArgMin takes the last of equal least elements" {
+    agrees_on_cpu::<cases::ArgMinLastCase>();
+}
+
+test "ArgMin of int32 dropping its axis" {
+    agrees_on_cpu::<cases::ArgMinLastInt32DroppedCase>();
+}
+
+test "ReduceMax of bools" {
+    agrees_on_cpu::<cases::ReduceMaxOfBoolsCase>();
+}
+
+test "ReduceMin of bools" {
+    agrees_on_cpu::<cases::ReduceMinOfBoolsCase>();
+}
+
+test "ReduceMax over an empty axis of bools is false" {
+    agrees_on_cpu::<cases::ReduceMaxOfNoBoolsCase>();
+}
+
+test "ReduceMin over an empty axis of bools is true" {
+    agrees_on_cpu::<cases::ReduceMinOfNoBoolsCase>();
+}
+
+test "Dropout's mask before opset 12" {
+    agrees_on_cpu::<cases::DropoutMaskBefore12Case>();
+}
+
+test "Dropout's mask before opset 10" {
+    agrees_on_cpu::<cases::DropoutMaskBefore10Case>();
 }

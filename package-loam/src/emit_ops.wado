@@ -203,14 +203,14 @@ internal fn typed_call(
         Concat(axis) => built_concat(operation, axis, tensors, symbols),
         Gather(axis) => built_gather(operation, axis, tensors, symbols),
         Scatter(fold) => built_scatter(operation, fold, tensors, symbols),
-        RunningSum(run) => {
+        Running(along) => {
             let mut x = operand(0);
-            // One from the start adds up a prefix, which holds no padding.
-            if run.reverse {
-                x = masked_along(x, &element, &out, run.axis, 0.0, symbols)?;
+            // One from the start folds a prefix, which holds no padding.
+            if along.reverse {
+                x = masked_along(x, &element, &out, along.axis, along.fold.identity(), symbols)?;
             }
             Result::Ok(
-                `backend.running_sum::<${element}, [${axes}]>(${x}, &Accumulation { axis: ${run.axis}, exclusive: ${run.exclusive}, reverse: ${run.reverse} })`,
+                `backend.running::<${element}, [${axes}]>(${x}, &Accumulation { fold: RunningFold::${along.fold}, axis: ${along.axis}, exclusive: ${along.exclusive}, reverse: ${along.reverse} })`,
             );
         },
         Slice(cuts) => built_slice(operation, &cuts, tensors, symbols),

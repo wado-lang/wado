@@ -23,7 +23,7 @@ use crate::tir_visitor::{TirMutVisitor, TirOptVisitor, TirRefVisitor};
 use crate::trait_solver::args_per_param;
 use crate::type_table::{AnonStructId, TypeTable};
 
-use super::call_instance::{named_at_trait_args, open_slots};
+use super::call_instance::{named_at_trait_args, open_slots, trait_at_substitution};
 use super::state::{Monomorphizer, OutrankedCall};
 use super::{Templates, Unrewritten, module_source_for_trait_impl};
 use crate::name::FqTraitName;
@@ -1169,10 +1169,13 @@ impl Monomorphizer {
                     method_type_args: method_type_arg_names,
                     ..named
                 }
-            } else if is_blanket && !impl_type_arg_names.is_empty() {
-                info.at_owner(&impl_type_arg_names[0])
             } else {
-                info.with_type_args(&impl_type_arg_names, &method_type_arg_names)
+                let info = trait_at_substitution(generic, info, &substitution, type_table);
+                if is_blanket && !impl_type_arg_names.is_empty() {
+                    info.at_owner(&impl_type_arg_names[0])
+                } else {
+                    info.with_type_args(&impl_type_arg_names, &method_type_arg_names)
+                }
             }
         });
         let identity = InstanceIdentity {
@@ -2571,8 +2574,9 @@ impl Monomorphizer {
     /// `T^Make<T::Base>::make` under `T = UserName` names `Make<String>`.
     ///
     /// Only a receiver the substitution answers carries its trait's arguments
-    /// with it. An impl's own spelling is what defines it, whatever the caller's
-    /// parameters are named.
+    /// with it here. A call on an impl's own receiver keeps the impl's
+    /// spelling, and the instance it reaches is named at its arguments where it
+    /// is instantiated (`trait_at_substitution`).
     ///
     /// The arguments are spelled from the types the call recorded, not
     /// rewritten from their names: a name holding no parameter (`bool` in
@@ -4438,14 +4442,13 @@ pub(super) fn instance_substitution(
     // so two keys differing only there share one entry.
     let receiver = generic.method_info.as_ref().map(|info| &info.receiver);
     let one_arg_per_param = receiver.is_some_and(Receiver::is_declared_type);
-    let keyed_by_positions = one_arg_per_param || receiver.is_some_and(Receiver::is_function);
-    // A declared or function target's key is its positions, read
-    // structurally: a slot nested in one (`T` in `Pair<List<T>, i32>`) is
-    // no key position. A block whose trait reference sets a slot is keyed
-    // by every slot.
-    if keyed_by_positions
-        && !generic.impl_type_params.is_empty()
+    // A target writing its positions is keyed by them, read structurally: a
+    // slot nested in one (`T` in `Pair<List<T>, i32>` or `[u8, List<T>]`) is
+    // no key position. A block whose trait reference sets a slot is keyed by
+    // every slot.
+    if !generic.impl_type_params.is_empty()
         && let Some(block) = generic.impl_origin
+        && (one_arg_per_param || !type_table.impl_target_args(block).is_empty())
         && !type_table.impl_trait_sets_params(block)
     {
         substitution = type_table

@@ -36,9 +36,7 @@ use super::{AbstractSelections, Elaborator};
 use crate::ast::{AssociatedTypeDecl, AstId, AstVisitor, Attribute, walk_expr, walk_stmt};
 use crate::compiler_item::TraitAssocType;
 use crate::defs::{DefId, DefKind};
-use crate::elaborator::method_lookup::{
-    ImplParamSlots, impl_target_args, impl_target_head_args, impl_target_written_args,
-};
+use crate::elaborator::method_lookup::{ImplParamSlots, impl_target_args, impl_target_head_args};
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames, site_params};
 use crate::elaborator::sig;
@@ -1047,18 +1045,20 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
 impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// The type arguments a head writes, resolved in the current frame — the
     /// reading the impl frame binds through, so a block's recorded arguments
-    /// and its bound parameters share one set of positions.
+    /// and its bound parameters share one set of positions. `[..T]` writes
+    /// none, since its pack takes every element of the receiver.
     pub(super) fn resolve_written_type_args(&mut self, ty: &Type) -> Vec<TypeId> {
-        // Peeled as the frame peels it.
-        let Some(args) = impl_target_written_args(ty.referent()) else {
+        let args = impl_target_args(ty).unwrap_or_default();
+        if matches!(args, [Type::TypePackSpread(_)]) {
             return Vec::new();
-        };
+        }
         args.iter().map(|arg| self.resolve_type(arg)).collect()
     }
 
-    /// Build the frame of every trait `module` declares, and the signature of
-    /// each of its associated types, so a reader past the declaration pass
-    /// finds each one. See [`TraitFrame`] and [`AssocTypeSig`].
+    /// Build the frame of every trait `module` declares, the signature of each
+    /// of its associated types, and its supertrait clauses, so a reader past
+    /// the declaration pass finds each one. See [`TraitFrame`] and
+    /// [`AssocTypeSig`].
     pub(super) fn register_trait_types(&mut self, module: &ast::Module) {
         for item in &module.items {
             let ast::Item::Trait(trait_decl) = item else {
@@ -1069,7 +1069,47 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             for assoc in &trait_decl.associated_types {
                 self.assoc_type_sig(owner, &assoc.name);
             }
+            self.supertrait_clauses(owner);
         }
+    }
+
+    /// The supertrait clauses `owner` lists, as its own frame reads them. One
+    /// read while a sibling is leaves a projection the sibling answers open,
+    /// so a reader answers what is left ([`Self::answer_frame_projections`]).
+    pub(super) fn supertrait_clauses(&mut self, owner: DefId) -> Vec<DeclaredBound> {
+        let trait_env = Arc::clone(&self.tysys.trait_env);
+        let Some(header) = trait_env.decl_header_of(&owner) else {
+            return Vec::new();
+        };
+        (header.supertraits.iter())
+            .filter_map(|clause| self.supertrait_clause(owner, clause))
+            .collect()
+    }
+
+    /// `clause`, a supertrait clause of `owner`, resolved once in the trait's
+    /// own frame and kept. One clause may read another
+    /// (`trait A: B<Item = i32> + C<Self::Item>`), so each is resolved on its
+    /// own. What it owes is asked where the trait is declared
+    /// ([`Self::resolve_trait_decl`]).
+    fn supertrait_clause(
+        &mut self,
+        owner: DefId,
+        clause: &ast::TraitBound,
+    ) -> Option<DeclaredBound> {
+        if let Some(kept) = (self.tysys.type_table.borrow()).supertrait_clause(clause.id) {
+            return Some(kept.clone());
+        }
+        let whole = !self.is_reading_bound(clause.id);
+        let read = self.in_trait_frame(owner, |e, _| {
+            e.rereading_bound(|e| e.declared_bound(clause))
+        })?;
+        // A sibling whose arguments are being read names no type yet, and nor
+        // does what is projected through it.
+        if whole && read.names_types(&self.tysys.type_table.borrow()) {
+            (self.tysys.type_table.borrow_mut())
+                .register_supertrait_clause(clause.id, read.clone());
+        }
+        Some(read)
     }
 
     /// What `owning_trait` declares of its associated type `assoc`, resolved
@@ -1228,21 +1268,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         (bounds.iter())
             .filter_map(|bound| self.declared_bound(bound))
             .collect()
-    }
-
-    /// `bound` at the arguments it writes, resolved in this frame; `None` for
-    /// one naming no trait.
-    pub(super) fn trait_ref_of(&mut self, bound: &ast::TraitBound) -> Option<TraitRef> {
-        if !bound.names_a_trait() {
-            return None;
-        }
-        let decl = self.tysys.resolutions.bound_decl(bound)?;
-        let args = bound
-            .type_args
-            .iter()
-            .map(|arg| self.resolve_type(arg))
-            .collect();
-        Some(TraitRef::new(decl, args))
     }
 
     /// Report each of a generic associated type's `params` that is not a plain
@@ -2153,6 +2178,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let own_bound = ScopedBound {
             resolved: Some(DeclaredBound {
                 trait_: TraitRef::new(trait_def, own),
+                site: id,
                 written: name.to_string(),
                 members: Vec::new(),
             }),
@@ -2418,7 +2444,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if let ast::TraitHead::Fixed { effects, .. } = &trait_decl.head {
             scope.resolve_effects(effects);
         }
-        let supertraits = scope.resolve_bounds(&trait_decl.supertraits);
+        // Read here for what the clauses owe and report; every reader takes
+        // them from `supertrait_clauses`.
+        scope.resolve_bounds(&trait_decl.supertraits);
         let mut methods: hashmap::IndexMap<String, TraitMethod> = hashmap::IndexMap::default();
         for method in &trait_decl.methods {
             scope.reject_declaration_attrs_on_requirement(&trait_decl.name, method);
@@ -2510,14 +2538,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         let module = scope.current_module_source.clone();
         let trait_def = scope.tysys.def_at(trait_decl.id);
-        scope.sem.decls.trait_sigs.insert(
-            trait_def,
-            TraitSig {
-                module,
-                methods,
-                supertraits,
-            },
-        );
+        scope
+            .sem
+            .decls
+            .trait_sigs
+            .insert(trait_def, TraitSig { module, methods });
     }
 
     /// The scope an `interface` / `resource` declaration's operations resolve

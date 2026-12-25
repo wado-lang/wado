@@ -6,12 +6,13 @@ use crate::name::{FqTypeName, LocalMethodName};
 use crate::tir::{
     CallArg, EffectRef, FunctionRef, InstantiationKey, MonomorphInfo, ResolvedType, RowVar,
     TemplateId, TirExpr, TirExprKind, TirFunction, TypeArgMap, TypeId, canonicalize_row,
-    impl_args_in_slot_order, impl_slot_end,
+    impl_args_in_slot_order, impl_slot_end, slots_from_impl_args,
 };
 use crate::type_table::TypeTable;
 
 use crate::synthesis::template::blanket_impl_args;
 
+use super::func_inst::instance_substitution;
 use super::state::Monomorphizer;
 use super::{Templates, generic_function_name};
 
@@ -154,6 +155,23 @@ impl Monomorphizer {
             };
             return self.method_instantiation_name_inner(&key, type_table, &[]);
         }
+        // A key that leaves a parameter open, as a call in a template body
+        // may, keeps the trait as the impl writes it.
+        let key = match (
+            &template.method_info,
+            instance_substitution(&template, key, type_table),
+        ) {
+            (Some(info), Some(substitution)) => &InstantiationKey {
+                method_info: Some(trait_at_substitution(
+                    &template,
+                    info,
+                    &substitution,
+                    type_table,
+                )),
+                ..key.clone()
+            },
+            _ => key,
+        };
         self.method_instantiation_name_inner(key, type_table, &template.impl_type_params)
     }
 
@@ -324,18 +342,29 @@ pub(super) fn named_at_trait_args(
     if !type_table.impl_trait_sets_params(block) {
         return None;
     }
-    let (receiver, trait_args) = type_table.impl_instance_at(block, impl_type_args);
-    let trait_args: Vec<FqTypeName> = trait_args
-        .iter()
-        .map(|&arg| type_table.fq_type_name(arg))
+    let slots = slots_from_impl_args(block, impl_type_args);
+    let receiver = type_table.substitute_type_params(type_table.impl_target_whole(block), &slots);
+    let info = (template.method_info.as_ref()?).at_owner(&type_table.fq_type_name(receiver));
+    Some(trait_at_substitution(template, &info, &slots, type_table))
+}
+
+/// `info`, a method of `template`, named with its trait at the instance's
+/// `substitution` (`W<T>^Mk<T>` at `T = i32` names `Mk<i32>`), the one its
+/// body is built under. `info` itself for a method of no trait impl.
+pub(super) fn trait_at_substitution(
+    template: &TirFunction,
+    info: &LocalMethodName,
+    substitution: &TypeArgMap,
+    type_table: &mut TypeTable,
+) -> LocalMethodName {
+    let (Some(block), Some(_)) = (template.impl_origin, &info.trait_name) else {
+        return info.clone();
+    };
+    let trait_args: Vec<FqTypeName> = (type_table.impl_trait_args_at(block, substitution))
+        .into_iter()
+        .map(|arg| type_table.fq_type_name(arg))
         .collect();
-    Some(
-        template
-            .method_info
-            .as_ref()?
-            .at_owner(&type_table.fq_type_name(receiver))
-            .with_trait_type_args(&trait_args),
-    )
+    info.with_trait_type_args(&trait_args)
 }
 
 /// The slots of `template`'s block `receiver_args` fill, where they leave one

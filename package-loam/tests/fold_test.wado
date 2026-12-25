@@ -327,6 +327,34 @@ test "operands whose broadcast no list holds are refused, not folded" {
     ])).unwrap_err() == "extents [65536, 65536] multiply past what a list can hold";
 }
 
+test "a short list the build knows is spread over a large tensor by the run" {
+    let line = List::<i64>::filled(300, 1);
+    let k = knowns([
+        ["C", ints([300, 1], line)],
+        ["R", ints([1, 300], line)],
+        [
+            "B",
+            Known {
+                extents: [300, 1],
+                elements: Elements::Bools(List::<bool>::filled(300, true)),
+            },
+        ],
+        ["S", ints([2], [300, 300])],
+        ["M", ints([300, 300], List::<i64>::filled(90000, 1))],
+    ]);
+    for let spread of [
+        elementwise(_::Add, ["C", "R"]),
+        elementwise(_::Equal, ["C", "R"]),
+        typed(ComputedOp::Select, _::Where, ["B", "C", "R"]),
+        typed(ComputedOp::Expand, _::Expand, ["C", "S"]),
+        typed(ComputedOp::Fill(ints([], [0])), _::ConstantOfShape, ["S"]),
+    ] as List<CoreNode<ComputedOp>> {
+        assert folding(spread, &k).unwrap() matches { null }, `${spread:?}`;
+    }
+    // One already large grows no further.
+    assert folded(elementwise(_::Equal, ["M", "R"]), k).len() == 90000;
+}
+
 fn half(v: f32, stored: Stored) -> Known {
     return Known {
         extents: [1],

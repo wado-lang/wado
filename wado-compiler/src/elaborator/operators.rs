@@ -20,7 +20,6 @@ use super::coercion::{
 use super::control_flow::break_values;
 use super::expr::{IndexAccess, int_literal_repr, negated_literal};
 use super::pending_selection::{PendingOp, PendingOperator};
-use super::scope::{BoundsOf, ScopedBound};
 use super::synth::KeyedAccess;
 use super::trait_query::primitive_has_operator;
 use super::transposition::{Clean, Path, Reading, Step, Transposition, field_path, target_reads};
@@ -50,7 +49,6 @@ struct BoundedOperand {
     receiver: FqTypeName,
     /// How the source writes the operand, for a diagnostic.
     spelled: String,
-    bounds: Vec<ScopedBound>,
 }
 
 /// `-<integer literal>`, with the source text its range is judged against.
@@ -780,14 +778,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     CompilerItem::Ord
                 };
                 let method = self.tysys.operator_method_name(item);
-                let Some((bound_trait_name, info)) = self.find_operator_in_bounds(
-                    &operand.bounds,
-                    left,
-                    item,
-                    &method,
-                    Some(right),
-                    span,
-                ) else {
+                let Some((bound_trait_name, info)) =
+                    self.find_operator_in_bounds(left, item, &method, Some(right), span)
+                else {
                     self.report_operator_bound_missing(&operand.spelled, item, span);
                     return TypeTable::ERROR;
                 };
@@ -2211,7 +2204,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<TypeId> {
         let operand = self.bounded_operand(receiver)?;
         let Some((found_trait, info)) = self.find_operator_in_bounds(
-            &operand.bounds,
             receiver,
             item,
             method_name,
@@ -2388,7 +2380,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.find_method_in_trait_bounds(
                 None,
                 false,
-                &operand.bounds,
                 &method_name,
                 container,
                 index.span,
@@ -2409,30 +2400,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// `ty` as an operand its bounds give operators to: a type parameter, or a
     /// projection its trait bounds (`type Item: Eq`). `None` for any other type.
-    fn bounded_operand(&mut self, ty: TypeId) -> Option<BoundedOperand> {
-        let (receiver, spelled) = {
-            let tt = self.tysys.type_table.borrow();
-            let spelled = match bound_param_name(&tt, ty) {
-                Some(param) => param.to_string(),
-                None if matches!(tt.get(ty), ResolvedType::AssocTypeProjection { .. }) => {
-                    tt.name(ty)
-                }
-                None => return None,
-            };
-            (tt.fq_type_name(ty), spelled)
+    fn bounded_operand(&self, ty: TypeId) -> Option<BoundedOperand> {
+        let tt = self.tysys.type_table.borrow();
+        let spelled = match bound_param_name(&tt, ty) {
+            Some(param) => param.to_string(),
+            None if matches!(tt.get(ty), ResolvedType::AssocTypeProjection { .. }) => tt.name(ty),
+            None => return None,
         };
         Some(BoundedOperand {
-            receiver,
+            receiver: tt.fq_type_name(ty),
             spelled,
-            bounds: self.frame_bounds(BoundsOf::Type(ty)),
         })
     }
 
-    /// The bound in `bounds` that declares `item`'s method, with the method as
-    /// that bound types it for `receiver` and `rhs`.
+    /// The bound on `receiver` that declares `item`'s method, with the method
+    /// as that bound types it for `rhs`.
     fn find_operator_in_bounds(
         &mut self,
-        bounds: &[ScopedBound],
         receiver: TypeId,
         item: CompilerItem,
         method_name: &str,
@@ -2452,7 +2436,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.find_method_in_trait_bounds(
             None,
             false,
-            bounds,
             method_name,
             receiver,
             span,

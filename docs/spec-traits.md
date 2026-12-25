@@ -461,6 +461,16 @@ assert Conv::<i32, Self = S>::make() == 1;
 assert Conv::<String, Self = S>::make() == "one";
 ```
 
+A `_` may stand for one of the trait's arguments. A call argument settles it
+where the trait declares that parameter with it. Under
+`trait Conv<A> { fn from_one(a: A); }`, `Conv::<_, Self = S>::from_one("a")`
+reads the `_` as `String`. A `_` nothing in the call settles is an error, even
+where a single impl applies.
+
+> Not yet implemented: binding `Self` to a type parameter in scope for a method
+> with no `self`. `Tag::<Self = T>::tag()` in the body of `fn f<T: Tag>()` is
+> reported as an unknown function. `T::tag()` calls it.
+
 A reflection trait's one type argument is its subject, with no binding
 ([Trait-Qualified Calls](./spec-reflection.md#trait-qualified-calls)).
 

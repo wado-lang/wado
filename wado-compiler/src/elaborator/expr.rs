@@ -3730,11 +3730,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The `Base` a `ReflectNewtype<Base = …>` bound on the type parameter
     /// `ty` names, or `None` where `ty` carries no such bound.
     fn newtype_base_bound(&mut self, ty: TypeId) -> Option<TypeId> {
-        let base = self
-            .bound_assoc_bindings(ty, CompilerItem::ReflectNewtype, REFLECT_NEWTYPE_BASE)
+        self.bound_assoc_pins(ty, CompilerItem::ReflectNewtype, REFLECT_NEWTYPE_BASE)
             .into_iter()
-            .next()?;
-        Some(self.resolve_type(&base))
+            .next()
     }
 
     pub(super) fn resolve_cast(

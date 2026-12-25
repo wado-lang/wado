@@ -56,15 +56,10 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
-   - Elementwise arithmetic: `Dropout`'s mask at opsets 7 to 9, of the data's
-     type, which it refuses.
-   - Reductions and scans: `CumProd` and `LogCumSumExp`, `ReduceMax`
-     and `ReduceMin` over bool, and `ArgMin` and `ArgMax` over integers or
-     taking the last of equal elements.
-   - Normalization: `LRN`.
-   - Indexing and layout: `OneHot`, `Trilu`, `TopK`, `NonZero`, `Compress`,
-     `Unique`, `EyeLike`, `CenterCropPad`, `BitCast`, `Pack` and `Unpack`, and
-     `Tile` along one axis, as before opset 6.
+   - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `BitCast`,
+     `Pack` and `Unpack`, `Tile` along one axis, as before opset 6, and
+     `CenterCropPad` where a symbolic length decides whether it crops or pads,
+     which it refuses.
    - Convolution, pooling and images: `ConvTranspose`, `DeformConv`,
      `Col2Im`, `AveragePool`, `LpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`,
      `Upsample`, `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression`
@@ -363,7 +358,7 @@ JSON, so its probe has to parse one to report an extent.
 
 ### WebGPU
 
-The WebGPU backend runs `convolution`, `reduce_window`, a running sum and a
+The WebGPU backend runs `convolution`, `reduce_window`, a running fold and a
 `scatter` that folds on the CPU, each downloading its operands. So does a
 kernel over an element type other than a float or `bool`, a product with more
 batch elements or tiles than one dispatch dimension holds, and an elementwise

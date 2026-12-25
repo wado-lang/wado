@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
+use std::sync::Arc;
 
 use crate::ast::{self, Expr};
 use crate::compiler_host::CompilerHost;
@@ -10,7 +11,7 @@ use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, display_generic_name, unalias_namespace_member};
 use crate::resolve::Resolution;
 use crate::tir::{
-    EffectRows, FunctionRef, ResolvedType, TraitRef, TypeArgMap, TypeId, TypeParamId,
+    EffectRows, FunctionRef, ResolvedType, TraitFrame, TraitRef, TypeArgMap, TypeId, TypeParamId,
 };
 use crate::type_table::{DeclaredAsk, DeclaredBound, TypeTable};
 
@@ -23,11 +24,20 @@ use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, s
 use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
 use super::method_lookup::settled_args;
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams};
+<<<<<<< HEAD
 use super::sem::types::{
     DefaultSite, IndirectCallee, LendReason, ListViewConversion, StaticMethodDispatch,
 };
 use super::sig::{DeclSig, HeaderFill, MethodSig, Param};
+||||||| f51d5962e64
+use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
+use super::sig::{DeclSig, HeaderFill, MethodSig, Param};
+=======
+use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
+use super::sig::{DeclSig, HeaderFill, MethodSig, Param, TraitMethod};
+>>>>>>> origin/main
 use super::static_call::ReceiverId;
+use super::static_call::StaticQuery;
 use super::trait_env;
 use super::trait_env::ImplTargetKey;
 use super::trait_query::DerivedAt;
@@ -99,11 +109,18 @@ pub(super) enum StaticArgsReceiver<'a> {
     Named(&'a ReceiverId),
     /// A type parameter, which declares nothing itself.
     Param,
+    /// The receiver as written, whose static the call has selected, with the
+    /// link a newtype inherits that static from.
+    Written(Option<InheritedStatic>),
 }
 
 /// The call [`Elaborator::resolve_args_against`] types the arguments of.
 pub(super) struct ArgsSite<'a> {
-    pub(super) call: &'a ast::CallExpr,
+    pub(super) args: &'a [Expr],
+    /// The turbofish on the method, a pack's arguments grouped where the
+    /// caller knows the declaration.
+    pub(super) type_args: Vec<TypeId>,
+    pub(super) span: Span,
     /// The callee as diagnostics name it.
     pub(super) name: &'a str,
     pub(super) expected_type: Option<TypeId>,
@@ -128,6 +145,10 @@ pub(super) struct CalleeSignature {
     pub(super) slot_decls: Vec<ast::GenericParam>,
     /// [`MethodSig::trait_frame`], read in the types' frame.
     pub(super) trait_frame: TypeArgMap,
+    /// Each type of the signature's frame the spelling settles, paired with
+    /// what it settles it to: the block's target with the receiver, the
+    /// arguments the block gives its trait with those written on the trait.
+    pub(super) settled: Vec<(TypeId, TypeId)>,
 }
 
 impl CalleeSignature {
@@ -139,6 +160,7 @@ impl CalleeSignature {
             return_type: decl.return_type,
             slot_decls,
             trait_frame: TypeArgMap::default(),
+            settled: Vec::new(),
         }
     }
 
@@ -696,7 +718,7 @@ pub(super) struct ResolvedArgs {
     /// The turbofish as written, until the call settles what it left open.
     pub(super) type_args: Vec<TypeId>,
     /// The callee's parameter types, its slots instantiated.
-    param_types: Vec<TypeId>,
+    pub(super) param_types: Vec<TypeId>,
     /// The declaration's own frame, before instantiation replaced its slots
     /// with inference variables. Inferred type arguments substitute into
     /// these, not into the variables.
@@ -818,10 +840,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inst: Option<&Instantiated>,
         ret: Option<ExpectedReturn>,
     ) -> Vec<TypeId> {
-        // A `_` the turbofish wrote is this call's to settle, as an omitted
-        // argument is: a literal under it waits for the expected type.
+        // A `_` the call wrote is its own to settle, as an omitted argument
+        // is: a literal under it waits for the expected type.
         let own_vars: Vec<TypeId> = inst.map_or_else(Vec::new, |inst| {
-            let written = inst.vars.iter().flat_map(|&v| self.written_holes_in(v));
+            let written = self.apply_infer_holes_each(&inst.vars);
+            let table = self.tysys.type_table.borrow();
+            let written = written.into_iter().flat_map(|ty| table.infer_vars_in(ty));
             inst.vars.iter().copied().chain(written).collect()
         });
         let own_vars = &own_vars[..];
@@ -1043,11 +1067,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
+    /// `trait_decl`'s own declaration of `method`, and the frame it is written
+    /// in. `None` where the trait declares none, since an impl may write a
+    /// method of its own, and for an `interface`, which has no frame.
+    pub(super) fn trait_declaration(
+        &self,
+        trait_decl: DefId,
+        method: &str,
+    ) -> Option<(Arc<TraitFrame>, &TraitMethod)> {
+        let declared = self.signatures.trait_sig(trait_decl)?.method(method)?;
+        let frame = Arc::clone(self.type_table.borrow().trait_frame(trait_decl)?);
+        Some((frame, declared))
+    }
+
     /// The trait default of `method` block `impl_def` inherits, read in the
     /// block's own frame, as a method the block writes is.
     pub(super) fn inherited_default_sig(&self, impl_def: DefId, method: &str) -> Option<MethodSig> {
         let trait_decl = self.signatures.impl_trait(impl_def)?;
-        let declared = self.signatures.trait_sig(trait_decl)?.method(method)?;
+        let (_, declared) = self.trait_declaration(trait_decl, method)?;
         if !declared.is_inherited() {
             return None;
         }
@@ -2197,10 +2234,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             effect_op,
             callee_site,
         );
+        let type_args = self.resolve_turbofish_args(&call.type_args);
         self.resolve_args_against(
             signature,
             ArgsSite {
-                call,
+                args: &call.args,
+                type_args,
+                span: call.span,
                 name: effective_name,
                 expected_type,
                 receiver: match &static_method_receiver {
@@ -2220,11 +2260,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         signature: Option<CalleeSignature>,
         site: ArgsSite<'_>,
-        pretyped_args: Option<Vec<TypeId>>,
+        mut pretyped_args: Option<Vec<TypeId>>,
         ctx: &mut FunctionContext,
     ) -> ControlFlow<TypeId, ResolvedArgs> {
         let ArgsSite {
-            call,
+            args: raw_args,
+            type_args,
+            span,
             name: effective_name,
             expected_type,
             receiver,
@@ -2232,7 +2274,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } = site;
         let static_method_receiver = match receiver {
             StaticArgsReceiver::Named(receiver) => Some(receiver),
-            StaticArgsReceiver::None | StaticArgsReceiver::Param => None,
+            StaticArgsReceiver::None
+            | StaticArgsReceiver::Param
+            | StaticArgsReceiver::Written(_) => None,
         };
         let signature_known = signature.is_some();
         let CalleeSignature {
@@ -2242,12 +2286,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return_type: declared_return,
             slot_decls,
             trait_frame,
+            settled,
         } = signature.unwrap_or_default();
         let declared_param_types = param_types.clone();
 
-        // Read before the instantiation below, which answers a named slot with
-        // it.
-        let type_args: Vec<TypeId> = self.resolve_turbofish_args(&call.type_args);
         // The turbofish names the method's own slots, after the declaring
         // block's, which the arguments answer.
         let slot_args: Vec<TypeId> = if type_args.is_empty() {
@@ -2264,7 +2306,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // every element as heterogeneous; against `List<?0>` the check defers
         // and the elements decide what `?0` is.
         let kind = match receiver {
-            StaticArgsReceiver::Named(_) | StaticArgsReceiver::Param => InstanceKind::Static {
+            StaticArgsReceiver::Named(_)
+            | StaticArgsReceiver::Param
+            | StaticArgsReceiver::Written(_) => InstanceKind::Static {
                 declaring: declaring_slot_count,
             },
             StaticArgsReceiver::None => InstanceKind::Function,
@@ -2275,7 +2319,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &Instantiation {
                     type_args: &slot_args,
                     trait_frame: Some(&trait_frame),
-                    ..Instantiation::of(kind, effective_name, call.span)
+                    ..Instantiation::of(kind, effective_name, span)
                 },
             )
         });
@@ -2298,8 +2342,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 impl_args,
                 self_binding: (self_type.or(block_target))
                     .map(|receiver| SelfBinding::of_static(receiver, None)),
-                span: call.span,
+                span,
             });
+        }
+        for &(declared, written) in &settled {
+            let declared = match &slot_instantiation {
+                Some(inst) => self.instantiate_type(declared, inst),
+                None => declared,
+            };
+            self.equate(declared, written);
+        }
+        if !settled.is_empty() {
+            param_types = self.apply_infer_holes_each(&param_types);
+        }
+        if let StaticArgsReceiver::Written(inherited) = receiver {
+            self.retype_inherited(inherited, &mut param_types);
+            self.answer_frame_projections_in(&mut param_types);
         }
         let static_method = |receiver| {
             let (_, method_name) = effective_name
@@ -2326,7 +2384,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // `type Listed<T> = Wrap<List<T>>`.
                     let slots = self.instantiate_types(&callee_slots[..declaring_slot_count], inst);
                     let owner_args = self.declaring_slot_values(&sig, &slots, &[]);
-                    self.newtype_at_base_args(receiver.key(), owner.decl(), &owner_args, call.span);
+                    self.newtype_at_base_args(receiver.key(), owner.decl(), &owner_args, span);
                 }
                 self.at_inherited_base(newtype, owner.decl(), &[], expected_type)
                     .1
@@ -2351,8 +2409,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     ..StaticReceiver::of(receiver)
                 },
                 method_name,
-                &call.args,
-                call.span,
+                raw_args,
+                span,
                 ctx,
             );
             if matches!(preselected, PreselectedArg::Reported) {
@@ -2360,8 +2418,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             // A known signature's parameters are this call's variables, which
             // the picked impl's own rigid ones would drop.
-            if !signature_known && let Some(picked) = preselected.picked() {
-                PreselectedArg::shape(&mut param_types, &picked);
+            if !signature_known {
+                if let Some(picked) = preselected.picked() {
+                    PreselectedArg::shape(&mut param_types, &picked);
+                } else if pretyped_args.is_none() && !raw_args.is_empty() {
+                    let lookup = self.resolve_static_callee(StaticQuery {
+                        expected_return: expected_type,
+                        ..StaticQuery::of(receiver, method_name)
+                    });
+                    let site = ArgsSite {
+                        args: raw_args,
+                        type_args: type_args.clone(),
+                        span,
+                        name: effective_name,
+                        expected_type,
+                        receiver: StaticArgsReceiver::Param,
+                        self_type: self.static_receiver_instance(receiver),
+                    };
+                    pretyped_args =
+                        self.type_overloaded_args(&lookup, method_name, &[], site, ctx)?;
+                }
             }
         }
 
@@ -2377,7 +2453,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 args
             }
             None => self.resolve_args_against_params(
-                &call.args,
+                raw_args,
                 ctx,
                 &param_types,
                 slot_instantiation.as_ref(),
@@ -3027,12 +3103,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     return Some(sig);
                 }
                 let key = receiver.key();
-                let owner = self.static_owner_key(receiver, method_name);
+                let link = self.newtype_static_link(receiver, method_name);
+                let owner = link.as_ref().map_or(key, ReceiverId::key);
                 if let Some(sig) =
-                    self.static_call_sig_or_inherited(&owner, method_name, SigChoice::Unique, &[])
+                    self.static_call_sig_or_inherited(owner, method_name, SigChoice::Unique, &[])
                 {
+                    // Naming a newtype that takes no arguments writes the
+                    // instance its link is.
+                    let named = link.filter(|_| self.receiver_generic_arity(receiver).is_none());
+                    let settled = (named.and_then(|link| link.ty()))
+                        .map(|link| self.settled_by_spelling(&sig, link, method_name, &[], 0));
                     let slot_decls = self.slot_decls(&sig);
-                    return Some(CalleeSignature::of_method(&sig, slot_decls));
+                    return Some(CalleeSignature {
+                        settled: settled.unwrap_or_default(),
+                        ..CalleeSignature::of_method(&sig, slot_decls)
+                    });
                 }
                 if let Some(sig) = self.derived_method_signature(key, method_name) {
                     return Some(sig);
@@ -3116,7 +3201,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             slots,
             return_type: Some(return_type),
             slot_decls,
-            trait_frame: TypeArgMap::default(),
+            ..CalleeSignature::default()
         })
     }
 

@@ -469,11 +469,9 @@ mise run test-stdlib "${1:-O2}" \
 """
 
 # Both baselines move with the compiler and the stdlib, so one task rewrites
-# them, and a branch reaching either commits both. The profiles go first: a
-# profile keys each function by its body's hash, so an edited function's is
-# dropped until recorded again, and the fuel benchmarks compile with them.
+# them, and a branch reaching either commits both.
 [tasks.update-baselines]
-description = "Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the benchmarks' profiles again"
+description = "Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the released packages' profiles again"
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
@@ -484,12 +482,13 @@ mise run update-fuel
 
 # Split from the coverage baseline, which a change answers for: these only
 # record what the code does, so CI's tidy job runs this on every pull request.
+# `package-gale-highlight-html` is released, so it commits its profile.
 [tasks.update-fuel]
-description = "Record the benchmarks' profiles (pgo/*.pgo) again, then rewrite benchmark/fuel.json"
+description = "Record the released packages' profiles (pgo/default.pgo) again, then rewrite benchmark/fuel.json"
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
-tools/dev-bin.sh wado test --pgo benchmark package-gale-highlight-html
+tools/dev-bin.sh wado test --pgo package-gale-highlight-html
 ./tools/exclusive.sh test-fuel node benchmark/fuel.ts write
 """
 
@@ -1148,10 +1147,9 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The A/B runs each arm under the profiles its commit records, so HEAD's arm
-# must be HEAD, and restoring those profiles must not discard new ones.
-if [ -n "$(git status --porcelain -- wado-compiler/lib 'benchmark/*.pgo')" ]; then
-    echo "commit wado-compiler/lib and the benchmark profiles first" >&2
+# HEAD's arm embeds `lib/` as the tree holds it, so the tree must be HEAD's.
+if [ -n "$(git status --porcelain -- wado-compiler/lib)" ]; then
+    echo "commit wado-compiler/lib first" >&2
     exit 1
 fi
 git fetch -q origin main
@@ -1358,6 +1356,7 @@ NAME=$(basename "$WADO" .wado)
 # The benchmarks read their data relative to benchmark/.
 PREOPEN=$(realpath "${JCO_PREOPEN:-.}")
 WORK=$(mktemp -d)
+env -u WADO_BIN tools/record-profile.sh "$WADO"
 # V8 has no wide-arithmetic; -f no-wide-arithmetic keeps float formatting (and
 # any i128 math) off the native ops so the component runs under Node.
 tools/dev-bin.sh wado compile -O2 -f no-wide-arithmetic -o "$WORK/$NAME.wasm" "$WADO"
