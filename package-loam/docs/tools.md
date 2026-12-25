@@ -49,11 +49,20 @@ Test outward from the change:
    case WGSL settles against onnxruntime.
 3. `mise run test-pjrt`, for a change `PjrtBackend` or the StableHLO writer
    runs. It does the same on XLA's CPU plugin, and compiles for a TPU.
+<<<<<<< HEAD
 4. `wado test package-loam`.
 5. `wado check` on each program of the models under `example/` and
    `benchmark/`, for a change to Loam's public API or to the code it generates.
    CI and `wado test` leave most of them out, since building one downloads its
    model.
+||||||| ce392b9d82e
+4. `wado test package-loam`.
+=======
+4. `mise run -C package-loam check-programs`, for a change to what a program
+   calls. It compiles each example and benchmark, which `wado test` leaves out
+   where one downloads a model, and it downloads what it lacks.
+5. `wado test package-loam`.
+>>>>>>> origin/main
 
 The operators alone run on a device through `wado test`, which takes
 `--test-name` to run one case:
@@ -144,3 +153,7 @@ first node it refuses, so this shows the rest before the build reaches them.
 [`benchmark/`](../benchmark/README.md) times Loam's backends against
 onnxruntime, in the format of the repository's `benchmark/`. Its README says
 how to fetch the models and run it.
+
+`tools/tpu.sh` runs a job on a Cloud TPU VM and deletes the VM afterwards. The
+TPU costs money, and `--rehearse` runs the same job on a cheap VM first. The
+benchmark's `gemma3-270m-tpu` task runs Loam and JAX through it.
