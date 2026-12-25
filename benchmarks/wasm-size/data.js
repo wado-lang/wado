@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798165491360,
+  "lastUpdate": 1798179097423,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100289,6 +100289,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9adffe01fc529f7ca528e3569ba49392837d70a5"
         },
         "date": 1798165490476,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7502,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26037,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343006,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f9d3d2dc8ec92ee53f8e809c5b85f7d57884a915",
+          "message": "Merge pull request #3240 from wado-lang/gfx/dreamy-curie-c1umft\n\nfix(cli): `wado serve` tells a service which host and scheme it was asked for",
+          "timestamp": "2026-12-25T14:54:51+09:00",
+          "tree_id": "ebffab6fca98f4f8045b002a34b3c62c75826ac2",
+          "url": "https://github.com/wado-lang/wado/commit/f9d3d2dc8ec92ee53f8e809c5b85f7d57884a915"
+        },
+        "date": 1798179096631,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
