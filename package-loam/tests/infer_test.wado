@@ -1085,6 +1085,20 @@ test "a gather owes that its indices fit the axes they do not index" {
     assert owed("GatherND <batch_dims = 1> (X, J)").len() == 2;
 }
 
+test "a Pad by a count the run knows owes that it removes nothing" {
+    for let mode of ["constant", "wrap"] {
+        let owed = owed_by(
+            `<ir_version: 8, opset_import: ["" : 19]> g (float[5] X, float[N] Z) => (float[?] Y) <int64[1] Two = {2}, int64[1] Zero = {0}> {
+            N = Shape(Z)
+            Before = Sub(Zero, N)
+            P = Concat<axis = 0>(Before, Two)
+            Y = Pad <mode = "${mode}"> (X, P)
+        }`,
+        );
+        assert owed.into_iter().any(|o| o.ends_with("-N must not be negative (-N >= 0)")), `${mode}: ${owed:?}`;
+    }
+}
+
 test "a ScatterND and a CumSum keep every axis of the data" {
     let given = "float[B, S, 4] X, int64[K, 1] Rows, float[K, S, 4] R, int64[K, 2] Pairs, float[K, 4] P, int64[K, 3] Full, float[K] F";
     for let node of [

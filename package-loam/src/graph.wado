@@ -1724,6 +1724,14 @@ fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Strin
     if counts.len() != 2 * axes.len() {
         return Result::Err(`${site}: ${counts.len()} pads are given for ${axes.len()} axes`);
     }
+    for let count of &counts {
+        // A crop is written only where the build knows its count.
+        if count.as_constant() matches { null } {
+            owe(&mut decomposed.owed, &site, count, `the count of pads ${*count} must not be negative`).map_err(
+                |reason| `${site}: ${reason}`,
+            )?;
+        }
+    }
     if mode == "constant" && value == "" {
         value = body.constant(0.0);
     }
