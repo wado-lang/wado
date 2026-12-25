@@ -9,11 +9,12 @@ use std::fmt;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use crate::canonical::{CanonicalIntrinsic, RESOURCE_DROP};
 use crate::defs::DefId;
 use crate::escape::escape_string;
 use crate::hashmap::IndexMap;
 use crate::lexer::{LexError, WILDCARD};
-use crate::name::{UNIT_TYPE_NAME, repeated_element};
+use crate::name::{RefKind, UNIT_TYPE_NAME, repeated_element};
 use crate::path::is_cwd_relative;
 use crate::token::{Delimiter, Quote, Span};
 
@@ -1313,6 +1314,10 @@ pub fn walk_trait_bounds<'ast, V: AstVisitor<'ast>>(v: &mut V, bounds: &'ast [Tr
             v.visit_id(assoc.id, assoc.span);
             v.visit_type(&assoc.ty);
         }
+        for assoc in &bound.assoc_bounds {
+            v.visit_id(assoc.id, assoc.span);
+            v.visit_trait_bounds(&assoc.bounds);
+        }
         if let Some(signature) = &bound.fn_signature {
             walk_function_type(v, signature);
         }
@@ -2479,19 +2484,53 @@ impl ResourceDecl {
         binds_cm(&self.attrs) || self.methods.iter().any(|m| binds_cm(&m.attrs))
     }
 
-    /// Whether this resource declares a `drop` operation, which releases a
-    /// handle of it.
+    /// The operation releasing a handle of this resource, where it declares
+    /// one.
+    #[must_use]
+    pub fn release_operation(&self) -> Option<&Function> {
+        self.methods.iter().find(|m| m.releases_resource())
+    }
+
+    /// Whether this resource declares its release operation.
     #[must_use]
     pub fn droppable(&self) -> Droppable {
-        if self.methods.iter().any(|m| m.name == "drop") {
+        if self.release_operation().is_some() {
             Droppable::Yes
         } else {
             Droppable::No
         }
     }
+
+    /// The CM name this resource's release operation binds. None where it
+    /// declares none, or one no host answers. `Err` where it binds a name
+    /// ending no handle.
+    pub fn drop_cm_name(&self) -> Result<Option<String>, UnknownDrop> {
+        let Some(release) = self.release_operation() else {
+            return Ok(None);
+        };
+        for attr in &release.attrs {
+            if let Some(CmBoundary::Name(name)) = &attr.cm_boundary
+                && name != RESOURCE_DROP
+                && !CanonicalIntrinsic::names_handle_end(name)
+            {
+                return Err(UnknownDrop {
+                    cm_name: name.clone(),
+                    span: attr.span,
+                });
+            }
+        }
+        Ok(release.attrs.iter().find_map(Attribute::cm_identifier))
+    }
 }
 
-/// Whether a resource declares a `drop` operation.
+/// A release operation bound to a name that ends no handle.
+#[derive(Debug, Clone)]
+pub struct UnknownDrop {
+    pub cm_name: String,
+    pub span: Span,
+}
+
+/// Whether a resource declares its release operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Droppable {
     Yes,
@@ -3041,6 +3080,18 @@ pub struct ExportTarget {
 }
 
 impl Function {
+    /// Whether this operation of a resource releases its handle: the `drop`
+    /// taking `self` by value. A `drop` that keeps the handle, or takes none,
+    /// is an ordinary operation.
+    #[must_use]
+    pub fn releases_resource(&self) -> bool {
+        self.name == "drop"
+            && self
+                .params
+                .first()
+                .is_some_and(|p| p.self_kind == SelfKind::Value)
+    }
+
     /// The `contract` clauses: the leading statements of the body.
     pub fn contracts(&self) -> impl Iterator<Item = &AssertStmt> {
         self.body
@@ -3059,6 +3110,21 @@ impl Function {
             Some(t) => t.method_contracts(&self.name).collect(),
             None => self.contracts().collect(),
         }
+    }
+
+    /// How a call of this function lends its result, where it is a projection:
+    /// a declared function whose return type is written as a `&` or `&mut`.
+    /// The compiler's own bodyless functions return a reference instead.
+    #[must_use]
+    pub fn lends(&self) -> Option<RefKind> {
+        self.body.as_ref().and(self.written_lend())
+    }
+
+    /// [`Self::lends`] for a trait's method, whose body the trait may leave to
+    /// each impl.
+    #[must_use]
+    pub fn written_lend(&self) -> Option<RefKind> {
+        self.return_type.as_ref().and_then(RefKind::from_ast)
     }
 
     /// Whether this is the default method a trait declares, hidden, to hold
@@ -3250,8 +3316,8 @@ pub struct ExprStmt {
     pub span: Span,
 }
 
-/// `return value;`, or `resume value;` in an effect handler method. The two
-/// leave the function the same way; they differ in who may write them.
+/// `return value;`, `resume value;` in an effect handler method, or `yield
+/// value;` in a projection. Each hands its value to the caller.
 #[derive(Debug, Clone)]
 pub struct ReturnStmt {
     pub id: AstId,
@@ -3266,6 +3332,8 @@ pub enum ReturnKeyword {
     Return,
     /// Hands the value to the operation's caller.
     Resume,
+    /// Lends the value to the projection's caller.
+    Yield,
 }
 
 impl ReturnKeyword {
@@ -3275,6 +3343,7 @@ impl ReturnKeyword {
         match self {
             Self::Return => "return",
             Self::Resume => "resume",
+            Self::Yield => "yield",
         }
     }
 }
@@ -4620,6 +4689,15 @@ pub fn repeat_outside_signature(element: &str) -> String {
 }
 
 impl Type {
+    /// Whether this type mentions one of `names`, at any depth.
+    pub fn mentions_any(&self, names: &[impl AsRef<str>]) -> bool {
+        let mut mentioned = Vec::new();
+        self.mentioned_names(&mut mentioned);
+        mentioned
+            .iter()
+            .any(|m| names.iter().any(|name| name.as_ref() == m))
+    }
+
     /// Every identifier this type mentions, at any depth. A caller matching
     /// them against a declaration's parameter names learns which of those the
     /// type determines — a name that is really a concrete type simply matches
@@ -4978,6 +5056,26 @@ pub struct AssocTypeBound {
     pub span: Span,
 }
 
+impl AssocTypeBound {
+    /// Whether the right side is a tuple a pack is spread in
+    /// (`Items = [..F]`), which takes the elements of a tuple alone.
+    pub fn spreads_pack(&self) -> bool {
+        matches!(&self.ty, Type::Tuple(elements)
+            if elements.iter().any(|e| matches!(e, Type::TypePackSpread(_))))
+    }
+}
+
+/// Bounds on an associated type inside a trait bound, e.g. `Item: Ord + Eq` in
+/// `Holder<Item: Ord + Eq>`.
+#[derive(Debug, Clone)]
+pub struct AssocTraitBounds {
+    /// This reference's own id, as [`AssocTypeBound::id`] is.
+    pub id: AstId,
+    pub name: String,
+    pub bounds: Vec<TraitBound>,
+    pub span: Span,
+}
+
 /// A single trait bound on a generic parameter.
 /// Simple: `Ord`; with the trait's own arguments: `Add<String>`; with
 /// associated type bindings: `Builder<Output = T>`.
@@ -4999,7 +5097,10 @@ pub struct TraitBound {
     /// The trait's own arguments, positionally (`String` in `Add<String>`). A
     /// position the bound leaves out takes the trait's declared default.
     pub type_args: Vec<Type>,
+    /// What each associated type must be (`Output = T`).
     pub assoc_types: Vec<AssocTypeBound>,
+    /// What each associated type must implement (`Output: Ord`).
+    pub assoc_bounds: Vec<AssocTraitBounds>,
     pub span: Span,
     /// Set when the bound was written as `fn(...)` / `fn mut(...)` in source.
     /// Carries the parsed closure signature so the elaborator can constrain the
@@ -5028,17 +5129,6 @@ impl TraitBound {
         }
     }
 
-    /// Whether a trait argument the bound writes mentions one of `names`.
-    pub fn reads_any(&self, names: &[impl AsRef<str>]) -> bool {
-        let mut mentioned = Vec::new();
-        for arg in &self.type_args {
-            arg.mentioned_names(&mut mentioned);
-        }
-        mentioned
-            .iter()
-            .any(|m| names.iter().any(|name| name.as_ref() == m))
-    }
-
     /// Whether any type the bound writes is rooted at `Self`, so reading it
     /// needs the frame that wrote it. Every position a bound writes a type in,
     /// an `fn` bound's own signature included.
@@ -5057,6 +5147,62 @@ impl TraitBound {
         in_signature
             || self.type_args.iter().any(names)
             || self.assoc_types.iter().any(|c| names(&c.ty))
+            || self
+                .nested_bounds()
+                .any(|bound| bound.names_self(projections))
+    }
+
+    /// Take on what `other`, a bound on the same trait at the same arguments,
+    /// says of the trait's associated types. The first pin of one stands.
+    pub fn absorb_members(&mut self, other: &Self) {
+        for pin in &other.assoc_types {
+            if !self.assoc_types.iter().any(|held| held.name == pin.name) {
+                self.assoc_types.push(pin.clone());
+            }
+        }
+        self.assoc_bounds.extend_from_slice(&other.assoc_bounds);
+    }
+
+    /// The bounds it puts on its trait's associated types.
+    pub fn nested_bounds(&self) -> impl Iterator<Item = &Self> {
+        self.assoc_bounds.iter().flat_map(|assoc| &assoc.bounds)
+    }
+
+    /// Every pin the bound writes, those of its [`Self::nested_bounds`]
+    /// included.
+    pub fn pins(&self) -> Vec<&AssocTypeBound> {
+        self.assoc_types
+            .iter()
+            .chain(self.nested_bounds().flat_map(Self::pins))
+            .collect()
+    }
+
+    /// [`Type::substituted`] applied to every type the bound writes.
+    fn substitute(&mut self, at: &dyn Fn(&NamedType) -> Option<Type>) {
+        for arg in &mut self.type_args {
+            *arg = arg.substituted(at);
+        }
+        for assoc in &mut self.assoc_types {
+            assoc.ty = assoc.ty.substituted(at);
+        }
+        for assoc in &mut self.assoc_bounds {
+            for bound in &mut assoc.bounds {
+                bound.substitute(at);
+            }
+        }
+        if let Some(signature) = &mut self.fn_signature {
+            **signature = signature.substituted(at);
+        }
+    }
+
+    /// Whether [`Type::any`] holds of a type the bound writes.
+    fn any_type<'a>(&'a self, pred: &mut impl FnMut(&'a Type) -> bool) -> bool {
+        self.type_args.iter().any(|arg| arg.any(pred))
+            || self.assoc_types.iter().any(|assoc| assoc.ty.any(pred))
+            || self.nested_bounds().any(|bound| bound.any_type(pred))
+            || self.fn_signature.as_ref().is_some_and(|signature| {
+                signature.params.iter().any(|p| p.any(pred)) || signature.return_type.any(pred)
+            })
     }
 }
 
@@ -5101,15 +5247,7 @@ impl GenericParam {
     pub fn substituted(&self, at: &dyn Fn(&NamedType) -> Option<Type>) -> Self {
         let mut param = self.clone();
         for bound in &mut param.bounds {
-            for arg in &mut bound.type_args {
-                *arg = arg.substituted(at);
-            }
-            for assoc in &mut bound.assoc_types {
-                assoc.ty = assoc.ty.substituted(at);
-            }
-            if let Some(signature) = &mut bound.fn_signature {
-                **signature = signature.substituted(at);
-            }
+            bound.substitute(at);
         }
         param.default = param.default.map(|ty| ty.substituted(at));
         param
@@ -5118,13 +5256,8 @@ impl GenericParam {
     /// Whether [`Type::any`] holds of a type its bounds or its default write.
     #[must_use]
     pub fn any_type<'a>(&'a self, pred: &mut impl FnMut(&'a Type) -> bool) -> bool {
-        self.bounds.iter().any(|bound| {
-            bound.type_args.iter().any(|arg| arg.any(pred))
-                || bound.assoc_types.iter().any(|assoc| assoc.ty.any(pred))
-                || bound.fn_signature.as_ref().is_some_and(|signature| {
-                    signature.params.iter().any(|p| p.any(pred)) || signature.return_type.any(pred)
-                })
-        }) || self.default.as_ref().is_some_and(|ty| ty.any(pred))
+        self.bounds.iter().any(|bound| bound.any_type(pred))
+            || self.default.as_ref().is_some_and(|ty| ty.any(pred))
     }
 
     /// The trait bounds this param declares. An `fn`-signature bound is

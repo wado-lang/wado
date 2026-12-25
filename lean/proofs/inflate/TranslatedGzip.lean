@@ -10,13 +10,13 @@ open Wado Translated Zlib TranslatedInflateZlib TranslatedStep TranslatedUtf8 Tr
 namespace TranslatedGzip
 
 theorem starts_eq {input : Bytes} {data : ByteArray} (hr : Rep input data) (i : Nat) (hi : i + 2 < 2 ^ 31) :
-    «core:zlib/starts_gzip_member» (sliceOf input) (Int32.ofNat i) = pure (startsGzipMember data i) := by
+    «core:deflate/starts_gzip_member» (sliceOf input) (Int32.ofNat i) = pure (startsGzipMember data i) := by
   have := hr.hsz
   have := hr.h30
   by_cases h : i + 1 < data.size
-  · wado_step [«core:zlib/starts_gzip_member», sliceOf, hr.hu, hr.hd, Nat.zero_add, startsGzipMember, h,
+  · wado_step [«core:deflate/starts_gzip_member», sliceOf, hr.hu, hr.hd, Nat.zero_add, startsGzipMember, h,
       Zlib.get!_eq]
-  · wado_step [«core:zlib/starts_gzip_member», sliceOf, hr.hu, startsGzipMember, h]
+  · wado_step [«core:deflate/starts_gzip_member», sliceOf, hr.hu, startsGzipMember, h]
 
 /-! ## A zero-terminated header field -/
 
@@ -54,11 +54,11 @@ def FieldText (data : ByteArray) (p : Nat) (s : Str) : Prop :=
 /-- Where the field ends, and its text. -/
 theorem read_field_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep input data) (pos : Nat)
     (hpos : pos ≤ data.size) (hd : 4 * data.size + 8 < 2 ^ 30) (hF : data.size + 4 < F) :
-    Keeps F («core:zlib/read_header_string» (sl input.repr 0 data.size) (Int32.ofNat pos))
+    Keeps F («core:deflate/read_header_string» (sl input.repr 0 data.size) (Int32.ofNat pos))
       fun res => ∃ q, res.2 = Int32.ofNat q ∧ FieldEnd data pos q ∧ FieldText data pos res.1 := by
   have := hr.hsz
-  rw [«core:zlib/read_header_string»]
-  wado_step [«core:zlib/read_header_string$loop_1».eq_unfold]
+  rw [«core:deflate/read_header_string»]
+  wado_step [«core:deflate/read_header_string$loop_1».eq_unfold]
   refine Keeps.bind (Keeps.loop (fun m (e : Int32) => ∃ k, e = Int32.ofNat k ∧ pos ≤ k ∧ k ≤ data.size ∧
       (∀ t, pos ≤ t → t < k → data[t]!.toNat ≠ 0) ∧ m = data.size - k)
     (fun r => ∃ k, r.2 = Int32.ofNat k ∧ pos ≤ k ∧ k ≤ data.size ∧ (∀ t, pos ≤ t → t < k → data[t]!.toNat ≠ 0) ∧
@@ -368,7 +368,7 @@ def TextAgrees (s : Str) : Option ByteArray → Prop
   | some n => Utf8.ValidAll n → HoldsBytes s.repr s.used n
 
 /-- Wado's header against the spec's, field by field. -/
-def HeaderAgrees (w : «core:zlib/GzipHeader») (h : GzipHeader) : Prop :=
+def HeaderAgrees (w : «core:deflate/GzipHeader») (h : GzipHeader) : Prop :=
   w.text = h.text ∧ w.hcrc = h.hcrc ∧ w.time = h.mtime ∧ w.os = Int32.ofNat h.os ∧ HoldsBytes w.extra.repr w.extra.used (h.extra.getD .empty) ∧
     TextAgrees w.name h.name ∧ TextAgrees w.comment h.comment
 
@@ -412,7 +412,7 @@ theorem field_agree {data : ByteArray} {on : Bool} {i p q : Nat} {s : Str} {nm :
     · exact Except.ok.inj (hq.symm.trans hj)
     · rw [he] at hj; cases hj
 
-theorem header_agrees (data : ByteArray) (start flg p1 p2 p3 : Nat) (w : «core:zlib/GzipHeader»)
+theorem header_agrees (data : ByteArray) (start flg p1 p2 p3 : Nat) (w : «core:deflate/GzipHeader»)
     (hfix : gzipFlags data start = .ok flg) (htext : w.text = (flg &&& 1 != 0)) (hhcrc : w.hcrc = (flg &&& 2 != 0))
     (htime : w.time = le32At data (start + 4)) (hos : w.os = Int32.ofNat data[start + 9]!.toNat)
     (hx : ExtraReads data (flg &&& 4 != 0) (start + 10) w.extra p1)
@@ -462,7 +462,7 @@ theorem field_off {data : ByteArray} {flg m p : Nat} (h : flg &&& m = 0) {s : St
   simp only [FieldReads, ← bne_off h, Bool.false_eq_true, ↓reduceIte]
   exact ⟨hs, trivial⟩
 
-abbrev HeaderResult := «core:prelude/option.wado/Result<[core:zlib/GzipHeader,i32],core:zlib/ZlibError>»
+abbrev HeaderResult := «core:prelude/option.wado/Result<[core:deflate/GzipHeader,i32],core:deflate/DeflateError>»
 
 /-- What `gzip_parse_header` answers, against the spec: an end that tracks
 `gzipHeaderEnd`, and the fields of `gzipHeader` wherever the spec reads a
@@ -475,13 +475,21 @@ def HeaderRes (data : ByteArray) (start : Nat) : HeaderResult → Prop
 set_option maxHeartbeats 4000000 in
 theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep input data) (start : Nat)
     (hs : start ≤ data.size) (hd : 4 * data.size + 8 < 2 ^ 30) (hF : data.size + 4 < F) :
-    Keeps F («core:zlib/gzip_parse_header» (sliceOf input) (Int32.ofNat start)) (HeaderRes data start) := by
+    Keeps F («core:deflate/gzip_parse_header» (sliceOf input) (Int32.ofNat start)) (HeaderRes data start) := by
   have := hr.h30
   have := hr.hsz
-  rw [«core:zlib/gzip_parse_header»]
+  rw [«core:deflate/gzip_parse_header»]
   wado_cases [TranslatedInflateZlib.sliceOf_len hr, TranslatedInflateZlib.sliceOf_at hr, UInt8.toNat_and,
+<<<<<<< HEAD
     «core:zlib/core:zlib/GzipHeader::new»,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<u8>>::from»,
+||||||| 4d0464ba83c
+    «core:zlib/core:zlib/GzipHeader::new»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»,
+=======
+    «core:deflate/core:deflate/GzipHeader::new»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from»,
+>>>>>>> origin/main
     Builtin.array_len]
   all_goals first
     | exact Keeps.pure (fun i hi => by have := Zlib.Fuel.header_ge data start i hi; omega)
@@ -778,14 +786,14 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
     (ho : o.len = Int32.ofNat s ∧ o.max = Int32.ofNat mx ∧ o.window = 32768) (hpre : pre.size = s) (hsmx : s ≤ mx)
     (hmem : base + wide 5800 + 8 * (min mx (s + memberPeak data start) + 273) + 1024 < 2 ^ 32)
     (hd : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 28 < F) (hFd : data.size * 8 + 2 ^ 16 < F) (hFo : max mx 256 < F) :
-    Reaches F («core:zlib/gzip_member_at» (sliceOf inp) linear (Int32.ofNat start) o)
+    Reaches F («core:deflate/gzip_member_at» (sliceOf inp) linear (Int32.ofNat start) o)
       (fun m => OutG base s pre [(Pi, data.size)] E (Holds Pi data 0 data.size) o.bytes .empty m ∧ TabRoom tab m)
       (GPost data start Pi mx (base + tab) s pre E o) := by
   intro mem ⟨hO, htab⟩
   have := hr.h30
   have hO' := OutG.mono (Nat.le_add_right base tab) hO
   obtain ⟨res, _, hrun, rfl, hres⟩ := parse_header_ok F hr start hs hd (by omega) mem mem rfl
-  simp only [«core:zlib/gzip_member_at»]
+  simp only [«core:deflate/gzip_member_at»]
   rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hrun]
   rcases res with ⟨h, p⟩ | e
   · obtain ⟨⟨q, rfl, hq2, ht⟩, hagree⟩ := hres
@@ -848,7 +856,7 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
         all_goals first
           | (cases hzr; done)
           | exact absurd ‹u32le data (t + 4) = _› (u32le_short data (t + 4) (by omega) _)
-      simp only [h8, decide_false, Bool.false_eq_true, ↓reduceIte, «core:zlib/crc32_init», pure_bind]
+      simp only [h8, decide_false, Bool.false_eq_true, ↓reduceIte, «core:deflate/crc32_init», pure_bind]
       obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, -, -, ⟨-, -, -, hHm, hpr, -⟩, hhold⟩ := id hO2
       have hall := Holds.append (b := out) hpr (by rw [hpre]; exact hhold)
       rw [ByteArray.size_append, hpre] at hall
@@ -959,7 +967,7 @@ theorem member_step (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (p mx L
   intro mem hI
   obtain ⟨rfl, acc, t, f, base, tab, rfl, rfl, ht, hf, hW, hacc, hL, htab, hroom, hol, hom, how, hmv, hO⟩ := hI
   have h30 := hr.h30
-  simp only [memberPass, show («core:zlib/Format».Gzip == «core:zlib/Format».Gzip) = true from rfl, ↓reduceIte,
+  simp only [memberPass, show («core:deflate/Format».Gzip == «core:deflate/Format».Gzip) = true from rfl, ↓reduceIte,
     starts_eq hr t (by omega), pure_bind]
   rcases hs : startsGzipMember data t with _ | _
   · simp only [Bool.not_false, ↓reduceIte]
@@ -968,7 +976,7 @@ theorem member_step (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (p mx L
     cases f <;> simp only [Zlib.decompress.members, hs, Bool.false_eq_true, ↓reduceIte]
   have ht1 : t + 1 < data.size := by simp only [startsGzipMember, Bool.and_eq_true, decide_eq_true_eq] at hs; omega
   obtain ⟨g, rfl⟩ : ∃ g, f = g + 1 := ⟨f - 1, by omega⟩
-  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, «core:zlib/decode_at», bind_assoc]
+  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, «core:deflate/decode_at», bind_assoc]
   have hmem := room_head (Nat.le_trans (gzRun_starts data acc.size t g hs) hL) hroom
   refine (?_ : Reaches F _ (fun m => OutG base acc.size acc [(p, data.size)] E (Holds p data 0 data.size) o.bytes .empty m
     ∧ TabRoom tab m) _) mem ⟨hO, htab⟩
@@ -1014,12 +1022,12 @@ theorem gzip_none (data : ByteArray) (h0 : data.size = 0) (r : ByteArray × Nat)
 theorem gzip_empty_fails (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat)
     (hd : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 31 + data.size * 8 < F) : EmptyFails input data .Gzip mx F := by
   intro h0 mem ⟨bins, fr, hh, _⟩
-  suffices h : ∃ e, «core:zlib/decode_at» (sliceOf input) (linAt 0 0) 0 .Gzip (newOut (clampMax mx)) mem F =
+  suffices h : ∃ e, «core:deflate/decode_at» (sliceOf input) (linAt 0 0) 0 .Gzip (newOut (clampMax mx)) mem F =
       .ok ((.Err e, newOut (clampMax mx)), mem) by
     obtain ⟨e, h⟩ := h
     exact ⟨_, mem, h, e, rfl, ⟨_, bins, fr, hh⟩, hh.nil_blocks⟩
   obtain ⟨res, _, hrun, rfl, hres⟩ := parse_header_ok F hr 0 (by omega) hd (by omega) mem mem rfl
-  simp only [«core:zlib/decode_at», «core:zlib/gzip_member_at», bind_assoc]
+  simp only [«core:deflate/decode_at», «core:deflate/gzip_member_at», bind_assoc]
   rw [show (0 : Int32) = Int32.ofNat 0 from rfl, TranslatedAllocator.bind_ok _ _ _ _ _ _ hrun]
   rcases res with ⟨h, q⟩ | e
   · obtain ⟨⟨q, rfl, hq, -⟩, -⟩ := hres
@@ -1044,7 +1052,7 @@ theorem gzip_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx 
   have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF
   have hF3 : max (clampMax mx) 256 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by
     unfold clampMax; omega) hF
-  simp only [«core:zlib/decode_at»]
+  simp only [«core:deflate/decode_at»]
   refine Reaches.bind ((gzip_member_reaches (E := E) input data hr (linAt p data.size) p (clampMax mx) fr (wide 5800) F 0 0
     .empty (newOut (clampMax mx)) rfl rfl (Nat.zero_le _) hp32 hcm ⟨rfl, rfl, rfl⟩ rfl (Nat.zero_le _)
     (room_head (by rw [Nat.zero_add]; exact hL) hroom) hd hF1 hF2 hF3).mono (fun _ h => ⟨h, .inl rfl⟩)
@@ -1064,7 +1072,7 @@ theorem decompress_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input da
     (hd : 4 * data.size + 8 < 2 ^ 30)
     (hmem : data.size + 8 * min mx (gzTail data) + 2 ^ 16 < 2 ^ 32)
     (hF : 2 ^ 31 + data.size * 8 < F) :
-    ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input .Gzip
+    ∃ r mem', (init *> «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input .Gzip
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧
       match Zlib.decompress .gzip data with
       | .ok out => r = if out.size ≤ mx then .Ok { repr := out.data, used := Int32.ofNat out.size }
@@ -1113,8 +1121,16 @@ theorem decode_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) 
     (hd : 4 * data.size + 8 < 2 ^ 30)
     (hmem : data.size + 8 * min mx (memberPeak data 0) + 2 ^ 16 < 2 ^ 32)
     (hF : 2 ^ 31 + data.size * 8 < F) :
+<<<<<<< HEAD
     ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Gzip
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧
+||||||| 4d0464ba83c
+    ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Gzip
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
+=======
+    ∃ r mem', (init *> «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» input .Gzip
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
+>>>>>>> origin/main
       Decodes input data mx (GzipHeaderOf data) (Zlib.decode .gzip data) r :=
   decode_of input data hr .Gzip (gzipAt data 0) _ mx F (memberPeak data 0) hmx hmem
     (Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF) (decode_spec .gzip data)

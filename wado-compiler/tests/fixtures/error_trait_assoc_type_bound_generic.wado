@@ -1,0 +1,40 @@
+// A generic body owes a bound on an associated type from the bounds in force
+// alone, and an impl's method asks no more of it than its trait's does.
+
+trait Mark with () { fn mark(&self) -> i32; }
+
+impl Mark for i32 { fn mark(&self) -> i32 { return *self; } }
+
+trait Holder with () {
+    type Item;
+    fn held(&self) -> Self::Item;
+}
+
+trait Sub: Holder with () {}
+
+fn marked<H: Holder<Item: Mark>>(h: &H) -> i32 { return h.held().mark(); }
+
+fn pinned<H: Sub<Item = i32>>(h: &H) -> i32 { return h.held(); }
+
+fn forwards<H: Holder<Item: Mark>>(h: &H) -> i32 { return marked(h); }
+
+fn drops_the_bound<H: Holder>(h: &H) -> i32 { return marked(h); }
+
+fn drops_the_pin<H: Sub>(h: &H) -> i32 { return pinned(h); }
+
+trait Reads with () {
+    fn loose<H: Holder>(&self, h: &H) -> i32;
+    fn exact<H: Sub<Item = i32>>(&self, h: &H) -> i32;
+}
+
+impl Reads for i32 {
+    fn loose<H: Holder<Item: Mark>>(&self, h: &H) -> i32 { return h.held().mark(); }
+    fn exact<H: Holder<Item: Mark>>(&self, h: &H) -> i32 { return h.held().mark(); }
+}
+
+export fn run() {}
+
+__DATA__
+{
+  "compile_error": ":31:8: analysis error: type 'H::Item' does not implement trait 'Mark' required by bound on 'Holder::Item'; 21:54: type 'H::Item' does not implement trait 'Mark' required by bound on 'Holder::Item'; 23:49: type 'H' does not satisfy the associated type 'Sub::Item = i32': it is 'H::Item'"
+}

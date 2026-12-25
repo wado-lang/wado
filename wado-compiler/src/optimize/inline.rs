@@ -42,7 +42,9 @@ use crate::type_table::TypeTable;
 
 use cranelift_entity::EntityRef;
 
-use super::arena_query::{self, MarkerBuiltins, RareRuns, stmt_diverges, unreached_through};
+use super::arena_query::{
+    self, MarkerBuiltins, RareRuns, entry_functions, stmt_diverges, unreached_through,
+};
 use super::body_memo::BodyMemo;
 use super::bounds;
 use super::gate::{FunctionGate, GatedPass};
@@ -701,7 +703,7 @@ pub(super) fn call_site_size(param_count: usize) -> usize {
 
 /// What splicing a leaf at a [`Site::Cold`] may add to its caller. One
 /// instruction of code that rarely runs is nothing beside the frame the call it
-/// replaces sets up each time it does run: `low_bits` in `core:zlib`, one over
+/// replaces sets up each time it does run: `low_bits` in `core:deflate`, one over
 /// its call, ran zlib's decompress 2.4% faster spliced into its 5% path. A
 /// callee that calls on keeps a call on the cold run, and is what `cold_outline`
 /// moves out of its caller, so it takes no allowance.
@@ -2849,20 +2851,13 @@ fn inline_round(
     // Taken every round, unlike the prices below: a callee's only site is one
     // where its splice pays back.
     let call_sites = call_site_counts(&sites);
-    let cold_functions = unreached_through(project, &call_sites, |caller| {
-        live[caller]
-            .then(|| scans[caller].warm_sites.keys())
-            .into_iter()
-            .flatten()
-    });
+    let live_positions = (0..live.len()).filter(|&i| live[i]);
+    let entries = entry_functions(project, live_positions, &call_sites);
+    let cold_functions =
+        unreached_through(project, &entries, |caller| scans[caller].warm_sites.keys());
     // A function only loops reach runs once per iteration of one, so each of
     // its sites pays its call edge on every iteration, as a site in a loop does.
-    let looped = unreached_through(project, &call_sites, |caller| {
-        live[caller]
-            .then(|| &scans[caller].unlooped_callees)
-            .into_iter()
-            .flatten()
-    });
+    let looped = unreached_through(project, &entries, |caller| &scans[caller].unlooped_callees);
     let called_cold = called_cold(scans, &live, &cold_functions);
     let mut called_at = vec![ByHeat::<bool>::default(); scans.len()];
     for (caller, scan) in scans.iter().enumerate() {
@@ -2970,8 +2965,8 @@ fn inline_round(
     // charged to its callers here. Closing that takes a second lookahead level.
     //
     // Every callee is priced this way, so a wrapper reads as the bodies it
-    // splices: priced as calls, `Cpu::held` spliced its two callees' 55 into
-    // each of 400 sites of a Loam program. The thresholds are calibrated on
+    // splices: priced as calls, `CpuBackend::held` spliced its two callees' 55
+    // into each of 400 sites of a Loam program. The thresholds are calibrated on
     // these prices, not on as-written ones.
     let exec = gate.exec().clone();
     let type_table: &TypeTable = &types;

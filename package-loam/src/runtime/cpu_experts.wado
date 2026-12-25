@@ -41,14 +41,14 @@ pub affine struct HostExperts {
 impl HostExperts {
     /// `experts`, each slice along its first axis one expert's.
     pub fn of(experts: &HostWeight) -> HostExperts {
-        let bytes = experts.bytes();
+        let bytes = &experts.bytes();
         let mut stored = LinearArray64::<u8>::filled(bytes.len() as i64, 0);
         stored.copy_from(0, bytes, 0, bytes.len());
         return HostExperts { kind: experts.kind, extents: experts.extents, stored: move stored };
     }
 
     pub fn bytes(&self) -> &LinearArray64<u8> {
-        return &self.stored;
+        yield &self.stored;
     }
 
     /// Expert `expert`, as a checkpoint stores it.
@@ -163,7 +163,7 @@ impl ExpertsOnHost {
             let size = count * row;
             let mut share = LinearArray::<u8>::filled(experts.extents[0] * size, 0);
             for let e of 0..<experts.extents[0] {
-                share.copy_from(e * size, experts.bytes(), (e * experts.extents[1] + first) * row, size);
+                share.copy_from(e * size, &experts.bytes(), (e * experts.extents[1] + first) * row, size);
             }
             let mut message = encode(&Request::Hold(Hold { layer, place, kind: experts.kind, extents })).unwrap();
             message.buffers.push(SharedBytes::new(&share));
@@ -287,16 +287,16 @@ impl ExpertsOnHost {
     /// A projection of every expert of `layer`, as held at `at` among the
     /// layer's weights.
     fn projection(&self, at: &ProjectionPlaces, shape: ProjectionShape, layer: HostLayer) -> HostProjection {
-        let scales = self.of(layer, at.scales);
+        let scales = &self.of(layer, at.scales);
         return HostProjection {
-            packed: self.of(layer, at.packed).bytes(),
-            scales: scales.bytes(),
+            packed: &self.of(layer, at.packed).bytes(),
+            scales: &scales.bytes(),
             bias: match at.bias {
-                Some(b) => Option::Some(self.of(layer, b).bytes()),
+                Some(b) => Option::Some(&self.of(layer, b).bytes()),
                 null => null,
             },
             zero_points: match at.zero_points {
-                Some(z) => Option::Some(self.of(layer, z).bytes()),
+                Some(z) => Option::Some(&self.of(layer, z).bytes()),
                 null => null,
             },
             kind: scales.kind,
@@ -319,7 +319,7 @@ impl ExpertsOnHost {
         let Some(at) = self.at.get(HeldAt { layer, place }) else {
             panic(`no weight is held at place ${place} for host step ${layer.step}`);
         };
-        return &self.held[at];
+        yield &self.held[at];
     }
 }
 
@@ -449,7 +449,7 @@ fn copied(buffer: &SharedBytes) -> LinearArray64<u8> with SharedBytes {
         let n = i64::min(READ_AT_ONCE, len - from) as i32;
         let filled = read.fill(n);
         assert filled, "the host streams every byte of the buffer";
-        stored.copy_from(from, read.bytes(), read.start(), n);
+        stored.copy_from(from, &read.bytes(), read.start(), n);
         read.consume(n);
     }
     return move stored;

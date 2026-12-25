@@ -1129,15 +1129,21 @@ impl SoftCtx<'_> {
                 {
                     return;
                 }
-                // Return / Break value's top expression is a soft context.
-                if let StmtKind::Return { value: Some(v) }
-                | StmtKind::Break { value: Some(v), .. } = &body.stmts[s].kind
-                {
-                    if let Some(ve) = v.as_expr() {
-                        self.expr(body, ve, true, escapes);
+                // The value leaving is a soft context, but for a reference a
+                // `break` hands on: what follows may write through it and then
+                // read the candidate.
+                let (leaving, soft) = match body.stmts[s].kind {
+                    StmtKind::Return { value } => (value, true),
+                    StmtKind::Break { value, .. } => (value, false),
+                    _ => (None, false),
+                };
+                match leaving.and_then(Operand::as_expr) {
+                    Some(value) => {
+                        let ty = body.exprs[value].type_id;
+                        let soft = soft || !self.type_table.is_spelled_reference(ty);
+                        self.expr(body, value, soft, escapes);
                     }
-                } else {
-                    body.for_each_child(NodeRef::Stmt(s), |c| self.walk(body, c, escapes));
+                    None => body.for_each_child(node, |c| self.walk(body, c, escapes)),
                 }
             }
             NodeRef::Expr(id) => self.expr(body, id, false, escapes),

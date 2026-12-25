@@ -316,11 +316,11 @@ warns where the variable is written after that and the closure is then called.
 `Shared<T>` is for what a value cannot say: several holders of one mutable
 object. A signal copied into two closures and a graph with a cycle need it.
 
-It is an ordinary `struct` in the prelude but for one mark, which the compiler
-knows and only the prelude may write. The name of the mark is provisional:
+It is an ordinary `struct` in the prelude but for one mark, which only the
+standard library may write:
 
 ```wado
-#[identity]
+#[compiler_item("shared")]
 pub struct Shared<T> {
     pub value: T,
 }
@@ -347,7 +347,7 @@ bump(&mut hits.value); // lent as any place is
 Two cells have no `==`, which could mean either of two things. The program says
 which: `a.value == b.value` compares what they hold, and `ref_eq(&a, &b)` asks
 whether they are one. `ref_eq` takes cells and nothing else, since only a cell
-has an identity.
+has an identity. Until a reference is no type, it takes any two references.
 
 ### A place written while it is lent
 
@@ -432,8 +432,8 @@ examples there quote fixtures that compile.
 
 - [x] `move` is accepted, the corpus writes it, and then no variable moves
   without it.
-- [ ] Projections exist, and indexing goes through them.
-- [ ] `Shared<T>` is a `struct` with `value`.
+- [x] Projections exist, and indexing goes through them.
+- [x] `Shared<T>` is a `struct` with `value`.
 - [ ] A closure copies what it reads and is lent what it writes, and `fn mut` is
   gone.
 - [ ] Iterators and slices are values.
@@ -450,6 +450,27 @@ examples there quote fixtures that compile.
 
 ## Known gaps
 
+- One call lent the same place by two projections that each store a copy back
+  keeps only the later store. `f(&mut c[0], &mut c[0])` is refused where `c` is
+  a `List`, but not where the `IndexMut` is user-written. The roadmap's step
+  that makes a reference no type refuses it.
+- A projection that hands on a scalar or a `variant` it was lent, as
+  `fn same(p: &mut i32) -> &mut i32 { yield p; }` does, is an error to call with
+  a field, `same(&mut c.n)`. So is one that yields the payload a pattern binds,
+  where the payload is of such a type. The roadmap's step that makes a reference
+  no type closes both.
+- A write through `&mut c.items[i]` is lost where `items` is an `Array` of
+  scalars and the use replaces it, as growing `c` in a later argument does.
+  `lost_write` warns of it. A `List` has no such gap. The roadmap's step that
+  makes a reference no type closes it.
+- `for let v of &p()`, where `p` is a projection with statements past its
+  `yield`, runs those statements before the walk rather than after it. The
+  roadmap's step on iterators closes this.
+- A struct pattern on a cell, `let { value } = c`, is an error.
+- `&mut f().value`, where `f` returns a cell of a value replaced on assignment,
+  is an error when lent to a function that replaces it.
+- A cell of a bare `null` inside a generic `struct`, given where the same
+  `struct` of an `Option<T>` is expected, panics the compiler.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.
@@ -479,6 +500,9 @@ Once the roadmap lands:
   of the variable itself, and `fn mut`.
 - [Indexing Traits Design](./wep-2026-01-20-indexing-traits.md): every trait but
   `IndexAssign`.
+- [Associated Type Bounds](./wep-2026-12-19-associated-type-bounds.md#the-indexing-traits-on-one-element-type):
+  its indexing traits. Every one of them now extends `Index`, whose `Output` they
+  share.
 - [String Views](./wep-2026-09-13-string-slice.md): that a view shares the
   string it was taken from.
 

@@ -1,0 +1,102 @@
+// A bound may read another parameter's associated type, `E: Conv<K::Item>`,
+// whichever declaration of the call declares `K`.
+
+trait Src with () {
+    type Item;
+    fn get(&self) -> Self::Item;
+}
+
+trait Conv<T> with () {
+    fn conv(&self, v: T) -> i32;
+}
+
+trait Run with () {
+    fn run(&self) -> i32;
+}
+
+struct Ints {
+    n: i32,
+}
+
+impl Src for Ints {
+    type Item = i32;
+    fn get(&self) -> i32 { return self.n; }
+}
+
+struct Plus {}
+
+impl Conv<i32> for Plus {
+    fn conv(&self, v: i32) -> i32 { return v + 1; }
+}
+
+struct Maker<K> {
+    k: K,
+}
+
+impl<K: Src> Maker<K> {
+    fn tag<E: Conv<K::Item>>(_e: E) -> i32 { return 7; }
+    fn make<E: Conv<K::Item>>(k: K, e: E) -> i32 { return e.conv(k.get()); }
+    fn with<E: Conv<K::Item>>(&self, e: E) -> i32 { return e.conv(self.k.get()); }
+}
+
+struct Plain {}
+
+impl Plain {
+    fn both<K: Src, E: Conv<K::Item>>(&self, k: K, e: E) -> i32 { return e.conv(k.get()); }
+}
+
+struct Pair<K, E> {
+    k: Option<K>,
+    e: E,
+}
+
+impl<K, E> Pair<K, E> {
+    fn of(e: E) -> Pair<K, E> { return Pair { k: null, e }; }
+    fn put(&mut self, k: K) { self.k = Option::Some(k); }
+}
+
+impl<K: Src, E: Conv<K::Item>> Pair<K, E> {
+    fn go(&self) -> i32 {
+        if let Some(k) = &self.k { return self.e.conv(k.get()); }
+        return 0;
+    }
+}
+
+impl<K: Src, E: Conv<K::Item>> Run for Pair<K, E> {
+    fn run(&self) -> i32 { return self.go(); }
+}
+
+fn free<K: Src, E: Conv<K::Item>>(k: K, e: E) -> i32 {
+    return e.conv(k.get());
+}
+
+test "a static method reads the parameter of its impl" {
+    assert Maker::<Ints>::tag(Plus {}) == 7;
+    assert Maker::<Ints>::tag::<Plus>(Plus {}) == 7;
+    assert Maker::make(Ints { n: 1 }, Plus {}) == 2;
+}
+
+test "a method reads the parameter of its impl" {
+    let maker = Maker { k: Ints { n: 2 } };
+    assert maker.with(Plus {}) == 3;
+    assert maker.with::<Plus>(Plus {}) == 3;
+}
+
+test "a method or a function reads its own other parameter" {
+    assert Plain {}.both(Ints { n: 3 }, Plus {}) == 4;
+    assert free(Ints { n: 4 }, Plus {}) == 5;
+}
+
+test "an impl reads its own other parameter" {
+    let pair = Pair { k: Option::Some(Ints { n: 5 }), e: Plus {} };
+    assert pair.go() == 6;
+    assert pair.run() == 6;
+}
+
+test "the parameter read is settled after the call" {
+    let mut pair = Pair::of(Plus {});
+    let before = pair.run() + pair.go();
+    pair.put(Ints { n: 6 });
+    assert before == 0;
+    assert pair.run() == 7;
+}

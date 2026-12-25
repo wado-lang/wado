@@ -111,7 +111,7 @@ internal fn predicate_condition_for(
         let name = pred_fn_name(facts.predicate_fn_id(a.source.action_id));
         return Option::Some(GateCond::calling(name, `${name}(p)`));
     }
-    let rules = facts.rule_attrs();
+    let rules = &facts.rule_attrs();
     let rule = &rules[site.rule_index];
     return match translate_predicate(
         &settings.action_language,
@@ -187,20 +187,21 @@ impl DecisionPredicates {
     }
 
     pub fn at_rule(&self, rule: i32) -> &List<MetPredicate> {
-        return &self.by_rule[rule];
+        yield &self.by_rule[rule];
     }
 
     pub fn at_lr_loop(&self, rule: i32) -> &List<MetPredicate> {
-        return &self.by_lr_loop[rule];
+        yield &self.by_lr_loop[rule];
     }
 
     pub fn at_site(&self, site: i32) -> &List<MetPredicate>
         contract site >= 0, "every group and repeat is assigned a decision site before lowering"
     {
         if site >= self.by_site.len() {
-            return &NO_MET;
+            yield &NO_MET;
+        } else {
+            yield &self.by_site[site];
         }
-        return &self.by_site[site];
     }
 
     internal("./gate_conditions.wado") fn set_at_rule(&mut self, rule: i32, met: List<MetPredicate>) {

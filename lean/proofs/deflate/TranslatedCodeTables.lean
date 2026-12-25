@@ -9,10 +9,10 @@ open Wado Translated Zlib BlockWrite TranslatedStep TranslatedHuffmanTree Transl
 
 namespace TranslatedCodeTables
 
-/-- `length_codes_table`: the row of each length from 3 to 258. -/
+/-- `LENGTH_CODES`: the row of each length from 3 to 258. -/
 def lenL (l : Nat) : Nat := rowOf lengthRows (l + 3)
 
-/-- `dist_codes_table`: the row of each distance up to 256, then of every 128
+/-- `DIST_CODES`: the row of each distance up to 256, then of every 128
 past it, from the third such block on. -/
 def distL (i : Nat) : Nat :=
   if i < 256 then rowOf distanceRows (i + 1) else if i < 258 then 0 else rowOf distanceRows ((i - 256) * 128 + 1)
@@ -23,24 +23,22 @@ def distTab : Array UInt8 := ((List.range 512).map fun i => (distL i).toUInt8).t
 
 set_option maxRecDepth 100000 in
 theorem length_codes_run (mem : Mem) (F : Nat) :
-    (do let e ← «core:zlib/LENGTH_EXTRA»; «core:zlib/build_length_codes» e) mem (F + 300) =
-      .ok (⟨lenTab, 256⟩, mem) := by
+    «core:deflate/LENGTH_CODES» mem (F + 300) = .ok (⟨lenTab, 256⟩, mem) := by
   rfl
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 theorem dist_codes_run (mem : Mem) (F : Nat) :
-    (do let e ← «core:zlib/DIST_EXTRA»; «core:zlib/build_dist_codes» e) mem (F + 300) =
-      .ok (⟨distTab, 512⟩, mem) := by
+    «core:deflate/DIST_CODES» mem (F + 300) = .ok (⟨distTab, 512⟩, mem) := by
   rfl
 
 theorem length_codes_ok (F : Nat) (hF : 300 ≤ F) (H : Mem → Prop) :
-    Yields F (do let e ← «core:zlib/LENGTH_EXTRA»; «core:zlib/build_length_codes» e) ⟨lenTab, 256⟩ H := by
+    Yields F «core:deflate/LENGTH_CODES» ⟨lenTab, 256⟩ H := by
   obtain ⟨G, rfl⟩ : ∃ G, F = G + 300 := ⟨F - 300, by omega⟩
   exact fun mem _ => length_codes_run mem G
 
 theorem dist_codes_ok (F : Nat) (hF : 300 ≤ F) (H : Mem → Prop) :
-    Yields F (do let e ← «core:zlib/DIST_EXTRA»; «core:zlib/build_dist_codes» e) ⟨distTab, 512⟩ H := by
+    Yields F «core:deflate/DIST_CODES» ⟨distTab, 512⟩ H := by
   obtain ⟨G, rfl⟩ : ∃ G, F = G + 300 := ⟨F - 300, by omega⟩
   exact fun mem _ => dist_codes_run mem G
 
@@ -90,9 +88,9 @@ where
 /-- `dist_code` reads entry `d` below 256, else entry `256 + d / 128`, of `d = dist - 1`. -/
 theorem dist_code_entry (l : Lens) (L : Nat → Nat) (hold : LensHold l L 512) (hL : ∀ i, i < 512 → L i < 256)
     (dist F : Nat) (h1 : 1 ≤ dist) (h2 : dist ≤ 32768) (H : Mem → Prop) :
-    Yields F («core:zlib/dist_code» l (Int32.ofNat dist))
+    Yields F («core:deflate/dist_code» l (Int32.ofNat dist))
       (Int32.ofNat (if dist - 1 < 256 then L (dist - 1) else L (256 + (dist - 1) / 128))) H := by
-  simp only [«core:zlib/dist_code», i32_lit, i32_sub dist 1 h1, bind_pure]
+  simp only [«core:deflate/dist_code», i32_lit, i32_sub dist 1 h1, bind_pure]
   by_cases hd : dist - 1 < 256
   · simp only [i32_lt (dist - 1) 256 (by omega) (by omega), hd, decide_true, ↓reduceIte]
     refine Yields.bind (lens_get _ _ 512 hold (dist - 1) (by omega) F H) ?_
@@ -106,7 +104,7 @@ theorem dist_code_entry (l : Lens) (L : Nat → Nat) (hold : LensHold l L 512) (
 
 /-- `dist_code` reads the row of a distance from 1 to 32768. -/
 theorem dist_code_ok (dist F : Nat) (h1 : 1 ≤ dist) (h2 : dist ≤ 32768) (H : Mem → Prop) :
-    Yields F («core:zlib/dist_code» ⟨distTab, 512⟩ (Int32.ofNat dist)) (Int32.ofNat (rowOf distanceRows dist)) H := by
+    Yields F («core:deflate/dist_code» ⟨distTab, 512⟩ (Int32.ofNat dist)) (Int32.ofNat (rowOf distanceRows dist)) H := by
   have hrow := distL_row (dist - 1) (by omega)
   rw [show dist - 1 + 1 = dist by omega] at hrow
   rw [← hrow]
@@ -128,7 +126,7 @@ theorem global_bind {β : Type} (g : Wado.M Ints) (rows : List Row) (n : Nat) (f
     (H : Mem → Prop) (k : Int32 → M β) (R : β → Prop)
     (hk : ∃ b, R b ∧ Yields F (k (Int32.ofNat (f (rowAt rows c)))) b H) :
     ∃ b, R b ∧ Yields F (g >>= fun t =>
-      «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
         t (Int32.ofNat c) >>= k) b H := by
   obtain ⟨G, rfl⟩ : ∃ G, F = G + 1 := ⟨F - 1, by omega⟩
   obtain ⟨b, hb, hy⟩ := hk
@@ -137,15 +135,15 @@ theorem global_bind {β : Type} (g : Wado.M Ints) (rows : List Row) (n : Nat) (f
   exact hy
 
 theorem length_extra (F : Nat) (H : Mem → Prop) :
-    Yields (F + 1) «core:zlib/LENGTH_EXTRA» (column lengthRows 29 Row.extra) H := fun _ _ => rfl
+    Yields (F + 1) «core:deflate/LENGTH_EXTRA» (column lengthRows 29 Row.extra) H := fun _ _ => rfl
 
 theorem length_base (F : Nat) (H : Mem → Prop) :
-    Yields (F + 1) «core:zlib/LENGTH_BASE» (column lengthRows 29 Row.low) H := fun _ _ => rfl
+    Yields (F + 1) «core:deflate/LENGTH_BASE» (column lengthRows 29 Row.low) H := fun _ _ => rfl
 
 theorem dist_extra (F : Nat) (H : Mem → Prop) :
-    Yields (F + 1) «core:zlib/DIST_EXTRA» (column distanceRows 30 Row.extra) H := fun _ _ => rfl
+    Yields (F + 1) «core:deflate/DIST_EXTRA» (column distanceRows 30 Row.extra) H := fun _ _ => rfl
 
 theorem dist_base (F : Nat) (H : Mem → Prop) :
-    Yields (F + 1) «core:zlib/DIST_BASE» (column distanceRows 30 Row.low) H := fun _ _ => rfl
+    Yields (F + 1) «core:deflate/DIST_BASE» (column distanceRows 30 Row.low) H := fun _ _ => rfl
 
 end TranslatedCodeTables

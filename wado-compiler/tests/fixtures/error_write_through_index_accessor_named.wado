@@ -11,14 +11,14 @@ impl Cell {
 
 export fn run() {
     let ws: List<Cell> = [Cell { n: 1 }];
-    consume(ws.index_ref_mut(0).n);
+    consume(ws.index_mut(0).n);
     consume((&mut ws[0]).n);
-    ws.index_ref_mut(0).n = 2;
-    ws.index_ref_mut(0).reset();
+    ws.index_mut(0).n = 2;
+    ws.index_mut(0).reset();
 }
 
 __DATA__
 {
-    "compile_error": ":14:13: analysis error: cannot call `&mut self` method `index_ref_mut` on immutable 'ws'; 15:13: cannot take &mut of immutable variable 'ws'; 16:5: cannot call `&mut self` method `index_ref_mut` on immutable 'ws'; 17:5: cannot call `&mut self` method `index_ref_mut` on immutable 'ws'",
+    "compile_error": ":14:13: analysis error: cannot call `&mut self` method `index_mut` on immutable 'ws'; 15:13: cannot take &mut of immutable variable 'ws'; 16:5: cannot call `&mut self` method `index_mut` on immutable 'ws'; 17:5: cannot call `&mut self` method `index_mut` on immutable 'ws'",
     "compile_error_codes": ["IMMUTABLE_ASSIGNMENT"]
 }

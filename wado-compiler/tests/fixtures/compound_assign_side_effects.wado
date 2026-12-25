@@ -13,17 +13,15 @@ struct Cell {
     value: i32,
 }
 
-impl IndexValue<i32> for Cell {
+impl Index<i32> for Cell {
     type Output = i32;
 
-    fn index_value(&self, _idx: i32) -> Self::Output {
-        return self.value;
+    fn index(&self, _idx: i32) -> &Self::Output {
+        yield &self.value;
     }
 }
 
 impl IndexAssign<i32> for Cell {
-    type Output = i32;
-
     fn index_assign(&mut self, _idx: i32, v: Self::Output) {
         self.value = v;
     }
@@ -33,20 +31,20 @@ struct Holder {
     value: i32,
 }
 
-// A custom `IndexValue` whose `index_value()` has a side effect, so a nested
-// index read used as a subscript is observably evaluated once.
+// A custom `Index` whose `index()` has a side effect, so a nested index read
+// used as a subscript is observably evaluated once.
 global mut IDX_CALLS: i32 = 0;
 
 struct SideIndex {
     data: List<i32>,
 }
 
-impl IndexValue<i32> for SideIndex {
+impl Index<i32> for SideIndex {
     type Output = i32;
 
-    fn index_value(&self, i: i32) -> Self::Output {
+    fn index(&self, i: i32) -> &Self::Output {
         IDX_CALLS += 1;
-        return self.data[i];
+        yield &self.data[i];
     }
 }
 
@@ -163,12 +161,18 @@ struct Rack {
 
 global mut LEND_CALLS: i32 = 0;
 
-impl IndexRefMut<i32> for Rack {
+impl Index<i32> for Rack {
     type Output = Cell;
 
-    fn index_ref_mut(&mut self, i: i32) -> &mut Cell {
+    fn index(&self, i: i32) -> &Cell {
+        yield &self.cells.index(i);
+    }
+}
+
+impl IndexMut<i32> for Rack {
+    fn index_mut(&mut self, i: i32) -> &mut Cell {
         LEND_CALLS += 1;
-        return self.cells.index_ref_mut(i);
+        yield &mut self.cells.index_mut(i);
     }
 }
 

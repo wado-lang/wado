@@ -94,9 +94,9 @@ Fails with `InvalidValue` on text the field's type cannot parse, and with
 `UnexpectedType` when `T` is not a struct or has a field of a list, map,
 struct, or other variant type.
 
-#### `impl IndexValue<String> for PathParams`
+#### `impl Index<String> for PathParams`
 
-##### `fn index_value(&self, name: String) -> String`
+##### `fn index(&self, name: String) -> &String`
 
 ### `pub struct RouteMatch<H>`
 

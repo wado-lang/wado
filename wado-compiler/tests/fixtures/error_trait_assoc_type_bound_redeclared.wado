@@ -1,0 +1,28 @@
+// A bound on an associated type is on the trait's own where a supertrait
+// declares one of the same name: `Sub<Item: Mark>` says nothing of what `Base`
+// names `Item`.
+
+trait Mark with () {
+    fn mark(&self) -> i32;
+}
+
+trait Base with () {
+    type Item;
+    fn base(&self) -> Self::Item;
+}
+
+trait Sub: Base with () {
+    type Item;
+    fn sub(&self) -> Self::Item;
+}
+
+fn own<T: Sub<Item: Mark>>(t: &T) -> i32 {
+    return t.sub().mark();
+}
+
+fn inherited<T: Sub<Item: Mark>>(t: &T) -> i32 {
+    return t.base().mark();
+}
+
+__DATA__
+{"compile_error":":24:12: analysis error: no method 'mark' found on type 'T::Item'"}

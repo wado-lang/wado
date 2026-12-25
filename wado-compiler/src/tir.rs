@@ -24,7 +24,7 @@ use crate::name::{
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
 use crate::token::{Quote, Span};
-use crate::type_table::{AnonStructId, TypeTable};
+use crate::type_table::{AnonStructId, DeclaredBound, TypeTable};
 
 /// `ReflectNewtype`'s only associated type (`type Base`): what the newtype
 /// wraps. Sealed and compiler-defined, so its spelling is fixed rather than
@@ -613,15 +613,15 @@ fn deref_while(
     expr
 }
 
-/// `*expr`, of type `target`: a newtype over a reference or a cell is cast to
-/// the holder it is represented as first, which is what a `Deref` reads.
+/// `*expr`, of type `target`: a newtype over a reference is cast to the
+/// reference it is represented as first, which is what a `Deref` reads.
 fn deref_once(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
     let span = expr.span;
-    let holder = type_table.representation_head(expr.type_id);
+    let reference = type_table.representation_head(expr.type_id);
     TirExpr::new(
         TirExprKind::Unary {
             op: TirUnaryOp::Deref,
-            expr: Box::new(reinterpret(expr, holder, span)),
+            expr: Box::new(reinterpret(expr, reference, span)),
         },
         target,
         span,
@@ -667,14 +667,14 @@ pub fn deref_to_depth(expr: TirExpr, layers: usize, type_table: &TypeTable) -> T
     })
 }
 
-/// `expr` dereferenced through every reference and cell that holds what it
-/// reaches: the struct or tuple a field is read out of.
+/// `expr` dereferenced through every reference that holds what it reaches: the
+/// struct or tuple a field is read out of.
 pub fn deref_to_held(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
-    deref_while(expr, type_table, |t| type_table.ref_pointee(t))
+    deref_while(expr, type_table, |t| type_table.referent(t))
 }
 
 /// `base.<field_index>`: a step out of the struct or tuple itself, so every
-/// reference and cell `base` holds it through is dereferenced.
+/// reference `base` holds it through is dereferenced.
 pub fn field_access(
     base: TirExpr,
     field_index: u32,
@@ -736,26 +736,6 @@ pub fn wrapped_reference(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
         };
         let span = expr.span;
         expr = reinterpret(expr, base_type, span);
-    }
-    expr
-}
-
-/// `expr` as the `&mut T` a cell is stored as where it is one, or itself.
-/// Erasure leaves the cast between one type.
-pub fn cell_as_mut_ref(expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
-    let Some(reference) = type_table.cell_mut_ref(expr.type_id) else {
-        return expr;
-    };
-    let span = expr.span;
-    reinterpret(expr, reference, span)
-}
-
-/// `expr` read through every cell its references reach: each becomes the
-/// `&mut` it is stored as, until what that points at is no cell.
-pub fn through_cells(mut expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
-    while type_table.is_cell(type_table.peel_spelled_refs(expr.type_id)) {
-        let cell = type_table.spelled_ref_depth(type_table.peel_spelled_refs(expr.type_id));
-        expr = cell_as_mut_ref(deref_to_layers(expr, cell, type_table), type_table);
     }
     expr
 }
@@ -839,10 +819,6 @@ pub enum ResolvedType {
     // take that route — its null would be ambiguous.
     Ref(TypeId),
     MutRef(TypeId),
-    /// A shared cell holding the type, `Shared<T>`: one object under every
-    /// copy, which any path may write. Erasure makes it the `MutRef` it is
-    /// stored as, so nothing from lower on meets one.
-    Shared(TypeId),
     Function {
         /// `true` for `fn mut(...)` (closure type that may mutate its captures).
         /// `false` for `fn(...)` (read-only).
@@ -1036,9 +1012,9 @@ pub struct AssocTypeSig {
     /// The associated type's own parameters, in declaration order.
     pub params: Vec<TypeId>,
     /// The bounds each of [`Self::params`] declares.
-    pub param_bounds: Vec<Vec<TraitRef>>,
+    pub param_bounds: Vec<Vec<DeclaredBound>>,
     /// The bounds the associated type declares on itself (`type A: Bound`).
-    pub bounds: Vec<TraitRef>,
+    pub bounds: Vec<DeclaredBound>,
 }
 
 /// Every argument a projection names apart from its base: the associated
@@ -2390,6 +2366,7 @@ impl ExitScope {
             TirStmtKind::Break { label: None, .. } | TirStmtKind::Continue => self.loops == 0,
             TirStmtKind::Let { .. }
             | TirStmtKind::Expr(_)
+            | TirStmtKind::Yield { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Loop { .. }
@@ -2514,6 +2491,12 @@ pub enum TirStmtKind {
     Expr(TirExpr),
     Return {
         value: Option<TirExpr>,
+    },
+    /// `yield &place;` — lends the place to the projection's caller, which
+    /// runs the statements past it once its use of the place ends.
+    /// Eliminated by [`crate::projection`] before lowering.
+    Yield {
+        value: TirExpr,
     },
     /// `task return expr;` — delivers the async task result without terminating the function.
     /// Eliminated by `synthesis::cm_binding` before lower/optimize phases.
@@ -4113,6 +4096,35 @@ impl FrameLocals<'_> {
             .iter()
             .enumerate()
             .map(move |(at, local)| (u32::try_from(first + at).unwrap(), local))
+    }
+
+    /// Whether the slot `index` may be assigned again.
+    pub fn is_mut(&self, index: u32) -> bool {
+        let index = index as usize;
+        match self {
+            Self::Function { locals, .. } => locals[index].is_mut,
+            Self::Closure {
+                params,
+                body_locals,
+            } => {
+                params
+                    .get(index)
+                    .unwrap_or_else(|| &body_locals[index - params.len()])
+                    .is_mut
+            }
+        }
+    }
+
+    /// Mark the body local `index` as one assigned again.
+    pub fn make_mut(&mut self, index: u32) {
+        let index = index as usize;
+        match self {
+            Self::Function { locals, .. } => locals[index].is_mut = true,
+            Self::Closure {
+                params,
+                body_locals,
+            } => body_locals[index - params.len()].is_mut = true,
+        }
     }
 
     /// The index the next `alloc` returns.

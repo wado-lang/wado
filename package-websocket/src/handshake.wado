@@ -4,6 +4,7 @@
 
 use base64 from "core:base64";
 use { Uri } from "core:uri";
+use { DeflateParams, ExtensionOffer, is_window_bits, negotiate } from "./deflate.wado";
 use { sha1 } from "./sha1.wado";
 
 global ACCEPT_GUID: String = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -38,6 +39,9 @@ pub struct Request {
     /// The subprotocols the client offered, which `accept` holds its choice
     /// to.
     offered: List<String>,
+    /// The extensions the client offered, most preferred first (RFC 6455
+    /// §9.1).
+    extensions: List<ExtensionOffer>,
     fields: List<Field>,
     key: String,
     /// Whether the client waits for a 100 (Continue) (RFC 9110 §10.1.1).
@@ -79,11 +83,32 @@ impl Request {
         };
     }
 
+    /// The parameters of permessage-deflate to accept the handshake with, for
+    /// windows of at most 2^`max_window_bits` bytes: 8 to 15. None where the
+    /// client offers none that can be accepted (RFC 7692 §7).
+    pub fn negotiate_deflate(&self, max_window_bits: i32) -> Option<DeflateParams>
+        contract is_window_bits(max_window_bits)
+    {
+        return negotiate(&self.extensions, max_window_bits);
+    }
+
+    /// Whether `deflate` is what `negotiate_deflate` makes of this request, or
+    /// None. "Extensions not listed by the client MUST NOT be listed" (RFC 6455
+    /// §4.2.2 /extensions/).
+    pub fn offers_deflate(&self, deflate: &Option<DeflateParams>) -> bool {
+        return match deflate {
+            Some(params) => self.negotiate_deflate(params.max_window_bits) == *deflate,
+            null => true,
+        };
+    }
+
     /// The response that accepts the handshake with `protocol` as the
-    /// subprotocol (RFC 6455 §4.2.2 item 5), after the 100 (Continue) the
-    /// client waits for (RFC 9110 §7.8).
-    pub fn accept(&self, protocol: Option<String>) -> ByteList
+    /// subprotocol and `deflate` as the parameters of permessage-deflate (RFC
+    /// 6455 §4.2.2 item 5), after the 100 (Continue) the client waits for (RFC
+    /// 9110 §7.8).
+    pub fn accept(&self, protocol: Option<String>, deflate: Option<DeflateParams> = null) -> ByteList
         contract self.offers(&protocol), "the subprotocol is one the client offered"
+        contract self.offers_deflate(&deflate), "`deflate` is what `negotiate_deflate` returned"
     {
         let mut head = "";
         if self.continues {
@@ -95,6 +120,9 @@ impl Request {
         head.push_str(`Sec-WebSocket-Accept: ${accept_key(&self.key)}\r\n`);
         if let Some(p) = protocol {
             head.push_str(`Sec-WebSocket-Protocol: ${p}\r\n`);
+        }
+        if let Some(params) = deflate {
+            head.push_str(`Sec-WebSocket-Extensions: ${params.header_value()}\r\n`);
         }
         head.push_str("\r\n");
         return head.bytes().collect();
@@ -367,8 +395,8 @@ fn parse(head: &ByteList) -> Result<Request, Refusal> {
         return Err(refuse(400, "Sec-WebSocket-Key is not 16 bytes of base64"));
     }
     let offered = protocols(&fields)?;
-    extensions(&fields)?;
-    return Ok(Request { target, host, offered, fields, key, continues });
+    let extensions = extensions(&fields)?;
+    return Ok(Request { target, host, offered, extensions, fields, key, continues });
 }
 
 variant TargetForm {
@@ -684,8 +712,7 @@ variant ExtensionItem {
 /// RFC 6455 §9.1: `extension-list = 1#extension`, `extension = extension-token
 /// *( ";" extension-param )`, `extension-param = token [ "=" (token |
 /// quoted-string) ]`, a quoted value conforming to `token` once unescaped.
-/// None is accepted, so the response lists none (§4.2.2 /extensions/).
-fn extensions(fields: &List<Field>) -> Result<(), Refusal> {
+fn extensions(fields: &List<Field>) -> Result<List<ExtensionOffer>, Refusal> {
     let mut value: ByteList = [];
     let mut any = false;
     for let field of fields {
@@ -698,51 +725,65 @@ fn extensions(fields: &List<Field>) -> Result<(), Refusal> {
         }
     }
     if !any {
-        return Ok(());
+        return Ok([]);
     }
-    let Some(items) = extension_items(&value) else {
+    let Some(offers) = extension_list(&value) else {
         return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
     };
+    if offers.is_empty() {
+        return Err(refuse(400, "Sec-WebSocket-Extensions lists nothing"));
+    }
+    return Ok(offers);
+}
+
+/// The members of an `extension-list`, empty ones left out; None where it
+/// breaks its grammar.
+fn extension_list(value: &ByteList) -> Option<List<ExtensionOffer>> {
+    let items = extension_items(value)?;
+    let mut offers: List<ExtensionOffer> = [];
     let mut i = 0;
-    let mut count = 0;
     while i < items.len() {
         if items[i] matches { Separator(b',') } {
             i += 1;
             continue;
         }
-        if !items[i] matches { Token(_) } {
-            return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
-        }
+        let Token(name) = items[i] else {
+            return null;
+        };
         i += 1;
-        count += 1;
+        let mut params: List<[String, Option<String>]> = [];
         while i < items.len() && items[i] matches { Separator(b';') } {
             i += 1;
-            if !(i < items.len() && items[i] matches { Token(_) }) {
-                return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
+            if i == items.len() {
+                return null;
             }
+            let Token(param) = items[i] else {
+                return null;
+            };
             i += 1;
+            let mut param_value: Option<String> = null;
             if i < items.len() && items[i] matches { Separator(b'=') } {
                 i += 1;
-                let valid = i < items.len()
-                    && match items[i] {
-                        Token(_) => true,
-                        Quoted(text) => is_token(&text),
-                        _ => false,
-                    };
-                if !valid {
-                    return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
+                if i == items.len() {
+                    return null;
                 }
+                param_value = match items[i] {
+                    Token(text) => Option::Some(text),
+                    Quoted(text) && is_token(&text) => Option::Some(text),
+                    _ => {
+                        return null;
+                    },
+                };
                 i += 1;
             }
+            params.push([param, param_value]);
         }
         if i < items.len() && !items[i] matches { Separator(b',') } {
-            return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
+            return null;
         }
+        offers.push(ExtensionOffer { name, params });
     }
-    if count == 0 {
-        return Err(refuse(400, "Sec-WebSocket-Extensions lists nothing"));
-    }
-    return Ok(());
+    return Option::Some(offers);
 }
 
 /// Splits a value into tokens, quoted-strings and separators, skipping the

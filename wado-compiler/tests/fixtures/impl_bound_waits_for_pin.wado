@@ -1,0 +1,54 @@
+// A bound naming a parameter only a pin supplies is asked once the pin has
+// answered, wherever the header writes the two.
+trait Convert<T> with () { fn convert(&self) -> T; }
+trait Source with () { type Out; fn out(&self) -> Self::Out; }
+trait Holder with () {
+    type Left;
+    type Right;
+    fn left(&self) -> Self::Left;
+    fn right(&self) -> Self::Right;
+}
+
+struct Both { n: i32 }
+impl Convert<i32> for Both { fn convert(&self) -> i32 { return self.n; } }
+impl Source for Both { type Out = i32; fn out(&self) -> i32 { return self.n; } }
+
+struct Texts { n: i32 }
+impl Convert<String> for Texts { fn convert(&self) -> String { return `${self.n}`; } }
+
+struct Pair<X, Y> { x: X, y: Y }
+impl<X, Y> Holder for Pair<X, Y> {
+    type Left = X;
+    type Right = Y;
+    fn left(&self) -> X { return self.x; }
+    fn right(&self) -> Y { return self.y; }
+}
+
+trait Beside with () { fn beside(&self) -> i32; }
+impl<T: Convert<U> + Source<Out = U>, U> Beside for T {
+    fn beside(&self) -> i32 { return 1; }
+}
+
+trait Across with () { fn across(&self) -> i32; }
+impl<X: Convert<U>, Y: Source<Out = U>, U> Across for Pair<X, Y> {
+    fn across(&self) -> i32 { return 2; }
+}
+
+trait Nested with () { fn nested(&self) -> i32; }
+impl<T: Holder<Left: Convert<U>, Right: Source<Out = U>>, U> Nested for T {
+    fn nested(&self) -> i32 { return 3; }
+}
+impl Nested for Pair<Texts, Both> { fn nested(&self) -> i32 { return 4; } }
+
+fn ask<T: Nested>(t: &T) -> i32 { return t.nested(); }
+
+test {
+    let both = Both { n: 1 };
+    assert both.beside() == 1;
+    let pair = Pair { x: both, y: both };
+    assert pair.across() == 2;
+    assert pair.nested() == 3;
+    assert ask(&pair) == 3;
+    // `Texts` converts to `String` alone, so the blanket misses this one.
+    assert ask(&Pair { x: Texts { n: 1 }, y: both }) == 4;
+}

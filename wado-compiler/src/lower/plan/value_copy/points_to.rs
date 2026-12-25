@@ -1751,7 +1751,7 @@ impl Builder<'_> {
                 }
                 None
             }
-            TirStmtKind::TaskReturn { value } => {
+            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
                 if let Some(v) = self.eval(value) {
                     self.g.copy(v, self.return_to);
                 }

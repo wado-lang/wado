@@ -1,149 +1,20 @@
 #![no_prelude]
 #![stdlib("core:prelude/shared.wado")]
 
-use {
-    Add,
-    BitAnd,
-    BitNot,
-    BitOr,
-    BitXor,
-    Default,
-    Div,
-    Eq,
-    Inspect,
-    Mul,
-    Neg,
-    Ord,
-    Ordering,
-    Rem,
-    Shl,
-    Shr,
-    Sub,
-} from "core:prelude/traits.wado";
+use { Default, Inspect } from "core:prelude/traits.wado";
 use { Formatter } from "core:prelude/format.wado";
 
-/// A value that is one object under every copy. `*c` is the place it holds,
+/// A value that is one object under every copy. `value` is the place it holds,
 /// written through a `&` and without `mut`.
 #[compiler_item("shared")]
-pub type Shared<T>;
+pub struct Shared<T> {
+    pub value: T,
+}
 
 impl<T> Shared<T> {
-    /// Puts `value` into a new cell. Nothing else makes one, so no cell
-    /// aliases a variable or a field.
+    /// Puts `value` into a new cell.
     pub fn new(value: T) -> Shared<T> {
-        let mut held = value;
-        return &mut held as Shared<T>;
-    }
-}
-
-impl<T: Eq> Eq for Shared<T> {
-    pub fn eq(&self, other: &Self) -> bool {
-        return **self == **other;
-    }
-}
-
-// A pair of cells has every operator what they hold has, and answers what it
-// answers, as a pair of references does.
-
-impl<T: Ord> Ord for Shared<T> {
-    pub fn cmp(&self, other: &Self) -> Ordering {
-        return (**self).cmp(&**other);
-    }
-}
-
-impl<T: Add<R>, R> Add<Shared<R>> for Shared<T> {
-    type Output = T::Output;
-
-    pub fn add(&self, rhs: &Shared<R>) -> T::Output {
-        return **self + **rhs;
-    }
-}
-
-impl<T: Sub<R>, R> Sub<Shared<R>> for Shared<T> {
-    type Output = T::Output;
-
-    pub fn sub(&self, rhs: &Shared<R>) -> T::Output {
-        return **self - **rhs;
-    }
-}
-
-impl<T: Mul<R>, R> Mul<Shared<R>> for Shared<T> {
-    type Output = T::Output;
-
-    pub fn mul(&self, rhs: &Shared<R>) -> T::Output {
-        return **self * **rhs;
-    }
-}
-
-impl<T: Div<R>, R> Div<Shared<R>> for Shared<T> {
-    type Output = T::Output;
-
-    pub fn div(&self, rhs: &Shared<R>) -> T::Output {
-        return **self / **rhs;
-    }
-}
-
-impl<T: Rem<R>, R> Rem<Shared<R>> for Shared<T> {
-    type Output = T::Output;
-
-    pub fn rem(&self, rhs: &Shared<R>) -> T::Output {
-        return **self % **rhs;
-    }
-}
-
-impl<T: BitAnd<R>, R> BitAnd<Shared<R>> for Shared<T> {
-    type Output = T::Output;
-
-    pub fn bitand(&self, rhs: &Shared<R>) -> T::Output {
-        return **self & **rhs;
-    }
-}
-
-impl<T: BitOr<R>, R> BitOr<Shared<R>> for Shared<T> {
-    type Output = T::Output;
-
-    pub fn bitor(&self, rhs: &Shared<R>) -> T::Output {
-        return **self | **rhs;
-    }
-}
-
-impl<T: BitXor<R>, R> BitXor<Shared<R>> for Shared<T> {
-    type Output = T::Output;
-
-    pub fn bitxor(&self, rhs: &Shared<R>) -> T::Output {
-        return **self ^ **rhs;
-    }
-}
-
-impl<T: Shl<R>, R> Shl<Shared<R>> for Shared<T> {
-    type Output = T::Output;
-
-    pub fn shl(&self, rhs: &Shared<R>) -> T::Output {
-        return **self << **rhs;
-    }
-}
-
-impl<T: Shr<R>, R> Shr<Shared<R>> for Shared<T> {
-    type Output = T::Output;
-
-    pub fn shr(&self, rhs: &Shared<R>) -> T::Output {
-        return **self >> **rhs;
-    }
-}
-
-impl<T: Neg> Neg for Shared<T> {
-    type Output = T::Output;
-
-    pub fn neg(&self) -> T::Output {
-        return -**self;
-    }
-}
-
-impl<T: BitNot> BitNot for Shared<T> {
-    type Output = T::Output;
-
-    pub fn bitnot(&self) -> T::Output {
-        return ~**self;
+        return Shared { value };
     }
 }
 
@@ -156,7 +27,7 @@ impl<T: Default> Default for Shared<T> {
 impl<T: Inspect> Inspect for Shared<T> {
     pub fn inspect(&self, f: &mut Formatter) {
         f.write_str("Shared(");
-        (**self).inspect(f);
+        self.value.inspect(f);
         f.write_str(")");
     }
 }

@@ -1,0 +1,31 @@
+// A supertrait reached twice, one clause bounding its associated type, is still
+// one supertrait: a pin through both is held to the impl.
+
+trait Base with () { type Item; fn item(&self) -> Self::Item; }
+
+trait Left: Base<Item: Eq> with () {}
+
+trait Right: Base with () {}
+
+trait Both: Left + Right with () {}
+
+struct Num { n: i32 }
+
+impl Base for Num { type Item = i32; fn item(&self) -> i32 { return self.n; } }
+
+impl Left for Num {}
+
+impl Right for Num {}
+
+impl Both for Num {}
+
+fn item<T: Both<Item = String>>(t: &T) -> String { return t.item(); }
+
+export fn run() {
+    item(&Num { n: 1 });
+}
+
+__DATA__
+{
+  "compile_error": ":25:5: analysis error: type 'Num' does not satisfy the associated type 'Both::Item = String': it is 'i32'"
+}

@@ -3,7 +3,7 @@
 //! file compiles the runtime again, and Kiln reads each model file once per
 //! file, so the other forms of these two models live in other files.
 
-use { Cpu, Sampling, Tensor } from "wado-lang:loam";
+use { CpuBackend, Sampling, Tensor } from "wado-lang:loam";
 use { HashMap } from "core:collections";
 use { assert_close, ints_of, tensor_of } from "./oracle.wado";
 use decoding from "../models/tiny-gpt2/merged/model.onnx"
@@ -63,7 +63,12 @@ fn branch(cached: bool) -> Tensor<bool, [decoding::UseCacheBranch0]> {
     };
 }
 
-fn alone(cpu: &mut Cpu, model: &mut decoding::Model<Cpu>, prompt: List<i64>, sampling: &Sampling) -> List<i64> {
+fn alone(
+    cpu: &mut CpuBackend,
+    model: &mut decoding::Model<CpuBackend>,
+    prompt: List<i64>,
+    sampling: &Sampling,
+) -> List<i64> {
     let first = decoding::compute(
         cpu,
         &ids(prompt),
@@ -89,7 +94,7 @@ fn alone(cpu: &mut Cpu, model: &mut decoding::Model<Cpu>, prompt: List<i64>, sam
 }
 
 test "requests in slots of a branching decoder each pick the tokens they pick alone" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let mut model = decoding::Model::new(decoding::Params::embedded(cpu));
     let prompts: List<List<i64>> = [
         [1, 5, 42, 7, 9],
@@ -133,7 +138,7 @@ fn reproduces(input_ids: ByteList, attention_mask: ByteList, logits: ByteList) {
     let [kept, kept_extents] = ints_of(attention_mask);
     let [want, want_extents] = tensor_of(logits);
 
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = sharded::Model::new(sharded::Params::load(&mut cpu, &every_shard()).unwrap());
     let got = sharded::compute(
         &mut cpu,
@@ -165,6 +170,6 @@ test "and for seven" {
 test "a shard left out of the load is named before any weight is read" {
     let mut given = every_shard();
     given.remove("model-00003-of-00003.safetensors");
-    let e = sharded::Params::load(&mut Cpu {}, &given).unwrap_err();
+    let e = sharded::Params::load(&mut CpuBackend {}, &given).unwrap_err();
     assert `${e}` == "model-00003-of-00003.safetensors: not given";
 }

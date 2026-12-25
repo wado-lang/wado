@@ -1027,7 +1027,7 @@ fn run_optimization_passes(
                 }};
             }
             // Container SROA must run before inline in each iteration: inline
-            // expands `IndexValue::index_value` and friends into raw
+            // expands `Index::index` and friends into raw
             // `builtin::array_get_value` + field-access pairs, after which the method-call
             // shape this pass keys on is gone. Running early also catches the `[]`
             // desugaring while its inner `Constructor` is still a plain `Call`.
@@ -1265,7 +1265,10 @@ fn settle_after_loop(
     // `wir_optimize::const_global`; the final `run_dce` reclaims the dead
     // binding locals.
     run_pass("nir/const_object_globalization", project, profiler, |p| {
-        globalize_const_objects(p, exec)
+        let mut reachability = ReachabilityCache::default();
+        let live =
+            dce::reachable_function_positions(p, descriptor_cache, &mut reachability, exec, []);
+        globalize_const_objects(p, &live, exec)
     });
     // Clean up after globalization: fold the `global:X.used` length reads it
     // exposes (recovered via `const_folding`'s `GlobalFieldEnv`) and prune the

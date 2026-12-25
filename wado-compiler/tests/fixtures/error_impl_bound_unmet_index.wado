@@ -1,5 +1,5 @@
 // A subscript whose only impl has a bound the key does not meet reports that
-// bound, not an absent `IndexValue`, and an assignment through it reports
+// bound, not an absent `Index`, and an assignment through it reports
 // nothing more. An assignment's own `IndexAssign` impl reports its bound too.
 
 use { HashMap } from "core:collections";
@@ -18,11 +18,11 @@ struct Wrap<T> {
     v: T,
 }
 
-impl<T: Tag> IndexValue<i32> for Wrap<T> {
+impl<T: Tag> Index<i32> for Wrap<T> {
     type Output = i32;
 
-    fn index_value(&self, i: i32) -> i32 {
-        return i;
+    fn index(&self, i: i32) -> &i32 {
+        yield &i;
     }
 }
 
@@ -34,11 +34,11 @@ struct Sink<T> {
     v: T,
 }
 
-impl<T: Tag> IndexAssign<i32> for Sink<T> {
+impl<T> Index<i32> for Sink<T> {
     type Output = i32;
-
-    fn index_assign(&mut self, i: i32, value: i32) {}
+    fn index(&self, i: i32) -> &i32 { yield &i; }
 }
+impl<T: Tag> IndexAssign<i32> for Sink<T> { fn index_assign(&mut self, i: i32, value: i32) {} }
 
 test {
     let w = Wrap { v: "s" };
@@ -53,5 +53,5 @@ test {
 __DATA__
 {
     "compile_error": ":45:13: analysis error: type 'String' does not implement trait 'Tag' required by bound on 'T'; 46:17: type 'Point' does not implement trait 'Hash' required by bound on 'K'\n  note: `Point` does not implement `Hash` because field `x` of type `fn() -> i32` does not implement `Hash`; 47:5: type 'Point' does not implement trait 'Hash' required by bound on 'K'\n  note: `Point` does not implement `Hash` because field `x` of type `fn() -> i32` does not implement `Hash`; 48:13: type 'Point' does not implement trait 'Hash' required by bound on 'K'\n  note: `Point` does not implement `Hash` because field `x` of type `fn() -> i32` does not implement `Hash`; 50:5: type 'String' does not implement trait 'Tag' required by bound on 'T'",
-    "compile_errors_not_contains": ["IndexValue", "not a place"]
+    "compile_errors_not_contains": ["implement Index","not a place"]
 }

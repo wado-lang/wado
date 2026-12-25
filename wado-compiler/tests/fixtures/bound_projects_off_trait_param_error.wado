@@ -1,0 +1,32 @@
+// An inherited method's bound is reported at the argument the implementation
+// gives the trait.
+
+trait Src with () { type Item; fn get(&self) -> Self::Item; }
+trait Conv<T> with () { fn conv(&self, v: T) -> i32; }
+
+struct Ints { n: i32 }
+impl Src for Ints { type Item = i32; fn get(&self) -> i32 { return self.n; } }
+
+struct Plus {}
+impl Conv<i32> for Plus { fn conv(&self, v: i32) -> i32 { return v + 1; } }
+impl Conv<Ints> for Plus { fn conv(&self, v: Ints) -> i32 { return v.n + 10; } }
+
+struct Not {}
+
+trait Run<K: Src> with () {
+    fn run<E: Conv<K::Item>>(&self, k: K, e: E) -> i32 { return e.conv(k.get()); }
+    fn st<E: Conv<K::Item>>(k: K, e: E) -> i32 { return e.conv(k.get()); }
+}
+struct A {}
+impl Run<Ints> for A {}
+
+test {
+    A {}.run(Ints { n: 1 }, Not {});
+    A::st(Ints { n: 1 }, Not {});
+}
+
+__DATA__
+{
+    "compile_error": "type 'Not' does not implement trait 'Conv<i32>' required by bound on 'E'",
+    "compile_error_count": 2
+}

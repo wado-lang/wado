@@ -7,9 +7,10 @@
 
 use crate::ast;
 use crate::compiler_host::CompilerHost;
-use crate::tir::{EffectRef, ResolvedType, StructDef, TypeArgMap, TypeId};
+use crate::tir::{EffectRef, ResolvedType, StructDef, TypeId};
 
 use super::Elaborator;
+use super::sig::HeaderFill;
 use super::types::{FunctionContext, TypeError};
 use super::tysys::TypeSystem;
 use crate::defs::DefId;
@@ -346,14 +347,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !defs.kind(trait_ref).is_effect() {
                 continue;
             }
-            let Some(slots) = self.handler_slots(impl_def, handler_type) else {
+            let Some(fill) = self.handler_fill(impl_def, handler_type) else {
                 continue;
             };
             let type_args = self
                 .tysys
                 .signatures
                 .impl_sig(impl_def)
-                .instantiate_slots(&self.tysys.type_table, &slots)
+                .instantiate(&self.tysys.type_table, &fill)
                 .trait_type_args;
             // A block answers only where the order selects it for the
             // handler: a sibling written for another instance (`Ctx<u8>`
@@ -387,13 +388,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         (out, ties)
     }
 
-    /// Block `impl_def`'s slots bound by its target matching `handler_type`;
+    /// Block `impl_def`'s header where its target matches `handler_type`;
     /// `None` where the target names another instance (`Ctx<u8>` for a
     /// `Ctx<i32>` handler).
-    fn handler_slots(&self, impl_def: DefId, handler_type: TypeId) -> Option<TypeArgMap> {
+    fn handler_fill(&self, impl_def: DefId, handler_type: TypeId) -> Option<HeaderFill> {
         let ask = ImplAsk::receiver(handler_type);
         match self.tysys.impl_reach(&self.annotate_ctx, impl_def, ask) {
-            ImplReach::Binds(slots) => Some(slots),
+            ImplReach::Binds(slots) => Some(self.tysys.header_fill(impl_def, ask, slots)),
             ImplReach::Misses => None,
         }
     }
@@ -453,7 +454,6 @@ fn describe_resolved_type_kind(ty: &ResolvedType) -> String {
         ResolvedType::Function { .. } => "function type".to_string(),
         ResolvedType::Ref(_) | ResolvedType::MutRef(_) => "nested reference type".to_string(),
         ResolvedType::BuiltinArray(_) => "array".to_string(),
-        ResolvedType::Shared(_) => "shared cell".to_string(),
         ResolvedType::TypePack { .. } => "type pack".to_string(),
         ResolvedType::Unit => "unit".to_string(),
         ResolvedType::Never => "never".to_string(),

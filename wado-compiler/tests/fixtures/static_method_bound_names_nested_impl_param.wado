@@ -1,0 +1,21 @@
+// A static's own bound reads the impl's parameter where the target nests it:
+// `T` of `impl<T> Bx<List<T>>` is the element, not the `List<T>` that `Bx` takes.
+trait Uses<X> with () { fn uses(&self) -> i32; }
+struct Plus {}
+impl Uses<i32> for Plus { fn uses(&self) -> i32 { return 5; } }
+
+struct Bx<T> { t: T }
+impl<T> Bx<List<T>> {
+    fn tag<U: Uses<T>>(_t: List<T>, u: U) -> i32 { return u.uses(); }
+    fn go<U: Uses<T>>(&self, u: U) -> i32 { return u.uses(); }
+    fn none<U: Uses<T>>(u: U) -> i32 { return u.uses(); }
+}
+
+test {
+    let xs: List<i32> = [1];
+    assert Bx::tag(xs, Plus {}) == 5;
+    assert Bx::<List<i32>>::tag(xs, Plus {}) == 5;
+    assert Bx::<List<i32>>::tag::<Plus>(xs, Plus {}) == 5;
+    assert Bx::<List<i32>>::none(Plus {}) == 5;
+    assert Bx { t: xs }.go(Plus {}) == 5;
+}

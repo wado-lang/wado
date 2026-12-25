@@ -360,12 +360,20 @@ impl<'a> Resolver<'a> {
             // of the one parameter its result is part of, one `Index` further
             // in. `Index` is the honest selector: the index is a runtime value,
             // so which component it lands on is not known here.
+            //
+            // A builtin declared to return a reference refers to that slot,
+            // so the slot's type is what the reference refers to.
             TirExprKind::Call { func, args, .. } if self.builtins.declares(&**func) => {
                 match self.builtins.part_of_params(&**func) {
-                    Some(&[p]) => self.part(
-                        self.project(arg_at(func, args, p), Selector::Index),
-                        expr.type_id,
-                    ),
+                    Some(&[p]) => {
+                        let refers = (self.builtins.get(&**func))
+                            .is_some_and(|declaration| declaration.returns_reference);
+                        let slot = refers
+                            .then(|| self.type_table.referent(expr.type_id))
+                            .flatten()
+                            .unwrap_or(expr.type_id);
+                        self.part(self.project(arg_at(func, args, p), Selector::Index), slot)
+                    }
                     // `builtin::select` hands back one of two, naming neither.
                     _ => self.unclassified(expr),
                 }

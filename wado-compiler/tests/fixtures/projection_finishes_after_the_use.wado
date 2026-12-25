@@ -1,0 +1,135 @@
+// What a projection has left past its `yield` runs once the use of its call
+// ends, by whichever way out.
+
+struct Point { x: i32, y: i32 }
+
+struct Log { entries: List<String>, at: Point }
+
+impl Log {
+    fn new() -> Log {
+        return Log { entries: [], at: Point { x: 0, y: 0 } };
+    }
+
+    fn lent(&mut self, name: String) -> &mut Point {
+        self.entries.push(`start ${name}`);
+        let before = self.at.x;
+        yield &mut self.at;
+        self.entries.push(`end ${name}: ${before} -> ${self.at.x}`);
+    }
+
+    fn either(&mut self, first: bool) -> &mut Point {
+        if first {
+            let note = "first";
+            yield &mut self.at;
+            self.entries.push(note);
+        } else {
+            let count = 2;
+            yield &mut self.at;
+            self.entries.push(`other ${count}`);
+        }
+        self.entries.push("both");
+    }
+
+    fn searched(&mut self, limit: i32) -> &mut Point {
+        for let mut i = 0; ; i += 1 {
+            if i == limit {
+                yield &mut self.at;
+                self.entries.push(`left at ${i}`);
+                break;
+            }
+        }
+        self.entries.push("after the loop");
+    }
+
+    fn through(&mut self) -> &mut i32 {
+        yield &mut self.lent("inner").x;
+        self.entries.push("outer end");
+    }
+}
+
+fn set(p: &mut Point, x: i32) -> i32 {
+    p.x = x;
+    return x * 2;
+}
+
+fn joined(log: &Log) -> String {
+    return log.entries.join(", ");
+}
+
+test "after the statement" {
+    let mut log = Log::new();
+    log.lent("a").x = 5;
+    assert joined(&log) == "start a, end a: 0 -> 5";
+}
+
+test "after the call that borrows it, before the rest of the expression" {
+    let mut log = Log::new();
+    let sum = set(&mut log.lent("a"), 3) + log.entries.len();
+    assert sum == 8;
+    assert joined(&log) == "start a, end a: 0 -> 3";
+}
+
+test "a read ends the use" {
+    let mut log = Log::new();
+    let x = [log.lent("a").x, log.entries.len()];
+    assert x.1 == 2;
+}
+
+test "each path runs its own rest" {
+    let mut log = Log::new();
+    log.either(true).x = 1;
+    log.either(false).x = 2;
+    assert joined(&log) == "first, both, other 2, both";
+}
+
+test "out of a loop" {
+    let mut log = Log::new();
+    log.searched(3).x = 1;
+    assert joined(&log) == "left at 3, after the loop";
+}
+
+test "the inner finishes before the outer goes on" {
+    let mut log = Log::new();
+    log.through() += 4;
+    assert log.at.x == 4;
+    assert joined(&log) == "start inner, end inner: 0 -> 4, outer end";
+}
+
+fn returned(log: &mut Log) -> i32 {
+    match &mut log.lent("a") {
+        p => {
+            p.x = 8;
+            return p.x + 1;
+        },
+    }
+}
+
+fn tried(log: &mut Log, step: Result<i32, String>) -> Result<i32, String> {
+    let n = set(&mut log.lent("a"), step?);
+    return Ok(n);
+}
+
+test "a return and a `?` finish it" {
+    let mut log = Log::new();
+    assert returned(&mut log) == 9;
+    assert joined(&log) == "start a, end a: 0 -> 8";
+    let mut other = Log::new();
+    assert tried(&mut other, Err("no")) matches { Err(_) };
+    assert joined(&other) == "start a, end a: 0 -> 0";
+}
+
+test "a break and a continue finish it" {
+    let mut log = Log::new();
+    for let i of 0..<3 {
+        match &mut log.lent(`${i}`) {
+            p => {
+                if i == 0 {
+                    continue;
+                }
+                p.x = i;
+                break;
+            },
+        }
+    }
+    assert joined(&log) == "start 0, end 0: 0 -> 0, start 1, end 1: 0 -> 1";
+}

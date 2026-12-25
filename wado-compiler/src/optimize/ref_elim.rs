@@ -6,8 +6,6 @@
 //! referent is then stored unresolved and resolved during the transform, so a
 //! transitive `let r2 = &r1.field` survives `r1`'s removal.
 
-use std::cell::RefCell;
-
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir::NirUnaryOp;
 use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
@@ -57,11 +55,10 @@ pub(super) struct RefElimRule {
     /// `let r = &E` bindings (see [`RefInfo::eliminable`]).
     refs: IndexMap<u32, RefInfo>,
     /// `let r = &literal` bindings read only as `*r`; value is the source
-    /// literal expression.
+    /// literal expression. It is bound by value where it stands, since moving it
+    /// to the `*r` would read its operands after whatever writes them in
+    /// between.
     deref_sources: IndexMap<u32, ExprId>,
-    /// The local each `deref_sources` entry binds its literal to by value,
-    /// minted by whichever of its `let` and its `*r` the engine reaches first.
-    deref_values: RefCell<IndexMap<u32, u32>>,
 }
 
 /// Build a [`RefElimRule`] for one function from its pristine body.
@@ -119,19 +116,35 @@ pub(super) fn build_ref_elim(
     RefElimRule {
         refs,
         deref_sources,
-        deref_values: RefCell::default(),
     }
 }
 
 impl RefElimRule {
-    /// The local `let r = &literal` binds its literal to by value. The literal
-    /// stays where it stands, since moving it to the `*r` would read its
-    /// operands after whatever writes them in between.
-    fn deref_value(&self, engine: &mut Engine, r: u32) -> u32 {
-        *self.deref_values.borrow_mut().entry(r).or_insert_with(|| {
-            let source_type = engine.body.exprs[self.deref_sources[&r]].type_id;
-            engine.alloc_minted_local("deref_value", source_type, false)
-        })
+    /// Replace `read`, one of the eliminable ref `r`.
+    fn replace_read(&self, engine: &mut Engine, read: ExprId, r: u32) {
+        let info = &self.refs[&r];
+        match ref_use(engine, read) {
+            RefUse::Field => self.splice_referent(engine, read, r),
+            RefUse::Deref(whole) => {
+                assert!(info.derefs_to_place, "`*r` survives only where it may");
+                self.splice_referent(engine, whole, r);
+            }
+            // `&E` taken again.
+            RefUse::Argument => {
+                assert!(
+                    info.passes_whole,
+                    "a call takes `r` whole only where it may"
+                );
+                let resolved = resolve_via_engine(engine, info.referent_e, &self.refs);
+                engine.replace_expr_kind(
+                    read,
+                    ExprKind::Unary {
+                        op: info.borrow,
+                        expr: resolved.into(),
+                    },
+                );
+            }
+        }
     }
 
     /// Replace `target` with the place the eliminable ref `r` names, typed as
@@ -160,6 +173,9 @@ impl Rule for RefElimRule {
                 continue;
             };
             if self.refs.get(&local_index).is_some_and(|i| i.eliminable) {
+                replace_reads(engine, local_index, |engine, read| {
+                    self.replace_read(engine, read, local_index);
+                });
                 changed = true;
                 continue;
             }
@@ -167,7 +183,18 @@ impl Rule for RefElimRule {
                 kept.push(s);
                 continue;
             };
-            let value = self.deref_value(engine, local_index);
+            let value = engine.alloc_minted_local(
+                "deref_value",
+                engine.body.exprs[source_e].type_id,
+                false,
+            );
+            replace_reads(engine, local_index, |engine, read| {
+                let RefUse::Deref(whole) = ref_use(engine, read) else {
+                    unreachable!("a deref-only reference is read through `*r` alone");
+                };
+                let name = engine.local_name(value);
+                engine.replace_expr_kind(whole, ExprKind::Local { index: value, name });
+            });
             let binding = StmtKind::Let {
                 name: engine.local_name(value),
                 local_index: value,
@@ -185,84 +212,47 @@ impl Rule for RefElimRule {
         }
         changed
     }
+}
 
-    fn apply_expr(&self, engine: &mut Engine, id: ExprId) -> bool {
-        match &engine.body.exprs[id].kind {
-            // `r.field` for an eliminable ref `r` → resolved referent.
-            ExprKind::FieldAccess { expr: inner, .. } => {
-                // A promoted `Operand::Value` receiver is no eliminable ref local.
-                let Some(inner_e) = inner.as_expr() else {
-                    return false;
-                };
-                let ExprKind::Local { index, .. } = &engine.body.exprs[inner_e].kind else {
-                    return false;
-                };
-                let index = *index;
-                if !self.refs.get(&index).is_some_and(|i| i.eliminable) {
-                    return false;
-                }
-                self.splice_referent(engine, inner_e, index);
-                true
-            }
-            // `r` handed whole to a call → `&E` taken again.
-            ExprKind::Local { index, .. } => {
-                let index = *index;
-                let Some(info) = self.refs.get(&index).filter(|i| i.eliminable) else {
-                    return false;
-                };
-                let Some(NodeRef::Expr(parent)) = engine.parent_of(NodeRef::Expr(id)) else {
-                    return false;
-                };
-                if !matches!(engine.body.exprs[parent].kind, ExprKind::Call { .. }) {
-                    return false;
-                }
-                assert!(
-                    info.passes_whole,
-                    "a call takes `r` whole only where it may"
-                );
-                let borrow = info.borrow;
-                let resolved = resolve_via_engine(engine, info.referent_e, &self.refs);
-                engine.replace_expr_kind(
-                    id,
-                    ExprKind::Unary {
-                        op: borrow,
-                        expr: resolved.into(),
-                    },
-                );
-                true
-            }
-            // `*r` → the place `r` names, or a deref-only `r`'s literal binding.
-            ExprKind::Unary {
-                op: NirUnaryOp::Deref,
-                expr: inner,
-            } => {
-                let inner = *inner;
-                // A promoted `Operand::Value` inner names no local — no rewrite.
-                let Some(inner_e) = inner.as_expr() else {
-                    return false;
-                };
-                let ExprKind::Local { index, .. } = &engine.body.exprs[inner_e].kind else {
-                    return false;
-                };
-                let index = *index;
-                if let Some(info) = self.refs.get(&index).filter(|i| i.eliminable) {
-                    assert!(info.derefs_to_place, "`*r` survives only where it may");
-                    self.splice_referent(engine, id, index);
-                    return true;
-                }
-                if !self.deref_sources.contains_key(&index) {
-                    return false;
-                }
-                let value = self.deref_value(engine, index);
-                let read = ExprKind::Local {
-                    index: value,
-                    name: engine.local_name(value),
-                };
-                engine.replace_expr_kind(id, read);
-                true
-            }
-            _ => false,
-        }
+/// How a read of an eliminable ref `r` is used.
+enum RefUse {
+    /// `r.field`.
+    Field,
+    /// `*r`, the whole expression.
+    Deref(ExprId),
+    /// `r` handed whole to a call.
+    Argument,
+}
+
+fn ref_use(engine: &Engine, read: ExprId) -> RefUse {
+    let Some(NodeRef::Expr(parent)) = engine.parent_of(NodeRef::Expr(read)) else {
+        unreachable!("an eliminable reference is read inside an expression");
+    };
+    let kind = &engine.body.exprs[parent].kind;
+    if let ExprKind::FieldAccess { .. } = kind {
+        RefUse::Field
+    } else if let ExprKind::Unary {
+        op: NirUnaryOp::Deref,
+        ..
+    } = kind
+    {
+        RefUse::Deref(parent)
+    } else {
+        assert!(
+            matches!(kind, ExprKind::Call { .. }),
+            "an eliminable reference has no other use"
+        );
+        RefUse::Argument
+    }
+}
+
+/// `replace` every read of `r`, whose binding is going. All of them at once:
+/// between the binding and a read left for later, nothing names the storage `r`
+/// refers to, and `elide_local` would drop it.
+fn replace_reads(engine: &mut Engine, r: u32, mut replace: impl FnMut(&mut Engine, ExprId)) {
+    let reads: Vec<ExprId> = engine.local_reads(r).collect();
+    for read in reads {
+        replace(engine, read);
     }
 }
 

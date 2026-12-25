@@ -1,0 +1,24 @@
+// A borrow of an element is one of the list it lies in.
+
+struct Item { n: i32 }
+
+struct Cell { n: i32, log: List<Item> }
+
+impl Cell {
+    fn logged(&mut self) -> &mut List<Item> {
+        yield &mut self.log;
+        self.log.push(Item { n: 0 });
+    }
+}
+
+test {
+    let mut c = Cell { n: 1, log: [Item { n: 1 }] };
+    let kept = Option::Some(&c.logged()[0]);
+    assert kept.unwrap().n == 1;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":16:16: analysis error: this borrow ends with the statement that takes it"
+}

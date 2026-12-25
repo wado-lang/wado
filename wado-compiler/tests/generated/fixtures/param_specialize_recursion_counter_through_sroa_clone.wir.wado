@@ -58,7 +58,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(24)
 
-type "functype//./param_specialize_recursion_counter_through_sroa_clone.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(25)
+
+type "functype//./param_specialize_recursion_counter_through_sroa_clone.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -71,6 +73,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 global global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(58);
@@ -80,7 +83,7 @@ fn "./param_specialize_recursion_counter_through_sroa_clone.wado/write"($mv$node
     let $sroa_out_used_951: i32;
     let is_negative_56: bool;
     let digit_count_58: i32;
-    let start_301: i32;
+    let start_319: i32;
     let $sroa_out_repr_950: ref Array<u8>;
     let x_60: i64;
     let $sroa_write_back_953: ref "core:prelude/string.wado//String";
@@ -102,9 +105,9 @@ fn "./param_specialize_recursion_counter_through_sroa_clone.wado/write"($mv$node
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_953(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_950, used: $sroa_out_used_951 }), is_negative_56);
         $sroa_out_repr_950 = $sroa_write_back_953.repr;
     }
-    start_301 = $sroa_out_used_951;
+    start_319 = $sroa_out_used_951;
     $sroa_out_used_951 = is_negative_56;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_950, start_301, x_60, digit_count_58);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_950, start_319, x_60, digit_count_58);
     if @unlikely(local.tee is_negative_56($sroa_out_used_951 + 1) > builtin::array_len($sroa_out_repr_950)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_953(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_950, used: $sroa_out_used_951 }), is_negative_56);
@@ -139,18 +142,16 @@ fn "./param_specialize_recursion_counter_through_sroa_clone.wado/write"($mv$node
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_953(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_950, used: $sroa_out_used_951 }), $mv$node$n);
         $sroa_out_repr_950 = $sroa_write_back_953.repr;
     }
-    is_negative_56 = $sroa_out_used_951;
-    $sroa_out_used_951 = $mv$node$n;
-    builtin::array_copy<u8>($sroa_out_repr_950, is_negative_56, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_950, $sroa_out_used_951, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0, 0, 1);
     $inline_core_prelude_string_wado_String__internal_push_string_65: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_string_65 $sroa_out_used_951 == 0;
-        if @unlikely(local.tee $mv$node$n($mv$w$out.used + $sroa_out_used_951) > builtin::array_len($mv$w$out.repr)) {
+        break_if $inline_core_prelude_string_wado_String__internal_push_string_65 $mv$node$n == 0;
+        if @unlikely(local.tee $sroa_out_used_951($mv$w$out.used + $mv$node$n) > builtin::array_len($mv$w$out.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$w$out, $mv$node$n);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$w$out, $sroa_out_used_951);
         }
         is_negative_56 = $mv$w$out.used;
-        $mv$w$out.used = $mv$node$n;
-        builtin::array_copy<u8>($mv$w$out.repr, is_negative_56, $sroa_out_repr_950, 0, $sroa_out_used_951);
+        $mv$w$out.used = $sroa_out_used_951;
+        builtin::array_copy<u8>($mv$w$out.repr, is_negative_56, $sroa_out_repr_950, 0, $mv$node$n);
     };
     $mv$node$n = $mv$w$depth + 1;
     if ref.is_null($mv$node$next) == 0 {
@@ -164,10 +165,10 @@ fn "./param_specialize_recursion_counter_through_sroa_clone.wado/$cm_binding__wa
 }
 
 fn "./param_specialize_recursion_counter_through_sroa_clone.wado/$cm_export__run"() {
-    let $sroa_t_h1_202: i32;
+    let $sroa_t_h1_206: i32;
     let $sroa_out_used_985: i32;
     let is_negative_150: bool;
-    let start_698: i32;
+    let start_702: i32;
     let $sroa_out_repr_984: ref Array<u8>;
     let out_1: ref "core:prelude/string.wado//String";
     let $sroa_write_back_987: ref "core:prelude/string.wado//String";
@@ -176,7 +177,7 @@ fn "./param_specialize_recursion_counter_through_sroa_clone.wado/$cm_export__run
     let next: ref null "./param_specialize_recursion_counter_through_sroa_clone.wado//Node";
     node_0 = black_box(global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_4);
     out_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-    $sroa_t_h1_202 = node_0.n;
+    $sroa_t_h1_206 = node_0.n;
     $sroa_out_repr_984 = builtin::array_new<u8>(34);
     $inline_write_specialized0_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_view_15: block {
         break $inline_write_specialized0_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_view_15;
@@ -189,8 +190,8 @@ fn "./param_specialize_recursion_counter_through_sroa_clone.wado/$cm_export__run
     }
     $sroa_out_used_985 = 2;
     builtin::array_copy<u8>($sroa_out_repr_984, 1, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_1, 0, 1);
-    is_negative_150 = $sroa_t_h1_202 < 0;
-    $sroa_t_h1_202 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_154(select i64(x_154 < 0_i64, 0_i64 - local.tee x_154(builtin::i64_extend_i32_s($sroa_t_h1_202)), x_154)));
+    is_negative_150 = $sroa_t_h1_206 < 0;
+    $sroa_t_h1_206 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_154(select i64(x_154 < 0_i64, 0_i64 - local.tee x_154(builtin::i64_extend_i32_s($sroa_t_h1_206)), x_154)));
     if is_negative_150 {
         if @unlikely(3 > builtin::array_len($sroa_out_repr_984)) {
             cold_path;
@@ -201,51 +202,49 @@ fn "./param_specialize_recursion_counter_through_sroa_clone.wado/$cm_export__run
         builtin::array_set<u8>($sroa_out_repr_984, 2, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_150($sroa_out_used_985 + $sroa_t_h1_202) > builtin::array_len($sroa_out_repr_984)) {
+    if @unlikely(local.tee is_negative_150($sroa_out_used_985 + $sroa_t_h1_206) > builtin::array_len($sroa_out_repr_984)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_987(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_984, used: $sroa_out_used_985 }), is_negative_150);
         $sroa_out_repr_984 = $sroa_write_back_987.repr;
     }
-    start_698 = $sroa_out_used_985;
+    start_702 = $sroa_out_used_985;
     $sroa_out_used_985 = is_negative_150;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_984, start_698, x_154, $sroa_t_h1_202);
-    if @unlikely(local.tee $sroa_t_h1_202($sroa_out_used_985 + 1) > builtin::array_len($sroa_out_repr_984)) {
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_984, start_702, x_154, $sroa_t_h1_206);
+    if @unlikely(local.tee $sroa_t_h1_206($sroa_out_used_985 + 1) > builtin::array_len($sroa_out_repr_984)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_987(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_984, used: $sroa_out_used_985 }), $sroa_t_h1_202);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_987(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_984, used: $sroa_out_used_985 }), $sroa_t_h1_206);
         $sroa_out_repr_984 = $sroa_write_back_987.repr;
     }
-    is_negative_150 = $sroa_out_used_985;
-    $sroa_out_used_985 = $sroa_t_h1_202;
-    builtin::array_copy<u8>($sroa_out_repr_984, is_negative_150, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_984, $sroa_out_used_985, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0, 0, 1);
     $inline_write_specialized0_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_string_65: block {
-        break_if $inline_write_specialized0_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_string_65 $sroa_out_used_985 == 0;
-        if @unlikely(local.tee $sroa_t_h1_202(0 + $sroa_out_used_985) > builtin::array_len(out_1.repr)) {
+        break_if $inline_write_specialized0_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_string_65 $sroa_t_h1_206 == 0;
+        if @unlikely(local.tee $sroa_out_used_985(0 + $sroa_t_h1_206) > builtin::array_len(out_1.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_1, $sroa_t_h1_202);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_1, $sroa_out_used_985);
         }
         is_negative_150 = out_1.used;
-        out_1.used = $sroa_t_h1_202;
-        builtin::array_copy<u8>(out_1.repr, is_negative_150, $sroa_out_repr_984, 0, $sroa_out_used_985);
+        out_1.used = $sroa_out_used_985;
+        builtin::array_copy<u8>(out_1.repr, is_negative_150, $sroa_out_repr_984, 0, $sroa_t_h1_206);
     };
     if ref.is_null(local.tee next(node_0.next)) == 0 {
         "./param_specialize_recursion_counter_through_sroa_clone.wado/write$specialized1$sroa[w.out]"(local.tee node_0(ref.as_non_null(next)).n, node_0.next, out_1);
     } else {
     }
-    $sroa_t_h1_202 = builtin::i32_wrap_i64(local.tee x_154("wasi/stream-new"()));
+    $sroa_t_h1_206 = builtin::i32_wrap_i64(local.tee x_154("wasi/stream-new"()));
     $sroa_out_used_985 = builtin::i32_wrap_i64(x_154 >> 32_i64);
-    $sroa_t_h1_202 = "./param_specialize_recursion_counter_through_sroa_clone.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h1_202);
+    $sroa_t_h1_206 = "./param_specialize_recursion_counter_through_sroa_clone.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h1_206);
     builtin::array_copy<u8>(local.tee $sroa_out_repr_984(builtin::array_new<u8>(local.tee is_negative_150(out_1.used) + 1)), 0, out_1.repr, 0, is_negative_150);
     builtin::array_set<u8>($sroa_out_repr_984, is_negative_150, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_out_used_985, $sroa_out_repr_984, is_negative_150 + 1));
     "wasi/stream-drop-writable"($sroa_out_used_985);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h1_202);
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h1_206);
     "wasi/task-return"(0);
 }
 
 fn "./param_specialize_recursion_counter_through_sroa_clone.wado/write$specialized1$sroa[w.out]"($mv$node$n, $mv$node$next, w) {
     let $sroa_out_used_1905: i32;
     let is_negative_118: bool;
-    let start_666: i32;
+    let start_670: i32;
     let $sroa_out_repr_1904: ref Array<u8>;
     let $sroa_write_back_1909: ref "core:prelude/string.wado//String";
     let x_122: i64;
@@ -279,26 +278,24 @@ fn "./param_specialize_recursion_counter_through_sroa_clone.wado/write$specializ
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1909(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1904, used: $sroa_out_used_1905 }), is_negative_118);
         $sroa_out_repr_1904 = $sroa_write_back_1909.repr;
     }
-    start_666 = $sroa_out_used_1905;
+    start_670 = $sroa_out_used_1905;
     $sroa_out_used_1905 = is_negative_118;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1904, start_666, x_122, $mv$node$n);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1904, start_670, x_122, $mv$node$n);
     if @unlikely(local.tee $mv$node$n($sroa_out_used_1905 + 1) > builtin::array_len($sroa_out_repr_1904)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1909(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1904, used: $sroa_out_used_1905 }), $mv$node$n);
         $sroa_out_repr_1904 = $sroa_write_back_1909.repr;
     }
-    is_negative_118 = $sroa_out_used_1905;
-    $sroa_out_used_1905 = $mv$node$n;
-    builtin::array_copy<u8>($sroa_out_repr_1904, is_negative_118, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_1904, $sroa_out_used_1905, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0, 0, 1);
     $inline_core_prelude_string_wado_String__internal_push_string_65: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_string_65 $sroa_out_used_1905 == 0;
-        if @unlikely(local.tee $mv$node$n(w.used + $sroa_out_used_1905) > builtin::array_len(w.repr)) {
+        break_if $inline_core_prelude_string_wado_String__internal_push_string_65 $mv$node$n == 0;
+        if @unlikely(local.tee $sroa_out_used_1905(w.used + $mv$node$n) > builtin::array_len(w.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(w, $mv$node$n);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(w, $sroa_out_used_1905);
         }
         is_negative_118 = w.used;
-        w.used = $mv$node$n;
-        builtin::array_copy<u8>(w.repr, is_negative_118, $sroa_out_repr_1904, 0, $sroa_out_used_1905);
+        w.used = $sroa_out_used_1905;
+        builtin::array_copy<u8>(w.repr, is_negative_118, $sroa_out_repr_1904, 0, $mv$node$n);
     };
     if ref.is_null($mv$node$next) == 0 {
         $mv$node$n = local.tee node_160(ref.as_non_null($mv$node$next)).n;
@@ -331,26 +328,24 @@ fn "./param_specialize_recursion_counter_through_sroa_clone.wado/write$specializ
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1909(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1904, used: $sroa_out_used_1905 }), is_negative_118);
             $sroa_out_repr_1904 = $sroa_write_back_1909.repr;
         }
-        start_666 = $sroa_out_used_1905;
+        start_670 = $sroa_out_used_1905;
         $sroa_out_used_1905 = is_negative_118;
-        "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1904, start_666, x_122, $mv$node$n);
+        "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1904, start_670, x_122, $mv$node$n);
         if @unlikely(local.tee $mv$node$n($sroa_out_used_1905 + 1) > builtin::array_len($sroa_out_repr_1904)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1909(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1904, used: $sroa_out_used_1905 }), $mv$node$n);
             $sroa_out_repr_1904 = $sroa_write_back_1909.repr;
         }
-        is_negative_118 = $sroa_out_used_1905;
-        $sroa_out_used_1905 = $mv$node$n;
-        builtin::array_copy<u8>($sroa_out_repr_1904, is_negative_118, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0, 0, 1);
+        builtin::array_copy<u8>($sroa_out_repr_1904, $sroa_out_used_1905, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0, 0, 1);
         $inline_write_specialized2_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_string_65: block {
-            break_if $inline_write_specialized2_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_string_65 $sroa_out_used_1905 == 0;
-            if @unlikely(local.tee $mv$node$n(w.used + $sroa_out_used_1905) > builtin::array_len(w.repr)) {
+            break_if $inline_write_specialized2_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_string_65 $mv$node$n == 0;
+            if @unlikely(local.tee $sroa_out_used_1905(w.used + $mv$node$n) > builtin::array_len(w.repr)) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(w, $mv$node$n);
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(w, $sroa_out_used_1905);
             }
             is_negative_118 = w.used;
-            w.used = $mv$node$n;
-            builtin::array_copy<u8>(w.repr, is_negative_118, $sroa_out_repr_1904, 0, $sroa_out_used_1905);
+            w.used = $sroa_out_used_1905;
+            builtin::array_copy<u8>(w.repr, is_negative_118, $sroa_out_repr_1904, 0, $mv$node$n);
         };
         if ref.is_null(local.tee $mv$node$next(node_160.next)) == 0 {
             $mv$node$n = local.tee node_160(ref.as_non_null($mv$node$next)).n;
@@ -383,26 +378,24 @@ fn "./param_specialize_recursion_counter_through_sroa_clone.wado/write$specializ
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1909(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1904, used: $sroa_out_used_1905 }), is_negative_118);
                 $sroa_out_repr_1904 = $sroa_write_back_1909.repr;
             }
-            start_666 = $sroa_out_used_1905;
+            start_670 = $sroa_out_used_1905;
             $sroa_out_used_1905 = is_negative_118;
-            "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1904, start_666, x_122, $mv$node$n);
+            "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1904, start_670, x_122, $mv$node$n);
             if @unlikely(local.tee $mv$node$n($sroa_out_used_1905 + 1) > builtin::array_len($sroa_out_repr_1904)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1909(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1904, used: $sroa_out_used_1905 }), $mv$node$n);
                 $sroa_out_repr_1904 = $sroa_write_back_1909.repr;
             }
-            is_negative_118 = $sroa_out_used_1905;
-            $sroa_out_used_1905 = $mv$node$n;
-            builtin::array_copy<u8>($sroa_out_repr_1904, is_negative_118, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0, 0, 1);
+            builtin::array_copy<u8>($sroa_out_repr_1904, $sroa_out_used_1905, global:./param_specialize_recursion_counter_through_sroa_clone.wado::$const_obj_0, 0, 1);
             $inline_write_specialized3_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_string_65: block {
-                break_if $inline_write_specialized3_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_string_65 $sroa_out_used_1905 == 0;
-                if @unlikely(local.tee $mv$node$n(w.used + $sroa_out_used_1905) > builtin::array_len(w.repr)) {
+                break_if $inline_write_specialized3_sroa_w_out__0__$inline_core_prelude_string_wado_String__internal_push_string_65 $mv$node$n == 0;
+                if @unlikely(local.tee $sroa_out_used_1905(w.used + $mv$node$n) > builtin::array_len(w.repr)) {
                     cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(w, $mv$node$n);
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(w, $sroa_out_used_1905);
                 }
                 is_negative_118 = w.used;
-                w.used = $mv$node$n;
-                builtin::array_copy<u8>(w.repr, is_negative_118, $sroa_out_repr_1904, 0, $sroa_out_used_1905);
+                w.used = $sroa_out_used_1905;
+                builtin::array_copy<u8>(w.repr, is_negative_118, $sroa_out_repr_1904, 0, $mv$node$n);
             };
             if ref.is_null(local.tee $mv$node$next(node_160.next)) == 0 {
                 "./param_specialize_recursion_counter_through_sroa_clone.wado/write"(local.tee node_160(ref.as_non_null($mv$node$next)).n, node_160.next, w, 4);
@@ -551,6 +544,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_32: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -563,10 +557,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;

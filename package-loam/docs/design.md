@@ -104,7 +104,7 @@ figure is the second run's time over the first's.
 | GPT-2's attention                          | `gpt2_124m/gpt2_124m_webgpu` | llvmpipe (Vulkan, CPU) | 1.03                   |
 | `quantized_product` and `quantized_gather` | `gemma3_270m/q4_webgpu`      | llvmpipe (Vulkan, CPU) | 1.69                   |
 
-On `Cpu`, which has no kernel for attention, GPT-2 takes the same time either
+On `CpuBackend`, which has no kernel for attention, GPT-2 takes the same time either
 way.
 
 `Experts` is a composite for a reason beyond speed. gpt-oss-20b's experts
@@ -223,21 +223,21 @@ and the little-endian bytes the checkpoint stores, in linear memory. Each
 backend lays its copy out from those bytes. `PjrtBackend` uploads them as they
 are, and an f32 weight as bf16 where every value's low half is zero.
 `WebGpuBackend` builds its matrix layout, packed in a half where one holds every
-value, by reading values from the bytes. `Cpu` keeps the bytes, as a device
+value, by reading values from the bytes. `CpuBackend` keeps the bytes, as a device
 keeps its copy, so a model's weights need not fit the GC heap beside what a
 pass computes. A reshape decodes nothing, a gather the rows it takes, and any
 other operation the whole weight, for as long as it reads it. A float or bool weight reaches a
 device with no GC list on the way; WebGPU decodes a `u8` or `i64` one and keeps
 it as `keep` does.
 
-A `Cpu` reads only the weights it keeps, as a device does, so a model's
-`Params` and the `compute` that reads them take the same `Cpu`.
+A `CpuBackend` reads only the weights it keeps, as a device does, so a model's
+`Params` and the `compute` that reads them take the same `CpuBackend`.
 
 `tests/conformance/large/` shows a checkpoint larger than the guest loading. It writes
 80 MiB of weights over two shards, a chain of permutations that move each
 element where no other order of them would. Under `--max-memory 32m` the chain
 loads onto `WebGpuBackend` and `PjrtBackend` and runs with every output in
-place. `Cpu`, which keeps the weights whole in linear memory, loads them from
+place. `CpuBackend`, which keeps the weights whole in linear memory, loads them from
 the same `FileSource` with no limit and runs out of memory under it. The
 runners' tests run it.
 
@@ -384,11 +384,11 @@ generated module may compute differently from a NaN on each backend:
 
 | Backend         | What a NaN operand gives      | Fixed on one host              |
 | --------------- | ----------------------------- | ------------------------------ |
-| `Cpu`           | what IEEE 754 gives           | yes                            |
+| `CpuBackend`    | what IEEE 754 gives           | yes                            |
 | `PjrtBackend`   | what IEEE 754 gives           | yes                            |
 | `WebGpuBackend` | any value of the element type | no: each evaluation may differ |
 
-`Cpu` computes with Wado's IEEE 754 operations, such as `ieee754_max`, which
+`CpuBackend` computes with Wado's IEEE 754 operations, such as `ieee754_max`, which
 gives a NaN where either operand is one. `PjrtBackend` computes StableHLO, whose
 `maximum` and `minimum` are IEEE 754's. WGSL lets an implementation assume that
 no NaN is present while a shader runs. Where one is, the result is an
@@ -417,7 +417,7 @@ int8, so the oracle runs a model without the attribute, as `exact` in
 
 No device unpacks a weight when it loads.
 
-- `Cpu` dequantizes one row of the weight at a time, rounded as the
+- `CpuBackend` dequantizes one row of the weight at a time, rounded as the
   decomposition rounds it and summed as `dot_general` sums, so it computes the
   decomposition's bits.
 - `WebGpuBackend` holds a `u8` tensor four bytes to a word. The product runs
@@ -604,6 +604,6 @@ their 8 experts, on every backend. Over two layers onnxruntime sits up
 to 4e-4 from the value computed in f64, so the case holds Loam to that value.
 `held_experts.wado` holds each device's run of it to the same device's run with
 every expert held. Its second token is ill-conditioned: a device parts from
-`Cpu` there by as much as onnxruntime does, and the order in which a held run
+`CpuBackend` there by as much as onnxruntime does, and the order in which a held run
 sums its experts moves it by up to 1.7e-4 on XLA's CPU plugin, so the device
 tests hold this case to 4e-4.

@@ -17,7 +17,7 @@ impl Cursor {
     }
 
     fn at(&mut self) -> &mut Counter {
-        return self.at;
+        yield self.at;
     }
 }
 
@@ -105,7 +105,7 @@ test "a literal's element and a destructuring let lend a &mut" {
 test "a return lends the &mut a holder keeps" {
     let mut n = Counter { n: 0 };
     let mut c = Cursor { at: &mut n };
-    bump(c.at());
+    bump(&mut c.at());
     c.bump();
     assert n.n == 2;
 }

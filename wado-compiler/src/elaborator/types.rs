@@ -7,7 +7,7 @@ use std::ops::{Deref, DerefMut};
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::analyze::{member_not_visible_message, symbol_not_visible_message};
-use crate::ast::{self, AstId, Visibility, repeat_outside_signature};
+use crate::ast::{self, AstId, ReturnKeyword, Visibility, repeat_outside_signature};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::DefId;
 use crate::elaborator::assert::AssertCaptureContext;
@@ -17,6 +17,7 @@ use crate::elaborator::sem::decls::ModuleDecls;
 use crate::elaborator::trait_query::BoundUnmet;
 use crate::elaborator::typecheck::Dereference;
 use crate::elaborator::tysys::TypeSystem;
+use crate::elaborator::yield_check::YieldFault;
 use crate::hashmap;
 use crate::missing_trait_message;
 use crate::module_source::ModuleSource;
@@ -25,7 +26,6 @@ use crate::name::{
 };
 use crate::reach::{Reach, Reaches};
 use crate::resolve::{Denotes, Resolution, Resolutions};
-use crate::source_place::{self, Write, reachable_subscripts};
 use crate::tir::{LocalFrame, ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -103,6 +103,7 @@ impl StructClosure {
 pub enum CallableKind {
     Operation,
     StaticFunction,
+    Projection,
 }
 
 /// Each slot whose default names its own or a later parameter, with the name.
@@ -1306,7 +1307,7 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// An operator impl for a reference or a cell written outside the prelude,
+    /// An operator impl for a reference written outside the prelude,
     /// whose blanket impls are the only operators one has.
     OperatorImplOnReference {
         trait_name: String,
@@ -1314,7 +1315,7 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// An operator impl taking a reference or a cell as its operand: one
+    /// An operator impl taking a reference as its operand: one
     /// paired with a value has no operator (spec-standard-traits.md §
     /// Arithmetic Operator Traits).
     OperatorImplWithReferenceOperand {
@@ -1380,8 +1381,8 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// A bound binds a generic associated type (`S: Store<Buf = X>`), which
-    /// names a family rather than a type until a projection gives it arguments.
+    /// A bound binds or bounds a generic associated type (`S: Store<Buf = X>`),
+    /// which names a family rather than a type until a projection gives it arguments.
     BoundBindsAssocFamily {
         assoc_name: String,
         span: Span,
@@ -1479,15 +1480,15 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// An indexing impl whose `Output` differs from another indexing trait's
-    /// at the same key, on the same type.
+    /// A newtype's own `Index` whose `Output` differs from the element an
+    /// indexing trait it inherits from its base writes.
     IndexOutputsDisagree {
-        /// The impl's trait at its key, `IndexRefMut<i32>`.
+        /// The impl's trait at its key, `Index<i32>`.
         trait_name: String,
         type_name: String,
         output: String,
-        other_trait: String,
-        other_output: String,
+        inherited: String,
+        inherited_output: String,
         span: Span,
     },
 
@@ -1675,14 +1676,33 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// `return` in a handler method, which answers the caller with `resume`.
-    ReturnInHandler {
+    /// `yield` outside the body of a projection.
+    YieldOutsideProjection {
         span: Span,
     },
 
-    /// `?` in a handler method: it returns its error, which only `resume` can
-    /// hand to the caller.
-    TryInHandler {
+    /// `return` or `?` in a handler method or a projection, which hands its
+    /// result over with `delivers`.
+    ReturnsInstead {
+        written: &'static str,
+        delivers: ReturnKeyword,
+        span: Span,
+    },
+
+    /// A projection whose body breaks the rule of one `yield` on each path.
+    BadYield {
+        fault: YieldFault,
+        function: String,
+        /// The function's, for a fault with no `yield` to point at.
+        span: Span,
+    },
+
+    /// A method that lends its result where the trait's declaration returns it,
+    /// or the other way round.
+    LendsUnlikeTrait {
+        trait_name: String,
+        method_name: String,
+        lends: bool,
         span: Span,
     },
 
@@ -2195,6 +2215,7 @@ impl TypeError {
                 let what = match callable {
                     CallableKind::Operation => "an operation",
                     CallableKind::StaticFunction => "a static function",
+                    CallableKind::Projection => "a projection",
                 };
                 (
                     Code::UndefinedVariable,
@@ -2980,7 +3001,7 @@ impl TypeError {
             TypeError::OperatorImplWithReferenceOperand { trait_ref, span } => (
                 Code::OrphanRule,
                 format!(
-                    "cannot implement `{trait_ref}`: a reference or a cell paired with a value has no operator; take the referent, and the caller writes `*r`"
+                    "cannot implement `{trait_ref}`: a reference paired with a value has no operator; take the referent, and the caller writes `*r`"
                 ),
                 *span,
             ),
@@ -3070,7 +3091,7 @@ impl TypeError {
             TypeError::BoundBindsAssocFamily { assoc_name, span } => (
                 Code::TraitDeclInvalid,
                 format!(
-                    "associated type `{assoc_name}` takes type parameters, so a bound cannot bind it to one type"
+                    "associated type `{assoc_name}` takes type parameters, so a bound names no one type by it"
                 ),
                 *span,
             ),
@@ -3205,15 +3226,15 @@ impl TypeError {
                 trait_name,
                 type_name,
                 output,
-                other_trait,
-                other_output,
+                inherited,
+                inherited_output,
                 span,
             } => (
                 Code::TypeMismatch,
                 format!(
-                    "`{trait_name}` for '{type_name}' names `Output = {output}`, but \
-                     `{other_trait}` names `Output = {other_output}`: the indexing traits a type \
-                     implements at one key share one `Output`"
+                    "`{trait_name}` for '{type_name}' names `Output = {output}`, but the \
+                     `{inherited}` it inherits writes `{inherited_output}`: write one for \
+                     '{type_name}' too, or name the same `Output`"
                 ),
                 *span,
             ),
@@ -3451,19 +3472,84 @@ impl TypeError {
                 "`resume` is only valid inside an effect handler method body".to_string(),
                 *span,
             ),
-            TypeError::ReturnInHandler { span } => (
-                Code::EffectHandlerInvalid,
-                "cannot use `return` in an effect handler method; use `resume` instead"
+            TypeError::YieldOutsideProjection { span } => (
+                Code::ProjectionInvalid,
+                "`yield` is only valid in a function whose return type is written as a `&` or \
+                 `&mut`"
                     .to_string(),
                 *span,
             ),
-            TypeError::TryInHandler { span } => (
-                Code::EffectHandlerInvalid,
-                "cannot use `?` in an effect handler method; hand the error over with `resume` \
-                 instead"
-                    .to_string(),
-                *span,
-            ),
+            TypeError::ReturnsInstead {
+                written,
+                delivers,
+                span,
+            } => {
+                let (code, body, fix) = match delivers {
+                    ReturnKeyword::Resume if *written == "?" => (
+                        Code::EffectHandlerInvalid,
+                        "an effect handler method",
+                        "hand the error over with `resume` instead",
+                    ),
+                    ReturnKeyword::Resume => (
+                        Code::EffectHandlerInvalid,
+                        "an effect handler method",
+                        "use `resume` instead",
+                    ),
+                    ReturnKeyword::Yield => (
+                        Code::ProjectionInvalid,
+                        "a projection, a function whose return type is a `&` or `&mut`",
+                        "each path ends past its `yield`",
+                    ),
+                    ReturnKeyword::Return => {
+                        unreachable!("a body that delivers with `return` takes it and `?`")
+                    }
+                };
+                (
+                    code,
+                    format!("cannot use `{written}` in {body}; {fix}"),
+                    *span,
+                )
+            }
+            TypeError::BadYield {
+                fault,
+                function,
+                span,
+            } => match fault {
+                YieldFault::Twice(at) => (
+                    Code::ProjectionInvalid,
+                    format!("a path through `{function}` reaches this `yield` after another"),
+                    *at,
+                ),
+                YieldFault::InExpression(at) => (
+                    Code::ProjectionInvalid,
+                    "a `yield` cannot stand inside an expression whose value is used".to_string(),
+                    *at,
+                ),
+                YieldFault::Missing => (
+                    Code::ProjectionInvalid,
+                    format!("projection `{function}` can reach its end without `yield`"),
+                    *span,
+                ),
+            },
+            TypeError::LendsUnlikeTrait {
+                trait_name,
+                method_name,
+                lends,
+                span,
+            } => {
+                let (does, declares) = if *lends {
+                    ("lends its result", "returns it")
+                } else {
+                    ("returns its result", "lends it")
+                };
+                (
+                    Code::ProjectionInvalid,
+                    format!(
+                        "method `{method_name}` {does}, but `{trait_name}` {declares}"
+                    ),
+                    *span,
+                )
+            }
             TypeError::MissingResume { function, span } => (
                 Code::EffectHandlerInvalid,
                 format!("handler method `{function}` can reach its end without `resume`"),
@@ -3896,10 +3982,9 @@ pub(super) struct FunctionContext {
     /// Box types for outer mut-captured locals: maps outer var name -> `&mut T` type.
     /// When capturing such a variable, use `DerefCapture` to read through the box.
     pub(super) outer_box_types: IndexMap<String, TypeId>,
-    /// True when this context represents the body of a method inside an
-    /// `impl Effect for Type` block, i.e. an effect handler operation.
-    /// `resume value` is only valid in such contexts.
-    pub(super) in_handler_method: bool,
+    /// The keyword the body hands its result over with: `resume` in a method of
+    /// an `impl Effect for Type` block, `yield` in a projection.
+    pub(super) delivers: ReturnKeyword,
     /// One per-function serial behind every name a desugaring step mints: an
     /// `assert` label, a `for` body, an iterator local, a template's holes. Read
     /// through [`FunctionContext::fresh_serial`].
@@ -3928,16 +4013,9 @@ pub(super) struct FunctionContext {
     /// which its read walk resolved.
     pub(super) settled_types: IndexMap<AstId, TypeId>,
     /// Subscripts an assignment target projects through (`h[0].n = v`). They
-    /// name a `&mut` place rather than a value read, so they take `IndexRefMut`
-    /// like `&mut h[0]` does. Empty outside an assignment target.
+    /// name a `&mut` place rather than a value read, so each is resolved as
+    /// `IndexAccess::WrittenInto`. Empty outside an assignment target.
     pub(super) mut_place_subscripts: IndexSet<AstId>,
-    /// Subscripts a method call's receiver place passes through, dispatched
-    /// as [`IndexAccess::Receiver`](super::expr::IndexAccess::Receiver). Empty
-    /// outside a method call's receiver.
-    pub(super) receiver_subscripts: IndexSet<AstId>,
-    /// The subscripts the call being resolved may take as a scoped `&mut`
-    /// ([`scoped_subscripts`]). Empty outside a call's arguments.
-    pub(super) scoped_subscripts: IndexSet<AstId>,
     /// Local slots bound as the index of an enclosing variadic `for let [i, v]
     /// of t.enumerate()`. Such a binding is a compile-time constant once the
     /// loop is unrolled, so it is the one non-literal a pack-typed tuple
@@ -3951,30 +4029,6 @@ pub(super) struct FunctionContext {
     /// How many pack walks enclose the code being walked, a closure's
     /// included: the `walk` of the element the next one binds.
     pub(super) pack_walks: u32,
-}
-
-/// The subscripts a call with `receiver` and `args` may take as a scoped `&mut`
-/// (WEP: Writable References): those a receiver place passes through, and those
-/// an argument `&mut place` does, cast to another reference or not. Whether one
-/// is depends on its element, which the subscript's resolution decides.
-pub(super) fn scoped_subscripts<'e>(
-    receiver: Option<&'e ast::Expr>,
-    args: &'e [ast::Expr],
-) -> impl Iterator<Item = &'e ast::IndexExpr> {
-    scoped_writes(receiver, args).flat_map(reachable_subscripts)
-}
-
-/// The writes a call with `receiver` and `args` makes through places: its
-/// receiver's, and each argument `&mut place`'s, cast to another reference or
-/// not.
-pub(super) fn scoped_writes<'e>(
-    receiver: Option<&'e ast::Expr>,
-    args: &'e [ast::Expr],
-) -> impl Iterator<Item = Write<'e>> {
-    receiver
-        .map(Write::Receiver)
-        .into_iter()
-        .chain(args.iter().filter_map(source_place::lent).map(Write::Lend))
 }
 
 /// A stretch of the walk with one `FunctionContext` field replaced. Derefs to
@@ -4162,17 +4216,6 @@ impl FunctionContext {
         )
     }
 
-    /// A method call's receiver, which passes through `subscripts`.
-    pub(super) fn marking_receiver(
-        &mut self,
-        subscripts: &[AstId],
-    ) -> FieldFrame<'_, IndexSet<AstId>> {
-        self.extending(
-            |ctx| &mut ctx.receiver_subscripts,
-            subscripts.iter().copied(),
-        )
-    }
-
     /// A stretch where each node `types` names is walked already, so resolving
     /// it again answers its type without walking it.
     pub(super) fn settling(
@@ -4180,17 +4223,6 @@ impl FunctionContext {
         types: impl IntoIterator<Item = (AstId, TypeId)>,
     ) -> FieldFrame<'_, IndexMap<AstId, TypeId>> {
         self.extending(|ctx| &mut ctx.settled_types, types)
-    }
-
-    /// A call's receiver and arguments, which may take their
-    /// [`scoped_subscripts`] as a scoped `&mut`.
-    pub(super) fn scoping_subscripts(
-        &mut self,
-        receiver: Option<&ast::Expr>,
-        args: &[ast::Expr],
-    ) -> FieldFrame<'_, IndexSet<AstId>> {
-        let subscripts = scoped_subscripts(receiver, args).map(|i| i.id).collect();
-        self.replacing(|ctx| &mut ctx.scoped_subscripts, subscripts)
     }
 
     /// A variadic loop's body, where `index` is a constant subscript selecting
@@ -4253,7 +4285,7 @@ impl FunctionContext {
             deref_overrides: IndexMap::default(),
             mut_ref_captures: IndexSet::default(),
             outer_box_types: IndexMap::default(),
-            in_handler_method: false,
+            delivers: ReturnKeyword::Return,
             next_internal: 0,
             for_continue_labels: Vec::new(),
             must_bind: None,
@@ -4261,8 +4293,6 @@ impl FunctionContext {
             reify_assert_capture_ctx: None,
             settled_types: IndexMap::default(),
             mut_place_subscripts: IndexSet::default(),
-            receiver_subscripts: IndexSet::default(),
-            scoped_subscripts: IndexSet::default(),
             variadic_enumerate_indices: Vec::new(),
             pack_walks: 0,
         }
@@ -4339,10 +4369,8 @@ impl FunctionContext {
             deref_overrides: IndexMap::default(),
             mut_ref_captures: IndexSet::default(),
             outer_box_types,
-            // Closures inside a handler method body are NOT themselves
-            // handler methods — `resume` returns from the enclosing
-            // operation, not from the closure.
-            in_handler_method: false,
+            // A closure returns, in a handler method and in a projection too.
+            delivers: ReturnKeyword::Return,
             next_internal: 0,
             for_continue_labels: Vec::new(),
             must_bind: None,
@@ -4350,8 +4378,6 @@ impl FunctionContext {
             reify_assert_capture_ctx: None,
             settled_types: IndexMap::default(),
             mut_place_subscripts: IndexSet::default(),
-            receiver_subscripts: IndexSet::default(),
-            scoped_subscripts: IndexSet::default(),
             variadic_enumerate_indices: Vec::new(),
             // A walk inside the closure unrolls with the enclosing body, so
             // it nests in the walks around the closure.
@@ -5238,15 +5264,15 @@ pub(super) struct KeyCandidate {
     pub(super) method: &'static str,
 }
 
-/// A matched `IndexRef` / `IndexRefMut` / `IndexValue` / `IndexAssign` impl.
+/// A matched `Index` / `IndexMut` / `IndexAssign` / `IndexSwap` impl.
 /// One shape for all four: they differ only in the trait probed and the method
 /// name it declares, both of which the caller named to find this.
 pub(super) struct IndexingTraitInfo {
     /// The method the matched block declares — two blocks on one type may each
     /// declare it, so a use site records this rather than the name.
     pub(super) method_def: DefId,
-    /// The `Output` associated type — for `IndexAssign`, the assigned value's
-    /// type.
+    /// The container's `Output`: what the method lends, or the value
+    /// `IndexAssign` stores. `IndexSwap` hands over none, so its is `()`.
     pub(super) output_type: TypeId,
     /// Self kind of the trait's method.
     pub(super) self_kind: ast::SelfKind,
@@ -5263,7 +5289,7 @@ pub(super) struct IndexingTraitInfo {
     /// The `impl` block that matched.
     pub(super) impl_def: DefId,
     /// What the key settled the block's slots to, where only the trait
-    /// arguments name one (`I` in `impl<I: Show> IndexValue<I> for T`); the
+    /// arguments name one (`I` in `impl<I: Show> Index<I> for T`); the
     /// call owes their bounds. Empty otherwise.
     pub(super) trait_arg_slots: TypeArgMap,
     /// The instance key, where the receiver alone does not determine it.

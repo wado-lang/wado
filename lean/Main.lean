@@ -3,15 +3,15 @@ import Zlib
 /-!
 # The oracle
 
-Judges a corpus `lean/harness/zlib_corpus.wado` wrote against the
+Judges a corpus `lean/harness/deflate_corpus.wado` wrote against the
 specification in `Zlib`, and reports how fast the specification decoded it.
 
-- What core:zlib compressed must decompress, by the specification, to its
+- What core:deflate compressed must decompress, by the specification, to its
   input.
-- What core:zlib's `decompress` and `decode` made of a damaged stream must be
+- What core:deflate's `decompress` and `decode` made of a damaged stream must be
   what the specification's do, or both must refuse it. The gzip header
   `decode` read must agree with `gzipHeader`'s, as the proofs state it.
-- core:zlib's checksums must be the specification's.
+- core:deflate's checksums must be the specification's.
 
 Every disagreement is printed, and its stream written beside the corpus, as
 `<corpus>.<n>.bin`, for a test to replay.
@@ -55,7 +55,7 @@ def Cursor.format (c : Cursor) : IO (Format × Cursor) := do
   | (2, c) => return (.gzip, c)
   | (n, _) => throw (IO.userError s!"unknown format {n} at {c.pos}")
 
-/-- The gzip header core:zlib's `decode` read, as the corpus holds it: the
+/-- The gzip header core:deflate's `decode` read, as the corpus holds it: the
 name and comment as the UTF-8 of its strings, an absent field as empty. -/
 structure WadoHeader where
   text : Bool
@@ -78,7 +78,7 @@ def Cursor.header (c : Cursor) : IO (Option WadoHeader × Cursor) := do
   let (comment, c) ← c.bytes
   return (some { text, hcrc, mtime, os, extra, name, comment }, c)
 
-/-- What core:zlib answered: its output and, for `decode`, how many bytes it
+/-- What core:deflate answered: its output and, for `decode`, how many bytes it
 left and the header it read; or the error it gave, as text. -/
 inductive Answer where
   | ok (out : ByteArray) (rest : Nat) (header : Option WadoHeader)
@@ -100,7 +100,7 @@ def textAgrees (wado : ByteArray) : Option ByteArray → Bool
   | none => wado.size == 0
   | some s => !Utf8.validFrom s s.size 0 || wado == s
 
-/-- core:zlib's header against the spec's, field by field, as
+/-- core:deflate's header against the spec's, field by field, as
 `TranslatedGzip.HeaderAgrees` states them. -/
 def headerAgrees : Option WadoHeader → Option GzipHeader → Bool
   | none, none => true
@@ -134,21 +134,21 @@ def fail (corpus : String) (t : Tally) (what : String) (stream : ByteArray) : IO
   IO.println s!"FAIL {what} [{path}]"
   return { t with failures := t.failures + 1 }
 
-/-- Judges one of core:zlib's answers against the specification's. -/
+/-- Judges one of core:deflate's answers against the specification's. -/
 def compare (corpus : String) (t : Tally) (what : String) (stream : ByteArray)
     (wado : Answer) (spec : Except Zlib.Error (ByteArray × Nat × Option GzipHeader)) : IO Tally :=
   match wado, spec with
   | .ok out rest header, .ok (specOut, specRest, specHeader) =>
     if out != specOut || rest != specRest then
-      fail corpus t s!"{what}: core:zlib gives {out.size} bytes leaving {rest}, spec {specOut.size} leaving {specRest}" stream
+      fail corpus t s!"{what}: core:deflate gives {out.size} bytes leaving {rest}, spec {specOut.size} leaving {specRest}" stream
     else if !headerAgrees header specHeader then
-      fail corpus t s!"{what}: core:zlib's gzip header differs from the spec's" stream
+      fail corpus t s!"{what}: core:deflate's gzip header differs from the spec's" stream
     else pure { t with bothOk := t.bothOk + 1, headers := t.headers + if header.isSome then 1 else 0 }
   | .err _, .error _ => pure { t with bothErr := t.bothErr + 1 }
   | .ok out rest _, .error e =>
-    fail corpus t s!"{what}: core:zlib gives {out.size} bytes leaving {rest}, spec refuses: {repr e}" stream
+    fail corpus t s!"{what}: core:deflate gives {out.size} bytes leaving {rest}, spec refuses: {repr e}" stream
   | .err why, .ok (specOut, _) =>
-    fail corpus t s!"{what}: core:zlib refuses ({why}), spec gives {specOut.size} bytes" stream
+    fail corpus t s!"{what}: core:deflate refuses ({why}), spec gives {specOut.size} bytes" stream
 
 partial def judge (corpus : String) (c : Cursor) (t : Tally) : IO Tally := do
   if c.pos ≥ c.data.size then return t
@@ -168,7 +168,7 @@ partial def judge (corpus : String) (c : Cursor) (t : Tally) : IO Tally := do
       | .ok out =>
         if out == plain then pure t
         else fail corpus t s!"{what}: spec decodes {out.size} bytes, input was {plain.size}" stream
-      | .error e => fail corpus t s!"{what}: spec refuses core:zlib's output: {repr e}" stream
+      | .error e => fail corpus t s!"{what}: spec refuses core:deflate's output: {repr e}" stream
     judge corpus c t
   | 2 =>
     let (format, c) ← c.format

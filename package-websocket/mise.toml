@@ -18,10 +18,26 @@ until (echo > /dev/tcp/127.0.0.1/9001) 2>/dev/null; do
   kill -0 "$server"
   sleep 1
 done
-docker run --rm --network host \
-  -v "$PWD/tools/autobahn:/config:ro" \
-  -v "$PWD/$reports:/reports" \
-  crossbario/autobahn-testsuite \
-  wstest -m fuzzingclient -s /config/fuzzingclient.json
-wado run tools/autobahn_verdict.wado "$reports/index.json"
+# `wstest` keeps every message of its run in memory, so the permessage-deflate
+# cases, which send the most, run a group at a time.
+judge() { # name, cases, excluded cases
+  mkdir "$reports/$1"
+  cat > "$reports/$1/fuzzingclient.json" <<JSON
+{
+  "outdir": "/reports",
+  "servers": [{ "agent": "wado", "url": "ws://127.0.0.1:9001" }],
+  "cases": $2,
+  "exclude-cases": $3,
+  "exclude-agent-cases": {}
+}
+JSON
+  docker run --rm --network host -v "$PWD/$reports/$1:/reports" \
+    crossbario/autobahn-testsuite \
+    wstest -m fuzzingclient -s /reports/fuzzingclient.json
+}
+judge core '["*"]' '["12.*", "13.*"]'
+for group in 12.{1..5} 13.{1..7}; do
+  judge "$group" "[\\"$group.*\\"]" '[]'
+done
+wado run tools/autobahn_verdict.wado "$reports"/*/index.json
 """

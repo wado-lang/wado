@@ -1,0 +1,31 @@
+// The bounds an operator owes on a receiver settled later fail there.
+struct S<T> { n: i32, xs: List<T> }
+trait Tagged with () { fn tag(&self) -> i32; }
+impl Tagged for S<i32> { fn tag(&self) -> i32 { return self.n; } }
+struct Wrap<H> { h: H }
+impl<H: Tagged> Add for Wrap<H> {
+    type Output = i32;
+    fn add(&self, rhs: &Self) -> i32 { return self.h.tag() + rhs.h.tag(); }
+}
+impl<H: Tagged> Neg for Wrap<H> {
+    type Output = i32;
+    fn neg(&self) -> i32 { return -self.h.tag(); }
+}
+fn tagged<T>(xs: List<T>) -> S<T> { return S { n: 4, xs }; }
+fn takes_bools(_xs: &List<bool>) {}
+
+fn add_open() {
+    let w = Wrap { h: tagged([]) };
+    let _ = w + w;
+    takes_bools(&w.h.xs);
+}
+fn neg_open() {
+    let w = Wrap { h: tagged([]) };
+    let _ = -w;
+    takes_bools(&w.h.xs);
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":19:13: analysis error: type 'S<bool>' does not implement trait 'Tagged' required by bound on 'H'; 24:13: type 'S<bool>' does not implement trait 'Tagged' required by bound on 'H'"}

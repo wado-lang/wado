@@ -1,5 +1,5 @@
 //! `PjrtBackend`: a `Graph` whose programs a PJRT plugin compiles and runs. An
-//! operation a pass adds outside a program computes on the host, as `Cpu`
+//! operation a pass adds outside a program computes on the host, as `CpuBackend`
 //! computes it. `wado-lang:pjrt` reaches the device, so only `wado run-pjrt` runs it.
 
 use { HashMap, HashSet } from "core:collections";
@@ -21,7 +21,7 @@ use {
     full,
     written_at,
 } from "./hlo.wado";
-use { Cpu, CpuTensor, Element, ElementKind, Float, Holds, Tensor, element_count } from "./tensor.wado";
+use { CpuBackend, CpuTensor, Element, ElementKind, Float, Holds, Tensor, element_count } from "./tensor.wado";
 use { Any, Recorded, Recorder, Untyped, data_of, kind_of, uploaded_any, zeros_on_host } from "./recorded.wado";
 use { in_place, le_bytes, module_of } from "./stablehlo.wado";
 use { HostWeight } from "./weight.wado";
@@ -68,7 +68,7 @@ pub struct PjrtProgram {
 /// a buffer is donated, whose new positions no other cache reads: any earlier
 /// one is copied by the program, so two branches never write one buffer.
 pub affine struct PjrtBackend {
-    cpu: Cpu,
+    cpu: CpuBackend,
     buffers: List<Option<Buffer>>,
     /// How many buffers each slot has released.
     generations: List<i32>,
@@ -178,7 +178,7 @@ fn shape_only(kind: ElementKind, extents: List<i32>) -> Any<PjrtBackend> {
 impl PjrtBackend {
     pub fn new() -> PjrtBackend {
         return PjrtBackend {
-            cpu: Cpu {},
+            cpu: CpuBackend {},
             buffers: [],
             generations: [],
             free: [],
@@ -210,7 +210,7 @@ impl PjrtBackend {
 
     /// What the plugin reported of each program, in the order they compiled.
     pub fn analyses(&self) -> &List<Analysis> {
-        return &self.analyses;
+        yield &self.analyses;
     }
 
     /// How many tensors have been read back from the device.
@@ -299,7 +299,7 @@ impl PjrtBackend {
         let buffer = if halved {
             done(PjrtHost::upload(ElementType::Bfloat16, buffer_extents(&w.extents), &(move halves).cast::<u8>()));
         } else {
-            done(PjrtHost::upload(ElementType::Float32, buffer_extents(&w.extents), w.bytes()));
+            done(PjrtHost::upload(ElementType::Float32, buffer_extents(&w.extents), &w.bytes()));
         };
         return self.device_buffer(self.stored(move buffer), w.extents, halved);
     }
@@ -309,7 +309,7 @@ impl PjrtBackend {
         if self.topology matches { Some(_) } {
             return shape_only(w.kind, w.extents);
         }
-        let buffer = done(PjrtHost::upload(element_type(w.kind), buffer_extents(&w.extents), w.bytes()));
+        let buffer = done(PjrtHost::upload(element_type(w.kind), buffer_extents(&w.extents), &w.bytes()));
         let d = self.device_buffer(self.stored(move buffer), w.extents, false);
         return match w.kind {
             _::F32 => Any::F32(Located::Device(d)),
@@ -353,7 +353,7 @@ impl PjrtBackend {
         let Some(buffer) = &self.buffers[self.current(slot)] else {
             unreachable();
         };
-        return buffer;
+        yield buffer;
     }
 
     fn host<E: Element, Axes>(&mut self, t: &Located<E, Axes>) -> Tensor<E, Axes> with PjrtHost {
@@ -373,15 +373,15 @@ impl PjrtBackend {
         };
     }
 
-    /// `t` as `Cpu` computes on it.
+    /// `t` as `CpuBackend` computes on it.
     fn on_cpu<E: Element, Axes>(&mut self, t: &Located<E, Axes>) -> CpuTensor<E, Axes> with PjrtHost {
         return CpuTensor::Value(self.host(t));
     }
 }
 
-/// What `Cpu` computed, held on the host.
+/// What `CpuBackend` computed, held on the host.
 fn hosted<E: Element, Axes>(t: CpuTensor<E, Axes>) -> Located<E, Axes> {
-    return Located::Host(*t.value());
+    return Located::Host(t.value());
 }
 
 impl Holds for PjrtBackend {
@@ -520,7 +520,7 @@ impl Backend for PjrtBackend {
                 kept.push(parameter as i64);
             }
         }
-        let held: List<&Buffer> = currents.into_iter().map(|slot| self.buffer_at(slot)).collect();
+        let held: List<&Buffer> = currents.into_iter().map(|slot| &self.buffer_at(slot)).collect();
         let results = done(self.executables[program.at].execute(held, kept));
         let mut values: List<Any<PjrtBackend>> = [];
         let mut result_slots: List<i32> = [];
@@ -564,9 +564,9 @@ impl Backend for PjrtBackend {
         let held = self.slot_of(d);
         let mut one = d.extents;
         one[0] = 1;
-        let given = done(PjrtHost::upload(element_type(kind), buffer_extents(&one), row.bytes()));
+        let given = done(PjrtHost::upload(element_type(kind), buffer_extents(&one), &row.bytes()));
         let index = done(PjrtHost::upload(ElementType::Int64, [1], le_bytes(&data_of(&([slot as i64] as List<i64>)))));
-        let updated = done(self.executables[at].execute([self.buffer_at(held), &given, &index], [])).pop().unwrap();
+        let updated = done(self.executables[at].execute([&self.buffer_at(held), &given, &index], [])).pop().unwrap();
         self.buffers[held] = Option::Some(move updated);
     }
 }

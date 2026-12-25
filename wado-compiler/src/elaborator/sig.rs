@@ -4,18 +4,18 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::ast::{AstId, Expr, GenericParam};
-use crate::defs::{DefId, DefTable};
+use crate::defs::{DefId, DefKind, DefTable};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::tir::{EffectParam, EffectRows, RowVar, TemplateId, TypeArgMap, TypeId, TypeParamId};
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredBound, TypeTable};
 
 use super::sem::decls::FunctionSig;
 use crate::Span;
 use crate::ast;
 use crate::ast::SelfKind;
-use crate::name::FqTypeName;
-use crate::tir::{SlotProjections, TraitRef};
+use crate::name::{FqTypeName, RefKind};
+use crate::tir::SlotProjections;
 
 /// What an `impl` block's `const NAME: T = expr;` declares.
 #[derive(Debug, Clone)]
@@ -158,6 +158,22 @@ impl Signatures {
         self.impl_trait(sig.declaring_impl?)
     }
 
+    /// What the `Self` and parameters of the trait `block` implements stand
+    /// for in the block's frame. Nothing for an interface, which has no frame.
+    pub(super) fn trait_frame_at(&self, block: DefId, table: &mut TypeTable) -> TypeArgMap {
+        let trait_ = (self.impl_trait(block)).expect("only a block of a trait reads its frame");
+        let Some(frame) = table.trait_frame(trait_).cloned() else {
+            assert_ne!(
+                table.defs().kind(trait_),
+                DefKind::Trait,
+                "recording the block's header registers its trait's frame"
+            );
+            return TypeArgMap::default();
+        };
+        let target = table.impl_target_whole(block);
+        table.frame_slots(&frame, target, &self.impl_sig(block).trait_type_args)
+    }
+
     /// Make a trait-`impl` method's parameters say what its trait declared,
     /// value and type parameters alike, names included: only the trait may
     /// declare a default (WEP 2026-04-11), and a default names its neighbours
@@ -166,12 +182,13 @@ impl Signatures {
     /// where the trait's own parameters are the arguments the impl writes, and
     /// answers `None` where that frame cannot say it: the impl's restatement
     /// stands there, so a default the trait gave that parameter is lost.
-    pub(crate) fn inherit_trait_param_defaults(
+    pub(crate) fn inherit_trait_method_decls(
         &mut self,
         defs: &DefTable,
+        table: &mut TypeTable,
         in_impl: &dyn Fn(DefId, &GenericParam) -> Option<GenericParam>,
     ) {
-        let inherited: Vec<(DefId, ModuleSource, Vec<Param>, Vec<Option<GenericParam>>)> = self
+        let inherited: Vec<InheritedDecls> = self
             .method_sigs
             .values()
             .filter(|sig| !sig.params.is_empty() || !sig.own_params.is_empty())
@@ -179,25 +196,31 @@ impl Signatures {
                 let block = sig.declaring_impl?;
                 let declaring = self.trait_sig(self.impl_trait(block)?)?;
                 let declared = declaring.method(defs.name(sig.def))?;
-                Some((
-                    sig.def,
-                    declaring.module.clone(),
-                    declared.sig.params.clone(),
-                    declared
-                        .sig
-                        .own_params
-                        .iter()
+                Some(InheritedDecls {
+                    method: sig.def,
+                    module: declaring.module.clone(),
+                    params: declared.sig.params.clone(),
+                    own_params: (declared.sig.own_params.iter())
                         .map(|param| in_impl(block, param))
                         .collect(),
-                ))
+                    trait_frame: self.trait_frame_at(block, table),
+                })
             })
             .collect();
-        for (def, module, params, own_params) in inherited {
+        for InheritedDecls {
+            method: def,
+            module,
+            params,
+            own_params,
+            trait_frame,
+        } in inherited
+        {
             let sig = self
                 .method_sigs
                 .get_mut(&def)
                 .expect("every key was just read from this map");
             sig.defaults_module = module;
+            sig.trait_frame = trait_frame;
             for (param, from_trait) in sig.params.iter_mut().zip(params) {
                 param.name = from_trait.name;
                 param.default = from_trait.default;
@@ -213,6 +236,15 @@ impl Signatures {
     }
 }
 
+/// What a trait-`impl` method takes from the trait declaring it.
+struct InheritedDecls {
+    method: DefId,
+    module: ModuleSource,
+    params: Vec<Param>,
+    own_params: Vec<Option<GenericParam>>,
+    trait_frame: TypeArgMap,
+}
+
 /// A declaration's parameter and return types, resolved once in its declaring
 /// frame and abstract over the positional slots in [`Self::type_params`]. Slot
 /// `i` is a `TypeParam` of index `i`, filled positionally; effect parameters and
@@ -222,12 +254,29 @@ impl Signatures {
 pub(crate) struct DeclSig {
     pub(crate) type_params: Vec<(String, TypeId)>,
     pub(crate) param_types: Vec<TypeId>,
-    /// `None` when the declaration declares no return type.
+    /// The type of a call: the declared return type, less the `&` or `&mut` a
+    /// projection writes on it, since a call of one is a place. `None` when the
+    /// declaration declares no return type.
     pub(crate) return_type: Option<TypeId>,
+    /// How a projection lends its result. `None` for a function that returns.
+    pub(crate) lends: Option<RefKind>,
     /// The declaration's own effect parameters, `_` among them: each use
     /// takes a fresh variable for one. An effect parameter of the enclosing
     /// impl is the receiver's to bind instead.
     pub(crate) own_effects: Vec<EffectParam>,
+}
+
+/// The type of a call of a declaration that writes `written` as its return type
+/// and lends it as `lends` says.
+pub(crate) fn call_type(
+    written: Option<TypeId>,
+    lends: Option<RefKind>,
+    table: &TypeTable,
+) -> Option<TypeId> {
+    lends
+        .and(written)
+        .and_then(|written| table.spelled_ref_pointee(written))
+        .or(written)
 }
 
 /// The effect parameters `params` declare, `_` among them.
@@ -277,6 +326,10 @@ pub(crate) struct MethodSig {
     /// target aligns a spelled turbofish with the block's slots
     /// ([`TypeSystem::declared_call_slots`]).
     pub(crate) declaring_impl: Option<DefId>,
+    /// What the trait's `Self` and parameters stand for in [`Self::decl`]'s
+    /// frame, on a method of a block implementing one, written there or
+    /// inherited: the method's own bounds are the trait's, and name them.
+    pub(super) trait_frame: TypeArgMap,
     /// The method's own slots as its declaration wrote them, parallel to
     /// [`Self::own_type_params`] — on an impl of a trait, as the trait wrote
     /// them. Bounds and defaults are irreducibly AST and live nowhere else, and
@@ -305,7 +358,7 @@ pub(crate) struct Param {
     pub(crate) is_mut: bool,
     /// Irreducibly AST — walked once into its holder, under the declaration's
     /// scope (WEP 2026-04-11). An impl of a trait declares none of its own:
-    /// [`Signatures::inherit_trait_param_defaults`] fills in the trait's, in
+    /// [`Signatures::inherit_trait_method_decls`] fills in the trait's, in
     /// [`MethodSig::defaults_module`]'s scope.
     pub(crate) default: Option<Expr>,
 }
@@ -343,6 +396,20 @@ pub(super) fn own_params_of(type_params: &[GenericParam]) -> Vec<GenericParam> {
 }
 
 impl MethodSig {
+    /// Read the declaring block's parameters in `slots` as what they stand
+    /// for: a spelling wrote the trait arguments that settle them.
+    pub(super) fn settle_slots(&mut self, table: &mut TypeTable, slots: &TypeArgMap) {
+        let types = self
+            .decl
+            .param_types
+            .iter_mut()
+            .chain(&mut self.decl.return_type)
+            .chain(self.trait_frame.values_mut());
+        for ty in types {
+            *ty = table.substitute_type_params(*ty, slots);
+        }
+    }
+
     /// Index of the first non-receiver parameter in `decl.param_types`.
     pub(crate) fn first_value_param(&self) -> usize {
         usize::from(self.self_kind != SelfKind::None)
@@ -454,6 +521,20 @@ impl MethodSig {
         substitution
     }
 
+    /// [`Self::instantiate_received`] in an impl block a use settles to `fill`.
+    pub(crate) fn received_in_block(
+        &self,
+        type_table: &RefCell<TypeTable>,
+        fill: &HeaderFill,
+    ) -> ReceivedSig {
+        self.instantiate_received(
+            type_table,
+            &fill.slots,
+            &SlotProjections::default(),
+            &fill.rows,
+        )
+    }
+
     /// The signature as a receiver reads it: the declaring block's slots filled
     /// from `substitution`, the method's own moved past every frame's.
     ///
@@ -538,7 +619,7 @@ pub(crate) struct TraitSig {
     /// The trait's methods, in declaration order, by name.
     pub(crate) methods: IndexMap<String, TraitMethod>,
     /// The supertraits the trait lists itself, resolved in its own frame.
-    pub(crate) supertraits: Vec<HeaderBound>,
+    pub(crate) supertraits: Vec<DeclaredBound>,
 }
 
 /// One method of a `trait` declaration.
@@ -588,6 +669,8 @@ impl TraitSig {
 /// method it declares, and a use site reads them without naming a method.
 #[derive(Clone, Debug)]
 pub(crate) struct ImplSig {
+    /// The block's own slots, as each method signature it declares leads with.
+    pub(crate) type_params: Vec<(String, TypeId)>,
     /// The trait reference's type arguments (`K` in `impl Index<K> for …`),
     /// resolved against the same slots. Empty for an inherent impl.
     pub(crate) trait_type_args: Vec<TypeId>,
@@ -600,41 +683,117 @@ pub(crate) struct ImplSig {
     /// Which trait declaration the block implements, answered by the header's
     /// own reference site. `None` for an inherent impl.
     pub(crate) trait_decl: Option<DefId>,
-    /// Each of the block's declared parameters' trait bounds, in declaration
-    /// order, resolved against the same slots.
-    pub(crate) param_bounds: Vec<Vec<HeaderBound>>,
 }
 
-/// A trait bound a header writes, on an `impl`'s parameter or as a `trait`'s
-/// supertrait, and the associated types it pins (`T: Iterator<Item = u8>`).
-#[derive(Clone, Debug)]
-pub(crate) struct HeaderBound {
-    pub(crate) trait_: TraitRef,
-    pub(crate) pins: Vec<(String, TypeId)>,
+/// What a use settles an impl block's header to, which everything the block
+/// declares is read at. It is built for a receiver, whose arguments give the
+/// rows as well as the slots, so no use can settle one and forget the other.
+#[derive(Clone)]
+pub(crate) struct HeaderFill {
+    /// The type each of the block's slots takes.
+    slots: TypeArgMap,
+    /// The row each effect parameter the block's target writes stands for.
+    rows: EffectRows,
+}
+
+impl HeaderFill {
+    /// Block `def` with its slots at `slots`, at a receiver whose arguments
+    /// are `receiver_args` where the block's target reads them; `None` where
+    /// the target names no declaration, and so writes no row.
+    pub(crate) fn at_receiver(
+        table: &TypeTable,
+        def: DefId,
+        receiver_args: Option<&[TypeId]>,
+        slots: TypeArgMap,
+    ) -> Self {
+        let rows = receiver_args.map_or_else(EffectRows::default, |args| {
+            table.impl_effect_binding(def, args)
+        });
+        Self { slots, rows }
+    }
+
+    /// A block with its slots at `slots`, at a static call giving `args` for
+    /// the `declared` parameter types, which write the block's parameters.
+    pub(crate) fn at_call(
+        table: &TypeTable,
+        declared: &[TypeId],
+        args: &[TypeId],
+        slots: TypeArgMap,
+    ) -> Self {
+        Self {
+            slots,
+            rows: table.call_effect_binding(declared, args),
+        }
+    }
+
+    /// A block with its slots at `slots` where its head meets another's: no
+    /// receiver gives a row.
+    pub(crate) fn at_meet(slots: TypeArgMap) -> Self {
+        Self {
+            slots,
+            rows: EffectRows::default(),
+        }
+    }
+
+    /// The same use with its slots at `slots` instead.
+    pub(crate) fn with_slots(&self, slots: TypeArgMap) -> Self {
+        Self {
+            slots,
+            rows: self.rows.clone(),
+        }
+    }
+
+    /// The same use with what `inferred` settles beside its own slots.
+    pub(crate) fn beside(&self, inferred: &TypeArgMap) -> Self {
+        let mut slots = self.slots.clone();
+        slots.extend(inferred);
+        self.with_slots(slots)
+    }
+
+    /// The type each of the block's slots takes.
+    pub(crate) fn slots(&self) -> &TypeArgMap {
+        &self.slots
+    }
+
+    /// The rows alone, for a bound read at them.
+    pub(crate) fn rows(&self) -> &EffectRows {
+        &self.rows
+    }
+
+    /// `ty`, written in the block, as it reads at the use.
+    pub(crate) fn read(&self, table: &mut TypeTable, ty: TypeId) -> TypeId {
+        // The rows first: what fills a slot may name the use site's own.
+        let ty = table.substitute_effect_rows(ty, &self.rows);
+        table.substitute_type_params(ty, &self.slots)
+    }
+
+    /// The arguments block `def` writes to its trait, as they read at the use.
+    pub(crate) fn trait_args(&self, table: &mut TypeTable, def: DefId) -> Vec<TypeId> {
+        let written = table.impl_trait_args(def).to_vec();
+        (written.into_iter().map(|arg| self.read(table, arg))).collect()
+    }
 }
 
 impl ImplSig {
-    /// Fill the block's slots as `slots` binds them — the one way a use site
-    /// reads an [`ImplSig`], mirroring [`DeclSig::instantiate`]. The caller
-    /// asks [`TypeSystem::impl_slots`] what a receiver binds.
-    pub(crate) fn instantiate_slots(
+    /// The signature at `fill` — the one way a use site reads an [`ImplSig`],
+    /// mirroring [`DeclSig::instantiate`].
+    pub(crate) fn instantiate(
         &self,
         type_table: &RefCell<TypeTable>,
-        slots: &TypeArgMap,
+        fill: &HeaderFill,
     ) -> InstantiatedImplSig {
         let mut table = type_table.borrow_mut();
+        let mut at_fill = |ty| fill.read(&mut table, ty);
         InstantiatedImplSig {
             trait_type_args: self
                 .trait_type_args
                 .iter()
-                .map(|&arg| table.substitute_type_params(arg, slots))
+                .map(|&arg| at_fill(arg))
                 .collect(),
             associated_types: self
                 .associated_types
                 .iter()
-                .map(|(name, &binding)| {
-                    (name.clone(), table.substitute_type_params(binding, slots))
-                })
+                .map(|(name, &binding)| (name.clone(), at_fill(binding)))
                 .collect(),
         }
     }
@@ -658,6 +817,15 @@ impl DeclSig {
     /// The slots, as bare ids.
     pub(crate) fn type_param_ids(&self) -> Vec<TypeId> {
         self.type_params.iter().map(|(_, id)| *id).collect()
+    }
+
+    /// The return type as the declaration writes it, `()` where it writes none.
+    pub(crate) fn written_return(&self, type_table: &RefCell<TypeTable>) -> TypeId {
+        let ty = self.return_type.unwrap_or(TypeTable::UNIT);
+        match self.lends {
+            Some(kind) => type_table.borrow_mut().make_ref_of(kind, ty),
+            None => ty,
+        }
     }
 
     /// Fill the signature's slots with `type_args`, positionally.
@@ -686,6 +854,20 @@ impl DeclSig {
         substitution: &TypeArgMap,
     ) -> InstantiatedSig {
         self.instantiate_slots_with(type_table, substitution, &SlotProjections::default())
+    }
+
+    /// The signature in an impl block a use settles to `fill`.
+    pub(crate) fn instantiate_in_block(
+        &self,
+        type_table: &RefCell<TypeTable>,
+        fill: &HeaderFill,
+    ) -> InstantiatedSig {
+        self.instantiate_bound(
+            type_table,
+            &fill.slots,
+            &SlotProjections::default(),
+            &fill.rows,
+        )
     }
 
     /// [`Self::instantiate_slots`] for a use site that also knows what the
@@ -774,7 +956,7 @@ mod tests {
             type_params: vec![("T".to_string(), t)],
             param_types: vec![t],
             return_type: Some(t),
-            own_effects: Vec::new(),
+            ..DeclSig::default()
         }
     }
 
@@ -811,8 +993,7 @@ mod tests {
         let sig = DeclSig {
             type_params: vec![("T".to_string(), t)],
             param_types: vec![list_of_t],
-            return_type: None,
-            own_effects: Vec::new(),
+            ..DeclSig::default()
         };
 
         let inst = sig.instantiate(&table, &[TypeTable::I32]);
@@ -835,7 +1016,7 @@ mod tests {
             type_params: vec![("T".to_string(), t), ("U".to_string(), u)],
             param_types: vec![t, u],
             return_type: Some(u),
-            own_effects: Vec::new(),
+            ..DeclSig::default()
         };
 
         let inst = sig.instantiate(&table, &[TypeTable::I32]);
@@ -848,10 +1029,9 @@ mod tests {
     fn a_slotless_signature_is_unchanged_by_instantiation() {
         let table = RefCell::new(TypeTable::new());
         let sig = DeclSig {
-            type_params: Vec::new(),
             param_types: vec![TypeTable::I32],
             return_type: Some(TypeTable::BOOL),
-            own_effects: Vec::new(),
+            ..DeclSig::default()
         };
 
         let inst = sig.instantiate(&table, &[]);
@@ -873,11 +1053,11 @@ mod tests {
             vec![TypeTable::I32],
         );
         ImplSig {
+            type_params: vec![("V".to_string(), v)],
             trait_type_args: vec![TypeTable::I32],
             associated_types: [("Output".to_string(), v)].into_iter().collect(),
             target_fq: FqTypeName::builtin("Map"),
             trait_decl: None,
-            param_bounds: vec![Vec::new(), Vec::new()],
         }
     }
 
@@ -887,7 +1067,7 @@ mod tests {
     }
 
     #[test]
-    fn instantiate_slots_takes_the_alignment_the_caller_holds() {
+    fn an_impl_signature_takes_the_alignment_the_caller_holds() {
         let table = RefCell::new(TypeTable::new());
         let sig = partially_concrete_impl(&table);
 
@@ -895,7 +1075,8 @@ mod tests {
             owner: partially_concrete_block(),
             index: 1,
         };
-        let inst = sig.instantiate_slots(&table, &TypeArgMap::from_iter([(v, TypeTable::BOOL)]));
+        let fill = HeaderFill::at_meet(TypeArgMap::from_iter([(v, TypeTable::BOOL)]));
+        let inst = sig.instantiate(&table, &fill);
 
         assert_eq!(inst.associated_types.get("Output"), Some(&TypeTable::BOOL));
         assert_eq!(inst.associated_types.get("Item"), None);

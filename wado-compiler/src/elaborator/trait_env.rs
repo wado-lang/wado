@@ -19,7 +19,7 @@ use crate::name;
 use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::tir::{TemplateId, TypeId};
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredAsk, DeclaredMember, TypeTable};
 use crate::unparse::{unparse_generic_params_into, unparse_type_into};
 
 /// Namespace-import alias (`use ns from "…"`) → the namespace's module.
@@ -375,11 +375,8 @@ fn blanket_param_sources(
                     .iter()
                     .flat_map(|other| &other.bounds)
                     .find(|bound| {
-                        bound.assoc_types.iter().any(|assoc| {
-                            let mut named = Vec::new();
-                            assoc.ty.mentioned_names(&mut named);
-                            named.iter().any(|n| n == &tp.name)
-                        })
+                        let name = std::slice::from_ref(&tp.name);
+                        bound.pins().iter().any(|pin| pin.ty.mentions_any(name))
                     })
                 else {
                     return BlanketParamSource::Unresolved;
@@ -715,16 +712,11 @@ pub(super) struct InheritedBound {
 }
 
 impl InheritedBound {
-    /// The trait that wrote [`Self::bound`], reached from `root`.
+    /// The trait that wrote [`Self::bound`], reached from `root`: its
+    /// `Self::X` is that trait's `X`.
     pub(super) fn writer(&self, root: DefId) -> DefId {
-        clause_writer(root, &self.via)
+        self.via.last().map_or(root, |step| step.decl)
     }
-}
-
-/// The trait that wrote the clause `via` reaches from `root`: its `Self::X` is
-/// that trait's `X`.
-pub(super) fn clause_writer(root: DefId, via: &[ViaClause]) -> DefId {
-    via.last().map_or(root, |step| step.decl)
 }
 
 /// One step of an [`InheritedBound::via`] chain: the clause as its trait wrote
@@ -1298,15 +1290,6 @@ impl TraitEnv {
         self.module_namespace_imports.get(module)
     }
 
-    /// Every trait's closure, each written in that trait's own parameter space,
-    /// which is what a caller stating declarations rather than reading a site
-    /// wants.
-    pub(super) fn supertrait_closures_in_own_space(
-        &self,
-    ) -> impl Iterator<Item = (&DefId, &Vec<InheritedBound>)> {
-        self.supertrait_closures.iter()
-    }
-
     /// The transitive supertraits of the trait `key` names, deduplicated by
     /// declaration and excluding the trait itself. Empty for a trait with no
     /// supertrait clause, and for a name that declares no trait.
@@ -1394,11 +1377,13 @@ impl TraitEnv {
 
     /// [`Self::fq_trait_named_by_impl`] for a bound, which writes its arguments
     /// itself. Naming the two alike is what lets a bound reach its impl.
+    /// `projected` names the projection a site among the arguments writes.
     pub(super) fn fq_trait_named_by_bound(
         &self,
         fq: name::FqTraitName,
         bound: &ast::TraitBound,
         resolutions: &Resolutions,
+        projected: &dyn Fn(ast::AstId) -> Option<name::FqTypeName>,
     ) -> name::FqTraitName {
         if bound.type_args.is_empty() {
             return fq;
@@ -1409,7 +1394,7 @@ impl TraitEnv {
         let written = bound
             .type_args
             .iter()
-            .map(|arg| written_type_arg(arg, resolutions))
+            .map(|arg| type_arg_named(arg, resolutions, projected))
             .collect();
         fq.with_args(header.defaults.without_restated(written, None))
     }
@@ -1699,22 +1684,6 @@ impl TraitEnv {
             })
     }
 
-    /// The `impl` blocks written for `receiver` that give it `method_name`:
-    /// as their own method, or as a default of the trait they implement. A
-    /// blanket impl is written for no receiver, so none is among them.
-    pub(crate) fn blocks_with_method_by_receiver<'s>(
-        &'s self,
-        receiver: &name::Receiver,
-        method_name: &'s str,
-    ) -> impl Iterator<Item = DefId> + 's {
-        self.all_by_receiver
-            .get(receiver)
-            .into_iter()
-            .flatten()
-            .copied()
-            .filter(move |&block| self.method_template(block, method_name).is_some())
-    }
-
     /// Whether an inherent `impl` on `receiver` declares `method_name`.
     pub(crate) fn has_inherent_method_by_receiver(
         &self,
@@ -1900,6 +1869,33 @@ impl TraitEnv {
         self.supertrait_declaring_assoc_type(key, assoc_name)
     }
 
+    /// What `bound`, on `trait_`, says of the trait's associated types. A name
+    /// the trait does not declare and a bound naming no trait are left out:
+    /// each is reported where it is written.
+    pub(super) fn asked_members<'b>(
+        &self,
+        trait_: &DefId,
+        bound: &'b ast::TraitBound,
+    ) -> Vec<DeclaredMember<&'b ast::Type, &'b ast::TraitBound>> {
+        let pins = (bound.assoc_types.iter()).map(|pin| {
+            let (ty, spreads_pack) = (&pin.ty, pin.spreads_pack());
+            (&pin.name, DeclaredAsk::Pin { ty, spreads_pack })
+        });
+        let bounds = (bound.assoc_bounds.iter()).map(|asked| {
+            let named = asked.bounds.iter().filter(|bound| bound.names_a_trait());
+            (&asked.name, DeclaredAsk::Bounds(named.collect()))
+        });
+        pins.chain(bounds)
+            .filter_map(|(name, asks)| {
+                Some(DeclaredMember {
+                    declaring: self.trait_declaring_assoc_type(trait_, name)?,
+                    name: name.clone(),
+                    asks,
+                })
+            })
+            .collect()
+    }
+
     /// Which of `bounds` declares `assoc_name`, making `T::assoc_name` mean
     /// `<T as ThatTrait>::assoc_name`.
     pub(super) fn bound_declaring_assoc_type<B: Borrow<ast::TraitBound>>(
@@ -1933,28 +1929,10 @@ impl TraitEnv {
         assoc_name: &str,
         resolutions: &Resolutions,
     ) -> Option<(usize, DefId)> {
-        self.answering_assoc_type(&bound_decls(bounds, resolutions), assoc_name)
-    }
-
-    /// Which of `decls`, or of their supertraits, declares `assoc_name`.
-    pub(super) fn trait_among_declaring_assoc_type(
-        &self,
-        decls: &[DefId],
-        assoc_name: &str,
-    ) -> Option<DefId> {
-        let decls: Vec<(usize, DefId)> = decls.iter().copied().enumerate().collect();
-        self.answering_assoc_type(&decls, assoc_name)
-            .map(|(_, declaring)| declaring)
-    }
-
-    /// The one rule for which trait answers for a name: a trait declaring it
-    /// ahead of every trait inheriting it, whatever order they are written in,
-    /// so a trait redeclaring the name still wins for itself.
-    fn answering_assoc_type(
-        &self,
-        decls: &[(usize, DefId)],
-        assoc_name: &str,
-    ) -> Option<(usize, DefId)> {
+        // A trait declaring the name answers ahead of every trait inheriting
+        // it, whatever order they are written in, so a trait redeclaring the
+        // name still wins for itself.
+        let decls = bound_decls(bounds, resolutions);
         (decls.iter().copied())
             .find(|(_, decl)| self.declares_assoc_type(decl, assoc_name))
             .or_else(|| {
@@ -1962,26 +1940,6 @@ impl TraitEnv {
                     Some((*at, self.supertrait_declaring_assoc_type(decl, assoc_name)?))
                 })
             })
-    }
-
-    /// The trait of the one impl on `target` binding `assoc_name`: what
-    /// `Self::assoc_name` reads where the trait in hand declares none, as the
-    /// elaborator reads it.
-    pub(super) fn impl_trait_binding_assoc(
-        &self,
-        target: &ImplTargetKey,
-        assoc_name: &str,
-    ) -> Option<DefId> {
-        let mut binding = self.all_impl_index.get(target)?.iter().filter_map(|key| {
-            let header = &self.impl_headers[key];
-            header
-                .associated_types
-                .iter()
-                .any(|b| b.name == assoc_name)
-                .then_some(header)
-        });
-        let only = binding.next()?;
-        binding.next().is_none().then(|| only.trait_def())?
     }
 
     /// Produce a new `TraitEnv` carrying the synthesis-layer impls — every
@@ -2255,9 +2213,7 @@ fn push_unique_inherited(bounds: &mut Vec<InheritedBound>, bound: &InheritedBoun
         bounds.push(bound.clone());
         return;
     };
-    if existing.bound.assoc_types.is_empty() && !bound.bound.assoc_types.is_empty() {
-        *existing = bound.clone();
-    }
+    existing.bound.absorb_members(&bound.bound);
 }
 
 /// An inherited bound with `direct` prepended to the chain that reaches it:
@@ -2782,18 +2738,23 @@ pub(super) fn written_binder(
 /// [`name::TypeHead::Unresolved`], and so does a function type whose `with`
 /// clause names an effect that reaches none.
 pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> name::FqTypeName {
-    let nested = |args: &[ast::Type]| -> Vec<name::FqTypeName> {
-        args.iter()
-            .map(|arg| written_type_arg(arg, resolutions))
-            .collect()
-    };
+    type_arg_named(ty, resolutions, &|_| None)
+}
+
+/// [`written_type_arg`] with each projection named as `projected` answers for
+/// the site writing it.
+fn type_arg_named(
+    ty: &ast::Type,
+    resolutions: &Resolutions,
+    projected: &dyn Fn(ast::AstId) -> Option<name::FqTypeName>,
+) -> name::FqTypeName {
+    let named = |ty: &ast::Type| type_arg_named(ty, resolutions, projected);
+    let nested = |args: &[ast::Type]| -> Vec<name::FqTypeName> { args.iter().map(named).collect() };
     match ty {
         ast::Type::Reference(inner) => {
-            written_type_arg(inner, resolutions).with_reference(name::RefKind::ImmutableReference)
+            named(inner).with_reference(name::RefKind::ImmutableReference)
         }
-        ast::Type::MutReference(inner) => {
-            written_type_arg(inner, resolutions).with_reference(name::RefKind::Mut)
-        }
+        ast::Type::MutReference(inner) => named(inner).with_reference(name::RefKind::Mut),
         ast::Type::Tuple(elems) => name::FqTypeName::tuple(nested(elems)),
         ast::Type::TypePackSpread(spread) => {
             // A pack no item owns is a family's, rejected where it is declared.
@@ -2803,7 +2764,7 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
             };
             // `[..i32]` spreads the pack its signature mints, mapped to `i32`.
             if let Some(pack) = resolutions.repeat_pack(spread.id) {
-                let element = written_type_arg(&Type::Named(spread.clone()), resolutions);
+                let element = named(&Type::Named(spread.clone()));
                 return pack_of(pack, &name::repeat_pack_name(&spread.name))
                     .with_args(vec![element]);
             }
@@ -2825,7 +2786,7 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
             name::FqTypeName::function(
                 ft.is_mut,
                 nested(&ft.params),
-                written_type_arg(&ft.return_type, resolutions),
+                named(&ft.return_type),
                 with_clause,
             )
         }
@@ -2844,6 +2805,9 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
                     let ast::Type::NamespacedGeneric(ns) = ty else {
                         unreachable!("only `base::Assoc` resolves to a projection");
                     };
+                    if let Some(answer) = projected(ns.id) {
+                        return answer;
+                    }
                     name::FqTypeName::written_projection(
                         written_binder(base, &ns.namespace, resolutions),
                         &ns.name,

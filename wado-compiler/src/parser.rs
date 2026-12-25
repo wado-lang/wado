@@ -2,21 +2,21 @@
 // This module must be synchronized with syntax.rs (canonical syntax definition).
 
 use crate::ast::{
-    AssertStmt, AssignExpr, AssignTarget, AssocTypeBound, AssociatedConst, AssociatedTypeBinding,
-    AssociatedTypeDecl, AstId, AstIdSpace, AstVisitor, AttrArg, AttrEntry, AttrItem, AttrObject,
-    AttrValue, Attribute, BinaryExpr, BinaryOp, Block, BreakStmt, BuiltinTypeDecl, CallExpr,
-    CastExpr, ChainedComparison, ClosureExpr, ClosureParam, CmBoundary, CmImport,
-    CmResourceLinearity, ComparisonChainExpr, CompoundAssignExpr, CompoundAssignOp, Condition,
-    ConditionElement, ContinueStmt, EFFECT_HOLE, EXTERNREF_REPR, EffectHandlerBinding, EffectName,
-    EffectsSource, EnumCase, EnumDecl, ErrorExpr, ErrorItem, ErrorStmt, ExportTarget, Expr,
-    ExprStmt, FieldAccessExpr, FlagsDecl, FlagsVariant, ForOfStmt, ForStmt, FormatSpec, Function,
-    FunctionType, GenericParam, GenericType, GlobalDecl, HandleClasses, IdentExpr, IfExpr,
-    ImplBlock, ImportAttributes, IndexExpr, InnerAttribute, InterfaceDecl, Item, LabeledBlockExpr,
-    LabeledBlockStmt, LetStmt, Literal, LiteralExpr, LoopStmt, MAX_GENERIC_PARAMS, MatchArm,
-    MatchExpr, MatchesExpr, MethodCallExpr, Module, NamedType, NamespacedGenericType, Newtype,
-    Param, PathScope, PathScopes, PathSegment, Pattern, RangeExpr, RangeKind, ResourceDecl,
-    RestClause, RestClauseDecl, ReturnKeyword, ReturnStmt, ScopePath, SelfKind,
-    StaticMethodCallExpr, Stmt, StrLit, StructDecl, StructField, StructLiteralExpr,
+    AssertStmt, AssignExpr, AssignTarget, AssocTraitBounds, AssocTypeBound, AssociatedConst,
+    AssociatedTypeBinding, AssociatedTypeDecl, AstId, AstIdSpace, AstVisitor, AttrArg, AttrEntry,
+    AttrItem, AttrObject, AttrValue, Attribute, BinaryExpr, BinaryOp, Block, BreakStmt,
+    BuiltinTypeDecl, CallExpr, CastExpr, ChainedComparison, ClosureExpr, ClosureParam, CmBoundary,
+    CmImport, CmResourceLinearity, ComparisonChainExpr, CompoundAssignExpr, CompoundAssignOp,
+    Condition, ConditionElement, ContinueStmt, EFFECT_HOLE, EXTERNREF_REPR, EffectHandlerBinding,
+    EffectName, EffectsSource, EnumCase, EnumDecl, ErrorExpr, ErrorItem, ErrorStmt, ExportTarget,
+    Expr, ExprStmt, FieldAccessExpr, FlagsDecl, FlagsVariant, ForOfStmt, ForStmt, FormatSpec,
+    Function, FunctionType, GenericParam, GenericType, GlobalDecl, HandleClasses, IdentExpr,
+    IfExpr, ImplBlock, ImportAttributes, IndexExpr, InnerAttribute, InterfaceDecl, Item,
+    LabeledBlockExpr, LabeledBlockStmt, LetStmt, Literal, LiteralExpr, LoopStmt,
+    MAX_GENERIC_PARAMS, MatchArm, MatchExpr, MatchesExpr, MethodCallExpr, Module, NamedType,
+    NamespacedGenericType, Newtype, Param, PathScope, PathScopes, PathSegment, Pattern, RangeExpr,
+    RangeKind, ResourceDecl, RestClause, RestClauseDecl, ReturnKeyword, ReturnStmt, ScopePath,
+    SelfKind, StaticMethodCallExpr, Stmt, StrLit, StructDecl, StructField, StructLiteralExpr,
     StructLiteralField, StructLiteralSpread, StructPatternField, TaggedTemplateExpr,
     TaskReturnStmt, TemplatePart, TemplateStringExpr, TestDecl, TraitBound, TraitDecl, TraitHead,
     TryOpExpr, TupleComprehensionExpr, TupleLiteralExpr, TupleTypeDecl, Type, UnaryExpr, UnaryOp,
@@ -33,7 +33,7 @@ use crate::lexer::{
     lex_interpolation,
 };
 use crate::name::{contract_holder_name, namespaced_name, repeat_pack_name};
-use crate::syntax::statement_keyword_name_message;
+use crate::syntax::{is_statement_keyword, statement_keyword_name_message};
 use crate::token::{Position, Quote, Span, TemplateTokenPart, Token, TokenKind, TokenKind as T};
 use crate::{ast, format_spec, hashmap};
 use std::sync::Arc;
@@ -676,10 +676,9 @@ impl Parser {
                 path: self.take_string()?,
                 span,
             });
-            if !self.check(&TokenKind::Comma) {
+            if !self.eat_comma() {
                 break;
             }
-            self.advance();
             if self.check(&TokenKind::RParen) {
                 break;
             }
@@ -923,6 +922,12 @@ impl Parser {
         }
     }
 
+    /// Whether an angle-bracket list ends here: at a `>`, or at a `>>`, which
+    /// [`Self::expect_gt`] splits.
+    fn at_closing_gt(&self) -> bool {
+        matches!(self.peek_kind(), TokenKind::Gt | TokenKind::GtGt)
+    }
+
     /// Expect a > token for closing generic type arguments.
     /// Handles the case where >> is lexed as `GtGt` instead of two separate Gt tokens.
     /// This is necessary for nested generics like List<Tuple<String, String>>.
@@ -1002,14 +1007,10 @@ impl Parser {
         mut parse_item: impl FnMut(&mut Self) -> ParseResult<T>,
     ) -> ParseResult<Vec<T>> {
         let mut items = Vec::new();
-        if !self.check(terminator) {
+        while !self.check(terminator) {
             items.push(parse_item(self)?);
-            while self.check(&TokenKind::Comma) {
-                self.advance();
-                if self.check(terminator) {
-                    break;
-                }
-                items.push(parse_item(self)?);
+            if !self.eat_comma() {
+                break;
             }
         }
         Ok(items)
@@ -1041,10 +1042,9 @@ impl Parser {
                     items.push(make_error(self, span));
                 }
             }
-            if !self.check(&TokenKind::Comma) {
+            if !self.eat_comma() {
                 break;
             }
-            self.advance();
             if self.check(terminator) {
                 break;
             }
@@ -1185,13 +1185,19 @@ impl Parser {
         self.skipped_span(before)
     }
 
-    /// Consume the `,` separating two entries of an angle-bracket list.
-    fn eat_angle_list_comma(&mut self) -> bool {
-        if !self.check(&TokenKind::Comma) {
-            return false;
+    /// Consume a `,`. Whether one was there.
+    fn eat_comma(&mut self) -> bool {
+        let comma = self.check(&TokenKind::Comma);
+        if comma {
+            self.advance();
         }
-        self.advance();
-        true
+        comma
+    }
+
+    /// Consume the `,` after an entry of an angle-bracket list. Whether another
+    /// entry follows, rather than the `>` a trailing comma stands before.
+    fn another_angle_entry(&mut self) -> bool {
+        self.eat_comma() && !self.at_closing_gt()
     }
 
     /// Parse a comma-separated type list inside angle brackets, the opening `<`
@@ -1211,7 +1217,7 @@ impl Parser {
                     args.push(Type::Error(span));
                 }
             }
-            if self.eat_angle_list_comma() {
+            if self.another_angle_entry() {
                 continue;
             }
             break;
@@ -1252,6 +1258,31 @@ impl Parser {
             bounds.push(self.parse_trait_bound()?);
         }
         Ok(bounds)
+    }
+
+    /// [`Self::parse_trait_bounds`] for `position`, which an impl answers, so
+    /// each must be a trait a type can implement.
+    fn parse_implementable_bounds(&mut self, position: &str) -> ParseResult<Vec<TraitBound>> {
+        let bounds = self.parse_trait_bounds()?;
+        match bounds.iter().find(|bound| !bound.names_a_trait()) {
+            Some(bound) => Err(self.error_at_span(
+                bound.span,
+                &format!(
+                    "a `fn` signature cannot be {position}: only a trait a type can implement"
+                ),
+            )),
+            None => Ok(bounds),
+        }
+    }
+
+    /// The [`Self::parse_implementable_bounds`] a declaration may write after a
+    /// `:`.
+    fn parse_bounds_clause(&mut self, position: &str) -> ParseResult<Vec<TraitBound>> {
+        if !self.check(&TokenKind::Colon) {
+            return Ok(Vec::new());
+        }
+        self.advance();
+        self.parse_implementable_bounds(position)
     }
 
     /// Parse variant pattern bindings: `Name(pat1, pat2, ...)`
@@ -1954,12 +1985,7 @@ impl Parser {
                                                 return Err(self.error_at_span(span, expected));
                                             }
                                         }
-                                        if self.check(&TokenKind::Comma) {
-                                            self.advance();
-                                            if self.check(&TokenKind::RBracket) {
-                                                break;
-                                            }
-                                        } else {
+                                        if !self.eat_comma() || self.check(&TokenKind::RBracket) {
                                             break;
                                         }
                                     }
@@ -2018,9 +2044,7 @@ impl Parser {
                 (None, _) => break,
             };
             args.push(arg);
-            if self.check(&TokenKind::Comma) {
-                self.advance();
-            } else {
+            if !self.eat_comma() {
                 break;
             }
         }
@@ -2240,10 +2264,9 @@ impl Parser {
             };
             items.push(item);
 
-            if !self.check(&TokenKind::Comma) {
+            if !self.eat_comma() {
                 break;
             }
-            self.advance(); // consume comma
             if self.check(&TokenKind::RBrace) {
                 break; // trailing comma allowed
             }
@@ -2346,10 +2369,9 @@ impl Parser {
                 local_span,
             });
 
-            if !self.check(&TokenKind::Comma) {
+            if !self.eat_comma() {
                 break;
             }
-            self.advance(); // consume comma
             if self.check(&TokenKind::RBrace) {
                 break; // trailing comma allowed
             }
@@ -3040,10 +3062,9 @@ impl Parser {
                 break;
             }
             effects.push(self.consume_effect_name()?);
-            if !parenthesized || !self.check(&TokenKind::Comma) {
+            if !parenthesized || !self.eat_comma() {
                 break;
             }
-            self.advance();
         }
 
         if parenthesized {
@@ -3205,8 +3226,8 @@ impl Parser {
             return self.parse_let_stmt();
         }
 
-        if self.at_resume() {
-            return self.parse_resume_stmt();
+        if let Some(keyword) = self.at_statement_keyword() {
+            return self.parse_handover_stmt(keyword);
         }
 
         match self.peek_kind() {
@@ -3939,28 +3960,14 @@ impl Parser {
             self.advance();
             let mut patterns = Vec::new();
             let mut has_rest = false;
-            if !self.check(&TokenKind::RBracket) {
-                if self.check_dot_dot_or_ellipsis() {
-                    self.consume_dot_dot()?;
+            while !self.check(&TokenKind::RBracket) {
+                if self.eat_rest()? {
                     has_rest = true;
-                    // Rest-only: [..] — consume and produce empty pattern list
-                } else {
-                    patterns.push(self.parse_pattern()?);
-                    while self.check(&TokenKind::Comma) {
-                        self.advance();
-                        if self.check(&TokenKind::RBracket) {
-                            break;
-                        }
-                        if self.check_dot_dot_or_ellipsis() {
-                            self.consume_dot_dot()?;
-                            has_rest = true;
-                            if self.check(&TokenKind::Comma) {
-                                self.advance();
-                            }
-                            break;
-                        }
-                        patterns.push(self.parse_pattern()?);
-                    }
+                    break;
+                }
+                patterns.push(self.parse_pattern()?);
+                if !self.eat_comma() {
+                    break;
                 }
             }
             self.expect(&TokenKind::RBracket)?;
@@ -4073,6 +4080,17 @@ impl Parser {
         }
     }
 
+    /// Consume the `..` closing a pattern's list, with a trailing comma. Whether
+    /// one was there.
+    fn eat_rest(&mut self) -> ParseResult<bool> {
+        if !self.check_dot_dot_or_ellipsis() {
+            return Ok(false);
+        }
+        self.consume_dot_dot()?;
+        self.eat_comma();
+        Ok(true)
+    }
+
     /// Parse `{ field, field: pattern, .. }` for struct destructuring.
     /// The `{` token must be the current token.
     fn parse_struct_pattern_fields(&mut self, type_name: Option<String>) -> ParseResult<Pattern> {
@@ -4083,66 +4101,43 @@ impl Parser {
         let mut fields = Vec::new();
         let mut has_rest = false;
 
-        if !self.check(&TokenKind::RBrace) {
-            // Check for leading `..`
-            if self.check_dot_dot_or_ellipsis() {
-                self.consume_dot_dot()?;
+        while !self.check(&TokenKind::RBrace) {
+            if self.eat_rest()? {
                 has_rest = true;
+                break;
+            }
+
+            // Alloc-at-start (like every other node) so a leading
+            // comment attaches here and allocation order matches the
+            // order `visit_pattern` walks.
+            let field_id = self.alloc_ast_id();
+            let field_span = self.peek().span;
+            let (field_name, quoted) = self.take_field_name()?;
+
+            // Check for `: pattern` (rename/nested)
+            let pattern = if self.check(&TokenKind::Colon) {
+                self.advance();
+                self.parse_pattern()?
             } else {
-                loop {
-                    // Check for `..` (rest pattern)
-                    if self.check_dot_dot_or_ellipsis() {
-                        self.consume_dot_dot()?;
-                        has_rest = true;
-                        // Trailing comma after `..` is optional
-                        if self.check(&TokenKind::Comma) {
-                            self.advance();
-                        }
-                        break;
-                    }
-
-                    // Alloc-at-start (like every other node) so a leading
-                    // comment attaches here and allocation order matches the
-                    // order `visit_pattern` walks.
-                    let field_id = self.alloc_ast_id();
-                    let field_span = self.peek().span;
-                    let (field_name, quoted) = self.take_field_name()?;
-
-                    // Check for `: pattern` (rename/nested)
-                    let pattern = if self.check(&TokenKind::Colon) {
-                        self.advance();
-                        self.parse_pattern()?
-                    } else {
-                        // Shorthand: `{ x }` means `{ x: x }`
-                        self.check_shorthand_name(
-                            &field_name,
-                            quoted.as_ref(),
-                            field_span,
-                            "name",
-                        )?;
-                        Pattern::Ident {
-                            id: self.alloc_ast_id(),
-                            name: field_name.clone(),
-                            span: field_span,
-                        }
-                    };
-
-                    fields.push(StructPatternField {
-                        id: field_id,
-                        field_name,
-                        quoted,
-                        pattern,
-                        span: field_span,
-                    });
-
-                    if !self.check(&TokenKind::Comma) {
-                        break;
-                    }
-                    self.advance();
-                    if self.check(&TokenKind::RBrace) {
-                        break;
-                    }
+                // Shorthand: `{ x }` means `{ x: x }`
+                self.check_shorthand_name(&field_name, quoted.as_ref(), field_span, "name")?;
+                Pattern::Ident {
+                    id: self.alloc_ast_id(),
+                    name: field_name.clone(),
+                    span: field_span,
                 }
+            };
+
+            fields.push(StructPatternField {
+                id: field_id,
+                field_name,
+                quoted,
+                pattern,
+                span: field_span,
+            });
+
+            if !self.eat_comma() {
+                break;
             }
         }
 
@@ -4965,13 +4960,16 @@ impl Parser {
                     Ok(t) => self_type = Some((t, start)),
                     Err(_) => spec_ok = false,
                 }
+                if self.another_angle_entry() {
+                    spec_ok = false;
+                }
                 break;
             }
             match self.parse_type() {
                 Ok(t) => type_args.push(t),
                 Err(_) => spec_ok = false,
             }
-            if !(spec_ok && self.eat_angle_list_comma()) {
+            if !(spec_ok && self.another_angle_entry()) {
                 break;
             }
         }
@@ -5210,10 +5208,12 @@ impl Parser {
 
         // Handle identifiers and contextual keywords (flags, type)
         if let Some(name) = self.peek_kind().as_ident_name() {
-            if name == "resume" {
+            if is_statement_keyword(name) {
                 return Err(self.error_at_span(
                     start_span,
-                    "`resume` is a statement and has no value; write `resume value;` on its own",
+                    &format!(
+                        "`{name}` is a statement and has no value; write `{name} value;` on its own"
+                    ),
                 ));
             }
             let name = name.to_string();
@@ -5444,6 +5444,7 @@ impl Parser {
                     ));
                 }
             };
+            self.eat_comma();
             let close_span = self.expect(&TokenKind::RParen)?.span;
             self.include_paths
                 .entry(path.value.clone())
@@ -5512,21 +5513,21 @@ impl Parser {
         self.expect(&TokenKind::With)?;
         let id = self.alloc_ast_id();
 
+        // `do` is a contextual keyword: lex returns it as an Ident.
+        let at_do = |p: &Self| matches!(p.peek_kind(), TokenKind::Ident(name) if name == "do");
         let mut handlers = Vec::new();
         loop {
             handlers.push(self.parse_effect_handler_binding()?);
-            if !self.check(&TokenKind::Comma) {
+            if !self.eat_comma() {
                 break;
             }
-            self.advance(); // consume `,`
+            // A trailing comma: a `do` that opens a block names no effect.
+            if at_do(self) && self.peek_nth(1).kind == TokenKind::LBrace {
+                break;
+            }
         }
 
-        // `do` is a contextual keyword: lex returns it as an Ident.
-        let is_do = matches!(
-            self.peek_kind(),
-            TokenKind::Ident(name) if name == "do"
-        );
-        if !is_do {
+        if !at_do(self) {
             return Err(self.error_at_span(
                 self.peek().span,
                 &format!(
@@ -5601,34 +5602,44 @@ impl Parser {
         })
     }
 
-    /// Whether the next token is the contextual keyword `resume`. The lexer
-    /// hands it over as an identifier, and no name can spell it.
-    fn at_resume(&self) -> bool {
-        self.peek_kind().as_ident_name() == Some("resume")
+    /// The [`STATEMENT_KEYWORDS`] entry the next token is. The lexer hands one
+    /// over as an identifier, and no name can spell it.
+    ///
+    /// [`STATEMENT_KEYWORDS`]: crate::syntax::STATEMENT_KEYWORDS
+    fn at_statement_keyword(&self) -> Option<ReturnKeyword> {
+        let name = self.peek_kind().as_ident_name()?;
+        [ReturnKeyword::Resume, ReturnKeyword::Yield]
+            .into_iter()
+            .find(|keyword| keyword.as_str() == name)
     }
 
-    /// Parse `resume value;`. Valid only inside an effect handler method body;
-    /// the elaborator is responsible for that check.
-    fn parse_resume_stmt(&mut self) -> ParseResult<Stmt> {
+    /// Parse `resume value;` or `yield value;`. The elaborator checks where
+    /// each may stand.
+    fn parse_handover_stmt(&mut self, keyword: ReturnKeyword) -> ParseResult<Stmt> {
         let start_span = self.peek().span;
         let id = self.alloc_ast_id();
-        let value = self.parse_resume_value(true)?;
+        let value = self.parse_handover_value(keyword, true)?;
         let end_span = self.expect_stmt_separator(value.span())?;
         Ok(Stmt::Return(ReturnStmt {
             id,
-            keyword: ReturnKeyword::Resume,
+            keyword,
             value: Some(value),
             span: start_span.merge(&end_span),
         }))
     }
 
-    /// Consume `resume` and the value it requires. `recovering` is what
+    /// Consume `keyword` and the value it requires. `recovering` is what
     /// `return` does in the same position: a statement recovers from a broken
     /// value, a match arm does not.
-    fn parse_resume_value(&mut self, recovering: bool) -> ParseResult<Expr> {
+    fn parse_handover_value(
+        &mut self,
+        keyword: ReturnKeyword,
+        recovering: bool,
+    ) -> ParseResult<Expr> {
+        let keyword = keyword.as_str();
         let start_span = self.peek().span;
         self.mark_contextual_keyword(start_span);
-        self.advance(); // consume `resume` ident
+        self.advance();
         let before = self.pos;
         let value_start = self.peek().span;
         let result = if recovering {
@@ -5640,8 +5651,8 @@ impl Parser {
             Err(err) if err.span.start == value_start.start => Err(self.error_at_span(
                 start_span,
                 &format!(
-                    "`resume` takes a value; {}",
-                    statement_keyword_name_message("resume")
+                    "`{keyword}` takes a value; {}",
+                    statement_keyword_name_message(keyword)
                 ),
             )),
             Err(err) if !recovering => Err(err),
@@ -5668,9 +5679,7 @@ impl Parser {
             arms.push(arm);
 
             // Trailing comma is optional
-            if self.check(&TokenKind::Comma) {
-                self.advance();
-            }
+            self.eat_comma();
         }
 
         let end_span = self.expect(&TokenKind::RBrace)?.span;
@@ -5710,13 +5719,13 @@ impl Parser {
             // Block body: `{ ... }`
             let block = self.parse_block()?;
             Expr::Block(Box::new(block))
-        } else if self.check(&TokenKind::Return) || self.at_resume() {
-            // `return expr` or `resume expr` as an arm, wrapped in a synthetic
-            // block. The comma/closing brace terminates the arm; no semicolon
-            // needed.
+        } else if self.check(&TokenKind::Return) || self.at_statement_keyword().is_some() {
+            // `return expr`, `resume expr` or `yield expr` as an arm, wrapped in
+            // a synthetic block. The comma/closing brace terminates the arm; no
+            // semicolon needed.
             let ret_start = self.peek().span;
-            let (keyword, value) = if self.at_resume() {
-                (ReturnKeyword::Resume, Some(self.parse_resume_value(false)?))
+            let (keyword, value) = if let Some(keyword) = self.at_statement_keyword() {
+                (keyword, Some(self.parse_handover_value(keyword, false)?))
             } else {
                 self.advance(); // consume 'return'
                 let value = if self.check(&TokenKind::Comma) || self.check(&TokenKind::RBrace) {
@@ -6199,7 +6208,7 @@ impl Parser {
 
         let mut params = Vec::new();
 
-        while !self.check(&TokenKind::Gt) && !self.is_at_end() {
+        while !self.at_closing_gt() && !self.is_at_end() {
             let attrs = self.parse_attributes()?;
             let start_span = self.peek().span;
 
@@ -6288,7 +6297,7 @@ impl Parser {
             });
             self.bound_generic_params(&params, start_span)?;
 
-            if !self.eat_angle_list_comma() {
+            if !self.another_angle_entry() {
                 break;
             }
         }
@@ -6317,6 +6326,10 @@ impl Parser {
     ///   identifier by default; multiple effects require explicit
     ///   parens because comma already separates trait bounds.
     fn parse_trait_bound(&mut self) -> ParseResult<TraitBound> {
+        self.nested(Self::parse_trait_bound_at_depth)
+    }
+
+    fn parse_trait_bound_at_depth(&mut self) -> ParseResult<TraitBound> {
         let span = self.peek().span;
 
         // Closure-type bound: `fn(...)` or `fn mut(...)`.
@@ -6330,6 +6343,7 @@ impl Parser {
                 name_span: span,
                 type_args: Vec::new(),
                 assoc_types: Vec::new(),
+                assoc_bounds: Vec::new(),
                 span,
                 fn_signature: Some(fn_signature),
                 resolved: None,
@@ -6346,19 +6360,26 @@ impl Parser {
         };
         let mut type_args = Vec::new();
         let mut assoc_types = Vec::new();
+        let mut assoc_bounds = Vec::new();
         if self.check(&TokenKind::Lt) {
             self.advance();
-            loop {
-                if self.check(&TokenKind::Gt) {
-                    break;
-                }
+            while !self.at_closing_gt() {
                 let arg_span = self.peek().span;
-                // `Name =` binds an associated type; anything else is the
-                // trait's own argument, positionally. A binding closes the
-                // positional list, as a named argument does everywhere else.
-                if self.peek_kind().as_ident_name().is_some()
-                    && matches!(self.peek_nth(1).kind, TokenKind::Eq)
-                {
+                // `Name =` binds an associated type and `Name:` bounds one;
+                // anything else is the trait's own argument, positionally.
+                // Either closes the positional list, as a named argument does
+                // everywhere else.
+                let named = self.peek_kind().as_ident_name().is_some();
+                if named && matches!(self.peek_nth(1).kind, TokenKind::Colon) {
+                    let assoc_name = self.consume_ident()?;
+                    self.advance();
+                    assoc_bounds.push(AssocTraitBounds {
+                        id: self.alloc_ast_id(),
+                        name: assoc_name,
+                        bounds: self.parse_implementable_bounds("an associated type's bound")?,
+                        span: arg_span,
+                    });
+                } else if named && matches!(self.peek_nth(1).kind, TokenKind::Eq) {
                     let assoc_name = self.consume_ident()?;
                     self.advance();
                     assoc_types.push(AssocTypeBound {
@@ -6367,15 +6388,15 @@ impl Parser {
                         ty: self.parse_type()?,
                         span: arg_span,
                     });
-                } else if assoc_types.is_empty() {
+                } else if assoc_types.is_empty() && assoc_bounds.is_empty() {
                     type_args.push(self.parse_type()?);
                 } else {
                     return Err(self.error_at_span(
                         arg_span,
-                        "a trait argument cannot follow an associated type binding",
+                        "a trait argument cannot follow an associated type",
                     ));
                 }
-                if !self.eat_angle_list_comma() {
+                if !self.another_angle_entry() {
                     break;
                 }
             }
@@ -6388,6 +6409,7 @@ impl Parser {
             name_span,
             type_args,
             assoc_types,
+            assoc_bounds,
             span: span.merge(&name_span),
             fn_signature: None,
             resolved: None,
@@ -6704,10 +6726,9 @@ impl Parser {
         let payload = if self.check(&TokenKind::LParen) {
             self.advance();
             let payload_type = self.parse_type()?;
-            // Reject implicit tuple expansion: `Name(T, U)` is now invalid
-            if self.check(&TokenKind::Comma) {
+            if self.eat_comma() && !self.check(&TokenKind::RParen) {
                 return Err(self.error_at_span(
-                    self.peek().span,
+                    self.previous().span,
                     "variant case payload must be a single type; use explicit tuple syntax like `Name([T, U])` for multiple values",
                 ));
             }
@@ -7001,8 +7022,8 @@ impl Parser {
     /// `impl Foo<List<String>, V>` parses `List<String>` as a full nested generic type.
     /// Falls back to normal `parse_type()` for non-identifier starts (e.g., reference types).
     fn parse_impl_target_type(&mut self, type_params: &mut Vec<GenericParam>) -> ParseResult<Type> {
-        // If not starting with an identifier, fall back to normal type parsing
-        if !matches!(self.peek_kind(), TokenKind::Ident(_)) {
+        // If not starting with a name, fall back to normal type parsing
+        if self.peek_kind().as_ident_name().is_none() {
             return self.parse_type();
         }
 
@@ -7018,17 +7039,17 @@ impl Parser {
         //   - A full type: `List<String>`, `i32`, `V`, etc. → parse with parse_type()
         //
         // Only bounded type params are added to type_params. Params without bounds are either
-        // concrete types (like `i32` in `impl IndexValue<i32>`) or bare type params handled by
+        // concrete types (like `i32` in `impl Index<i32>`) or bare type params handled by
         // the elaborator. Adding bare params would shift the index of real type params, breaking
-        // associated type resolution (e.g., `type Output = T` for `impl IndexValue<i32> for List<T>`).
+        // associated type resolution (e.g., `type Output = T` for `impl Index<i32> for List<T>`).
         let start_span = self.peek().span;
         let name = self.consume_ident()?;
         self.advance(); // consume '<'
 
         let mut args: Vec<Type> = Vec::new();
-        while !self.check(&TokenKind::Gt) && !self.is_at_end() {
+        while !self.at_closing_gt() && !self.is_at_end() {
             // Bounded type param: `ident : bounds`
-            if matches!(self.peek_kind(), TokenKind::Ident(_))
+            if self.peek_kind().as_ident_name().is_some()
                 && self.peek_nth(1).kind == TokenKind::Colon
             {
                 let param_span = self.peek().span;
@@ -7059,7 +7080,7 @@ impl Parser {
                 args.push(self.parse_type()?);
             }
 
-            if !self.eat_angle_list_comma() {
+            if !self.another_angle_entry() {
                 break;
             }
         }
@@ -7092,19 +7113,7 @@ impl Parser {
         // Parse generic parameters like <T>
         let mut type_params = self.parse_generic_params()?;
 
-        let supertraits = if self.check(&TokenKind::Colon) {
-            self.advance();
-            let bounds = self.parse_trait_bounds()?;
-            if let Some(bound) = bounds.iter().find(|b| !b.names_a_trait()) {
-                return Err(self.error_at_span(
-                    bound.span,
-                    "a `fn` signature cannot be a supertrait: only a trait a type can implement",
-                ));
-            }
-            bounds
-        } else {
-            Vec::new()
-        };
+        let supertraits = self.parse_bounds_clause("a supertrait")?;
 
         let head = self.parse_trait_head()?;
         if head.is_open() {
@@ -7139,12 +7148,7 @@ impl Parser {
                 let name_span = self.peek().span;
                 let assoc_name = self.consume_ident()?;
                 let type_params = self.parse_generic_params()?;
-                let bounds = if self.check(&TokenKind::Colon) {
-                    self.advance();
-                    self.parse_trait_bounds()?
-                } else {
-                    Vec::new()
-                };
+                let bounds = self.parse_bounds_clause("an associated type's bound")?;
                 let end = self.expect(&TokenKind::Semicolon)?.span;
                 associated_types.push(AssociatedTypeDecl {
                     id: assoc_id,
@@ -7230,10 +7234,12 @@ impl Parser {
         loop {
             let (name, span) = self.consume_ident_or_wildcard_with_span()?;
             effects.push(self.effect_name(name, span));
-            if !parenthesized || !self.check(&TokenKind::Comma) {
+            if !parenthesized || !self.eat_comma() {
                 break;
             }
-            self.advance();
+            if self.check(&TokenKind::RParen) {
+                break;
+            }
         }
         let end = if parenthesized {
             self.expect(&TokenKind::RParen)?.span
@@ -7678,10 +7684,9 @@ impl Parser {
                         field_pos: fields.len(),
                         span: spread_span,
                     });
-                    if !self.check(&TokenKind::Comma) {
+                    if !self.eat_comma() {
                         break;
                     }
-                    self.advance(); // consume comma
                     if self.check(&TokenKind::RBrace) {
                         has_trailing_comma = true;
                         break;
@@ -7730,10 +7735,9 @@ impl Parser {
                     span: field_span,
                 });
 
-                if !self.check(&TokenKind::Comma) {
+                if !self.eat_comma() {
                     break;
                 }
-                self.advance(); // consume comma
                 if self.check(&TokenKind::RBrace) {
                     has_trailing_comma = true;
                     break; // trailing comma allowed
@@ -11088,8 +11092,12 @@ line 2
     #[test]
     fn recovery_return_value_keeps_statement() {
         // `return a + ;` — the return survives, keeping the partial `a + <error>`.
-        // `resume` is the same statement and recovers the same way.
-        for keyword in [ReturnKeyword::Return, ReturnKeyword::Resume] {
+        // `resume` and `yield` are the same statement and recover the same way.
+        for keyword in [
+            ReturnKeyword::Return,
+            ReturnKeyword::Resume,
+            ReturnKeyword::Yield,
+        ] {
             let source = format!("fn f() -> i32 {{\n    {} a + ;\n}}\n", keyword.as_str());
             let (module, errors) = parse_recovering(&source);
             assert!(!errors.is_empty());
@@ -11339,6 +11347,34 @@ line 2
             "unexpected message: {}",
             err.message
         );
+    }
+
+    #[test]
+    fn associated_type_bound_takes_only_implementable_traits() {
+        for source in [
+            "fn f<T: Shelf<Slot: fn(i32) -> i32>>(t: &T) {}",
+            "trait Shelf { type Slot: Eq + fn(i32) -> i32; }",
+        ] {
+            let err = parse(source).expect_err("no impl answers a callable signature");
+            assert!(
+                err.message.contains("an associated type's bound"),
+                "unexpected message: {}",
+                err.message
+            );
+        }
+        parse("fn f<T: Shelf<Slot: affine>>(t: &T) {}").expect_err("`affine` names no trait");
+    }
+
+    #[test]
+    fn positional_argument_after_an_associated_type_is_refused() {
+        for named in ["Item = i32", "Item: Eq"] {
+            let err = parse(&format!("fn f<T: Mix<{named}, i32>>(t: &T) {{}}"))
+                .expect_err("positional arguments come first");
+            assert_eq!(
+                err.message,
+                "a trait argument cannot follow an associated type"
+            );
+        }
     }
 
     fn parse_interface(source: &str) -> InterfaceDecl {

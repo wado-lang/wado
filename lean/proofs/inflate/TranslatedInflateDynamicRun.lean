@@ -138,7 +138,7 @@ theorem tables_reaches (st0 : State) (data : ByteArray) (w : Nat) (out : ByteArr
     simp only [UInt16.toNat_zero]
     rfl
   have hz' : la[256]!.toNat ≠ 0 := fun e => hz (UInt16.toNat_inj.mp (by simpa using e))
-  simp only [beq_iff_eq, hz, ↓reduceIte, hz', «core:zlib/LENS_TYPE», «core:zlib/DISTS_TYPE», pure_bind,
+  simp only [beq_iff_eq, hz, ↓reduceIte, hz', «core:deflate/LENS_TYPE», «core:deflate/DISTS_TYPE», pure_bind,
     seek_stL_codes, seek_stL_work, hw, i32_lit]
   have hl16 : ∀ s, s < nlen → la[0 + s]!.toNat < 16 := fun s hs => by
     rw [Nat.zero_add, (hpre s (by omega)).1]; exact (hpre s (by omega)).2
@@ -289,7 +289,7 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
     (hp : input.block.ptr = Int32.ofNat P) (he : st.«end» = Int32.ofNat data.size)
     (hf : Fits data pos b) (hb : b < 8) (hFr : Framed Q 0 1450 Fr)
     (hFi : ∀ mem, Fr mem → Holds P data 0 data.size mem) (hF : data.size * 8 + 2 ^ 16 < F) :
-    Reaches F («core:zlib/read_dynamic_tables» (seek st data pos b) input) (Tbl Q 1450 (fun _ => none) Fr)
+    Reaches F («core:deflate/read_dynamic_tables» (seek st data pos b) input) (Tbl Q 1450 (fun _ => none) Fr)
       (DynPost st data out Q Fr (dynamicTables ⟨data, w⟩ ⟨pos, out⟩)) := by
   have hpos : pos ≤ data.size * 8 := by have := hf.2.2.1; omega
   rw [rdt_eq, dyn_spec data w pos out hpos]
@@ -348,7 +348,7 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
   have hf2 : Fits data (pos + 14) b2 := ⟨hs31, by omega, by omega, by omega⟩
   refine Reaches.bind_yields (cl_pass_yields st data (pos + 14) b2 (x3 + 4) la0 F _ hl hla hf2 (by omega)
     (by omega) (by omega)) (fun _ _ => trivial) ?_
-  simp only [«core:zlib/CODES_TYPE», pure_bind, i32_lit]
+  simp only [«core:deflate/CODES_TYPE», pure_bind, i32_lit]
   rw [show ({ st with lens := { repr := clL data (pos + 14) (x3 + 4) la0 19, used := Int32.ofNat 320 } } : State) =
     stL st (clL data (pos + 14) (x3 + 4) la0 19) from rfl, seek_stL_lens, seek_stL_codes, seek_stL_work, hw,
     show pos + 14 + (x3 + 4) * 3 = pos + 14 + 3 * (x3 + 4) by omega,

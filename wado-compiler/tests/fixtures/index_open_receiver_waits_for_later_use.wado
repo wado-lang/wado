@@ -1,19 +1,19 @@
-// Either `IndexValue` may answer `a[0]` while `T` is open, so the element is
+// Either `Index` may answer `a[0]` while `T` is open, so the element is
 // typed by the trait's `Output` and waits for the line settling `T` to `u64`.
 
 struct Bx<T> { v: T }
 
-impl IndexValue<i32> for Bx<u64> {
+impl Index<i32> for Bx<u64> {
     type Output = u64;
-    fn index_value(&self, _i: i32) -> u64 {
-        return self.v + 1;
+    fn index(&self, _i: i32) -> &u64 {
+        yield &(self.v + 1);
     }
 }
 
-impl IndexValue<i32> for Bx<i64> {
+impl Index<i32> for Bx<i64> {
     type Output = i64;
-    fn index_value(&self, _i: i32) -> i64 {
-        return self.v - 1;
+    fn index(&self, _i: i32) -> &i64 {
+        yield &(self.v - 1);
     }
 }
 

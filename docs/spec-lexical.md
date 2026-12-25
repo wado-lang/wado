@@ -24,6 +24,46 @@ Inside a string, template, byte string or character literal it is an error,
 since most editors do not show it; write `\r` instead. In a comment it is part
 of the text, and it does not end the line of a `__DATA__` marker.
 
+## Trailing Commas
+
+A comma may follow the last entry of any comma-separated list that a token
+closes: `)`, `]`, `}`, `>`, the `|` of a closure's parameters, or the `do` of a
+handler installation. It adds no entry.
+
+<!-- {"fixture":"spec_lexical_trailing_comma.wado"} -->
+
+```wado
+interface Counter { fn next() -> i32; }
+interface Gauge { fn read() -> i32; }
+
+struct Both { n: i32 }
+impl Counter for Both { fn next(&mut self,) -> i32 { self.n += 1; resume self.n; } }
+impl Gauge for Both { fn read(&mut self) -> i32 { resume self.n; } }
+
+fn nested(lists: Option<List<i32,>>,) -> i32 {
+    return match lists { Some(list,) => list.len(), _ => 0, };
+}
+
+fn count() -> i32 {
+    let mut first = Both { n: 0 };
+    let mut second = Both { n: 40 };
+    return with
+        Counter => &mut first,
+        Gauge => &mut second,
+    do { Counter::next() + Gauge::read() };
+}
+
+test {
+    assert nested(Some([1, 2, 3,],)) == 3;
+    assert count() == 41;
+}
+```
+
+Three commas belong to no such list, so none may trail there: the one before
+an `assert`'s message, the one before a `contract` clause's, and one in the
+parentheses that group a type or an expression. `(i32,)` is an error, since a
+tuple is written `[i32]`.
+
 ## Comments
 
 <!-- {"fixture":"spec_lexical_comments.wado"} -->
@@ -248,6 +288,7 @@ position listed:
 | `trap`     | `..trap` rest clause of an effect handler `impl`    |
 | `forward`  | `..forward` rest clause of an effect handler `impl` |
 | `resume`   | `resume expr;` in an effect handler                 |
+| `yield`    | `yield expr;` in a projection                       |
 | `self`     | a method's receiver: `&self`, `self.field`          |
 | `Self`     | the implementing or declared type: `Self::Item`     |
 
@@ -275,10 +316,11 @@ for let of of arr {
 assert sum == 6;
 ```
 
-`resume` is the exception. It begins a statement (`resume value;`) wherever a
-statement can start, and is an error wherever an expression can, so a name
-spelled `resume` could never be read. A variable, parameter, item or import may
-not take it, and a [member](#keywords) may.
+`resume` and `yield` are the exceptions. Each begins a statement
+(`resume value;`, `yield place;`) wherever a statement can start, and is an
+error wherever an expression can, so a name spelled so could never be read. A
+variable, parameter, item or import may take neither, and a
+[member](#keywords) may take either.
 
 ## Nesting Depth
 

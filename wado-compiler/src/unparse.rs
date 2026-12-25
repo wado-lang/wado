@@ -4443,10 +4443,10 @@ fn unparse_trait_bounds_into(bounds: &[TraitBound], o: &mut String) {
     }
 }
 
-/// `<String, Output = T>` — a bound's trait arguments then its associated type
-/// bindings, in the one `<…>` that carries both.
+/// `<String, Output = T, Item: Ord>` — a bound's trait arguments, then what it
+/// says of the trait's associated types in the order written, in one `<…>`.
 pub(crate) fn unparse_bound_arguments_into(bound: &TraitBound, o: &mut String) {
-    if bound.type_args.is_empty() && bound.assoc_types.is_empty() {
+    if bound.type_args.is_empty() && bound.assoc_types.is_empty() && bound.assoc_bounds.is_empty() {
         return;
     }
     o.push('<');
@@ -4456,11 +4456,23 @@ pub(crate) fn unparse_bound_arguments_into(bound: &TraitBound, o: &mut String) {
         unparse_type_into(arg, o);
         sep = ", ";
     }
-    for assoc in &bound.assoc_types {
-        o.push_str(sep);
-        o.push_str(&assoc.name);
-        o.push_str(" = ");
-        unparse_type_into(&assoc.ty, o);
+    let mut pins = bound.assoc_types.iter().peekable();
+    let mut bounded = bound.assoc_bounds.iter().peekable();
+    loop {
+        let before = bounded.peek().map_or(u32::MAX, |next| next.span.start);
+        if let Some(pin) = pins.next_if(|pin| pin.span.start <= before) {
+            o.push_str(sep);
+            o.push_str(&pin.name);
+            o.push_str(" = ");
+            unparse_type_into(&pin.ty, o);
+        } else if let Some(assoc) = bounded.next() {
+            o.push_str(sep);
+            o.push_str(&assoc.name);
+            o.push_str(": ");
+            unparse_trait_bounds_into(&assoc.bounds, o);
+        } else {
+            break;
+        }
         sep = ", ";
     }
     o.push('>');
@@ -4922,6 +4934,12 @@ impl<'a> TirUnparser<'a> {
                     self.output.push(' ');
                     self.unparse_expr(v);
                 }
+                self.output.push_str(";\n");
+            }
+            TirStmtKind::Yield { value } => {
+                self.write_indent();
+                self.output.push_str("yield ");
+                self.unparse_expr(value);
                 self.output.push_str(";\n");
             }
             TirStmtKind::TaskReturn { value } => {

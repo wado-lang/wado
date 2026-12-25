@@ -301,12 +301,10 @@ pub enum CompilerItem {
     /// `Member` — the sealed attr-reading face implemented by every
     /// `StructField<T, F>` member (WEP 2026-06-13).
     Member,
-    /// `Ref` — sealed marker for reference-identity types (GC references);
-    /// its `Output: Ref` bound gates the reference-returning index traits.
+    /// `Ref` — sealed marker for reference-identity types (GC references).
     Ref,
     /// `RefMut` — sealed marker for in-place-mutable reference types (`Ref`
-    /// minus the replace-on-assign ones: `variant` / `fn`); its `Output: RefMut`
-    /// bound gates `IndexRefMut`.
+    /// minus the replace-on-assign ones: `variant` / `fn`).
     RefMut,
     /// `Resource` — sealed marker every resource holds, affine or an extern
     /// handle.
@@ -328,9 +326,8 @@ pub enum CompilerItem {
     Copyable,
     /// The indexing and literal-builder traits `a[i]`, `a[i] = v`, `&mut a[i]`
     /// and a literal dispatch to.
-    IndexValue,
-    IndexRef,
-    IndexRefMut,
+    Index,
+    IndexMut,
     IndexAssign,
     /// What `[c[i], c[j]] = [c[j], c[i]]` dispatches to.
     IndexSwap,
@@ -516,9 +513,9 @@ pub enum CompilerItem {
     ListWithCapacity,
     /// `List<T>::len` — the element count a `list<T>` lower sizes its buffer by.
     ListLen,
-    /// `List`'s `IndexValue<i32>::index_value` — the element read a `list<T>`
+    /// `List`'s `Index<i32>::index` — the element read a `list<T>`
     /// lower walks.
-    ListIndexValue,
+    ListIndex,
     /// `List`'s `IndexAssign<i32>::index_assign` — `xs[i] = v`, which writes
     /// into the element's storage where a reference to it may be read after
     /// (WEP 2026-10-13).
@@ -611,16 +608,16 @@ pub enum CompilerItem {
     /// `String::internal_write_str_at` — the raw string write `append_fuse`
     /// emits into space `internal_reserve_uninit` already claimed.
     StringWriteStrAt,
-    /// `Slice<u8>`'s `IndexValue<i32>::index_value` — the byte read
+    /// `Slice<u8>`'s `Index<i32>::index` — the byte read
     /// synthesised deserializers (`serde_synth`) make, through its `unchecked`
     /// twin, when comparing a wire key against a struct's `FieldSchema`.
     /// Routed through this item so renames in the stdlib do not silently break
     /// code generation. See issue #1077.
-    ByteSliceIndexValue,
+    ByteSliceIndex,
     /// `ByteSlice::len` (`Slice<u8>`) — the byte-length accessor the
     /// synthesised `FieldSchema::lookup` uses to size the wire key. Routed
     /// through a compiler item for the same rename-safety reason as
-    /// [`Self::ByteSliceIndexValue`].
+    /// [`Self::ByteSliceIndex`].
     ByteSliceLen,
     /// `i128::from_i64` — sign-extending constructor used by the
     /// wide-int literal lowering pass.
@@ -732,6 +729,8 @@ pub enum CompilerItem {
     FormatterWriteStr,
     /// `core:rt::assert_failed`.
     AssertFailed,
+    /// `core:rt::assert_slot`.
+    AssertSlot,
     /// `core:worker::entry_index`, whose body `synthesis::worker_entries`
     /// writes.
     WorkerEntryIndex,
@@ -848,8 +847,7 @@ pub enum CompilerItem {
     /// name are recorded so the type resolver can bind the name to the
     /// `ResolvedType::BuiltinArray` builtin.
     Array,
-    /// `Shared<T>` — the shared cell, declared definition-less
-    /// (`pub type Shared<T>;`) and bound to `ResolvedType::Shared`.
+    /// `Shared<T>` — the struct a copy of which is the same object.
     Shared,
 }
 
@@ -919,9 +917,8 @@ impl CompilerItem {
         Self::AnyBits,
         Self::Waitable,
         Self::Copyable,
-        Self::IndexValue,
-        Self::IndexRef,
-        Self::IndexRefMut,
+        Self::Index,
+        Self::IndexMut,
         Self::IndexAssign,
         Self::IndexSwap,
         Self::Sequence,
@@ -995,7 +992,7 @@ impl CompilerItem {
         Self::ListSplitOff,
         Self::ListWithCapacity,
         Self::ListLen,
-        Self::ListIndexValue,
+        Self::ListIndex,
         Self::ListIndexAssign,
         Self::ListFromLeBytes,
         Self::ListLoaded,
@@ -1033,7 +1030,7 @@ impl CompilerItem {
         Self::StringReserveUninit,
         Self::StringSetByteUnchecked,
         Self::StringWriteStrAt,
-        Self::ByteSliceIndexValue,
+        Self::ByteSliceIndex,
         Self::ByteSliceLen,
         Self::I128FromI64,
         Self::I128FromU64,
@@ -1078,6 +1075,7 @@ impl CompilerItem {
         Self::FormatterWriteLiteral,
         Self::FormatterWriteStr,
         Self::AssertFailed,
+        Self::AssertSlot,
         Self::WorkerEntryIndex,
         Self::WorkerRespond,
         Self::MessageRespondTyped,
@@ -1240,9 +1238,8 @@ impl CompilerItem {
             Self::AnyBits => "any_bits",
             Self::Waitable => "waitable",
             Self::Copyable => "copyable",
-            Self::IndexValue => "index_value",
-            Self::IndexRef => "index_ref",
-            Self::IndexRefMut => "index_ref_mut",
+            Self::Index => "index",
+            Self::IndexMut => "index_mut",
             Self::IndexAssign => "index_assign",
             Self::IndexSwap => "index_swap",
             Self::Sequence => "sequence",
@@ -1316,7 +1313,7 @@ impl CompilerItem {
             Self::ListSplitOff => "list_split_off",
             Self::ListWithCapacity => "list_with_capacity",
             Self::ListLen => "list_len",
-            Self::ListIndexValue => "list_index_value",
+            Self::ListIndex => "list_index",
             Self::ListIndexAssign => "list_index_assign",
             Self::ListFromLeBytes => "list_from_le_bytes",
             Self::ListLoaded => "list_loaded",
@@ -1340,6 +1337,7 @@ impl CompilerItem {
             Self::FormatterWriteLiteral => "formatter_write_literal",
             Self::FormatterWriteStr => "formatter_write_str",
             Self::AssertFailed => "assert_failed",
+            Self::AssertSlot => "assert_slot",
             Self::WorkerEntryIndex => "worker_entry_index",
             Self::WorkerRespond => "worker_respond",
             Self::MessageRespondTyped => "message_respond_typed",
@@ -1403,7 +1401,7 @@ impl CompilerItem {
             Self::StringReserveUninit => "string_reserve_uninit",
             Self::StringSetByteUnchecked => "string_set_byte_unchecked",
             Self::StringWriteStrAt => "string_write_str_at",
-            Self::ByteSliceIndexValue => "byte_slice_index_value",
+            Self::ByteSliceIndex => "byte_slice_index",
             Self::ByteSliceLen => "byte_slice_len",
             Self::I128FromI64 => "i128_from_i64",
             Self::I128FromU64 => "i128_from_u64",
@@ -1468,6 +1466,7 @@ impl CompilerItem {
             // Always loaded — `core:prelude` is auto-imported, and `core:rt`
             // carries the CM ABI helpers the binding synthesis calls.
             | Self::AssertFailed
+            | Self::AssertSlot
             | Self::I64Add128Soft
             | Self::I64Sub128Soft
             | Self::I64MulWideUSoft
@@ -1584,9 +1583,8 @@ impl CompilerItem {
             | Self::AnyBits
             | Self::Waitable
             | Self::Copyable
-            | Self::IndexValue
-            | Self::IndexRef
-            | Self::IndexRefMut
+            | Self::Index
+            | Self::IndexMut
             | Self::IndexAssign
             | Self::IndexSwap
             | Self::Sequence
@@ -1599,7 +1597,7 @@ impl CompilerItem {
             | Self::ListSplitOff
             | Self::ListWithCapacity
             | Self::ListLen
-            | Self::ListIndexValue
+            | Self::ListIndex
             | Self::ListIndexAssign
             | Self::ListFromLeBytes
             | Self::ListLoaded
@@ -1635,7 +1633,7 @@ impl CompilerItem {
             | Self::StringReserveUninit
             | Self::StringSetByteUnchecked
             | Self::StringWriteStrAt
-            | Self::ByteSliceIndexValue
+            | Self::ByteSliceIndex
             | Self::ByteSliceLen
             | Self::I128FromI64
             | Self::I128FromU64
@@ -1824,6 +1822,7 @@ impl CompilerItem {
                 CompilerItemKind::Method
             }
             Self::AssertFailed
+            | Self::AssertSlot
             | Self::WorkerEntryIndex
             | Self::WorkerRespond
             | Self::MessageRespondTyped
@@ -1892,7 +1891,8 @@ impl CompilerItem {
             | Self::CopyBuffer
             | Self::ReadInto
             | Self::ListView
-            | Self::LinearArray => CompilerItemKind::Struct,
+            | Self::LinearArray
+            | Self::Shared => CompilerItemKind::Struct,
             Self::Future
             | Self::FutureWritable
             | Self::Stream
@@ -1930,9 +1930,8 @@ impl CompilerItem {
             | Self::AnyBits
             | Self::Waitable
             | Self::Copyable
-            | Self::IndexValue
-            | Self::IndexRef
-            | Self::IndexRefMut
+            | Self::Index
+            | Self::IndexMut
             | Self::IndexAssign
             | Self::IndexSwap
             | Self::Sequence
@@ -1980,7 +1979,7 @@ impl CompilerItem {
             | Self::ListSplitOff
             | Self::ListWithCapacity
             | Self::ListLen
-            | Self::ListIndexValue
+            | Self::ListIndex
             | Self::ListIndexAssign
             | Self::ListFromLeBytes
             | Self::ListLoaded
@@ -2018,7 +2017,7 @@ impl CompilerItem {
             | Self::StringReserveUninit
             | Self::StringSetByteUnchecked
             | Self::StringWriteStrAt
-            | Self::ByteSliceIndexValue
+            | Self::ByteSliceIndex
             | Self::ByteSliceLen
             | Self::I128FromI64
             | Self::I128FromU64
@@ -2060,7 +2059,7 @@ impl CompilerItem {
             | Self::DeserializeVariantPayload
             | Self::DeserializeVariantEnd => CompilerItemKind::Method,
             Self::Tuple => CompilerItemKind::TupleFamily,
-            Self::Array | Self::Shared => CompilerItemKind::BuiltinType,
+            Self::Array => CompilerItemKind::BuiltinType,
             Self::OptionSome | Self::OptionNone | Self::ResultOk | Self::ResultErr => {
                 CompilerItemKind::VariantCase
             }

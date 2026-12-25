@@ -50,7 +50,7 @@ pub(crate) fn widen_half(
     rt_call(
         type_table,
         widen,
-        bare_cast(type_table, value, base, span),
+        vec![bare_cast(type_table, value, base, span)],
         TypeTable::F32,
         span,
     )
@@ -145,7 +145,7 @@ fn half_cast(
         }
     };
     let arg = cast_read(type_table, source, via, span);
-    let converted = rt_call(&type_table.borrow(), item, arg, base, span);
+    let converted = rt_call(&type_table.borrow(), item, vec![arg], base, span);
     ControlFlow::Break(bare_cast(&type_table.borrow(), converted, target, span))
 }
 

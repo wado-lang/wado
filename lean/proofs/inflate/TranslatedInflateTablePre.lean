@@ -55,8 +55,8 @@ theorem count_pass_yields (la : Array UInt16) (nl off n i F : Nat) (H : Mem → 
         let mut «sym$14» := «sym$14»
         if (!(decide («sym$14» < Int32.ofNat n))) then
           return Step.done 0 (count, «sym$14»)
-        let «l$15» : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» { repr := la, used := Int32.ofNat nl } (Int32.ofNat off + «sym$14»)) : Int32)
-        let («$result_1», «$lent_2») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» count «l$15» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» count «l$15») + (1 : UInt16))
+        let «l$15» : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» { repr := la, used := Int32.ofNat nl } (Int32.ofNat off + «sym$14»)) : Int32)
+        let («$result_1», «$lent_2») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» count «l$15» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» count «l$15») + (1 : UInt16))
         count := «$lent_2»
         «sym$14» := («sym$14» + (1 : Int32))
         return Step.next (count, «sym$14»)) (cntList (cntOf la off i), Int32.ofNat i))
@@ -88,8 +88,8 @@ theorem count_end_yields (la : Array UInt16) (nl off n F : Nat) (H : Mem → Pro
         let mut «sym$14» := «sym$14»
         if (!(decide («sym$14» < Int32.ofNat n))) then
           return Step.done 0 (count, «sym$14»)
-        let «l$15» : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» { repr := la, used := Int32.ofNat nl } (Int32.ofNat off + «sym$14»)) : Int32)
-        let («$result_1», «$lent_2») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» count «l$15» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» count «l$15») + (1 : UInt16))
+        let «l$15» : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» { repr := la, used := Int32.ofNat nl } (Int32.ofNat off + «sym$14»)) : Int32)
+        let («$result_1», «$lent_2») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» count «l$15» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» count «l$15») + (1 : UInt16))
         count := «$lent_2»
         «sym$14» := («sym$14» + (1 : Int32))
         return Step.next (count, «sym$14»)) (cnt, Int32.ofNat n))
@@ -129,7 +129,7 @@ theorem max_pass_yields (c : Nat → Nat) (j F : Nat) (H : Mem → Prop) (hj : j
         let mut max_len := max_len
         if (!(decide (max_len ≥ (1 : Int32)))) then
           return Step.done 0 (max_len)
-        if ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» (cntList c) max_len) != (0 : UInt16)) then
+        if ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» (cntList c) max_len) != (0 : UInt16)) then
           return Step.done 0 (max_len)
         max_len := (max_len - (1 : Int32))
         return Step.next (max_len)) (Int32.ofNat j))
@@ -196,7 +196,7 @@ theorem min_pass_yields (c : Nat → Nat) (mx j F : Nat) (H : Mem → Prop) (hmx
         let mut min_len := min_len
         if (!(decide (min_len < Int32.ofNat mx))) then
           return Step.done 0 (min_len)
-        if ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» (cntList c) min_len) != (0 : UInt16)) then
+        if ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» (cntList c) min_len) != (0 : UInt16)) then
           return Step.done 0 (min_len)
         min_len := (min_len + (1 : Int32))
         return Step.next (min_len)) (Int32.ofNat j))
@@ -324,10 +324,10 @@ theorem kraft_pass_yields (c : Nat → Nat) (a j F : Nat) (r : Int32 × Int32 ×
         let mut left := left
         let mut «clen$20» := «clen$20»
         let mut «$returned» := «$returned»
-        if (!(decide («clen$20» ≤ (← «core:zlib/MAXBITS»)))) then
+        if (!(decide («clen$20» ≤ (← «core:deflate/MAXBITS»)))) then
           return Step.done 0 (left, «clen$20», «$returned»)
         left := (left <<< (1 : Int32))
-        left := (left - (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» (cntList c) «clen$20») : Int32))
+        left := (left - (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» (cntList c) «clen$20») : Int32))
         if (decide (left < (0 : Int32))) then
           «$returned» := ((-1 : Int32), (0 : Int32), (0 : Int32))
           return Step.done 1 (left, «clen$20», «$returned»)
@@ -336,7 +336,7 @@ theorem kraft_pass_yields (c : Nat → Nat) (a j F : Nat) (r : Int32 × Int32 ×
       (if (2 * a : Int) - c (j + 1) < 0 then
         .done 1 (Int32.ofInt ((2 * a : Int) - c (j + 1)), Int32.ofNat (j + 1), ((-1 : Int32), (0 : Int32), (0 : Int32)))
        else .next (Int32.ofNat (2 * a - c (j + 1)), Int32.ofNat (j + 2), r)) H := by
-  simp only [«core:zlib/MAXBITS», pure_bind, i32_lit, i32_le (j + 1) 15 (by omega) (by decide),
+  simp only [«core:deflate/MAXBITS», pure_bind, i32_lit, i32_le (j + 1) 15 (by omega) (by decide),
     show j + 1 ≤ 15 by omega, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     i32_shl a 1 (by decide), Nat.pow_one]
   refine Yields.bind (cntList_get c (j + 1) F (by omega) H) ?_
@@ -361,17 +361,17 @@ theorem kraft_end_yields (c : Nat → Nat) (left : Int32) (F : Nat) (r : Int32 �
         let mut left := left
         let mut «clen$20» := «clen$20»
         let mut «$returned» := «$returned»
-        if (!(decide («clen$20» ≤ (← «core:zlib/MAXBITS»)))) then
+        if (!(decide («clen$20» ≤ (← «core:deflate/MAXBITS»)))) then
           return Step.done 0 (left, «clen$20», «$returned»)
         left := (left <<< (1 : Int32))
-        left := (left - (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» (cntList c) «clen$20») : Int32))
+        left := (left - (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» (cntList c) «clen$20») : Int32))
         if (decide (left < (0 : Int32))) then
           «$returned» := ((-1 : Int32), (0 : Int32), (0 : Int32))
           return Step.done 1 (left, «clen$20», «$returned»)
         «clen$20» := («clen$20» + (1 : Int32))
         return Step.next (left, «clen$20», «$returned»)) (left, Int32.ofNat 16, r))
       (.done 0 (left, Int32.ofNat 16, r)) H := by
-  simp only [«core:zlib/MAXBITS», pure_bind, i32_lit, i32_le 16 15 (by decide) (by decide),
+  simp only [«core:deflate/MAXBITS», pure_bind, i32_lit, i32_le 16 15 (by decide) (by decide),
     show ¬ 16 ≤ 15 by omega, decide_false, Bool.not_false, ↓reduceIte]
   exact Yields.pure _ _ _
 
@@ -463,14 +463,14 @@ theorem offs_pass_yields (c : Nat → Nat) (j F : Nat) (H : Mem → Prop) (hj1 :
       ((fun ((offs, «clen$21») : L16 × Int32) => do
         let mut offs := offs
         let mut «clen$21» := «clen$21»
-        if (!(decide («clen$21» < (← «core:zlib/MAXBITS»)))) then
+        if (!(decide («clen$21» < (← «core:deflate/MAXBITS»)))) then
           return Step.done 0 (offs, «clen$21»)
-        let («$result_14», «$lent_15») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs («clen$21» + (1 : Int32)) ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs «clen$21») + (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» (cntList c) «clen$21»))
+        let («$result_14», «$lent_15») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs («clen$21» + (1 : Int32)) ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» offs «clen$21») + (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» (cntList c) «clen$21»))
         offs := «$lent_15»
         «clen$21» := («clen$21» + (1 : Int32))
         return Step.next (offs, «clen$21»)) (cntList (offsAt c j), Int32.ofNat j))
       (.next (cntList (offsAt c (j + 1)), Int32.ofNat (j + 1))) H := by
-  simp only [«core:zlib/MAXBITS», pure_bind, i32_lit, i32_lt j 15 (by omega) (by decide), hj, decide_true,
+  simp only [«core:deflate/MAXBITS», pure_bind, i32_lit, i32_lt j 15 (by omega) (by decide), hj, decide_true,
     Bool.not_true, Bool.false_eq_true, ↓reduceIte, i32_add]
   refine Yields.bind (cntList_get _ j F (by omega) H) ?_
   refine Yields.bind (cntList_get c j F (by omega) H) ?_
@@ -495,14 +495,14 @@ theorem offs_end_yields (c : Nat → Nat) (o : L16) (F : Nat) (H : Mem → Prop)
       ((fun ((offs, «clen$21») : L16 × Int32) => do
         let mut offs := offs
         let mut «clen$21» := «clen$21»
-        if (!(decide («clen$21» < (← «core:zlib/MAXBITS»)))) then
+        if (!(decide («clen$21» < (← «core:deflate/MAXBITS»)))) then
           return Step.done 0 (offs, «clen$21»)
-        let («$result_14», «$lent_15») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs («clen$21» + (1 : Int32)) ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs «clen$21») + (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» (cntList c) «clen$21»))
+        let («$result_14», «$lent_15») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs («clen$21» + (1 : Int32)) ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» offs «clen$21») + (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» (cntList c) «clen$21»))
         offs := «$lent_15»
         «clen$21» := («clen$21» + (1 : Int32))
         return Step.next (offs, «clen$21»)) (o, Int32.ofNat 15))
       (.done 0 (o, Int32.ofNat 15)) H := by
-  simp only [«core:zlib/MAXBITS», pure_bind, i32_lit, i32_lt 15 15 (by decide) (by decide),
+  simp only [«core:deflate/MAXBITS», pure_bind, i32_lit, i32_lt 15 15 (by decide) (by decide),
     Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
   exact Yields.pure _ _ _
 
@@ -561,13 +561,13 @@ theorem sort_pass_yields (la wa0 : Array UInt16) (nl lo n nw i F : Nat) (c : Nat
         let mut «sym$22» := «sym$22»
         if (!(decide («sym$22» < Int32.ofNat n))) then
           return Step.done 0 (work, offs, «sym$22»)
-        let «l$23» : UInt16 := (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo + «sym$22»))
+        let «l$23» : UInt16 := (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo + «sym$22»))
         if («l$23» != (0 : UInt16)) then
-          let off : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs (Wado.cast «l$23» : Int32)) : Int32)
+          let off : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» offs (Wado.cast «l$23» : Int32)) : Int32)
           let («$result_17», «$lent_18») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» work off (Wado.cast «sym$22» : UInt16)
           work := «$lent_18»
           let «$ca_4» : Int32 := (Wado.cast «l$23» : Int32)
-          let («$result_19», «$lent_20») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs «$ca_4» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs «$ca_4») + (1 : UInt16))
+          let («$result_19», «$lent_20») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs «$ca_4» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» offs «$ca_4») + (1 : UInt16))
           offs := «$lent_20»
           pure ()
         «sym$22» := («sym$22» + (1 : Int32))
@@ -629,13 +629,13 @@ theorem sort_end_yields (la : Array UInt16) (nl lo n F : Nat) (H : Mem → Prop)
         let mut «sym$22» := «sym$22»
         if (!(decide («sym$22» < Int32.ofNat n))) then
           return Step.done 0 (work, offs, «sym$22»)
-        let «l$23» : UInt16 := (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo + «sym$22»))
+        let «l$23» : UInt16 := (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo + «sym$22»))
         if («l$23» != (0 : UInt16)) then
-          let off : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs (Wado.cast «l$23» : Int32)) : Int32)
+          let off : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» offs (Wado.cast «l$23» : Int32)) : Int32)
           let («$result_17», «$lent_18») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» work off (Wado.cast «sym$22» : UInt16)
           work := «$lent_18»
           let «$ca_4» : Int32 := (Wado.cast «l$23» : Int32)
-          let («$result_19», «$lent_20») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs «$ca_4» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs «$ca_4») + (1 : UInt16))
+          let («$result_19», «$lent_20») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs «$ca_4» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index» offs «$ca_4») + (1 : UInt16))
           offs := «$lent_20»
           pure ()
         «sym$22» := («sym$22» + (1 : Int32))

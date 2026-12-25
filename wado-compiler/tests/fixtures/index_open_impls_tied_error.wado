@@ -37,19 +37,19 @@ impl Loud for String {
 
 struct Table {}
 
-impl<I: Show> IndexValue<I> for Table {
+impl<I: Show> Index<I> for Table {
     type Output = String;
 
-    fn index_value(&self, index: I) -> String {
-        return index.show();
+    fn index(&self, index: I) -> &String {
+        yield &index.show();
     }
 }
 
-impl<J: Loud> IndexValue<J> for Table {
+impl<J: Loud> Index<J> for Table {
     type Output = String;
 
-    fn index_value(&self, index: J) -> String {
-        return index.loud();
+    fn index(&self, index: J) -> &String {
+        yield &index.loud();
     }
 }
 
@@ -60,4 +60,4 @@ test {
 }
 
 __DATA__
-{"compile_error": ":59:12: analysis error: ambiguous impls of 'IndexValue<String>' for 'Table'"}
+{"compile_error": ":59:12: analysis error: ambiguous impls of 'Index<String>' for 'Table'"}

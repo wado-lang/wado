@@ -38,10 +38,12 @@ test "an integer field" {
     assert G.tag == 5;
 }
 
+// The list is lent to its `index_mut` before the later argument runs, so the
+// element is stored back into the list the global held then.
 #[allow(lost_write)]
 test "a list element" {
     G = S { opt: null, tag: 1, xs: [1] };
     set_i32(&mut G.xs[0], replace_global());
     assert G.tag == 7;
-    assert G.xs[0] == 5;
+    assert G.xs[0] == 7;
 }

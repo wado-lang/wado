@@ -20,12 +20,12 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::module_source::{CmNamespace, ModuleSource};
 use crate::name;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, Receiver, RefKind, SHARED_TYPE_NAME,
-    TUPLE_TYPE_NAME, TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name,
-    assoc_type_projection_name, display_assoc_type_projection, display_generic_name,
-    display_tuple_type, format_type_name, mangle_builtin_array_type, mangle_declared,
-    mangle_generic_name, mangle_local_item_name, mangle_tuple_type, minted_name, pack_element_name,
-    ref_type_name, repeated_element, template_shape_name, type_pack_name,
+    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, Receiver, RefKind, TUPLE_TYPE_NAME,
+    TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name, assoc_type_projection_name,
+    display_assoc_type_projection, display_generic_name, display_tuple_type, format_type_name,
+    mangle_builtin_array_type, mangle_declared, mangle_generic_name, mangle_local_item_name,
+    mangle_tuple_type, minted_name, pack_element_name, ref_type_name, repeated_element,
+    template_shape_name, type_pack_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
@@ -92,9 +92,15 @@ pub struct TypeTable {
     /// What each parameter's declaration bounds it by, as the declaration's
     /// own frame reads it: what a question asked in no frame knows of it.
     declared_params: IndexMap<TypeParamId, DeclaredParam>,
+    /// The parameters of [`Self::declared_params`] each declaration owns: a
+    /// use names one by its owner and its spelling.
+    declared_by: IndexMap<DefId, Vec<TypeParamId>>,
     /// The same bound as the frame walked last reads it: a trait default's
     /// body is walked once per implementing block, `Self` that block's target.
     fn_bounds: IndexMap<TypeParamId, TypeId>,
+    /// What each site writing a projection off a parameter (`T::Item`) names
+    /// in the frame that writes it.
+    declared_projections: IndexMap<AstId, TypeId>,
     /// How each trait spells its generic associated types' own parameters.
     assoc_param_names: IndexMap<AssocParamId, String>,
     /// The id the next [`EffectRef::Var`] takes.
@@ -205,9 +211,11 @@ pub struct TypeTable {
     /// classes their handles carry where they declare them.
     unrestricted_resources: IndexMap<DefId, Option<HandleClasses>>,
     /// Resources no host implements: the program's own, whose every handle a
-    /// guest value backs. Each says whether it declares a `drop` operation,
-    /// which is what releases one.
+    /// guest value backs. Each says whether it declares its release operation.
     hostless_resources: IndexMap<DefId, Droppable>,
+    /// The CM name each resource's release operation binds, where it declares
+    /// one a host answers.
+    resource_drops: IndexMap<DefId, String>,
     /// Structs and variants declared `affine`.
     affine_decls: IndexSet<DefId>,
     /// `resource Child extends Parent`, child → parent.
@@ -325,7 +333,6 @@ impl TypeTable {
         }
         match self.get(type_id) {
             ResolvedType::BuiltinArray(elem) => Some((ARRAY_TYPE_NAME.to_string(), vec![*elem])),
-            ResolvedType::Shared(held) => Some((SHARED_TYPE_NAME.to_string(), vec![*held])),
             _ => None,
         }
     }
@@ -338,7 +345,9 @@ impl TypeTable {
             param_names: IndexMap::default(),
             declared_fn_bounds: IndexMap::default(),
             declared_params: IndexMap::default(),
+            declared_by: IndexMap::default(),
             fn_bounds: IndexMap::default(),
+            declared_projections: IndexMap::default(),
             assoc_param_names: IndexMap::default(),
             next_effect_var: 0,
             effect_vars_solved: false,
@@ -372,6 +381,7 @@ impl TypeTable {
             cm_decl_index: IndexMap::default(),
             unrestricted_resources: IndexMap::default(),
             hostless_resources: IndexMap::default(),
+            resource_drops: IndexMap::default(),
             affine_decls: IndexSet::default(),
             resource_parents: IndexMap::default(),
             defs: std::sync::Arc::default(),
@@ -435,6 +445,14 @@ impl TypeTable {
             return erased;
         }
         let spelling = self.types.get(id).expect("an interned type").clone();
+        if self.cells_erased
+            && let Some(held) = self.cell_value(id)
+        {
+            let held = self.erase_type(held);
+            let erased = self.intern_erased(ResolvedType::MutRef(held));
+            self.erasures.set_growing(id, erased);
+            return erased;
+        }
         let rebuilt = match &spelling {
             ResolvedType::Newtype { .. } | ResolvedType::Flags { .. } => {
                 let erased = self.erase_type(self.representation_head(id));
@@ -455,12 +473,7 @@ impl TypeTable {
                 type_args: self.erase_types(type_args),
             },
             ResolvedType::Ref(inner) => ResolvedType::Ref(self.erase_type(*inner)),
-            ResolvedType::Shared(inner) if !self.cells_erased => {
-                ResolvedType::Shared(self.erase_type(*inner))
-            }
-            ResolvedType::MutRef(inner) | ResolvedType::Shared(inner) => {
-                ResolvedType::MutRef(self.erase_type(*inner))
-            }
+            ResolvedType::MutRef(inner) => ResolvedType::MutRef(self.erase_type(*inner)),
             ResolvedType::BuiltinArray(elem) => ResolvedType::BuiltinArray(self.erase_type(*elem)),
             // The effect check has run: a row distinguishes nothing any later
             // phase reads.
@@ -652,7 +665,6 @@ impl TypeTable {
             | ResolvedType::Unknown
             | ResolvedType::Error => None,
             ResolvedType::Newtype { .. } => unreachable!("strip_handles removes every newtype"),
-            ResolvedType::Shared(_) => unreachable!("erasure makes every cell a `MutRef`"),
             ResolvedType::InferVar(var) | ResolvedType::PackVar { var, .. } => {
                 panic!("{var} reached heap-effect analysis")
             }
@@ -748,11 +760,22 @@ impl TypeTable {
         self.hostless_resources.contains_key(&def)
     }
 
-    /// Whether `def` declares a resource no host implements and no `drop`
-    /// operation, so nothing releases a handle of it.
+    /// Whether `def` declares a resource no host implements, with a release
+    /// operation. Nothing releases a handle of one without.
     #[must_use]
-    pub fn is_undroppable_hostless_resource(&self, def: DefId) -> bool {
-        self.hostless_resources.get(&def) == Some(&Droppable::No)
+    pub fn is_droppable_hostless_resource(&self, def: DefId) -> bool {
+        self.hostless_resources.get(&def) == Some(&Droppable::Yes)
+    }
+
+    pub fn record_resource_drop(&mut self, def: DefId, cm_name: String) {
+        self.resource_drops.insert(def, cm_name);
+    }
+
+    /// The CM name of the release operation the resource `def` declares: the
+    /// canonical built-in that releases a handle of it.
+    #[must_use]
+    pub fn resource_drop_cm_name(&self, def: DefId) -> Option<&str> {
+        self.resource_drops.get(&def).map(String::as_str)
     }
 
     pub fn mark_affine_decl(&mut self, def: DefId) {
@@ -1110,7 +1133,6 @@ impl TypeTable {
             | ResolvedType::Never
             | ResolvedType::Ref(_)
             | ResolvedType::MutRef(_)
-            | ResolvedType::Shared(_)
             | ResolvedType::Enum { .. }
             | ResolvedType::Resource { .. }
             | ResolvedType::Variant { .. }
@@ -1144,7 +1166,9 @@ impl TypeTable {
             // A reference to nothing holds nothing, so it stays stackless.
             ResolvedType::Ref(_) | ResolvedType::MutRef(_) => !self.is_stackless(ty),
             // Erasure makes a cell the `&mut` of what it holds.
-            ResolvedType::Shared(held) => !self.is_stackless(*held),
+            ResolvedType::Struct { .. } => self
+                .cell_value(ty)
+                .is_some_and(|held| !self.is_stackless(held)),
             // An extern handle is an `externref`, which holds no place to
             // write. An affine resource is its own box.
             ResolvedType::Resource { .. } => self.is_extern_handle(self.representation_head(ty)),
@@ -1671,20 +1695,6 @@ impl TypeTable {
         self.resource_def_of(ty).is_some()
     }
 
-    /// Whether `def` declares one end of a stream or a future, which the
-    /// Canonical ABI releases by its own drop rather than a resource's.
-    #[must_use]
-    pub fn is_stream_or_future_end(&self, def: DefId) -> bool {
-        [
-            CompilerItem::Stream,
-            CompilerItem::StreamWritable,
-            CompilerItem::Future,
-            CompilerItem::FutureWritable,
-        ]
-        .into_iter()
-        .any(|item| self.is_compiler_item(def, item))
-    }
-
     /// Whether `head` is the struct `item` names.
     #[must_use]
     pub fn is_compiler_struct(&self, head: StructDef, item: CompilerItem) -> bool {
@@ -1731,12 +1741,6 @@ impl TypeTable {
             ResolvedType::Primitive(prim) => Some(ModuleSource::of_primitive(*prim)),
             ResolvedType::Unit | ResolvedType::Never => Some(ModuleSource::primitive()),
             ResolvedType::BuiltinArray(_) => Some(ModuleSource::array()),
-            ResolvedType::Shared(_) => Some(
-                self.compiler_items
-                    .require(CompilerItem::Shared)
-                    .module_source()
-                    .clone(),
-            ),
             ResolvedType::Struct { .. }
             | ResolvedType::Enum { .. }
             | ResolvedType::Resource { .. }
@@ -1853,10 +1857,8 @@ impl TypeTable {
         // `symbol_by_type` does not key. The `array` compiler item names its
         // declaration by identity — a primitive needs no such step because its
         // declaration and its instantiation are the same type.
-        match self.get(type_id) {
-            ResolvedType::BuiltinArray(_) => return self.compiler_items.decl(CompilerItem::Array),
-            ResolvedType::Shared(_) => return self.compiler_items.decl(CompilerItem::Shared),
-            _ => {}
+        if let ResolvedType::BuiltinArray(_) = self.get(type_id) {
+            return self.compiler_items.decl(CompilerItem::Array);
         }
         // An instantiation records the declaration it came from, so the
         // answer is read off the type rather than re-derived from a spelling
@@ -1886,14 +1888,16 @@ impl TypeTable {
         }
     }
 
-    /// Whether `decl` is one of the four reflection member handles, whose own
-    /// `Members` would mention `StructField<Self, …>` and grow `Self` without
-    /// bound (WEP 2026-06-13).
+    /// Whether `decl` has no reflection: a member handle, whose own `Members`
+    /// would mention `StructField<Self, …>` and grow `Self` without bound (WEP
+    /// 2026-06-13), or `Shared`, whose identity no member shows, so nothing is
+    /// derived for it.
     ///
     /// Matched by declaration, so a user type spelled `StructField` stays
     /// reflectable.
-    pub fn is_sealed_reflect_member(&self, decl: AstId) -> bool {
+    pub fn is_reflection_withheld(&self, decl: AstId) -> bool {
         [
+            CompilerItem::Shared,
             CompilerItem::ReflectStructField,
             CompilerItem::ReflectVariantCase,
             CompilerItem::ReflectEnumCase,
@@ -1995,9 +1999,7 @@ impl TypeTable {
                         components.extend(type_args.iter().copied());
                         components.push(*base_type);
                     }
-                    ResolvedType::BuiltinArray(inner) | ResolvedType::Shared(inner) => {
-                        components.push(*inner);
-                    }
+                    ResolvedType::BuiltinArray(inner) => components.push(*inner),
                     ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
                         components.push(*inner);
                         components.push(self.immutable_form(id));
@@ -2074,11 +2076,6 @@ impl TypeTable {
     /// Create a raw GC array type (`Array<T>`)
     pub fn make_builtin_array(&mut self, element: TypeId) -> TypeId {
         self.intern(ResolvedType::BuiltinArray(element))
-    }
-
-    /// Create a shared cell type (`Shared<T>`)
-    pub fn make_shared(&mut self, held: TypeId) -> TypeId {
-        self.intern(ResolvedType::Shared(held))
     }
 
     /// Access the registry of compiler-recognised stdlib items.
@@ -2215,7 +2212,6 @@ impl TypeTable {
             CompilerItem::Future => Some(Self::make_future),
             CompilerItem::FutureWritable => Some(Self::make_future_writable),
             CompilerItem::Array => Some(Self::make_builtin_array),
-            CompilerItem::Shared => Some(Self::make_shared),
             _ => None,
         }
     }
@@ -2484,6 +2480,30 @@ impl TypeTable {
             },
             _ => self.type_param_id(id),
         }
+    }
+
+    /// The parameter an equality to `id` answers: `T` itself, or the pack a
+    /// tuple of its elements alone spreads (`[..M]`).
+    #[must_use]
+    pub fn pinned_param(&self, id: TypeId) -> Option<TypeParamId> {
+        let pinned = match self.get(id) {
+            ResolvedType::Tuple(elems) => match elems.as_slice() {
+                &[only]
+                    if matches!(
+                        self.get(only),
+                        ResolvedType::TypePack {
+                            mapped_elem: None,
+                            ..
+                        }
+                    ) =>
+                {
+                    only
+                }
+                _ => return None,
+            },
+            _ => id,
+        };
+        self.type_param_id(pinned)
     }
 
     /// The slot a substitution fills `id` under: a parameter's or a pack's
@@ -3006,16 +3026,17 @@ impl TypeTable {
             | ResolvedType::Never
             | ResolvedType::Enum { .. }
             | ResolvedType::Flags { .. } => return false,
-            ResolvedType::MutRef(_) | ResolvedType::Shared(_) if target == Reach::MutRef => {
+            ResolvedType::MutRef(_) if target == Reach::MutRef => return true,
+            ResolvedType::Struct { .. }
+                if matches!(target, Reach::MutRef | Reach::BeneathRef) && self.is_cell(ty) =>
+            {
                 return true;
             }
-            ResolvedType::Shared(_) if target == Reach::BeneathRef => return true,
             ResolvedType::Ref(inner) if target == Reach::MutRef => {
                 return self.reaches_in(*inner, Reach::BeneathRef, frame, walked);
             }
             ResolvedType::Ref(inner)
             | ResolvedType::MutRef(inner)
-            | ResolvedType::Shared(inner)
             | ResolvedType::BuiltinArray(inner) => {
                 return self.reaches_in(*inner, target, frame, walked);
             }
@@ -3227,9 +3248,7 @@ impl TypeTable {
     #[must_use]
     pub fn cast_read_through(&self, source: TypeId, target: TypeId) -> Vec<TypeId> {
         let mut referents = Vec::new();
-        if RefKind::from_resolved(self.get(self.representation_head(target))).is_some()
-            || self.cast_makes_cell(source, target)
-        {
+        if RefKind::from_resolved(self.get(self.representation_head(target))).is_some() {
             return referents;
         }
         let mut operand = source;
@@ -3242,32 +3261,11 @@ impl TypeTable {
         referents
     }
 
-    /// Whether `type_id` is a `Shared<T>`, or a newtype over one.
+    /// Whether `type_id` is a `Shared<T>`, or a newtype over one: a struct a
+    /// copy of which is the same object. Every rule the mark carries asks this.
     #[must_use]
     pub fn is_cell(&self, type_id: TypeId) -> bool {
-        matches!(
-            self.get(self.representation_head(type_id)),
-            ResolvedType::Shared(_)
-        )
-    }
-
-    /// The `&mut T` the cell `type_id` (a `Shared<T>` or a newtype over one)
-    /// is stored as, or `None` for any other type.
-    pub fn cell_mut_ref(&mut self, type_id: TypeId) -> Option<TypeId> {
-        match *self.get(self.representation_head(type_id)) {
-            ResolvedType::Shared(held) => Some(self.make_mut_ref(held)),
-            _ => None,
-        }
-    }
-
-    /// Whether a cast of `source` to `target` turns a `&mut T` into the
-    /// `Shared<T>` it is stored as: the step `Shared::new` is written with.
-    #[must_use]
-    pub fn cast_makes_cell(&self, source: TypeId, target: TypeId) -> bool {
-        matches!(
-            (self.get(source), self.get(self.representation_head(target))),
-            (ResolvedType::MutRef(referent), ResolvedType::Shared(held)) if referent == held
-        )
+        self.cell_value(type_id).is_some()
     }
 
     /// The type a cast of `source` to `target` converts: the last referent it
@@ -3364,20 +3362,12 @@ impl TypeTable {
         (kinds, type_id)
     }
 
-    /// The type the reference `type_id` points at. A cell is a reference to
-    /// what it holds.
-    pub fn ref_pointee(&self, type_id: TypeId) -> Option<TypeId> {
-        self.referent(type_id).or_else(|| self.cell_value(type_id))
-    }
-
-    /// What a reference or cell spelled as one points at, and `None` at a
-    /// newtype over either: the type whose own impls answer before what the
-    /// newtype is represented as.
+    /// What a reference spelled as one points at, and `None` at a newtype over
+    /// one: the type whose own impls answer before what the newtype is
+    /// represented as.
     pub fn spelled_ref_pointee(&self, type_id: TypeId) -> Option<TypeId> {
         match self.get(type_id) {
-            ResolvedType::Ref(inner)
-            | ResolvedType::MutRef(inner)
-            | ResolvedType::Shared(inner) => Some(*inner),
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Some(*inner),
             _ => None,
         }
     }
@@ -3385,13 +3375,10 @@ impl TypeTable {
     /// What the cell `type_id` holds, read through the newtypes naming one;
     /// `None` for any other type.
     pub fn cell_value(&self, type_id: TypeId) -> Option<TypeId> {
-        match self.get(self.representation_head(type_id)) {
-            ResolvedType::Shared(inner) => Some(*inner),
-            _ => None,
-        }
+        self.single_arg_of(self.representation_head(type_id), CompilerItem::Shared)
     }
 
-    /// How many references and cells spelled as one hold the pointee:
+    /// How many references spelled as one hold the pointee:
     /// `&&mut X` → 2. A `Ref` or `Deref` in the TIR adds or removes one of
     /// these, so this counts what those operations reach; a newtype over a
     /// reference is a layer of none, unwrapped by a cast.
@@ -3529,15 +3516,14 @@ impl TypeTable {
     /// Whether a value of `type_id` names an object stored elsewhere: a
     /// reference or a cell, read through newtypes.
     pub fn names_elsewhere(&self, type_id: TypeId) -> bool {
-        self.reference_mutability(type_id).is_some()
+        self.is_reference(type_id) || self.is_cell(type_id)
     }
 
-    /// Whether the pointee of `ty` can be written through it: every reference
-    /// layer `&mut`, read through newtypes at each. One `&` anywhere, as in
-    /// `&mut &T` or `&&mut T`, makes it immutable. A cell is a layer too, and
-    /// starts the answer again: what it holds is written whatever reached the
-    /// cell, so `&Shared<T>` is mutable and `Shared<&T>` is not. `None` for a
-    /// type that is neither a reference nor a cell.
+    /// Whether a part of the pointee of `ty` can be written through it: every
+    /// reference layer `&mut`, read through newtypes at each. One `&` anywhere,
+    /// as in `&mut &T` or `&&mut T`, makes it immutable, but where the pointee
+    /// is a cell: its `value` is written whatever reached the cell. `None` for
+    /// a type that is neither a reference nor a cell.
     pub fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
         let mut mutable = None;
         let mut layer = self.representation_head(ty);
@@ -3551,10 +3537,7 @@ impl TypeTable {
                     mutable = Some(mutable.unwrap_or(true));
                     *inner
                 }
-                ResolvedType::Shared(inner) => {
-                    mutable = Some(true);
-                    *inner
-                }
+                _ if self.is_cell(layer) => return Some(true),
                 _ => return mutable,
             };
             layer = self.representation_head(inner);
@@ -3652,13 +3635,38 @@ impl TypeTable {
     /// Record what `id`'s declaration bounds it by, read in the frame being
     /// entered. The first frame to record it is the declaration's.
     pub fn declare_param(&mut self, id: TypeParamId, declared: DeclaredParam) {
-        self.declared_params.entry(id).or_insert(declared);
+        if self.declared_params.contains_key(&id) {
+            return;
+        }
+        self.declared_params.insert(id, declared);
+        self.declared_by.entry(id.owner).or_default().push(id);
+    }
+
+    /// The parameter `owner` declares as `name`, once [`Self::declare_param`]
+    /// has recorded it.
+    #[must_use]
+    pub fn declared_param_named(&self, owner: DefId, name: &str) -> Option<TypeParamId> {
+        let declared = self.declared_by.get(&owner)?;
+        (declared.iter().copied()).find(|&id| self.param_name(id) == name)
     }
 
     /// What [`Self::declare_param`] recorded of `id`.
     #[must_use]
     pub fn param_declaration(&self, id: TypeParamId) -> Option<&DeclaredParam> {
         self.declared_params.get(&id)
+    }
+
+    /// Record that the projection written at `site` names `ty` in the frame
+    /// being walked. The first frame to record it is the one that writes it: a
+    /// trait's default is walked again per implementing block.
+    pub fn declare_projection(&mut self, site: AstId, ty: TypeId) {
+        self.declared_projections.entry(site).or_insert(ty);
+    }
+
+    /// What [`Self::declare_projection`] recorded of `site`.
+    #[must_use]
+    pub fn declared_projection(&self, site: AstId) -> Option<TypeId> {
+        self.declared_projections.get(&site).copied()
     }
 
     /// Record that `id`, a use site's slot, is bounded by `bound` there.
@@ -4130,55 +4138,44 @@ impl TypeTable {
         self.assoc_type_sigs.get(&owning_trait)?.get(assoc_name)
     }
 
-    /// `refs`, written in `sig`'s trait frame, at a site: `Self` standing for
+    /// `bounds`, written in `sig`'s trait frame, at a site: `Self` standing for
     /// `base`, each trait parameter for its argument in `trait_args`, the
     /// associated type's own parameters for `args`. Where the site does not
-    /// know the trait's arguments, a ref that reads one says nothing there and
+    /// know the trait's arguments, a bound that reads one says nothing there and
     /// is left out: kept bare, it would claim the trait's defaults.
-    pub fn instantiate_trait_refs(
+    pub fn instantiate_bounds(
         &mut self,
         sig: &AssocTypeSig,
-        refs: &[TraitRef],
+        bounds: &[DeclaredBound],
         base: TypeId,
         trait_args: Option<&[TypeId]>,
         args: &[TypeId],
-    ) -> Vec<TraitRef> {
+    ) -> Vec<DeclaredBound> {
         let frame = self.frame_slots(&sig.frame, base, trait_args.unwrap_or_default());
-        let said: Vec<&TraitRef> = refs
-            .iter()
-            .filter(|written| self.says_at(sig, written, trait_args.is_some()))
+        let said: Vec<&DeclaredBound> = (bounds.iter())
+            .filter(|written| trait_args.is_some() || !self.reads_trait_params(sig, written))
             .collect();
         said.into_iter()
             .map(|written| {
-                let at_site = written
-                    .args
-                    .iter()
-                    .map(|&arg| {
-                        let in_frame = self.substitute_type_params(arg, &frame);
-                        self.instantiate_family(sig.owning_trait, &sig.assoc_name, in_frame, args)
-                    })
-                    .collect();
-                TraitRef::new(written.decl, at_site)
+                written.map_types(&mut |ty| {
+                    let in_frame = self.substitute_type_params(ty, &frame);
+                    self.instantiate_family(sig.owning_trait, &sig.assoc_name, in_frame, args)
+                })
             })
             .collect()
     }
 
-    /// Whether `written`, one of `sig`'s refs, says anything at a site that
-    /// knows the trait's arguments where `trait_args_known`: one reading them
-    /// says nothing where they are not known. The one rule both readings of a
-    /// projection's bounds apply.
-    pub fn says_at(&self, sig: &AssocTypeSig, written: &TraitRef, trait_args_known: bool) -> bool {
-        trait_args_known || !self.reads_trait_params(sig, written)
-    }
-
-    /// Whether `written`, one of `sig`'s refs, reads a parameter of the trait
+    /// Whether `written`, one of `sig`'s bounds, reads a parameter of the trait
     /// declaring it, and so means nothing where its arguments are unknown.
-    fn reads_trait_params(&self, sig: &AssocTypeSig, written: &TraitRef) -> bool {
+    fn reads_trait_params(&self, sig: &AssocTypeSig, written: &DeclaredBound) -> bool {
         let params: Vec<TypeId> = sig.frame.params.iter().flatten().copied().collect();
-        written
-            .args
-            .iter()
-            .any(|&arg| self.mentions_any(arg, &params))
+        let mut reads = false;
+        let mut note = |ty| {
+            reads |= self.mentions_any(ty, &params);
+            ty
+        };
+        let _ = written.map_types(&mut note);
+        reads
     }
 
     /// The substitution reading `frame` at a reference: `Self` as `base`, each
@@ -4289,7 +4286,7 @@ impl TypeTable {
     /// solver selects for `base` binds it to, at `trait_args` (`None` for the
     /// trait's defaults) and for a family at `args` (none for the family
     /// itself). `owning_trait` may be a subtrait reaching the declaring one.
-    /// `None` where no one impl answers, or before any impl is lowered.
+    /// `None` where no one impl answers, or before a solver stands.
     pub fn answer_projection(
         &mut self,
         base: TypeId,
@@ -4326,10 +4323,10 @@ impl TypeTable {
 
     /// `ask`'s answer to `question`, from [`Self::member_answers`] where it was
     /// found before. Only an answer nothing later can change is kept: one
-    /// found, about types naming no parameter and nothing undecided. A miss may
-    /// be a newtype whose base is not resolved yet, and a parameter's answer
-    /// reads the frame it is declared in. Nothing answers before any impl is
-    /// lowered.
+    /// found, about types naming no parameter and nothing undecided. A
+    /// parameter's answer reads the frame it is declared in, and a miss may be
+    /// a newtype whose base is not resolved yet, or a body-local type the
+    /// solver learns later. Nothing answers before a solver stands.
     fn answer(
         &mut self,
         question: MemberQuestion,
@@ -4470,7 +4467,7 @@ impl TypeTable {
             return Some(type_args.to_vec());
         }
         match self.get(type_id) {
-            ResolvedType::BuiltinArray(arg) | ResolvedType::Shared(arg) => Some(vec![*arg]),
+            ResolvedType::BuiltinArray(arg) => Some(vec![*arg]),
             _ => None,
         }
     }
@@ -4495,7 +4492,7 @@ impl TypeTable {
     pub fn is_reflect_eligible(&self, type_id: TypeId) -> bool {
         !self
             .decl_of_type(type_id)
-            .is_some_and(|decl| self.is_sealed_reflect_member(decl))
+            .is_some_and(|decl| self.is_reflection_withheld(decl))
     }
 
     /// [`Self::substitute_type_params`] with `args` filling `owner`'s
@@ -4516,6 +4513,18 @@ impl TypeTable {
     /// partially during inference.
     pub fn substitute_type_params(&mut self, type_id: TypeId, substitution: &TypeArgMap) -> TypeId {
         self.substitute_type_params_with(type_id, substitution, &SlotProjections::default())
+    }
+
+    /// [`Self::substitute_type_params`] over `run`, a trait's arguments written
+    /// flat: a pack in it splices what it stands for.
+    pub fn substitute_type_run(&mut self, run: &[TypeId], slots: &TypeArgMap) -> Vec<TypeId> {
+        self.subst_run(
+            run,
+            &Leaves {
+                params: slots,
+                ..Leaves::NONE
+            },
+        )
     }
 
     /// [`Self::substitute_type_params`], additionally answering the
@@ -4809,14 +4818,8 @@ impl TypeTable {
                 all(&[*dr], &[*ar], crossing, each);
             }
             (
-                ResolvedType::Ref(d)
-                | ResolvedType::MutRef(d)
-                | ResolvedType::Shared(d)
-                | ResolvedType::BuiltinArray(d),
-                ResolvedType::Ref(a)
-                | ResolvedType::MutRef(a)
-                | ResolvedType::Shared(a)
-                | ResolvedType::BuiltinArray(a),
+                ResolvedType::Ref(d) | ResolvedType::MutRef(d) | ResolvedType::BuiltinArray(d),
+                ResolvedType::Ref(a) | ResolvedType::MutRef(a) | ResolvedType::BuiltinArray(a),
             ) => all(&[*d], &[*a], crossing, each),
             _ => {
                 if let (Some(d), Some(a)) = (
@@ -4901,6 +4904,77 @@ impl TypeTable {
         for element in self.elem_types_or_self(answer) {
             out.push(each(self, element));
         }
+    }
+
+    /// [`Self::subst_rec`] over `run`, a tuple's elements or a trait's
+    /// arguments written flat: a pack in it splices what it stands for.
+    fn subst_run(&mut self, run: &[TypeId], leaves: &Leaves<'_>) -> Vec<TypeId> {
+        let mut out: Vec<TypeId> = Vec::with_capacity(run.len());
+        for &e in run {
+            if let ResolvedType::PackVar { var, mapped_elem } = *self.get(e)
+                && let Some(&answer) = leaves.vars.get(&var)
+            {
+                self.splice_pack_var(var, mapped_elem, answer, leaves, &mut out);
+                continue;
+            }
+            let bound_pack = match self.get(e) {
+                ResolvedType::TypePack {
+                    id, mapped_elem, ..
+                } => leaves
+                    .params
+                    .get(id)
+                    .map(|&pack_type| (*id, *mapped_elem, pack_type)),
+                _ => None,
+            };
+            let Some((pack, mapped_elem, pack_type)) = bound_pack else {
+                out.push(self.subst_rec(e, leaves));
+                continue;
+            };
+            // A use site's variable for the pack: the tuple it is
+            // answered with is spliced then.
+            if self.is_infer_var(pack_type) {
+                let mapped_elem = mapped_elem.map(|elem| {
+                    let mut elem_substitution = leaves.params.clone();
+                    elem_substitution.insert(pack, pack_type);
+                    self.subst_rec(
+                        elem,
+                        &Leaves {
+                            params: &elem_substitution,
+                            ..*leaves
+                        },
+                    )
+                });
+                out.push(self.make_pack_var(pack_type, mapped_elem));
+                continue;
+            }
+            match mapped_elem {
+                // Mapped pack: substitute the element once per source
+                // pack element, binding the pack param to that element
+                // — a constructor map `[..Case<T, P>]` yields
+                // `Case<T, P_k>` at position k; a pack-independent
+                // `..F::method()` repeats its return type `|F|` times.
+                // A pack nothing answered is as unknown mapped as
+                // spliced: no length to repeat.
+                Some(_) if pack_type == Self::UNKNOWN => {
+                    out.push(Self::UNKNOWN);
+                }
+                Some(elem) => {
+                    for pe in self.elem_types_or_self(pack_type) {
+                        let mut elem_substitution = leaves.params.clone();
+                        elem_substitution.insert(pack, pe);
+                        out.push(self.subst_rec(
+                            elem,
+                            &Leaves {
+                                params: &elem_substitution,
+                                ..*leaves
+                            },
+                        ));
+                    }
+                }
+                None => out.extend(self.elem_types_or_self(pack_type)),
+            }
+        }
+        out
     }
 
     /// The shared traversal behind [`Self::substitute_type_params_with`],
@@ -4990,14 +5064,6 @@ impl TypeTable {
                     self.intern(ResolvedType::BuiltinArray(new_elem))
                 }
             }
-            ResolvedType::Shared(held) => {
-                let new_held = self.subst_rec(held, leaves);
-                if new_held == held {
-                    type_id
-                } else {
-                    self.make_shared(new_held)
-                }
-            }
             ResolvedType::Ref(inner) => {
                 let new_inner = self.subst_rec(inner, leaves);
                 if new_inner == inner {
@@ -5031,73 +5097,8 @@ impl TypeTable {
                     self.make_function_with_mut(is_mut, new_params, new_return_type, new_effects)
                 }
             }
-            // A pack among the elements splices what it stands for.
             ResolvedType::Tuple(elems) => {
-                let mut new_elems: Vec<TypeId> = Vec::new();
-                for &e in &elems {
-                    if let ResolvedType::PackVar { var, mapped_elem } = *self.get(e)
-                        && let Some(&answer) = leaves.vars.get(&var)
-                    {
-                        self.splice_pack_var(var, mapped_elem, answer, leaves, &mut new_elems);
-                        continue;
-                    }
-                    let bound_pack = match self.get(e) {
-                        ResolvedType::TypePack {
-                            id, mapped_elem, ..
-                        } => leaves
-                            .params
-                            .get(id)
-                            .map(|&pack_type| (*id, *mapped_elem, pack_type)),
-                        _ => None,
-                    };
-                    let Some((pack, mapped_elem, pack_type)) = bound_pack else {
-                        new_elems.push(self.subst_rec(e, leaves));
-                        continue;
-                    };
-                    // A use site's variable for the pack: the tuple it is
-                    // answered with is spliced then.
-                    if self.is_infer_var(pack_type) {
-                        let mapped_elem = mapped_elem.map(|elem| {
-                            let mut elem_substitution = leaves.params.clone();
-                            elem_substitution.insert(pack, pack_type);
-                            self.subst_rec(
-                                elem,
-                                &Leaves {
-                                    params: &elem_substitution,
-                                    ..*leaves
-                                },
-                            )
-                        });
-                        new_elems.push(self.make_pack_var(pack_type, mapped_elem));
-                        continue;
-                    }
-                    match mapped_elem {
-                        // Mapped pack: substitute the element once per source
-                        // pack element, binding the pack param to that element
-                        // — a constructor map `[..Case<T, P>]` yields
-                        // `Case<T, P_k>` at position k; a pack-independent
-                        // `..F::method()` repeats its return type `|F|` times.
-                        // A pack nothing answered is as unknown mapped as
-                        // spliced: no length to repeat.
-                        Some(_) if pack_type == Self::UNKNOWN => {
-                            new_elems.push(Self::UNKNOWN);
-                        }
-                        Some(elem) => {
-                            for pe in self.elem_types_or_self(pack_type) {
-                                let mut elem_substitution = leaves.params.clone();
-                                elem_substitution.insert(pack, pe);
-                                new_elems.push(self.subst_rec(
-                                    elem,
-                                    &Leaves {
-                                        params: &elem_substitution,
-                                        ..*leaves
-                                    },
-                                ));
-                            }
-                        }
-                        None => new_elems.extend(self.elem_types_or_self(pack_type)),
-                    }
-                }
+                let new_elems = self.subst_run(&elems, leaves);
                 if new_elems == elems {
                     type_id
                 } else {
@@ -5130,10 +5131,7 @@ impl TypeTable {
             } => {
                 let new_args: Vec<TypeId> =
                     args.iter().map(|&a| self.subst_rec(a, leaves)).collect();
-                let new_trait_args: Vec<TypeId> = trait_args
-                    .iter()
-                    .map(|&a| self.subst_rec(a, leaves))
-                    .collect();
+                let new_trait_args = self.subst_run(&trait_args, leaves);
                 // The use site's answer wins: a rebuilt projection cannot
                 // re-derive what `Self::X` means there.
                 if let Some(slot) = self.type_param_id(param_id)
@@ -5533,7 +5531,7 @@ impl TypeTable {
     pub fn reflect_kind(&self, id: TypeId) -> Option<CompilerItem> {
         if self
             .decl_of_type(id)
-            .is_some_and(|decl| self.is_sealed_reflect_member(decl))
+            .is_some_and(|decl| self.is_reflection_withheld(decl))
         {
             return None;
         }
@@ -5958,7 +5956,6 @@ impl TypeTable {
     pub(crate) fn any_constituent(&self, id: TypeId, f: &mut dyn FnMut(TypeId) -> bool) -> bool {
         match self.get(id) {
             ResolvedType::BuiltinArray(inner)
-            | ResolvedType::Shared(inner)
             | ResolvedType::Ref(inner)
             | ResolvedType::MutRef(inner) => f(*inner),
             ResolvedType::PackElement { pack, .. } => f(*pack),
@@ -6118,24 +6115,6 @@ impl TypeTable {
             self.type_params_matched_in(t, params);
             false
         });
-    }
-
-    /// The parameters matching `id` binds, in the order `id` places them, each
-    /// as the type that spells it: a pack as its identity pack.
-    pub fn matched_param_types(&mut self, id: TypeId) -> Vec<TypeId> {
-        let mut params = IndexSet::default();
-        self.type_params_matched_in(id, &mut params);
-        let packs = self.packs(id);
-        params
-            .into_iter()
-            .map(|param| {
-                if packs.contains(&param) {
-                    self.type_pack_of(param)
-                } else {
-                    self.type_param_of(param)
-                }
-            })
-            .collect()
     }
 
     /// Whether `id` names a parameter `owner` does not declare, looking also
@@ -6312,7 +6291,6 @@ impl TypeTable {
             ResolvedType::BuiltinArray(elem) => {
                 display_generic_name(ARRAY_TYPE_NAME, &[render(*elem)])
             }
-            ResolvedType::Shared(held) => display_generic_name(SHARED_TYPE_NAME, &[render(*held)]),
             ResolvedType::Struct {
                 def: StructDef::Anon(id),
                 ..
@@ -6442,10 +6420,14 @@ impl TypeTable {
     /// [`Self::mangle_type_arg_for_generic`] as it reads *after*
     /// [`Self::erase_newtypes_and_flags`]: every `Newtype` collapses to its
     /// ultimate base, every `Flags` to `u32`, every `Shared<T>` to `&mut T`
-    /// and every function row to none, recursively through composite types. Lets pre-erasure synthesis (the `StructField::get` bridge helpers) mint a
+    /// and every function row to none, recursively through composite types.
+    /// Lets pre-erasure synthesis (the `StructField::get` bridge helpers) mint a
     /// name that matches the post-erasure call site, whose `field_ty` is
     /// erased.
     pub fn mangle_type_arg_erased(&self, id: TypeId) -> String {
+        if let Some(held) = self.cell_value(id) {
+            return ref_type_name(RefKind::Mut, &self.mangle_type_arg_erased(held));
+        }
         match self.get(id) {
             ResolvedType::Newtype { .. } | ResolvedType::Flags { .. } => {
                 self.mangle_type_arg_erased(self.representation_head(id))
@@ -6473,7 +6455,7 @@ impl TypeTable {
                 RefKind::ImmutableReference,
                 &self.mangle_type_arg_erased(*inner),
             ),
-            ResolvedType::MutRef(inner) | ResolvedType::Shared(inner) => {
+            ResolvedType::MutRef(inner) => {
                 ref_type_name(RefKind::Mut, &self.mangle_type_arg_erased(*inner))
             }
             ResolvedType::BuiltinArray(elem) => {
@@ -6560,7 +6542,6 @@ impl TypeTable {
                 self.param_name(*id),
             )),
             ResolvedType::BuiltinArray(_) => builtin(ARRAY_TYPE_NAME),
-            ResolvedType::Shared(_) => builtin(SHARED_TYPE_NAME),
             ResolvedType::Unit => builtin(UNIT_TYPE_NAME),
             ResolvedType::Primitive(prim) => builtin(prim.as_str()),
             ResolvedType::Function { .. } => Receiver::Type(self.fn_receiver_name(self.get(id))),
@@ -6613,7 +6594,6 @@ impl TypeTable {
                 self.fq_base_type_name(*inner)
             }
             ResolvedType::BuiltinArray(_) => FqTypeName::builtin(ARRAY_TYPE_NAME),
-            ResolvedType::Shared(_) => FqTypeName::builtin(SHARED_TYPE_NAME),
             ResolvedType::Unit => FqTypeName::builtin(UNIT_TYPE_NAME),
             ResolvedType::Function { .. } => self.fn_receiver_name(self.get(id)),
             // Primitives are builtin shapes: no module declares them and every
@@ -6709,8 +6689,6 @@ impl TypeTable {
             ResolvedType::Tuple(elems) => FqTypeName::tuple(args_of(elems)),
             ResolvedType::BuiltinArray(elem) => FqTypeName::builtin(ARRAY_TYPE_NAME)
                 .with_args(vec![self.fq_type_name_spelled_in(*elem, rows)]),
-            ResolvedType::Shared(held) => FqTypeName::builtin(SHARED_TYPE_NAME)
-                .with_args(vec![self.fq_type_name_spelled_in(*held, rows)]),
             ResolvedType::Ref(inner) => self
                 .fq_type_name_spelled_in(*inner, rows)
                 .with_reference(RefKind::ImmutableReference),
@@ -6827,10 +6805,6 @@ impl TypeTable {
             ResolvedType::BuiltinArray(elem) => {
                 TypeNameInfo::BuiltinArray(self.mangle_type_name(*elem))
             }
-            ResolvedType::Shared(held) => TypeNameInfo::Generic {
-                name: SHARED_TYPE_NAME.to_string(),
-                args: self.mangle_type_args_solved(&[*held]),
-            },
             ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
                 // For references, use the inner type's name (strip reference)
                 TypeNameInfo::Ref(self.mangle_type_name(*inner))
@@ -7008,6 +6982,12 @@ impl TypeTable {
         }
     }
 
+    /// Whether `def` is an impl block whose target is recorded.
+    #[must_use]
+    pub fn is_impl_block(&self, def: DefId) -> bool {
+        self.impl_targets.contains_key(&def)
+    }
+
     /// Impl block `def`'s target as a whole, its reference included.
     pub fn impl_target_whole(&self, def: DefId) -> TypeId {
         self.impl_target(def).whole
@@ -7085,6 +7065,17 @@ impl TypeTable {
             };
             link = *base_type;
         }
+    }
+
+    /// `receiver` as impl block `def`'s target asks it: a block on a reference
+    /// at that reference to the link of the referent's newtype chain it names,
+    /// whether or not `receiver` is the reference itself.
+    pub fn receiver_at_impl_target(&mut self, def: DefId, receiver: TypeId) -> TypeId {
+        let Some(kind) = self.spelled_ref_kind(self.impl_target_whole(def)) else {
+            return receiver;
+        };
+        let link = self.link_at_impl_target(def, self.peel_spelled_refs(receiver));
+        self.make_ref_of(kind, link)
     }
 
     /// The link of `receiver`'s newtype chain that impl block `def`'s target
@@ -7422,6 +7413,12 @@ impl TypeTable {
         })
     }
 
+    /// Whether `a` and `b` are one type once each row reads as it is solved.
+    #[must_use]
+    pub fn same_type(&self, a: TypeId, b: TypeId) -> bool {
+        self.agree(a, b, RowBinders::Neither)
+    }
+
     /// Whether two receiver-side types are one.
     fn agree(&self, a: TypeId, b: TypeId, binders: RowBinders) -> bool {
         a == b
@@ -7447,7 +7444,6 @@ impl TypeTable {
         match (self.get(a), self.get(b)) {
             (ResolvedType::Ref(x), ResolvedType::Ref(y))
             | (ResolvedType::MutRef(x), ResolvedType::MutRef(y))
-            | (ResolvedType::Shared(x), ResolvedType::Shared(y))
             | (ResolvedType::BuiltinArray(x), ResolvedType::BuiltinArray(y)) => {
                 Some(all(&[*x], &[*y]))
             }
@@ -7988,12 +7984,150 @@ impl MemberQuestion {
     }
 }
 
-/// A bound as a parameter's declaration writes it: the trait at the arguments
-/// it writes, and the type each associated type is pinned to.
+/// A bound as a declaration writes it: the trait at the arguments it writes,
+/// and what it says of the trait's associated types.
 #[derive(Clone, Debug)]
 pub struct DeclaredBound {
     pub trait_: TraitRef,
-    pub pins: Vec<(String, TypeId)>,
+    /// The trait as the bound spells it, for messages.
+    pub written: String,
+    pub members: Vec<DeclaredMember<TypeId, Self>>,
+}
+
+impl DeclaredBound {
+    /// Whether a type the bound writes names a parameter `slots` fills.
+    #[must_use]
+    pub fn reads(&self, table: &TypeTable, slots: &TypeArgMap) -> bool {
+        let mut reads = false;
+        let _ = self.map_types(&mut |ty| {
+            reads |= table
+                .type_params_in(ty)
+                .iter()
+                .any(|id| slots.contains_key(id));
+            ty
+        });
+        reads
+    }
+
+    /// The same bound saying only what its members at `kept` say.
+    #[must_use]
+    pub fn with_members_at(&self, kept: &IndexSet<usize>) -> Self {
+        let members = (self.members.iter().enumerate())
+            .filter(|(at, _)| kept.contains(at))
+            .map(|(_, member)| member.clone())
+            .collect();
+        Self {
+            trait_: self.trait_.clone(),
+            written: self.written.clone(),
+            members,
+        }
+    }
+
+    /// What the bound pins associated types to, a bound on one included.
+    #[must_use]
+    pub fn pins(&self) -> Vec<TypeId> {
+        (self.members.iter())
+            .flat_map(|member| match &member.asks {
+                &DeclaredAsk::Pin { ty, .. } => vec![ty],
+                DeclaredAsk::Bounds(bounds) => bounds.iter().flat_map(Self::pins).collect(),
+            })
+            .collect()
+    }
+}
+
+impl DeclaredBound {
+    /// Whether `a` and `b` ask the same, in whatever order each is written and
+    /// however often it writes one bound.
+    #[must_use]
+    pub fn all_same(a: &[Self], b: &[Self]) -> bool {
+        same_sets(a, b, Self::is_same)
+    }
+
+    fn is_same(&self, other: &Self) -> bool {
+        (self.trait_.decl, &self.trait_.args) == (other.trait_.decl, &other.trait_.args)
+            && same_sets(&self.members, &other.members, |a, b| {
+                (a.declaring, &a.name) == (b.declaring, &b.name)
+                    && match (&a.asks, &b.asks) {
+                        (DeclaredAsk::Pin { ty: a, .. }, DeclaredAsk::Pin { ty: b, .. }) => a == b,
+                        (DeclaredAsk::Bounds(a), DeclaredAsk::Bounds(b)) => Self::all_same(a, b),
+                        (DeclaredAsk::Pin { .. }, DeclaredAsk::Bounds(_))
+                        | (DeclaredAsk::Bounds(_), DeclaredAsk::Pin { .. }) => false,
+                    }
+            })
+    }
+
+    /// `self` with `each` applied to every type it writes.
+    #[must_use]
+    pub fn map_types(&self, each: &mut dyn FnMut(TypeId) -> TypeId) -> Self {
+        let args = self.trait_.args.iter().map(|&arg| each(arg)).collect();
+        let members = (self.members.iter())
+            .map(|member| {
+                member.read_in(
+                    each,
+                    |each, &ty| each(ty),
+                    |each, bound| Some(bound.map_types(each)),
+                )
+            })
+            .collect();
+        Self {
+            trait_: TraitRef::new(self.trait_.decl, args),
+            written: self.written.clone(),
+            members,
+        }
+    }
+}
+
+/// Whether each of `a` is the same as one of `b`, and each of `b` as one of
+/// `a`.
+fn same_sets<T>(a: &[T], b: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
+    a.iter().all(|a| b.iter().any(|b| same(a, b))) && b.iter().all(|b| a.iter().any(|a| same(a, b)))
+}
+
+/// The `Item = i32` in a bound `Holder<Item = i32>`, or the `Item: Ord` in
+/// `Holder<Item: Ord>`, its types and bounds read as `T` and `B`.
+#[derive(Clone, Debug)]
+pub struct DeclaredMember<T, B> {
+    /// The trait declaring the associated type: the bound's own, or a
+    /// supertrait of it.
+    pub declaring: DefId,
+    pub name: String,
+    pub asks: DeclaredAsk<T, B>,
+}
+
+impl<T, B> DeclaredMember<T, B> {
+    /// The same member with its type read by `pin` and its bounds by `bound`,
+    /// each in `cx`. A bound read as `None` is left out.
+    pub fn read_in<C: ?Sized, U, D>(
+        &self,
+        cx: &mut C,
+        pin: impl Fn(&mut C, &T) -> U,
+        bound: impl Fn(&mut C, &B) -> Option<D>,
+    ) -> DeclaredMember<U, D> {
+        let asks = match &self.asks {
+            DeclaredAsk::Pin { ty, spreads_pack } => DeclaredAsk::Pin {
+                ty: pin(cx, ty),
+                spreads_pack: *spreads_pack,
+            },
+            DeclaredAsk::Bounds(bounds) => {
+                DeclaredAsk::Bounds(bounds.iter().filter_map(|b| bound(cx, b)).collect())
+            }
+        };
+        DeclaredMember {
+            declaring: self.declaring,
+            name: self.name.clone(),
+            asks,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum DeclaredAsk<T, B> {
+    Pin {
+        ty: T,
+        /// [`ast::AssocTypeBound::spreads_pack`].
+        spreads_pack: bool,
+    },
+    Bounds(Vec<B>),
 }
 
 /// What a type parameter's declaration says of it: its trait bounds, and
@@ -8241,13 +8375,10 @@ mod tests {
     #[test]
     fn erasure_keeps_every_type_that_is_its_own_erasure() {
         let mut table = TypeTable::new();
-        let cell = table.intern(ResolvedType::Shared(TypeTable::I32));
         table.erase_newtypes_and_flags();
         assert!(table.iter_type_ids().any(|id| id == TypeTable::BOOL));
-        assert!(table.iter_type_ids().any(|id| id == cell));
         table.erase_cells();
         assert!(table.iter_type_ids().any(|id| id == TypeTable::BOOL));
-        assert!(table.iter_type_ids().all(|id| id != cell));
     }
 
     /// A `&X` and a `&mut X` name one cell at any depth, and stay two types.

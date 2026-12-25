@@ -240,6 +240,7 @@ pub const CONTEXTUAL_KEYWORDS: &[(&str, KeywordCategory)] = &[
     ("task", KeywordCategory::Control),
     ("do", KeywordCategory::Control),
     ("resume", KeywordCategory::Control),
+    ("yield", KeywordCategory::Control),
     ("trap", KeywordCategory::Control),
     ("forward", KeywordCategory::Control),
     ("test", KeywordCategory::Other),
@@ -251,7 +252,7 @@ pub const CONTEXTUAL_KEYWORDS: &[(&str, KeywordCategory)] = &[
 /// Contextual keywords that begin a statement and are an error where an
 /// expression goes, so a name spelled like one could be declared but never
 /// read. Only a member may take one.
-pub const STATEMENT_KEYWORDS: &[&str] = &["resume"];
+pub const STATEMENT_KEYWORDS: &[&str] = &["resume", "yield"];
 
 /// Whether `name` is one of the [`STATEMENT_KEYWORDS`].
 #[must_use]
@@ -416,9 +417,8 @@ impl SyntaxDefinition {
                 "Inspect",
                 "Iterator",
                 "IntoIterator",
-                "IndexRef",
-                "IndexRefMut",
-                "IndexValue",
+                "Index",
+                "IndexMut",
                 "IndexAssign",
             ],
             constants: keywords_in(KeywordCategory::Constant),

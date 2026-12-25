@@ -80,7 +80,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(27)
 
-type "functype//./serde_serialize_struct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(28)
+
+type "functype//./serde_serialize_struct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(29)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -93,14 +95,15 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./serde_serialize_struct.wado::$const_obj_0: ref "./serde_serialize_struct.wado//User" = struct.new "./serde_serialize_struct.wado//User" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(65, 108, 105, 99, 101), used: 5 }, age: 30, active: 1 };
-global global:./serde_serialize_struct.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(116, 114, 117, 101);
-global global:./serde_serialize_struct.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(34, 97, 99, 116, 105, 118, 101, 34, 58);
-global global:./serde_serialize_struct.wado::$const_obj_6: ref Array<u8> = array.new_fixed<u8>(51, 48);
-global global:./serde_serialize_struct.wado::$const_obj_7: ref Array<u8> = array.new_fixed<u8>(34, 97, 103, 101, 34, 58);
-global global:./serde_serialize_struct.wado::$const_obj_8: ref Array<u8> = array.new_fixed<u8>(34);
-global global:./serde_serialize_struct.wado::$const_obj_10: ref Array<u8> = array.new_fixed<u8>(34, 117, 115, 101, 114, 78, 97, 109, 101, 34, 58);
+global global:./serde_serialize_struct.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(116, 114, 117, 101);
+global global:./serde_serialize_struct.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(34, 97, 99, 116, 105, 118, 101, 34, 58);
+global global:./serde_serialize_struct.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(51, 48);
+global global:./serde_serialize_struct.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(34, 97, 103, 101, 34, 58);
+global global:./serde_serialize_struct.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(34);
+global global:./serde_serialize_struct.wado::$const_obj_7: ref Array<u8> = array.new_fixed<u8>(34, 117, 115, 101, 114, 78, 97, 109, 101, 34, 58);
 
 fn "./serde_serialize_struct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
@@ -182,6 +185,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_32: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -194,10 +198,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -260,13 +267,13 @@ fn "./serde_serialize_struct.wado/./serde_serialize_struct.wado/User^./serde_ser
     }
     start_14 = self_8.used;
     self_8.used = new_used_13;
-    builtin::array_copy<u8>(self_8.repr, start_14, global:./serde_serialize_struct.wado::$const_obj_10, 0, 11);
+    builtin::array_copy<u8>(self_8.repr, start_14, global:./serde_serialize_struct.wado::$const_obj_7, 0, 11);
     $sroa_out_repr_773 = builtin::array_new<u8>(18);
     new_used_13 = 1;
-    builtin::array_copy<u8>($sroa_out_repr_773, 0, global:./serde_serialize_struct.wado::$const_obj_8, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_773, 0, global:./serde_serialize_struct.wado::$const_obj_5, 0, 1);
     self_8 = self.name;
-    $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee start_14(self_8.used) == 0;
+    $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized1_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
+        break_if $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized1_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee start_14(self_8.used) == 0;
         if @unlikely(local.tee new_used_13(1 + start_14) > 18) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_776(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_773, used: 1 }), new_used_13);
@@ -274,18 +281,18 @@ fn "./serde_serialize_struct.wado/./serde_serialize_struct.wado/User^./serde_ser
         }
         builtin::array_copy<u8>($sroa_out_repr_773, 1, self_8.repr, 0, start_14);
     };
-    $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
-        break $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0;
+    $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized1_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
+        break $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized1_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0;
     };
-    $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__28: block {
-        break $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__28;
+    $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized1_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__28: block {
+        break $inline_core_prelude_string_wado_String__format___serde_serialize_struct_wado__tmpl_5d09a9f8d325483d__core_prelude_string_wado_String___specialized1_specialized0_sroa_t_h0__0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__28;
     };
     if @unlikely(local.tee start_14(new_used_13 + 1) > builtin::array_len($sroa_out_repr_773)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee self_8(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_773, used: new_used_13 }), start_14);
         $sroa_out_repr_773 = self_8.repr;
     }
-    builtin::array_copy<u8>($sroa_out_repr_773, new_used_13, global:./serde_serialize_struct.wado::$const_obj_8, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_773, new_used_13, global:./serde_serialize_struct.wado::$const_obj_5, 0, 1);
     self_8 = $local_4.ser.buf;
     $inline_core_prelude_string_wado_String__internal_push_string_25: block {
         break_if $inline_core_prelude_string_wado_String__internal_push_string_25 start_14 == 0;
@@ -313,14 +320,14 @@ fn "./serde_serialize_struct.wado/./serde_serialize_struct.wado/User^./serde_ser
     }
     start_14 = self_8.used;
     self_8.used = new_used_13;
-    builtin::array_copy<u8>(self_8.repr, start_14, global:./serde_serialize_struct.wado::$const_obj_7, 0, 6);
+    builtin::array_copy<u8>(self_8.repr, start_14, global:./serde_serialize_struct.wado::$const_obj_4, 0, 6);
     if @unlikely(local.tee new_used_13(local.tee self_8($local_4.ser.buf).used + 2) > builtin::array_len(self_8.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_8, new_used_13);
     }
     start_14 = self_8.used;
     self_8.used = new_used_13;
-    builtin::array_copy<u8>(self_8.repr, start_14, global:./serde_serialize_struct.wado::$const_obj_6, 0, 2);
+    builtin::array_copy<u8>(self_8.repr, start_14, global:./serde_serialize_struct.wado::$const_obj_3, 0, 2);
     $local_4.count = local.tee new_used_13($local_4.count + 1);
     if new_used_13 > 0 {
         if @unlikely(local.tee new_used_13(local.tee self_8($local_4.ser.buf).used + 1) > builtin::array_len(self_8.repr)) {
@@ -337,14 +344,14 @@ fn "./serde_serialize_struct.wado/./serde_serialize_struct.wado/User^./serde_ser
     }
     start_14 = self_8.used;
     self_8.used = new_used_13;
-    builtin::array_copy<u8>(self_8.repr, start_14, global:./serde_serialize_struct.wado::$const_obj_5, 0, 9);
+    builtin::array_copy<u8>(self_8.repr, start_14, global:./serde_serialize_struct.wado::$const_obj_2, 0, 9);
     if @unlikely(local.tee new_used_13(local.tee self_8($local_4.ser.buf).used + 4) > builtin::array_len(self_8.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_8, new_used_13);
     }
     start_14 = self_8.used;
     self_8.used = new_used_13;
-    builtin::array_copy<u8>(self_8.repr, start_14, global:./serde_serialize_struct.wado::$const_obj_4, 0, 4);
+    builtin::array_copy<u8>(self_8.repr, start_14, global:./serde_serialize_struct.wado::$const_obj_1, 0, 4);
     $local_4.count = $local_4.count + 1;
     return if @unlikely(local.tee new_used_13(local.tee self_8($local_4.ser.buf).used + 1) > builtin::array_len(self_8.repr)) {
         cold_path;

@@ -11,7 +11,7 @@ use crate::tir::TypeId;
 use crate::unparse::unparse_expr_source;
 
 use super::Elaborator;
-use super::types::{FunctionContext, scoped_subscripts};
+use super::types::FunctionContext;
 use crate::compiler_item::CompilerItem;
 use crate::elaborator::sem::ModuleSemantics;
 use crate::elaborator::sem::types::{AssertCaptureInfo, AssertSlot, DesugarKind};
@@ -508,10 +508,12 @@ impl<'a> CaptureScanner<'a> {
                 }
                 // `&place` names the place: a slot for the place would bind its
                 // value and hand the reference that copy. Only what computes the
-                // place is captured under it.
+                // place is captured under it. A call may lend one too, which
+                // only its declaration says, and the scan runs ahead of that.
+                let root = source_place::root(&u.expr);
                 if u.op == UnaryOp::Ref
                     && !matches!(&u.expr, Expr::Ident(_))
-                    && place_root_name(&u.expr).is_some()
+                    && (matches!(root, Expr::Ident(_)) || self.scan_call_operands(root))
                 {
                     self.scan_place_operands(&u.expr);
                     self.add(unparse_expr_source(expr), ast_id, false, pos);
@@ -542,12 +544,10 @@ impl<'a> CaptureScanner<'a> {
                 if is_inert(expr) {
                     return;
                 }
-                // A call reads a scoped element through the `&mut` under its
-                // casts, so a binding of the cast would hide it as the `&mut`
-                // itself would.
-                if scoped_subscripts(None, std::slice::from_ref(expr))
-                    .next()
-                    .is_some()
+                // A `&mut` cast to another is lent to the call it is written
+                // for, so binding the cast would hold it past the call.
+                if matches!(c.target_type, ast::Type::MutReference(_))
+                    && source_place::lent(expr).is_some()
                 {
                     self.scan(expr.past_casts());
                     return;

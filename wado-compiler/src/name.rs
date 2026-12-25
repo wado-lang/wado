@@ -137,6 +137,17 @@ pub fn unchecked_twin_name(name: &str) -> String {
     format!("{name}{UNCHECKED_TWIN_SUFFIX}")
 }
 
+/// The name of the function running what the projection `name` has left past
+/// its `yield`.
+pub fn projection_finish_name(name: &str) -> String {
+    format!("{name}$finish")
+}
+
+/// The name of the struct the projection `name` keeps for its finish.
+pub fn projection_frame_name(name: &str) -> String {
+    format!("{name}$frame")
+}
+
 /// The name a twin's function goes by, where `name` may name the twin.
 pub fn checked_name(name: &str) -> &str {
     name.trim_suffix(UNCHECKED_TWIN_SUFFIX)

@@ -1,0 +1,22 @@
+// An associated type equality in a method's bound may project off the block's
+// parameter, which the receiver settles.
+
+trait Src with () { type Item; }
+struct Ints {}
+impl Src for Ints { type Item = i32; }
+
+trait Mk with () { type Out; fn mk(&self) -> Self::Out; }
+struct Four {}
+impl Mk for Four { type Out = i32; fn mk(&self) -> i32 { return 4; } }
+
+struct B<T> { t: T }
+impl<K: Src> B<K> {
+    fn method<E: Mk<Out = K::Item>>(&self, e: E) -> K::Item { return e.mk(); }
+    fn fixed<E: Mk<Out = K::Item>>(_k: K, e: E) -> K::Item { return e.mk(); }
+}
+
+test {
+    assert B { t: Ints {} }.method(Four {}) == 4;
+    assert B::fixed(Ints {}, Four {}) == 4;
+    assert B::<Ints>::fixed::<Four>(Ints {}, Four {}) == 4;
+}

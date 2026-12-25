@@ -7,12 +7,17 @@ use crate::hashmap::IndexMap;
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
 use crate::tir_place::{Step, field_root, past_deref, past_deref_mut, step, take_reborrowed};
 use crate::tir_visitor::TirMutVisitor;
+use crate::type_table::TypeTable;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     /// The position takes ownership: a `let`, an argument, an aggregate's
     /// element.
     Consume,
+    /// A statement drops the value, taking it as [`Self::Consume`] does where
+    /// the body owns it and leaving alone what another owner holds: a place a
+    /// projection lent.
+    Discard,
     /// The position references the value: `&x`, an operator's operand.
     Borrow,
 }
@@ -51,7 +56,7 @@ pub(crate) trait OwnershipFacts {
 /// Mark the moves and extended temporaries of `body`, a function's or a
 /// test's, closures included.
 pub(crate) fn mark_body(body: &mut TirBlock, facts: &impl OwnershipFacts) {
-    Walk::new(facts).valued_block(body, Mode::Consume);
+    Walk::new(facts).valued_block(body, Mode::Discard);
     Reborrows.visit_block(body);
 }
 
@@ -99,10 +104,9 @@ fn is_place(expr: &TirExpr) -> bool {
 /// The mode a field read in `mode` reads its base in: taking an affine field
 /// takes the aggregate holding it, and reading any other field copies it out.
 fn field_base_mode(affine_field: bool, mode: Mode) -> Mode {
-    if mode == Mode::Consume && affine_field {
-        Mode::Consume
-    } else {
-        Mode::Borrow
+    match mode {
+        Mode::Consume | Mode::Discard if affine_field => Mode::Consume,
+        Mode::Consume | Mode::Discard | Mode::Borrow => Mode::Borrow,
     }
 }
 
@@ -169,7 +173,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
     fn tail(&self, value: &TirExpr, mode: Mode) -> Mode {
         match mode {
             Mode::Borrow => self.expected(value),
-            Mode::Consume => Mode::Consume,
+            Mode::Consume | Mode::Discard => mode,
         }
     }
 
@@ -229,7 +233,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
         }
         let mode = match demand.mode {
             Some(Mode::Borrow) => Mode::Borrow,
-            Some(Mode::Consume) | None => self.expected(value),
+            Some(Mode::Consume | Mode::Discard) | None => self.expected(value),
         };
         self.expr(value, mode);
     }
@@ -241,8 +245,8 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             TirExprKind::Local { index, .. } => {
                 let demand = self.demands.entry(*index).or_default();
                 demand.mode = Some(match (demand.mode, mode) {
-                    (Some(Mode::Consume), _) | (_, Mode::Consume) => Mode::Consume,
-                    _ => Mode::Borrow,
+                    (None | Some(Mode::Borrow), Mode::Borrow) => Mode::Borrow,
+                    _ => Mode::Consume,
                 });
             }
             TirExprKind::FieldAccess { expr: base, .. } => {
@@ -289,7 +293,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 let mode = if value.marks().kept {
                     self.expected(value)
                 } else {
-                    Mode::Consume
+                    Mode::Discard
                 };
                 self.expr(value, mode);
             }
@@ -298,6 +302,10 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                     let mode = self.expected(value);
                     self.expr(value, mode);
                 }
+            }
+            TirStmtKind::Yield { value } => {
+                let mode = self.expected(value);
+                self.expr(value, mode);
             }
             TirStmtKind::TaskReturn { value } => self.expr(value, Mode::Consume),
             TirStmtKind::Break { label, value } => {
@@ -320,14 +328,14 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 condition,
                 then_block,
                 else_block.as_deref_mut(),
-                Mode::Consume,
+                Mode::Discard,
             ),
-            TirStmtKind::Loop { body } => self.valued_block(body, Mode::Consume),
-            TirStmtKind::LabeledBlock { label, block } => self.labeled(label, block, Mode::Consume),
+            TirStmtKind::Loop { body } => self.valued_block(body, Mode::Discard),
+            TirStmtKind::LabeledBlock { label, block } => self.labeled(label, block, Mode::Discard),
             TirStmtKind::VariadicForOf { iterable, body, .. } => {
                 let mode = self.expected(iterable);
                 self.expr(iterable, mode);
-                self.valued_block(body, Mode::Consume);
+                self.valued_block(body, Mode::Discard);
             }
             TirStmtKind::Continue => {}
         }
@@ -459,12 +467,16 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
         };
         if is_place(expr) {
             self.demand(expr, mode);
-            if mode == Mode::Consume && self.affine(expr) {
+            if mode != Mode::Borrow && self.affine(expr) {
                 wrap_moved(expr);
             }
             return;
         }
         let affine = self.affine(expr);
+        if mode == Mode::Discard && held_elsewhere(expr) {
+            self.operands(expr, Mode::Borrow, affine);
+            return;
+        }
         // The value stays with its owner, so the move check refuses the take.
         let casts_affine = self.casts_affine(expr);
         if (mode == Mode::Consume || casts_affine) && affine && held_elsewhere(expr) {
@@ -650,7 +662,22 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 for binding in bindings {
                     self.expr(&mut binding.handler, Mode::Consume);
                 }
-                self.valued_block(body, Mode::Consume);
+                let mode = match mode {
+                    // Its body's value would outlive the handlers, and a lent
+                    // place may not: the body ends in `()` instead.
+                    Mode::Discard => {
+                        if ![TypeTable::UNIT, TypeTable::NEVER].contains(&expr.type_id) {
+                            expr.type_id = TypeTable::UNIT;
+                            let unit = TirExprKind::Unit;
+                            let unit = TirExpr::new(unit, TypeTable::UNIT, body.span);
+                            let unit = TirStmtKind::Expr(unit);
+                            body.stmts.push(TirStmt::new(unit, body.span));
+                        }
+                        Mode::Discard
+                    }
+                    Mode::Consume | Mode::Borrow => Mode::Consume,
+                };
+                self.valued_block(body, mode);
             }
         }
     }

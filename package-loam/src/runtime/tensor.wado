@@ -715,8 +715,10 @@ pub trait Element with () {
     }
 }
 
-/// An [`Element`] a graph's float arithmetic is spelled in.
-pub trait Float: Element with () {
+/// An [`Element`] a graph's float arithmetic is spelled in. Its bits are the
+/// ones a checkpoint stores for its `kind`, so a product may read a kept weight
+/// where it is stored instead of through `loaded`.
+pub trait Float: Element + AnyBits with () {
 }
 
 impl Float for f32 {
@@ -1701,7 +1703,7 @@ pub affine trait Holds with _ {
 /// The graph that runs where the module runs. It keeps a model's weights in
 /// linear memory, as a device keeps them in its own, so they need not fit the
 /// GC heap beside what a pass computes.
-pub affine struct Cpu {
+pub affine struct CpuBackend {
     id: i32 = next_cpu(),
     kept: List<HostWeight> = [],
 }
@@ -1713,15 +1715,15 @@ fn next_cpu() -> i32 {
     return CPUS;
 }
 
-/// A tensor as `Cpu` holds it: a value, or a weight a `Cpu` keeps, which only
-/// that `Cpu` reads.
+/// A tensor as `CpuBackend` holds it: a value, or a weight a `CpuBackend`
+/// keeps, which only that `CpuBackend` reads.
 pub variant CpuTensor<E, Axes> {
     Value(Tensor<E, Axes>),
     Kept(KeptWeight),
 }
 
-/// A weight a `Cpu` keeps: the `Cpu`, its place among the weights that one
-/// keeps, and its extents.
+/// A weight a `CpuBackend` keeps: the `CpuBackend`, its place among the weights
+/// that one keeps, and its extents.
 pub struct KeptWeight {
     cpu: i32,
     at: i32,
@@ -1741,19 +1743,19 @@ impl<E: Element, Axes> CpuTensor<E, Axes> {
     /// The value this holds, which every tensor but a kept weight is.
     pub fn value(&self) -> &Tensor<E, Axes> {
         let Value(t) = self else {
-            panic("a kept weight is read through the Cpu that keeps it");
+            panic("a kept weight is read through the CpuBackend that keeps it");
         };
-        return t;
+        yield t;
     }
 }
 
-impl Cpu {
+impl CpuBackend {
     /// The elements of `t`: its value, or the weight decoded.
     pub fn held<E: Element, Axes>(&self, t: &CpuTensor<E, Axes>) -> &Tensor<E, Axes> {
-        return match t {
+        yield match t {
             Value(v) => v,
             Kept(k) => &Tensor {
-                data: E::loaded(self.weight(k).bytes(), 0, element_count(&k.extents)),
+                data: E::loaded(&self.weight(k).bytes(), 0, element_count(&k.extents)),
                 extents: k.extents,
             },
         };
@@ -1766,7 +1768,7 @@ impl Cpu {
         for let start of *starts {
             match t {
                 Value(v) => out.extend_from_slice(v.data.slice(start, start + run)),
-                Kept(k) => out.extend(&E::loaded(self.weight(k).bytes(), start, run)),
+                Kept(k) => out.extend(&E::loaded(&self.weight(k).bytes(), start, run)),
             }
         }
         return out;
@@ -1779,19 +1781,20 @@ impl Cpu {
         return KeptWeight { cpu: self.id, at: self.kept.len() - 1, extents };
     }
 
-    fn weight(&self, k: &KeptWeight) -> &HostWeight {
-        assert k.cpu == self.id, "a kept weight is read by the Cpu that keeps it";
-        return &self.kept[k.at];
+    /// The weight `k` names, as it is stored.
+    internal fn weight(&self, k: &KeptWeight) -> &HostWeight {
+        assert k.cpu == self.id, "a kept weight is read by the CpuBackend that keeps it";
+        yield &self.kept[k.at];
     }
 
     /// The weight `k` names, which this keeps.
     pub fn kept_mut(&mut self, k: &KeptWeight) -> &mut HostWeight {
-        assert k.cpu == self.id, "a kept weight is written by the Cpu that keeps it";
-        return &mut self.kept[k.at];
+        assert k.cpu == self.id, "a kept weight is written by the CpuBackend that keeps it";
+        yield &mut self.kept[k.at];
     }
 }
 
-impl Holds for Cpu {
+impl Holds for CpuBackend {
     type Tensor<E: Element, Axes> = CpuTensor<E, Axes>;
 
     fn upload<E: Element, Axes>(&mut self, t: &Tensor<E, Axes>) -> CpuTensor<E, Axes> {
@@ -1806,6 +1809,6 @@ impl Holds for Cpu {
     }
 
     fn download<E: Element, Axes>(&mut self, t: &CpuTensor<E, Axes>) -> Tensor<E, Axes> {
-        return *self.held(t);
+        return self.held(t);
     }
 }

@@ -3,12 +3,13 @@
 
 use { LinearArray } from "core:linear";
 use { Any, Untyped, data_of } from "./recorded.wado";
-use { Cpu, CpuTensor, Element, ElementKind, Tensor, element_count } from "./tensor.wado";
+use { CpuBackend, CpuTensor, Element, ElementKind, Tensor, element_count } from "./tensor.wado";
 
 /// A weight on the host as a checkpoint stores it: `kind` elements,
 /// little-endian and a bool a byte each, row-major under `extents`. The bytes
 /// are in linear memory, where no collection traces them and no GC array
-/// bounds them. A device lays its copy out from them; `Cpu` decodes them.
+/// bounds them. A device lays its copy out from them. `CpuBackend` multiplies by
+/// them in place and decodes them for its other operations.
 pub affine struct HostWeight {
     pub kind: ElementKind,
     pub extents: List<i32>,
@@ -110,7 +111,7 @@ impl HostWeight {
 
     /// The bytes, as a checkpoint stores them.
     pub fn bytes(&self) -> &LinearArray<u8> {
-        return &self.bytes;
+        yield &self.bytes;
     }
 
     /// The bytes, as a checkpoint stores them, in the guest's heap.
@@ -149,8 +150,8 @@ impl HostWeight {
         return move words;
     }
 
-    /// The elements, decoded as `Cpu` holds a value.
-    pub fn decoded(&self) -> Any<Cpu> {
+    /// The elements, decoded as `CpuBackend` holds a value.
+    pub fn decoded(&self) -> Any<CpuBackend> {
         return match self.kind {
             _::F32 => Any::F32(self.values::<f32>()),
             _::F16 => Any::F16(self.values::<f16>()),

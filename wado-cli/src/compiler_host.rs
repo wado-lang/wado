@@ -31,12 +31,24 @@ use wado_lsp::host::dependency_key;
 use wado_lsp::host::discovery::RootLock;
 use wado_manifest::DevDependencies;
 
+/// What a Kiln run does with a generated file, in a directory it wrote into,
+/// that no clause it ran accounts for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StaleOutputs {
+    /// A build deletes it.
+    Deleted,
+    /// A command that only reads the package leaves it: a clause the run did
+    /// not reach may have written it.
+    Kept,
+}
+
 pub struct FilesystemCompilerHost {
     inner: Arc<wado_lsp::FilesystemCompilerHost>,
     print_diagnostics: bool,
     log_level: LogLevel,
     /// How many rounds of Kiln generation a build through this host may run.
     generator_rounds: u32,
+    stale_outputs: StaleOutputs,
     start_time: Instant,
     /// Per-host by default; a `wado test` run shares one across all
     /// fixtures via [`Self::with_shared_run_cache`].
@@ -214,6 +226,7 @@ impl FilesystemCompilerHost {
             print_diagnostics,
             log_level,
             generator_rounds: wado_compiler::kiln::DEFAULT_GENERATION_ROUNDS,
+            stale_outputs: StaleOutputs::Deleted,
             start_time: Instant::now(),
             run: Arc::new(RunCache::new()),
             dep_index: None,
@@ -251,6 +264,17 @@ impl FilesystemCompilerHost {
     #[must_use]
     pub fn generator_rounds(&self) -> u32 {
         self.generator_rounds
+    }
+
+    #[must_use]
+    pub fn with_stale_outputs(mut self, stale: StaleOutputs) -> Self {
+        self.stale_outputs = stale;
+        self
+    }
+
+    #[must_use]
+    pub fn stale_outputs(&self) -> StaleOutputs {
+        self.stale_outputs
     }
 
     /// This host, importing its package's dev-dependencies where `dev` says.
@@ -514,6 +538,7 @@ impl FilesystemCompilerHost {
             print_diagnostics: self.print_diagnostics,
             log_level: self.log_level,
             generator_rounds: self.generator_rounds,
+            stale_outputs: self.stale_outputs,
             start_time: self.start_time,
             run: Arc::clone(&self.run),
             dep_index: self.dep_index.clone(),

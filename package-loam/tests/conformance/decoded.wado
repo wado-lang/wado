@@ -1,7 +1,7 @@
 //! A small decoder driven through `decode` and `Requests` and, for what that
 //! must equal, a pass at a time through `compute`, on any backend.
 
-use { Backend, Cpu, Sampling, Tensor } from "wado-lang:loam";
+use { Backend, CpuBackend, Sampling, Tensor } from "wado-lang:loam";
 use { B, Cache, Model, Params, Requests, S, T, compute, decode } from "./decoder.onnxtext"
     with {
         type: "onnxtext",
@@ -138,12 +138,12 @@ pub fn queued_prompts() -> List<List<i64>> {
 }
 
 /// How many of the tokens of `queued_prompts` in `slots` slots differ from each
-/// prompt's run alone on `Cpu`.
+/// prompt's run alone on `CpuBackend`.
 pub fn requests_apart<affine Bk: Backend>(g: &mut Bk, slots: i32, sampling: &Sampling) -> f32 with _ {
     let requested = requested_tokens(g, queued_prompts(), slots, 7, 2, sampling);
     let mut apart = 0 as f32;
     for let [i, prompt] of queued_prompts().into_iter().enumerate() {
-        apart += tokens_apart(&requested[i], &stepped_tokens(&mut Cpu {}, prompt, 7, sampling));
+        apart += tokens_apart(&requested[i], &stepped_tokens(&mut CpuBackend {}, prompt, 7, sampling));
     }
     return apart;
 }

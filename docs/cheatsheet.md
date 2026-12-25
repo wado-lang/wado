@@ -697,30 +697,46 @@ Key differences from Rust:
 - No borrow checker: multiple mutable references allowed
 - A `&T` refuses a write anywhere along its path: through `h: &Holder`,
   `h.r.f = 1` is an error even where `r` is a `&mut`, and `h.r` reads as a `&`
-- Can return references to local variables
 - No lifetime annotations needed
+
+### Projections
+
+A function whose result is written `&T` or `&mut T` lends a place, and ends in
+`yield` instead of `return`. See [the spec](./spec-functions.md#projections).
+
+```wado
+impl<T> Stack<T> {
+    fn last_mut(&mut self) -> &mut T {
+        yield &mut self.items[self.items.len() - 1];
+        self.uses += 1;             // runs once the caller's use has ended
+    }
+}
+
+stack.last_mut().count += 1;        // written in place
+let top = stack.last_mut();         // a copy
+bump(&mut stack.last_mut());        // lent on
+```
 
 ### Shared Cells
 
-A `Shared<T>` is a reference that is one object under every copy, written
-through a `&` and without `mut`. See [the spec](./spec-memory.md#shared-cells).
+A `Shared<T>` is a `struct` with one field, `value`, a copy of which is the same
+object. The field is written through a `&` and without `mut`. See
+[the spec](./spec-memory.md#shared-cells).
 
 ```wado
-let hits = Shared::new(0);     // the only way to make a cell
+let hits = Shared::new(0);
 let same = hits;               // a copy is the same cell
-*same += 1;                    // `*c` is what it holds; no `mut` needed
-assert *hits == 1;
+same.value += 1;               // no `mut` needed
+assert hits.value == 1;
+bump(&mut hits.value);         // lent as any field is
 
-let p = Shared::new(Point { x: 1, y: 2 });
-p.x = 10;                      // fields, methods, `[]` and `for` dereference
-hits == Shared::new(1);        // true: `==` compares what they hold
-ref_eq(hits, same);            // true: the two are one cell
+ref_eq(&hits, &same);          // true: the two are one cell
+hits.value == same.value;      // cells have no `==`; what they hold does
 `${hits:?}`;                   // "Shared(1)"
 ```
 
-A pair of cells has the operators of what they hold; `hits == 1` is an error,
-`*hits == 1` is not. A cell has no `Hash` or `Serialize`, holds no affine
-value, and does not cross a component boundary.
+A cell, and a type holding one, derives no `Eq`, `Ord`, `Hash` or `Serialize`.
+It holds no affine value, and does not cross a component boundary.
 
 ## Operators
 
@@ -1371,10 +1387,9 @@ affine trait Default with () { fn default() -> Self; }
 
 // For [] operators. List's and Slice's impls require the index in range, so
 // `vouched xs[i]` on one skips the range check as a marked call does.
-affine trait IndexRef<I> with () { affine type Output: Ref; fn index_ref(&self, index: I) -> &Self::Output; }
-affine trait IndexRefMut<I> with () { affine type Output: RefMut; fn index_ref_mut(&mut self, index: I) -> &mut Self::Output; }
-affine trait IndexValue<I> with () { type Output; fn index_value(&self, index: I) -> Self::Output; }
-affine trait IndexAssign<I> with () { affine type Output; fn index_assign(&mut self, index: I, value: Self::Output); }
+affine trait Index<I> with () { affine type Output; fn index(&self, index: I) -> &Self::Output; }
+affine trait IndexMut<I>: Index<I> with () { fn index_mut(&mut self, index: I) -> &mut Self::Output; }
+affine trait IndexAssign<I>: Index<I> with () { fn index_assign(&mut self, index: I, value: Self::Output); }  // `c[i] = v`
 // `[c[i], c[j]] = [c[j], c[i]]` calls it: the elements move, affine ones too
 affine trait IndexSwap<I> with () { fn index_swap(&mut self, a: I, b: I); }
 
@@ -1423,6 +1438,10 @@ fn max<T: Ord>(a: T, b: T) -> T {
     if a > b { return a; }
     return b;
 }
+
+// `=` pins an associated type and `:` bounds one, in any bound
+fn total<I: Iterator<Item = i32>>(it: I) -> i32 with _ { ... }
+fn join<I: Iterator<Item: Display>>(it: I) -> String with _ { ... }
 
 // An impl declares its type parameters in `impl<...>`, as Rust does. A name
 // the list does not hold is a type the module declares.
@@ -2139,7 +2158,8 @@ let sig = to_bytes_canonical(&p);            // deterministic, for COSE/CWT
 - [`core:base64`](./stdlib-core-base64.md) — base64 encoding and decoding
 - [`core:digest`](./stdlib-core-digest.md) — cryptographic hashes and HMAC (SHA-256)
 - [`core:jwt`](./stdlib-core-jwt.md) — JSON Web Tokens over JWS Compact (`HS256`)
-- [`core:zlib`](./stdlib-core-zlib.md) — zlib/gzip compression
+- [`core:deflate`](./stdlib-core-deflate.md) — DEFLATE compression, raw or in
+  the zlib and gzip formats
 - [`core:simd`](./stdlib-core-simd.md) — Wasm 128-bit SIMD, incl. Relaxed SIMD
 - [`core:linear`](./stdlib-core-linear.md) — `LinearArray<T: AnyBits>`, plain
   data in linear memory outside the GC heap, freed where it drops; a

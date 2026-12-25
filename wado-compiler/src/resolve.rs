@@ -1702,11 +1702,19 @@ impl AstVisitor<'_> for Resolver<'_> {
                 Some(ns) => self.record_qualified(bound.id, ns, &bound.name),
                 None => self.record_name(bound.id, &bound.name),
             }
-            for assoc in &bound.assoc_types {
+            let pinned = bound
+                .assoc_types
+                .iter()
+                .map(|assoc| (assoc.id, &assoc.name));
+            let bounded = bound
+                .assoc_bounds
+                .iter()
+                .map(|assoc| (assoc.id, &assoc.name));
+            for (id, name) in pinned.chain(bounded) {
                 // The member is named relative to the bound's trait, not to
                 // this module, so the site is recorded and left for the
                 // consumer that knows the trait.
-                self.record(assoc.id, &assoc.name, Resolution::Unresolved);
+                self.record(id, name, Resolution::Unresolved);
             }
         }
         // The types a bound carries are reached structurally, so a shape the

@@ -1,10 +1,10 @@
 //! The graph a pass is built as. Its operations take their meaning from the
 //! StableHLO specification, so a compiler of the graph lowers each one to one
-//! operation, and `Cpu` computes each as its `Graph` method is called.
+//! operation, and `CpuBackend` computes each as its `Graph` method is called.
 
 use {
     Attention,
-    Cpu,
+    CpuBackend,
     CpuTensor,
     Element,
     ElementKind,
@@ -26,6 +26,7 @@ use {
     walked,
 } from "./tensor.wado";
 use { HashMap } from "core:collections";
+use { LinearArray } from "core:linear";
 use { Any, Recorded, Recorder, Run, Untyped, assert_carries, constants, kept_any } from "./recorded.wado";
 use { HostWeight, stored_bytes } from "./weight.wado";
 use { ExpertsOnHost, HostLayer } from "./cpu_experts.wado";
@@ -1505,35 +1506,45 @@ fn attention_mask<affine G: Graph, B, N, S, T>(
     return g.broadcast_in_dim(&hidden, *extents, [0, 2, 3]);
 }
 
-/// What `Cpu` runs of a pass: the recording, each node computed as `Cpu`'s
+/// What `CpuBackend` runs of a pass: the recording, each node computed as `CpuBackend`'s
 /// `Graph` computes it, and the nodes that read no argument, computed once.
 pub struct CpuProgram {
     recorded: Recorded,
-    constants: HashMap<i32, Any<Cpu>>,
+    constants: HashMap<i32, Any<CpuBackend>>,
 }
 
-/// `Cpu` runs the pass it recorded node by node: the reference a device's
+/// `CpuBackend` runs the pass it recorded node by node: the reference a device's
 /// program is held to.
-impl Backend for Cpu {
+impl Backend for CpuBackend {
     type Program = CpuProgram;
 
-    fn compiled(&mut self, recorded: Recorded, weights: &List<Any<Cpu>>, earlier: &List<&CpuProgram>) -> CpuProgram {
+    fn compiled(
+        &mut self,
+        recorded: Recorded,
+        weights: &List<Any<CpuBackend>>,
+        earlier: &List<&CpuProgram>,
+    ) -> CpuProgram {
         return CpuProgram { constants: constants(self, &recorded), recorded };
     }
 
-    fn executed(&mut self, program: &CpuProgram, arguments: &List<Any<Cpu>>, weights: &List<Any<Cpu>>) -> List<Any<Cpu>> {
-        return Run::<Cpu>::new(&program.recorded, arguments, weights, &program.constants).region(
+    fn executed(
+        &mut self,
+        program: &CpuProgram,
+        arguments: &List<Any<CpuBackend>>,
+        weights: &List<Any<CpuBackend>>,
+    ) -> List<Any<CpuBackend>> {
+        return Run::<CpuBackend>::new(&program.recorded, arguments, weights, &program.constants).region(
             self,
             &program.recorded,
             &program.recorded.body,
         );
     }
 
-    fn pool(&mut self, kind: ElementKind, extents: List<i32>) -> Any<Cpu> {
+    fn pool(&mut self, kind: ElementKind, extents: List<i32>) -> Any<CpuBackend> {
         return kept_any_of(kind, self.kept_weight(HostWeight::zeroed(kind, extents)));
     }
 
-    fn written(&mut self, pool: &mut Any<Cpu>, slot: i32, row: HostWeight) {
+    fn written(&mut self, pool: &mut Any<CpuBackend>, slot: i32, row: HostWeight) {
         self.kept_mut(&kept_in(pool)).written_at(slot, &row);
     }
 
@@ -1544,8 +1555,8 @@ impl Backend for Cpu {
         first: i32,
         count: i32,
         load: fn(i32) -> Result<HostWeight, Er> with _,
-    ) -> Result<List<Any<Cpu>>, Er> with _ {
-        let mut kept: List<Any<Cpu>> = [];
+    ) -> Result<List<Any<CpuBackend>>, Er> with _ {
+        let mut kept: List<Any<CpuBackend>> = [];
         for let at of 0..<count {
             let w = load(at)?;
             let kind = w.kind;
@@ -1556,7 +1567,7 @@ impl Backend for Cpu {
 }
 
 /// The weight `k` names, of `kind`, as `Any` holds it.
-fn kept_any_of(kind: ElementKind, k: KeptWeight) -> Any<Cpu> {
+fn kept_any_of(kind: ElementKind, k: KeptWeight) -> Any<CpuBackend> {
     return match kind {
         _::F32 => Any::F32(CpuTensor::Kept(k)),
         _::F16 => Any::F16(CpuTensor::Kept(k)),
@@ -1569,7 +1580,7 @@ fn kept_any_of(kind: ElementKind, k: KeptWeight) -> Any<Cpu> {
 }
 
 /// The kept weight `a` holds.
-fn kept_in(a: &Any<Cpu>) -> KeptWeight {
+fn kept_in(a: &Any<CpuBackend>) -> KeptWeight {
     return match a {
         F32(t) => kept_of(t),
         F16(t) => kept_of(t),
@@ -1588,7 +1599,7 @@ fn kept_of<E, Axes>(t: &CpuTensor<E, Axes>) -> KeptWeight {
     return *k;
 }
 
-impl Graph for Cpu {
+impl Graph for CpuBackend {
     fn relabeled<E: Element, In, Out>(&self, t: &CpuTensor<E, In>) -> CpuTensor<E, Out> {
         return match t {
             Value(v) => CpuTensor::Value(Tensor { data: v.data, extents: v.extents }),
@@ -1611,7 +1622,7 @@ impl Graph for Cpu {
     }
 
     fn unary<E: Float, Axes>(&mut self, op: Unary, x: &CpuTensor<E, Axes>) -> CpuTensor<E, Axes> {
-        let x = self.held(x);
+        let x = &self.held(x);
         let mut data = List::<E>::with_capacity(x.data.len());
         for let v of x.data {
             data.push(E::from_f32(unary_f32(op, v.cast_to::<f32>())));
@@ -1620,7 +1631,7 @@ impl Graph for Cpu {
     }
 
     fn arg_max<E: Float, Axes>(&mut self, x: &CpuTensor<E, Axes>, axis: i32) -> CpuTensor<i64, Axes> {
-        return CpuTensor::Value(arg_max(self.held(x), axis));
+        return CpuTensor::Value(arg_max(&self.held(x), axis));
     }
 
     fn binary<E: Element, Axes>(
@@ -1630,8 +1641,8 @@ impl Graph for Cpu {
         b: &CpuTensor<E, Axes>,
     ) -> CpuTensor<E, Axes> {
         let [a, b] = [
-            self.held(a),
-            self.held(b),
+            &self.held(a),
+            &self.held(b),
         ];
         let extents = elementwise_extents([a.extents, b.extents]);
         let mut data = List::<E>::with_capacity(a.data.len());
@@ -1654,8 +1665,8 @@ impl Graph for Cpu {
         b: &CpuTensor<E, Axes>,
     ) -> CpuTensor<bool, Axes> {
         let [a, b] = [
-            self.held(a),
-            self.held(b),
+            &self.held(a),
+            &self.held(b),
         ];
         let extents = elementwise_extents([a.extents, b.extents]);
         let mut data = List::<bool>::with_capacity(a.data.len());
@@ -1676,9 +1687,9 @@ impl Graph for Cpu {
         on_false: &CpuTensor<E, Axes>,
     ) -> CpuTensor<E, Axes> {
         let [pred, on_true, on_false] = [
-            self.held(pred),
-            self.held(on_true),
-            self.held(on_false),
+            &self.held(pred),
+            &self.held(on_true),
+            &self.held(on_false),
         ];
         let extents = elementwise_extents([pred.extents, on_true.extents, on_false.extents]);
         let mut data = List::<E>::with_capacity(pred.data.len());
@@ -1694,7 +1705,7 @@ impl Graph for Cpu {
         extents: List<i32>,
         dims: List<i32>,
     ) -> CpuTensor<E, Out> {
-        let x = self.held(x);
+        let x = &self.held(x);
         let extents = broadcast_in_dim_extents(&x.extents, extents, &dims);
         let own = row_major_strides(&x.extents);
         let mut strides = List::<i32>::filled(extents.len(), 0);
@@ -1714,7 +1725,7 @@ impl Graph for Cpu {
     }
 
     fn transpose<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, perm: List<i32>) -> CpuTensor<E, Out> {
-        return CpuTensor::Value(transposed(self.held(x), perm));
+        return CpuTensor::Value(transposed(&self.held(x), perm));
     }
 
     fn slice<E: Element, In, Out>(
@@ -1724,7 +1735,7 @@ impl Graph for Cpu {
         limit: List<i32>,
         strides: List<i32>,
     ) -> CpuTensor<E, Out> {
-        let x = self.held(x);
+        let x = &self.held(x);
         let own = row_major_strides(&x.extents);
         let mut base = 0;
         let mut steps: List<i32> = [];
@@ -1743,8 +1754,8 @@ impl Graph for Cpu {
         dimension: i32,
     ) -> CpuTensor<E, Out> {
         let [a, b] = [
-            self.held(a),
-            self.held(b),
+            &self.held(a),
+            &self.held(b),
         ];
         let extents = joined_extents(&a.extents, &b.extents, dimension);
         let outer = element_count(&a.extents[0..<dimension].to_list());
@@ -1762,7 +1773,7 @@ impl Graph for Cpu {
 
     fn reduce<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, fold: Fold, dims: List<i32>) -> CpuTensor<E, Out> {
         let op = fold.binary();
-        let x = self.held(x);
+        let x = &self.held(x);
         let kept = kept_axes(x.extents.len(), &dims);
         let mut perm = kept;
         perm.extend(&(0..<x.extents.len()).into_iter().filter(|i| dims.contains(&i)).collect());
@@ -1799,37 +1810,41 @@ impl Graph for Cpu {
         rhs: &CpuTensor<E, B>,
         dims: &DotDims,
     ) -> CpuTensor<E, Out> {
-        let [lhs, rhs] = [
-            self.held(lhs),
-            self.held(rhs),
+        let [lhs_extents, rhs_extents] = [
+            self.extents_of(lhs),
+            self.extents_of(rhs),
         ];
-        let extents = dot_extents(&lhs.extents, &rhs.extents, dims);
-        let lhs_free = free_axes(lhs.extents.len(), &dims.lhs_batch, &dims.lhs_contracting);
-        let rhs_free = free_axes(rhs.extents.len(), &dims.rhs_batch, &dims.rhs_contracting);
-        let batch = element_count(&picked(&lhs.extents, &dims.lhs_batch));
-        let [m, k, n] = [
-            element_count(&picked(&lhs.extents, &lhs_free)),
-            element_count(&picked(&lhs.extents, &dims.lhs_contracting)),
-            element_count(&picked(&rhs.extents, &rhs_free)),
-        ];
+        let extents = dot_extents(&lhs_extents, &rhs_extents, dims);
+        let lhs_free = free_axes(lhs_extents.len(), &dims.lhs_batch, &dims.lhs_contracting);
+        let rhs_free = free_axes(rhs_extents.len(), &dims.rhs_batch, &dims.rhs_contracting);
         let mut lhs_order = dims.lhs_batch;
         lhs_order.extend(&lhs_free);
         lhs_order.extend(&dims.lhs_contracting);
-        let a = laid_out(lhs, &lhs_order);
-        // A weight is read in place in either order it is stored in, rather
+        // The right operand is read in either order it is stored in, rather
         // than copied on every call: by rows where its contracting axes are
         // last, as a tied embedding's are, and by columns where they lead.
         let mut by_rows = dims.rhs_batch;
         by_rows.extend(&rhs_free);
         by_rows.extend(&dims.rhs_contracting);
-        if is_identity(&by_rows) {
-            return CpuTensor::Value(Tensor { data: product_by_rows(a.of(lhs), &rhs.data, batch, m, k, n), extents });
-        }
         let mut by_columns = dims.rhs_batch;
         by_columns.extend(&dims.rhs_contracting);
         by_columns.extend(&rhs_free);
-        let b = laid_out(rhs, &by_columns);
-        return CpuTensor::Value(Tensor { data: product_by_columns(a.of(lhs), b.of(rhs), batch, m, k, n), extents });
+        let rows = is_identity(&by_rows);
+        let product = Product {
+            batch: element_count(&picked(&lhs_extents, &dims.lhs_batch)),
+            m: element_count(&picked(&lhs_extents, &lhs_free)),
+            k: element_count(&picked(&lhs_extents, &dims.lhs_contracting)),
+            n: element_count(&picked(&rhs_extents, &rhs_free)),
+            right: if rows { RightLayout::Rows } else { RightLayout::Columns },
+        };
+        let rhs_order = if rows { by_rows } else { by_columns };
+        let data = if let Some(a) = stored_in(self, lhs, &lhs_order) {
+            times_right(self, &product, &a, rhs, &rhs_order);
+        } else {
+            let lhs = &self.held(lhs);
+            times_right(self, &product, &laid_out(lhs, &lhs_order).of(lhs), rhs, &rhs_order);
+        };
+        return CpuTensor::Value(Tensor { data, extents });
     }
 
     /// Reads only the elements it gathers, so a few rows of a kept table are
@@ -1840,7 +1855,7 @@ impl Graph for Cpu {
         indices: &CpuTensor<i64, I>,
         dims: &GatherDims,
     ) -> CpuTensor<E, Out> {
-        let indices = self.held(indices);
+        let indices = &self.held(indices);
         let table_extents = self.extents_of(table);
         let rank = table_extents.len();
         let implicit = dims.index_vector_dim == indices.extents.len();
@@ -1910,9 +1925,9 @@ impl Graph for Cpu {
         dims: &ScatterDims,
     ) -> CpuTensor<E, D> {
         let [operand, indices, updates] = [
-            self.held(operand),
-            self.held(indices),
-            self.held(updates),
+            &self.held(operand),
+            &self.held(indices),
+            &self.held(updates),
         ];
         let rank = operand.extents.len();
         let window_axes: List<i32> = (0..<rank)
@@ -1969,8 +1984,8 @@ impl Graph for Cpu {
         conv: &Convolution,
     ) -> CpuTensor<E, Out> {
         let [x, kernel] = [
-            self.held(x),
-            self.held(kernel),
+            &self.held(x),
+            &self.held(kernel),
         ];
         let window = conv_window(&x.extents, &kernel.extents, conv);
         let t = conv_grouped::<Batch, Feature, Feature, Feature, [Spatial], [Spatial], [Spatial]>(
@@ -1991,7 +2006,7 @@ impl Graph for Cpu {
     ) -> CpuTensor<E, Out>
         contract fold matches { _::Max }, "the CPU reduces windows by their greatest alone"
     {
-        let x = self.held(x);
+        let x = &self.held(x);
         let pooled = pooled_window(&x.extents, window);
         let t = max_pool::<Batch, Feature, [Spatial], [Spatial]>(
             &Tensor { data: f32s_of(&x.data), extents: x.extents },
@@ -2001,7 +2016,7 @@ impl Graph for Cpu {
     }
 
     fn reverse<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, dims: List<i32>) -> CpuTensor<E, Axes> {
-        let x = self.held(x);
+        let x = &self.held(x);
         let mut strides = row_major_strides(&x.extents);
         let mut base = 0;
         for let d of dims {
@@ -2017,7 +2032,7 @@ impl Graph for Cpu {
         then: fn() -> T with _,
         otherwise: fn() -> T with _,
     ) -> T with _ {
-        let pred = self.held(pred);
+        let pred = &self.held(pred);
         assert pred.data.len() == 1, "a condition is one element";
         return if pred.data[0] { then() } else { otherwise() };
     }
@@ -2027,15 +2042,15 @@ impl Graph for Cpu {
     fn quantized_product<E: Float, In, N, Blocks, Blob, Z, Out>(
         &mut self,
         a: &CpuTensor<E, In>,
-        weight: &QuantizedWeight<Cpu, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
+        weight: &QuantizedWeight<CpuBackend, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
         let [a, packed, scales] = [
-            self.held(a),
-            self.held(weight.packed),
-            self.held(weight.scales),
+            &self.held(a),
+            &self.held(weight.packed),
+            &self.held(weight.scales),
         ];
-        let zero_points = weight.zero_points.map(|z| self.held(z));
+        let zero_points = weight.zero_points.map(|z| &self.held(z));
         let mut extents = a.extents;
         let last = extents.len() - 1;
         let k = extents[last];
@@ -2066,16 +2081,16 @@ impl Graph for Cpu {
     /// table.
     fn quantized_gather<E: Float, R, P, I, Blocks, Z, Out>(
         &mut self,
-        table: &QuantizedWeight<Cpu, E, [R, P], [R, Blocks], [R, Z]>,
+        table: &QuantizedWeight<CpuBackend, E, [R, P], [R, Blocks], [R, Z]>,
         indices: &CpuTensor<i64, I>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
         let [packed, indices, scales] = [
-            self.held(table.packed),
-            self.held(indices),
-            self.held(table.scales),
+            &self.held(table.packed),
+            &self.held(indices),
+            &self.held(table.scales),
         ];
-        let zero_points = table.zero_points.map(|z| self.held(z));
+        let zero_points = table.zero_points.map(|z| &self.held(z));
         let [rows, bytes] = [packed.extents[0], packed.extents[1]];
         let width = bytes * (8 / quantized.bits);
         let mut values = List::<f32>::filled(width, 0.0);
@@ -2375,7 +2390,7 @@ struct Laid<E: Float> {
 impl<E: Float> Laid<E> {
     /// The elements in the order asked for, read from `x` where they are its own.
     fn of<Axes>(&self, x: &Tensor<E, Axes>) -> &List<E> {
-        return match &self.data {
+        yield match &self.data {
             Some(laid) => laid,
             null => &x.data,
         };
@@ -2565,12 +2580,95 @@ pub fn pooled_window(x: &List<i32>, window: &WindowReduce) -> Window {
     return pooled;
 }
 
+/// The elements a product reads one side from, each widened to `f32`.
+trait Factors with () {
+    fn len(&self) -> i32;
+    fn f32_at(&self, i: i32) -> f32
+        contract 0 <= i < self.len();
+}
+
+impl<E: Element> Factors for List<E> {
+    fn len(&self) -> i32 {
+        return self.len();
+    }
+
+    fn f32_at(&self, i: i32) -> f32 {
+        return (vouched self[i]).cast_to::<f32>();
+    }
+}
+
+/// A kept weight's elements, read where they are stored.
+struct StoredFloats<E: Float> {
+    bytes: &LinearArray<u8>,
+}
+
+impl<E: Float> Factors for StoredFloats<E> {
+    fn len(&self) -> i32 {
+        return self.bytes.len() / E::kind().width();
+    }
+
+    fn f32_at(&self, i: i32) -> f32 {
+        return (vouched self.bytes.load_at::<E>(i * E::kind().width())).cast_to::<f32>();
+    }
+}
+
+/// `t`'s elements where they are stored, if it is a weight `cpu` keeps whose
+/// axes are already in `order`: a product neither copies nor decodes one.
+fn stored_in<E: Float, Axes>(cpu: &CpuBackend, t: &CpuTensor<E, Axes>, order: &List<i32>) -> Option<StoredFloats<E>> {
+    if is_identity(order) && let Kept(weight) = t {
+        return Option::Some(StoredFloats { bytes: &cpu.weight(weight).bytes() });
+    }
+    return null;
+}
+
+/// How a product's right operand is laid out within a batch.
+enum RightLayout {
+    /// `[n, k]`: a row holds what one output column sums over.
+    Rows,
+    /// `[k, n]`.
+    Columns,
+}
+
+/// `batch` products of an `[m, k]` matrix by one of `n` columns.
+struct Product {
+    batch: i32,
+    m: i32,
+    k: i32,
+    n: i32,
+    right: RightLayout,
+}
+
+impl Product {
+    fn of<E: Float, A: Factors, B: Factors>(&self, a: &A, b: &B) -> List<E> {
+        let { batch, m, k, n, .. } = *self;
+        return match self.right {
+            _::Rows => product_by_rows(a, b, batch, m, k, n),
+            _::Columns => product_by_columns(a, b, batch, m, k, n),
+        };
+    }
+}
+
+/// `product` of `a` by `rhs` with its axes in `order`.
+fn times_right<E: Float, A: Factors, Axes>(
+    cpu: &CpuBackend,
+    product: &Product,
+    a: &A,
+    rhs: &CpuTensor<E, Axes>,
+    order: &List<i32>,
+) -> List<E> {
+    if let Some(b) = stored_in(cpu, rhs, order) {
+        return product.of(a, &b);
+    }
+    let rhs = &cpu.held(rhs);
+    return product.of(a, &laid_out(rhs, order).of(rhs));
+}
+
 /// `batch` products of an `[m, k]` matrix by a `[k, n]` one. Each run of 16
 /// output columns sums in locals along the inner axis, so an element is
 /// written once rather than once a term: GPT-2 (124M)'s token, whose weights
 /// are `[k, n]`, took 0.40 times as long so, and runs of 8 took 1.17 times
 /// as long as runs of 16.
-fn product_by_columns<E: Float>(a: &List<E>, b: &List<E>, batch: i32, m: i32, k: i32, n: i32) -> List<E>
+fn product_by_columns<E: Float, A: Factors, B: Factors>(a: &A, b: &B, batch: i32, m: i32, k: i32, n: i32) -> List<E>
     contract a.len() == batch * m * k && b.len() == batch * k * n
 {
     let mut out = List::<E>::with_capacity(batch * m * n);
@@ -2587,24 +2685,24 @@ fn product_by_columns<E: Float>(a: &List<E>, b: &List<E>, batch: i32, m: i32, k:
                     0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                 ];
                 for let j of 0..<k {
-                    let av = (vouched a[a_at + j]).cast_to::<f32>();
+                    let av = vouched a.f32_at(a_at + j);
                     let at = b_at + j * n + c;
-                    s0 += av * (vouched b[at]).cast_to::<f32>();
-                    s1 += av * (vouched b[at + 1]).cast_to::<f32>();
-                    s2 += av * (vouched b[at + 2]).cast_to::<f32>();
-                    s3 += av * (vouched b[at + 3]).cast_to::<f32>();
-                    s4 += av * (vouched b[at + 4]).cast_to::<f32>();
-                    s5 += av * (vouched b[at + 5]).cast_to::<f32>();
-                    s6 += av * (vouched b[at + 6]).cast_to::<f32>();
-                    s7 += av * (vouched b[at + 7]).cast_to::<f32>();
-                    s8 += av * (vouched b[at + 8]).cast_to::<f32>();
-                    s9 += av * (vouched b[at + 9]).cast_to::<f32>();
-                    s10 += av * (vouched b[at + 10]).cast_to::<f32>();
-                    s11 += av * (vouched b[at + 11]).cast_to::<f32>();
-                    s12 += av * (vouched b[at + 12]).cast_to::<f32>();
-                    s13 += av * (vouched b[at + 13]).cast_to::<f32>();
-                    s14 += av * (vouched b[at + 14]).cast_to::<f32>();
-                    s15 += av * (vouched b[at + 15]).cast_to::<f32>();
+                    s0 += av * vouched b.f32_at(at);
+                    s1 += av * vouched b.f32_at(at + 1);
+                    s2 += av * vouched b.f32_at(at + 2);
+                    s3 += av * vouched b.f32_at(at + 3);
+                    s4 += av * vouched b.f32_at(at + 4);
+                    s5 += av * vouched b.f32_at(at + 5);
+                    s6 += av * vouched b.f32_at(at + 6);
+                    s7 += av * vouched b.f32_at(at + 7);
+                    s8 += av * vouched b.f32_at(at + 8);
+                    s9 += av * vouched b.f32_at(at + 9);
+                    s10 += av * vouched b.f32_at(at + 10);
+                    s11 += av * vouched b.f32_at(at + 11);
+                    s12 += av * vouched b.f32_at(at + 12);
+                    s13 += av * vouched b.f32_at(at + 13);
+                    s14 += av * vouched b.f32_at(at + 14);
+                    s15 += av * vouched b.f32_at(at + 15);
                 }
                 for let v of [s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15] {
                     out.push(E::from_f32(v));
@@ -2613,7 +2711,7 @@ fn product_by_columns<E: Float>(a: &List<E>, b: &List<E>, batch: i32, m: i32, k:
             for let c of runs..<n {
                 let mut sum: f32 = 0.0;
                 for let j of 0..<k {
-                    sum += (vouched a[a_at + j]).cast_to::<f32>() * (vouched b[b_at + j * n + c]).cast_to::<f32>();
+                    sum += vouched a.f32_at(a_at + j) * vouched b.f32_at(b_at + j * n + c);
                 }
                 out.push(E::from_f32(sum));
             }
@@ -2624,7 +2722,7 @@ fn product_by_columns<E: Float>(a: &List<E>, b: &List<E>, batch: i32, m: i32, k:
 
 /// `batch` products of an `[m, k]` matrix by the transpose of an `[n, k]` one,
 /// each output element a dot product of two contiguous rows.
-fn product_by_rows<E: Float>(a: &List<E>, b: &List<E>, batch: i32, m: i32, k: i32, n: i32) -> List<E>
+fn product_by_rows<E: Float, A: Factors, B: Factors>(a: &A, b: &B, batch: i32, m: i32, k: i32, n: i32) -> List<E>
     contract a.len() == batch * m * k && b.len() == batch * n * k
 {
     let mut out = List::<E>::with_capacity(batch * m * n);
@@ -2640,19 +2738,19 @@ fn product_by_rows<E: Float>(a: &List<E>, b: &List<E>, batch: i32, m: i32, k: i3
 
 /// The f32 sum of the products of the `k` elements of `a` from `a_at` and of
 /// `b` from `b_at`, in four running sums.
-fn dot<A: Element, B: Element>(a: &List<A>, a_at: i32, b: &List<B>, b_at: i32, k: i32) -> f32
+fn dot<A: Factors, B: Factors>(a: &A, a_at: i32, b: &B, b_at: i32, k: i32) -> f32
     contract a_at + k <= a.len() && b_at + k <= b.len()
 {
     let [mut s0, mut s1, mut s2, mut s3]: [f32, f32, f32, f32] = [0.0, 0.0, 0.0, 0.0];
     let quads = k - k % 4;
     for let mut j = 0; j < quads; j += 4 {
-        s0 += (vouched a[a_at + j]).cast_to::<f32>() * (vouched b[b_at + j]).cast_to::<f32>();
-        s1 += (vouched a[a_at + j + 1]).cast_to::<f32>() * (vouched b[b_at + j + 1]).cast_to::<f32>();
-        s2 += (vouched a[a_at + j + 2]).cast_to::<f32>() * (vouched b[b_at + j + 2]).cast_to::<f32>();
-        s3 += (vouched a[a_at + j + 3]).cast_to::<f32>() * (vouched b[b_at + j + 3]).cast_to::<f32>();
+        s0 += vouched a.f32_at(a_at + j) * vouched b.f32_at(b_at + j);
+        s1 += vouched a.f32_at(a_at + j + 1) * vouched b.f32_at(b_at + j + 1);
+        s2 += vouched a.f32_at(a_at + j + 2) * vouched b.f32_at(b_at + j + 2);
+        s3 += vouched a.f32_at(a_at + j + 3) * vouched b.f32_at(b_at + j + 3);
     }
     for let j of quads..<k {
-        s0 += (vouched a[a_at + j]).cast_to::<f32>() * (vouched b[b_at + j]).cast_to::<f32>();
+        s0 += vouched a.f32_at(a_at + j) * vouched b.f32_at(b_at + j);
     }
     return s0 + s1 + (s2 + s3);
 }

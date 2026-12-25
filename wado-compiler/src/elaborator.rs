@@ -16,6 +16,7 @@ mod closure;
 pub(crate) mod coercion;
 mod control_flow;
 mod declaration_attrs;
+mod declared_use;
 mod default_check;
 mod exhaustiveness;
 mod expr;
@@ -59,6 +60,7 @@ mod tysys;
 pub(crate) mod util;
 mod vouched;
 mod written;
+mod yield_check;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -255,9 +257,6 @@ pub struct Elaborator<'a, H: CompilerHost> {
     /// What [`Self::as_body`] attributed to one body. Kept here rather than on
     /// `sem`, which a default method's walk borrows a stand-in for.
     pub(super) body_faults: BodyFaults,
-    /// The subscripts whose dispatch hands out a copy nothing stores back, so
-    /// a write that lands in one is lost. See [`Self::settle_store_back`].
-    pub(super) lost_writes: hashmap::IndexSet<ast::AstId>,
 }
 
 /// The errors the walk logged inside bodies, and the bodies it faulted.
@@ -343,7 +342,7 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
         // Between the names and the rest of their bounds: the target is
         // resolved from the names, and a bound's `Self::Assoc` projects off the
         // target. What the target owes is asked once the bounds are in force.
-        let (implementing, held) = self.holding_bounds(|this| {
+        let (implementing, mut held) = self.holding_bounds(|this| {
             this.impl_self_binding(&impl_block.ty, impl_block.trait_type.as_ref())
         });
         self.set_self_binding(implementing);
@@ -354,7 +353,11 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
         }
         // Once every bound is in force, which a closure bound may project
         // off: `F: fn mut(I::Item) -> U`.
-        self.record_fn_bounds(&impl_block.type_params);
+        let ((), owed_by_bounds) = self.holding_bounds(|this| {
+            this.resolve_frame_bounds();
+            this.record_fn_bounds(&impl_block.type_params);
+        });
+        held.extend(owed_by_bounds);
         self.release_bounds_here(held);
         self.check_bound_trait_args(owed);
     }
@@ -909,24 +912,38 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     ///
     /// A handler method owes a `resume` on every path whatever it returns:
     /// `return` and `?` are rejected there, so a definite exit is a `resume`
-    /// or a divergence.
+    /// or a divergence. A projection owes a `yield` likewise, and no more than
+    /// one.
     pub(super) fn validate_missing_return_ast(
         &self,
         return_type: TypeId,
         func: &ast::Function,
-        in_handler_method: bool,
+        delivers: ast::ReturnKeyword,
     ) {
         let Some(body) = func.body.as_ref() else {
             return;
         };
-        if in_handler_method {
-            if !self.ast_block_always_exits(body) {
-                let _ = self.emit(types::TypeError::MissingResume {
-                    function: func.name.clone(),
-                    span: func.span,
-                });
+        match delivers {
+            ast::ReturnKeyword::Return => {}
+            ast::ReturnKeyword::Resume => {
+                if !self.ast_block_always_exits(body) {
+                    let _ = self.emit(types::TypeError::MissingResume {
+                        function: func.name.clone(),
+                        span: func.span,
+                    });
+                }
+                return;
             }
-            return;
+            ast::ReturnKeyword::Yield => {
+                for fault in yield_check::faults(&self.ctrl_flow_ctx(), body) {
+                    let _ = self.emit(types::TypeError::BadYield {
+                        fault,
+                        function: func.name.clone(),
+                        span: func.name_span,
+                    });
+                }
+                return;
+            }
         }
         if func.is_async {
             if !control_flow::block_delivers(body) && !self.ast_block_always_exits(body) {
@@ -1117,8 +1134,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// [`sem::types::TypeAnnotations::index_assign_dispatch`]. Reify
     /// reads this to emit `receiver.index_assign(idx, value)` for
     /// `arr[i] = v` and `arr[i] OP= v` shapes — separate from the
-    /// read-side `operator_dispatch` that carries the `IndexValue` /
-    /// `Index` dispatch keyed by the same `AstId`.
+    /// read-side `operator_dispatch` that carries the `Index` / `IndexMut`
+    /// dispatch keyed by the same `AstId`.
     pub(super) fn record_index_assign_dispatch(
         &mut self,
         ast_id: AstId,
@@ -1538,7 +1555,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             | tir::ResolvedType::Never
             | tir::ResolvedType::Tuple(_)
             | tir::ResolvedType::BuiltinArray(_)
-            | tir::ResolvedType::Shared(_)
             | tir::ResolvedType::Struct { .. }
             | tir::ResolvedType::Enum { .. }
             | tir::ResolvedType::Resource { .. }
@@ -1690,6 +1706,25 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
+    /// What [`SolverBridge::build`] reads of the declarations of `module`: its
+    /// types, its impl headers and its traits.
+    fn annotate_module_headers(&mut self, module: &Module, module_source: ModuleSource) {
+        self.current_module_source = module_source;
+        self.collect_types(module);
+        self.record_impl_block_sigs(module);
+        self.resolve_trait_decls(module);
+        self.register_trait_types(module);
+    }
+
+    fn resolve_trait_decls(&mut self, module: &Module) {
+        self.sem.decls.trait_sigs.clear();
+        for item in &module.items {
+            if let Item::Trait(trait_decl) = item {
+                self.resolve_trait_decl(trait_decl);
+            }
+        }
+    }
+
     /// Per-module declaration pass: types, signatures, globals and associated
     /// constants. Runs for every module before any [`Self::annotate_module_bodies`].
     pub fn annotate_module_decls(&mut self, module: &'a Module, module_source: ModuleSource) {
@@ -1781,18 +1816,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         // Must stay in the decl pass: `Signatures` is assembled once every
         // module's has run, so a body-pass record is invisible to every query.
-        self.sem.decls.trait_sigs.clear();
-        let trait_decls: Vec<ast::TraitDecl> = module
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                Item::Trait(decl) => Some(decl.clone()),
-                _ => None,
-            })
-            .collect();
-        for trait_decl in &trait_decls {
-            self.resolve_trait_decl(trait_decl);
-        }
+        self.resolve_trait_decls(module);
         // What the effect index reads before any impl walks a body: every
         // method's signature, which a dispatch through a bound instantiates
         // with no impl to read.
@@ -1805,7 +1829,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .insert(declaration, method.sig.decl.param_types.clone());
                 types.fn_return_types.insert(
                     declaration,
-                    method.sig.decl.return_type.unwrap_or(TypeTable::UNIT),
+                    method.sig.decl.written_return(&self.tysys.type_table),
                 );
             }
         }
@@ -1861,7 +1885,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .insert(func.id, sig.decl.param_types.clone());
             types
                 .fn_return_types
-                .insert(func.id, sig.decl.return_type.unwrap_or(TypeTable::UNIT));
+                .insert(func.id, sig.decl.written_return(&self.tysys.type_table));
             function_sigs.insert(def, Rc::new(sig));
         }
         for item in &module.items {
@@ -2379,7 +2403,6 @@ impl TypeSystem {
             ResolvedType::Unit => Some(name::UNIT_TYPE_NAME.to_string()),
             ResolvedType::Never => Some(name::NEVER_TYPE_NAME.to_string()),
             ResolvedType::BuiltinArray(_) => Some(name::ARRAY_TYPE_NAME.to_string()),
-            ResolvedType::Shared(_) => Some(name::SHARED_TYPE_NAME.to_string()),
             _ => None,
         }
     }

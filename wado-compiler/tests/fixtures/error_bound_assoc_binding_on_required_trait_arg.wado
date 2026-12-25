@@ -1,19 +1,18 @@
-// A trait argument at a position with no declared default is not part of what
-// a bound names, so `T: IndexValue` reaches `impl IndexValue<i32> for Bag`. The
-// impl registered `Output` under that argument, the check queried the bare one.
+// A bound leaving out a trait argument that has no default is reported once,
+// where it is written. It reaches no impl, so its pin says nothing at the call.
 struct Bag {
     xs: List<i32>,
 }
 
-impl IndexValue<i32> for Bag {
+impl Index<i32> for Bag {
     type Output = i32;
 
-    fn index_value(&self, i: i32) -> i32 {
-        return self.xs[i];
+    fn index(&self, i: i32) -> &i32 {
+        yield &self.xs[i];
     }
 }
 
-fn width<T: IndexValue<Output = String>>(x: &T) -> i32 {
+fn width<T: Index<Output = String>>(x: &T) -> i32 {
     return 1;
 }
 
@@ -22,4 +21,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error": "does not satisfy the associated type"}
+{"compile_error": ":15:13: analysis error: `Index` takes `IndexType`, which has no default; write `Index<…>`"}

@@ -1,0 +1,21 @@
+// A literal passed to a static a generic newtype inherits is typed at the shape
+// the newtype gives its base's argument: `[1]` is a `List`, not a tuple.
+
+struct Wrap<T> { v: T }
+
+impl<T> Wrap<T> {
+    fn id(v: T) -> T { return v; }
+
+    fn second<U>(_u: U, v: T) -> T { return v; }
+}
+
+type Listed<T> = Wrap<List<T>>;
+
+type Chained<T> = Listed<Option<T>>;
+
+test {
+    let ints: List<i32> = Listed::id([1, 2]);
+    assert ints.len() == 2;
+    assert Listed::second(true, ["a"])[0] == "a";
+    assert Chained::id([Option::Some(1), null]).len() == 2;
+}

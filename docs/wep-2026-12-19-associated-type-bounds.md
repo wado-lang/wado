@@ -112,6 +112,9 @@ and elsewhere a bound names `Sized`.
 
 ### The indexing traits on one element type
 
+> Superseded, roadmap item 3 with it, by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md).
+
 A trait `Index<I>` names the element type a container holds at key `I`, and
 nothing else. The four traits that read or write the element are its subtraits,
 and each bounds `Output` by what its access needs:
@@ -187,20 +190,20 @@ settle `K`, which a type implementing `Holder` twice leaves to a turbofish.
 
 ## Roadmap
 
-1. Associated type bounds: parsed, checked at the impl that answers the bound,
-   and implied in each of the three positions. Done when e2e fixtures state each
-   position, an impl that fails the bound, and a body that relies on the implied
-   bound. The rule moves into `docs/spec-traits.md`.
-2. `Copyable` is `pub`, written in an associated type bound and nowhere else.
-   Done when fixtures state a bound narrowing an affine associated type, a body
-   copying through it, and the two refusals in the table above. The table moves
-   into `docs/spec-affine.md`.
-3. `Index<I>` and the four subtraits in `core:prelude`, with an `Index` impl for
-   each container and key: `List`, `Array`, `Slice`, `HashMap`, `TreeMap`, and
-   `package-loam`'s `Values`. Done when `enforce_index_outputs_agree` is gone,
-   its fixtures report the supertrait obligation instead, and
-   `docs/spec-standard-traits.md` states the traits as above in place of the
-   independence sentence.
+- [x] Associated type bounds: parsed, checked at the impl that answers the bound,
+  and implied in each of the three positions. Done when e2e fixtures state each
+  position, an impl that fails the bound, and a body that relies on the implied
+  bound. The rule is in `docs/spec-traits.md`.
+- [ ] `Copyable` is `pub`, written in an associated type bound and nowhere else.
+  Done when fixtures state a bound narrowing an affine associated type, a body
+  copying through it, and the two refusals in the table above. The table moves
+  into `docs/spec-affine.md`.
+- [ ] `Index<I>` and the four subtraits in `core:prelude`, with an `Index` impl for
+  each container and key: `List`, `Array`, `Slice`, `HashMap`, `TreeMap`, and
+  `package-loam`'s `Values`. Done when `enforce_index_outputs_agree` is gone,
+  its fixtures report the supertrait obligation instead, and
+  `docs/spec-standard-traits.md` states the traits as above in place of the
+  independence sentence.
 
 ## Known gaps
 

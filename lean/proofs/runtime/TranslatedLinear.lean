@@ -98,13 +98,31 @@ theorem at_yields (t : «core:linear/LinearArray<i32>») (Q k v F : Nat) (f : Na
 
 /-- `lowered` views the array through a new live cell. -/
 theorem lowered_eq (a : Lin) (mem : Mem) (F : Nat) :
+<<<<<<< HEAD
     «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<u8>::lowered» a mem F =
+||||||| 4d0464ba83c
+    «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered» a mem F =
+=======
+    «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/469>::lowered» a mem F =
+>>>>>>> origin/main
       .ok ({ ptr := a.block.ptr, len := a.len, owned_bytes := 0, released := ⟨mem.cells.size⟩, owner := .Some a },
         { mem with cells := mem.cells.push 0 }) := by
+<<<<<<< HEAD
   simp only [«core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<u8>::lowered»,
     «core:linear/core:linear/view_of<u8>», «core:prelude/shared.wado/Shared<bool>::new», shared_new, bind,
     StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, set, MonadStateOf.set,
     StateT.set, pure, StateT.pure, ReaderT.pure, Except.pure]
+||||||| 4d0464ba83c
+  simp only [«core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered»,
+    «core:linear/core:linear/view_of<u8>», «core:prelude/shared.wado/Shared<bool>::new», shared_new, bind,
+    StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, set, MonadStateOf.set,
+    StateT.set, pure, StateT.pure, ReaderT.pure, Except.pure]
+=======
+  simp only [«core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/469>::lowered»,
+    «core:linear/core:linear/view_of<u8>»,
+    «core:prelude/shared.wado/core:prelude/shared.wado/Shared<bool>::new», shared_new, bind, StateT.bind,
+    ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, set, MonadStateOf.set, StateT.set, pure, StateT.pure, ReaderT.pure, Except.pure]
+>>>>>>> origin/main
   rfl
 
 /-- Dropping a view that owns no bytes releases its cell. -/

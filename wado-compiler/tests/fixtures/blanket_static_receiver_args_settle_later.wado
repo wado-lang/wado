@@ -1,0 +1,89 @@
+// A generic type's static answered by a value blanket takes the type's
+// arguments from a later use, whether the call leaves them out or writes `_`
+// for them, as an inherent static does.
+
+struct Duo<A, B> {
+    a: List<A>,
+    b: List<B>,
+}
+
+type Pair<A, B> = Duo<A, B>;
+
+trait Tagged with () {
+    type Item;
+    fn tag() -> Self::Item;
+}
+
+impl<A> Tagged for Duo<A, bool> {
+    type Item = i64;
+    fn tag() -> i64 {
+        return 64;
+    }
+}
+
+impl<A> Tagged for Duo<A, u8> {
+    type Item = String;
+    fn tag() -> String {
+        return "u8";
+    }
+}
+
+trait Build with () {
+    fn build() -> Option<Self>;
+}
+
+impl<T: Tagged> Build for T {
+    fn build() -> Option<T> {
+        return null;
+    }
+}
+
+// The block's own parameter is what the receiver projects.
+trait Carry<A> with () {
+    fn carry() -> [Option<Self>, A];
+}
+
+impl<A, T: Tagged<Item = A>> Carry<A> for T {
+    fn carry() -> [Option<T>, A] {
+        return [null, T::tag()];
+    }
+}
+
+fn at_bool(d: Option<Duo<i32, bool>>) -> bool {
+    return d matches { null };
+}
+
+fn at_u8(d: Option<Duo<i32, u8>>) -> bool {
+    return d matches { null };
+}
+
+fn at_pair(d: Option<Pair<i32, u8>>) -> bool {
+    return d matches { null };
+}
+
+test "a `_` in the receiver" {
+    let e = Duo::<i32, _>::build();
+    assert at_bool(e);
+}
+
+test "every argument omitted" {
+    let e = Duo::build();
+    let f = Duo::build();
+    assert at_bool(e) && at_u8(f);
+}
+
+test "a generic newtype" {
+    let e = Pair::build();
+    assert at_pair(e);
+}
+
+test "the instance the use settles is the one dispatched to" {
+    let e = Duo::<i32, _>::carry();
+    let f = Duo::carry();
+    assert at_bool(e.0) && at_u8(f.0);
+    assert e.1 == 64;
+    assert f.1 == "u8";
+}
+
+__DATA__
+{"test": {}}

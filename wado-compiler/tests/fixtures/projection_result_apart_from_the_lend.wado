@@ -1,0 +1,16 @@
+// A result that holds a reference, but none into the place lent, is kept.
+
+struct Named { name: &String }
+
+fn named(n: &mut i32, name: &String) -> Named {
+    *n += 1;
+    return Named { name };
+}
+
+test {
+    let mut counts: List<i32> = [0];
+    let name = "a";
+    let kept = named(&mut counts[0], &name);
+    assert counts[0] == 1;
+    assert *kept.name == "a";
+}

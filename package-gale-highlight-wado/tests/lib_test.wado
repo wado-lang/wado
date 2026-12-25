@@ -257,6 +257,13 @@ test "highlight fn-type effect before next param" {
     assert_highlights("fn a(f: fn() with Stdout, x: i32) with Stdout { f(); }\n");
 }
 
+test "a contextual keyword names an effect as a type does" {
+    let src = "fn a() with (from, of) {}\n";
+    assert parse(&src).ok(), "parse failed";
+    let html = highlight(src);
+    assert html.contains("<span class=\"type\">from</span>, <span class=\"type\">of</span>");
+}
+
 // Grammar-coverage: highlight real Wado files and assert lossless
 // text preservation (and a clean parse) across the language surface.
 

@@ -495,9 +495,11 @@ impl AstVisitor<'_> for SpanCollector {
             // Both segments of `ns::Trait`, as for a namespaced type.
             self.spans.insert(bound.span.start, token_type::TYPE);
             self.spans.insert(bound.name_span.start, token_type::TYPE);
-            // `Output` in `Builder<Output = T>` names an associated type.
-            for assoc in &bound.assoc_types {
-                self.spans.insert(assoc.span.start, token_type::TYPE);
+            // `Output` in `Builder<Output = T>` and `Builder<Output: Eq>`
+            // names an associated type.
+            let pinned = bound.assoc_types.iter().map(|assoc| assoc.span);
+            for span in pinned.chain(bound.assoc_bounds.iter().map(|assoc| assoc.span)) {
+                self.spans.insert(span.start, token_type::TYPE);
             }
         }
         ast::walk_trait_bounds(self, bounds);
@@ -582,8 +584,8 @@ fn classify_token(
                 }
             }
 
-            // The mirror case: `test`, `do`, `resume`, `task`, `trap` and
-            // `forward` lex as identifiers and are read as keywords here.
+            // The mirror case: `test`, `do`, `resume`, `yield`, `task`, `trap`
+            // and `forward` lex as identifiers and are read as keywords here.
             TokenKind::Ident(_) if ast_spans.is_contextual(token.span.start) => KEYWORD,
 
             TokenKind::Ident(_) => classify_name(tokens, index, ast_spans, sem_classes),
@@ -743,6 +745,7 @@ fn classify_ident(tokens: &[Token], index: usize, ast_spans: &AstSpans) -> (u32,
             | TokenKind::Enum
             | TokenKind::Variant
             | TokenKind::Trait
+            | TokenKind::Interface
             | TokenKind::Type
             | TokenKind::Flags
             | TokenKind::Resource
@@ -1159,12 +1162,26 @@ mod tests {
         assert_eq!(kind_of(&tokens, src, 1, "Opt"), token_type::TYPE);
     }
 
-    /// `Output` in `Builder<Output = T>` names an associated type.
+    /// Without the semantics a declaration's keyword says what its name is.
+    #[test]
+    fn an_interface_declares_a_type() {
+        let src = "interface Log {}\ninterface from {}\n";
+        let tokens = compute(src, None);
+        assert_eq!(kind_of(&tokens, src, 0, "Log"), token_type::TYPE);
+        assert_eq!(kind_of(&tokens, src, 1, "from"), token_type::TYPE);
+    }
+
+    /// `Output` names an associated type in `Builder<Output = T>` and in
+    /// `Builder<Output: Eq>`.
     #[test]
     fn an_associated_type_binding_is_a_type() {
-        let src = "fn f<\n    B: Builder<Output = i32>,\n>() {}\n";
-        let tokens = compute(src, None);
-        assert_eq!(kind_of(&tokens, src, 1, "Output"), token_type::TYPE);
+        for src in [
+            "fn f<\n    B: Builder<Output = i32>,\n>() {}\n",
+            "fn f<\n    B: Builder<Output: Eq>,\n>() {}\n",
+        ] {
+            let tokens = compute(src, None);
+            assert_eq!(kind_of(&tokens, src, 1, "Output"), token_type::TYPE);
+        }
     }
 
     /// A type pack's member sits in a type position and is one — at its
@@ -1539,6 +1556,23 @@ mod tests {
         let tokens = compute(src, None);
         assert_eq!(kind_of(&tokens, src, 5, "resume"), token_type::KEYWORD);
         assert_eq!(kind_of(&tokens, src, 9, "do"), token_type::KEYWORD);
+    }
+
+    #[test]
+    fn yield_is_a_keyword_as_a_statement_and_a_name_as_a_member() {
+        let src = concat!(
+            "struct P { yield: i32 }\n",
+            "fn first(p: &P) -> &i32 {\n",
+            "    yield &p.yield;\n",
+            "}\n",
+            "fn run(p: &P) -> i32 {\n",
+            "    return p.yield;\n",
+            "}\n",
+        );
+        let tokens = compute(src, None);
+        assert_eq!(kind_of(&tokens, src, 0, "yield"), token_type::PROPERTY);
+        assert_eq!(kind_of(&tokens, src, 2, "yield"), token_type::KEYWORD);
+        assert_eq!(kind_of(&tokens, src, 5, "yield"), token_type::PROPERTY);
     }
 
     /// `type`, `from`, `of` and `flags` lex as *keyword* tokens, and the parse

@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::ast::{self, Function, GlobalDecl, SelfKind, Type};
+use crate::ast::{self, Function, GlobalDecl, ReturnKeyword, SelfKind, Type};
 use crate::attribute::{self, WIRE};
 use crate::compiler_host::CompilerHost;
 use crate::compiler_item::{
@@ -20,14 +20,14 @@ use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
 };
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredBound, DeclaredParam, TypeTable};
 
 use super::held_mut_ref::Holder;
 use super::infer_hole::InferHoleTable;
 use super::pending_selection::Undecided;
 use super::scope::{BinderInScope, Scope, ScopedBound, TraitContext, TypeParamScope, param_decl};
 use super::sem::BodyKey;
-use super::sig::{DeclSig, MethodSig, own_effect_params};
+use super::sig::{DeclSig, MethodSig, call_type, own_effect_params};
 use super::trait_query::SelfBinding;
 use super::types::{ComponentLocalResource, FunctionContext, TypeError};
 use super::tysys::TypeSystem;
@@ -42,7 +42,7 @@ use crate::elaborator::method_lookup::{
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames, site_params};
 use crate::elaborator::sig;
-use crate::elaborator::sig::{HeaderBound, ImplSig, TraitMethod, TraitSig, own_params_of};
+use crate::elaborator::sig::{ImplSig, TraitMethod, TraitSig, own_params_of};
 use crate::elaborator::trait_env::get_type_name_static;
 use crate::hashmap;
 use crate::name::{FqTraitName, test_function_name};
@@ -611,7 +611,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             .iter()
             .filter(|p| p.name == target_name)
             .flat_map(|p| &p.bounds)
-            .flat_map(|bound| &bound.assoc_types)
+            .flat_map(ast::TraitBound::pins)
         {
             let mut named = Vec::new();
             assoc.ty.mentioned_names(&mut named);
@@ -755,21 +755,29 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         let impl_def = self.tysys.def_at(impl_block.id);
         let mut scope = self.enter_inherited_type_param_scope();
         scope.annotate_ctx.trait_ctx.clear_binders();
-        scope.enter_impl_frame(
+        let impl_type_params = scope.enter_impl_frame(
             impl_def,
             &impl_block.ty,
             impl_block.trait_type.as_ref(),
             impl_is_concrete,
             &impl_block.type_params,
         );
+        let type_params = scope.bound_slots(&impl_type_params);
 
         let target = scope.resolve_type(&impl_block.ty);
         let target_type_args = scope.resolve_written_type_args(&impl_block.ty);
+        // The header cannot name what the impl binds, which is read under it.
+        (scope.annotate_ctx.trait_ctx.assoc_type_bindings).awaiting_header = impl_block
+            .associated_types
+            .iter()
+            .map(|binding| binding.name.clone())
+            .collect();
         let trait_type_args = impl_block
             .trait_type
             .as_ref()
             .map(|t| scope.resolve_written_type_args(t))
             .unwrap_or_default();
+        scope.annotate_ctx.trait_ctx.assoc_type_bindings.clear();
 
         // The one place the impl's trait is resolved. Everything downstream
         // keys off the written name, so a name that resolves to nothing indexes
@@ -793,9 +801,20 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         }
         // `impl Tr for X` under `trait Tr<U = Self>` implements `Tr<X>`, the
         // instantiation `Tr<X>` names: one list, whichever way it is spelled.
-        let trait_type_args = trait_decl
-            .and_then(|trait_| scope.trait_args_at(trait_, target, &trait_type_args))
-            .unwrap_or(trait_type_args);
+        let trait_type_args = match trait_decl {
+            Some(trait_) => {
+                (scope.trait_args_at(trait_, target, &trait_type_args)).unwrap_or_else(|| {
+                    // The header is reported for its count: every reader of the
+                    // block takes no more than the trait has parameters.
+                    let frame = (scope.trait_frame(trait_)).expect("a trait has a frame");
+                    let kept = frame
+                        .pack
+                        .map_or(frame.params.len(), |_| trait_type_args.len());
+                    trait_type_args.into_iter().take(kept).collect()
+                })
+            }
+            None => trait_type_args,
+        };
 
         if let [source] = trait_type_args[..]
             && trait_decl.is_some()
@@ -822,11 +841,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // phase standing in the block's own frame.
         let target_fq = scope.impl_receiver_name(impl_block);
         let pinned = scope.impl_pinned_types(impl_block);
-        let param_bounds = impl_block
-            .type_params
-            .iter()
-            .map(|param| scope.resolve_header_bounds(&param.bounds))
-            .collect();
+        scope.declare_impl_params(impl_def, impl_block);
         scope.tysys.type_table.borrow_mut().record_impl_target(
             impl_def,
             target,
@@ -835,16 +850,36 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             trait_type_args.clone(),
         );
         let sig = ImplSig {
+            type_params,
             trait_type_args,
             associated_types,
             target_fq,
             trait_decl,
-            param_bounds,
         };
         Rc::make_mut(&mut scope.tysys.signatures)
             .impl_sigs
             .insert(impl_def, sig.clone());
         scope.sem.decls.impl_sigs.insert(impl_def, sig);
+    }
+
+    /// Record what the block's own parameters are bounded by, once the types it
+    /// binds, which a bound may project (`Self::Item`), are known.
+    fn declare_impl_params(&mut self, block: DefId, impl_block: &ast::ImplBlock) {
+        let slots = ImplParamSlots::of(&impl_block.ty, &impl_block.type_params);
+        for param in &impl_block.type_params {
+            let Some(index) = slots.of_name(&param.name) else {
+                continue;
+            };
+            let id = TypeParamId {
+                owner: block,
+                index,
+            };
+            let declared = DeclaredParam {
+                bounds: self.resolve_bounds(&param.bounds),
+                affine: param.is_affine,
+            };
+            (self.tysys.type_table.borrow_mut()).declare_param(id, declared);
+        }
     }
 
     /// Reject `impl From<source> for target` where the language provides the
@@ -888,7 +923,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
                 if self.tysys.resolutions.bound_decl(bound).is_none() {
                     continue;
                 }
-                for assoc in &bound.assoc_types {
+                for assoc in bound.pins() {
                     let mut named = Vec::new();
                     assoc.ty.mentioned_names(&mut named);
                     if named.iter().any(|n| slots.of_name(n).is_some()) {
@@ -923,7 +958,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         }
         for param in &impl_block.type_params {
             for bound in &param.bounds {
-                for assoc in &bound.assoc_types {
+                for assoc in bound.pins() {
                     assoc.ty.mentioned_names(&mut named);
                 }
                 if let Some(sig) = &bound.fn_signature {
@@ -963,6 +998,15 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         }
     }
 
+    /// Each of an impl block's `params`, as the frame it was entered in binds
+    /// it.
+    fn bound_slots(&self, params: &[TirTypeParam]) -> Vec<(String, TypeId)> {
+        let bound = &self.annotate_ctx.trait_ctx.type_params;
+        (params.iter())
+            .filter_map(|param| Some((param.name.clone(), bound.get(&param.name)?.type_id)))
+            .collect()
+    }
+
     pub(super) fn enter_impl_method_frame(
         &mut self,
         impl_def: DefId,
@@ -980,18 +1024,14 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             impl_is_concrete,
             impl_declared_params,
         );
+        let sig = self.tysys.signatures.impl_sig(impl_def);
+        if let Some(trait_decl) = sig.trait_decl {
+            let written = sig.trait_type_args.clone();
+            self.stand_at_trait_args(&TraitRef::new(trait_decl, written));
+        }
 
         self.reject_second_effect_param(&func.type_params);
-        let declaring_type_params = impl_type_params
-            .iter()
-            .filter_map(|tp| {
-                self.annotate_ctx
-                    .trait_ctx
-                    .type_params
-                    .get(&tp.name)
-                    .map(|b| (tp.name.clone(), b.type_id))
-            })
-            .collect();
+        let declaring_type_params = self.bound_slots(&impl_type_params);
 
         // Only the parameters taking a slot reach the inference cache. The
         // method owns them, so they number from 0 whatever frame walks its body: a
@@ -1016,15 +1056,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         args.iter().map(|arg| self.resolve_type(arg)).collect()
     }
 
-    /// Build the signature of every associated type `module`'s traits declare,
-    /// so a reader past the declaration pass finds each one. See
-    /// [`AssocTypeSig`].
-    pub(super) fn register_assoc_type_sigs(&mut self, module: &ast::Module) {
+    /// Build the frame of every trait `module` declares, and the signature of
+    /// each of its associated types, so a reader past the declaration pass
+    /// finds each one. See [`TraitFrame`] and [`AssocTypeSig`].
+    pub(super) fn register_trait_types(&mut self, module: &ast::Module) {
         for item in &module.items {
             let ast::Item::Trait(trait_decl) = item else {
                 continue;
             };
             let owner = self.tysys.def_at(trait_decl.id);
+            self.trait_frame(owner);
             for assoc in &trait_decl.associated_types {
                 self.assoc_type_sig(owner, &assoc.name);
             }
@@ -1087,7 +1128,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 frame,
                 params: e.family_params(owning_trait, assoc),
                 param_bounds: e.family_param_bounds(owning_trait, assoc, &decl.type_params),
-                bounds: e.trait_refs_of(&decl.bounds),
+                bounds: e.resolve_bounds(&decl.bounds),
             }
         })
     }
@@ -1171,29 +1212,27 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         owning_trait: DefId,
         assoc: &str,
         written: &[ast::GenericParam],
-    ) -> Vec<Vec<TraitRef>> {
+    ) -> Vec<Vec<DeclaredBound>> {
         let params = self.family_params(owning_trait, assoc);
         let mut out = Vec::with_capacity(written.len());
         for (param, &id) in written.iter().zip(&params) {
-            let refs = self.trait_refs_of(&param.bounds);
-            self.give_assoc_param_bounds(id, &refs);
-            out.push(refs);
+            let bounds = self.resolve_bounds(&param.bounds);
+            self.give_resolved_bounds(id, bounds.clone());
+            out.push(bounds);
         }
         out
     }
 
-    /// Each of `bounds` naming a trait, at the arguments it writes, resolved in
-    /// this frame.
-    pub(super) fn trait_refs_of(&mut self, bounds: &[ast::TraitBound]) -> Vec<TraitRef> {
-        bounds
-            .iter()
-            .filter_map(|bound| self.trait_ref_of(bound))
+    /// Each of `bounds` naming a trait, resolved in this frame.
+    fn resolve_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<DeclaredBound> {
+        (bounds.iter())
+            .filter_map(|bound| self.declared_bound(bound))
             .collect()
     }
 
     /// `bound` at the arguments it writes, resolved in this frame; `None` for
     /// one naming no trait.
-    fn trait_ref_of(&mut self, bound: &ast::TraitBound) -> Option<TraitRef> {
+    pub(super) fn trait_ref_of(&mut self, bound: &ast::TraitBound) -> Option<TraitRef> {
         if !bound.names_a_trait() {
             return None;
         }
@@ -1206,23 +1245,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         Some(TraitRef::new(decl, args))
     }
 
-    /// The `bounds` naming a trait among those a header writes, with the
-    /// associated types each pins, resolved in the header's frame.
-    fn resolve_header_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<HeaderBound> {
-        bounds
-            .iter()
-            .filter_map(|bound| {
-                let trait_ = self.trait_ref_of(bound)?;
-                let pins = bound
-                    .assoc_types
-                    .iter()
-                    .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
-                    .collect();
-                Some(HeaderBound { trait_, pins })
-            })
-            .collect()
-    }
-
     /// Report each of a generic associated type's `params` that is not a plain
     /// type parameter. A projection supplies one type per parameter, so a pack,
     /// an effect or a default has nothing to take.
@@ -1232,7 +1254,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         params: &[ast::GenericParam],
     ) {
         for param in params {
-            if param.is_pack || !param.is_real_type_param() || param.default.is_some() {
+            let bounded_by_traits = param.bounds.iter().all(ast::TraitBound::names_a_trait);
+            if param.is_pack
+                || !param.is_real_type_param()
+                || param.default.is_some()
+                || !bounded_by_traits
+            {
                 let _ = self.emit(TypeError::UnsupportedAssocTypeParam {
                     assoc_name: assoc_name.to_string(),
                     param_name: param.name.clone(),
@@ -1561,16 +1588,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // A declaration without a body is an intrinsic, which returns nothing
         // it holds.
         if func.body.is_some() {
-            self.refuse_held_mut_ref(
-                return_type,
-                Holder::Held("a returned value"),
-                func.name_span,
-            );
+            let holder = match func.lends() {
+                Some(_) => Holder::Lent,
+                None => Holder::Held("a returned value"),
+            };
+            self.refuse_held_mut_ref(return_type, holder, func.name_span);
+        }
+        if ctx.delivers == ReturnKeyword::Return && func.lends().is_some() {
+            ctx.delivers = ReturnKeyword::Yield;
         }
         if let Some(b) = func.body.as_ref() {
             self.settling_selections(Undecided::Report, |this| this.resolve_block(b, ctx, None));
         }
-        self.validate_missing_return_ast(return_type, func, ctx.in_handler_method);
+        self.validate_missing_return_ast(return_type, func, ctx.delivers);
         self.validate_loop_jumps_ast(func.body.as_ref());
     }
 
@@ -1682,6 +1712,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .unwrap_or(ast::SelfKind::None);
             let method_def = frame_scope.tysys.def_at(method.id);
             let defaults_module = frame_scope.current_module_source.clone();
+            let lends = method.lends();
+            let return_type = call_type(return_type, lends, &frame_scope.tysys.type_table.borrow());
             frame_scope.sem.decls.method_sigs.insert(
                 method_def,
                 MethodSig {
@@ -1690,6 +1722,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         type_params,
                         param_types,
                         return_type,
+                        lends,
                         own_effects: own_effect_params(&method.type_params),
                     },
                     self_kind,
@@ -1706,6 +1739,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     declaring_slot_count,
                     declaring_slot_end,
                     declaring_impl: Some(impl_def),
+                    trait_frame: TypeArgMap::default(),
                     own_params: own_params_of(&method.type_params),
                     cm_name: method.attrs.iter().find_map(Attribute::cm_identifier),
                     is_async: method.is_async,
@@ -1895,10 +1929,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             (head, tt.get(head).clone())
         };
         let within = match resolved {
-            ResolvedType::Ref(t)
-            | ResolvedType::MutRef(t)
-            | ResolvedType::Shared(t)
-            | ResolvedType::BuiltinArray(t) => {
+            ResolvedType::Ref(t) | ResolvedType::MutRef(t) | ResolvedType::BuiltinArray(t) => {
                 vec![t]
             }
             ResolvedType::Variant { type_args, .. } if type_args.is_empty() => {
@@ -2107,13 +2138,25 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .decl_header_of(&trait_def)
             .expect("a trait has a header")
             .is_affine;
-        scope.bind_param(
-            "Self",
-            BinderInScope {
-                is_affine,
-                ..BinderInScope::undeclared(0, self_slot)
-            },
-            vec![ScopedBound::new(
+        // `Self` holds the trait at the trait's own parameters.
+        let own = (1..)
+            .zip(type_params.iter().filter(|p| p.is_real_type_param()))
+            .map(|(slot, param)| {
+                (scope.tysys.type_table.borrow_mut()).make_declared_param(
+                    trait_def,
+                    param.name.clone(),
+                    slot,
+                    param.is_pack,
+                )
+            })
+            .collect();
+        let own_bound = ScopedBound {
+            resolved: Some(DeclaredBound {
+                trait_: TraitRef::new(trait_def, own),
+                written: name.to_string(),
+                members: Vec::new(),
+            }),
+            ..ScopedBound::new(
                 ast::TraitBound {
                     // The trait's own declaration node, which the resolution
                     // walk answers for; a fresh id nothing resolved would not.
@@ -2123,12 +2166,21 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     name_span: span,
                     type_args: Vec::new(),
                     assoc_types: Vec::new(),
+                    assoc_bounds: Vec::new(),
                     span,
                     fn_signature: None,
                     resolved: None,
                 },
                 Some(declaring),
-            )],
+            )
+        };
+        scope.bind_param(
+            "Self",
+            BinderInScope {
+                is_affine,
+                ..BinderInScope::undeclared(0, self_slot)
+            },
+            vec![own_bound],
         );
         scope.register_generic_params(trait_def, type_params, 1);
         (scope, self_slot)
@@ -2271,7 +2323,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .decl
             .clone();
         let trait_id = self.tysys.resolutions.defs().ast_id(trait_decl);
-        let return_type = sig.return_type.unwrap_or(TypeTable::UNIT);
+        let return_type = sig.written_return(&self.tysys.type_table);
         let (effects, type_params) = {
             let (mut scope, _) = self.enter_trait_frame(trait_id, &name, span, &type_params);
             let method = scope.tysys.def_at(func.id);
@@ -2366,7 +2418,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if let ast::TraitHead::Fixed { effects, .. } = &trait_decl.head {
             scope.resolve_effects(effects);
         }
-        let supertraits = scope.resolve_header_bounds(&trait_decl.supertraits);
+        let supertraits = scope.resolve_bounds(&trait_decl.supertraits);
         let mut methods: hashmap::IndexMap<String, TraitMethod> = hashmap::IndexMap::default();
         for method in &trait_decl.methods {
             scope.reject_declaration_attrs_on_requirement(&trait_decl.name, method);
@@ -2406,6 +2458,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             type_params.extend(method_slots);
 
             let method_def = method_scope.tysys.def_at(method.id);
+            let lends = method.written_lend();
+            let return_type =
+                call_type(return_type, lends, &method_scope.tysys.type_table.borrow());
             methods.insert(
                 method.name.clone(),
                 TraitMethod {
@@ -2415,6 +2470,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                             type_params,
                             param_types,
                             return_type,
+                            lends,
                             own_effects: own_effect_params(&method.type_params),
                         },
                         self_kind: method
@@ -2437,6 +2493,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         // zero, so the count is also one past its last.
                         declaring_slot_end: decl_slots.len() as u32,
                         declaring_impl: None,
+                        trait_frame: TypeArgMap::default(),
                         own_params: own_params_of(&method.type_params),
                         cm_name: method.attrs.iter().find_map(Attribute::cm_identifier),
                         is_async: method.is_async,
@@ -2633,6 +2690,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         type_params: decl_slots.clone(),
                         param_types: params.iter().map(|p| p.type_id).collect(),
                         return_type: method.return_type.as_ref().map(|_| return_type),
+                        // An operation is answered by `resume`, so it returns.
+                        lends: None,
                         own_effects: own_effect_params(&method.type_params),
                     },
                     self_kind,
@@ -2642,6 +2701,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     // the count is also one past its last.
                     declaring_slot_end: decl_slots.len() as u32,
                     declaring_impl: None,
+                    trait_frame: TypeArgMap::default(),
                     // An `interface` / `resource` operation declares no type
                     // parameters of its own.
                     own_params: Vec::new(),
@@ -2711,7 +2771,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     method
                         .body
                         .as_ref()
-                        .filter(|_| is_resource && !cm_backed && method.name == "drop")
+                        .filter(|_| is_resource && !cm_backed && method.releases_resource())
                         .map(|b| b.span),
                     "cannot carry a default implementation: one on `drop` is not supported yet",
                 ),
@@ -2916,11 +2976,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .decls
             .function_return_types
             .insert(func.name.clone(), return_type.unwrap_or(TypeTable::UNIT));
+        let lends = func.lends();
+        let return_type = call_type(return_type, lends, &self.tysys.type_table.borrow());
         FunctionSig {
             decl: DeclSig {
                 type_params: real_type_params,
                 param_types,
                 return_type,
+                lends,
                 own_effects: own_effect_params(&func.type_params),
             },
             params: func
@@ -2943,7 +3006,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     fn recorded_return_type(&self, func: &Function) -> Option<TypeId> {
         let def = self.tysys.resolutions.defs().of_ast_id(func.id)?;
         let sig = self.sem.decls.function_sigs.get(&def)?;
-        Some(sig.decl.return_type.unwrap_or(TypeTable::UNIT))
+        Some(sig.decl.written_return(&self.tysys.type_table))
     }
 
     /// Resolve a function for its facts.
@@ -3235,17 +3298,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             );
         }
 
-        if abstract_selections.is_some()
-            && let Some(trait_decl) = trait_name.and_then(FqTraitName::canonical)
-        {
-            let written = scope
-                .tysys
-                .signatures
-                .impl_sig(impl_def)
-                .trait_type_args
-                .clone();
-            scope.stand_at_trait_args(&TraitRef::new(trait_decl, written));
-        }
         scope.annotate_ctx.trait_ctx.abstract_selections = abstract_selections;
 
         // From here on the method's own AST is read, which a trait's default
@@ -3312,7 +3364,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // canonical per impl, not per declaration, so it resolves here until
         // the trait-decl digest (S6) gives it a per-impl key.
         let return_type = match recorded_sig {
-            Some(sig) => sig.decl.return_type.unwrap_or(TypeTable::UNIT),
+            Some(sig) => sig.decl.written_return(&self.tysys.type_table),
             None => func
                 .return_type
                 .as_ref()
@@ -3330,7 +3382,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             && let kind = self.tysys.resolutions.defs().kind(handled)
             && kind.is_effect()
         {
-            ctx.in_handler_method = true;
+            ctx.delivers = ReturnKeyword::Resume;
             let async_op = self
                 .tysys
                 .signatures

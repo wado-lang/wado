@@ -1,0 +1,17 @@
+// A name the trait reserves is reported with its reason where a value blanket
+// inherits it.
+
+trait Src with () {}
+struct I {}
+impl Src for I {}
+
+trait M with () {
+    #[unavailable("write `other`")]
+    fn gone();
+}
+impl<X: Src> M for X {}
+
+test { I::gone(); }
+
+__DATA__
+{"compile_error": "`M::gone` is unavailable: write `other`"}

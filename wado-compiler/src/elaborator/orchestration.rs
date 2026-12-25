@@ -16,7 +16,7 @@ use crate::ast::{
 };
 use crate::bail_with;
 use crate::builtin_registry::BuiltinRegistry;
-use crate::compiler_host::{Code, CompilerHost, DiagnosticSpan};
+use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
 use crate::coverage::{CoverageMap, CoverageScope};
@@ -54,8 +54,9 @@ use crate::elaborator::reify::Reify;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
-    ImplHeader, ImplTargetKey, TraitEnv, impl_coherence_violations, inherent_impl_overlaps,
-    is_user_local, namespace_imports_of, written_arg_nodes, written_type_source,
+    ImplHeader, ImplTargetKey, NamespaceImports, TraitEnv, impl_coherence_violations,
+    inherent_impl_overlaps, is_user_local, namespace_imports_of, written_arg_nodes,
+    written_type_source,
 };
 use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
@@ -64,9 +65,7 @@ use crate::elaborator::{
 use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_loaded_import;
-use crate::name::{
-    FqTypeName, SHARED_TYPE_NAME, contract_holder_name, namespace_member_alias, namespaced_name,
-};
+use crate::name::{contract_holder_name, namespace_member_alias, namespaced_name};
 use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
@@ -306,21 +305,23 @@ impl AstVisitor<'_> for BoundBindingsChecked<'_> {
             {
                 self.errors.push(miscount);
             }
-            for binding in &bound.assoc_types {
+            let pinned = bound.assoc_types.iter().map(|a| (&a.name, a.span));
+            let bounded = bound.assoc_bounds.iter().map(|a| (&a.name, a.span));
+            for (name, span) in pinned.chain(bounded) {
                 let declared = self
                     .trait_env
-                    .trait_declaring_assoc_type(&trait_, &binding.name)
-                    .and_then(|owner| self.trait_env.assoc_type_decl(&owner, &binding.name));
+                    .trait_declaring_assoc_type(&trait_, name)
+                    .and_then(|owner| self.trait_env.assoc_type_decl(&owner, name));
                 match declared {
                     None => self.errors.push(TypeError::AssocTypeNotInTrait {
                         trait_name: bound.written_name(),
-                        assoc_name: binding.name.clone(),
-                        span: binding.span,
+                        assoc_name: name.clone(),
+                        span,
                     }),
                     Some(decl) if !decl.type_params.is_empty() => {
                         self.errors.push(TypeError::BoundBindsAssocFamily {
-                            assoc_name: binding.name.clone(),
-                            span: binding.span,
+                            assoc_name: name.clone(),
+                            span,
                         });
                     }
                     Some(_) => {}
@@ -973,6 +974,42 @@ pub(crate) struct AnnotateState {
 }
 
 impl AnnotateState {
+    /// A copy whose type table and caches are its own, asking `solver`, for a
+    /// round of [`Elaborator::header_solver`]. No declaration is resolved yet.
+    fn header_round(&self, solver: Option<Arc<SolverBridge>>) -> Self {
+        let mut types = self.tysys.type_table.borrow().clone();
+        if let Some(solver) = solver {
+            types.set_solver(solver);
+        }
+        let tysys = TypeSystem {
+            type_table: Rc::new(RefCell::new(types)),
+            ..self.tysys.clone()
+        };
+        Self {
+            tysys,
+            world_registry: Arc::clone(&self.world_registry),
+            sorted_sources: self.sorted_sources.clone(),
+            module_semantics: self.module_semantics.clone(),
+            invocations: Rc::clone(&self.invocations),
+            interner: Rc::clone(&self.interner),
+            abstract_selections: Rc::default(),
+            transpositions: Rc::default(),
+            effect_decls: None,
+            liveness: Liveness::default(),
+            coverage: None,
+            marks: None,
+        }
+    }
+
+    /// The namespace aliases `module` binds.
+    fn namespace_imports(&self, module: &ModuleSource) -> NamespaceImports {
+        self.tysys
+            .trait_env
+            .namespace_imports(module)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// What the phases after the elaborator read, the rest dropped here: a
     /// partly moved state keeps the per-module annotations to the end of the
     /// compile, through its peak.
@@ -1099,6 +1136,26 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                             type_table
                                 .borrow_mut()
                                 .mark_hostless_resource(def, resource_decl.droppable());
+                        }
+                        match resource_decl.drop_cm_name() {
+                            Ok(Some(cm_name)) => {
+                                type_table.borrow_mut().record_resource_drop(def, cm_name);
+                            }
+                            Ok(None) => {}
+                            Err(unknown) => {
+                                let _ = logger.error_in(
+                                    module_source,
+                                    Diagnostic {
+                                        severity: Severity::Error,
+                                        code: Code::AttrMisuse,
+                                        message: format!(
+                                            "`{}` ends no handle, so `drop` cannot bind it",
+                                            unknown.cm_name
+                                        ),
+                                        span: Some(DiagnosticSpan::from_span(&unknown.span, None)),
+                                    },
+                                );
+                            }
                         }
                         // A static is not inherited, so it shadows nothing.
                         resource_method_names.insert(
@@ -1394,9 +1451,8 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
     /// Reports each operator impl written outside the prelude that gives a
     /// reference an operator: one for `&T` or `&mut T`, since the prelude's
     /// blanket impls are the only operators a reference has, and one taking a
-    /// reference or a `Shared<T>` as its operand, since a reference or a cell
-    /// paired with a value has none. The orphan rule already refuses one for
-    /// `Shared<T>`.
+    /// reference as its operand, since a reference paired with a value has
+    /// none.
     fn report_operator_impls_on_references(&self) {
         let Self {
             type_table,
@@ -1413,7 +1469,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 .filter_map(|item| table.compiler_items().trait_def(item))
                 .collect()
         };
-        let shared = FqTypeName::builtin(SHARED_TYPE_NAME);
         for header in trait_env.impl_headers.values() {
             if header.module.is_prelude() {
                 continue;
@@ -1432,7 +1487,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 written
                     .arg_ids
                     .iter()
-                    .any(|arg| !arg.references().is_empty() || arg.head_only() == shared)
+                    .any(|arg| !arg.references().is_empty())
             }) {
                 TypeError::OperatorImplWithReferenceOperand {
                     trait_ref: written_type_source(&written.ty),
@@ -1929,6 +1984,35 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
+    /// Declare `newtypes`, each after those it names, ahead of every field,
+    /// payload and header that may name one.
+    fn declare_and_publish_newtypes(
+        state: &mut AnnotateState,
+        symbols: &'a SymbolTable,
+        newtypes: &[(DefId, &ast::Newtype)],
+        entry_module_source: &ModuleSource,
+        logger: &'a Logger<'a, H>,
+    ) {
+        let resolutions = Rc::clone(&state.tysys.resolutions);
+        for (module_source, declared) in by_module(newtypes, &resolutions) {
+            Self::run_module_pass(
+                state,
+                module_source,
+                symbols,
+                logger,
+                entry_module_source,
+                |elaborator| {
+                    elaborator.with_module_perspective_for(module_source, |elaborator| {
+                        elaborator.declare_newtypes(declared);
+                    });
+                },
+            );
+            let local = &state.module_semantics[module_source].decls.local;
+            let defs = declared.iter().map(|(def, _)| def);
+            Rc::make_mut(&mut state.tysys.data).publish(local, defs);
+        }
+    }
+
     /// Take a module's facts out of `state` for a pass to own, leaving the
     /// module absent until the pass puts them back.
     fn take_module_semantics(
@@ -2012,8 +2096,101 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             transpositions: Rc::clone(&state.transpositions),
             effect_decls: state.effect_decls.clone(),
             body_faults: BodyFaults::default(),
-            lost_writes: IndexSet::default(),
         }
+    }
+
+    /// The solver the decl passes ask, over the headers alone. A header may
+    /// itself name what an impl binds (`impl Takes<Self::Item> for Bar`), so
+    /// each round resolves every header against the round before's solver, the
+    /// first against none, until a round finds no fault or settles none. A
+    /// round resolves into copies, which it drops with its reports: the decl
+    /// passes resolve each header again, and report there.
+    fn header_solver(
+        state: &AnnotateState,
+        symbols: &'a SymbolTable,
+        modules: &'a IndexMap<ModuleSource, Module>,
+        newtypes: &[(DefId, &ast::Newtype)],
+        entry_module_source: &ModuleSource,
+        logger: &'a Logger<'a, H>,
+        snapshot: Option<&Semantics>,
+    ) -> Arc<SolverBridge> {
+        let _span = logger.span("elaborate/header_solver");
+        let mut before = None;
+        let mut left: IndexSet<String> = IndexSet::default();
+        let mut settled: IndexSet<String> = IndexSet::default();
+        loop {
+            let (solver, faults) = logger.withholding(|| {
+                Self::header_round_solver(
+                    state.header_round(before.take()),
+                    symbols,
+                    modules,
+                    newtypes,
+                    entry_module_source,
+                    logger,
+                    snapshot,
+                )
+            });
+            // A fault may appear only once the one hiding it is settled, so
+            // what counts is a fault gone, never how many are left. Each place
+            // is settled once, which bounds the rounds.
+            let known = settled.len();
+            settled.extend(left.difference(&faults).cloned());
+            if faults.is_empty() || (!left.is_empty() && settled.len() == known) {
+                return solver;
+            }
+            left = faults;
+            before = Some(solver);
+        }
+    }
+
+    /// The solver over the headers as `round` resolves them.
+    fn header_round_solver(
+        mut round: AnnotateState,
+        symbols: &'a SymbolTable,
+        modules: &'a IndexMap<ModuleSource, Module>,
+        newtypes: &[(DefId, &ast::Newtype)],
+        entry_module_source: &ModuleSource,
+        logger: &'a Logger<'a, H>,
+        snapshot: Option<&Semantics>,
+    ) -> Arc<SolverBridge> {
+        let sources = round.sorted_sources.clone();
+        // A pass owns its module's facts, and the state copied keeps its own.
+        for module_source in &sources {
+            if !is_snapshot_hit(snapshot, module_source) {
+                (round.module_semantics).insert(module_source.clone(), Rc::default());
+            }
+        }
+        Self::declare_and_publish_newtypes(
+            &mut round,
+            symbols,
+            newtypes,
+            entry_module_source,
+            logger,
+        );
+        for module_source in &sources {
+            if !is_snapshot_hit(snapshot, module_source) {
+                let module = modules.get(module_source).expect("module should exist");
+                let namespace_imports = round.namespace_imports(module_source);
+                Self::run_module_pass(
+                    &mut round,
+                    module_source,
+                    symbols,
+                    logger,
+                    entry_module_source,
+                    |elaborator| {
+                        elaborator.sem.imports.namespace_imports = namespace_imports;
+                        elaborator.annotate_module_headers(module, module_source.clone());
+                    },
+                );
+            }
+            Self::publish_impl_sigs(&mut round, module_source);
+            let sem = &round.module_semantics[module_source];
+            Rc::make_mut(&mut round.tysys.signatures)
+                .trait_sigs
+                .extend(sem.decls.trait_sigs.iter().map(|(d, s)| (*d, s.clone())));
+        }
+        Self::publish_data_decls(&mut round, &sources);
+        Arc::new(SolverBridge::build(&round.tysys, &sources))
     }
 
     /// Run the per-module decl pass, then the body walk that populates each
@@ -2064,42 +2241,27 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // pass emits, each without its faulted bodies.
         let mut reify_eligible: IndexSet<ModuleSource> = IndexSet::default();
 
-        // A signature names an associated type of a concrete type
-        // (`Self::Item` in `impl W<K>`), which an impl answers. Impl headers
-        // lower from their source alone, so the solver built over them picks
-        // that impl while the declarations it does not know yet resolve.
-        let headers = SolverBridge::build_over_written(&state.tysys, &state.sorted_sources);
-        state
-            .tysys
-            .type_table
-            .borrow_mut()
-            .set_solver(Arc::new(headers));
-
-        let resolutions = Rc::clone(&state.tysys.resolutions);
         let newtypes = NewtypeGraph::of(
             (modules.iter())
                 .filter(|(module_source, _)| !is_snapshot_hit(snapshot, module_source))
                 .flat_map(|(_, module)| &module.items),
-            &resolutions,
+            &state.tysys.resolutions,
         )
         .in_order();
-        for (module_source, declared) in by_module(&newtypes, &resolutions) {
-            Self::run_module_pass(
-                state,
-                module_source,
-                symbols,
-                logger,
-                &entry_module_source,
-                |elaborator| {
-                    elaborator.with_module_perspective_for(module_source, |elaborator| {
-                        elaborator.declare_newtypes(declared);
-                    });
-                },
-            );
-            let local = &state.module_semantics[module_source].decls.local;
-            let defs = declared.iter().map(|(def, _)| def);
-            Rc::make_mut(&mut state.tysys.data).publish(local, defs);
-        }
+        // A signature names an associated type of a concrete type
+        // (`Self::Item` in `impl W<K>`), which an impl answers, so a solver
+        // over the headers stands while the declarations resolve.
+        let headers = Self::header_solver(
+            state,
+            symbols,
+            modules,
+            &newtypes,
+            &entry_module_source,
+            logger,
+            snapshot,
+        );
+        state.tysys.type_table.borrow_mut().set_solver(headers);
+        Self::declare_and_publish_newtypes(state, symbols, &newtypes, &entry_module_source, logger);
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
         // resolve before any body walk, so bodies see complete decl
@@ -2111,12 +2273,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
             let module = modules.get(module_source).expect("module should exist");
 
-            let namespace_imports = state
-                .tysys
-                .trait_env
-                .namespace_imports(module_source)
-                .cloned()
-                .unwrap_or_default();
+            let namespace_imports = state.namespace_imports(module_source);
             // Imported function names (namespace type members already in scope).
             let mut imported_functions = IndexSet::default();
             for use_decl in module.use_decls() {
@@ -2171,12 +2328,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     elaborator.sem.imports.namespace_imports = namespace_imports;
                     elaborator.sem.decls.imported_functions = imported_functions;
                     elaborator.annotate_module_decls(module, module_source.clone());
-                    // What each trait declares of its associated types. The
-                    // elaborator builds one on asking, but a projection the
-                    // `TypeLookup` builds is read by the trait solver,
-                    // which cannot. Built once the module's declarations, and
-                    // so its namespace members, resolve.
-                    elaborator.register_assoc_type_sigs(module);
+                    // What each trait declares of its parameters and its
+                    // associated types. The elaborator builds one on asking,
+                    // but the trait solver, which reads them, cannot. Built
+                    // once the module's declarations, and so its namespace
+                    // members, resolve.
+                    elaborator.register_trait_types(module);
                 },
             );
             Self::publish_impl_sigs(state, module_source);
@@ -2255,11 +2412,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
             reject_constant_overrides(&signatures, &state.tysys, logger);
             let tysys = &state.tysys;
-            signatures.inherit_trait_param_defaults(tysys.resolutions.defs(), &|block, param| {
-                tysys
-                    .trait_env
-                    .in_impl_frame(block, param, &tysys.resolutions)
-            });
+            signatures.inherit_trait_method_decls(
+                tysys.resolutions.defs(),
+                &mut tysys.type_table.borrow_mut(),
+                &|block, param| {
+                    tysys
+                        .trait_env
+                        .in_impl_frame(block, param, &tysys.resolutions)
+                },
+            );
             state.tysys.signatures = Rc::new(signatures);
         }
         for (module_source, violation) in inherent_impl_overlaps(

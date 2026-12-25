@@ -570,13 +570,13 @@ impl String {
     /// Internal: shared reference to the string's bytes (stdlib use only).
     /// Caller must respect the `len()` boundary.
     internal fn internal_raw_bytes(&self) -> &Array<u8> {
-        return &self.repr as &Array<u8>;
+        yield &self.repr as &Array<u8>;
     }
 
     /// Internal: mutable reference to the string's bytes (stdlib use only).
     /// Caller must respect the `len()` boundary.
     internal fn internal_raw_bytes_mut(&mut self) -> &mut Array<u8> {
-        return &mut self.repr as &mut Array<u8>;
+        yield &mut self.repr as &mut Array<u8>;
     }
 
     /// Internal: wrap already-valid UTF-8 bytes as a `String` (stdlib use only).
@@ -693,7 +693,7 @@ impl String {
             return;
         }
         let start = self.internal_reserve_uninit(n);
-        builtin::array_copy(&mut self.repr as &mut Array<u8>, start, slice.internal_repr(), slice.internal_start(), n);
+        builtin::array_copy(&mut self.repr as &mut Array<u8>, start, &slice.internal_repr(), slice.internal_start(), n);
     }
 
     /// Returns an iterator over the UTF-8 bytes of the string.
@@ -1357,7 +1357,7 @@ impl StrSlice {
     /// The backing array and this view's offset into it (stdlib use only):
     /// what a byte-at-a-time reader needs to index without a bounds check.
     internal fn internal_raw_bytes(&self) -> &Array<u8> {
-        return self.repr;
+        yield self.repr;
     }
 
     internal fn internal_byte_offset(&self) -> i32 {

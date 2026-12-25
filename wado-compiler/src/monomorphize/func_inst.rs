@@ -1460,6 +1460,9 @@ impl Monomorphizer {
                 );
                 self.substitute_types_in_expr(value, substitution, type_table, local_count, locals);
             }
+            TirStmtKind::Yield { value } => {
+                self.substitute_types_in_expr(value, substitution, type_table, local_count, locals);
+            }
             TirStmtKind::TaskReturn { .. } => {
                 unreachable!("TaskReturn should be eliminated by synthesis before this phase")
             }
@@ -2599,7 +2602,7 @@ impl Monomorphizer {
             "a receiver awaiting substitution records each trait argument's type: {info:?}"
         );
         let args: Vec<FqTypeName> = self
-            .substitute_types(&info.trait_type_args[..spelled], substitution, type_table)
+            .substitute_type_run(&info.trait_type_args[..spelled], substitution, type_table)
             .into_iter()
             .map(|arg| type_table.fq_type_name(arg))
             .collect();
@@ -2953,7 +2956,7 @@ impl Monomorphizer {
         substitution: &TypeArgMap,
         type_table: &mut TypeTable,
     ) -> Vec<TypeId> {
-        self.substitute_types(&info.trait_type_args, substitution, type_table)
+        self.substitute_type_run(&info.trait_type_args, substitution, type_table)
     }
 
     /// Every slot of `template`'s block at `receiver`, where its trait reference
@@ -2975,16 +2978,8 @@ impl Monomorphizer {
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
         let referent = type_table.peel_spelled_refs(receiver);
         let mut slots = open_slots(&template, &receiver_args, type_table)?;
-        // A block on a reference is asked at that reference to the link of
-        // the referent's newtype chain the block names.
-        let link = type_table.link_at_impl_target(block, referent);
-        let asked_receiver = match type_table.get(type_table.impl_target_whole(block)) {
-            ResolvedType::Ref(_) => type_table.intern(ResolvedType::Ref(link)),
-            ResolvedType::MutRef(_) => type_table.intern(ResolvedType::MutRef(link)),
-            _ => referent,
-        };
         let ask = ImplAsk::Whole {
-            receiver: Some(asked_receiver),
+            receiver: Some(type_table.receiver_at_impl_target(block, referent)),
             trait_args: asked,
         };
         let solver = type_table.solver();
