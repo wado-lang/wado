@@ -845,8 +845,7 @@ pub enum CompilerItem {
     /// name are recorded so the type resolver can bind the name to the
     /// `ResolvedType::BuiltinArray` builtin.
     Array,
-    /// `Shared<T>` — the shared cell, declared definition-less
-    /// (`pub type Shared<T>;`) and bound to `ResolvedType::Shared`.
+    /// `Shared<T>` — the struct a copy of which is the same object.
     Shared,
 }
 
@@ -1886,7 +1885,8 @@ impl CompilerItem {
             | Self::CopyBuffer
             | Self::ReadInto
             | Self::ListView
-            | Self::LinearArray => CompilerItemKind::Struct,
+            | Self::LinearArray
+            | Self::Shared => CompilerItemKind::Struct,
             Self::Future
             | Self::FutureWritable
             | Self::Stream
@@ -2053,7 +2053,7 @@ impl CompilerItem {
             | Self::DeserializeVariantPayload
             | Self::DeserializeVariantEnd => CompilerItemKind::Method,
             Self::Tuple => CompilerItemKind::TupleFamily,
-            Self::Array | Self::Shared => CompilerItemKind::BuiltinType,
+            Self::Array => CompilerItemKind::BuiltinType,
             Self::OptionSome | Self::OptionNone | Self::ResultOk | Self::ResultErr => {
                 CompilerItemKind::VariantCase
             }

@@ -30,7 +30,7 @@ impl Index<i32> for Store {
     type Output = Kept;
 
     fn index(&self, _index: i32) -> &Kept {
-        *self.reads += 1;
+        self.reads.value += 1;
         yield &self.kept;
     }
 }
@@ -45,9 +45,9 @@ test "a field of the element is written in place" {
     let mut s = Store { kept: Kept { child: Tally { n: 0 } }, reads: Shared::new(0) };
     assert s[0].child.bump() == 100;
     assert s.kept.child.n == 100;
-    assert *s.reads == 0;
+    assert s.reads.value == 0;
     assert s[0].child.peek() == 100;
-    assert *s.reads == 1;
+    assert s.reads.value == 1;
 }
 
 fn bump_through<C: IndexMut<i32, Output = Kept>>(c: &mut C) -> i32 {
@@ -61,9 +61,9 @@ fn peek_through<C: IndexMut<i32, Output = Kept>>(c: &C) -> i32 {
 test "a bound declaring only IndexMut serves a written receiver and a read one" {
     let mut s = Store { kept: Kept { child: Tally { n: 0 } }, reads: Shared::new(0) };
     assert bump_through(&mut s) == 100;
-    assert *s.reads == 0;
+    assert s.reads.value == 0;
     assert peek_through(&s) == 100;
-    assert *s.reads == 1;
+    assert s.reads.value == 1;
 }
 
 struct Ledger {

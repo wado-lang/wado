@@ -73,13 +73,13 @@ impl<T: AnyBits> ListView<T> {
     pub fn at(&self, index: i32) -> T
         contract 0 <= index < self.len
     {
-        assert !*self.released, "a view is read only while it lives";
+        assert !self.released.value, "a view is read only while it lives";
         return builtin::load::<T>(self.ptr + index * builtin::size_of::<T>());
     }
 
     /// The elements, copied into a `List`.
     pub fn to_list(&self) -> List<T> {
-        assert !*self.released, "a view is read only while it lives";
+        assert !self.released.value, "a view is read only while it lives";
         return List::<T>::internal_loaded(self.ptr, self.len);
     }
 }
@@ -89,14 +89,14 @@ impl ListView<u8> {
     pub fn load_at<U: AnyBits>(&self, offset: i32) -> U
         contract 0 <= offset <= self.len - builtin::size_of::<U>()
     {
-        assert !*self.released, "a view is read only while it lives";
+        assert !self.released.value, "a view is read only while it lives";
         return builtin::load::<U>(self.ptr + offset);
     }
 }
 
 impl<T: AnyBits> Drop for ListView<T> {
     fn drop(self) {
-        *self.released = true;
+        self.released.value = true;
         if self.owned_bytes > 0 {
             let _ = builtin::realloc(self.ptr, self.owned_bytes, builtin::size_of::<T>(), 0);
         }
@@ -406,7 +406,7 @@ impl LinearArray<u8> {
             let Landing { at, started, lending } = set.wait().member;
             let mut settling = move started;
             let packed = settling.buffer.settle();
-            *lending = false;
+            lending.value = false;
             let landed = cm_packed_upper(packed);
             let array = &mut arrays[at];
             if landed > 0 {
@@ -434,7 +434,7 @@ impl LinearArray<u8> {
         let into = if full { ReadInto::fresh() } else { ReadInto::lent(self.block.ptr + self.len, room, lending) };
         let mut started = stream.begin_read(room, into);
         let packed = started.buffer.settle();
-        *lending = false;
+        lending.value = false;
         let landed = cm_packed_upper(packed);
         let items = &started.items;
         if landed > 0 {

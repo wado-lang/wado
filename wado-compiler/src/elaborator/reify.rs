@@ -63,7 +63,7 @@ use crate::elaborator::sem::types::{
     ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee,
     KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralConversion, LiteralFromCall,
     MethodDispatch, MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch,
-    dispatched_on_cell, dispatched_on_newtype, impl_self_layers, site_params, with_body_facts,
+    dispatched_on_newtype, impl_self_layers, site_params, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -3729,10 +3729,10 @@ impl<'a> Reify<'a> {
 
         let mut operand = self.reify_expr(&for_of.iterable, ctx, None);
         if operand.type_id != info.operand_type {
-            operand = self.as_walked(operand);
+            operand = self.unwrapped_reference(operand);
             assert_eq!(
                 operand.type_id, info.operand_type,
-                "only a cell or a newtype over a reference walks as another type"
+                "only a newtype over a reference walks as another type"
             );
         }
         let iter_type = info.iter_type;
@@ -3915,7 +3915,7 @@ impl<'a> Reify<'a> {
         let label = minted_name("for_of", ctx.fresh_serial());
         let mut head = Vec::new();
         let operand = self.reify_expr(&for_of.iterable, ctx, None);
-        let operand = self.as_walked(operand);
+        let operand = self.unwrapped_reference(operand);
         let container = bind_fresh(ctx, "walked", operand, &mut head);
         let (_, index) = bind_mut(ctx, "index", i32_const(0), LetStorage::Planned, &mut head);
         let ctx = &mut ctx.enter_label(label.clone());
@@ -4755,13 +4755,6 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// What a for-of walks `operand` as: a cell as its `&mut`, a newtype over
-    /// a reference as that reference, anything else as itself.
-    fn as_walked(&self, operand: TirExpr) -> TirExpr {
-        let operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
-        self.unwrapped_reference(operand)
-    }
-
     /// `expr` as the reference it is represented as, where its type is a
     /// newtype over one; itself otherwise.
     fn unwrapped_reference(&self, expr: TirExpr) -> TirExpr {
@@ -4795,11 +4788,6 @@ impl<'a> Reify<'a> {
         } else {
             (left, right)
         };
-        let left = receiver_of_impl(
-            left,
-            &dispatch.function_ref,
-            &mut self.tysys.type_table.borrow_mut(),
-        );
         let self_layers = impl_self_layers(
             &dispatch.function_ref,
             left.type_id,
@@ -5842,7 +5830,6 @@ impl<'a> Reify<'a> {
         func: &FunctionRef,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        let receiver = receiver_of_impl(receiver, func, &mut self.tysys.type_table.borrow_mut());
         let self_layers = impl_self_layers(func, receiver.type_id, &self.tysys.type_table.borrow());
         self.adjust_receiver(receiver, self_kind, self_layers, ctx)
     }
@@ -8487,9 +8474,7 @@ impl<'a> Reify<'a> {
             // elaborator's `lookup_field_type`: `&Point`, `&mut Point`, a
             // newtype `Location = Point`, and chained newtypes / `&Location`
             // all resolve their fields against the ultimate underlying struct.
-            ResolvedType::Ref(inner)
-            | ResolvedType::MutRef(inner)
-            | ResolvedType::Shared(inner) => {
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
                 return self.lookup_struct_field_index(inner, field_name);
             }
             ResolvedType::Newtype { base_type, .. } => {
@@ -10725,16 +10710,6 @@ fn adjust_receiver_for_self_kind(
         return deref_to_layers(receiver, held, &tt);
     }
     to_layers_of(deref_to_layers(receiver, held - 1, &tt), target, &tt)
-}
-
-/// `receiver` as the receiver of `func`: read through its cells to the `&mut`
-/// of what they hold where `func` is a method of that, since the callee's
-/// `Self` is read from the receiver.
-fn receiver_of_impl(receiver: TirExpr, func: &FunctionRef, type_table: &mut TypeTable) -> TirExpr {
-    if dispatched_on_cell(func, receiver.type_id, type_table) {
-        return receiver;
-    }
-    tir::through_cells(receiver, type_table)
 }
 
 /// What a branch of a construct yielding `recorded` is reified against: the
