@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798180338103,
+  "lastUpdate": 1798189150397,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100377,6 +100377,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b1e36bdb3889b9f0f2cd80f23be7b65fd97241f9"
         },
         "date": 1798180337030,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26326,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343227,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b6ff382b3324df8e495c7095e8707556356fb351",
+          "message": "Merge pull request #3238 from wado-lang/loam-benchmark-20261224\n\nfix(serve): keep wado serve's throughput on wasmtime 52",
+          "timestamp": "2026-12-25T17:40:58+09:00",
+          "tree_id": "40793b407d7ab51acc338f800460dfb2cd4428eb",
+          "url": "https://github.com/wado-lang/wado/commit/b6ff382b3324df8e495c7095e8707556356fb351"
+        },
+        "date": 1798189149529,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
