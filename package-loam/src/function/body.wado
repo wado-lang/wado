@@ -176,6 +176,17 @@ impl Decomposed {
         return Result::Ok(numbers);
     }
 
+    /// The floats operand `index` holds, which the build must know.
+    internal fn floats_of(&self, index: i32) -> Result<List<f32>, String> {
+        let site = self.node.site();
+        let input = self.node.inputs[index];
+        return match self.known[index] {
+            Some({ elements: Floats(values), .. }) => Result::Ok(values),
+            Some(_) => Result::Err(`${site}: operand ${input} holds no floats`),
+            null => Result::Err(`${site}: ${known_at_run_time(&input)}`),
+        };
+    }
+
     internal fn attr(&mut self, name: String) -> Option<Attr> {
         self.read.push(name);
         return self.node.attr(name);
@@ -191,6 +202,10 @@ impl Decomposed {
 
     internal fn ints_attr(&mut self, name: String) -> Result<List<i64>, String> {
         return self.noted(name, self.node.ints_attr(name));
+    }
+
+    internal fn floats_attr(&mut self, name: String) -> Result<List<f32>, String> {
+        return self.noted(name, self.node.floats_attr(name));
     }
 
     internal fn string_attr(&mut self, name: String) -> Result<String, String> {
@@ -538,6 +553,15 @@ impl FunctionBody {
         let within = self.wrapped(positions, &period);
         let mirrored = self.binary(_::Sub, &period, &within);
         return self.node(_::Where, [self.binary(_::Less, &last, &within), mirrored, within], []);
+    }
+
+    /// `positions`, an axis of `extent` mirrored on its two edges in both
+    /// directions, so that its first and last elements repeat.
+    internal fn repeated_back(&mut self, positions: &String, extent: &String) -> String {
+        let period = self.binary(_::Add, extent, extent);
+        let within = self.wrapped(positions, &period);
+        let mirrored = self.binary(_::Sub, &self.binary(_::Sub, &period, &self.whole(1)), &within);
+        return self.node(_::Where, [self.binary(_::Less, &within, extent), within, mirrored], []);
     }
 
     /// The elements of `x` at `coordinates` along its first axes, one for each,

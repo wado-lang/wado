@@ -530,6 +530,11 @@ impl Node {
         return self.attr_at(name, null)?.ints();
     }
 
+    /// `int_attr` for a list of floats.
+    pub fn floats_attr(&self, name: String) -> Result<List<f32>, AttrError> {
+        return self.attr_at(name, null)?.floats();
+    }
+
     /// `int_attr` for a float attribute.
     pub fn float_attr(&self, name: String) -> Result<f32, AttrError> {
         return self.attr_at(name, null)?.float();
@@ -575,6 +580,27 @@ internal fn default_holder(declared: &AttributeForm, values: List<String>) -> At
 /// its target shape. No kernel computes in these, so none is ever a weight.
 pub fn is_build_time(dtype: &String) -> bool {
     return *dtype == "int64" || *dtype == "int32" || *dtype == "bool";
+}
+
+/// Whether initializer `name`, of `dtype`, is read at build time by `nodes`,
+/// the graph's: one of a type that always is, or the floats that shape what an
+/// operator gives. Any other is a weight.
+pub fn is_read_at_build(name: &String, dtype: &String, nodes: &List<Node>) -> bool {
+    return is_build_time(dtype)
+        || nodes
+            .into_iter()
+            .any(
+                |n| shaping_operands(n.op).into_iter().any(|i| i < n.inputs.len() && n.inputs[i] == *name),
+            );
+}
+
+/// The float operands of `op` that its output's extents follow from.
+fn shaping_operands(op: OnnxOp) -> List<i32> {
+    return match op {
+        _::Resize => [1, 2],
+        _::Upsample => [1],
+        _ => [],
+    };
 }
 
 /// A graph of `N`: the ONNX nodes a reader gives, or the core operations stage

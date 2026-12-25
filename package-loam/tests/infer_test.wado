@@ -1815,6 +1815,45 @@ test "a MaxUnpool refuses a window it was not given and indices of another shape
     assert refused("kernel_shape = [2, 2]", "1, 2, 6") == "Y = MaxUnpool: operand 1 has rank 3 and the operator reads rank 4";
 }
 
+/// `node` over an image `X` that the run sizes, with `S` a float initializer of
+/// `scales` and `Like` an image to match.
+fn resizing(node: String, scales: String = "1.0, 1.0, 2.0, 0.5") -> String {
+    return `g (float[1, C, H, W] X, float[1, C, P, Q] Like, float[4] Late) => (float[?, ?, ?, ?] Y)
+        <float[4] S = {${scales}}> {
+        Z = Shape (Like)
+        Y = ${node}
+    }`;
+}
+
+test "a Resize of an image the run sizes scales its extents or takes another's" {
+    let shapes: List<String> = [
+        y_axes(resizing(`Resize <mode = "linear"> (X, "", S)`)).unwrap(),
+        y_axes(resizing(`Resize <mode = "cubic"> (X, "", "", Z)`)).unwrap(),
+        y_axes(`<ir_version: 7, opset_import: ["" : 9]> ${resizing(`Upsample (X, S)`)}`).unwrap(),
+    ];
+    assert shapes == ["X0=1,C=C,Y2=2 * H,Y3=floor(W / 2)", "X0=1,C=C,Y2=P,Y3=Q", "X0=1,C=C,Y2=2 * H,Y3=floor(W / 2)"], `${shapes:?}`;
+}
+
+test "a Resize refuses what only the run could shape" {
+    let late = refused(resizing(`Resize (X, "", Late)`));
+    assert late == "Y = Resize: operand Late is computed at run time, and the build reads it";
+    let uneven = refused(resizing(`Resize (X, "", S)`, "1.0, 1.0, 0.7, 1.0"));
+    assert uneven == "Y = Resize: only the run knows how long H is, scaled by 0.7";
+    let filter = refused(resizing(`Resize <mode = "linear", antialias = 1> (X, "", "", Z)`));
+    assert filter == "Y = Resize: only the run knows how far antialias stretches the filter";
+    let kept = refused(resizing(`Resize <keep_aspect_ratio_policy = "not_larger"> (X, "", "", Z)`));
+    assert kept == "Y = Resize: only the run knows C, and the build reads it";
+}
+
+test "a GridSample refuses a grid of another batch or rank" {
+    let refused = |grid: String| refused(
+        `g (float[2, 3, 4, 5] X, float[${grid}] G) => (float[?, ?, ?, ?] Y) { Y = GridSample (X, G) }`,
+    );
+    assert refused("1, 4, 4, 2") == "Y = GridSample: axis 0 of G must be axis 0 of X, and it is not";
+    assert refused("2, 4, 4, 3") == "Y = GridSample: the last axis of G must hold 2 coordinates";
+    assert refused("2, 4, 2") == "Y = GridSample: operand 1 has rank 3 and the operator reads rank 4";
+}
+
 test "a ConvTranspose refuses what it cannot pad" {
     let given = "float[1, 4, H, 5] X, float[4, 2, 3, 3] K";
     let refused = |attrs: String| refused(

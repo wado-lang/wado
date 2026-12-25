@@ -3,6 +3,7 @@ use onnx from "../src/onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
+use { Elements } from "../src/graph.wado";
 use { Slim, leave_weights } from "../src/onnx_stream.wado";
 use { read } from "../src/onnx_proto.wado";
 
@@ -46,15 +47,26 @@ fn typed(t: onnx::TensorProtoDataType) -> Option<i32> {
 
 fn weight(name: String, raw: ByteList) -> onnx::TensorProto {
     return onnx::TensorProto {
-        dims: [2],
+        dims: [raw.len() as i64 / 4],
         data_type: typed(Float),
         name: Option::Some(name),
         raw_data: Option::Some(raw),
     };
 }
 
-global V: ByteList = b"\x00\x00\x80\x3f\x00\x00\x00\x40";
-global W: ByteList = b"\x00\x00\x40\x40\x00\x00\x80\x40";
+/// Weights past the length the walk keeps in the model.
+global V: ByteList = repeated(b"\x00\x00\x80\x3f\x00\x00\x00\x40");
+global W: ByteList = repeated(b"\x00\x00\x40\x40\x00\x00\x80\x40");
+/// The scales 1, 1, 2 and 2.
+global SCALES: ByteList = b"\x00\x00\x80\x3f\x00\x00\x80\x3f\x00\x00\x00\x40\x00\x00\x00\x40";
+
+fn repeated(raw: ByteList) -> ByteList {
+    let mut all: ByteList = [];
+    for let _ of 0..<9 {
+        all.extend(&raw);
+    }
+    return all;
+}
 
 fn model() -> ByteList {
     return grog::encode(&onnx::ModelProto {
@@ -98,9 +110,9 @@ test "a raw data ahead of the data type saying it is a weight's is kept" {
     // `raw_data` comes first.
     let mut tensor = grog::encode(&onnx::TensorProto { raw_data: Option::Some(V) });
     tensor.extend(&grog::encode(&onnx::TensorProto {
-        dims: [2],
         data_type: typed(Float),
         name: Option::Some("V"),
+        dims: [V.len() as i64 / 4],
     }));
     let mut graph: ByteList = [5 << 3 | 2, tensor.len() as u8];
     graph.extend(&tensor);
@@ -110,6 +122,32 @@ test "a raw data ahead of the data type saying it is a weight's is kept" {
 
     assert slim.ranges.is_empty();
     assert read(&slim.model).unwrap().initializers[0].data == Option::Some(V);
+}
+
+test "the floats that shape an output are kept, and read at build time" {
+    let slim = walked(grog::encode(&onnx::ModelProto {
+        graph: Option::Some(onnx::GraphProto {
+            node: [
+                onnx::NodeProto {
+                    op_type: Option::Some("Resize"),
+                    input: ["X", "", "S"],
+                    output: ["Y"],
+                },
+            ],
+            initializer: [
+                weight("S", SCALES),
+                weight("W", W),
+            ],
+        }),
+        opset_import: [
+            onnx::OperatorSetIdProto { version: Option::Some(13) },
+        ],
+    })).unwrap();
+
+    assert slim.ranges.len() == 1 && slim.ranges.contains_key("W");
+    let graph = read(&slim.model).unwrap();
+    assert graph.constants["S"].elements == Elements::Floats([1.0, 1.0, 2.0, 2.0]);
+    assert graph.initializers.len() == 1 && graph.initializers[0].name == "W";
 }
 
 test "a wire type protobuf does not define names itself, not a group" {

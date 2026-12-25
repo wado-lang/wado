@@ -60,9 +60,8 @@ beside the roadmap and holds no item up.
      `Pack` and `Unpack`, `Tile` along one axis, as before opset 6, and
      `CenterCropPad` where a symbolic length decides whether it crops or pads,
      which it refuses.
-   - Convolution, pooling and images: `DeformConv`, `MaxRoiPool`, `Resize`,
-     `Upsample`, `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression`
-     and `ImageDecoder`.
+   - Convolution, pooling and images: `DeformConv`, `MaxRoiPool`,
+     `RoiAlign`, `NonMaxSuppression` and `ImageDecoder`.
    - Attention and its parts: `Attention`, `RotaryEmbedding`,
      `GroupedMatMul`, `LinearAttention` with each of its update rules,
      and `CausalConvWithState`. The cases cover each with and without a past

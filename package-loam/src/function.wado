@@ -21,6 +21,7 @@ use {
     shrink,
     summed,
 } from "./function/elementwise.wado";
+use { affine_grid, grid_sample, resize, upsample } from "./function/image.wado";
 use {
     gather_elements,
     gather_nd,
@@ -207,6 +208,10 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Trilu, needed: 1, stretched: [], write: trilu },
     Function { op: _::EyeLike, needed: 1, stretched: [], write: eye_like },
     Function { op: _::LRN, needed: 1, stretched: [], write: lrn },
+    Function { op: _::Resize, needed: 1, stretched: [], write: resize },
+    Function { op: _::Upsample, needed: 1, stretched: [], write: upsample },
+    Function { op: _::AffineGrid, needed: 2, stretched: [], write: affine_grid },
+    Function { op: _::GridSample, needed: 2, stretched: [], write: grid_sample },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

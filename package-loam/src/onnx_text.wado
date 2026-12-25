@@ -25,6 +25,7 @@ use {
     check_element_count,
     constant_without_values,
     is_build_time,
+    is_read_at_build,
     is_float_word,
     parameters,
     push_element,
@@ -93,6 +94,9 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
     let mut initializers: List<ValueInfo> = [];
     let mut constants = HashMap::<String, Known>::new();
     let mut nodes: List<Node> = [];
+    if let Some(list) = first_child_of_kind(s, graph, onnx::NodeKind::nodes) {
+        nodes = read_nodes(s, toks, list)?;
+    }
     for let c of children(s, graph) {
         if !s.is_node(c) {
             continue;
@@ -108,14 +112,12 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
                 if static_extents(&info.rank) matches { null } {
                     return Result::Err(`${info.name}: an initializer's extents are integers`);
                 }
-                if is_build_time(&info.dtype) {
+                if is_read_at_build(&info.name, &info.dtype, &nodes) {
                     constants[info.name] = read_known(s, toks, vi, &info)?;
                 } else {
                     initializers.push(info);
                 }
             }
-        } else if kind == onnx::NodeKind::nodes {
-            nodes = read_nodes(s, toks, c)?;
         }
     }
     return Result::Ok(Graph {
