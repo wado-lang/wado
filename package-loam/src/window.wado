@@ -1,7 +1,7 @@
 //! A sliding window's geometry, which `Conv` and the pools share: the
 //! attributes ONNX gives both, and the output extents they imply.
 
-use { AttrError, Node } from "./graph.wado";
+use { AttrError, Node, absent } from "./graph.wado";
 use { Condition, Poly, owe } from "./poly.wado";
 
 /// A window as stage 0 reads it. The input's spatial extents may be symbolic,
@@ -100,6 +100,15 @@ fn diff(a: &Poly, b: &Poly) -> Poly {
 
 fn times(a: &Poly, b: &Poly) -> Poly {
     return a.try_mul(b).unwrap();
+}
+
+/// The `kernel_shape` of a pool over `spatial` axes, which has no weight to read
+/// it off.
+pub fn pool_kernel(node: &Node, spatial: i32) -> Result<List<i32>, AttrError> {
+    if node.attr("kernel_shape") matches { null } {
+        return Result::Err(absent("kernel_shape"));
+    }
+    return ints(node, "kernel_shape", spatial, 1);
 }
 
 /// An integer list attribute of `count` entries no smaller than `least`, each

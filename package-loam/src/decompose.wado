@@ -18,7 +18,7 @@ use {
     shape_span,
     slice_bounds,
 } from "./fold.wado";
-use { AttrError, Known, Node, Origin, absent } from "./graph.wado";
+use { AttrError, Known, Node, Origin } from "./graph.wado";
 use {
     AttentionOperands,
     AttentionOptions,
@@ -65,7 +65,7 @@ use { Condition, Poly } from "./poly.wado";
 use { OPERATORS } from "./schema.wado";
 use { Accumulation, Binary, Fold, RunningFold } from "./runtime/hlo.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
-use { Geometry, ints, window_over } from "./window.wado";
+use { Geometry, pool_kernel, window_over } from "./window.wado";
 
 /// Whether `node` is one Loam reads, with the outputs it may name and the
 /// operands it needs.
@@ -710,10 +710,7 @@ fn window_of(node: &Node, scope: &Checked, owed: &mut List<Condition>) -> Result
         };
         spatial_extents(&extents);
     } else {
-        if node.attr("kernel_shape") matches { null } {
-            return attr_read(node, Result::Err(absent("kernel_shape")));
-        }
-        attr_read(node, ints(node, "kernel_shape", spatial.len(), 1))?;
+        attr_read(node, pool_kernel(node, spatial.len()))?;
     };
     // `Conv` declares no `ceil_mode`, and keeps only the windows that fit.
     let ceil = node.declares("ceil_mode") && int_attr(node, "ceil_mode")? != 0;

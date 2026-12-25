@@ -404,6 +404,10 @@ test "AveragePool with ceil_mode counts its padding and nothing past it" {
     agrees_on_cpu::<cases::AveragePoolCountedCeilCase>();
 }
 
+test "AveragePool with ceil_mode counts no window that starts in the trailing pad" {
+    agrees_on_cpu::<cases::AveragePoolCountedDroppedCase>();
+}
+
 test "AveragePool with VALID keeps no partial window, whatever ceil_mode says" {
     agrees_on_cpu::<cases::AveragePoolValidCeilCase>();
 }
@@ -486,6 +490,10 @@ test "ConvTranspose strided and dilated, with output_padding" {
 
 test "ConvTranspose padded to its output_shape" {
     agrees_on_cpu::<cases::ConvTransposeOutputShapeCase>();
+}
+
+test "ConvTranspose padded to its output_shape pads the end more before opset 11" {
+    agrees_on_cpu::<cases::ConvTransposeOutputShapeBefore11Case>();
 }
 
 test "ConvTranspose with SAME_UPPER pads the end more" {

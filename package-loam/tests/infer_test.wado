@@ -1795,6 +1795,26 @@ test "the pools and the undone windows compute over a batch and an image the run
     ], `${shapes:?}`;
 }
 
+test "an AveragePool that counts its padding owes no more than a MaxPool" {
+    let owed = |node: String| owed_by(
+        `g (float[1, 1, H, W] X) => (float[?, ?, ?, ?] Y) {
+        Y = ${node}, kernel_shape = [2, 2], strides = [2, 2], pads = [1, 1, 1, 1]> (X)
+    }`,
+    );
+    let greatest = owed("MaxPool <ceil_mode = 1");
+    let mean = owed("AveragePool <ceil_mode = 1, count_include_pad = 1");
+    assert mean.len() == greatest.len(), `${mean:?} ${greatest:?}`;
+}
+
+test "a MaxUnpool refuses a window it was not given and indices of another shape" {
+    let refused = |attrs: String, indices: String| refused(
+        `g (float[1, 2, 2, 3] X, int64[${indices}] I) => (float[?, ?, ?, ?] Y) { Y = MaxUnpool <${attrs}> (X, I) }`,
+    );
+    assert refused("strides = [2, 2]", "1, 2, 2, 3") == "Y = MaxUnpool: attribute kernel_shape is absent and the operator reads it";
+    assert refused("kernel_shape = [2, 2]", "1, 2, 3, 2") == "Y = MaxUnpool: axis 2 of I must be axis 2 of X, and it is not";
+    assert refused("kernel_shape = [2, 2]", "1, 2, 6") == "Y = MaxUnpool: operand 1 has rank 3 and the operator reads rank 4";
+}
+
 test "a ConvTranspose refuses what it cannot pad" {
     let given = "float[1, 4, H, 5] X, float[4, 2, 3, 3] K";
     let refused = |attrs: String| refused(

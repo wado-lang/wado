@@ -15665,6 +15665,38 @@ impl OperatorCase for AveragePoolCountedCeilCase {
     }
 }
 
+use AveragePoolCountedDroppedGraph from "./AveragePoolCountedDropped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AveragePoolCountedDroppedCase {
+}
+
+impl OperatorCase for AveragePoolCountedDroppedCase {
+    fn oracle() -> String {
+        return #include_str("./AveragePoolCountedDropped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AveragePoolCountedDroppedGraph::Model::new(AveragePoolCountedDroppedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(AveragePoolCountedDroppedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AveragePoolCountedDroppedGraph::Params::embedded(cpu);
+        let output = AveragePoolCountedDroppedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use AveragePoolHalfGraph from "./AveragePoolHalf.onnx"
     with {
         type: "onnx",
@@ -15944,6 +15976,45 @@ impl OperatorCase for ConvTransposeOutputShapeCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ConvTransposeOutputShapeGraph::Params::embedded(cpu);
         let output = ConvTransposeOutputShapeGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ConvTransposeOutputShapeBefore11Graph from "./ConvTransposeOutputShapeBefore11.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConvTransposeOutputShapeBefore11Case {
+}
+
+impl OperatorCase for ConvTransposeOutputShapeBefore11Case {
+    fn oracle() -> String {
+        return #include_str("./ConvTransposeOutputShapeBefore11.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConvTransposeOutputShapeBefore11Graph::Model::new(
+            ConvTransposeOutputShapeBefore11Graph::Params::embedded(backend),
+        );
+        return Computed::floats(ConvTransposeOutputShapeBefore11Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ConvTransposeOutputShapeBefore11Graph::Params::embedded(cpu);
+        let output = ConvTransposeOutputShapeBefore11Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &params);
         return Computed::floats(cpu.download(&output));

@@ -47,6 +47,28 @@ fn unpool_exact(_: &Spec, given: &Named) -> Values {
     }
 }
 
+/// `ConvTranspose` of 3 by 3 by a 3 by 3 kernel and a stride of 2 into 6 by 5,
+/// before opset 11: `If (auto_pads != SAME_UPPER): pads[start_i] =
+/// total_padding[i]/2`, which are 0 of 1 and 1 of 2, where onnxruntime splits the
+/// first as opset 11 does.
+fn shaped_exact(_: &Spec, given: &Named) -> Values {
+    let (_, x) = operand(given, "A");
+    let (_, w) = operand(given, "W");
+    let [x, w] = [x.floats(), w.floats()];
+    let mut data = vec![0.0; 30];
+    for at in 0..81 {
+        let [row, col, k, l] = [at / 27, at / 9 % 3, at / 3 % 3, at % 3];
+        let [y, z] = [2 * row + k, 2 * col + l];
+        if y < 6 && (1..6).contains(&z) {
+            data[y * 5 + z - 1] += x[row * 3 + col] * w[k * 3 + l];
+        }
+    }
+    Values {
+        dims: vec![1, 1, 6, 5],
+        data: Elements::Float(data),
+    }
+}
+
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     pools(add);
     transposed(add);
@@ -124,7 +146,22 @@ fn pools(add: &mut impl FnMut(&str, Spec)) {
         "AveragePoolCountedCeil",
         average(
             &[1, 1, 4, 5],
-            &[three.clone(), by_two, around.clone(), ceil, counted],
+            &[
+                three.clone(),
+                by_two.clone(),
+                around.clone(),
+                ceil.clone(),
+                counted.clone(),
+            ],
+        )
+        .opset(19),
+    );
+    // A third window along each axis would start in the trailing pad.
+    add(
+        "AveragePoolCountedDropped",
+        average(
+            &[1, 1, 3, 3],
+            &[two.clone(), by_two, around.clone(), ceil, counted],
         )
         .opset(19),
     );
@@ -191,6 +228,16 @@ fn transposed(add: &mut impl FnMut(&str, Spec)) {
             &[1, 1, 3, 3],
             &[by_two.clone(), ("output_shape", ints(&[6, 5]))],
         ),
+    );
+    add(
+        "ConvTransposeOutputShapeBefore11",
+        transposed(
+            &[1, 1, 3, 3],
+            &[1, 1, 3, 3],
+            &[by_two.clone(), ("output_shape", ints(&[6, 5]))],
+        )
+        .opset(9)
+        .exact(shaped_exact),
     );
     for mode in ["SAME_UPPER", "SAME_LOWER", "VALID"] {
         add(

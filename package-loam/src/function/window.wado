@@ -3,7 +3,7 @@
 
 use { Attr } from "../graph.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { ints } from "../window.wado";
+use { ints, pool_kernel } from "../window.wado";
 use { Decomposed, FunctionBody, int_holder, ints_holder } from "./body.wado";
 
 /// The attributes that place a pool's window.
@@ -37,7 +37,15 @@ internal fn average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -
             around = window.into_iter().filter(|a| a.name != "pads").collect();
         }
         let ones = body.binary(_::Expand, &body.constant(1.0), &body.joined([body.ints([1, 1]), held]));
-        y = body.binary(_::Div, &y, &body.node(_::AveragePool, [ones], around));
+        let mut share = body.node(_::AveragePool, [ones], around);
+        if counted {
+            // Without `pads` to drop it by, one more window may follow.
+            for let axis of 2..<spatial + 2 {
+                let kept = body.counted_to(0, &body.extents(&y, axis as i64, Option::Some(axis as i64 + 1)));
+                share = body.node(_::Gather, [share, kept], [int_holder("axis", axis as i64)]);
+            }
+        }
+        y = body.binary(_::Div, &y, &share);
     }
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
@@ -50,7 +58,7 @@ internal fn lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
     let given = node.inputs[0];
     let p = decomposed.norm_order()?;
     let window = window_attrs(decomposed);
-    let count = listed(decomposed, "kernel_shape", spatial_axes(decomposed)?, 1)?
+    let count = decomposed.noted("kernel_shape", pool_kernel(&node, spatial_axes(decomposed)?))?
         .into_iter()
         .fold(1.0 as f32, |count, k| count * k as f32);
     body.computes_in(ElementKind::F32);
@@ -155,6 +163,9 @@ fn transposed_pads(
     if !mode matches { "NOTSET" | "VALID" | "SAME_UPPER" | "SAME_LOWER" } {
         return Result::Err(`${site}: auto_pad ${mode} is none of NOTSET, VALID, SAME_UPPER and SAME_LOWER`);
     }
+    // Before opset 11 an `output_shape` splits an odd padding the other way: "If
+    // (auto_pads != SAME_UPPER): pads[start_i] = total_padding[i]/2".
+    let reversed = decomposed.since < 11 && shape matches { Some(_) };
     for let i of 0..<spatial {
         if shape matches { Some(_) } || mode matches { "SAME_UPPER" | "SAME_LOWER" } {
             // Past `stride * input_size`.
@@ -170,7 +181,7 @@ fn transposed_pads(
                 null => past,
             };
             let half = total / 2;
-            cuts[i] = if mode == "SAME_UPPER" { half } else { total - half };
+            cuts[i] = if (mode == "SAME_UPPER") != reversed { half } else { total - half };
             cuts[spatial + i] = total - cuts[i];
         } else if mode == "VALID" {
             cuts[i] = 0;
@@ -279,16 +290,21 @@ internal fn col2im(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
 internal fn max_unpool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let spatial = spatial_axes(decomposed)?;
-    let kernel = listed(decomposed, "kernel_shape", spatial, 1)?;
+    let kernel = decomposed.noted("kernel_shape", pool_kernel(&node, spatial))?;
     let strides = listed(decomposed, "strides", spatial, 1)?;
     let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+    // "Dimensions must be the same as input tensor X."
+    decomposed.ranked(1, spatial + 2)?;
+    for let axis of 0..<spatial + 2 {
+        decomposed.fitted([1, axis], [0, axis], _::Equal)?;
+    }
     let x = node.inputs[0];
     let shape = if node.has_operand(2) {
         node.inputs[2];
     } else {
         let mut past: List<i64> = [];
         for let i of 0..<spatial {
-            past.push(kernel[i] - strides[i] - pads[i] - pads[spatial + i]);
+            past.push(kernel[i] as i64 - strides[i] - pads[i] - pads[spatial + i]);
         }
         let stepped = body.binary(_::Mul, &body.extents(&x, 2, null), &body.ints(strides));
         body.joined([
