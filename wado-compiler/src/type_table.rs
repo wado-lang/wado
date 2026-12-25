@@ -8158,8 +8158,7 @@ impl DeclaredBound {
 /// Whether each of `a` is the same as one of `b`, and each of `b` as one of
 /// `a`.
 fn same_sets<T>(a: &[T], b: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
-    a.iter().all(|a| b.iter().any(|b| same(a, b)))
-        && b.iter().all(|b| a.iter().any(|a| same(a, b)))
+    a.iter().all(|a| b.iter().any(|b| same(a, b))) && b.iter().all(|b| a.iter().any(|a| same(a, b)))
 }
 
 /// The `Item = i32` in a bound `Holder<Item = i32>`, or the `Item: Ord` in

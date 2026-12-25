@@ -915,8 +915,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         arg_types: &[TypeId],
     ) -> (Option<TypeId>, Vec<TypeId>) {
         let link = owner.decl();
-        let link_type =
-            (head.ty).map(|ty| self.tysys.type_table.borrow().inherited_base(ty, link));
+        let link_type = (head.ty).map(|ty| self.tysys.type_table.borrow().inherited_base(ty, link));
         let (at_link, _) = self.at_inherited_base(head.key.decl(), link, arg_types, None);
         (link_type, at_link)
     }

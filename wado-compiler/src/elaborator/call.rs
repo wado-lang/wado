@@ -1096,6 +1096,13 @@ impl TypeSystem {
             .map(|(&id, &arg)| (ParamRef::of(id.owner, table.param_name(id)), arg))
             .collect()
     }
+    /// What `trait_frame` binds the trait's `Self` to, the slot
+    /// [`Self::trait_space`] leaves out.
+    fn trait_self_in(trait_frame: &TypeArgMap) -> Option<TypeId> {
+        (trait_frame.iter())
+            .find(|(id, _)| id.index == 0)
+            .map(|(_, &target)| target)
+    }
 
     /// The signature of the function type `type_id` is, behind any references
     /// or fn-type newtypes such as `type Handler = fn(...);`. A parameter
@@ -2309,14 +2316,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect();
             // A receiver written without its arguments takes them from the
             // block's target, unless it is a newtype inheriting the static.
-            let block_target = (trait_frame.iter())
-                .find(|(id, _)| id.index == 0)
-                .map(|(_, &target)| self.instantiate_type(target, inst))
+            let block_target = TypeSystem::trait_self_in(&trait_frame)
+                .map(|target| self.instantiate_type(target, inst))
                 .filter(|&target| {
                     let table = self.tysys.type_table.borrow();
-                    static_method_receiver.is_some_and(|receiver| {
-                        receiver.key().decl() == table.nominal_def(target)
-                    })
+                    static_method_receiver
+                        .is_some_and(|receiver| receiver.key().decl() == table.nominal_def(target))
                 });
             inst.links = Some(SlotLinks {
                 owners: slot_decls,
