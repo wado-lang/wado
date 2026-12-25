@@ -42,13 +42,12 @@ mise install
 mise run setup-git
 """
 
-# `.gitattributes` names this driver for the fuel baseline, which CI's tidy job
-# records again, so a merge takes the other side's copy rather than stopping on
-# a conflict that only recording again resolves. Git keeps a driver in its
-# config, not in the tree, and merges with conflict markers where none is
-# configured.
+# `.gitattributes` names this driver for the files CI's tidy job records again,
+# so a merge takes the other side's copy rather than stopping on a conflict that
+# only recording again resolves. Git keeps a driver in its config, not in the
+# tree, and merges with conflict markers where none is configured.
 [tasks.setup-git]
-description = "Configure the git merge driver the fuel baseline uses"
+description = "Configure the git merge driver the regenerated baselines use"
 run = "git config merge.regenerated.driver 'cp %B %A'"
 
 [tasks.on-task-done]
@@ -472,7 +471,7 @@ mise run test-stdlib "${1:-O2}" \
 # Both baselines move with the compiler and the stdlib, so one task rewrites
 # them, and a branch reaching either commits both.
 [tasks.update-baselines]
-description = "Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks)"
+description = "Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the released packages' profiles again"
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
@@ -481,11 +480,17 @@ cp build/coverage/baseline.json tools/stdlib-coverage.json
 mise run update-fuel
 """
 
-# Split from the coverage baseline, which a change answers for: this only
-# records what the code does, so CI's tidy job runs this on every pull request.
+# Split from the coverage baseline, which a change answers for: these only
+# record what the code does, so CI's tidy job runs this on every pull request.
+# `package-gale-highlight-html` is released, so it commits its profile.
 [tasks.update-fuel]
-description = "Measure the `test \"fuel\"` regions of benchmark/ at -O2, and rewrite benchmark/fuel.json"
-run = "./tools/exclusive.sh test-fuel node benchmark/fuel.ts write"
+description = "Record the released packages' profiles (pgo/default.pgo) again, then rewrite benchmark/fuel.json"
+run = """
+#!/usr/bin/env bash
+set -xe -o pipefail
+tools/dev-bin.sh wado test --pgo package-gale-highlight-html
+./tools/exclusive.sh test-fuel node benchmark/fuel.ts write
+"""
 
 [tasks.test-log-levels]
 description = "Run the core:log tier tests at one optimization level, each file at the tier-1 level it needs"

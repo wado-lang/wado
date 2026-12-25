@@ -37,8 +37,8 @@ where profile-guided optimization should prove itself first.
 ## Decision
 
 A package states its real workload as tests marked `#[workload]`. Running them
-records how often each region ran into a profile, and the package commits it.
-Every later compile reads the profile and marks each
+records how often each region ran into a profile, which a released package
+commits. Every later compile reads the profile and marks each
 region by what it measured, so the optimizer's existing cold-path machinery
 acts on measurement instead of guesses.
 
@@ -120,7 +120,7 @@ the probe's hot path is one add and one store to an array that holds no
 references, so it needs no write barrier. Today's probe already pays for the
 call, the length load, the bounds check and the load on every run.
 
-### The profile is committed
+### A released package commits its profile
 
 The profile is a text file, so the repository holds no binary for it. It holds
 one record per line, so a merge conflicts only where the counts moved. Its
@@ -140,15 +140,10 @@ Only the entry's profile is read. A dependency's own `pgo/` is ignored, as Go
 ignores a non-main package's `default.pgo`: the entry's workloads already
 measure the dependency's code as the entry uses it.
 
-Every count moves when the code does, so a package's `.gitattributes` can mark
-its profile `linguist-generated -diff`. A routine diff then skips it, and
-`git diff --text` shows it to a reader who wants it.
-
-This repository's benchmarks do not commit theirs. Nothing ships from a
-benchmark, so its profile has only the measurement to reach, and the tasks that
-measure record it first. Committed, the profiles changed with nearly every edit
-to the stdlib, and no one read the change: `benchmark/fuel.json` already states
-what it did to the programs.
+Every count moves when the code does, so `.gitattributes` marks a profile
+`linguist-generated -diff`, as it marks the repository's other generated files.
+A routine diff then skips it, and `git diff --text` shows it to a reader who
+wants it.
 
 ### A profile names what it measured without machine paths
 

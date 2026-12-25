@@ -82,6 +82,8 @@ wado_row() {
 # Records the profile a build of `$1` applies. The compiler that runs the row
 # records it, since a profile fits only the stdlib it was recorded with.
 # `wado test --pgo` takes a package whole, and a program in none by its file.
+# `package-gale-highlight-html` commits its profile, so another compiler's
+# (`WADO_BIN`) shows there as a change to restore.
 record_profile() {
     local target=$1 dir
     dir=$(dirname "$1")

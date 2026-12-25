@@ -85,8 +85,10 @@ git commit -m "resolve merge conflicts"
 
 CI applies clippy and format, so a quick sanity check is sufficient.
 
-A merge takes the other side's copy of `benchmark/fuel.json`, and CI's `tidy`
-job records it again for the merged code. Leave it to that.
+A merge takes the other side's copy of `benchmark/fuel.json` and the profiles
+(`pgo/*.pgo`), and CI's `tidy` job records them again for the merged code.
+Leave them to it. Git asks no driver when one side deletes a profile the other
+changed: resolve that by running `mise run update-fuel`, as any generated file.
 
 ## Important
 
