@@ -1350,7 +1350,7 @@ pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::M
     return Ok(Decoded {
         output: stream.output.to_list(),
         rest: bytes.slice(end, bytes.len()),
-        header: stream.header,
+        header: if format == Format::Gzip { Some(stream.header) } else { null },
     });
 }
 
@@ -3171,8 +3171,9 @@ pub affine struct InflateStream {
     /// The output's length modulo 2^32.
     total: u32,
     failed: bool,
-    /// The gzip header's fields as far as read, where they are kept.
-    header: Option<GzipHeader>,
+    /// Whether the gzip header's fields are kept in `header` as they are read.
+    keeps_header: bool,
+    header: GzipHeader,
 }
 
 // How much input `InflateStream::update` copies at first: little beside the cost
@@ -3213,7 +3214,7 @@ impl InflateStream {
     {
         let mut output = Output::new(0);
         output.window = 1 << window_bits;
-        return InflateStream::opened(format, move output, null);
+        return InflateStream::opened(format, move output, false);
     }
 
     // A stream of `format` decoded from input all at hand, as `decode_whole`
@@ -3221,11 +3222,10 @@ impl InflateStream {
     // a gzip member's header is kept.
 
     fn whole(format: Format, max_output: i32) -> InflateStream {
-        let header: Option<GzipHeader> = if format == Format::Gzip { Some(GzipHeader::new()) } else { null };
-        return InflateStream::opened(format, Output::new(max_output), header);
+        return InflateStream::opened(format, Output::new(max_output), format == Format::Gzip);
     }
 
-    fn opened(format: Format, output: Output, header: Option<GzipHeader>) -> InflateStream {
+    fn opened(format: Format, output: Output, keeps_header: bool) -> InflateStream {
         return InflateStream {
             format,
             window: output.window,
@@ -3238,7 +3238,8 @@ impl InflateStream {
             checksum: initial_checksum(format),
             total: 0,
             failed: false,
-            header,
+            keeps_header,
+            header: GzipHeader::new(),
         };
     }
 
@@ -3290,7 +3291,7 @@ impl InflateStream {
         self.part = Part::Header;
         self.checksum = initial_checksum(self.format);
         self.total = 0;
-        self.header = Some(GzipHeader::new());
+        self.header = GzipHeader::new();
     }
 
     /// Decodes as far as `input` allows. Output that would pass `max_output` in
@@ -3472,9 +3473,9 @@ impl InflateStream {
         let start = self.take_field::<u32>(input)?;
         let flags = (start >> 24) as u8;
         check_member_start(start as u8, (start >> 8) as u8, (start >> 16) as u8, flags)?;
-        if let Some(header) = &mut self.header {
-            header.text = flags & GZIP_FTEXT != 0;
-            header.hcrc = flags & GZIP_FHCRC != 0;
+        if self.keeps_header {
+            self.header.text = flags & GZIP_FTEXT != 0;
+            self.header.hcrc = flags & GZIP_FHCRC != 0;
         }
         return Ok(Part::Counted([0, 6, flags]));
     }
@@ -3508,18 +3509,18 @@ impl InflateStream {
     // since these fields are best-effort metadata.
 
     fn keep_field(&mut self, input: &LinearArray<u8>, field: u8, at: i32, len: i32) {
-        let Some(header) = &mut self.header else {
+        if !self.keeps_header {
             return;
-        };
+        }
         if field == 0 {
-            header.time = input.load_at::<u32>(at);
-            header.os = input.at(at + 5) as i32;
+            self.header.time = input.load_at::<u32>(at);
+            self.header.os = input.at(at + 5) as i32;
         } else if field == GZIP_FEXTRA {
-            header.extra = input.to_list_of::<u8>(at, at + len) as ByteList;
+            self.header.extra = input.to_list_of::<u8>(at, at + len) as ByteList;
         } else if field == GZIP_FNAME {
-            header.name = header_text(input, at, len);
+            self.header.name = header_text(input, at, len);
         } else if field == GZIP_FCOMMENT {
-            header.comment = header_text(input, at, len);
+            self.header.comment = header_text(input, at, len);
         }
     }
 
