@@ -159,12 +159,12 @@ fn transposes(o: &CoreNode) -> bool {
 
 impl Walk {
     fn operation(&self, at: i32) -> &CoreNode {
-        return &self.graph.nodes[at];
+        yield &self.graph.nodes[at];
     }
 
     /// The attention the softmax at `softmax` is a part of.
     fn attention(&mut self, softmax: i32) -> Option<CoreNode> {
-        let scores = self.operation(softmax);
+        let scores = &self.operation(softmax);
         let Computed(Softmax(lane)) = scores.op else {
             unreachable();
         };
@@ -202,7 +202,7 @@ impl Walk {
         let present_value = self.operation(weighing).operands[1];
         let [value_past, value, value_heads, value_width] = self.present(&present_value)?;
         let both_join = key_past matches { Some(_) } == value_past matches { Some(_) };
-        let joins_heads = heads_across(self.shape_of(merged), self.shape_of(back)) == Option::Some([heads, width]);
+        let joins_heads = heads_across(&self.shape_of(merged), &self.shape_of(back)) == Option::Some([heads, width]);
         if value_heads != heads || value_width != width || !both_join || !joins_heads {
             return null;
         }
@@ -295,12 +295,12 @@ impl Walk {
         let mut name = *tensor;
         let mut passed: List<i32> = [];
         while let Some(at) = self.uses.maker(&name) {
-            if is_alias(self.operation(at), self.checked) {
+            if is_alias(&self.operation(at), self.checked) {
                 passed.push(at);
                 name = self.operation(at).operands[0];
                 continue;
             }
-            if !wanted(self.operation(at)) || self.claimed.contains(at) {
+            if !wanted(&self.operation(at)) || self.claimed.contains(at) {
                 return null;
             }
             self.taken.extend(&passed);
@@ -315,8 +315,8 @@ impl Walk {
         let mut name = *tensor;
         loop {
             let at = self.uses.sole(&name)?;
-            if !is_alias(self.operation(at), self.checked) {
-                if !wanted(self.operation(at)) {
+            if !is_alias(&self.operation(at), self.checked) {
+                if !wanted(&self.operation(at)) {
                     return null;
                 }
                 self.taken.push(at);
@@ -328,7 +328,7 @@ impl Walk {
     }
 
     fn shape_of(&self, at: i32) -> &Shape {
-        return &self.checked.shapes[self.operation(at).results[0]];
+        yield &self.checked.shapes[self.operation(at).results[0]];
     }
 
     /// Whether the operation at `at` is a `Transpose` by `perm`.
@@ -350,7 +350,7 @@ impl Walk {
 
     /// The heads and their width a `Reshape` splits a last axis into.
     fn head_split(&self, reshape: i32) -> Option<[i32, i32]> {
-        return heads_across(&self.checked.shapes[self.operation(reshape).operands[0]], self.shape_of(reshape));
+        return heads_across(&self.checked.shapes[self.operation(reshape).operands[0]], &self.shape_of(reshape));
     }
 
     /// What a present holds: the past it joins, where it joins one, then the
@@ -397,7 +397,7 @@ impl Walk {
         let mut extents = HashMap::<i32, Poly>::new();
         let mut tensor = *mask;
         while let Some(cut) = self.taking(&tensor, |o| o.op matches { Computed(Slice(_)) }) {
-            let operation = self.operation(cut);
+            let operation = &self.operation(cut);
             let Computed(Slice(cuts)) = operation.op else {
                 unreachable();
             };

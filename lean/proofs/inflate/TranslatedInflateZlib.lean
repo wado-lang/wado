@@ -116,7 +116,7 @@ theorem slice_rest {input : Bytes} {data : ByteArray} (hr : Rep input data) (t :
     show min (max data.size t) data.size = data.size by omega, i32_add, i32_add, Nat.zero_add, Nat.zero_add]
 
 theorem sliceOf_at {input : Bytes} {data : ByteArray} (hr : Rep input data) (k : Nat) (hk : k < data.size) :
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index»
       (sliceOf input) (Int32.ofNat k) = pure data[k]! := by
   have h30 := hr.h30
   have hsz := hr.hsz
@@ -298,10 +298,10 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
     rw [Int32.sub_zero, show (6 : Int32) = Int32.ofNat 6 from rfl, i32_lt _ _ (by omega) (by omega)]
     omega
   have hc0 :
-      «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index»
         (sliceOf inp) 0 = pure data[0]! := sliceOf_at hr 0 (by omega)
   have hc1 :
-      «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index»
         (sliceOf inp) (0 + 1) = pure data[1]! := sliceOf_at hr 1 (by omega)
   have hrem : (WDiv.rem ((Wado.cast (data[0]! : UInt8) : Int32) * (256 : Int32) +
       (Wado.cast (data[1]! : UInt8) : Int32)) (31 : Int32) : M Int32) =

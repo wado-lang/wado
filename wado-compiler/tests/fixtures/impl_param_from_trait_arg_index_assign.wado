@@ -21,9 +21,15 @@ struct Log {
     last: String,
 }
 
-impl<I: Show> IndexAssign<I> for Log {
+impl<I: Show> Index<I> for Log {
     type Output = String;
 
+    fn index(&self, _i: I) -> &String {
+        yield &self.last;
+    }
+}
+
+impl<I: Show> IndexAssign<I> for Log {
     fn index_assign(&mut self, i: I, v: String) {
         self.last = `${i.show()}=${v}`;
     }
@@ -34,17 +40,29 @@ struct Pair {
     s: String,
 }
 
-impl IndexAssign<i32> for Pair {
+impl Index<i32> for Pair {
     type Output = i32;
 
+    fn index(&self, _i: i32) -> &i32 {
+        yield &self.n;
+    }
+}
+
+impl Index<String> for Pair {
+    type Output = String;
+
+    fn index(&self, _i: String) -> &String {
+        yield &self.s;
+    }
+}
+
+impl IndexAssign<i32> for Pair {
     fn index_assign(&mut self, i: i32, v: i32) {
         self.n = i + v;
     }
 }
 
 impl IndexAssign<String> for Pair {
-    type Output = String;
-
     fn index_assign(&mut self, i: String, v: String) {
         self.s = `${i}${v}`;
     }

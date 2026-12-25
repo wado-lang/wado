@@ -201,11 +201,11 @@ pub fn array_take<affine T>(arr: &mut Array<T>, idx: i32) -> T;
 pub fn array_get_ref<affine T>(arr: &Array<T>, idx: i32) -> &T;
 
 /// Returns a mutable reference to the element at `idx`, for in-place mutation.
-/// Bounded `T: RefMut`: a `&mut` to a scalar would box a copy with no write-back,
-/// so only in-place-mutable elements can be handed out mutably.
+/// It goes in a `yield`: where the element is replaced on assignment, the
+/// reference is to a copy, which the projection stores back.
 #[storage(part_of_args)]
 #[side_effect(trap, outside = [arr], at = [idx], unset = arr)]
-pub fn array_get_ref_mut<affine T: RefMut>(arr: &mut Array<T>, idx: i32) -> &mut T;
+pub fn array_get_ref_mut<affine T>(arr: &mut Array<T>, idx: i32) -> &mut T;
 
 /// Returns the box the field at `field` of `holder` holds an affine variant in,
 /// which is the field's place (WEP: Affine Types). `field` is a constant. Lowering

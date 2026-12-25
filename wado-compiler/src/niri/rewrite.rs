@@ -175,33 +175,37 @@ impl Interpreter<'_> {
     }
 
     /// Whether `e` yields an object nothing else in the body reaches, so writing
-    /// a literal over it keeps the program's identities. A call and a region
-    /// hand back what they built, and a literal is one already. A read of a
-    /// local does too while nothing else reaches what it holds: two reads, or a
-    /// `&p` beside one, leave the program two objects where it had one, which
-    /// `ref.eq` tells apart.
+    /// a literal over it keeps the program's identities. A region hands back what
+    /// it built, as does a call but one reading an element, which hands back the
+    /// array's own object, and a literal is one already. A read of a local does
+    /// too while nothing else reaches what it holds: two reads, or a `&p` beside
+    /// one, leave the program two objects where it had one, which `ref.eq` tells
+    /// apart.
     fn yields_own_object(&self, body: &Body, e: ExprId) -> bool {
         match &body.exprs[e].kind {
-            ExprKind::Call { .. }
-            | ExprKind::StructLiteral { .. }
+            ExprKind::Call { func_id, .. } => {
+                self.facts.builtin(func_id) != Some(CtfeBuiltin::ArrayGet)
+            }
+            ExprKind::StructLiteral { .. }
             | ExprKind::TupleLiteral { .. }
             | ExprKind::ArrayLiteral { .. }
             | ExprKind::PackedArray(_)
             | ExprKind::VariantConstruct { .. } => true,
-            // A block hands back what it yields, so it owns an object only where
-            // that does. A region whose exits no single operand names built its
-            // value, and so did one yielding a local it bound itself; `{ p }`
-            // around a local from outside is that local's read.
+            // A block hands back what its exits yield, so it owns an object only
+            // where each of them does. One yielding a local the block bound
+            // itself does; `{ p }` around a local from outside is that local's
+            // read.
             ExprKind::LabeledBlock { block, .. } => {
                 let block = *block;
-                body.block_yield(e)
-                    .and_then(Operand::as_expr)
-                    .is_none_or(|inner| match &body.exprs[inner].kind {
+                let exits = body.block_exits(e).into_iter().flatten().flatten();
+                exits
+                    .filter_map(Operand::as_expr)
+                    .all(|exit| match &body.exprs[exit].kind {
                         ExprKind::Local { index, .. } => {
                             block_binds_local(body, block, *index)
                                 || self.frame.unshared_locals.contains(*index)
                         }
-                        _ => self.yields_own_object(body, inner),
+                        _ => self.yields_own_object(body, exit),
                     })
             }
             ExprKind::Local { index, .. } => self.frame.unshared_locals.contains(*index),

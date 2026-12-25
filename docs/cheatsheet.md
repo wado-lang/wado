@@ -697,8 +697,25 @@ Key differences from Rust:
 - No borrow checker: multiple mutable references allowed
 - A `&T` refuses a write anywhere along its path: through `h: &Holder`,
   `h.r.f = 1` is an error even where `r` is a `&mut`, and `h.r` reads as a `&`
-- Can return references to local variables
 - No lifetime annotations needed
+
+### Projections
+
+A function whose result is written `&T` or `&mut T` lends a place, and ends in
+`yield` instead of `return`. See [the spec](./spec-functions.md#projections).
+
+```wado
+impl<T> Stack<T> {
+    fn last_mut(&mut self) -> &mut T {
+        yield &mut self.items[self.items.len() - 1];
+        self.uses += 1;             // runs once the caller's use has ended
+    }
+}
+
+stack.last_mut().count += 1;        // written in place
+let top = stack.last_mut();         // a copy
+bump(&mut stack.last_mut());        // lent on
+```
 
 ### Shared Cells
 
@@ -1371,10 +1388,9 @@ affine trait Default with () { fn default() -> Self; }
 
 // For [] operators. List's and Slice's impls require the index in range, so
 // `vouched xs[i]` on one skips the range check as a marked call does.
-affine trait IndexRef<I> with () { affine type Output: Ref; fn index_ref(&self, index: I) -> &Self::Output; }
-affine trait IndexRefMut<I> with () { affine type Output: RefMut; fn index_ref_mut(&mut self, index: I) -> &mut Self::Output; }
-affine trait IndexValue<I> with () { type Output; fn index_value(&self, index: I) -> Self::Output; }
-affine trait IndexAssign<I> with () { affine type Output; fn index_assign(&mut self, index: I, value: Self::Output); }
+affine trait Index<I> with () { affine type Output; fn index(&self, index: I) -> &Self::Output; }
+affine trait IndexMut<I>: Index<I> with () { fn index_mut(&mut self, index: I) -> &mut Self::Output; }
+affine trait IndexAssign<I>: Index<I> with () { fn index_assign(&mut self, index: I, value: Self::Output); }  // `c[i] = v`
 // `[c[i], c[j]] = [c[j], c[i]]` calls it: the elements move, affine ones too
 affine trait IndexSwap<I> with () { fn index_swap(&mut self, a: I, b: I); }
 

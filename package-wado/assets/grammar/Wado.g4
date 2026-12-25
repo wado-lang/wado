@@ -233,21 +233,30 @@ identifier
     | 'test' | 'do' | 'task' | 'extends' | 'contract'
     ;
 
-// A declared or type name. The compiler lexes `resume` as a name and refuses it
-// only once bound; it is `resume value;` only where a statement begins.
+// A declared or type name. The compiler lexes `resume` and `yield` as names and
+// refuses each only once bound; it is `resume value;` or `yield place;` only
+// where a statement begins.
 name
     : IDENTIFIER
+<<<<<<< HEAD
     | 'resume' | clauseKeyword
     ;
 
 // A keyword only where a declaration or a clause reads it, and a name elsewhere.
 clauseKeyword
     : 'from' | 'of' | 'type' | 'flags' | 'extends'
+||||||| 383e3ca49ea
+    | 'resume'
+=======
+    | 'resume'
+    | 'yield'
+>>>>>>> origin/main
     ;
 
 bindingName
     : identifier
     | 'resume'
+    | 'yield'
     ;
 
 // The name a type declaration introduces.
@@ -457,7 +466,8 @@ typeAtom
     | typePath typeArgs?
     ;
 
-// A type's path. Only `path`, which an expression can begin with, leaves `resume` out.
+// A type's path. Only `path`, which an expression can begin with, leaves
+// `resume` and `yield` out.
 typePath
     : (name | 'Self') ('::' name)*
     ;
@@ -509,7 +519,7 @@ memberKeyword
     | 'type' | 'impl' | 'trait' | 'resource' | 'world' | 'async'
     | 'import' | 'export' | 'assert' | 'global' | 'const' | 'matches'
     | 'true' | 'false' | 'null' | 'trap' | 'forward' | 'Self'
-    | 'test' | 'do' | 'task' | 'extends' | 'internal' | 'resume' | 'self'
+    | 'test' | 'do' | 'task' | 'extends' | 'internal' | 'resume' | 'yield' | 'self'
     | 'contract' | 'unchecked' | 'vouched' | 'move' | 'affine'
     ;
 
@@ -541,6 +551,7 @@ simpleStatement
     : letStatement
     | returnStatement
     | resumeStatement
+    | yieldStatement
     | taskReturnStatement
     | breakStatement
     | continueStatement
@@ -595,6 +606,10 @@ taskReturnStatement
 
 resumeStatement
     : 'resume' expression
+    ;
+
+yieldStatement
+    : 'yield' expression
     ;
 
 ifStatement
@@ -1062,7 +1077,7 @@ matchExpr
     ;
 
 matchArm
-    : pattern ('&&' expression)? '=>' (block | 'return' expression? | resumeStatement | bodyExpression)
+    : pattern ('&&' expression)? '=>' (block | 'return' expression? | resumeStatement | yieldStatement | bodyExpression)
     ;
 
 pattern

@@ -5,14 +5,14 @@ struct S {
 }
 
 fn bad(slot: &mut &S) -> &mut S {
-    return &mut **slot;
+    yield &mut **slot;
 }
 
 export fn run() {
     let a = S { v: 1 };
     let mut slot = &a;
-    let _ = bad(&mut slot);
+    let _ = &mut bad(&mut slot);
 }
 
 __DATA__
-{"compile_error": ":8:12: analysis error: cannot take &mut through immutable reference"}
+{"compile_error": ":8:11: analysis error: cannot take &mut through immutable reference"}

@@ -60,6 +60,7 @@ mod tysys;
 pub(crate) mod util;
 mod vouched;
 mod written;
+mod yield_check;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -256,9 +257,6 @@ pub struct Elaborator<'a, H: CompilerHost> {
     /// What [`Self::as_body`] attributed to one body. Kept here rather than on
     /// `sem`, which a default method's walk borrows a stand-in for.
     pub(super) body_faults: BodyFaults,
-    /// The subscripts whose dispatch hands out a copy nothing stores back, so
-    /// a write that lands in one is lost. See [`Self::settle_store_back`].
-    pub(super) lost_writes: hashmap::IndexSet<ast::AstId>,
 }
 
 /// The errors the walk logged inside bodies, and the bodies it faulted.
@@ -914,24 +912,38 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     ///
     /// A handler method owes a `resume` on every path whatever it returns:
     /// `return` and `?` are rejected there, so a definite exit is a `resume`
-    /// or a divergence.
+    /// or a divergence. A projection owes a `yield` likewise, and no more than
+    /// one.
     pub(super) fn validate_missing_return_ast(
         &self,
         return_type: TypeId,
         func: &ast::Function,
-        in_handler_method: bool,
+        delivers: ast::ReturnKeyword,
     ) {
         let Some(body) = func.body.as_ref() else {
             return;
         };
-        if in_handler_method {
-            if !self.ast_block_always_exits(body) {
-                let _ = self.emit(types::TypeError::MissingResume {
-                    function: func.name.clone(),
-                    span: func.span,
-                });
+        match delivers {
+            ast::ReturnKeyword::Return => {}
+            ast::ReturnKeyword::Resume => {
+                if !self.ast_block_always_exits(body) {
+                    let _ = self.emit(types::TypeError::MissingResume {
+                        function: func.name.clone(),
+                        span: func.span,
+                    });
+                }
+                return;
             }
-            return;
+            ast::ReturnKeyword::Yield => {
+                for fault in yield_check::faults(&self.ctrl_flow_ctx(), body) {
+                    let _ = self.emit(types::TypeError::BadYield {
+                        fault,
+                        function: func.name.clone(),
+                        span: func.name_span,
+                    });
+                }
+                return;
+            }
         }
         if func.is_async {
             if !control_flow::block_delivers(body) && !self.ast_block_always_exits(body) {
@@ -1122,8 +1134,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// [`sem::types::TypeAnnotations::index_assign_dispatch`]. Reify
     /// reads this to emit `receiver.index_assign(idx, value)` for
     /// `arr[i] = v` and `arr[i] OP= v` shapes — separate from the
-    /// read-side `operator_dispatch` that carries the `IndexValue` /
-    /// `Index` dispatch keyed by the same `AstId`.
+    /// read-side `operator_dispatch` that carries the `Index` / `IndexMut`
+    /// dispatch keyed by the same `AstId`.
     pub(super) fn record_index_assign_dispatch(
         &mut self,
         ast_id: AstId,
@@ -1818,7 +1830,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .insert(declaration, method.sig.decl.param_types.clone());
                 types.fn_return_types.insert(
                     declaration,
-                    method.sig.decl.return_type.unwrap_or(TypeTable::UNIT),
+                    method.sig.decl.written_return(&self.tysys.type_table),
                 );
             }
         }
@@ -1874,7 +1886,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .insert(func.id, sig.decl.param_types.clone());
             types
                 .fn_return_types
-                .insert(func.id, sig.decl.return_type.unwrap_or(TypeTable::UNIT));
+                .insert(func.id, sig.decl.written_return(&self.tysys.type_table));
             function_sigs.insert(def, Rc::new(sig));
         }
         for item in &module.items {

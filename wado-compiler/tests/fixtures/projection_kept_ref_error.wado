@@ -1,0 +1,25 @@
+// A `&` stored in a variable cannot outlive the statement either: the rest of
+// the projection may change what it names.
+
+struct Cell { n: i32, log: List<i32> }
+
+impl Cell {
+    fn read(&mut self) -> &List<i32> {
+        yield &self.log;
+        self.log.push(self.n);
+    }
+}
+
+test {
+    let mut c = Cell { n: 1, log: [] };
+    let other: List<i32> = [];
+    let mut kept = &other;
+    kept = &c.read();
+    assert kept.len() == 0;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":17:12: analysis error: this borrow ends with the statement that takes it"
+}

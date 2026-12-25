@@ -668,6 +668,7 @@ const LEAN_RESERVED_WORDS: &str = include_str!("lean_reserved_words.txt");
 /// holds this to `lean/Wado/Prelude.lean`.
 pub const PRELUDE_BUILTINS: &[&str] = &[
     "array_get_value",
+    "array_get_ref",
     "array_len",
     "array_new",
     "array_set",
@@ -1162,6 +1163,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             TirStmtKind::LetDestructure { pattern, value } => {
                 let whole = self.expr(value)?;
                 self.destructure(pattern, &whole, value.type_id)?;
+            }
+            TirStmtKind::Yield { .. } => {
+                return Err(self.refuse("a projection is not translated yet"));
             }
             TirStmtKind::TaskReturn { .. } => {
                 return Err(self.refuse("`task return` is not translated yet"));

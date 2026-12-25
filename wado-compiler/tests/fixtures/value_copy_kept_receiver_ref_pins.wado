@@ -10,14 +10,14 @@ struct W {
 
 impl W {
     fn items(&self) -> &List<i32> {
-        return &self.xs;
+        yield &self.xs;
     }
 }
 
 fn bound() -> i32 {
     let a = W { xs: [1] };
     let mut b = W { xs: [] };
-    let r = a.items();
+    let r = &a.items();
     let s = a;
     b = s;
     b.xs.push(9);
@@ -38,7 +38,7 @@ fn pushed() -> i32 {
     let a = W { xs: [1] };
     let mut b = W { xs: [] };
     let mut keep: List<&List<i32>> = [];
-    keep.push(a.items());
+    keep.push(&a.items());
     let s = a;
     b = s;
     b.xs.push(9);

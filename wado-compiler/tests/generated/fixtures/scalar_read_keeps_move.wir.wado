@@ -203,43 +203,43 @@ fn "./scalar_read_keeps_move.wado/$hole_fmt$./scalar_read_keeps_move.wado/$tmpl$
 fn "./scalar_read_keeps_move.wado/keep$lend"(n) {
     let i: i32;
     let $sroa_seen_used_42: i32;
-    let $load_46: i32;
+    let $load_51: i32;
     let $sroa_out_used_40: i32;
-    let $sroa_$iter_0_index_52: i32;
+    let $sroa_$iter_0_index_44: i32;
     let $sroa_out_repr_39: ref "Array<./scalar_read_keeps_move.wado/Item>";
     let $mv_repr_1: ref "Array<./scalar_read_keeps_move.wado/Item>";
     let $sroa_seen_repr_41: ref Array<i32>;
     let item: ref "./scalar_read_keeps_move.wado//Item";
-    let $sroa_write_back_43: ref "core:prelude/list.wado//List<i32>";
-    let $sroa_write_back_44: ref "core:prelude/list.wado//List<./scalar_read_keeps_move.wado/Item>";
+    let $sroa_write_back_49: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_write_back_50: ref "core:prelude/list.wado//List<./scalar_read_keeps_move.wado/Item>";
     $sroa_out_repr_39 = array.new_fixed<ref "./scalar_read_keeps_move.wado//Item">();
     $sroa_out_used_40 = 0;
     $sroa_seen_repr_41 = array.new_fixed<i32>();
     $sroa_seen_used_42 = 0;
     multivalue_bind [$mv_repr_1, n] = "./scalar_read_keeps_move.wado/make"(n);
     $mv_repr_1 = struct.new "core:prelude/list.wado//List<./scalar_read_keeps_move.wado/Item>" { repr: $mv_repr_1, used: n }.repr;
-    $sroa_$iter_0_index_52 = 0;
+    $sroa_$iter_0_index_44 = 0;
     b2: block {
         l3: loop {
-            break_if b2 $sroa_$iter_0_index_52 >= n;
-            item = builtin::array_get_value<ref "./scalar_read_keeps_move.wado//Item">($mv_repr_1, $sroa_$iter_0_index_52);
-            $sroa_$iter_0_index_52 = $sroa_$iter_0_index_52 + 1;
-            if local.tee $load_46(item.tag) == -1 {
+            break_if b2 $sroa_$iter_0_index_44 >= n;
+            item = builtin::array_get_value<ref "./scalar_read_keeps_move.wado//Item">($mv_repr_1, $sroa_$iter_0_index_44);
+            $sroa_$iter_0_index_44 = $sroa_$iter_0_index_44 + 1;
+            if local.tee $load_51(item.tag) == -1 {
                 if $inline_core_prelude_list_wado_List_i32___contains_sroa_value_value__5: block -> bool {
                     i = 0;
                     b6: block {
                         l7: loop {
                             break_if b6 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s($sroa_seen_used_42);
-                            if builtin::array_get_value<i32>($sroa_seen_repr_41, i) == $load_46 {
+                            if builtin::array_get_value<i32>($sroa_seen_repr_41, i) == $load_51 {
                                 break $inline_core_prelude_list_wado_List_i32___contains_sroa_value_value__5: 1;
                             }
-                            if builtin::array_get_value<i32>($sroa_seen_repr_41, local.tee i(i + 1)) == $load_46 {
+                            if builtin::array_get_value<i32>($sroa_seen_repr_41, local.tee i(i + 1)) == $load_51 {
                                 break $inline_core_prelude_list_wado_List_i32___contains_sroa_value_value__5: 1;
                             }
-                            if builtin::array_get_value<i32>($sroa_seen_repr_41, local.tee i(i + 1)) == $load_46 {
+                            if builtin::array_get_value<i32>($sroa_seen_repr_41, local.tee i(i + 1)) == $load_51 {
                                 break $inline_core_prelude_list_wado_List_i32___contains_sroa_value_value__5: 1;
                             }
-                            if builtin::array_get_value<i32>($sroa_seen_repr_41, local.tee i(i + 1)) == $load_46 {
+                            if builtin::array_get_value<i32>($sroa_seen_repr_41, local.tee i(i + 1)) == $load_51 {
                                 break $inline_core_prelude_list_wado_List_i32___contains_sroa_value_value__5: 1;
                             }
                             i = i + 1;
@@ -249,7 +249,7 @@ fn "./scalar_read_keeps_move.wado/keep$lend"(n) {
                     b12: block {
                         l13: loop {
                             break_if b12 i >= $sroa_seen_used_42;
-                            if builtin::array_get_value<i32>($sroa_seen_repr_41, i) == $load_46 {
+                            if builtin::array_get_value<i32>($sroa_seen_repr_41, i) == $load_51 {
                                 break $inline_core_prelude_list_wado_List_i32___contains_sroa_value_value__5: 1;
                             }
                             i = i + 1;
@@ -258,20 +258,20 @@ fn "./scalar_read_keeps_move.wado/keep$lend"(n) {
                     };
                     break $inline_core_prelude_list_wado_List_i32___contains_sroa_value_value__5: 0;
                 } == 0 {
-                    $load_46 = item.tag;
+                    $load_51 = item.tag;
                     if @unlikely($sroa_seen_used_42 >= builtin::array_len($sroa_seen_repr_41)) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_43(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_seen_repr_41, used: $sroa_seen_used_42 }));
-                        $sroa_seen_repr_41 = $sroa_write_back_43.repr;
+                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_49(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_seen_repr_41, used: $sroa_seen_used_42 }));
+                        $sroa_seen_repr_41 = $sroa_write_back_49.repr;
                     }
-                    builtin::array_set<i32>($sroa_seen_repr_41, $sroa_seen_used_42, $load_46);
+                    builtin::array_set<i32>($sroa_seen_repr_41, $sroa_seen_used_42, $load_51);
                     $sroa_seen_used_42 = $sroa_seen_used_42 + 1;
                 }
             } else {
                 if @unlikely($sroa_out_used_40 >= builtin::array_len($sroa_out_repr_39)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_keeps_move.wado/Item>::grow"(local.tee $sroa_write_back_44(struct.new "core:prelude/list.wado//List<./scalar_read_keeps_move.wado/Item>" { repr: $sroa_out_repr_39, used: $sroa_out_used_40 }));
-                    $sroa_out_repr_39 = $sroa_write_back_44.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_keeps_move.wado/Item>::grow"(local.tee $sroa_write_back_50(struct.new "core:prelude/list.wado//List<./scalar_read_keeps_move.wado/Item>" { repr: $sroa_out_repr_39, used: $sroa_out_used_40 }));
+                    $sroa_out_repr_39 = $sroa_write_back_50.repr;
                 }
                 builtin::array_set<ref "./scalar_read_keeps_move.wado//Item">($sroa_out_repr_39, $sroa_out_used_40, item);
                 $sroa_out_used_40 = $sroa_out_used_40 + 1;

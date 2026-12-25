@@ -110,17 +110,17 @@ impl<affine Bk: Backend> Model<Bk> {
     }
 
     pub fn backend_mut(&mut self) -> &mut Bk {
-        return &mut self.on;
+        yield &mut self.on;
     }
 
     pub fn experts(&self) -> &HeldExperts {
-        return self.model.experts();
+        yield &self.model.experts();
     }
 
     /// What the experts' counts hold once every pick read is counted.
     pub fn expert_counts(&mut self) -> ExpertCounts with _ {
         self.model.experts_mut().settled(&mut self.on);
-        return *self.model.experts().counts();
+        return self.model.experts().counts();
     }
 
     /// The passes over `ids` from an empty cache, `PROMPT_PIECE` tokens each,

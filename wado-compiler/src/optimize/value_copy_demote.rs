@@ -489,7 +489,7 @@ fn demote_candidate(
     // The argument side: an immutable-ref parameter cannot be mutated; a rvalue
     // rooted at a local requires every use of that root to be element-clean;
     // and an unrooted rvalue is clean only when it is *provably fresh* — a
-    // missing storage root does NOT imply freshness (`container.index_value(i)`
+    // missing storage root does NOT imply freshness (`container.index(i)`
     // returns `None` yet aliases the container, whose elements a later mutation
     // could change under a shared shallow copy).
     let arg_expr = arg0.as_expr();
@@ -1380,7 +1380,7 @@ fn is_self_derived(
         ExprKind::Call { func_id, args, .. } => {
             // An element accessor yields an element of the spine, and any
             // callee returning a reference hands back one into what it was given
-            // — how a container's `index_ref_mut` reaches an element before
+            // — how a container's `index_mut` reaches an element before
             // `container_sroa` rewrites it to the builtin. Other array
             // builtins (`array_clone`, `array_new`) and every by-value return
             // (`$value_copy$T`) produce fresh storage.

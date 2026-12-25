@@ -4,6 +4,9 @@ Defines the `[]` operator for `List<T>`, `TreeMap`, and user-defined containers,
 and the `Ref` / `RefMut` markers that govern which elements can be handed out by
 shared reference and by mutable reference.
 
+> Superseded, except for `IndexAssign`, by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md).
+
 ## Context
 
 Indexing has four distinct behaviors:

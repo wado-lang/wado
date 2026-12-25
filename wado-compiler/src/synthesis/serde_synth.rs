@@ -54,8 +54,8 @@ impl SerdeStdlibNames {
 }
 
 use super::common::{
-    alloc_local, alloc_named_local, block, convert_at, i32_const, if_stmt, let_stmt, local_ref,
-    option_none, option_some, param_local, return_stmt, synth_span,
+    alloc_local, alloc_named_local, block, convert_at, deref_expr, i32_const, if_stmt, let_stmt,
+    local_ref, option_none, option_some, param_local, return_stmt, synth_span,
 };
 
 /// Wire-form name for a struct field.
@@ -274,6 +274,7 @@ fn generate_field_schema(
         let def = tt.require_compiler_item_def(CompilerItem::ByteSlice);
         tt.make_newtype(def, base)
     };
+    let byte_ref_type = tt.make_ref(TypeTable::U8);
     let fields: Vec<(String, String, TypeId, u32)> = struct_def
         .fields
         .iter()
@@ -304,6 +305,7 @@ fn generate_field_schema(
         &fields,
         &positional_flags,
         key_slice_type,
+        byte_ref_type,
         option_i32,
         span,
         &compiler_items,
@@ -331,24 +333,21 @@ fn generate_field_schema(
 fn key_get_byte_as_i32_expr(
     key_ref: TirExpr,
     index_expr: TirExpr,
+    byte_ref_type: TypeId,
     span: Span,
     compiler_items: &CompilerItems,
 ) -> TirExpr {
-    let index_value = compiler_items
-        .trait_fq(CompilerItem::IndexValue)
+    let index = compiler_items
+        .trait_fq(CompilerItem::Index)
         .with_args(vec![FqTypeName::builtin("i32")]);
-    let mut func = byte_slice_method(
-        CompilerItem::ByteSliceIndexValue,
-        Some(index_value),
-        compiler_items,
-    );
+    let mut func = byte_slice_method(CompilerItem::ByteSliceIndex, Some(index), compiler_items);
     func.retarget_to_unchecked_twin();
-    let get_byte_call = TirExpr::new(
+    let lent = TirExpr::new(
         TirExprKind::method_call(key_ref, func, vec![], vec![CallArg::new(index_expr, false)]),
-        TypeTable::U8,
+        byte_ref_type,
         span,
     );
-    convert_at(get_byte_call, TypeTable::I32, span)
+    convert_at(deref_expr(lent, TypeTable::U8, span), TypeTable::I32, span)
 }
 
 /// Build a `key.len()` expression on a `ByteSlice` (`Slice<u8>`) key,
@@ -498,6 +497,7 @@ struct Key<'a> {
 /// walk down the tree rather than one test per declared field.
 struct LookupTree<'a> {
     key_slice_type: TypeId,
+    byte_ref_type: TypeId,
     option_i32: TypeId,
     span: Span,
     compiler_items: &'a CompilerItems,
@@ -510,6 +510,7 @@ impl LookupTree<'_> {
         key_get_byte_as_i32_expr(
             local_ref(0, "$key", self.key_slice_type),
             i32_const(pos as i32),
+            self.byte_ref_type,
             self.span,
             self.compiler_items,
         )
@@ -650,12 +651,14 @@ fn generate_lookup_function(
     fields: &[(String, String, TypeId, u32)],
     positional_flags: &[bool],
     key_slice_type: TypeId,
+    byte_ref_type: TypeId,
     option_i32: TypeId,
     span: Span,
     compiler_items: &CompilerItems,
 ) -> TirFunction {
     let mut tree = LookupTree {
         key_slice_type,
+        byte_ref_type,
         option_i32,
         span,
         compiler_items,

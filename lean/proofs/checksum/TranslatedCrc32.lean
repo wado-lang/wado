@@ -25,12 +25,12 @@ abbrev Table := «core:prelude/list.wado/List<u32>»
 theorem get_yields (r : Array UInt32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
     (hi : i < n) (H : Mem → Prop) :
     Yields F
-      («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index»
         { repr := r, used := Int32.ofNat n } (Int32.ofNat i))
       r[i]! H := by
   simp (disch := omega) only [
-    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     «core:prelude/list.wado/core:prelude/list.wado/List<u32>::len», i32_lit, i32_lt, i32_le,
     Nat.zero_le, hi, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
@@ -141,7 +141,7 @@ theorem rows_get (n : Nat) (h : n < 256) : (rows 256)[n]! = Zlib.crcTable[n]! :=
 /-- A row of the table, read through the index the loop computes. -/
 theorem lookup_yields (x : UInt32) (hx : x.toNat < 256) (F : Nat) (H : Mem → Prop) :
     Yields F
-      («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index»
         { repr := rows 256, used := 256 } (Wado.cast x))
       Zlib.crcTable[x.toNat]! H := by
   have hc : (Wado.cast x : Int32) = Int32.ofNat x.toNat := by

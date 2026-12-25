@@ -14,19 +14,19 @@ struct Cells {
     n: i32,
 }
 
-impl IndexValue<i32> for Cells {
+impl Index<i32> for Cells {
     type Output = Cell;
 
-    fn index_value(&self, _index: i32) -> Cell {
-        return Cell { n: self.n };
+    fn index(&self, _index: i32) -> &Cell {
+        yield &Cell { n: self.n };
     }
 }
 
-impl IndexAssign<i32> for Cells {
-    type Output = Cell;
-
-    fn index_assign(&mut self, _index: i32, value: Cell) {
-        self.n = value.n;
+impl IndexMut<i32> for Cells {
+    fn index_mut(&mut self, _index: i32) -> &mut Cell {
+        let mut cell = Cell { n: self.n };
+        yield &mut cell;
+        self.n = cell.n;
     }
 }
 

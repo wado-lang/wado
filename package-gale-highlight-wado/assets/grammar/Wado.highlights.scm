@@ -71,6 +71,7 @@
 (typeAtom "flags" @type)
 (typeAtom "extends" @type)
 (typeAtom "resume" @type)
+<<<<<<< HEAD
 (traitBound (IDENTIFIER) @type)
 (traitBound "from" @type)
 (traitBound "of" @type)
@@ -85,6 +86,10 @@
 (implTarget "flags" @type)
 (implTarget "extends" @type)
 (implTarget "resume" @type)
+||||||| 383e3ca49ea
+=======
+(typeAtom "yield" @type)
+>>>>>>> origin/main
 (genericParam (IDENTIFIER) @type)
 (genericParam "from" @type)
 (genericParam "of" @type)
@@ -92,6 +97,7 @@
 (genericParam "flags" @type)
 (genericParam "extends" @type)
 (genericParam "resume" @type)
+(genericParam "yield" @type)
 ; `.method()`, and `.field` with a field's name wherever it is declared or
 ; written. A member name is a name whichever word it is, `self` and `Self`
 ; included, and `memberName` accepts ~47 of them. The whole rule carries the
@@ -139,11 +145,15 @@
 (identifier "task" @variable)
 (identifier "extends" @variable)
 (identifier "contract" @variable)
-; `resume` declares a name wherever no expression begins.
+; `resume` and `yield` declare a name wherever no expression begins.
 (typeName "resume" @type)
+(typeName "yield" @type)
 (withItem "resume" @type)
+(withItem "yield" @type)
 (name "resume" @variable)
+(name "yield" @variable)
 (bindingName "resume" @variable)
+<<<<<<< HEAD
 ; A type's name can be a clause's keyword, and so can any other `name`.
 (typeName "from" @type)
 (typeName "of" @type)
@@ -151,6 +161,10 @@
 (typeName "flags" @type)
 (typeName "extends" @type)
 (clauseKeyword) @variable
+||||||| 383e3ca49ea
+=======
+(bindingName "yield" @variable)
+>>>>>>> origin/main
 
 ; Operators, matching the compiler's `is_highlight_operator` set. `&` / `|`
 ; (references, unions, closure params) and `::` / `?` / `..` / `...` double as
@@ -243,3 +257,4 @@
 "while" @keyword
 "with" @keyword
 "world" @keyword
+"yield" @keyword

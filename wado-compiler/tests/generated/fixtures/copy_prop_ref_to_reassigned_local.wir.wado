@@ -345,14 +345,14 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "./copy_prop_ref_to_reassigned_local.wado/crosses"(n) {
-    let $sroa_$iter_2_index_59: i32;
+    let $sroa_$iter_2_index_51: i32;
     let i: i32;
-    let ref_val_41: i32;
+    let $sroa_ref_val_value_53: i32;
     let $sroa_threes_used_45: i32;
     let $sroa_evens_used_43: i32;
     let $sroa_threes_repr_44: ref Array<i32>;
     let $sroa_evens_repr_42: ref Array<i32>;
-    let $sroa_write_back_46: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_write_back_54: ref "core:prelude/list.wado//List<i32>";
     $sroa_evens_repr_42 = array.new_fixed<i32>();
     $sroa_evens_used_43 = 0;
     $sroa_threes_repr_44 = array.new_fixed<i32>();
@@ -364,8 +364,8 @@ fn "./copy_prop_ref_to_reassigned_local.wado/crosses"(n) {
             if (black_box(i) % 2) == 0 {
                 if @unlikely($sroa_evens_used_43 >= builtin::array_len($sroa_evens_repr_42)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_46(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_evens_repr_42, used: $sroa_evens_used_43 }));
-                    $sroa_evens_repr_42 = $sroa_write_back_46.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_54(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_evens_repr_42, used: $sroa_evens_used_43 }));
+                    $sroa_evens_repr_42 = $sroa_write_back_54.repr;
                 }
                 builtin::array_set<i32>($sroa_evens_repr_42, $sroa_evens_used_43, i);
                 $sroa_evens_used_43 = $sroa_evens_used_43 + 1;
@@ -373,8 +373,8 @@ fn "./copy_prop_ref_to_reassigned_local.wado/crosses"(n) {
             if (black_box(i) % 3) == 0 {
                 if @unlikely($sroa_threes_used_45 >= builtin::array_len($sroa_threes_repr_44)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_46(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_threes_repr_44, used: $sroa_threes_used_45 }));
-                    $sroa_threes_repr_44 = $sroa_write_back_46.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_54(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_threes_repr_44, used: $sroa_threes_used_45 }));
+                    $sroa_threes_repr_44 = $sroa_write_back_54.repr;
                 }
                 builtin::array_set<i32>($sroa_threes_repr_44, $sroa_threes_used_45, i);
                 $sroa_threes_used_45 = $sroa_threes_used_45 + 1;
@@ -389,28 +389,28 @@ fn "./copy_prop_ref_to_reassigned_local.wado/crosses"(n) {
             break_if b6 n >= $sroa_evens_used_43;
             i = builtin::array_get_value<i32>($sroa_evens_repr_42, n);
             n = n + 1;
-            $sroa_$iter_2_index_59 = 0;
+            $sroa_$iter_2_index_51 = 0;
             b8: block {
                 l9: loop {
-                    break_if b8 (builtin::i64_extend_i32_s($sroa_$iter_2_index_59) + 3_i64) >= builtin::i64_extend_i32_s($sroa_threes_used_45);
-                    ref_val_41 = builtin::array_get_value<i32>($sroa_threes_repr_44, $sroa_$iter_2_index_59);
-                    $sroa_$iter_2_index_59 = $sroa_$iter_2_index_59 + 1;
-                    if i != ref_val_41 {
+                    break_if b8 (builtin::i64_extend_i32_s($sroa_$iter_2_index_51) + 3_i64) >= builtin::i64_extend_i32_s($sroa_threes_used_45);
+                    $sroa_ref_val_value_53 = builtin::array_get_value<i32>($sroa_threes_repr_44, $sroa_$iter_2_index_51);
+                    $sroa_$iter_2_index_51 = $sroa_$iter_2_index_51 + 1;
+                    if i != $sroa_ref_val_value_53 {
                         return 1;
                     }
-                    ref_val_41 = builtin::array_get_value<i32>($sroa_threes_repr_44, $sroa_$iter_2_index_59);
-                    $sroa_$iter_2_index_59 = $sroa_$iter_2_index_59 + 1;
-                    if i != ref_val_41 {
+                    $sroa_ref_val_value_53 = builtin::array_get_value<i32>($sroa_threes_repr_44, $sroa_$iter_2_index_51);
+                    $sroa_$iter_2_index_51 = $sroa_$iter_2_index_51 + 1;
+                    if i != $sroa_ref_val_value_53 {
                         return 1;
                     }
-                    ref_val_41 = builtin::array_get_value<i32>($sroa_threes_repr_44, $sroa_$iter_2_index_59);
-                    $sroa_$iter_2_index_59 = $sroa_$iter_2_index_59 + 1;
-                    if i != ref_val_41 {
+                    $sroa_ref_val_value_53 = builtin::array_get_value<i32>($sroa_threes_repr_44, $sroa_$iter_2_index_51);
+                    $sroa_$iter_2_index_51 = $sroa_$iter_2_index_51 + 1;
+                    if i != $sroa_ref_val_value_53 {
                         return 1;
                     }
-                    ref_val_41 = builtin::array_get_value<i32>($sroa_threes_repr_44, $sroa_$iter_2_index_59);
-                    $sroa_$iter_2_index_59 = $sroa_$iter_2_index_59 + 1;
-                    if i != ref_val_41 {
+                    $sroa_ref_val_value_53 = builtin::array_get_value<i32>($sroa_threes_repr_44, $sroa_$iter_2_index_51);
+                    $sroa_$iter_2_index_51 = $sroa_$iter_2_index_51 + 1;
+                    if i != $sroa_ref_val_value_53 {
                         return 1;
                     }
                     continue l9;
@@ -418,10 +418,10 @@ fn "./copy_prop_ref_to_reassigned_local.wado/crosses"(n) {
             };
             b14: block {
                 l15: loop {
-                    break_if b14 $sroa_$iter_2_index_59 >= $sroa_threes_used_45;
-                    ref_val_41 = builtin::array_get_value<i32>($sroa_threes_repr_44, $sroa_$iter_2_index_59);
-                    $sroa_$iter_2_index_59 = $sroa_$iter_2_index_59 + 1;
-                    if i != ref_val_41 {
+                    break_if b14 $sroa_$iter_2_index_51 >= $sroa_threes_used_45;
+                    $sroa_ref_val_value_53 = builtin::array_get_value<i32>($sroa_threes_repr_44, $sroa_$iter_2_index_51);
+                    $sroa_$iter_2_index_51 = $sroa_$iter_2_index_51 + 1;
+                    if i != $sroa_ref_val_value_53 {
                         return 1;
                     }
                     continue l15;
@@ -461,9 +461,9 @@ fn "./copy_prop_ref_to_reassigned_local.wado/$cm_export__$test_0"() {
 
 fn "./copy_prop_ref_to_reassigned_local.wado/$test_0$cold0"($v_4) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./copy_prop_ref_to_reassigned_local.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./copy_prop_ref_to_reassigned_local.wado//$tmpl$ebaa20f4a908b504" { h0: $v_4, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./copy_prop_ref_to_reassigned_local.wado:30
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./copy_prop_ref_to_reassigned_local.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./copy_prop_ref_to_reassigned_local.wado//$tmpl$ebaa20f4a908b504" { h0: $v_4, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./copy_prop_ref_to_reassigned_local.wado:29
 condition: crosses(builtin::black_box(3))
-builtin::black_box(3): "), used: 140 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./copy_prop_ref_to_reassigned_local.wado:30
+builtin::black_box(3): "), used: 140 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./copy_prop_ref_to_reassigned_local.wado:29
 condition: crosses(builtin::black_box(3))
 builtin::black_box(3): "), used: 140 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
     unreachable;
@@ -471,9 +471,9 @@ builtin::black_box(3): "), used: 140 }, s1: struct.new "core:prelude/string.wado
 
 fn "./copy_prop_ref_to_reassigned_local.wado/$test_0$cold1"($v_0, $v_1) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./copy_prop_ref_to_reassigned_local.wado/$tmpl$43f2f997fc218dc7,[i32,bool]>"(struct.new "./copy_prop_ref_to_reassigned_local.wado//$tmpl$43f2f997fc218dc7" { h0: $v_0, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./copy_prop_ref_to_reassigned_local.wado:29
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./copy_prop_ref_to_reassigned_local.wado/$tmpl$43f2f997fc218dc7,[i32,bool]>"(struct.new "./copy_prop_ref_to_reassigned_local.wado//$tmpl$43f2f997fc218dc7" { h0: $v_0, h1: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./copy_prop_ref_to_reassigned_local.wado:28
 condition: !crosses(builtin::black_box(1))
-builtin::black_box(1): "), used: 141 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./copy_prop_ref_to_reassigned_local.wado:29
+builtin::black_box(1): "), used: 141 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./copy_prop_ref_to_reassigned_local.wado:28
 condition: !crosses(builtin::black_box(1))
 builtin::black_box(1): "), used: 141 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 crosses(builtin::black_box(1)): "), used: 33 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("

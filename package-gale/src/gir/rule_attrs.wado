@@ -34,7 +34,7 @@ impl ActionFacts {
     /// Each parser rule as its action bodies see it, by rule index. Attribute
     /// resolution validates a cross-rule member against the referenced rule's.
     pub fn rule_attrs(&self) -> &List<RuleAttrs> {
-        return &self.rules;
+        yield &self.rules;
     }
 
     pub fn find_rule_attrs<S: AsStrSlice>(&self, name: S) -> Option<&RuleAttrs> {
@@ -49,7 +49,7 @@ impl ActionFacts {
 
     /// The first predicate of each distinct text, in grammar order.
     pub fn predicate_owners(&self) -> &List<AltAction> {
-        return &self.predicate_owners;
+        yield &self.predicate_owners;
     }
 }
 

@@ -1,8 +1,7 @@
 // The type a call's context expects of its result selects among one trait's
 // argument lists, as an annotated argument does. It does so before a literal
-// argument is called ambiguous, through a newtype receiver, at the result each
-// impl has at the receiver, and in the direction the result flows: `&mut Cell`
-// takes no `&Cell`.
+// argument is called ambiguous, through a newtype receiver, and at the result
+// each impl has at the receiver.
 
 use { println, Stdout } from "core:cli";
 
@@ -60,30 +59,6 @@ impl<T> Mk<String> for Boxed<T> {
     }
 }
 
-struct Cell {
-    v: i32,
-}
-
-trait At<affine K> with () {
-    fn at(&mut self) -> K;
-}
-
-struct Holder {
-    c: Cell,
-}
-
-impl At<&Cell> for Holder {
-    fn at(&mut self) -> &Cell {
-        return &self.c;
-    }
-}
-
-impl At<&mut Cell> for Holder {
-    fn at(&mut self) -> &mut Cell {
-        return &mut self.c;
-    }
-}
-
 export fn run() with Stdout {
     let wide: i64 = Host::pick(1);
     println(`literal: ${wide}`);
@@ -91,11 +66,7 @@ export fn run() with Stdout {
     println(`newtype: ${through}`);
     let boxed: String = Boxed::<i32>::mk();
     println(`at receiver: ${boxed}`);
-    let mut h = Holder { c: Cell { v: 1 } };
-    let r: &mut Cell = h.at();
-    r.v = 5;
-    println(`direction: ${h.c.v}`);
 }
 
 __DATA__
-{"stdout": "literal: 3\nnewtype: 1\nat receiver: boxed\ndirection: 5\n"}
+{"stdout": "literal: 3\nnewtype: 1\nat receiver: boxed\n"}

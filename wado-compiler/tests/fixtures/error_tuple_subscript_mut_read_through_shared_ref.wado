@@ -6,13 +6,13 @@ struct S {
 }
 
 fn leak(h: &[&mut S]) -> &mut S {
-    return h[0];
+    yield h[0];
 }
 
 export fn run() {
     let mut s = S { f: 1 };
     let t = [&mut s];
-    let _ = leak(&t);
+    let _ = &mut leak(&t);
 }
 
 __DATA__

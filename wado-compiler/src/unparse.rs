@@ -4936,6 +4936,12 @@ impl<'a> TirUnparser<'a> {
                 }
                 self.output.push_str(";\n");
             }
+            TirStmtKind::Yield { value } => {
+                self.write_indent();
+                self.output.push_str("yield ");
+                self.unparse_expr(value);
+                self.output.push_str(";\n");
+            }
             TirStmtKind::TaskReturn { value } => {
                 self.write_indent();
                 self.output.push_str("task return ");

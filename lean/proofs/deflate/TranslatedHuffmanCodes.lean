@@ -155,7 +155,7 @@ structure U32Hold (l : Table) (v : Nat → Nat) (M : Nat) : Prop where
 
 theorem u32_get (l : Table) (v : Nat → Nat) (M : Nat) (h : U32Hold l v M) (x : Nat) (hx : x < M) (F : Nat)
     (H : Mem → Prop) :
-    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index»
       l (Int32.ofNat x)) (UInt32.ofNat (v x)) H := by
   obtain ⟨repr, used⟩ := l
   obtain ⟨hu, hz, hs, hg⟩ := h

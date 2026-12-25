@@ -33,9 +33,10 @@ fn through_param(r: &mut Point) -> i32 {
 #[inline("never")]
 fn pick(a: &mut Point, c: &mut Point, first: bool) -> &mut Point {
     if first {
-        return a;
+        yield a;
+    } else {
+        yield c;
     }
-    return c;
 }
 
 #[inline("never")]
@@ -57,7 +58,7 @@ export fn run() {
     assert through_param(&mut pt) == 101;
     let mut a = point();
     let mut c = point();
-    let s = pick(&mut a, &mut c, builtin::black_box(true));
+    let s = &mut pick(&mut a, &mut c, builtin::black_box(true));
     assert read_x(a, then: { s.x = 6; 1 }) == 101;
     let mut t = point();
     let h = Holder { p: &t };

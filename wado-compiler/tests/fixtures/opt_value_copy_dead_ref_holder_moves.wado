@@ -8,7 +8,7 @@
 use { println, Stdout } from "core:cli";
 
 fn id(x: &List<i32>) -> &List<i32> {
-    return x;
+    yield x;
 }
 
 // A reference local, dead at the move.
@@ -28,7 +28,7 @@ fn ref_local() -> i32 {
 fn call_result() -> i32 {
     let a: List<i32> = [1, 2];
     let mut b: List<i32> = [];
-    let q = id(&a);
+    let q = &id(&a);
     let n = q.len();
     let s = a;
     b = s;

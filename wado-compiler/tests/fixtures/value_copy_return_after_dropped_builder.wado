@@ -11,7 +11,7 @@ impl Spec {
     #[inline(never)]
     fn add(&mut self, name: String) -> &mut Spec {
         self.params.push(name);
-        return self;
+        yield self;
     }
 }
 
@@ -35,7 +35,7 @@ __DATA__
     "wir_contrast": {"O2": [
         {
             "fn spec(name: String)": "fn spec(name: String, sink: &mut List<&Spec>)",
-            "    f.add(name);": "    sink.push(f.add(name));",
+            "    f.add(name);": "    sink.push(&f.add(name));",
             "spec(builtin::black_box(\"p\"))": "spec(builtin::black_box(\"p\"), &mut [])"
         }
     ]}

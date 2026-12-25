@@ -433,7 +433,7 @@ impl Shape {
     pub fn from_end(&self, back: i32) -> &Axis
         contract 0 <= back < self.rank()
     {
-        return &self.axes[self.rank() - 1 - back];
+        yield &self.axes[self.rank() - 1 - back];
     }
 
     /// Elementwise over two operands under ONNX's multidirectional
@@ -462,15 +462,15 @@ impl Shape {
     ) -> Result<Shape, AxisConflict>
         contract self.rank() >= 1 && rhs.rank() >= 1
     {
-        let right_k = if rhs.rank() == 1 { rhs.from_end(0) } else { rhs.from_end(1) };
-        Shape::agree(self.from_end(0), right_k, &op, owed, classes)?;
+        let right_k = &rhs.from_end(if rhs.rank() == 1 { 0 } else { 1 });
+        Shape::agree(&self.from_end(0), right_k, &op, owed, classes)?;
 
         let mut axes = Shape::broadcast(&self.batch_axes(), &rhs.batch_axes(), &op, owed, classes)?;
         if self.rank() >= 2 {
-            axes.push(*self.from_end(1));
+            axes.push(self.from_end(1));
         }
         if rhs.rank() >= 2 {
-            axes.push(*rhs.from_end(0));
+            axes.push(rhs.from_end(0));
         }
         return Result::Ok(Shape { axes });
     }

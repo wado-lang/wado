@@ -288,6 +288,7 @@ position listed:
 | `trap`     | `..trap` rest clause of an effect handler `impl`    |
 | `forward`  | `..forward` rest clause of an effect handler `impl` |
 | `resume`   | `resume expr;` in an effect handler                 |
+| `yield`    | `yield expr;` in a projection                       |
 | `self`     | a method's receiver: `&self`, `self.field`          |
 | `Self`     | the implementing or declared type: `Self::Item`     |
 
@@ -315,10 +316,11 @@ for let of of arr {
 assert sum == 6;
 ```
 
-`resume` is the exception. It begins a statement (`resume value;`) wherever a
-statement can start, and is an error wherever an expression can, so a name
-spelled `resume` could never be read. A variable, parameter, item or import may
-not take it, and a [member](#keywords) may.
+`resume` and `yield` are the exceptions. Each begins a statement
+(`resume value;`, `yield place;`) wherever a statement can start, and is an
+error wherever an expression can, so a name spelled so could never be read. A
+variable, parameter, item or import may take neither, and a
+[member](#keywords) may take either.
 
 ## Nesting Depth
 

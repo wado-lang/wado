@@ -128,15 +128,15 @@ impl GrammarAnalysis {
     }
 
     pub fn parser_rules(&self) -> &List<ParserRule> {
-        return &self.parser_rules;
+        yield &self.parser_rules;
     }
 
     pub fn actions(&self) -> &ActionFacts {
-        return &self.actions;
+        yield &self.actions;
     }
 
     pub fn left_edges(&self) -> &Option<RuleLeftEdges> {
-        return &self.left_edges;
+        yield &self.left_edges;
     }
 
     pub fn set_left_edges(&mut self, edges: RuleLeftEdges)
@@ -1738,7 +1738,7 @@ internal fn close_over_callers(callees: &List<List<i32>>, marked: List<bool>) ->
 /// call in the same alternative. `in_repeat` says `elements` lie in one.
 fn collect_late_failing_calls(elements: &List<Element>, in_repeat: bool, out: &mut List<String>) {
     for let i of 0..<elements.len() {
-        let elem = peel_labels(&elements[i]);
+        let elem = &peel_labels(&elements[i]);
         match elem {
             RuleRef(r) => if in_repeat && elements.iter_ref().skip(i + 1).any(|e| is_required(e)) {
                 out.push(r.name);
@@ -1759,7 +1759,7 @@ fn collect_late_failing_calls(elements: &List<Element>, in_repeat: bool, out: &m
 /// Whether an element must match something: anything but an optional or a
 /// star. A rule call counts, though its rule may be nullable.
 fn is_required(elem: &Element) -> bool {
-    return !peel_labels(elem) matches { Repeat(rep) && !rep.kind matches { _::Plus } };
+    return !&peel_labels(elem) matches { Repeat(rep) && !rep.kind matches { _::Plus } };
 }
 
 /// Collect the parser-rule names an element sequence references for

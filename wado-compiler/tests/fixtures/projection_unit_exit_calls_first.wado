@@ -1,0 +1,31 @@
+// A `return` or `break` of a call without a result makes the call before the
+// projection it is lent through finishes.
+
+fn inc(p: &mut i32) {
+    *p += 1;
+}
+
+fn first_up(xs: &mut List<i32>) {
+    return inc(&mut xs[0]);
+}
+
+test "return" {
+    let mut xs: List<i32> = [1];
+    first_up(&mut xs);
+    assert xs[0] == 2;
+}
+
+test "break" {
+    let mut xs: List<i32> = [1];
+    up: {
+        break up: inc(&mut xs[0]);
+    }
+    assert xs[0] == 2;
+}
+
+test "return from a closure" {
+    let mut xs: List<i32> = [1];
+    let mut f = || { return inc(&mut xs[0]); };
+    f();
+    assert xs[0] == 2;
+}

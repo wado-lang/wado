@@ -112,6 +112,9 @@ and elsewhere a bound names `Sized`.
 
 ### The indexing traits on one element type
 
+> Superseded, roadmap item 3 with it, by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md).
+
 A trait `Index<I>` names the element type a container holds at key `I`, and
 nothing else. The four traits that read or write the element are its subtraits,
 and each bounds `Output` by what its access needs:
