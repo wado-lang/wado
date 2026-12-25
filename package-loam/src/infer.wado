@@ -763,7 +763,9 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
             hold_known(operation, shape_of(&operation.operands[0], span, &scope.known, &scope.shapes), scope);
         },
         Computed(op) => {
-            if let Some(k) = fold(operation, op, &scope.known, &scope.counts).map_err(&|reason| refusal(&site, reason))? {
+            if let Some(k) = fold(operation, op, &scope.known, &scope.counts).map_err(
+                &|reason| refusal(&site, reason),
+            )? {
                 hold_known(operation, k, scope);
                 return Result::Ok(());
             }
