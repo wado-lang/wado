@@ -82,6 +82,8 @@ beside the roadmap and holds no item up.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`, held to onnxruntime by their distributions
      rather than by their values.
+   - Signal processing: a `DFT` whose length only the run knows, or is a
+     prime, in less memory than the square of that length.
    - Linear algebra: `Einsum` and `Det`.
    - The losses: `SoftmaxCrossEntropyLoss` and `NegativeLogLikelihoodLoss`.
 5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when

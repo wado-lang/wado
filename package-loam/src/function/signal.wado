@@ -9,8 +9,9 @@ use { Node } from "../graph.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 
 /// The longest transform computed as one product by its matrix, which grows as
-/// the square of the length. A longer one splits where its length has factors.
-global LONGEST_DIRECT: i64 = 512;
+/// the square of the length and which the generated module holds. A longer one
+/// splits where its length has factors.
+global LONGEST_DIRECT: i64 = 64;
 
 /// `HannWindow`, `HammingWindow` and `BlackmanWindow`: a sum of cosines that
 /// turn 0, 1 and 2 times over the window, whose coefficients these are.
@@ -23,18 +24,17 @@ internal fn cosine_window(decomposed: &mut Decomposed, body: &mut FunctionBody) 
         _::HammingWindow => if decomposed.since < 29 {
             [25.0 / 46.0, -21.0 / 46.0];
         } else {
-            [decomposed.float_attr("alpha")?, -decomposed.float_attr("beta")?];
+            [
+                decomposed.float_attr("alpha")?,
+                -decomposed.float_attr("beta")?,
+            ];
         },
         _::BlackmanWindow => [0.42, -0.5, 0.08],
         _ => unreachable(),
     };
     body.computes_in(ElementKind::F32);
     let size = body.listed(node.inputs[0]);
-    let turn = if decomposed.int_attr("periodic")? != 0 {
-        size;
-    } else {
-        body.binary(_::Sub, &size, &body.ints([1]));
-    };
+    let turn = if decomposed.int_attr("periodic")? != 0 { size } else { body.binary(_::Sub, &size, &body.ints([1])) };
     let index = body.cast(body.counted_to(0, &size));
     let angle = body.binary(
         _::Mul,
@@ -71,7 +71,11 @@ internal fn mel_weight_matrix(decomposed: &mut Decomposed, body: &mut FunctionBo
 
     body.computes_in(ElementKind::F32);
     let mut from = |first: i32| body.cast(body.ints(centers[first..<first + bands as i32].to_list()));
-    let [lower, center, upper] = [from(0), from(1), from(2)];
+    let [lower, center, upper] = [
+        from(0),
+        from(1),
+        from(2),
+    ];
     let bins = body.counted_to(0, &body.ints([length / 2 + 1]));
     let bin = body.cast(body.followed(&bins, &body.ints([2])));
     let one = body.constant(1.0);
@@ -131,7 +135,10 @@ internal fn dft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
     let overflow = `${site}: the transform of ${given} elements leaves i64`;
     let held = body.extents(&node.inputs[0], axis as i64, Option::Some(axis as i64 + 1));
     let [length, list] = if node.has_operand(1) {
-        [decomposed.polys_of(1)?[0], body.listed(node.inputs[1])];
+        [
+            decomposed.polys_of(1)?[0],
+            body.listed(node.inputs[1]),
+        ];
     } else if halved {
         [
             given.try_add(&given).ok_or(overflow)?.try_sub(&Poly::constant(2)).ok_or(overflow)?,
@@ -196,7 +203,10 @@ internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
         }
         [length, body.listed(node.inputs[3])];
     } else if windowed {
-        [decomposed.extents_of(2)?[0].poly(), body.unary(_::Shape, &node.inputs[2])];
+        [
+            decomposed.extents_of(2)?[0].poly(),
+            body.unary(_::Shape, &node.inputs[2]),
+        ];
     } else {
         [held, whole];
     };
@@ -207,13 +217,12 @@ internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
 
     body.computes_in(ElementKind::F32);
     let n = Length { list, known: length.as_constant() };
-    let step = body.listed(node.inputs[1]);
-    let frames = body.binary(
-        _::Add,
-        &body.binary(_::Div, &body.binary(_::Sub, &whole, &n.list), &step),
-        &body.ints([1]),
-    );
-    let starts = body.binary(_::Mul, &body.counted_to(0, &frames), &step);
+    let past = body.binary(_::Add, &body.binary(_::Sub, &whole, &n.list), &body.ints([1]));
+    let starts = body.node(_::Range, [
+        body.ints([0]),
+        past,
+        body.listed(node.inputs[1]),
+    ], []);
     let at = body.binary(_::Add, &body.followed(&starts, &body.ints([2])), &body.counted_to(0, &n.list));
     let framed = parted(body, &signal, is_complex).each(|part| {
         let read = body.node(_::Gather, [*part, at], [int_holder("axis", 1)]);
@@ -244,13 +253,17 @@ fn holds_complex(decomposed: &Decomposed) -> Result<bool, String> {
     let extents = decomposed.extents_of(0)?;
     let site = decomposed.node.site();
     if extents.len() < 2 {
-        return Result::Err(`${site}: ${decomposed.node.inputs[0]} has rank ${extents.len()}, and a signal has 2 or more`);
+        return Result::Err(
+            `${site}: ${decomposed.node.inputs[0]} has rank ${extents.len()}, and a signal has 2 or more`,
+        );
     }
     let parts = extents[extents.len() - 1].poly();
     return match parts.as_constant() {
         Some(1) => Result::Ok(false),
         Some(2) => Result::Ok(true),
-        _ => Result::Err(`${site}: the last axis of ${decomposed.node.inputs[0]} is ${parts} long, and a number has 1 part or 2`),
+        _ => Result::Err(
+            `${site}: the last axis of ${decomposed.node.inputs[0]} is ${parts} long, and a number has 1 part or 2`,
+        ),
     };
 }
 
@@ -314,7 +327,10 @@ fn waves(body: &mut FunctionBody, rows: &String, columns: &String, n: &String, i
         &body.binary(_::Div, &body.cast(turns), &body.cast(*n)),
         &body.constant(around),
     );
-    return Complex { re: body.unary(_::Cos, &angle), im: Option::Some(body.unary(_::Sin, &angle)) };
+    return Complex {
+        re: body.unary(_::Cos, &angle),
+        im: Option::Some(body.unary(_::Sin, &angle)),
+    };
 }
 
 /// The complex product of `x` by `by`, each real one taken by `op`. `real` leaves
@@ -360,8 +376,14 @@ fn transformed(
     }
     let counts = [factor, n.known.unwrap() / factor];
     let [rows, columns] = [
-        Length { list: body.ints([counts.0]), known: Option::Some(counts.0) },
-        Length { list: body.ints([counts.1]), known: Option::Some(counts.1) },
+        Length {
+            list: body.ints([counts.0]),
+            known: Option::Some(counts.0),
+        },
+        Length {
+            list: body.ints([counts.1]),
+            known: Option::Some(counts.1),
+        },
     ];
     let leading = body.extents(&x.re, 0, Option::Some(rank as i64 - 1));
     let mut swapped = |t: &String| body.moved(t, rank + 1, rank - 1, rank);
@@ -373,7 +395,12 @@ fn transformed(
     return over_columns.each(|part| {
         let whole = body.shaped(&swapped(part), [leading, n.list]);
         return match &kept {
-            Some(bins) => body.node(_::Slice, [whole, body.ints([0]), *bins, body.ints([-1])], []),
+            Some(bins) => body.node(_::Slice, [
+                whole,
+                body.ints([0]),
+                *bins,
+                body.ints([-1]),
+            ], []),
             null => whole,
         };
     });

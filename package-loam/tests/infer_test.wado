@@ -1915,6 +1915,13 @@ test "a DFT refuses what is no signal" {
     assert refused("float[2, M, 1]", "inverse = 0", "X, N") == "Y = DFT: only the run knows whether 8 elements are more than M";
 }
 
+test "a STFT counts the frames of a signal of symbolic length" {
+    let source = `<ir_version: 9, opset_import: ["" : 17]> g (float[B, N, 1] X, float[8] W) => (float[?, ?, ?, ?] Y) <int64 S = {2}> {
+        Y = STFT (X, S, W)
+    }`;
+    assert y_axes(source).unwrap() == "B=B,Y1=max(ceil((N - 7) / 2), 0),Y2=5,Y3=2";
+}
+
 test "a STFT refuses a frame longer than its signal" {
     let source = `<ir_version: 9, opset_import: ["" : 17]> g (float[1, 8, 1] X, float[9] W) => (float[?, ?, ?, ?] Y) <int64 S = {2}> {
         Y = STFT (X, S, W)
