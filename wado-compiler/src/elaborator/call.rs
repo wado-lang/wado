@@ -24,18 +24,10 @@ use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, s
 use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
 use super::method_lookup::settled_args;
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams};
-<<<<<<< HEAD
 use super::sem::types::{
     DefaultSite, IndirectCallee, LendReason, ListViewConversion, StaticMethodDispatch,
 };
-use super::sig::{DeclSig, HeaderFill, MethodSig, Param};
-||||||| f51d5962e64
-use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
-use super::sig::{DeclSig, HeaderFill, MethodSig, Param};
-=======
-use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
 use super::sig::{DeclSig, HeaderFill, MethodSig, Param, TraitMethod};
->>>>>>> origin/main
 use super::static_call::ReceiverId;
 use super::static_call::StaticQuery;
 use super::trait_env;

@@ -203,7 +203,7 @@ internal fn center_crop_pad(decomposed: &mut Decomposed, body: &mut FunctionBody
     let site = node.site();
     let extents = decomposed.extents_of(0)?;
     let axes = if decomposed.attr("axes") matches { Some(_) } {
-        axis_indices(&decomposed.ints_attr("axes")?, extents.len()).map_err(|reason| `${site}: ${reason}`)?;
+        axis_indices(&decomposed.ints_attr("axes")?, extents.len()).map_err(&|reason| `${site}: ${reason}`)?;
     } else {
         (0..<extents.len()).into_iter().collect::<List<i32>>();
     };

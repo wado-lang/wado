@@ -974,7 +974,7 @@ global MOST_SPREAD: i32 = 65_536;
 /// `operands` over, or `None` where it leaves that to the run.
 fn spread_count(extents: &List<i32>, operands: &List<Known>) -> Result<Option<i32>, String> {
     let count = listed_count(extents)?;
-    let spreads = !operands.into_iter().any(|o| o.len() >= count);
+    let spreads = !operands.into_iter().any(&|o| o.len() >= count);
     return Result::Ok(if spreads && count > MOST_SPREAD { null } else { Option::Some(count) });
 }
 

@@ -35,16 +35,8 @@ use crate::tir::{
     AnonShape, AssocParamId, AssocTypeSig, EffectParam, EffectRef, EffectRows, InferVarId,
     ResolvedType, RowClosing, RowFlow, RowVar, ShapeSubstitution, SlotProjections, StructDef,
     TemplateHole, TemplateShape, TirExpr, TirExprKind, TirUnaryOp, TraitFrame, TraitRef, TupleSlot,
-<<<<<<< HEAD
     TypeArgMap, TypeId, TypeParamId, canonicalize_row, positional_substitution,
-    projection_arguments, range_item, row_fits, slots_from_impl_args, solve_row,
-||||||| f51d5962e64
-    TypeArgMap, TypeId, TypeParamId, canonicalize_row, fn_head_fits, positional_substitution,
-    projection_arguments, range_item, slots_from_impl_args, solve_row,
-=======
-    TypeArgMap, TypeId, TypeParamId, canonicalize_row, fn_head_fits, positional_substitution,
-    projection_arguments, range_item, solve_row,
->>>>>>> origin/main
+    projection_arguments, range_item, row_fits, solve_row,
 };
 
 /// The effect variables a question read, noted behind a shared reference: a

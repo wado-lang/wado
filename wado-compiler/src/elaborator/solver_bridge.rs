@@ -59,25 +59,11 @@ enum DeclKey {
     /// template nested in another would double the type if both the hole and
     /// its field were written.
     TemplateShape,
-<<<<<<< HEAD
-    /// Every function type's head.
-    FnShape,
-||||||| f51d5962e64
-    /// A function type's head; `fn mut` is a shape of its own, since a closure
-    /// that may write its captures is not the other.
-    FnShape {
-        is_mut: bool,
-    },
-=======
     /// The head of a template's hole held by `&`, the hole's type as its one
     /// argument. No type of the program lowers to it on its own.
     HoleByRef,
-    /// A function type's head; `fn mut` is a shape of its own, since a closure
-    /// that may write its captures is not the other.
-    FnShape {
-        is_mut: bool,
-    },
->>>>>>> origin/main
+    /// Every function type's head.
+    FnShape,
     /// One head for every effect a function type names that reached nothing.
     UndeclaredEffect,
     /// An effect parameter of the asking frame, by its binder: rigid, so it is
@@ -1492,14 +1478,8 @@ impl SolverBridge {
             DeclKey::AnonymousStruct => Some(CompilerItem::ReflectStruct),
             DeclKey::TemplateShape => Some(CompilerItem::ReflectTemplate),
             DeclKey::Builtin(_)
-<<<<<<< HEAD
-            | DeclKey::FnShape
-||||||| f51d5962e64
-            | DeclKey::FnShape { .. }
-=======
             | DeclKey::HoleByRef
-            | DeclKey::FnShape { .. }
->>>>>>> origin/main
+            | DeclKey::FnShape
             | DeclKey::UndeclaredEffect
             | DeclKey::EffectParam(_) => None,
         };
@@ -2648,14 +2628,8 @@ impl SolverBridge {
                         })
                         .collect(),
                     DeclKey::Builtin(_)
-<<<<<<< HEAD
-                    | DeclKey::FnShape
-||||||| f51d5962e64
-                    | DeclKey::FnShape { .. }
-=======
                     | DeclKey::HoleByRef
-                    | DeclKey::FnShape { .. }
->>>>>>> origin/main
+                    | DeclKey::FnShape
                     | DeclKey::UndeclaredEffect
                     | DeclKey::EffectParam(_) => Vec::new(),
                 }

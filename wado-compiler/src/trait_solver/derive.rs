@@ -264,17 +264,9 @@ fn derived_bounds(
 #[cfg(test)]
 mod tests {
     use super::super::holds::owed;
-<<<<<<< HEAD
-    use super::super::program::{ArgDefault, Asked, AssocId, Fact, ParamDef, Source, TypeDef};
-||||||| f51d5962e64
     use super::super::program::{
-        ArgDefault, Asked, AssocId, Fact, FnBound, ParamDef, Source, TypeDef,
+        ArgDefault, Asked, AssocId, Fact, ParamDef, RefRule, Source, TypeDef,
     };
-=======
-    use super::super::program::{
-        ArgDefault, Asked, AssocId, Fact, FnBound, ParamDef, RefRule, Source, TypeDef,
-    };
->>>>>>> origin/main
     use super::super::testing::{Builder, bounded, concrete, decl, holds, ref_to};
     use super::*;
 

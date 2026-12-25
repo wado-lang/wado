@@ -210,20 +210,10 @@ internal fn decomposed(
             };
             return Result::Ok([typed(ComputedOp::Scatter(fold), node.inputs)]);
         },
-<<<<<<< HEAD
-        _::CumSum => {
-            let run = Accumulation {
-                axis: summed_axis(node, &scope.known, rank()).map_err(&|reason| refusal(node, reason))?,
-||||||| f51d5962e64
-        _::CumSum => {
-            let run = Accumulation {
-                axis: summed_axis(node, &scope.known, rank()).map_err(|reason| refusal(node, reason))?,
-=======
         _::CumSum | _::CumProd => {
             let along = Accumulation {
                 fold: if node.op matches { _::CumSum } { RunningFold::Sum } else { RunningFold::Prod },
-                axis: running_axis(node, &scope.known, rank()).map_err(|reason| refusal(node, reason))?,
->>>>>>> origin/main
+                axis: running_axis(node, &scope.known, rank()).map_err(&|reason| refusal(node, reason))?,
                 exclusive: int_attr(node, "exclusive")? != 0,
                 reverse: int_attr(node, "reverse")? != 0,
             };
