@@ -1324,3 +1324,198 @@ test "MeanVarianceNormalization over a constant channel at opset 9" {
 test "ReduceL2 over halves whose squares pass a half's range" {
     agrees_on_cpu::<cases::ReduceL2HalfCase>();
 }
+
+test "LogSoftmax along the last axis by default" {
+    agrees_on_cpu::<cases::LogSoftmaxCase>();
+}
+
+test "LogSoftmax along the first axis" {
+    agrees_on_cpu::<cases::LogSoftmaxFrontCase>();
+}
+
+test "LogSoftmax where a softmax rounds to 0 is still finite" {
+    agrees_on_cpu::<cases::LogSoftmaxFarCase>();
+}
+
+test "LogSoftmax before opset 13 normalizes every axis from its own on" {
+    agrees_on_cpu::<cases::LogSoftmaxFlattenedCase>();
+}
+
+test "LogSoftmax over halves" {
+    agrees_on_cpu::<cases::LogSoftmaxHalfCase>();
+}
+
+test "ReduceLogSumExp over an axis named as an attribute" {
+    agrees_on_cpu::<cases::ReduceLogSumExpCase>();
+}
+
+test "ReduceLogSumExp over axes named as an operand, dropping them" {
+    agrees_on_cpu::<cases::ReduceLogSumExpOperandCase>();
+}
+
+test "ReduceLogSumExp without axes reduces every axis to a scalar" {
+    agrees_on_cpu::<cases::ReduceLogSumExpAllCase>();
+}
+
+test "ReduceLogSumExp with noop_with_empty_axes and no axes is the input" {
+    agrees_on_cpu::<cases::ReduceLogSumExpNoopCase>();
+}
+
+test "ReduceLogSumExp of elements whose exp overflows is finite" {
+    agrees_on_cpu::<cases::ReduceLogSumExpFarCase>();
+}
+
+test "ReduceLogSumExp of infinite elements" {
+    agrees_on_cpu::<cases::ReduceLogSumExpInfiniteCase>();
+}
+
+test "ReduceLogSumExp over an empty axis is minus infinity" {
+    agrees_on_cpu::<cases::ReduceLogSumExpEmptyCase>();
+}
+
+test "Hardmax marks the first of equal greatest elements" {
+    agrees_on_cpu::<cases::HardmaxCase>();
+}
+
+test "Hardmax along an axis others follow" {
+    agrees_on_cpu::<cases::HardmaxMiddleCase>();
+}
+
+test "Hardmax along an axis counted from the end" {
+    agrees_on_cpu::<cases::HardmaxNegativeCase>();
+}
+
+test "Hardmax before opset 13 ranks every axis from its own on as one" {
+    agrees_on_cpu::<cases::HardmaxFlattenedCase>();
+}
+
+test "ArgMin takes the first of equal least elements" {
+    agrees_on_cpu::<cases::ArgMinCase>();
+}
+
+test "ArgMin dropping its axis" {
+    agrees_on_cpu::<cases::ArgMinDroppedCase>();
+}
+
+test "GlobalMaxPool over two spatial axes" {
+    agrees_on_cpu::<cases::GlobalMaxPoolCase>();
+}
+
+test "GlobalMaxPool over one spatial axis" {
+    agrees_on_cpu::<cases::GlobalMaxPool1dCase>();
+}
+
+test "GlobalLpPool over two spatial axes takes the 2-norm" {
+    agrees_on_cpu::<cases::GlobalLpPoolCase>();
+}
+
+test "GlobalLpPool over one spatial axis" {
+    agrees_on_cpu::<cases::GlobalLpPool1dCase>();
+}
+
+test "GlobalLpPool of the 1-norm" {
+    agrees_on_cpu::<cases::GlobalLpPoolOneCase>();
+}
+
+test "GlobalLpPool of the 3-norm" {
+    agrees_on_cpu::<cases::GlobalLpPoolThreeCase>();
+}
+
+test "LpNormalization of a row whose norm is 0 is 0" {
+    agrees_on_cpu::<cases::LpNormalizationCase>();
+}
+
+test "LpNormalization by the 1-norm along a middle axis" {
+    agrees_on_cpu::<cases::LpNormalizationOneCase>();
+}
+
+test "InstanceNormalization over two spatial axes" {
+    agrees_on_cpu::<cases::InstanceNormalizationCase>();
+}
+
+test "InstanceNormalization over one spatial axis with a large epsilon" {
+    agrees_on_cpu::<cases::InstanceNormalization1dCase>();
+}
+
+test "GroupNormalization of two groups scales each channel" {
+    agrees_on_cpu::<cases::GroupNormalizationCase>();
+}
+
+test "GroupNormalization of one group over one spatial axis" {
+    agrees_on_cpu::<cases::GroupNormalization1dCase>();
+}
+
+// onnxruntime scales the normalized halves before rounding them, so the case
+// holds Loam to the definition, which rounds them first.
+
+test "GroupNormalization over halves whose squares pass a half's range" {
+    agrees_on_cpu::<cases::GroupNormalizationHalfCase>();
+}
+
+test "BatchNormalization over two spatial axes" {
+    agrees_on_cpu::<cases::BatchNormalizationCase>();
+}
+
+test "BatchNormalization of a matrix ignores its momentum" {
+    agrees_on_cpu::<cases::BatchNormalizationMatrixCase>();
+}
+
+test "BatchNormalization of a vector takes it as one channel" {
+    agrees_on_cpu::<cases::BatchNormalizationVectorCase>();
+}
+
+test "BatchNormalization with spatial 0 has a statistic for each element" {
+    agrees_on_cpu::<cases::BatchNormalizationPerElementCase>();
+}
+
+test "BatchNormalization at opset 6 in test mode" {
+    agrees_on_cpu::<cases::BatchNormalization6Case>();
+}
+
+test "SwiGLU gates by a Swish" {
+    agrees_on_cpu::<cases::SwiGLUCase>();
+}
+
+test "SwiGLU with a scaled gate" {
+    agrees_on_cpu::<cases::SwiGLUScaledCase>();
+}
+
+test "GeGLU gates by the exact Gelu" {
+    agrees_on_cpu::<cases::GeGLUCase>();
+}
+
+test "GeGLU gates by the tanh approximation" {
+    agrees_on_cpu::<cases::GeGLUTanhCase>();
+}
+
+test "Expm1 on both sides of where its form changes, and at its limits" {
+    agrees_on_cpu::<cases::Expm1Case>();
+}
+
+test "Expm1 near 0 keeps what 1 would round away" {
+    agrees_on_cpu::<cases::Expm1TinyCase>();
+}
+
+test "Log1p on both sides of where its form changes, and at its limits" {
+    agrees_on_cpu::<cases::Log1pCase>();
+}
+
+test "Log1p near 0 keeps what 1 would round away" {
+    agrees_on_cpu::<cases::Log1pTinyCase>();
+}
+
+test "DepthToSpace before opset 11 moves blocks depth first" {
+    agrees_on_cpu::<cases::DepthToSpaceCase>();
+}
+
+test "DepthToSpace in CRD mode" {
+    agrees_on_cpu::<cases::DepthToSpaceColumnFirstCase>();
+}
+
+test "SpaceToDepth before opset 28 moves blocks depth first" {
+    agrees_on_cpu::<cases::SpaceToDepthCase>();
+}
+
+test "SpaceToDepth in CRD mode" {
+    agrees_on_cpu::<cases::SpaceToDepthColumnFirstCase>();
+}

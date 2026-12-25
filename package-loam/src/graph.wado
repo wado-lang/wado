@@ -860,6 +860,32 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::BitShift, needed: 2, stretched: [], write: bit_shift },
     Function { op: _::IsNaN, needed: 1, stretched: [], write: is_nan },
     Function { op: _::IsInf, needed: 1, stretched: [], write: is_inf },
+    Function { op: _::Expm1, needed: 1, stretched: [], write: activation },
+    Function { op: _::Log1p, needed: 1, stretched: [], write: activation },
+    Function {
+        op: _::SwiGLU,
+        needed: 2,
+        stretched: [1],
+        write: activation,
+    },
+    Function {
+        op: _::GeGLU,
+        needed: 2,
+        stretched: [1],
+        write: gelu,
+    },
+    Function { op: _::LogSoftmax, needed: 1, stretched: [], write: log_softmax },
+    Function { op: _::Hardmax, needed: 1, stretched: [], write: hardmax },
+    Function { op: _::ArgMin, needed: 1, stretched: [], write: arg_min },
+    Function { op: _::ReduceLogSumExp, needed: 1, stretched: [], write: reduce_log_sum_exp },
+    Function { op: _::GlobalMaxPool, needed: 1, stretched: [], write: global_max_pool },
+    Function { op: _::GlobalLpPool, needed: 1, stretched: [], write: global_lp_pool },
+    Function { op: _::LpNormalization, needed: 1, stretched: [], write: lp_normalization },
+    Function { op: _::InstanceNormalization, needed: 3, stretched: [], write: instance_normalization },
+    Function { op: _::GroupNormalization, needed: 3, stretched: [], write: group_normalization },
+    Function { op: _::BatchNormalization, needed: 5, stretched: [], write: batch_normalization },
+    Function { op: _::DepthToSpace, needed: 1, stretched: [], write: depth_to_space },
+    Function { op: _::SpaceToDepth, needed: 1, stretched: [], write: space_to_depth },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
@@ -1120,8 +1146,9 @@ fn at_node(node: &Node, e: AttrError) -> String {
     return `${node.site()}: ${e}`;
 }
 
-/// Computed in f32 and rounded once, since a half would round `erf` or `tanh`
-/// near -1 to it, and the tanh form's cube past a half's range.
+/// `Gelu`, and `GeGLU`, "Y = Gelu(A) * B". Computed in f32 and rounded once,
+/// since a half would round `erf` or `tanh` near -1 to it, and the tanh form's
+/// cube past a half's range.
 fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
@@ -1139,7 +1166,10 @@ fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
         },
     };
     let half = body.binary(_::Mul, &x, &body.constant(0.5));
-    let product = body.binary(_::Mul, &half, &body.binary(_::Add, &inner, &body.constant(1.0)));
+    let mut product = body.binary(_::Mul, &half, &body.binary(_::Add, &inner, &body.constant(1.0)));
+    if node.op == OnnxOp::GeGLU {
+        product = body.binary(_::Mul, &product, &body.cast(node.inputs[1]));
+    }
     body.output(body.binary(_::CastLike, &product, &given), &node);
     return Result::Ok(());
 }
@@ -1156,19 +1186,22 @@ fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
 fn normalization_read(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[String, String, f32], String> {
     let given = decomposed.node.inputs[0];
     let axes = body.axes_from(decomposed.int_attr("axis")?, &given);
-    let stash = decomposed.int_attr("stash_type")?;
-    let stash_element = match kind_of_number(stash) {
-        Some(e) && e.is_float() => e,
-        _ => {
-            return Result::Err(`${decomposed.node.site()}: stash_type is element type ${stash}, which is not a float`);
-        },
-    };
-    body.computes_in(stash_element);
+    computes_in_stash(decomposed, body)?;
     return Result::Ok([
         body.cast(given),
         axes,
         decomposed.float_attr("epsilon")?,
     ]);
+}
+
+/// Sets the element `stash_type` names as the one the body computes in.
+fn computes_in_stash(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let stash = decomposed.int_attr("stash_type")?;
+    if let Some(e) = kind_of_number(stash) && e.is_float() {
+        body.computes_in(e);
+        return Result::Ok(());
+    }
+    return Result::Err(`${decomposed.node.site()}: stash_type is element type ${stash}, which is not a float`);
 }
 
 /// ONNX's function (opset 17): `X` standardized over the trailing axes in the
@@ -1178,11 +1211,7 @@ fn layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     let node = decomposed.node;
     let given = node.inputs[0];
     let [x, axes, epsilon] = normalization_read(decomposed, body)?;
-    let mean = body.binary(_::ReduceMean, &x, &axes);
-    let centered = body.binary(_::Sub, &x, &mean);
-    let variance = body.binary(_::ReduceMean, &body.binary(_::Mul, &centered, &centered), &axes);
-    let deviation = body.unary(_::Sqrt, &body.binary(_::Add, &variance, &body.constant(epsilon)));
-    let inverse = body.binary(_::Div, &body.constant(1.0), &deviation);
+    let { mean, centered, inverse } = body.moments(&x, &axes, epsilon);
     if node.has_output(1) {
         body.output_to(_::Identity, [mean], node.outputs[1]);
     }
@@ -1198,6 +1227,105 @@ fn layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         y = body.binary(_::Add, &y, &node.inputs[2]);
     }
     body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// "y = scale * (x - mean) / sqrt(variance + epsilon) + B, where mean and
+/// variance are computed per instance per channel", in f32 rounded once.
+fn instance_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(given);
+    let axes = body.axes_from(2, &given);
+    let { centered, inverse, .. } = body.moments(&x, &axes, decomposed.float_attr("epsilon")?);
+    let scale = body.cast(body.per_channel(&node.inputs[1], &given));
+    let shift = body.cast(body.per_channel(&node.inputs[2], &given));
+    let scaled = body.binary(_::Mul, &body.binary(_::Mul, &centered, &inverse), &scale);
+    body.output(body.binary(_::CastLike, &body.binary(_::Add, &scaled, &shift), &given), &node);
+    return Result::Ok(());
+}
+
+/// `GroupNormalization` from opset 21: "the first stage normalizes the elements
+/// to have zero mean and unit variance for each instance in each group, and the
+/// second stage scales and shifts the results of the first stage". The first
+/// computes in the stash type and is cast back before the second. The groups are
+/// an axis of their own, so a channel count they do not divide stops the build.
+fn group_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let groups = decomposed.int_attr("num_groups")?;
+    if groups <= 0 {
+        return Result::Err(`${node.site()}: num_groups ${groups} is not positive`);
+    }
+    computes_in_stash(decomposed, body)?;
+    let grouped = body.shaped(&body.cast(given), [
+        body.extents(&given, 0, Option::Some(1)),
+        body.ints([groups, -1]),
+        body.extents(&given, 2, null),
+    ]);
+    let axes = body.axes_from(2, &grouped);
+    let { centered, inverse, .. } = body.moments(&grouped, &axes, decomposed.float_attr("epsilon")?);
+    let normalized = body.shaped(&body.binary(_::Mul, &centered, &inverse), [body.extents(&given, 0, null)]);
+    let scaled = body.binary(
+        _::Mul,
+        &body.binary(_::CastLike, &normalized, &given),
+        &body.per_channel(&node.inputs[1], &given),
+    );
+    body.output(body.binary(_::Add, &scaled, &body.per_channel(&node.inputs[2], &given)), &node);
+    return Result::Ok(());
+}
+
+/// `BatchNormalization` in inference, "Y = (X - input_mean) / sqrt(input_var +
+/// epsilon) * scale + B", in f32 rounded once. Training updates running
+/// statistics, so it is refused: an output past `Y`, a `training_mode`, or before
+/// opset 7 an `is_test` of 0. Before opset 9, `spatial = 0` gives each statistic
+/// the shape of X's axes past the batch, which broadcasts as it stands.
+fn batch_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let since = decomposed.since;
+    let trains = since < 7 && decomposed.int_attr("is_test")? == 0
+        || since >= 14 && decomposed.int_attr("training_mode")? != 0;
+    if trains || node.outputs.into_iter().skip(1).any(|o| o != "") {
+        return Result::Err(`${node.site()}: trains, which updates its running statistics`);
+    }
+    // Only the running statistics read it.
+    decomposed.attr("momentum");
+    let spatial = since >= 9 || decomposed.int_attr("spatial")? != 0;
+    let given = node.inputs[0];
+    body.computes_in(ElementKind::F32);
+    let statistic = |body: &mut FunctionBody, index: i32| -> String {
+        let s = node.inputs[index];
+        return body.cast(if spatial { body.per_channel(&s, &given) } else { s });
+    };
+    let centered = body.binary(_::Sub, &body.cast(given), &statistic(body, 3));
+    let variance = statistic(body, 4);
+    let epsilon = body.constant(decomposed.float_attr("epsilon")?);
+    let deviation = body.unary(_::Sqrt, &body.binary(_::Add, &variance, &epsilon));
+    let scaled = body.binary(_::Mul, &body.binary(_::Div, &centered, &deviation), &statistic(body, 1));
+    body.output(body.binary(_::CastLike, &body.binary(_::Add, &scaled, &statistic(body, 2)), &given), &node);
+    return Result::Ok(());
+}
+
+/// "output = input / Lp_norm(input, axis)", in f32 rounded once, and "When the
+/// Lp norm is zero [...] the output is defined to be zero".
+fn lp_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let p = decomposed.int_attr("p")?;
+    if p != 1 && p != 2 {
+        return Result::Err(`${node.site()}: p ${p} is neither 1 nor 2`);
+    }
+    let axis = body.ints([decomposed.int_attr("axis")?]);
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(node.inputs[0]);
+    let norm = body.lp_norm(&x, p as f32, &axis);
+    let zero = body.constant(0.0);
+    let y = body.node(_::Where, [
+        body.binary(_::Equal, &norm, &zero),
+        zero,
+        body.binary(_::Div, &x, &norm),
+    ], []);
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
 
@@ -1312,6 +1440,177 @@ fn global_average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     return Result::Ok(());
 }
 
+/// The greatest element over every axis past the first two, kept as axes of 1.
+fn global_max_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    body.output(body.binary(_::ReduceMax, &x, &body.axes_from(2, &x)), &node);
+    return Result::Ok(());
+}
+
+/// The `p` norm over every axis past the first two, kept as axes of 1, in f32
+/// rounded once. `p` is a float before opset 2.
+fn global_lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let p = if decomposed.since < 2 { decomposed.float_attr("p")? } else { decomposed.int_attr("p")? as f32 };
+    if !(p > 0.0) {
+        return Result::Err(`${node.site()}: p ${p} is not positive`);
+    }
+    let given = node.inputs[0];
+    let axes = body.axes_from(2, &given);
+    body.computes_in(ElementKind::F32);
+    body.output(body.binary(_::CastLike, &body.lp_norm(&body.cast(given), p, &axes), &given), &node);
+    return Result::Ok(());
+}
+
+/// "LogSoftmax(input, axis) = Log(Softmax(input, axis=axis))", in f32 rounded
+/// once, as `c - log(sum(exp(c)))` for `c` the input less its greatest: a softmax
+/// that rounds to 0 has no logarithm. Before opset 13 the input is "coerced into
+/// 2D", so every axis from `axis` on is normalized as one.
+fn log_softmax(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let axis = decomposed.int_attr("axis")?;
+    let axes = if decomposed.since < 13 { body.axes_from(axis, &given) } else { body.ints([axis]) };
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(given);
+    let below = body.binary(_::Sub, &x, &body.binary(_::ReduceMax, &x, &axes));
+    let sum = body.binary(_::ReduceSum, &body.unary(_::Exp, &below), &axes);
+    body.output(body.binary(_::CastLike, &body.binary(_::Sub, &below, &body.unary(_::Log, &sum)), &given), &node);
+    return Result::Ok(());
+}
+
+/// `ReduceLogSumExp`, in f32 rounded once, as `m + log(sum(exp(x - m)))` for `m`
+/// the greatest element, so no `exp` overflows. An infinite `m` is taken as 0,
+/// since it leaves no difference: the plain form then gives minus infinity over
+/// an empty set, as the specification says, and over elements of only it.
+fn reduce_log_sum_exp(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(node.inputs[0]);
+    let kept = node.attrs.into_iter().filter(|a| a.name != "keepdims").collect();
+    let reduced = |body: &mut FunctionBody, op: OnnxOp, y: String, attrs: List<Attr>| -> String {
+        let mut inputs = node.inputs;
+        inputs[0] = y;
+        return body.node(op, inputs, attrs);
+    };
+    let greatest = reduced(body, _::ReduceMax, x, kept);
+    let zero = body.constant(0.0);
+    let infinite = body.binary(_::Equal, &body.unary(_::Abs, &greatest), &body.constant(f32::INFINITY));
+    let m = body.node(_::Where, [infinite, zero, greatest], []);
+    let sum = reduced(body, _::ReduceSum, body.unary(_::Exp, &body.binary(_::Sub, &x, &m)), kept);
+    let mut y = body.binary(_::Add, &body.unary(_::Log, &sum), &m);
+    if decomposed.int_attr("keepdims")? == 0 {
+        // Each reduced axis holds one element, so the sum only drops it.
+        y = reduced(body, _::ReduceSum, y, node.attrs);
+    }
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `ArgMin`, the `ArgMax` of the input negated, which takes its attributes.
+fn arg_min(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    body.output(body.node(_::ArgMax, [body.unary(_::Neg, &node.inputs[0])], node.attrs), &node);
+    return Result::Ok(());
+}
+
+/// "Hardmax(element in input, axis) = 1 if the element is the first maximum value
+/// along the specified axis, 0 otherwise": whether each position along the axis
+/// is the one `ArgMax` finds. Before opset 13 the input is "coerced into 2D" at
+/// `axis`, and the second of the two axes is ranked.
+fn hardmax(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let mut axis = decomposed.int_attr("axis")?;
+    let mut x = given;
+    let flattened = decomposed.since < 13;
+    if flattened {
+        x = body.node(_::Flatten, [given], [int_holder("axis", axis)]);
+        axis = -1;
+    }
+    let first = body.node(_::ArgMax, [x], [int_holder("axis", axis)]);
+    let along = body.extents(&x, axis, if axis == -1 { null } else { Option::Some(axis + 1) });
+    let positions = body.node(_::Range, [
+        body.ints([0]),
+        along,
+        body.ints([1]),
+    ], []);
+    // Each axis after the ranked one is an axis of 1 for the positions.
+    let after = if axis < 0 {
+        body.ints([-axis]);
+    } else {
+        body.binary(_::Sub, &body.unary(_::Shape, &body.unary(_::Shape, &x)), &body.ints([axis]));
+    };
+    let trailing = body.node(_::Range, [
+        body.ints([1]),
+        after,
+        body.ints([1]),
+    ], []);
+    let mut y = body.node(_::Where, [
+        body.binary(_::Equal, &first, &body.binary(_::Unsqueeze, &positions, &trailing)),
+        body.constant(1.0),
+        body.constant(0.0),
+    ], []);
+    if flattened {
+        y = body.shaped(&y, [body.extents(&given, 0, null)]);
+    }
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// `DepthToSpace`, the reshape, transpose and reshape its specification writes.
+/// Before opset 11 it has no `mode`, and moves blocks as `DCR` does.
+fn depth_to_space(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    let [block, depth_first] = blocks_read(decomposed)?;
+    let split: List<i64> = if depth_first { [block, block, -1] } else { [-1, block, block] };
+    let order: List<i64> = if depth_first { [0, 3, 4, 1, 5, 2] } else { [0, 1, 4, 2, 5, 3] };
+    let batch = body.extents(&x, 0, Option::Some(1));
+    let space = body.extents(&x, 2, null);
+    let blocks = body.shaped(&x, [batch, body.ints(split), space]);
+    let moved = body.node(_::Transpose, [blocks], [ints_holder("perm", &order)]);
+    let y = body.shaped(&moved, [
+        batch,
+        body.ints([-1]),
+        body.binary(_::Mul, &space, &body.ints([block, block])),
+    ]);
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// `SpaceToDepth`, `DepthToSpace` undone in the same `mode`, which it takes from
+/// opset 28 and is `DCR` before.
+fn space_to_depth(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    let [block, depth_first] = blocks_read(decomposed)?;
+    let side = body.ints([block]);
+    let batch = body.extents(&x, 0, Option::Some(1));
+    let height = body.binary(_::Div, &body.extents(&x, 2, Option::Some(3)), &side);
+    let width = body.binary(_::Div, &body.extents(&x, 3, null), &side);
+    let blocks = body.shaped(&x, [body.extents(&x, 0, Option::Some(2)), height, side, width, side]);
+    let order: List<i64> = if depth_first { [0, 3, 5, 1, 2, 4] } else { [0, 1, 3, 5, 2, 4] };
+    let moved = body.node(_::Transpose, [blocks], [ints_holder("perm", &order)]);
+    body.output(body.shaped(&moved, [batch, body.ints([-1]), height, width]), &node);
+    return Result::Ok(());
+}
+
+/// The `blocksize` of a depth and space rearrangement, and whether its `mode` is
+/// `DCR` rather than `CRD`.
+fn blocks_read(decomposed: &mut Decomposed) -> Result<[i64, bool], String> {
+    let block = decomposed.int_attr("blocksize")?;
+    if block <= 0 {
+        return Result::Err(`${decomposed.node.site()}: blocksize ${block} is not positive`);
+    }
+    return match decomposed.string_attr("mode")? {
+        "DCR" => Result::Ok([block, true]),
+        "CRD" => Result::Ok([block, false]),
+        other => Result::Err(`${decomposed.node.site()}: mode ${other} is neither DCR nor CRD`),
+    };
+}
+
 /// `X` less its mean over `axes`, over its deviation there, computed in f32 and
 /// rounded once. Each version defines the deviation its own way: from opset 9
 /// the root of the mean squared difference; from 13 the root of the mean square
@@ -1387,10 +1686,38 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         _::Softsign => body.binary(_::Div, &x, &body.binary(_::Add, &body.unary(_::Abs, &x), &body.constant(1.0))),
         _::Mish => body.binary(_::Mul, &x, &body.unary(_::Tanh, &body.softplus(&x))),
         _::Reciprocal => body.binary(_::Div, &body.constant(1.0), &x),
-        // "Swish(x) = x * sigmoid(alpha * x)".
-        _::Swish => {
+        // "Swish(x) = x * sigmoid(alpha * x)", and `SwiGLU` is
+        // "Y = Swish_alpha(A) * B".
+        _::Swish | _::SwiGLU => {
             let alpha = body.constant(decomposed.float_attr("alpha")?);
-            body.binary(_::Mul, &x, &body.unary(_::Sigmoid, &body.binary(_::Mul, &x, &alpha)));
+            let swish = body.binary(_::Mul, &x, &body.unary(_::Sigmoid, &body.binary(_::Mul, &x, &alpha)));
+            if node.op == OnnxOp::SwiGLU {
+                body.binary(_::Mul, &swish, &body.cast(node.inputs[1]));
+            } else {
+                swish;
+            }
+        },
+        // "The computation must preserve nonzero results representable in the
+        // output type when an intermediate floating-point `exp(x)` would round to
+        // `1`": near 0 its Taylor series, whose next term is below f32's rounding.
+        _::Expm1 => {
+            let series = body.polynomial(&x, [
+                1.0, 1.0 / 2.0, 1.0 / 6.0, 1.0 / 24.0, 1.0 / 120.0, 1.0 / 720.0, 1.0 / 5040.0, 1.0 / 40320.0,
+            ]);
+            let far = body.binary(_::Sub, &body.unary(_::Exp, &x), &body.constant(1.0));
+            body.near_zero(&x, &body.binary(_::Mul, &x, &series), &far);
+        },
+        // "Small nonzero results representable in the output type must be
+        // preserved even when floating-point addition would round `1 + x` to
+        // `1`": near 0 the series of `2 atanh(s)` for `s = x / (2 + x)`, which is
+        // `ln(1 + x)`.
+        _::Log1p => {
+            let s = body.binary(_::Div, &x, &body.binary(_::Add, &x, &body.constant(2.0)));
+            let series = body.polynomial(&body.binary(_::Mul, &s, &s), [
+                2.0, 2.0 / 3.0, 2.0 / 5.0, 2.0 / 7.0, 2.0 / 9.0, 2.0 / 11.0, 2.0 / 13.0, 2.0 / 15.0,
+            ]);
+            let far = body.unary(_::Log, &body.binary(_::Add, &x, &body.constant(1.0)));
+            body.near_zero(&x, &body.binary(_::Mul, &s, &series), &far);
         },
         // "y = x for x > alpha, y = 0 otherwise".
         _::ThresholdedRelu => {
@@ -1676,6 +2003,25 @@ fn is_inf(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
     return Result::Ok(());
 }
 
+/// What `FunctionBody::moments` computes.
+struct Moments {
+    mean: String,
+    centered: String,
+    inverse: String,
+}
+
+fn int_holder(name: String, value: i64) -> Attr {
+    return Attr {
+        name,
+        values: [`${value}`],
+        is_list: false,
+    };
+}
+
+fn ints_holder(name: String, values: &List<i64>) -> Attr {
+    return Attr { name, values: values.into_iter().map(|v| `${*v}`).collect(), is_list: true };
+}
+
 /// A function's body as it is written out, each tensor named under `prefix`.
 struct FunctionBody {
     prefix: String,
@@ -1797,6 +2143,80 @@ impl FunctionBody {
                 is_list: false,
             },
         ]);
+    }
+
+    /// The extents of `x` from axis `start` up to `end`, or through its last.
+    fn extents(&mut self, x: &String, start: i64, end: Option<i64>) -> String {
+        let mut attrs: List<Attr> = [int_holder("start", start)];
+        if let Some(e) = end {
+            attrs.push(int_holder("end", e));
+        }
+        return self.node(_::Shape, [*x], attrs);
+    }
+
+    /// `x` in the shape `extents` give one after another, each read as written
+    /// but for a `-1`: a 0 is an empty axis.
+    fn shaped(&mut self, x: &String, extents: List<String>) -> String {
+        let target = if extents.len() == 1 {
+            extents[0];
+        } else {
+            self.node(_::Concat, extents, [int_holder("axis", 0)]);
+        };
+        return self.node(_::Reshape, [*x, target], [int_holder("allowzero", 1)]);
+    }
+
+    /// `given`, one element for each channel of `x`, its axis 1, broadcast along
+    /// that axis. The reshape refuses a count other than the channels'. An `x`
+    /// of one axis has one channel.
+    fn per_channel(&mut self, given: &String, x: &String) -> String {
+        let channels = self.shaped(given, [self.extents(x, 1, Option::Some(2))]);
+        let rank = self.unary(_::Shape, &self.unary(_::Shape, x));
+        let after = self.node(_::Range, [
+            self.ints([1]),
+            self.binary(_::Sub, &rank, &self.ints([1])),
+            self.ints([1]),
+        ], []);
+        return self.binary(_::Unsqueeze, &channels, &after);
+    }
+
+    /// The mean of `x` over `axes`, `x` less it, and one over the root of the
+    /// variance plus `epsilon`.
+    fn moments(&mut self, x: &String, axes: &String, epsilon: f32) -> Moments {
+        let mean = self.binary(_::ReduceMean, x, axes);
+        let centered = self.binary(_::Sub, x, &mean);
+        let variance = self.binary(_::ReduceMean, &self.binary(_::Mul, &centered, &centered), axes);
+        let deviation = self.unary(_::Sqrt, &self.binary(_::Add, &variance, &self.constant(epsilon)));
+        let inverse = self.binary(_::Div, &self.constant(1.0), &deviation);
+        return Moments { mean, centered, inverse };
+    }
+
+    /// The `p` norm of `x` over `axes`, kept as axes of 1.
+    fn lp_norm(&mut self, x: &String, p: f32, axes: &String) -> String {
+        if p == 2.0 {
+            return self.unary(_::Sqrt, &self.binary(_::ReduceSum, &self.binary(_::Mul, x, x), axes));
+        }
+        let magnitude = self.unary(_::Abs, x);
+        if p == 1.0 {
+            return self.binary(_::ReduceSum, &magnitude, axes);
+        }
+        let powers = self.binary(_::Pow, &magnitude, &self.constant(p));
+        return self.binary(_::Pow, &self.binary(_::ReduceSum, &powers, axes), &self.constant(1.0 / p));
+    }
+
+    /// The polynomial of `x` whose coefficients are `terms`, the constant one
+    /// first.
+    fn polynomial(&mut self, x: &String, terms: List<f32>) -> String {
+        let mut y = self.constant(terms[terms.len() - 1]);
+        for let mut i = terms.len() - 2; i >= 0; i -= 1 {
+            y = self.binary(_::Add, &self.binary(_::Mul, &y, x), &self.constant(terms[i]));
+        }
+        return y;
+    }
+
+    /// `near` where `|x| < 0.5`, and `far` elsewhere.
+    fn near_zero(&mut self, x: &String, near: &String, far: &String) -> String {
+        let within = self.binary(_::Less, &self.unary(_::Abs, x), &self.constant(0.5));
+        return self.node(_::Where, [within, *near, *far], []);
     }
 
     /// `operands` combined by `op` two at a time, from the first.

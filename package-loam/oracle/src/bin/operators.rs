@@ -311,11 +311,12 @@ fn rounds_nothing(node: &Node) -> bool {
     match node.op.as_str() {
         "Abs" | "And" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr" | "BitwiseXor"
         | "Cast" | "CastLike" | "Ceil" | "Clip" | "Concat" | "Constant" | "ConstantOfShape"
-        | "Dropout" | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather" | "Greater"
-        | "GreaterOrEqual" | "Identity" | "IsInf" | "IsNaN" | "Less" | "LessOrEqual" | "Max"
-        | "MaxPool" | "Min" | "Mod" | "Neg" | "Not" | "Or" | "ReduceMax" | "ReduceMin" | "Relu"
-        | "Reshape" | "Round" | "Shape" | "Shrink" | "Sign" | "Size" | "Slice" | "Split"
-        | "Squeeze" | "ThresholdedRelu" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
+        | "DepthToSpace" | "Dropout" | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather"
+        | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
+        | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "Min" | "Mod" | "Neg" | "Not"
+        | "Or" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape" | "Round" | "Shape" | "Shrink"
+        | "Sign" | "Size" | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "ThresholdedRelu"
+        | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
         "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
         _ => false,
     }
@@ -1074,17 +1075,119 @@ fn shift_exact(c: &Spec, given: &Named) -> Values {
     }
 }
 
-/// `ReduceProd` along axis 0 of the int64 matrix `A`, keeping it: each column's
-/// product, exactly.
-fn column_product_exact(_: &Spec, given: &Named) -> Values {
+/// The operand `A` a case feeds, and its elements.
+fn only_operand(given: &Named) -> (&T, &Elements) {
     let (_, a) = given
         .iter()
         .find(|(n, _)| n == "A")
         .expect("the case feeds A");
+    (a, a.values.as_ref().expect("A is valued"))
+}
+
+/// `Expm1`, "`exp(x) - 1` element-wise", or `Log1p`, "`ln(1 + x)`", which
+/// onnxruntime does not run, from the f32 each element is fed as. A second node
+/// divides each result by its element.
+fn near_zero_exact(c: &Spec, given: &Named) -> Values {
+    let function = match c.nodes[0].op.as_str() {
+        "Expm1" => f64::exp_m1,
+        "Log1p" => f64::ln_1p,
+        other => panic!("{other} is neither Expm1 nor Log1p"),
+    };
+    let divided = c.nodes.len() == 2;
+    let (a, values) = only_operand(given);
+    let data = values
+        .floats()
+        .iter()
+        .map(|v| {
+            let x = f64::from(*v as f32);
+            if divided {
+                function(x) / x
+            } else {
+                function(x)
+            }
+        })
+        .collect();
+    Values {
+        dims: a.dims.clone(),
+        data: Elements::Float(data),
+    }
+}
+
+/// `GroupNormalization` of the halves `A` in two groups, scaled by `C` and
+/// shifted by `B`. The first stage "finally casts the normalized results back to
+/// the original type of `X`", and the second computes in that type.
+/// onnxruntime drops that cast on the way to the second.
+fn half_group_normalization_exact(_: &Spec, given: &Named) -> Values {
+    let half = |v: f64| f64::from(f16::from_f64(v));
+    let operand = |name: &str| {
+        let (_, t) = given
+            .iter()
+            .find(|(n, _)| n == name)
+            .expect("the case feeds A and holds C and B");
+        t.values.as_ref().expect("every operand is valued").floats()
+    };
+    let (a, _) = only_operand(given);
+    let [batch, channels, length] = a.dims[..] else {
+        panic!("A has three axes")
+    };
+    let group = (channels / 2 * length) as usize;
+    let mut data = Vec::new();
+    for (g, x) in operand("A").chunks(group).enumerate() {
+        let n = group as f64;
+        let mean = x.iter().sum::<f64>() / n;
+        let variance = x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n;
+        for (at, v) in x.iter().enumerate() {
+            let channel = g % 2 * (channels as usize / 2) + at / length as usize;
+            let normalized = half((v - mean) / (variance + 1e-5).sqrt());
+            data.push(half(
+                half(normalized * operand("C")[channel]) + operand("B")[channel],
+            ));
+        }
+    }
+    assert_eq!(data.len(), (batch * channels * length) as usize);
+    Values {
+        dims: a.dims.clone(),
+        data: Elements::Float(data),
+    }
+}
+
+/// `SpaceToDepth` of `A` by blocks of 2 in `CRD` mode, "column-row-depth",
+/// which onnxruntime does not run. Its inverse `DepthToSpace` moves the element
+/// at channel `4 c + 2 row + column` of `[h, w]` to channel `c` of
+/// `[2 h + row, 2 w + column]`.
+fn space_to_depth_exact(_: &Spec, given: &Named) -> Values {
+    let (a, values) = only_operand(given);
+    let [n, channels, rows, columns] = a.dims[..] else {
+        panic!("A has four axes")
+    };
+    let x = values.floats();
+    let dims = vec![n, channels * 4, rows / 2, columns / 2];
+    let mut data = Vec::with_capacity(x.len());
+    for b in 0..n {
+        for depth in 0..dims[1] {
+            let (c, row, column) = (depth / 4, depth / 2 % 2, depth % 2);
+            for h in 0..dims[2] {
+                for w in 0..dims[3] {
+                    let at = ((b * channels + c) * rows + 2 * h + row) * columns + 2 * w + column;
+                    data.push(x[at as usize]);
+                }
+            }
+        }
+    }
+    Values {
+        dims,
+        data: Elements::Float(data),
+    }
+}
+
+/// `ReduceProd` along axis 0 of the int64 matrix `A`, keeping it: each column's
+/// product, exactly.
+fn column_product_exact(_: &Spec, given: &Named) -> Values {
+    let (a, values) = only_operand(given);
     let [rows, columns] = a.dims[..] else {
         panic!("A is a matrix")
     };
-    let data = a.values.as_ref().expect("A is valued").ints();
+    let data = values.ints();
     let products = (0..columns)
         .map(|j| {
             (0..rows)
@@ -3095,6 +3198,332 @@ fn cases() -> Vec<(String, Spec)> {
         reduction(mvn, 9, floats(&[2, 3, 2, 2], &constant_channel), &[]).decided_by_rounding(),
     );
     add("ReduceL2Half", over_wide_halves("ReduceL2"));
+
+    // Elements whose `exp` overflows, or leaves the softmax 0 beside a greater
+    // one.
+    let far = || floats(&[2, 3], &[1000.0, 999.0, -1000.0, 200.0, 0.0, 200.5]);
+    add(
+        "LogSoftmax",
+        reduction("LogSoftmax", 13, float(&[2, 3, 4]), &[]),
+    );
+    add(
+        "LogSoftmaxFront",
+        reduction("LogSoftmax", 13, float(&[2, 3, 4]), &[("axis", i(0))]),
+    );
+    add("LogSoftmaxFar", reduction("LogSoftmax", 13, far(), &[]));
+    // Before opset 13, every axis from `axis` on, 1 by default, is one.
+    add(
+        "LogSoftmaxFlattened",
+        reduction("LogSoftmax", 11, float(&[2, 3, 4]), &[]),
+    );
+    add(
+        "LogSoftmaxHalf",
+        over_halves(
+            reduction("LogSoftmax", 13, float(&[2, 3]), &[("axis", i(-1))]),
+            &["A"],
+        ),
+    );
+    add(
+        "ReduceLogSumExp",
+        reduction(
+            "ReduceLogSumExp",
+            13,
+            float(&[2, 3, 4]),
+            &[("axes", ints(&[1]))],
+        ),
+    );
+    add(
+        "ReduceLogSumExpOperand",
+        by_operand(
+            "ReduceLogSumExp",
+            18,
+            float(&[2, 3, 4]),
+            &[0, -1],
+            &[("keepdims", i(0))],
+        ),
+    );
+    add(
+        "ReduceLogSumExpAll",
+        reduction("ReduceLogSumExp", 13, float(&[2, 3]), &[("keepdims", i(0))]),
+    );
+    add(
+        "ReduceLogSumExpNoop",
+        reduction(
+            "ReduceLogSumExp",
+            18,
+            float(&[2, 3]),
+            &[("noop_with_empty_axes", i(1))],
+        ),
+    );
+    add(
+        "ReduceLogSumExpFar",
+        reduction("ReduceLogSumExp", 13, far(), &[("axes", ints(&[1]))]),
+    );
+    add(
+        "ReduceLogSumExpInfinite",
+        reduction(
+            "ReduceLogSumExp",
+            13,
+            floats(&[3, 2], &[-inf, -inf, inf, 1.0, -inf, 2.0]),
+            &[("axes", ints(&[1]))],
+        ),
+    );
+    add(
+        "ReduceLogSumExpEmpty",
+        by_operand(
+            "ReduceLogSumExp",
+            18,
+            float(&[2, 0, 3]),
+            &[1],
+            &[("keepdims", i(0))],
+        ),
+    );
+    // Each lane holds its greatest element twice, and the first is taken.
+    let tied = || {
+        floats(
+            &[2, 3, 2],
+            &[
+                1.0, 3.0, 2.0, 3.0, 2.0, 0.0, -1.0, -2.0, -1.0, -3.0, -4.0, -2.0,
+            ],
+        )
+    };
+    add("Hardmax", reduction("Hardmax", 13, tied(), &[]));
+    add(
+        "HardmaxMiddle",
+        reduction("Hardmax", 13, tied(), &[("axis", i(1))]),
+    );
+    add(
+        "HardmaxNegative",
+        reduction("Hardmax", 13, tied(), &[("axis", i(-2))]),
+    );
+    add("HardmaxFlattened", reduction("Hardmax", 11, tied(), &[]));
+    add(
+        "ArgMin",
+        reduction("ArgMin", 13, tied(), &[("axis", i(1))]).out(INT64),
+    );
+    add(
+        "ArgMinDropped",
+        reduction(
+            "ArgMin",
+            13,
+            scattered(&[2, 3, 4]),
+            &[("axis", i(-1)), ("keepdims", i(0))],
+        )
+        .out(INT64),
+    );
+    for op in ["GlobalMaxPool", "GlobalLpPool"] {
+        add(op, reduction(op, 13, float(&[1, 2, 3, 3]), &[]));
+        add(
+            &format!("{op}1d"),
+            reduction(op, 13, float(&[2, 3, 4]), &[]),
+        );
+    }
+    add(
+        "GlobalLpPoolOne",
+        reduction("GlobalLpPool", 13, float(&[2, 3, 4]), &[("p", i(1))]),
+    );
+    add(
+        "GlobalLpPoolThree",
+        reduction("GlobalLpPool", 13, float(&[2, 3, 4]), &[("p", i(3))]),
+    );
+    // The first row's norm is 0.
+    let with_zero_row = || floats(&[2, 3], &[0.0, 0.0, 0.0, 3.0, -4.0, 1.0]);
+    add(
+        "LpNormalization",
+        reduction("LpNormalization", 22, with_zero_row(), &[]),
+    );
+    add(
+        "LpNormalizationOne",
+        reduction(
+            "LpNormalization",
+            1,
+            float(&[2, 3, 4]),
+            &[("p", i(1)), ("axis", i(1))],
+        ),
+    );
+
+    // Four channels, each with its own scale and shift.
+    let channels = [
+        ("C", floats(&[4], &[1.0, -0.5, 2.0, 0.25])),
+        ("B", floats(&[4], &[0.5, 0.0, -1.0, 3.0])),
+    ];
+    let channelwise = |op: &str, opset: i64, a: T, attrs: &[(&str, Attr)]| {
+        Spec::new(&[("A", a)], one(op, &["A", "C", "B"], attrs))
+            .inits(&channels)
+            .opset(opset)
+    };
+    add(
+        "InstanceNormalization",
+        channelwise("InstanceNormalization", 6, float(&[2, 4, 2, 3]), &[]),
+    );
+    add(
+        "InstanceNormalization1d",
+        channelwise(
+            "InstanceNormalization",
+            22,
+            float(&[2, 4, 5]),
+            &[("epsilon", f(0.5))],
+        ),
+    );
+    let groups = |n: i64| ("num_groups", i(n));
+    add(
+        "GroupNormalization",
+        channelwise("GroupNormalization", 21, float(&[2, 4, 2, 3]), &[groups(2)]),
+    );
+    add(
+        "GroupNormalization1d",
+        channelwise(
+            "GroupNormalization",
+            21,
+            float(&[2, 4, 5]),
+            &[groups(1), ("epsilon", f(0.5))],
+        ),
+    );
+    // Values whose squares pass a half's range.
+    let wide: Vec<f64> = halves(24).iter().map(|v| v * 200.0).collect();
+    add(
+        "GroupNormalizationHalf",
+        over_halves(
+            channelwise(
+                "GroupNormalization",
+                21,
+                floats(&[2, 4, 3], &wide),
+                &[groups(2)],
+            ),
+            &["A", "C", "B"],
+        )
+        .exact(half_group_normalization_exact),
+    );
+    // The statistics are operands too, of `dims`.
+    let batch = |opset: i64, a: T, dims: &[i64], attrs: &[(&str, Attr)]| {
+        let n = count(dims);
+        let variances: Vec<f64> = (1..=n).map(|v| v as f64 / 4.0).collect();
+        let shifts: Vec<f64> = halves(n).iter().map(|v| -v).collect();
+        Spec::new(
+            &[("A", a)],
+            one("BatchNormalization", &["A", "S", "B", "M", "V"], attrs),
+        )
+        .inits(&[
+            ("S", floats(dims, &halves(n))),
+            ("B", floats(dims, &shifts)),
+            ("M", floats(dims, &vec![0.25; n])),
+            ("V", floats(dims, &variances)),
+        ])
+        .opset(opset)
+    };
+    add(
+        "BatchNormalization",
+        batch(15, float(&[2, 3, 2, 2]), &[3], &[("epsilon", f(0.5))]),
+    );
+    add(
+        "BatchNormalizationMatrix",
+        batch(9, float(&[4, 3]), &[3], &[("momentum", f(0.5))]),
+    );
+    add(
+        "BatchNormalizationVector",
+        batch(15, float(&[4]), &[1], &[]),
+    );
+    add(
+        "BatchNormalizationPerElement",
+        batch(7, float(&[2, 3, 2]), &[3, 2], &[("spatial", i(0))]),
+    );
+    // onnxruntime runs it from opset 7 on, where inference needs no `is_test`.
+    let mut tested_6 = batch(6, float(&[2, 3, 2, 2]), &[3], &[("is_test", i(1))]);
+    tested_6.oracle = Some(Oracle {
+        nodes: Some(one("BatchNormalization", &["A", "S", "B", "M", "V"], &[])),
+        opset: Some(7),
+        ..Oracle::default()
+    });
+    add("BatchNormalization6", tested_6);
+
+    // onnxruntime has no kernel for either, so it runs the function each
+    // specification gives: the gate's activation, times the value.
+    let gated = |op: &str, opset: i64, gate: (&str, i64), attrs: &[(&str, Attr)]| {
+        let mut spec = binary(op, &[2, 3], &[2, 3]).opset(opset);
+        spec.nodes = one(op, &["A", "B"], attrs);
+        spec.oracle = Some(Oracle {
+            nodes: Some(vec![
+                node(gate.0, &["A"], &["G"], attrs),
+                node("Mul", &["G", "B"], &["Y"], &[]),
+            ]),
+            opset: Some(gate.1),
+            ..Oracle::default()
+        });
+        spec
+    };
+    let swish = ("Swish", 24);
+    let gelu = ("Gelu", 20);
+    add("SwiGLU", gated("SwiGLU", 28, swish, &[]));
+    add(
+        "SwiGLUScaled",
+        gated("SwiGLU", 28, swish, &[("alpha", f(0.5))]),
+    );
+    add("GeGLU", gated("GeGLU", 29, gelu, &[]));
+    add(
+        "GeGLUTanh",
+        gated("GeGLU", 29, gelu, &[("approximate", s("tanh"))]),
+    );
+    // Both sides of the 0.5 where the lowering changes form, and the values
+    // the specification tabulates. Each tiny element is divided by itself, so
+    // an error relative to it shows.
+    for (op, edges) in [
+        (
+            "Expm1",
+            [0.0, -inf, inf, 0.499, -0.5, 0.25, -0.499, 3.0, -20.0, 1.0],
+        ),
+        (
+            "Log1p",
+            [0.0, -1.0, inf, 0.499, -0.5, 0.25, -0.499, 3.0, 1e6, -0.75],
+        ),
+    ] {
+        add(
+            op,
+            Spec::new(&[("A", floats(&[10], &edges))], one(op, &["A"], &[]))
+                .opset(29)
+                .exact(near_zero_exact),
+        );
+        add(
+            &format!("{op}Tiny"),
+            Spec::new(
+                &[("A", floats(&[4], &[1e-8, -1e-8, 1e-4, -3e-3]))],
+                vec![
+                    node(op, &["A"], &["T"], &[]),
+                    node("Div", &["T", "A"], &["Y"], &[]),
+                ],
+            )
+            .opset(29)
+            .exact(near_zero_exact),
+        );
+    }
+
+    let blocks = |block: i64| ("blocksize", i(block));
+    add(
+        "DepthToSpace",
+        reduction("DepthToSpace", 1, float(&[2, 8, 2, 3]), &[blocks(2)]),
+    );
+    add(
+        "DepthToSpaceColumnFirst",
+        reduction(
+            "DepthToSpace",
+            13,
+            float(&[2, 8, 2, 3]),
+            &[blocks(2), ("mode", s("CRD"))],
+        ),
+    );
+    add(
+        "SpaceToDepth",
+        reduction("SpaceToDepth", 13, float(&[2, 2, 4, 6]), &[blocks(2)]),
+    );
+    // `DepthToSpace` in the same mode undoes it.
+    add(
+        "SpaceToDepthColumnFirst",
+        Spec::new(
+            &[("A", float(&[2, 2, 4, 6]))],
+            one("SpaceToDepth", &["A"], &[blocks(2), ("mode", s("CRD"))]),
+        )
+        .opset(28)
+        .exact(space_to_depth_exact),
+    );
 
     cases
 }

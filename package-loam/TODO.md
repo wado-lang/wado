@@ -58,22 +58,21 @@ beside the roadmap and holds no item up.
    holds Loam to the specification and says why.
    - Elementwise arithmetic: `Dropout`'s mask at opsets 7 to 9, of the data's
      type, which it refuses.
-   - Reductions and scans: `ReduceLogSumExp`, `ArgMin`, `CumSum`, `CumProd`,
-     `LogCumSumExp`, `LogSoftmax` and `Hardmax`, and `ReduceMax` and
-     `ReduceMin` over bool.
-   - Normalization: `BatchNormalization`, `InstanceNormalization`,
-     `GroupNormalization`, `LpNormalization` and `LRN`.
+   - Reductions and scans: `CumSum`, `CumProd` and `LogCumSumExp`, `ReduceMax`
+     and `ReduceMin` over bool, and `ArgMin` and `ArgMax` over integers or
+     taking the last of equal elements.
+   - Normalization: `LRN`.
    - Indexing and layout: `GatherElements`, `GatherND`, `ScatterND`,
-     `ScatterElements`, `OneHot`, `Trilu`, `Tile`, `Pad`, `TopK`, `NonZero`,
-     `Compress`, `Unique`, `ReverseSequence`, `DepthToSpace`, `SpaceToDepth`,
-     `EyeLike`, `CenterCropPad`, `TensorScatter` and `BitCast`.
+     `ScatterElements` and the `Scatter` before it, `OneHot`, `Trilu`, `Tile`,
+     `Pad`, `TopK`, `NonZero`, `Compress`, `Unique`, `ReverseSequence`,
+     `EyeLike`, `CenterCropPad`, `TensorScatter`, `BitCast`, `Pack` and
+     `Unpack`.
    - Convolution, pooling and images: `ConvTranspose`, `DeformConv`,
-     `AveragePool`, `GlobalMaxPool`, `LpPool`,
-     `GlobalLpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`, `Upsample`,
-     `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression` and
-     `ImageDecoder`.
-   - Attention and its parts: `Attention`, `RotaryEmbedding`, `SwiGLU`,
-     `GeGLU`, `GroupedMatMul`, `LinearAttention` with each of its update rules,
+     `Col2Im`, `AveragePool`, `LpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`,
+     `Upsample`, `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression`
+     and `ImageDecoder`.
+   - Attention and its parts: `Attention`, `RotaryEmbedding`,
+     `GroupedMatMul`, `LinearAttention` with each of its update rules,
      and `CausalConvWithState`. The cases cover each with and without a past
      state, the ones that read a second output among them.
    - Quantization: `QuantizeLinear`, `DequantizeLinear`, `DequantizePacked`,

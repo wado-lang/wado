@@ -200,9 +200,9 @@ test "each axis's name says where it came from" {
 
 test "an operator with no shape rule stops the build naming it" {
     let source = `agraph (float[2, 3] X) => (float[2, 3] Y) {
-        Y = LpNormalization(X)
+        Y = LRN <size = 3> (X)
     }`;
-    assert refused(source) == "LpNormalization: no shape rule for this operator";
+    assert refused(source) == "LRN: no shape rule for this operator";
     let indices = `agraph (int64[2, 3] X) => (int64[2, 3] Y) {
         Y = NonZero(X)
     }`;
@@ -979,6 +979,74 @@ test "a global pool of an operand with no spatial axis stops the build" {
         Y = GlobalAveragePool(X)
     }`;
     assert y_axes(source).unwrap_err().contains("axis 2 is outside rank 2");
+}
+
+/// What stage 0 makes of `Y` in `node`, at `opset` over `inputs`.
+fn y_of(opset: i32, inputs: String, output: String, node: String) -> Result<String, String> {
+    return y_axes(`<ir_version: 7, opset_import: ["" : ${opset}]> g (${inputs}) => (${output} Y) {
+        Y = ${node}
+    }`);
+}
+
+test "a decomposition through a shape keeps each symbolic axis of its operand" {
+    let image = "float[N, 4, H, W] X, float[4] S, float[4] B";
+    let given = y_of(22, image, "float[N, 4, H, W]", "Identity(X)").unwrap();
+    for let node of [
+        "InstanceNormalization(X, S, B)", "BatchNormalization(X, S, B, S, B)", "Hardmax <axis = 2> (X)", "Hardmax(X)",
+        "LogSoftmax <axis = 2> (X)", "LpNormalization <axis = 1> (X)",
+    ] {
+        assert y_of(22, image, "float[N, 4, H, W]", node) == Result::Ok(given), node;
+    }
+}
+
+test "a GroupNormalization adds to its operand" {
+    let source = `<ir_version: 7, opset_import: ["" : 21]> g (float[N, 4, H, W] X, float[4] S) => (float[N, 4, H, W] Y) {
+        G = GroupNormalization <num_groups = 2> (X, S, S)
+        Y = Add(X, G)
+    }`;
+    assert y_axes(source).unwrap().ends_with(",H=H,W=W");
+}
+
+test "a block rearrangement scales each symbolic axis of space" {
+    let y = y_of(13, "float[N, 8, H, W] X", "float[?, ?, ?, ?]", "DepthToSpace <blocksize = 2> (X)").unwrap();
+    assert y.contains("=2,") && y.contains("2 * H") && y.contains("2 * W"), y;
+}
+
+test "a channel count the blocks, the groups or the scale do not fit stops the build" {
+    let image = "float[2, 6, 4, 5] X, float[6] S, float[5] B";
+    for let node of [
+        "DepthToSpace <blocksize = 2> (X)", "SpaceToDepth <blocksize = 2> (X)",
+        "GroupNormalization <num_groups = 4> (X, S, S)", "InstanceNormalization(X, S, B)",
+        "BatchNormalization(X, S, S, B, S)",
+    ] {
+        assert y_of(22, image, "float[?, ?, ?, ?]", node) matches { Err(_) }, node;
+    }
+}
+
+test "a BatchNormalization that trains stops the build" {
+    let inputs = "float[2, 3] X, float[3] S";
+    for let [opset, node] of [
+        [15, "BatchNormalization <training_mode = 1> (X, S, S, S, S)"],
+        [6, "BatchNormalization(X, S, S, S, S)"],
+    ] as List<[i32, String]> {
+        assert y_of(opset, inputs, "float[2, 3]", node).unwrap_err().contains("trains"), node;
+    }
+    let running = `<ir_version: 7, opset_import: ["" : 9]> g (${inputs}) => (float[2, 3] Y) {
+        Y, M = BatchNormalization(X, S, S, S, S)
+    }`;
+    assert y_axes(running).unwrap_err().contains("trains");
+}
+
+test "an attribute value a decomposition has no meaning for stops the build" {
+    for let [node, reason] of [
+        ["LpNormalization <p = 3> (X)", "p 3 is neither 1 nor 2"],
+        ["GlobalLpPool <p = 0> (X)", "p 0 is not positive"],
+        ["GroupNormalization <num_groups = 0> (X, S, S)", "num_groups 0 is not positive"],
+        ["DepthToSpace <blocksize = 0> (X)", "blocksize 0 is not positive"],
+        ["DepthToSpace <blocksize = 2, mode = \"RCD\"> (X)", "mode RCD is neither DCR nor CRD"],
+    ] as List<[String, String]> {
+        assert y_of(22, "float[2, 4, 4, 4] X, float[4] S", "float[?, ?, ?, ?]", node).unwrap_err().contains(&reason), node;
+    }
 }
 
 test "a normalization axis outside the operand stops the build" {
