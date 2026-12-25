@@ -1,0 +1,34 @@
+// A static a block inherits as a trait default reads the trait's pack as the
+// run its scalar neighbours leave over, as the block's own methods do.
+
+trait Pick<..P, Last> with () {
+    fn last(x: Last) -> Last { return x; }
+    fn all(t: [..P]) -> [..P] { return t; }
+    fn apply<F: fn(Last) -> i32>(x: Last, f: F) -> i32 { return f(x); }
+}
+
+struct Plain {}
+impl Pick<u8, u16, bool> for Plain {}
+
+struct Off<T> { t: T }
+impl<T> Pick<bool, T, String> for Off<T> {}
+type OffByte = Off<u8>;
+
+test "a concrete receiver" {
+    assert Plain::last(true);
+    let t = Plain::all([1, 2]);
+    let second: u16 = t.1;
+    assert second == 2;
+}
+
+test "a generic receiver, however it is written" {
+    let b: u8 = 7;
+    assert Off::<u8>::last("a") == "a";
+    assert OffByte::last("a") == "a";
+    assert Off::<u8>::apply("abc", |s| s.len()) == 3;
+    assert OffByte::apply("abc", |s| s.len()) == 3;
+    assert Off::<u8>::all([true, 7]).1 == b;
+    assert OffByte::all([true, 7]).1 == b;
+    assert Off::<_>::all([true, b]).1 == b;
+    assert Off::all([true, b]).1 == b;
+}

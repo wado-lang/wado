@@ -6,6 +6,7 @@ use std::ops::ControlFlow;
 use super::Elaborator;
 use super::call::ArgSite;
 use super::call::ArgsSite;
+use super::call::CalleeSignature;
 use super::call::CaseSite;
 use super::call::DefaultCallee;
 use super::call::DefaultsAt;
@@ -37,11 +38,10 @@ use super::pending_selection::PendingStatic;
 use super::sem::types::CalleeParams;
 use super::sem::types::StaticMethodDispatch;
 use super::sig::MethodSig;
+use super::static_args::StaticSolve;
 use super::static_call::ReceiverId;
 use super::static_call::StaticLookup;
 use super::static_call::StaticQuery;
-use super::trait_env::ImplTargetKey;
-use super::trait_env::written_arg_nodes;
 use super::types::FunctionContext;
 use super::types::TypeError;
 use crate::Span;
@@ -56,7 +56,6 @@ use crate::elaborator::sig;
 use crate::elaborator::synth::ArgProbe;
 use crate::elaborator::synth::ArgSource;
 use crate::elaborator::types::ImplMemberKind;
-use crate::hashmap::IndexSet;
 use crate::name::FqTypeName;
 use crate::name::LocalMethodName;
 use crate::name::MethodName;
@@ -65,7 +64,6 @@ use crate::name::unalias_namespace_member;
 use crate::tir::FunctionRef;
 use crate::tir::MonomorphInfo;
 use crate::tir::ResolvedType;
-use crate::tir::TypeArgMap;
 use crate::tir::TypeId;
 use crate::token;
 use crate::type_table::TypeTable;
@@ -104,7 +102,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let receiver_args = self.expected_receiver_args(receiver, suffix, expected_type);
         let typed = receiver.at_type(Some(receiver_type));
         let resolved = self.resolve_static_callee(StaticQuery {
-            arg_types: args,
+            arg_types: Some(args),
             receiver_args: &receiver_args,
             expected_return: expected_type,
             ..StaticQuery::of(&typed, suffix)
@@ -159,8 +157,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             receiver,
             method_name: suffix,
         };
+        // The declaration the call reaches: the one selected, else the only one
+        // of the name.
+        let picked = (resolved.found())
+            .and_then(|callee| self.selected_static_sig(&callee.method_ref))
+            .or_else(|| self.owner_static_sig(receiver, suffix, SigChoice::Unique, &[]));
         let Some(mut static_args) = self.static_call_type_args(
             callee,
+            picked.as_ref(),
             &call.args,
             args,
             expected_type,
@@ -174,6 +178,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // deferred.
         self.defer_uninferred_static_method_type_args(
             callee,
+            picked.as_ref(),
             &mut static_args,
             receiver_type,
             call.span,
@@ -696,10 +701,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .written_as(type_param_name);
         let signature = self.blanket_static_signature(&receiver, method_name);
         let qualified = format!("{type_param_name}::{method_name}");
+        let type_args = self.resolve_turbofish_args(&call.type_args);
         let resolved = match self.resolve_args_against(
             signature,
             ArgsSite {
-                call,
+                args: &call.args,
+                type_args,
+                span: call.span,
                 name: &qualified,
                 expected_type,
                 receiver: StaticArgsReceiver::Param,
@@ -791,23 +799,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .is_none_or(|(link, _)| *link != target_type_id);
         let declaring = owner.filter(|(link, _)| self.is_declaring_link(*link));
         let declaring_type = declaring.as_ref().map_or(target_type_id, |(link, _)| *link);
-        let declaring_key = declaring.map(|(_, key)| key);
-        let key = declaring_key.or_else(|| self.tysys.static_receiver_key(target_type_id));
         // The head as written names the receiver only where the key is the
         // target's own; a link below it has no spelling of its own.
-        let own_key = self.receiver_of(target_type_id);
-        let lookup_receiver = key.map(|key| {
-            let receiver = ReceiverId::keyed(key, None);
-            match &head {
-                Some(head) if receiver.key() == own_key.key() => {
-                    receiver.written_as(&unalias_namespace_member(&head.name))
-                }
-                _ => receiver,
+        let spelled = self.receiver_of(target_type_id);
+        let key = declaring.map_or_else(|| spelled.key().clone(), |(_, key)| key);
+        let lookup_receiver = ReceiverId::keyed(key, None);
+        let lookup_receiver = match &head {
+            Some(head) if lookup_receiver.key() == spelled.key() => {
+                lookup_receiver.written_as(&unalias_namespace_member(&head.name))
             }
-        });
-        let static_receiver = lookup_receiver.as_ref().map(ReceiverId::key);
+            _ => lookup_receiver,
+        };
+        let static_receiver = lookup_receiver.key();
 
-        let spelled = own_key.at_type(Some(target_type_id));
         // A default body's `Self::m(self)` names its trait, as `Tr::m(self)` does.
         let qualifier = match required_trait {
             Some(decl)
@@ -851,15 +855,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `Type::<T>::method()` parses as a static-method call and never
         // reaches `resolve_call`, which checks the bare spelling. The receiver
         // key comes from the resolved target type, as every lookup below does.
-        if let Some(receiver) = &lookup_receiver {
-            self.check_static_call_visibility(
-                &receiver.at_type(Some(declaring_type)),
-                &[],
-                &static_call.method,
-                Some(static_call.id),
-                static_call.span,
-            );
-        }
+        self.check_static_call_visibility(
+            &lookup_receiver.at_type(Some(declaring_type)),
+            &[],
+            &static_call.method,
+            Some(static_call.id),
+            static_call.span,
+        );
 
         // `Result::<i32, String>::Ok(42)`: the head's arguments are the
         // turbofish of `Result::Ok`. A spelling naming a trait asks for no case.
@@ -925,93 +927,107 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ),
             None => Vec::new(),
         };
-        let typed_receiver = lookup_receiver
-            .as_ref()
-            .map(|receiver| receiver.at_type(Some(target_type_id)));
-        let preselected = match &typed_receiver {
-            Some(receiver) => self.preselect_static_args(
-                StaticReceiver {
-                    required_trait,
-                    required_args,
-                    expected_return: expected_type,
-                    ..StaticReceiver::of(receiver)
-                },
-                &static_call.method,
-                &static_call.args,
-                static_call.span,
-                ctx,
-            ),
-            None => PreselectedArg::Undecided,
-        };
+        let typed_receiver = lookup_receiver.at_type(Some(target_type_id));
+        let preselected = self.preselect_static_args(
+            StaticReceiver {
+                required_trait,
+                required_args,
+                expected_return: expected_type,
+                ..StaticReceiver::of(&typed_receiver)
+            },
+            &static_call.method,
+            &static_call.args,
+            static_call.span,
+            ctx,
+        );
         if matches!(preselected, PreselectedArg::Reported) {
             return TypeTable::ERROR;
         }
         let preselected = preselected.picked();
         // The selected impl's parameters stand in for the arguments the
-        // resolution has not elaborated yet. Empty where nothing was picked,
-        // which admits every candidate.
-        let arg_types: Vec<TypeId> = preselected.clone().unwrap_or_default();
+        // resolution has not elaborated yet.
+        let arg_types = match &preselected {
+            None if static_call.args.is_empty() => Some(&[][..]),
+            picked => picked.as_deref(),
+        };
 
-        let resolved = match &typed_receiver {
-            Some(receiver) => self.static_callee_params(
-                receiver,
+        let mut resolved = self.static_callee_params(
+            &typed_receiver,
+            &static_call.method,
+            arg_types,
+            (required_trait, required_args),
+            expected_type,
+        );
+        // The variables of the `_`s written, which no signature answers yet.
+        let written_vars: Vec<TypeId> = (receiver_holes.iter().copied())
+            .chain(self.vars_holding_written_holes(required_args))
+            .collect();
+        // Resolve method-level type arguments
+        let mut method_type_args: Vec<TypeId> = self.resolve_turbofish_args(&static_call.type_args);
+        let qualified = format!(
+            "{}::{}",
+            lookup_receiver.spelled(self.tysys.resolutions.defs()),
+            static_call.method
+        );
+        // Impls the preselect leaves apart are told apart by the arguments'
+        // types, read before one is chosen.
+        let mut pretyped_args = None;
+        if matches!(resolved, StaticLookup::Overloaded { .. }) {
+            let site = ArgsSite {
+                args: &static_call.args,
+                type_args: method_type_args.clone(),
+                span: static_call.span,
+                name: &qualified,
+                expected_type,
+                receiver: StaticArgsReceiver::Param,
+                self_type: Some(target_type_id),
+            };
+            let method = &static_call.method;
+            let args = match self.type_overloaded_args(&resolved, method, required_args, site, ctx)
+            {
+                ControlFlow::Continue(Some(args)) => args,
+                ControlFlow::Continue(None) => {
+                    let inst = Instantiated::of_vars(written_vars.clone());
+                    let shape = preselected.as_deref().unwrap_or_default();
+                    let args = &static_call.args;
+                    self.resolve_args_against_params(args, ctx, shape, Some(&inst), None)
+                }
+                ControlFlow::Break(reported) => return reported,
+            };
+            resolved = self.static_callee_params(
+                &typed_receiver,
                 &static_call.method,
-                &arg_types,
+                Some(&args),
                 (required_trait, required_args),
                 expected_type,
-            ),
-            None => StaticLookup::NotStatic,
-        };
+            );
+            pretyped_args = Some(args);
+        }
         if self.report_unanswered_static(&resolved, &static_call.method, static_call.span) {
             return TypeTable::ERROR;
         }
-        // Where the resolution selected none, the name's one signature, which a
-        // key naming no declaration has not: it holds blocks of several shapes
-        // (`&A` and `&B`, `[A, i32]` and `[A, String]`).
-        let mut callee_sig = match resolved.found() {
-            Some(callee) => self.selected_static_sig(&callee.method_ref),
-            None => static_receiver
-                .filter(|key| key.decl().is_some())
-                .and_then(|key| {
-                    let method = &static_call.method;
-                    self.static_call_sig_or_inherited(key, method, SigChoice::Unique, &[])
-                }),
-        };
+        let callee_sig =
+            (resolved.found()).and_then(|callee| self.selected_static_sig(&callee.method_ref));
         // The block supplying the body, which an inherited trait default's
         // own declaration names none of.
         let declaring_impl = resolved
             .found()
             .and_then(|callee| self.tysys.block_of(&callee.method_ref));
-        // What the trait arguments the spelling wrote settle of that block:
-        // `A` in `impl<A> Tag<A> for Unit`, under `Tag::<i32, Self = Unit>`.
-        let written_slots = declaring_impl
-            .map(|block| {
-                self.tysys.written_trait_arg_slots(
-                    &self.annotate_ctx,
-                    block,
-                    target_type_id,
-                    required_args,
-                )
-            })
-            .unwrap_or_default();
-        if let Some(sig) = &mut callee_sig {
-            sig.settle_slots(&mut self.tysys.type_table.borrow_mut(), &written_slots);
-        }
-        // A blanket's resolver checks and pads the call itself; what the
-        // arguments are typed against is still its parameters.
-        let blanket_at_call = resolved.blanket().map(|blanket| {
-            self.picked_blanket_static_at(
-                blanket,
-                &static_call.method,
-                target_type_id,
-                required_args,
-            )
+        // The link of a newtype chain the callee is declared on, which the
+        // receiver names a static of.
+        let inherited = inherited.then(|| {
+            let declared_on = (callee_sig.as_ref())
+                .and_then(|sig| sig.declaring_impl)
+                .and_then(|id| self.tysys.type_table.borrow().impl_target_decl(id));
+            InheritedStatic {
+                newtype: target_type_id,
+                base: (self.tysys.type_table.borrow()).inherited_base(target_type_id, declared_on),
+            }
         });
-        let (mut callee_params, declares_params) = resolved.params();
-        let blanket_return = blanket_at_call.map(|(param_types, return_type)| {
-            callee_params.param_types = param_types;
-            return_type
-        });
+        let link = inherited.map_or(target_type_id, |inherited| inherited.base);
+        let blanket = resolved.blanket();
+        let found = resolved.found().map(|callee| callee.method_ref.clone());
+        let (callee_params, declares_params) = resolved.params();
         let CalleeParams {
             param_is_mut,
             param_defaults: static_method_defaults,
@@ -1019,29 +1035,42 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self_in_args,
             defaults_module,
         } = callee_params;
-
         if let Some(picked) = &preselected {
             PreselectedArg::shape(&mut param_types, picked);
         }
-        for param in &mut param_types {
-            *param =
-                (self.tysys.type_table.borrow_mut()).substitute_type_params(*param, &written_slots);
-        }
+        // The callee's slots, and what the spelling says of them: what it wrote
+        // is settled before the arguments are typed, and a `_` as they are.
+        let signature = match (&callee_sig, blanket) {
+            (Some(sig), _) => Some(CalleeSignature {
+                settled: self.settled_by_spelling(
+                    sig,
+                    link,
+                    &static_call.method,
+                    required_args,
+                    static_call.args.len(),
+                ),
+                ..CalleeSignature::of_method(sig, self.slot_decls(sig))
+            }),
+            (None, Some(blanket)) => Some(self.picked_blanket_signature(
+                blanket,
+                &static_call.method,
+                target_type_id,
+                required_args,
+                static_call.args.len(),
+            )),
+            (None, None) => None,
+        };
 
         // The module those defaults were written in, so their bodies answer to
         // it rather than to this call site. The signature answers for a default
         // its own declaration did not write — a trait's, on an impl's method.
         let static_method_module = defaults_module.or_else(|| {
-            static_receiver.and_then(|receiver| {
-                self.static_method_entry(receiver, &static_call.method)
-                    .map(|e| e.module.clone())
-            })
+            self.static_method_entry(static_receiver, &static_call.method)
+                .map(|e| e.module.clone())
         });
 
-        // Resolve method-level type arguments
-        let mut method_type_args: Vec<TypeId> = self.resolve_turbofish_args(&static_call.type_args);
-        // Before anything counts slots, since a pack's arguments are one per
-        // element until they are grouped.
+        // Before anything counts the turbofish's slots, since a pack's
+        // arguments are one per element until they are grouped.
         if let Some(sig) = callee_sig.as_ref() {
             let own_params = sig.own_params.clone();
             if self.group_variadic_type_args_of(
@@ -1054,188 +1083,108 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
 
-        // `ns::Wrapper<T>` supplies the target's arguments as `Wrapper<T>`
-        // does; the namespace is the head's question, not the list's. A `_`
-        // among them is a variable the arguments answer, as an omitted
-        // turbofish's slot is, so a generic instance's are read off the
-        // target, which holds the variables its `_`s became.
-        let mut declaring_args: Vec<TypeId> = if self.applies_written_args(target_type_id) {
-            self.tysys
-                .type_table
-                .borrow()
-                .declared_type_args(target_type_id)
-                .expect("a generic instance has arguments")
-        } else {
-            written_arg_nodes(&static_call.target_type)
-                .iter()
-                .map(|t| self.resolve_type(t))
-                .collect()
-        };
-        let callee_args = self.args_at_callee(target_type_id, &declaring_args, callee_sig.as_ref());
-        self.instantiate_static_params(
-            callee_sig.as_ref(),
-            &callee_args,
-            &method_type_args,
-            self_in_args,
-            inherited.then_some(target_type_id),
-            &mut param_types,
-        );
-
         // The newtype whose base supplies the static, which then solves there.
         let newtype = match self.tysys.type_table.borrow().get(target_type_id) {
-            ResolvedType::Newtype { def, .. } if inherited => Some(*def),
+            ResolvedType::Newtype { def, .. } if inherited.is_some() => Some(*def),
             _ => None,
         };
-        let declaring_link = static_receiver.and_then(ImplTargetKey::decl);
-        // Resolve arguments with expected types for coercion. `arg_sites` runs
-        // parallel to `args` so a diagnostic still lands on the argument that
-        // caused it rather than on the whole call.
-        let written_vars: IndexSet<TypeId> = receiver_holes
-            .iter()
-            .copied()
-            .chain(self.vars_holding_written_holes(&method_type_args))
-            .chain(self.vars_holding_written_holes(required_args))
-            .collect();
-        let open_own_slots = callee_sig.as_ref().filter(|sig| {
-            receiver_holes.is_empty()
-                && lookup_receiver.is_some()
-                && !sig.own_params.is_empty()
-                && self.turbofish_leaves_slot(&method_type_args, sig.own_params.len())
-        });
-        // The expected type answers an open slot or a `_` before a literal
-        // under it takes its default. A newtype's inherited static is read at
-        // its base.
-        let ret = if open_own_slots.is_some() || !written_vars.is_empty() {
-            let (_, expected_at_base) =
-                self.at_inherited_base(newtype, declaring_link, &[], expected_type);
-            let declared = match &callee_sig {
-                Some(sig) => Some(
-                    self.tysys
-                        .instantiate_declared_call(
-                            &self.annotate_ctx,
-                            sig,
-                            &callee_args,
-                            &method_type_args,
-                        )
-                        .return_type,
-                ),
-                None => blanket_return,
-            };
-            declared
-                .zip(expected_at_base)
-                .map(|(declared, expected)| ExpectedReturn { declared, expected })
-        } else {
-            None
-        };
-        // The static's own slots the spelling left open, as variables the
-        // arguments were typed against: a literal among them waits for what
-        // the slots' bounds say, as an instance call's does.
-        let mut own_inst = None;
-        let args: Vec<TypeId> = if let Some(sig) = open_own_slots {
-            let (_, frame) =
-                self.static_impl_bindings(target_type_id, &[], &written_slots, declaring_impl);
-            let declaring_trait = self.tysys.signatures.declaring_trait(sig);
-            let impl_args = self.tysys.frame_args(declaring_trait, &frame);
-            let (args, inst) = self.resolve_args_through_slots(
-                ctx,
-                &static_call.args,
-                &param_types,
-                &sig.own_type_param_ids(),
-                &sig.own_params,
-                &Instantiation {
-                    kind: InstanceKind::Method,
-                    name: &static_call.method,
+        let declaring_link = static_receiver.decl();
+        let (_, expected_at_base) =
+            self.at_inherited_base(newtype, declaring_link, &[], expected_type);
+        let mut slots = Vec::new();
+        let mut inst = None;
+        let mut args = if signature.is_some() {
+            let resolved_args = match self.resolve_args_against(
+                signature,
+                ArgsSite {
+                    args: &static_call.args,
+                    type_args: method_type_args.clone(),
                     span: static_call.span,
-                    type_args: &method_type_args,
-                    self_binding: Some(SelfBinding::of_static(target_type_id, declaring_trait)),
-                    impl_args: &impl_args,
-                    trait_frame: Some(&sig.trait_frame),
+                    name: &qualified,
+                    expected_type: expected_at_base,
+                    receiver: StaticArgsReceiver::Written(inherited),
+                    self_type: Some(target_type_id),
                 },
-                ret,
-            );
-            own_inst = inst;
+                pretyped_args,
+                ctx,
+            ) {
+                ControlFlow::Continue(resolved) => resolved,
+                ControlFlow::Break(reported) => return reported,
+            };
+            param_types = resolved_args.param_types;
+            slots = resolved_args.callee_slots;
+            inst = resolved_args.slot_instantiation;
+            resolved_args.args
+        } else if let Some(args) = pretyped_args {
             args
-        } else if written_vars.is_empty() {
-            static_call
-                .args
-                .iter()
-                .enumerate()
-                .map(|(i, a)| {
-                    let expected_type = param_types.get(i).copied();
-                    self.resolve_expr(a, ctx, expected_type)
-                })
-                .collect()
         } else {
-            let inst = Instantiated::of_vars(written_vars.into_iter().collect());
-            self.resolve_args_against_params(&static_call.args, ctx, &param_types, Some(&inst), ret)
+            let inst = Instantiated::of_vars(written_vars);
+            self.resolve_args_against_params(
+                &static_call.args,
+                ctx,
+                &param_types,
+                Some(&inst),
+                None,
+            )
         };
-        let mut args: Vec<TypeId> = if receiver_holes.is_empty() {
-            args
-        } else {
-            let (at_base, expected_at_base) =
-                self.at_inherited_base(newtype, declaring_link, &args, expected_type);
-            // A `_` is answered as the bare spelling answers the slot it
-            // leaves out, by the one inference both spellings share.
-            let inferred = lookup_receiver.as_ref().map(|receiver| {
-                self.infer_static_method_type_args(
-                    StaticCallee {
-                        receiver,
-                        method_name: &static_call.method,
-                    },
-                    receiver,
-                    &static_call.args,
-                    &at_base,
-                    expected_at_base,
-                    static_call.span,
-                    None,
-                )
-                .0
-            });
-            // The one block declaring the callee fixes a slot its target
-            // writes concretely: `impl Wrap<i32>` answers `Wrap::<_>` itself.
-            let block_target: Vec<TypeId> = callee_sig
-                .as_ref()
-                .and_then(|sig| sig.declaring_impl)
-                .map(|id| self.tysys.type_table.borrow().impl_target_args(id).to_vec())
-                .unwrap_or_default();
-            // Both answer at the callee's link of a newtype chain, so each is
-            // matched against the `_`s as that link spells them.
-            let vars = &receiver_holes;
-            let answers: Vec<Option<TypeId>> = (0..callee_args.len())
-                .map(|j| {
-                    inferred
-                        .as_ref()
-                        .and_then(|impl_args| impl_args.get(j).copied())
-                        .or_else(|| block_target.get(j).copied())
-                })
-                .collect();
-            let solved = self.answer_receiver_vars(vars, &callee_args, &answers);
-            for (&var, answer) in vars.iter().zip(solved) {
-                if answer != var {
-                    self.equate(var, answer);
-                }
-            }
-            declaring_args = self.apply_infer_holes_each(&declaring_args);
+        let given = inst.as_ref().map(|inst| GivenSlots {
+            slots: &slots,
+            inst,
+        });
+
+        // The callee's slots, as every spelling of a static settles them.
+        let mut impl_args = Vec::new();
+        if let Some(sig) = &callee_sig {
+            let named = StaticCallee {
+                receiver: &typed_receiver,
+                method_name: &static_call.method,
+            };
+            let (args_at_base, _) = self.at_inherited_base(newtype, declaring_link, &args, None);
+            let solved = self.solve_static_slots(
+                sig,
+                StaticSolve {
+                    callee: named,
+                    receiver: &lookup_receiver.at_type(Some(link)),
+                    raw_args: &static_call.args,
+                    args: &args_at_base,
+                    expected_type: expected_at_base,
+                    span: static_call.span,
+                    given,
+                },
+            );
+            let mut settled = self.settled_static_type_args(
+                sig.own_params.clone(),
+                Some(sig.clone()),
+                solved,
+                &args_at_base,
+            );
+            self.defer_uninferred_static_method_type_args(
+                named,
+                Some(sig),
+                &mut settled,
+                target_type_id,
+                static_call.span,
+            );
+            self.enforce_static_method_bounds(named, &settled, target_type_id, static_call.span);
+            impl_args = self.apply_infer_holes_each(&settled.impl_args);
+            method_type_args = settled.method_args;
+        }
+        if !receiver_holes.is_empty() {
+            let written = (self.tysys.type_table.borrow())
+                .declared_type_args(target_type_id)
+                .expect("a `_` fills an argument of a generic instance");
+            let written = self.apply_infer_holes_each(&written);
             target_type_id =
-                self.with_written_args(target_type_id, &declaring_args, Some(static_call.span));
-            let callee_args =
-                self.args_at_callee(target_type_id, &declaring_args, callee_sig.as_ref());
-            self.instantiate_static_params(
-                callee_sig.as_ref(),
-                &callee_args,
-                &method_type_args,
-                self_in_args,
-                inherited.then_some(target_type_id),
-                &mut param_types,
-            );
-            let mut args = args;
-            self.recoerce_literal_args(&static_call.args, &mut args, &param_types);
-            args
-        };
+                self.with_written_args(target_type_id, &written, Some(static_call.span));
+        }
+        param_types = self.apply_infer_holes_each(&param_types);
+        self.answer_frame_projections_in(&mut param_types);
+        self.recoerce_literal_args(&static_call.args, &mut args, &param_types);
+        // `arg_sites` runs parallel to `args` so a diagnostic lands on the
+        // argument that caused it rather than on the whole call.
         let mut arg_sites: Vec<ArgSite> = static_call.args.iter().map(ArgSite::written).collect();
 
-        let (declaring_args, frame) =
-            self.static_impl_bindings(target_type_id, &[], &written_slots, declaring_impl);
+        let frame = self.static_impl_frame(target_type_id, &impl_args, declaring_impl);
         let declaring_trait =
             declaring_impl.and_then(|block| self.tysys.signatures.impl_trait(block));
         let own_type_param_ids = callee_sig
@@ -1246,71 +1195,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .as_ref()
             .map(|sig| sig.own_params.clone())
             .unwrap_or_default();
-
-        // A static's own slots are held to their bounds, and solved as an
-        // instance call's are where the spelling wrote none, so that what
-        // binds them reaches reify rather than leaving an abstract
-        // `U::default()` to be rejected at the trait-bound check over WIR.
         let own_from = callee_sig
             .as_ref()
             .is_some_and(|sig| self.own_from_sig(sig));
-        if let Some(sig) = callee_sig
-            && !sig.own_params.is_empty()
-            && let Some(receiver) = &lookup_receiver
-        {
-            let receiver = receiver.spelled(self.tysys.resolutions.defs()).to_string();
-            let own_ids = sig.own_type_param_ids();
-            let declared_return = self
-                .tysys
-                .instantiate_declared_call(
-                    &self.annotate_ctx,
-                    &sig,
-                    &declaring_args,
-                    &method_type_args,
-                )
-                .return_type;
-            let declared_return = self.answer_frame_projections(declared_return);
-            // A bound on the method may name the block's parameters, which
-            // the receiver settles, or the trait's where it declares the method.
-            let impl_args = self.tysys.frame_args(declaring_trait, &frame);
-            let qualified = format!("{receiver}::{}", static_call.method);
-            let (args_at_base, expected_at_base) =
-                self.at_inherited_base(newtype, declaring_link, &args, expected_type);
-            let input = MethodInferenceInput {
-                slots: &own_ids,
-                own_params: &sig.own_params,
-                param_types: &param_types,
-                args: &args_at_base,
-                raw_args: &static_call.args,
-                decl_return_type: declared_return,
-                expected_return_type: expected_at_base,
-                self_binding: SelfBinding::of_static(target_type_id, declaring_trait),
-                declaring_module: Some(sig.defaults_module.clone()),
-                impl_args: &impl_args,
-                inst: own_inst.as_ref(),
-                span: static_call.span,
-            };
-            (method_type_args, _) = if input.inst.is_some() {
-                self.bind_method_type_args(method_type_args, input)
-            } else {
-                self.bind_static_type_args(
-                    method_type_args,
-                    InstanceKind::Method,
-                    &qualified,
-                    Some(&sig.trait_frame),
-                    input,
-                )
-            };
-            self.instantiate_static_params(
-                Some(&sig),
-                &declaring_args,
-                &method_type_args,
-                self_in_args,
-                inherited.then_some(target_type_id),
-                &mut param_types,
-            );
-            self.recoerce_literal_args(&static_call.args, &mut args, &param_types);
-        }
 
         // Pad omitted trailing arguments with declared parameter defaults.
         // Variant / flags constructors carry no defaults, so the arg-count
@@ -1421,18 +1308,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // A trait impl's static is mangled with its trait, so WIR resolves it.
         let receiver = self.receiver_of(target_type_id);
-        let Ok(resolution) = self.static_trait_ref(
-            StaticQuery {
-                arg_types: &args,
-                method_args: &method_type_args,
-                required_trait,
-                required_args,
-                expected_return: expected_type,
-                ..StaticQuery::of(&receiver, &static_call.method)
-            },
-            static_call.span,
-        ) else {
-            return TypeTable::ERROR;
+        let resolution = if let (Some(method_ref), Some(sig)) = (found, &callee_sig) {
+            let settled = (&impl_args[..], &method_type_args[..]);
+            self.selected_trait_ref(sig, method_ref, inherited, receiver.ty(), settled)
+        } else {
+            let Ok(resolution) = self.static_trait_ref(
+                StaticQuery {
+                    arg_types: Some(&args),
+                    method_args: &method_type_args,
+                    required_trait,
+                    required_args,
+                    expected_return: expected_type,
+                    ..StaticQuery::of(&receiver, &static_call.method)
+                },
+                static_call.span,
+            ) else {
+                return TypeTable::ERROR;
+            };
+            resolution
         };
         let selected = resolution.selected;
         let declaration = resolution.declaration;
@@ -1457,7 +1350,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 static_call.id,
                 Some(static_call.method_id),
                 &method_type_args,
-                None,
+                given,
                 required_args,
                 &static_call.args,
                 &args,
@@ -1523,10 +1416,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 declaration.map(|def| self.tysys.signatures.declared_template(def)),
             ),
         };
+        let positions = if impl_args.is_empty() {
+            &struct_type_args
+        } else {
+            &impl_args
+        };
         let instance_args = self.static_instance_args(
             block,
+            positions,
             &struct_type_args,
-            &written_slots,
             &mut param_types,
             &args,
             &mut return_type,
@@ -1562,8 +1460,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_info.cm_name =
             match declaration.and_then(|def| self.tysys.signatures.method_sig(def)) {
                 Some(sig) => sig.cm_name.clone(),
-                None => static_receiver
-                    .and_then(|key| self.qualified_method_sig(key, &static_call.method))
+                None => (self.qualified_method_sig(static_receiver, &static_call.method))
                     .and_then(|sig| sig.cm_name),
             };
 
@@ -1711,7 +1608,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let Ok(resolution) = self.static_trait_ref(
             StaticQuery {
-                arg_types: args,
+                arg_types: Some(args),
                 receiver_args: impl_type_args,
                 method_args: method_type_args,
                 expected_return: expected_type,
@@ -1769,7 +1666,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let instance_args = self.static_instance_args(
             block,
             impl_type_args,
-            &TypeArgMap::default(),
+            impl_type_args,
             &mut callee_params.param_types,
             args,
             &mut return_type,
@@ -1826,8 +1723,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some((newtype, _, _)) => SelfBinding::of_static(*newtype, declaring_trait),
             None => self.tysys.base_self_binding(receiver_type, declaring_trait),
         };
-        let (_, frame) =
-            self.static_impl_bindings(link_type, impl_type_args, &TypeArgMap::default(), block);
+        let frame = self.static_impl_frame(link_type, impl_type_args, block);
         let own_ids = (callee_sig.as_ref())
             .map(MethodSig::own_type_param_ids)
             .unwrap_or_default();
@@ -1932,23 +1828,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether some declaration may offer `target` a static `method_name` at
-    /// an instance of its open variables: a block on its head, or an impl of
+    /// an instance of its open variables: a block reaching one, or an impl of
     /// a trait in scope whose target and bounds may hold. Where none may, no
     /// answer to an open `_` could make the call resolve.
     fn static_may_resolve(
-        &self,
+        &mut self,
         target: TypeId,
         method_name: &str,
         required_trait: Option<DefId>,
         required_args: &[TypeId],
     ) -> bool {
-        let inherent = required_trait.is_none()
-            && self.tysys.static_receiver_key(target).is_some_and(|key| {
-                self.static_method_entries(&key, method_name)
-                    .next()
-                    .is_some()
-            });
-        inherent
+        let inherent = |this: &mut Self| {
+            let receiver = this.receiver_of(target);
+            let owner = this.static_owner_key(&receiver, method_name);
+            let args = (this.tysys)
+                .receiver_declaring_args(Some(target), &[], owner.decl())
+                .unwrap_or_default();
+            this.static_method_entries(&owner, method_name)
+                .any(|entry| this.declaration_reaches(entry.method_id, &args))
+        };
+        required_trait.is_none() && inherent(self)
             || self.tysys.built_solver().is_some_and(|bridge| {
                 bridge.may_answer(
                     &self.tysys,

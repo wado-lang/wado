@@ -4442,14 +4442,13 @@ pub(super) fn instance_substitution(
     // so two keys differing only there share one entry.
     let receiver = generic.method_info.as_ref().map(|info| &info.receiver);
     let one_arg_per_param = receiver.is_some_and(Receiver::is_declared_type);
-    let keyed_by_positions = one_arg_per_param || receiver.is_some_and(Receiver::is_function);
-    // A declared or function target's key is its positions, read
-    // structurally: a slot nested in one (`T` in `Pair<List<T>, i32>`) is
-    // no key position. A block whose trait reference sets a slot is keyed
-    // by every slot.
-    if keyed_by_positions
-        && !generic.impl_type_params.is_empty()
+    // A target writing its positions is keyed by them, read structurally: a
+    // slot nested in one (`T` in `Pair<List<T>, i32>` or `[u8, List<T>]`) is
+    // no key position. A block whose trait reference sets a slot is keyed by
+    // every slot.
+    if !generic.impl_type_params.is_empty()
         && let Some(block) = generic.impl_origin
+        && (one_arg_per_param || !type_table.impl_target_args(block).is_empty())
         && !type_table.impl_trait_sets_params(block)
     {
         substitution = type_table

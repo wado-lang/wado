@@ -1,0 +1,114 @@
+// What decides a static's impl holds whatever the trait, the receiver and the
+// argument are.
+
+fn opaque<T>(x: T) -> T { return x; }
+
+struct P {}
+type NewP = P;
+struct Off<T> { t: T }
+
+// An impl may write a static its trait does not declare.
+trait Conv<A> with () { fn make(a: A) -> i32; }
+impl<T> Conv<i32> for Off<T> {
+    fn make(a: i32) -> i32 { return a; }
+    fn extra(a: i32) -> i32 { return a; }
+}
+impl Conv<i32> for P {
+    fn make(a: i32) -> i32 { return a; }
+    fn extra(a: i32) -> i32 { return a; }
+}
+impl Conv<String> for P {
+    fn make(_a: String) -> i32 { return 2; }
+    fn extra(_a: String) -> i32 { return 3; }
+}
+
+test "a static the trait does not declare" {
+    assert Off::<u8>::extra(1) == 1;
+    assert P::extra(opaque(1)) == 1;
+    assert P::extra(opaque("a")) == 3;
+}
+
+interface Tick { fn next(n: i32) -> i32; }
+impl<T> Tick for Off<T> { fn next(n: i32) -> i32 { resume n } }
+
+test "a handler's operation" {
+    assert Off::<u8>::next(1) == 1;
+}
+
+// Both impls reach `Off<i32>`, at different parameter types.
+trait Take<A> with () { fn take(v: A) -> i32; }
+impl<T> Take<T> for Off<T> { fn take(_v: T) -> i32 { return 1; } }
+impl<T> Take<List<T>> for Off<i32> { fn take(_v: List<T>) -> i32 { return 2; } }
+type OffInt = Off<i32>;
+
+test "the more specific impl waits for the arguments" {
+    let xs: List<u8> = [1];
+    assert Off::<i32>::take(opaque(7)) == 1;
+    assert Off::<i32>::take(7) == 1;
+    assert OffInt::take(opaque(7)) == 1;
+    assert Take::<_, Self = Off<i32>>::take(opaque(7)) == 1;
+    assert Off::<i32>::take(xs) == 2;
+    assert Off::<i32>::take(opaque(xs)) == 2;
+    assert OffInt::take(opaque(xs)) == 2;
+    assert Take::<_, Self = Off<i32>>::take(opaque(xs)) == 2;
+}
+
+trait Own<A> with () {
+    fn dd<U: Default = i64>(a: A) -> U;
+    fn pack<..U>(a: A) -> i32;
+    fn opt<U = i64>(a: A, o: Option<U>) -> i32;
+    fn lazy<U = i64>(a: A, f: fn() -> Option<U>) -> i32;
+}
+impl Own<i32> for P {
+    fn dd<U: Default>(_a: i32) -> U { return U::default(); }
+    fn pack<..U>(_a: i32) -> i32 { return 1; }
+    fn opt<U>(_a: i32, _o: Option<U>) -> i32 { return 1; }
+    fn lazy<U>(_a: i32, f: fn() -> Option<U>) -> i32 { return if f() matches { null } { 1 } else { 9 }; }
+}
+impl Own<String> for P {
+    fn dd<U: Default>(_a: String) -> U { return U::default(); }
+    fn pack<..U>(_a: String) -> i32 { return 2; }
+    fn opt<U>(_a: String, _o: Option<U>) -> i32 { return 2; }
+    fn lazy<U>(_a: String, _f: fn() -> Option<U>) -> i32 { return 2; }
+}
+
+test "a slot of the method no argument answers" {
+    let d = P::dd(opaque(1));
+    assert d == 0;
+    let e = Own::<_, Self = P>::dd(opaque("a"));
+    assert e == 0;
+    assert P::pack(opaque("a")) == 2;
+    assert P::pack(1) == 1;
+    assert Own::<_, Self = P>::pack(opaque(1)) == 1;
+    assert P::opt(opaque(1), null) == 1;
+    assert NewP::opt(opaque("a"), null) == 2;
+    assert Own::<_, Self = P>::opt(opaque("a"), null) == 2;
+    assert P::lazy(opaque(1), || null) == 1;
+    assert Own::<_, Self = P>::lazy(opaque("a"), || null) == 2;
+}
+
+trait Mark with () {}
+impl Mark for u8 {}
+impl Mark for P {}
+trait Blanket<A> with () { fn cover(a: A) -> i32; }
+impl<A, T: Mark> Blanket<A> for T { fn cover(_a: A) -> i32 { return 6; } }
+type NewByte = u8;
+
+test "a blanket's `_` on any receiver" {
+    assert Blanket::<_, Self = u8>::cover("ab") == 6;
+    assert Blanket::<_, Self = NewByte>::cover("ab") == 6;
+    assert Blanket::<_, Self = P>::cover("ab") == 6;
+    assert Blanket::<_, Self = NewP>::cover("ab") == 6;
+}
+
+trait Pair with () {
+    type I;
+    fn second(a: Self::I, b: Self::I) -> Self::I { let _a = a; return b; }
+}
+impl<T> Pair for Off<T> { type I = T; }
+type OffByte = Off<u8>;
+
+test "a newtype's own arguments type a literal" {
+    let b = OffByte::second(7, 8);
+    assert b == 8;
+}

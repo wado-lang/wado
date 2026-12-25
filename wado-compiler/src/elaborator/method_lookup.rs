@@ -144,18 +144,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether the impl block `def` is written at another instantiation than
-    /// `receiver_args` settle; `false` while inference still owes one of them.
+    /// `receiver_args`, whatever answers the ones inference still owes.
     pub(super) fn impl_at_other_instantiation(&self, def: DefId, receiver_args: &[TypeId]) -> bool {
-        let open = {
-            let table = self.tysys.type_table.borrow();
-            receiver_args
-                .iter()
-                .any(|&arg| table.contains_infer_var(arg))
-        };
-        !open
-            && !self
-                .tysys
-                .impl_reaches(&self.annotate_ctx, def, Some(receiver_args))
+        !self
+            .tysys
+            .impl_reaches(&self.annotate_ctx, def, Some(receiver_args))
     }
 
     /// Whether the block declaring `method`, if a block does, reaches a
@@ -253,21 +246,14 @@ pub(super) struct MethodInferenceInput<'a> {
     pub span: Span,
 }
 
-/// The positions an `impl` target writes, `None` for a target writing none.
-/// Naming and matching both read it here, so neither pins a position the
-/// other leaves free (WEP 2026-08-12).
+/// The positions an `impl` target writes, `None` for a target writing none: a
+/// head's own arguments, a tuple's elements, or a function type, which names no
+/// head, as its one position. Naming and matching both read it here, so
+/// neither pins a position the other leaves free (WEP 2026-08-12).
 pub(super) fn impl_target_args(impl_ty: &Type) -> Option<&[Type]> {
     match impl_ty.referent() {
         Type::Tuple(elems) => Some(elems),
-        other => impl_target_written_args(other),
-    }
-}
-
-/// [`impl_target_args`] minus the tuple target: a head's own arguments, or a
-/// function type, which names no head, as its one position.
-pub(super) fn impl_target_written_args(impl_ty: &Type) -> Option<&[Type]> {
-    match impl_ty {
-        Type::Function(_) => Some(std::slice::from_ref(impl_ty)),
+        function @ Type::Function(_) => Some(std::slice::from_ref(function)),
         other => impl_target_head_args(other),
     }
 }
@@ -539,28 +525,6 @@ impl TypeSystem {
             ImplReach::Binds(slots) => slots,
             ImplReach::Misses => TypeArgMap::default(),
         }
-    }
-
-    /// The slots of impl block `def` only its trait arguments determine, as a
-    /// spelling writing `trait_args` at `receiver` settles them.
-    pub(super) fn written_trait_arg_slots(
-        &self,
-        ctx: &Scope,
-        def: DefId,
-        receiver: TypeId,
-        trait_args: &[TypeId],
-    ) -> TypeArgMap {
-        let ask = ImplAsk::Whole {
-            receiver: Some(receiver),
-            trait_args,
-        };
-        let slots = self.impl_slots_asked(ctx, def, ask);
-        let table = self.type_table.borrow();
-        let determined = table.impl_trait_arg_slots(def);
-        slots
-            .into_iter()
-            .filter(|(slot, _)| determined.contains(slot))
-            .collect()
     }
 
     /// The slots impl block `def` binds at a receiver with `receiver_args`,
@@ -1357,6 +1321,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(binding) = binding {
             let fill = self.tysys.header_fill(def, ask, binding.slots);
             self.defer_impl_bounds(def, &fill, fill.slots(), span, OwedBounds::All);
+        }
+    }
+
+    /// The bounds impl block `def` places on its parameters at `fill`, what a
+    /// call settled its header to, owed where one of them names a variable.
+    pub(super) fn require_impl_bounds_of(&mut self, def: DefId, fill: &HeaderFill, span: Span) {
+        let open = {
+            let table = self.tysys.type_table.borrow();
+            (fill.slots().values()).any(|&ty| table.contains_infer_var(ty))
+        };
+        if open {
+            self.defer_impl_bounds(def, fill, fill.slots(), span, OwedBounds::All);
         }
     }
 
