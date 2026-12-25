@@ -278,6 +278,8 @@ fn check_at(
     // tuples -- compare their type args, so an argument's effect row is the
     // effect check's to resolve.
     if let Some((actual_args, expected_args)) = same_declaration {
+        // A cell rebuilt would be another object than the one its holders share.
+        let fixed = fixed || type_table.is_cell(actual_inner);
         return check_type_args(actual_args, expected_args, type_table, fixed);
     }
 
@@ -837,8 +839,7 @@ fn packs_named(layout: &[TupleSlot]) -> Vec<TypeParamId> {
     packs
 }
 
-/// Unwrap one layer of reference, a cell included, returning (`inner_type`,
-/// `was_ref`).
+/// Unwrap one layer of reference, returning (`inner_type`, `was_ref`).
 fn unwrap_ref(type_id: TypeId, type_table: &TypeTable) -> (TypeId, bool) {
     match type_table.spelled_ref_pointee(type_id) {
         Some(inner) => (inner, true),

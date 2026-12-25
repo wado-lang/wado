@@ -527,8 +527,8 @@ fn build_doc_type(t: &Newtype, impls: &[DocImpl], include_private: bool) -> DocT
     }
 }
 
-/// A generic type the compiler builds, `Array<T>`. One without
-/// parameters is a primitive, documented with the primitive types.
+/// The generic type the compiler builds, `Array<T>`. One without parameters is
+/// a primitive, documented with the primitive types.
 fn build_doc_builtin_type(
     t: &BuiltinTypeDecl,
     impls: &[DocImpl],

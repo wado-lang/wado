@@ -436,8 +436,9 @@ A cell is `Default` where `T` is, and `${c:?}` writes what it holds, as
 
 Two cells have no `==` and no order, which could compare the cells or what they
 hold. The program says which: `a.value == b.value` compares what they hold, and
-`ref_eq(&a, &b)` answers whether they are one cell. Whatever holds the `&`s,
-that answer is never unspecified.
+`ref_eq(&a, &b)` asks whether they are one cell, whatever holds the `&`s. As for
+[any two references](#reference-identity), one cell is always `ref_eq`, and
+two cells may be.
 
 <!-- {"fixture": "shared_cell.wado"} -->
 
@@ -446,8 +447,8 @@ let a = Shared::new(1);
 let b = a;
 let c = Shared::new(1);
 assert a.value == c.value;
-assert ref_eq(&a, &b);
-assert !ref_eq(&a, &c);
+assert ref_eq(&a, &b);          // always
+ref_eq(&a, &c);                 // false or true: the two may be stored once
 ```
 
 A cell has no `Hash`, `Serialize` or `Deserialize` either: two holders of one

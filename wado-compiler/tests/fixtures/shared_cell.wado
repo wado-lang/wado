@@ -67,8 +67,8 @@ test "ref_eq says whether two cells are one" {
     let b = a;
     let c = Shared::new(1);
     assert a.value == c.value;
-    assert ref_eq(&a, &b);
-    assert !ref_eq(&a, &c);
+    assert ref_eq(&a, &b);          // always
+    ref_eq(&a, &c);                 // false or true: the two may be stored once
 }
 
 test "value is a place like any other field" {

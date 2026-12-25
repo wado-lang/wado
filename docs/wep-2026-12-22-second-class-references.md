@@ -467,6 +467,8 @@ examples there quote fixtures that compile.
   `yield`, runs those statements before the walk rather than after it. The
   roadmap's step on iterators closes this.
 - A struct pattern on a cell, `let { value } = c`, is an error.
+- A cell of a bare `null` inside a generic `struct`, given where the same
+  `struct` of an `Option<T>` is expected, panics the compiler.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.
