@@ -39,9 +39,13 @@ pub fn fold<Op>(
     }
     let x = &operands[0];
     let found = match *op {
-        Binary(kind) && !kind matches { _::Maximum | _::Minimum } => Option::Some(
-            arithmetic(kind, x, &operands[1], operation, counts)?,
-        ),
+        Binary(kind) && !kind matches { _::Maximum | _::Minimum } => arithmetic(
+            kind,
+            x,
+            &operands[1],
+            operation,
+            counts,
+        )?,
         Convert(to) => {
             if x.element() == to {
                 return Result::Ok(Option::Some(*x));
@@ -64,7 +68,7 @@ pub fn fold<Op>(
             }).collect(),
         }),
         Compare(direction) => compared(direction, x, &operands[1])?,
-        _::Select => Option::Some(selected(x, &operands[1], &operands[2])?),
+        _::Select => selected(x, &operands[1], &operands[2])?,
         _::Expand => expand(x, &operands[1])?,
         Concat(axis) => Option::Some(concat(&operands, axis)?),
         Gather(axis) => gather(x, &operands[1], axis)?,
@@ -660,7 +664,9 @@ fn constant_of_shape(fill: &Known, shape: &Known) -> Result<Option<Known>, Strin
         }
         extents.push(e as i32);
     }
-    let count = listed_count(&extents)?;
+    let Some(count) = spread_count(&extents, &[*fill])? else {
+        return Result::Ok(null);
+    };
     return Result::Ok(Option::Some(Known { ..*fill, extents, elements: picked(&fill.elements, &List::<i32>::filled(
         count,
         0,
@@ -689,8 +695,8 @@ pub fn fill_of(node: &Node) -> Result<Known, AttrError> {
 }
 
 /// The extents `operands` broadcast to, and each one's elements broadcast to
-/// them.
-fn aligned(operands: &List<Known>) -> Result<[List<i32>, List<Elements>], String> {
+/// them, or `None` where the run spreads them.
+fn aligned(operands: &List<Known>) -> Result<Option<[List<i32>, List<Elements>]>, String> {
     let mut extents = operands[0].extents;
     for let o of operands {
         let Some(wider) = broadcast_extents(&extents, &o.extents) else {
@@ -698,17 +704,22 @@ fn aligned(operands: &List<Known>) -> Result<[List<i32>, List<Elements>], String
         };
         extents = wider;
     }
+    if spread_count(&extents, operands)? matches { null } {
+        return Result::Ok(null);
+    }
     let mut elements: List<Elements> = [];
     for let o of operands {
         elements.push(picked(&o.elements, &positions(&o.extents, &extents)?));
     }
-    return Result::Ok([extents, elements]);
+    return Result::Ok(Option::Some([extents, elements]));
 }
 
-/// Each element of `direction` over `a` and `b`, or `None` where a symbol
-/// stands for one, which the run compares.
+/// Each element of `direction` over `a` and `b`, or `None` where the run
+/// compares them, as where a symbol stands for one.
 fn compared(direction: Comparison, a: &Known, b: &Known) -> Result<Option<Known>, String> {
-    let [extents, elements] = aligned(&[*a, *b])?;
+    let Some([extents, elements]) = aligned(&[*a, *b])? else {
+        return Result::Ok(null);
+    };
     let truths: List<bool> = match [&elements[0], &elements[1]] {
         [Floats(l), Floats(r)] => (0..<l.len()).into_iter().map(|i| compared_f32(direction, l[i], r[i])).collect(),
         [l, r] => {
@@ -733,9 +744,11 @@ fn exact_integers(elements: &Elements) -> Option<List<i64>> {
 }
 
 /// `on_true`'s element where `condition`'s is true, and `on_false`'s elsewhere,
-/// whose elements `elements_agree` checked.
-fn selected(condition: &Known, on_true: &Known, on_false: &Known) -> Result<Known, String> {
-    let [extents, elements] = aligned(&[*condition, *on_true, *on_false])?;
+/// whose elements `elements_agree` checked, or `None` where the run spreads them.
+fn selected(condition: &Known, on_true: &Known, on_false: &Known) -> Result<Option<Known>, String> {
+    let Some([extents, elements]) = aligned(&[*condition, *on_true, *on_false])? else {
+        return Result::Ok(null);
+    };
     let Bools(holds) = elements[0] else {
         unreachable();
     };
@@ -752,7 +765,7 @@ fn selected(condition: &Known, on_true: &Known, on_false: &Known) -> Result<Know
             Elements::integers(chose(&holds, &t, &f));
         },
     };
-    return Result::Ok(Known { extents, elements: chosen, stored: on_true.stored });
+    return Result::Ok(Option::Some(Known { extents, elements: chosen, stored: on_true.stored }));
 }
 
 fn chose<T>(holds: &List<bool>, on_true: &List<T>, on_false: &List<T>) -> List<T> {
@@ -763,15 +776,18 @@ fn chose<T>(holds: &List<bool>, on_true: &List<T>, on_false: &List<T>) -> List<T
     return out;
 }
 
-/// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it.
+/// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it, or
+/// `None` where the run spreads them.
 fn arithmetic<Op>(
     op: Binary,
     a: &Known,
     b: &Known,
     operation: &CoreNode<Op>,
     counts: &List<Poly>,
-) -> Result<Known, String> {
-    let [extents, operands] = aligned(&[*a, *b])?;
+) -> Result<Option<Known>, String> {
+    let Some([extents, operands]) = aligned(&[*a, *b])? else {
+        return Result::Ok(null);
+    };
     let [x, y] = [operands[0], operands[1]];
     let elements = match [&x, &y] {
         [Floats(l), Floats(r)] => {
@@ -804,7 +820,7 @@ fn arithmetic<Op>(
         },
     };
     // ONNX computes in the operands' one element type.
-    return Result::Ok(Known { extents, elements, stored: a.stored });
+    return Result::Ok(Option::Some(Known { extents, elements, stored: a.stored }));
 }
 
 /// `x` broadcast against the extents `shape` lists, as `Expand` does, or
@@ -823,6 +839,9 @@ fn expand(x: &Known, shape: &Known) -> Result<Option<Known>, String> {
     let Some(extents) = broadcast_extents(&x.extents, &target) else {
         return Result::Err(`extents ${x.extents:?} do not broadcast to ${target:?}`);
     };
+    if spread_count(&extents, &[*x])? matches { null } {
+        return Result::Ok(null);
+    }
     return Result::Ok(Option::Some(Known { ..*x, extents, elements: picked(
         &x.elements,
         &positions(&x.extents, &extents)?,
@@ -944,6 +963,19 @@ fn positions(extents: &List<i32>, out: &List<i32>) -> Result<List<i32>, String> 
         at.push(p);
     }
     return Result::Ok(at);
+}
+
+/// The most elements the build spreads fewer into. The generated module spells
+/// each element it folds, so past this the run spreads them: a mask over a
+/// context is two short lists of positions until then.
+global MOST_SPREAD: i32 = 65_536;
+
+/// How many elements a tensor of `extents` holds that the build spreads
+/// `operands` over, or `None` where it leaves that to the run.
+fn spread_count(extents: &List<i32>, operands: &List<Known>) -> Result<Option<i32>, String> {
+    let count = listed_count(extents)?;
+    let spreads = !operands.into_iter().any(|o| o.len() >= count);
+    return Result::Ok(if spreads && count > MOST_SPREAD { null } else { Option::Some(count) });
 }
 
 /// How many elements a tensor of `extents` the build computes holds, refused
