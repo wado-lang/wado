@@ -7022,8 +7022,8 @@ impl Parser {
     /// `impl Foo<List<String>, V>` parses `List<String>` as a full nested generic type.
     /// Falls back to normal `parse_type()` for non-identifier starts (e.g., reference types).
     fn parse_impl_target_type(&mut self, type_params: &mut Vec<GenericParam>) -> ParseResult<Type> {
-        // If not starting with an identifier, fall back to normal type parsing
-        if !matches!(self.peek_kind(), TokenKind::Ident(_)) {
+        // If not starting with a name, fall back to normal type parsing
+        if self.peek_kind().as_ident_name().is_none() {
             return self.parse_type();
         }
 
@@ -7049,7 +7049,7 @@ impl Parser {
         let mut args: Vec<Type> = Vec::new();
         while !self.at_closing_gt() && !self.is_at_end() {
             // Bounded type param: `ident : bounds`
-            if matches!(self.peek_kind(), TokenKind::Ident(_))
+            if self.peek_kind().as_ident_name().is_some()
                 && self.peek_nth(1).kind == TokenKind::Colon
             {
                 let param_span = self.peek().span;

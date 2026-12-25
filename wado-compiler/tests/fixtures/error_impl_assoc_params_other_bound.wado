@@ -1,0 +1,17 @@
+// `Mark<A> + Mark<B>` asks for `Mark<i32>` alone where both are `i32`, and an
+// impl asking `Mark<String>` beside it asks for more than the trait declares.
+trait Mark<A> with () { fn mark(&self) -> i32; }
+trait Fam<A, B> with () { type Family<T: Mark<A> + Mark<B>>; }
+
+struct Boxed<T> { t: T }
+
+struct Once { n: i32 }
+impl Fam<i32, i32> for Once { type Family<T: Mark<i32>> = Boxed<T>; }
+
+struct Twice { n: i32 }
+impl Fam<i32, i32> for Twice { type Family<T: Mark<i32> + Mark<String>> = Boxed<T>; }
+
+__DATA__
+{
+    "compile_error": ":12:32: analysis error: trait 'Fam' declares `type Family<T: Mark<A> + Mark<B>>`, but the impl binds `type Family<T: Mark<i32> + Mark<String>>`"
+}

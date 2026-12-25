@@ -486,10 +486,14 @@ impl TypeSystem {
         match ask {
             ImplAsk::Positions(args) => HeaderFill::at_receiver(&table, def, Some(args), slots),
             ImplAsk::Whole { receiver, .. } => {
-                let args = receiver
-                    .zip(table.impl_target_decl(def))
-                    .and_then(|(receiver, decl)| table.args_at_decl(receiver, decl));
-                HeaderFill::at_receiver(&table, def, args.as_deref(), slots)
+                if let Some(decl) = table.impl_target_decl(def) {
+                    let args = receiver.and_then(|receiver| table.args_at_decl(receiver, decl));
+                    HeaderFill::at_receiver(&table, def, args.as_deref(), slots)
+                } else {
+                    // A target naming no declaration meets the receiver whole.
+                    let target = [table.impl_target_whole(def)];
+                    HeaderFill::at_call(&table, &target, receiver.as_slice(), slots)
+                }
             }
         }
     }

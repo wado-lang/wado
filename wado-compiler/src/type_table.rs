@@ -8114,26 +8114,24 @@ impl DeclaredBound {
 }
 
 impl DeclaredBound {
-    /// Whether `a` and `b` ask the same, in whatever order each is written.
+    /// Whether `a` and `b` ask the same, in whatever order each is written and
+    /// however often it writes one bound.
     #[must_use]
     pub fn all_same(a: &[Self], b: &[Self]) -> bool {
-        a.len() == b.len() && a.iter().all(|a| b.iter().any(|b| a.is_same(b)))
+        same_sets(a, b, Self::is_same)
     }
 
     fn is_same(&self, other: &Self) -> bool {
-        let same_member = |a: &DeclaredMember<TypeId, Self>, b: &DeclaredMember<TypeId, Self>| {
-            (a.declaring, &a.name) == (b.declaring, &b.name)
-                && match (&a.asks, &b.asks) {
-                    (DeclaredAsk::Pin { ty: a, .. }, DeclaredAsk::Pin { ty: b, .. }) => a == b,
-                    (DeclaredAsk::Bounds(a), DeclaredAsk::Bounds(b)) => Self::all_same(a, b),
-                    (DeclaredAsk::Pin { .. }, DeclaredAsk::Bounds(_))
-                    | (DeclaredAsk::Bounds(_), DeclaredAsk::Pin { .. }) => false,
-                }
-        };
         (self.trait_.decl, &self.trait_.args) == (other.trait_.decl, &other.trait_.args)
-            && self.members.len() == other.members.len()
-            && (self.members.iter())
-                .all(|member| other.members.iter().any(|other| same_member(member, other)))
+            && same_sets(&self.members, &other.members, |a, b| {
+                (a.declaring, &a.name) == (b.declaring, &b.name)
+                    && match (&a.asks, &b.asks) {
+                        (DeclaredAsk::Pin { ty: a, .. }, DeclaredAsk::Pin { ty: b, .. }) => a == b,
+                        (DeclaredAsk::Bounds(a), DeclaredAsk::Bounds(b)) => Self::all_same(a, b),
+                        (DeclaredAsk::Pin { .. }, DeclaredAsk::Bounds(_))
+                        | (DeclaredAsk::Bounds(_), DeclaredAsk::Pin { .. }) => false,
+                    }
+            })
     }
 
     /// `self` with `each` applied to every type it writes.
@@ -8155,6 +8153,13 @@ impl DeclaredBound {
             members,
         }
     }
+}
+
+/// Whether each of `a` is the same as one of `b`, and each of `b` as one of
+/// `a`.
+fn same_sets<T>(a: &[T], b: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
+    a.iter().all(|a| b.iter().any(|b| same(a, b)))
+        && b.iter().all(|b| a.iter().any(|a| same(a, b)))
 }
 
 /// The `Item = i32` in a bound `Holder<Item = i32>`, or the `Item: Ord` in

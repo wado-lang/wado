@@ -1065,7 +1065,7 @@ impl TypeSystem {
         }
         let mut sig = declared.sig.clone();
         sig.trait_frame =
-            (self.signatures).trait_frame_at(impl_def, &sig, &self.type_table.borrow());
+            (self.signatures).trait_frame_at(impl_def, &mut self.type_table.borrow_mut());
         let own = sig.decl.type_params.split_off(sig.declaring_split());
         let in_frame = (sig.decl).instantiate_slots(&self.type_table, &sig.trait_frame);
         sig.decl.param_types = in_frame.param_types;
@@ -2307,10 +2307,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let impl_args = (self.tysys.trait_space(&trait_frame).into_iter())
                 .map(|(param, arg)| (param, self.instantiate_type(arg, inst)))
                 .collect();
+            // A receiver written without its arguments takes them from the
+            // block's target, unless it is a newtype inheriting the static.
+            let block_target = (trait_frame.iter())
+                .find(|(id, _)| id.index == 0)
+                .map(|(_, &target)| self.instantiate_type(target, inst))
+                .filter(|&target| {
+                    let table = self.tysys.type_table.borrow();
+                    static_method_receiver.is_some_and(|receiver| {
+                        receiver.key().decl() == table.nominal_def(target)
+                    })
+                });
             inst.links = Some(SlotLinks {
                 owners: slot_decls,
                 impl_args,
-                self_binding: self_type.map(|receiver| SelfBinding::of_static(receiver, None)),
+                self_binding: (self_type.or(block_target))
+                    .map(|receiver| SelfBinding::of_static(receiver, None)),
                 span: call.span,
             });
         }

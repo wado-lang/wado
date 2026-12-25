@@ -6,12 +6,12 @@
 //! substitution, so what inference draws from a bound and what a check holds
 //! an argument to are one reading of it.
 
-use std::iter;
 use std::rc::Rc;
 
 use crate::ast::GenericParam;
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
+use crate::hashmap::IndexSet;
 use crate::tir::{ResolvedType, TraitRef, TypeArgMap, TypeId, TypeParamId};
 use crate::type_table::{DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
@@ -153,13 +153,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             inherited_by: None,
             rows: site.rows,
         };
-        let owner = own.iter().find_map(|(param, _)| param.owner);
-        let (Some(owner), Some(binding)) = (owner, site.self_binding) else {
+        let Some(binding) = site.self_binding else {
             return decl_use;
         };
-        // The bounds are the block's own, or a method's it declares.
-        let parent = self.tysys.resolutions.defs().parent(owner);
-        for block in iter::once(owner).chain(parent) {
+        // The bounds are a block's own, a method's it declares, or, on a method
+        // it inherits, both the block's and the trait's.
+        let blocks: IndexSet<DefId> = {
+            let defs = self.tysys.resolutions.defs();
+            (own.iter().filter_map(|(param, _)| param.owner))
+                .flat_map(|owner| [Some(owner), defs.parent(owner)])
+                .flatten()
+                .collect()
+        };
+        for block in blocks {
             if let Some(frame) = self.trait_frame(block) {
                 let mut table = self.tysys.type_table.borrow_mut();
                 let given = (binding.declaring_trait == Some(block))

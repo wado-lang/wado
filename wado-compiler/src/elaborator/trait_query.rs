@@ -2748,18 +2748,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let slots = self.with_type_params_bound(&space, |e| {
             e.bound_slots(&bound, decl, self_type_id, written_self)
         });
-        let fq_trait_name = self
-            .tysys
-            .trait_named_from_slots(fq_trait_name, &bound, decl, &slots);
+        let trait_args = self.trait_args_at_slots(decl, &slots);
+        let on_own_self = self.is_own_self(decl, &bound);
+        let fq_trait_name = if on_own_self {
+            // The frame's own bound writes no arguments: it holds at the
+            // trait's parameters.
+            let own = TraitRef::new(decl, trait_args.clone());
+            self.tysys.type_table.borrow().trait_ref_name(&own)
+        } else {
+            (self.tysys).trait_named_from_slots(fq_trait_name, &bound, decl, &slots)
+        };
         let instantiated = sig.instantiate_received(
             &self.tysys.type_table,
             &slots,
             &SlotProjections::from_iter([(TypeParamId::trait_self(decl), answers)]),
             &EffectRows::default(),
         );
-        let trait_args = self.trait_args_at_slots(decl, &slots);
         if selects_one_trait && self.annotate_ctx.abstract_selections.is_some() {
-            let on_own_self = self.is_own_self(decl, &bound);
             let trait_args = (!on_own_self).then(|| trait_args.clone());
             if let (Some(call), Some(selections)) =
                 (call, self.annotate_ctx.abstract_selections.as_mut())
@@ -3819,11 +3824,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// differ exactly when their ids do; the bounds in force answer for a
     /// projection.
     fn tells_apart(&self, a: TypeId, b: TypeId) -> bool {
-        if a == b {
+        let tt = self.tysys.type_table.borrow();
+        if tt.same_type(a, b) {
             return false;
         }
         let scope = self.scope_type_param_ids();
-        let tt = self.tysys.type_table.borrow();
         let each = |is: &dyn Fn(TypeId) -> bool| [a, b].into_iter().all(is);
         if !each(&|t| tt.type_params_all_in(t, scope.ids()) && !tt.contains_undecided(t)) {
             return false;

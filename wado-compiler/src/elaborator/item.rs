@@ -801,9 +801,17 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         }
         // `impl Tr for X` under `trait Tr<U = Self>` implements `Tr<X>`, the
         // instantiation `Tr<X>` names: one list, whichever way it is spelled.
-        let trait_type_args = trait_decl
-            .and_then(|trait_| scope.trait_args_at(trait_, target, &trait_type_args))
-            .unwrap_or(trait_type_args);
+        let trait_type_args = match trait_decl {
+            Some(trait_) => (scope.trait_args_at(trait_, target, &trait_type_args))
+                .unwrap_or_else(|| {
+                    // The header is reported for its count: every reader of the
+                    // block takes no more than the trait has parameters.
+                    let frame = (scope.trait_frame(trait_)).expect("a trait has a frame");
+                    let kept = frame.pack.map_or(frame.params.len(), |_| trait_type_args.len());
+                    trait_type_args.into_iter().take(kept).collect()
+                }),
+            None => trait_type_args,
+        };
 
         if let [source] = trait_type_args[..]
             && trait_decl.is_some()

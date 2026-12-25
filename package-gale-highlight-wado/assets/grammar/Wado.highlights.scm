@@ -56,7 +56,7 @@
 ; a rule nested inside another is listed above it.
 ;
 ; Only a rule whose whole subtree is of one nature can carry an override.
-; `typeAtom`, `traitBound`, `implTarget` and `genericParam` hold nothing but
+; `typeAtom`, `namedBound`, `implTarget` and `genericParam` hold nothing but
 ; types. For a member name the subtree is whatever `postfixOp` holds beside it,
 ; so `Wado.g4` wraps each use site in a one-token rule and those carry the
 ; captures instead.
@@ -72,14 +72,14 @@
 (typeAtom "extends" @type)
 (typeAtom "resume" @type)
 (typeAtom "yield" @type)
-(traitBound (IDENTIFIER) @type)
-(traitBound "from" @type)
-(traitBound "of" @type)
-(traitBound "type" @type)
-(traitBound "flags" @type)
-(traitBound "extends" @type)
-(traitBound "resume" @type)
-(traitBound "yield" @type)
+(namedBound (IDENTIFIER) @type)
+(namedBound "from" @type)
+(namedBound "of" @type)
+(namedBound "type" @type)
+(namedBound "flags" @type)
+(namedBound "extends" @type)
+(namedBound "resume" @type)
+(namedBound "yield" @type)
 (implTarget (IDENTIFIER) @type)
 (implTarget "from" @type)
 (implTarget "of" @type)
@@ -146,6 +146,11 @@
 ; `resume` and `yield` declare a name wherever no expression begins.
 (typeName "resume" @type)
 (typeName "yield" @type)
+(withItem "from" @type)
+(withItem "of" @type)
+(withItem "type" @type)
+(withItem "flags" @type)
+(withItem "extends" @type)
 (withItem "resume" @type)
 (withItem "yield" @type)
 (name "resume" @variable)

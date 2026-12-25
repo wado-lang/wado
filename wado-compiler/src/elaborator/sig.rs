@@ -1,11 +1,10 @@
 //! Canonical declaration signatures and the one way to instantiate them.
 
 use std::cell::RefCell;
-use std::iter;
 use std::rc::Rc;
 
 use crate::ast::{AstId, Expr, GenericParam};
-use crate::defs::{DefId, DefTable};
+use crate::defs::{DefId, DefKind, DefTable};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::tir::{EffectParam, EffectRows, RowVar, TemplateId, TypeArgMap, TypeId, TypeParamId};
@@ -159,21 +158,20 @@ impl Signatures {
         self.impl_trait(sig.declaring_impl?)
     }
 
-    /// What the `Self` and parameters of the trait declaring `declared` stand
-    /// for in the frame of `block`, which implements it.
-    pub(super) fn trait_frame_at(
-        &self,
-        block: DefId,
-        declared: &MethodSig,
-        table: &TypeTable,
-    ) -> TypeArgMap {
-        let trait_slots: Vec<TypeId> = (declared.declaring_type_params().iter())
-            .map(|&(_, id)| id)
-            .collect();
-        let frame: Vec<TypeId> = iter::once(table.impl_target_whole(block))
-            .chain(self.impl_sig(block).trait_type_args.clone())
-            .collect();
-        table.bind_params(&trait_slots, &frame)
+    /// What the `Self` and parameters of the trait `block` implements stand
+    /// for in the block's frame. Nothing for an interface, which has no frame.
+    pub(super) fn trait_frame_at(&self, block: DefId, table: &mut TypeTable) -> TypeArgMap {
+        let trait_ = (self.impl_trait(block)).expect("only a block of a trait reads its frame");
+        let Some(frame) = table.trait_frame(trait_).cloned() else {
+            assert_ne!(
+                table.defs().kind(trait_),
+                DefKind::Trait,
+                "recording the block's header registers its trait's frame"
+            );
+            return TypeArgMap::default();
+        };
+        let target = table.impl_target_whole(block);
+        table.frame_slots(&frame, target, &self.impl_sig(block).trait_type_args)
     }
 
     /// Make a trait-`impl` method's parameters say what its trait declared,
@@ -187,7 +185,7 @@ impl Signatures {
     pub(crate) fn inherit_trait_method_decls(
         &mut self,
         defs: &DefTable,
-        table: &TypeTable,
+        table: &mut TypeTable,
         in_impl: &dyn Fn(DefId, &GenericParam) -> Option<GenericParam>,
     ) {
         let inherited: Vec<InheritedDecls> = self
@@ -205,7 +203,7 @@ impl Signatures {
                     own_params: (declared.sig.own_params.iter())
                         .map(|param| in_impl(block, param))
                         .collect(),
-                    trait_frame: self.trait_frame_at(block, &declared.sig, table),
+                    trait_frame: self.trait_frame_at(block, table),
                 })
             })
             .collect();

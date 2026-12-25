@@ -879,14 +879,17 @@ impl<'a> Query<'a> {
                 .flat_map(ParamDef::pins)
                 .filter(move |(_, pinned)| pinned.mentions_param(index as u32))
         };
-        // A parameter only a pin supplies is bound by the answer to the bound
-        // carrying the pin, so the ones the target binds go first.
+        // A bound may name a parameter only a pin supplies, wherever the
+        // header writes the two, so the pins bind before any bound is asked.
         let from_pin: Vec<bool> = bindings.iter().map(Option::is_none).collect();
-        let order: Vec<usize> = (0..def.params.len())
-            .filter(|&i| !from_pin[i])
-            .chain((0..def.params.len()).filter(|&i| from_pin[i]))
-            .collect();
-        for index in order {
+        if !self.settle_bindings(def, &mut bindings, &mut deferred, &mut unifier) {
+            return refuted(refutation_assumes || unifier.undecided);
+        }
+        // One they leave open may yet be bound by the answer to the bound
+        // carrying its pin, so it waits for the bound ones.
+        let (bound, open): (Vec<usize>, Vec<usize>) =
+            (0..def.params.len()).partition(|&index| bindings[index].is_some());
+        for index in bound.into_iter().chain(open) {
             let param = &def.params[index];
             // Only a pin on a member channel descends into the type's members;
             // any other associated type is no part of it.
@@ -1082,10 +1085,7 @@ impl<'a> Query<'a> {
         let asked = ParamBound::new(bound.trait_, args.clone());
         let mut requests = Vec::new();
         let mut unknown = false;
-        // A bound may name a parameter a pin beside it binds.
-        let (pins, bounds): (Vec<_>, Vec<_>) =
-            (bound.members.iter()).partition(|member| matches!(member.asks, Asked::Pin(_)));
-        for member in pins.into_iter().chain(bounds) {
+        for member in &bound.members {
             for at in self.program.args_reaching(&asked, member.trait_, subject) {
                 let inherited;
                 let answer = if member.trait_ == bound.trait_ && at == *args {

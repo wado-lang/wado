@@ -2398,7 +2398,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let tysys = &state.tysys;
             signatures.inherit_trait_method_decls(
                 tysys.resolutions.defs(),
-                &tysys.type_table.borrow(),
+                &mut tysys.type_table.borrow_mut(),
                 &|block, param| {
                     tysys
                         .trait_env

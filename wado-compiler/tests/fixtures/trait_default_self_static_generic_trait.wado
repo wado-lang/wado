@@ -1,0 +1,57 @@
+// A default argument calls a static of its own trait through `Self`, at the
+// trait's own arguments.
+trait Zero<Z> with () {
+    fn zero() -> Z;
+    fn made(&self, z: Z = Self::zero()) -> Z { return z; }
+    fn required(&self, z: Z = Self::zero()) -> Z;
+}
+struct One { n: i32 }
+impl Zero<i32> for One {
+    fn zero() -> i32 { return 4; }
+    fn required(&self, z: i32) -> i32 { return z + 1; }
+}
+
+// A type answering one trait at two lists reads each at its own.
+struct Two { n: i32 }
+impl Zero<i32> for Two {
+    fn zero() -> i32 { return 5; }
+    fn required(&self, z: i32) -> i32 { return z; }
+}
+impl Zero<String> for Two {
+    fn zero() -> String { return "s"; }
+    fn required(&self, z: String) -> String { return z; }
+}
+fn at<Z, T: Zero<Z>>(t: &T, _like: Z) -> Z { return t.made(); }
+
+trait Defaulted<Z = Self> with () {
+    fn like() -> Z;
+    fn made_like(&self, z: Z = Self::like()) -> Z { return z; }
+}
+impl Defaulted for One { fn like() -> One { return One { n: 7 }; } }
+impl Defaulted<i32> for Two { fn like() -> i32 { return 8; } }
+
+trait Run<..P, Z> with () {
+    fn last() -> Z;
+    fn made_last(&self, _run: [..P], z: Z = Self::last()) -> Z { return z; }
+}
+impl Run<i32, bool, String> for One { fn last() -> String { return "last"; } }
+
+trait Below<Z>: Zero<Z> with () {
+    fn below(&self, z: Z = Self::zero()) -> Z { return z; }
+}
+impl Below<i32> for One {}
+
+test {
+    let one = One { n: 1 };
+    assert one.made() == 4;
+    assert one.required() == 5;
+    assert one.made(3) == 3;
+    assert one.made_like().n == 7;
+    assert one.made_last([1, true]) == "last";
+    assert one.below() == 4;
+
+    let two = Two { n: 1 };
+    assert at(&two, 0) == 5;
+    assert at(&two, "") == "s";
+    assert two.made_like() == 8;
+}

@@ -676,7 +676,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // that owns it, as the resolution does, so the survey reads them there.
         if let Some(owner_key) = self.newtype_static_target(recv.receiver, method_name) {
             let (owner_type, owner_arg_types) =
-                self.at_owner_link(recv.receiver.ty(), &owner_key, arg_types);
+                self.at_owner_link(recv.receiver, &owner_key, arg_types);
             let owner = ReceiverId::keyed(owner_key, owner_type);
             let owner_recv = StaticReceiver {
                 receiver: &owner,

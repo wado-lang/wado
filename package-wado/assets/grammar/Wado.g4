@@ -338,7 +338,7 @@ variantCase
     ;
 
 traitDecl
-    : 'affine'? 'trait' typeName genericParams? (':' traitBounds)? withClause? '{' traitMember* '}'
+    : 'affine'? 'trait' typeName genericParams? (':' namedBounds)? withClause? '{' traitMember* '}'
     ;
 
 interfaceDecl
@@ -360,7 +360,7 @@ resourceDecl
 
 // A trait method's contract binds every implementation, so it needs no body.
 traitMember
-    : attribute* 'affine'? 'type' typeName genericParams? (':' traitBounds)? ';'
+    : attribute* 'affine'? 'type' typeName genericParams? (':' namedBounds)? ';'
     | attribute* 'fn' methodHead returnType? withClause? contractClause* (block | ';')
     ;
 
@@ -426,7 +426,16 @@ traitBounds
 
 traitBound
     : fnType
-    | name ('::' name)? boundArgs?
+    | namedBound
+    ;
+
+// Where an impl answers the bounds, each is a trait a type can implement.
+namedBounds
+    : namedBound ('+' namedBound)*
+    ;
+
+namedBound
+    : name ('::' name)? boundArgs?
     ;
 
 // Unlike `typeArgs`, a bound's list may be empty, and what it says of
@@ -438,7 +447,7 @@ boundArgs
 
 assocArg
     : name '=' typeRef
-    | name ':' traitBounds
+    | name ':' namedBounds
     ;
 
 fnType

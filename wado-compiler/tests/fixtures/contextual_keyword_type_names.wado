@@ -23,7 +23,14 @@ fn both<extends: of<extends = i32, flags: from<i32>>>(h: &extends) -> i32 {
     return h.held().mark() + h.other();
 }
 
-test { assert both(&flags { n: 3 }) == 7; }
+// A target may declare its parameter where it writes it.
+struct extends<T> { held: T }
+impl extends<type: Ord> { fn above(&self, than: &type) -> bool { return self.held > *than; } }
+
+test {
+    assert both(&flags { n: 3 }) == 7;
+    assert extends { held: 3 }.above(&2);
+}
 
 __DATA__
 {"test": {}}

@@ -505,19 +505,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_static_callee(&mut self, query: StaticQuery<'_>) -> StaticLookup {
         let owner = self.static_owner(&query);
         let offer = self.link_offer(&owner.query(&query));
-        // The arguments and the expected type read the spelled head as the
-        // owner, and a callee the owner declares reads the owner as the head;
-        // no other link is rewritten either way (`spec-types`, "Method
-        // Signature Substitution").
-        let link = owner.head.zip(owner.receiver.ty);
-        let at_link = |e: &Self, ty: TypeId| match link {
-            Some((head, link)) => e.tysys.substitute_newtype_in_type(ty, head, link),
+        // The arguments and the expected type read the head as the owner, and a
+        // callee the owner declares reads the owner as the spelled head; no
+        // other link is rewritten either way (`spec-types`, "Method Signature
+        // Substitution").
+        let owner_key = &owner.receiver.key;
+        let newtype = (owner_key != query.receiver.key())
+            .then(|| query.receiver.key().decl())
+            .flatten();
+        let at_owner = |ty: TypeId| match newtype {
+            Some(def) => (self.tysys).represent_newtype_in_type(ty, def, owner_key.decl()),
             None => ty,
         };
-        let arg_types: Vec<TypeId> = query.arg_types.iter().map(|&t| at_link(self, t)).collect();
+        let arg_types: Vec<TypeId> = query.arg_types.iter().map(|&t| at_owner(t)).collect();
+        let expected_return = query.expected_return.map(at_owner);
         let at = StaticQuery {
             arg_types: &arg_types,
-            expected_return: query.expected_return.map(|t| at_link(self, t)),
+            expected_return,
             ..owner.query(&query)
         };
         let mut lookup = match offer {
@@ -548,7 +552,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return owner.out_of_scope_lookup(self, out_of_scope);
             }
         };
-        if let (StaticLookup::Found(callee), Some((head, link))) = (&mut lookup, link) {
+        let spelled = owner.head.zip(owner.receiver.ty);
+        if let (StaticLookup::Found(callee), Some((head, link))) = (&mut lookup, spelled) {
             self.retype_callee(callee, link, head);
         }
         lookup
@@ -900,24 +905,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .unwrap_or_else(|| receiver.key.clone())
     }
 
-    /// The link of the newtype `head`'s chain that `owner` declares, and
-    /// `arg_types` as [`Self::at_inherited_base`] reads them there.
+    /// The link of the newtype `head`'s chain that `owner` declares, where the
+    /// call knows `head`'s type, and `arg_types` as
+    /// [`Self::at_inherited_base`] reads them there.
     pub(super) fn at_owner_link(
         &self,
-        head: Option<TypeId>,
+        head: &ReceiverId,
         owner: &ImplTargetKey,
         arg_types: &[TypeId],
     ) -> (Option<TypeId>, Vec<TypeId>) {
-        let table = self.tysys.type_table.borrow();
-        let Some((head, ResolvedType::Newtype { def, .. })) = head.map(|ty| (ty, table.get(ty)))
-        else {
-            return (None, arg_types.to_vec());
-        };
-        let (def, link) = (*def, owner.decl());
-        let link_type = table.inherited_base(head, link);
-        drop(table);
-        let (at_link, _) = self.at_inherited_base(Some(def), link, arg_types, None);
-        (Some(link_type), at_link)
+        let link = owner.decl();
+        let link_type =
+            (head.ty).map(|ty| self.tysys.type_table.borrow().inherited_base(ty, link));
+        let (at_link, _) = self.at_inherited_base(head.key.decl(), link, arg_types, None);
+        (link_type, at_link)
     }
 
     /// The arguments and the expected result of a static the newtype `newtype`
