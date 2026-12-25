@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798238393657,
+  "lastUpdate": 1798240705664,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100993,6 +100993,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/eaf4f0bf99ce02d5680e119aeacf026078ef5c33"
         },
         "date": 1798238393246,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "da04ccfd6ed380f5284f5a6f69d30fdbf4fe1b5c",
+          "message": "Merge pull request #3257 from wado-lang/loam-scans\n\nfeat(loam): compile every form of ArgMax, ReduceMax, Dropout and the running reductions",
+          "timestamp": "2026-12-26T07:24:46+09:00",
+          "tree_id": "d604b8ab52d114d9e3de572688baf62fee5a664e",
+          "url": "https://github.com/wado-lang/wado/commit/da04ccfd6ed380f5284f5a6f69d30fdbf4fe1b5c"
+        },
+        "date": 1798240705241,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
