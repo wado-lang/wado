@@ -4040,6 +4040,12 @@ impl IdentExpr {
         })
     }
 
+    /// The node spelling what the path names, its last segment or a bare name
+    /// itself: where the path's use→def edge is recorded.
+    pub fn name_id(&self) -> AstId {
+        self.segments.last().map_or(self.id, |segment| segment.id)
+    }
+
     /// The segment naming the path's *owner*: `Color` in `Color::Red` and in
     /// `ns::Color::Red` — the one before the member, so a namespace qualifier
     /// ahead of the owner does not stand in for it. `None` for a bare name,

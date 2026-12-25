@@ -2390,8 +2390,12 @@ fn call_site_effects(
         returns: None,
         body: None,
     };
+    let defs = index.resolutions.defs();
     if let Expr::Ident(ident) = callee
-        && let Some(def) = sem.referenced_symbol(ident.id)
+        && let Some(def) = sem.referenced_symbol(ident.name_id())
+        && defs
+            .of_ast_id(def)
+            .is_some_and(|callee| defs.kind(callee) == DefKind::Function)
         && let Some(effects) = index.fn_effects.get(&def)
     {
         let params = index.fn_params.get(&def).cloned().unwrap_or_default();
@@ -2510,7 +2514,7 @@ pub(crate) trait BodyFacts {
     /// site does not.
     fn expr_types(&self, expr: &Expr) -> Vec<TypeId> {
         if let Expr::Ident(ident) = expr
-            && let Some(def) = self.referenced_symbol(ident.id)
+            && let Some(def) = self.referenced_symbol(ident.name_id())
         {
             let bound = self.local_types(def);
             if !bound.is_empty() {
@@ -4163,7 +4167,7 @@ impl<'a> PurityWalker<'a> {
             return None;
         };
         self.sem
-            .referenced_symbol_at(ident.id)
+            .referenced_symbol_at(ident.name_id())
             .and_then(|symbol| symbol.span)
     }
 

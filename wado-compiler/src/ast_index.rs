@@ -89,7 +89,8 @@ impl AstIndex {
         self.name_spans.get(&id).copied()
     }
 
-    /// True iff `id` is the `IdentExpr.id` of a direct assignment target.
+    /// True iff `id` is the [`IdentExpr::name_id`](crate::ast::IdentExpr::name_id)
+    /// of a direct assignment target.
     #[must_use]
     pub fn is_write_target(&self, id: AstId) -> bool {
         self.write_targets.contains(&id)
@@ -189,7 +190,7 @@ impl AstVisitor<'_> for IndexBuilder {
             Expr::Assign(_) | Expr::CompoundAssign(_) => {
                 for place in expr.assigned_places() {
                     if let Expr::Ident(target) = place {
-                        self.index.write_targets.insert(target.id);
+                        self.index.write_targets.insert(target.name_id());
                     }
                 }
             }

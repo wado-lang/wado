@@ -2563,11 +2563,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // operation as a static method on the interface and mangles a body
         // nothing declares.
         if let Some(op) = effect_op {
-            let (use_id, span) = ident
-                .segments
-                .last()
-                .map_or((ident.id, ident.span), |seg| (seg.id, seg.span));
-            if self.record_reference_to_decl(use_id, op.op, span) {
+            let span = ident.segments.last().map_or(ident.span, |seg| seg.span);
+            if self.record_reference_to_decl(ident.name_id(), op.op, span) {
                 return ControlFlow::Break(TypeTable::ERROR);
             }
             return ControlFlow::Continue(Some(self.effect_operation_callee(op)));
@@ -2614,10 +2611,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `ns::func` — a plain free-function call through a namespace
             // import. Record a use→def edge to the target function in the
             // namespace module so liveness sees it reached and the Design-B
-            // effect checker sees its declared effects. The whole-path
-            // `ident.id` is the key the effect walker resolves free calls on
-            // (`check_effects_semantic`), and the suffix segment id is the key
-            // LSP jump-to-def uses.
+            // effect checker sees its declared effects.
             #[expect(
                 clippy::disallowed_methods,
                 reason = "`ns::func` names its member in the module the namespace imports"
@@ -2627,10 +2621,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .lookup_in_module(&ns_source, suffix)
                 .map(|sym| sym.defined_at);
             if let Some(def_key) = def_key {
-                self.record_reference_to_def(ident.id, def_key);
-                if let Some(seg) = ident.segments.get(1) {
-                    self.record_reference_to_def(seg.id, def_key);
-                }
+                self.record_reference_to_def(ident.name_id(), def_key);
             }
             return ControlFlow::Continue(self.callee_in_module(&ns_source, suffix));
         }

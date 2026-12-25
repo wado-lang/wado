@@ -660,8 +660,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn record_case_path(&mut self, ident: &IdentExpr, owner: DefId, case_ast_id: AstId) {
         self.record_case_owner(ident.id, owner);
         self.record_owner_reference(ident);
-        let case = ident.segments.last().map_or(ident.id, |segment| segment.id);
-        self.record_reference_to_def(case, case_ast_id);
+        self.record_reference_to_def(ident.name_id(), case_ast_id);
     }
 
     /// Record the use→def edge of the type `ident` names its member on:
@@ -669,16 +668,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn record_owner_reference(&mut self, ident: &IdentExpr) {
         if let Some(owner) = ident.owner_segment() {
             self.record_type_name_reference(owner.id);
-        }
-    }
-
-    /// [`Self::record_item_reference_by_name`] for the item the path `ident`
-    /// names: at the whole path, which the walks read, and at the segment
-    /// spelling the item, which a cursor lands on.
-    pub(super) fn record_item_path(&mut self, ident: &IdentExpr) {
-        self.record_item_reference_by_name(ident.id, &ident.name);
-        if let Some(item) = ident.segments.last() {
-            self.record_item_reference_by_name(item.id, &ident.name);
         }
     }
 

@@ -521,7 +521,8 @@ impl Semantics {
             .or_else(|| self.fact_at(ModuleSemantics::LOCAL_SYMBOLS, id))
     }
 
-    /// Resolve a use-site `AstId` (typically an [`IdentExpr`](crate::ast::IdentExpr) id) to the
+    /// Resolve a use-site `AstId`, an
+    /// [`IdentExpr::name_id`](crate::ast::IdentExpr::name_id) for a path, to the
     /// `AstId` of its defining binding. Returns `None` if the key does
     /// not appear in the reference map — in which case the caller should
     /// fall back to name-based lookup via the symbol table.
@@ -552,7 +553,8 @@ impl Semantics {
 
     /// Iterate every recorded use-site `(use_key, def_key)` edge.
     ///
-    /// Each `use_key` is typically an [`IdentExpr`](crate::ast::IdentExpr) id; `def_key` is the
+    /// Each `use_key` is the node spelling the name, for a path its
+    /// [`IdentExpr::name_id`](crate::ast::IdentExpr::name_id); `def_key` is the
     /// binding's defining [`AstId`]. Use sites of locals, parameters,
     /// item-level definitions (functions, types, globals) and imported items
     /// are all recorded here.
