@@ -1,0 +1,50 @@
+// A derived `Eq` or `Ord` compares a field of type `&T` by what `T` holds, at
+// each instance of the declaration's parameter.
+
+struct Held<T> {
+    r: &T,
+}
+
+variant Maybe<T> {
+    Just(&T),
+    Nothing,
+}
+
+struct Outer<T> {
+    inner: Held<T>,
+    maybe: Maybe<T>,
+}
+
+fn same<T: Eq>(a: &T, b: &T) -> bool {
+    return *a == *b;
+}
+
+test "a reference to a primitive" {
+    let one = 1;
+    let uno = 1;
+    let two = 2;
+    assert Held { r: &one } == Held { r: &uno };
+    assert Held { r: &one } != Held { r: &two };
+    assert Held { r: &one } < Held { r: &two };
+}
+
+test "a reference to a string" {
+    let a = "a";
+    let also_a = "a";
+    let b = "b";
+    assert Held { r: &a } == Held { r: &also_a };
+    assert Held { r: &a } != Held { r: &b };
+    assert Held { r: &b } > Held { r: &a };
+}
+
+test "a reference in a variant, through another declaration and a bound" {
+    let one = 1;
+    let uno = 1;
+    let two = 2;
+    let a = Outer { inner: Held { r: &one }, maybe: Maybe::Just(&one) };
+    let b = Outer { inner: Held { r: &uno }, maybe: Maybe::Just(&uno) };
+    let c = Outer { inner: Held { r: &one }, maybe: Maybe::Just(&two) };
+    assert same(&a, &b);
+    assert !same(&a, &c);
+    assert a < c;
+}

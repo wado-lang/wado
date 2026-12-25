@@ -53,10 +53,15 @@ enum DeclKey {
     /// facts, and the structural traits it derives over that tuple — reads the
     /// same of every shape.
     AnonymousStruct,
-    /// One head for every tagged template literal's type, its hole types and
-    /// then the fields holding them as its arguments, on the same terms as
-    /// [`Self::AnonymousStruct`].
+    /// One head for every tagged template literal's type, its hole types as its
+    /// one argument, a tuple, on the same terms as [`Self::AnonymousStruct`]. A
+    /// hole its field holds by `&` is written under [`Self::HoleByRef`]: a
+    /// template nested in another would double the type if both the hole and
+    /// its field were written.
     TemplateShape,
+    /// The head of a template's hole held by `&`, the hole's type as its one
+    /// argument. No type of the program lowers to it on its own.
+    HoleByRef,
     /// A function type's head; `fn mut` is a shape of its own, since a closure
     /// that may write its captures is not the other.
     FnShape {
@@ -361,6 +366,16 @@ impl Lowering {
     fn template_head(&self) -> TypeDeclId {
         self.known_type(&DeclKey::TemplateShape)
             .expect("the template head is interned before the program is read")
+    }
+
+    fn hole_by_ref(&mut self) -> TypeDeclId {
+        TypeDeclId(intern(&mut self.decls, DeclKey::HoleByRef))
+    }
+
+    /// The head a hole held by `&` lowers under, interned by `build`.
+    fn hole_by_ref_head(&self) -> TypeDeclId {
+        self.known_type(&DeclKey::HoleByRef)
+            .expect("the by-reference hole head is interned before the program is read")
     }
 
     /// A function type as the solver reads it: the shape, whose arguments are
@@ -754,9 +769,7 @@ impl Lowering {
             } => instance(*def, type_args),
             // A literal's shape lowers under the one anonymous head, its field
             // types as the argument. A template's lowers under its own, its
-            // hole types and then the fields holding them as the arguments: a
-            // field holds a hole by `&` where `hole_held_by_ref`, so the two
-            // differ. A synthetic shape — a closure
+            // hole types as the argument. A synthetic shape — a closure
             // environment — declares no fields the compiler reflects, so it
             // stays unsaid.
             ResolvedType::Struct {
@@ -764,24 +777,15 @@ impl Lowering {
                 ..
             } => {
                 if let Some(template) = table.template_shape(*shape) {
-                    let holes: Vec<SolverType> =
-                        said(template.holes.iter().map(|hole| lower(hole.ty)))?;
-                    let fields = (template.holes.iter().zip(&holes))
-                        .map(|(hole, held)| {
-                            if table.hole_held_by_ref(hole.ty) {
-                                SolverType::Ref {
-                                    is_mut: false,
-                                    inner: Box::new(held.clone()),
-                                }
-                            } else {
-                                held.clone()
-                            }
-                        })
-                        .collect();
-                    return decl(
-                        DeclKey::TemplateShape,
-                        vec![SolverType::Tuple(holes.into()), SolverType::Tuple(fields)],
-                    );
+                    let holes = said(template.holes.iter().map(|hole| {
+                        let ty = lower(hole.ty)?;
+                        if table.hole_held_by_ref(hole.ty) {
+                            decl(DeclKey::HoleByRef, vec![ty])
+                        } else {
+                            Ok(ty)
+                        }
+                    }))?;
+                    return decl(DeclKey::TemplateShape, vec![SolverType::Tuple(holes)]);
                 }
                 if table.anon_struct_is_synthetic(*shape) {
                     return Err(Unsaid::Unsayable);
@@ -1110,6 +1114,7 @@ fn representative(
         }),
         DeclKey::AnonymousStruct
         | DeclKey::TemplateShape
+        | DeclKey::HoleByRef
         | DeclKey::UndeclaredEffect
         | DeclKey::EffectParam(_) => None,
     }
@@ -1194,6 +1199,7 @@ impl SolverBridge {
         Self::intern_declarations(tysys, modules, &mut lowering);
         program.copyable = Self::derived_trait(tysys, &mut lowering, CompilerItem::Copyable);
         program.never = Some(lowering.builtin(NEVER_TYPE_NAME));
+        program.held_by_ref = Some(lowering.hole_by_ref_head());
         program.literal_types = Self::literal_types(&table, &mut lowering);
         lowering.param_slots = tysys
             .trait_env
@@ -1289,6 +1295,7 @@ impl SolverBridge {
                 DeclKey::Def(_)
                 | DeclKey::AnonymousStruct
                 | DeclKey::TemplateShape
+                | DeclKey::HoleByRef
                 | DeclKey::UndeclaredEffect
                 | DeclKey::EffectParam(_) => false,
             };
@@ -1352,34 +1359,38 @@ impl SolverBridge {
         Some(lowering.trait_decl(tysys.compiler_trait_def(item)?))
     }
 
-    /// The two shapes no module declares, as `derive` reads them: an anonymous
-    /// struct's members are its fields, its one tuple argument, and a
-    /// template's the fields holding its holes, its second; so each derives a
-    /// structural trait where every element does.
-    fn shapes(&self) -> Vec<(Declaration, OnBoundTrait)> {
-        [
+    /// The shapes no module declares, as `derive` reads them, each with its
+    /// reflection kind. The members of an anonymous struct or a template are
+    /// the elements of its one tuple argument, so each derives a structural
+    /// trait where every element does. A hole held by `&` is a member of a
+    /// template through a shape of its own, whose member is the `&`.
+    fn shapes(&self) -> Vec<(Declaration, Option<OnBoundTrait>)> {
+        let over_pack = |id| Declaration {
+            id,
+            params: 1,
+            variadic: true,
+            members: vec![SolverType::Pack(0)],
+        };
+        let hole_by_ref = Declaration {
+            id: self.lowering.hole_by_ref_head(),
+            params: 1,
+            variadic: false,
+            members: vec![SolverType::Ref {
+                is_mut: false,
+                inner: Box::new(SolverType::Param(0)),
+            }],
+        };
+        vec![
             (
-                self.lowering.anonymous_head(),
-                OnBoundTrait::ReflectStruct,
-                1,
+                over_pack(self.lowering.anonymous_head()),
+                Some(OnBoundTrait::ReflectStruct),
             ),
             (
-                self.lowering.template_head(),
-                OnBoundTrait::ReflectTemplate,
-                2,
+                over_pack(self.lowering.template_head()),
+                Some(OnBoundTrait::ReflectTemplate),
             ),
+            (hole_by_ref, None),
         ]
-        .into_iter()
-        .map(|(id, kind, params)| {
-            let shape = Declaration {
-                id,
-                params,
-                variadic: true,
-                members: vec![SolverType::Pack(params - 1)],
-            };
-            (shape, kind)
-        })
-        .collect()
     }
 
     /// State what `data` declares, with `shapes` among its structs: newtype
@@ -1392,7 +1403,7 @@ impl SolverBridge {
         tysys: &TypeSystem,
         data: &DataDecls,
         table: &TypeTable,
-        shapes: Vec<(Declaration, OnBoundTrait)>,
+        shapes: Vec<(Declaration, Option<OnBoundTrait>)>,
         named_from: ImplId,
     ) -> Vec<TypeDeclId> {
         let Self { program, lowering } = self;
@@ -1400,7 +1411,7 @@ impl SolverBridge {
         let (mut members, handles) = Self::declarations(data, table, lowering);
         let shape_kinds: Vec<(TypeDeclId, OnBoundTrait)> = shapes
             .iter()
-            .map(|(shape, kind)| (shape.id, *kind))
+            .filter_map(|(shape, kind)| Some((shape.id, (*kind)?)))
             .collect();
         members.extend(shapes.into_iter().map(|(shape, _)| shape));
         stated.extend(members.iter().chain(&handles).map(|decl| decl.id));
@@ -1498,6 +1509,7 @@ impl SolverBridge {
             DeclKey::AnonymousStruct => Some(CompilerItem::ReflectStruct),
             DeclKey::TemplateShape => Some(CompilerItem::ReflectTemplate),
             DeclKey::Builtin(_)
+            | DeclKey::HoleByRef
             | DeclKey::FnShape { .. }
             | DeclKey::UndeclaredEffect
             | DeclKey::EffectParam(_) => None,
@@ -1525,6 +1537,7 @@ impl SolverBridge {
         }
         lowering.anonymous_struct();
         lowering.template_shape();
+        lowering.hole_by_ref();
         let defs = tysys.resolutions.defs();
         lowering.intern_assocs(&tysys.trait_env.trait_decl_headers);
         // A struct or newtype declared in a body has its identity here and its
@@ -2106,14 +2119,11 @@ impl SolverBridge {
             );
             state(head, OnBoundTrait::ReflectStruct, members, named);
         }
-        // An anonymous struct's members are its one argument, the tuple of
-        // them, and a template's `Holes` its first, the hole types. Every field
-        // of a shape is as visible as the shape, so it is open.
+        // An anonymous struct's members and a template's `Holes` are its one
+        // argument, the tuple of them. Every field of a shape is as visible as
+        // the shape, so it is open.
         for &(head, kind) in shapes {
-            let members = match kind {
-                OnBoundTrait::ReflectTemplate => SolverType::Param(0),
-                _ => SolverType::Tuple(vec![SolverType::Pack(0)].into()),
-            };
+            let members = SolverType::Tuple(vec![SolverType::Pack(0)].into());
             let inputs = (kind == OnBoundTrait::ReflectStruct)
                 .then(|| (REFLECT_FIELD_INPUTS_ASSOC, members.clone()));
             state(head, kind, Some(members), inputs.into_iter().collect());
@@ -2270,6 +2280,8 @@ impl SolverBridge {
                 // `Struct { .. }`; none is minted when the program is built.
                 // A template shape is a struct too.
                 DeclKey::AnonymousStruct | DeclKey::TemplateShape => (true, true),
+                // No type of the program is one, so no bound asks.
+                DeclKey::HoleByRef => continue,
             };
             for (holds, trait_) in [(is_ref, ref_), (is_ref_mut, ref_mut)] {
                 if holds {
@@ -2647,6 +2659,7 @@ impl SolverBridge {
                         })
                         .collect(),
                     DeclKey::Builtin(_)
+                    | DeclKey::HoleByRef
                     | DeclKey::FnShape { .. }
                     | DeclKey::UndeclaredEffect
                     | DeclKey::EffectParam(_) => Vec::new(),
