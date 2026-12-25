@@ -10,6 +10,7 @@ use {
     Quantized,
     QuantizedWeight,
     Rotary,
+    RunningFold,
     Accumulation,
     ScatterDims,
     Slots,
@@ -955,6 +956,19 @@ test "scatter folds the updates that reach one element with it, rounding a half 
     assert half.value().data == [0.0, 2050.0] as List<f16>;
 }
 
+test "a running fold starts from its identity and never leaves f32's range of exponents" {
+    let g = &mut CpuBackend {};
+    let mut run = |fold: RunningFold, exclusive: bool, data: List<f32>| g
+        .running(&t::<f32>(data, [data.len()]), &Accumulation { fold, axis: 0, exclusive, reverse: false })
+        .value().data;
+    assert run(_::Prod, true, [2.0, 3.0, 4.0]) == [1.0, 2.0, 6.0] as List<f32>;
+    assert run(_::LogSumExp, false, [-200.0, -200.0, 100.0]) == [-200.0, -200.0 + f32::ln(2.0), 100.0] as List<f32>;
+    let special = run(_::LogSumExp, false, [
+        f32::NEG_INFINITY, f32::NEG_INFINITY, 1.0, f32::INFINITY, f32::INFINITY, f32::NAN, 1.0,
+    ]);
+    assert special == [f32::NEG_INFINITY, f32::NEG_INFINITY, 1.0, f32::INFINITY, f32::INFINITY, f32::NAN, f32::NAN] as List<f32>;
+}
+
 test "a running sum adds up an inner axis from either end, with or without its own element" {
     let g = &mut CpuBackend {};
     let x = cpu(Tensor::<i64, [A, B, C]> {
@@ -962,7 +976,7 @@ test "a running sum adds up an inner axis from either end, with or without its o
         extents: [1, 3, 2],
     });
     let mut run = |exclusive: bool, reverse: bool| g
-        .running_sum(&x, &Accumulation { axis: 1, exclusive, reverse })
+        .running(&x, &Accumulation { fold: _::Sum, axis: 1, exclusive, reverse })
         .value().data;
     assert run(false, false) == [1, 10, 3, 30, 6, 60] as List<i64>;
     assert run(true, false) == [0, 0, 1, 10, 3, 30] as List<i64>;

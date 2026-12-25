@@ -1126,7 +1126,7 @@ test "a scatter, a ReverseSequence or a CumSum its operands do not fit stops the
         ["ReverseSequence <batch_axis = 1, time_axis = 1> (X, Lens)", "batch_axis 1 and time_axis 1 are not 0 and 1"],
         ["CumSum(X, A)", "operand A is computed at run time, and the build reads it"],
         ["CumSum(X, Two)", "axis 2 is outside rank 2"],
-        ["CumSum(X, Both)", "Both holds 2 axes, and CumSum sums along one"],
+        ["CumSum(X, Both)", "Both holds 2 axes, and CumSum runs along one"],
     ] as List<[String, String]> {
         let source = `<ir_version: 10, opset_import: ["" : 24]> g (${inputs}) => (float[?, ?] Y) <int64 Two = {2}, int64[2] Both = {0, 1}> {
             Y = ${node}
@@ -1240,11 +1240,25 @@ test "a normalization stashed in an element other than a float stops the build" 
     }
 }
 
-test "ArgMax taking the last of equal greatest elements stops the build" {
-    let source = `g (float[2, 4] X) => (int64[2, 1] Y) {
-        Y = ArgMax <axis = 1, select_last_index = 1> (X)
+test "a running fold keeps every axis, and an ArgMax drops the one it ranks" {
+    for let [output, node, axes] of [
+        ["float", "CumProd(X, One)", "B=B,S=S"],
+        ["float", "LogCumSumExp <axis = 1> (X)", "B=B,S=S"],
+        ["int64", "ArgMax <axis = 1, select_last_index = 1> (X)", "B=B,Y1=1"],
+        ["int64", "ArgMin <axis = 0, select_last_index = 1> (I)", "Y0=1,S=S"],
+    ] as List<[String, String, String]> {
+        let source = `<ir_version: 10, opset_import: ["" : 29]> g (float[B, S] X, int64[B, S] I) => (${output}[?, ?] Y) <int64 One = {1}> {
+            Y = ${node}
+        }`;
+        assert y_axes(source) == Result::Ok(axes), node;
+    }
+}
+
+test "LogCumSumExp reads a float alone" {
+    let source = `<ir_version: 10, opset_import: ["" : 29]> g (int64[2, 4] X) => (int64[2, 4] Y) {
+        Y = LogCumSumExp(X)
     }`;
-    assert y_axes(source).unwrap_err() == "Y = ArgMax: attribute select_last_index is set, and the kernels take the first index";
+    assert y_axes(source).unwrap_err() == "Y = LogCumSumExp: operand X is i64, and LogCumSumExp computes in a float";
 }
 
 test "a half Range stepping in the half, as stash_type 0 asks, stops the build" {
@@ -1262,13 +1276,6 @@ test "a half Range stepping in the half, as stash_type 0 asks, stops the build" 
     assert ranged("float16", halves, "1").is_ok();
     assert ranged("float16", halves, "0").unwrap_err() == "Y = Range: stash_type 0 steps in the half, which is not supported";
     assert ranged("float", ["0.0", "1.0", "0.5"], "0").is_ok();
-}
-
-test "ArgMax of an i64 operand stops the build" {
-    let source = `g (int64[2, 4] X) => (int64[2, 1] Y) {
-        Y = ArgMax <axis = 1> (X)
-    }`;
-    assert y_axes(source).unwrap_err() == "Y = ArgMax: operand X is i64, and ArgMax ranks a float";
 }
 
 test "Reshape merges adjacent axes into one named by its parts" {
@@ -2117,11 +2124,11 @@ test "Dropout that trains is refused, since training draws random numbers" {
     assert refused(unknown) == "Y = Dropout: training_mode is not known false at build time, and training draws random numbers";
 }
 
-test "Dropout's mask is computed from opset 10 on alone" {
-    let source = `<ir_version: 3, opset_import: ["" : 7]> g (float[2] X) => (float[2] Y) {
-        Y, M = Dropout(X)
+test "Dropout's mask before opset 7 is refused, since inference does not fill it" {
+    let source = `<ir_version: 3, opset_import: ["" : 6]> g (float[2] X) => (float[2] Y) {
+        Y, M = Dropout <is_test = 1> (X)
     }`;
-    assert refused(source) == "Y = Dropout: its mask is computed from opset 10 on alone";
+    assert refused(source) == "Y = Dropout: its mask is not filled in inference before opset 7";
 }
 
 test "a bitwise operator over floats is refused" {

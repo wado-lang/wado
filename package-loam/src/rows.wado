@@ -454,8 +454,8 @@ impl Judge {
                 &x().axes[0].extent.poly(),
                 "it writes along a valid length, which takes one for every row",
             ),
-            // One from the start adds up a prefix, which holds no padding.
-            RunningSum(run) => if run.reverse { self.masked(&x(), run.axis) } else { null },
+            // One from the start folds a prefix, which holds no padding.
+            Running(along) => if along.reverse { self.masked(&x(), along.axis) } else { null },
             Slice(cuts) => self.sliced(&x(), &out, cuts),
             MatMul(right) => self.multiplied(operation, *right, &out, checked),
             Conv(_) | MaxPool(_) => null,

@@ -51,8 +51,9 @@ use {
     skip_rms_normalization,
 } from "./function/normalization.wado";
 use {
-    arg_min,
+    arg_extreme,
     composite_reduction,
+    extreme_reduction,
     global_lp_pool,
     global_pool,
     hardmax,
@@ -172,7 +173,10 @@ global FUNCTIONS: List<Function> = [
     },
     Function { op: _::LogSoftmax, needed: 1, stretched: [], write: log_softmax },
     Function { op: _::Hardmax, needed: 1, stretched: [], write: hardmax },
-    Function { op: _::ArgMin, needed: 1, stretched: [], write: arg_min },
+    Function { op: _::ArgMax, needed: 1, stretched: [], write: arg_extreme },
+    Function { op: _::ArgMin, needed: 1, stretched: [], write: arg_extreme },
+    Function { op: _::ReduceMax, needed: 1, stretched: [], write: extreme_reduction },
+    Function { op: _::ReduceMin, needed: 1, stretched: [], write: extreme_reduction },
     Function { op: _::ReduceLogSumExp, needed: 1, stretched: [], write: reduce_log_sum_exp },
     Function { op: _::GlobalMaxPool, needed: 1, stretched: [], write: global_pool },
     Function { op: _::GlobalLpPool, needed: 1, stretched: [], write: global_lp_pool },

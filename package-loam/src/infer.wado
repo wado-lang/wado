@@ -980,9 +980,9 @@ fn typed_results(
             let computes = if fold matches { Some(_) } { Computes::Numbers } else { Computes::Anything };
             Result::Ok([data, shared_element(origin, &held, &scope.elements, computes)?]);
         },
-        RunningSum(_) => Result::Ok([
+        Running(along) => Result::Ok([
             operand(0),
-            computed_in(_::Numbers)?,
+            computed_in(if along.fold matches { _::LogSumExp } { Computes::Floats } else { Computes::Numbers })?,
         ]),
         Slice(cuts) => Result::Ok([
             sliced(operation, &operand(0), &cuts, scope),

@@ -128,10 +128,52 @@ internal fn reduce_log_sum_exp(decomposed: &mut Decomposed, body: &mut FunctionB
     return Result::Ok(());
 }
 
-/// `ArgMin`, the `ArgMax` of the input negated, which takes its attributes.
-internal fn arg_min(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+/// `ReduceMax` and `ReduceMin`: "If the input data type is Boolean, the
+/// comparison should consider `False < True`", as it is of 0 and 1.
+internal fn extreme_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
-    body.output(body.node(_::ArgMax, [body.unary(_::Neg, &node.inputs[0])], node.attrs), &node);
+    let bools = decomposed.elements[0] == Option::Some(ElementKind::Bool);
+    let mut inputs = node.inputs;
+    if bools {
+        inputs[0] = body.cast_to(inputs[0], ElementKind::I32);
+    }
+    let y = body.node(node.op, inputs, node.attrs);
+    body.output(if bools { body.cast_to(y, ElementKind::Bool) } else { y }, &node);
+    return Result::Ok(());
+}
+
+/// `ArgMax` and `ArgMin`, by the `ArgMax` that ranks a float and takes the first
+/// of equal greatest elements. An integer is ranked by whether it equals the
+/// extreme, since a float may not tell it from its neighbour. Where
+/// `select_last_index` is set, "the last occurrence of the max" is the first
+/// along the axis reversed.
+internal fn arg_extreme(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    let axis = decomposed.axis_attr("axis", decomposed.extents_of(0)?.len())?;
+    let keepdims = decomposed.int_attr("keepdims")?;
+    let greatest = node.op matches { _::ArgMax };
+    let mut ranked = if decomposed.is_integer_operand(0) {
+        let extreme = body.binary(if greatest { _::ReduceMax } else { _::ReduceMin }, &x, &body.ints([axis as i64]));
+        body.cast_to(body.binary(_::Equal, &x, &extreme), ElementKind::F32);
+    } else if greatest {
+        x;
+    } else {
+        body.unary(_::Neg, &x);
+    };
+    // Opset 12 adds it.
+    let last = decomposed.since >= 12 && decomposed.int_attr("select_last_index")? != 0;
+    if last {
+        ranked = body.reversed(&ranked, axis);
+    }
+    let mut y = body.node(_::ArgMax, [ranked], [
+        int_holder("axis", axis as i64),
+        int_holder("keepdims", keepdims),
+    ]);
+    if last {
+        y = body.binary(_::Sub, &body.binary(_::Sub, &body.extent(&x, axis), &body.whole(1)), &y);
+    }
+    body.output(y, &node);
     return Result::Ok(());
 }
 

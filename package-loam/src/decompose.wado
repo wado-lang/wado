@@ -61,7 +61,7 @@ use {
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { OPERATORS } from "./schema.wado";
-use { Accumulation, Binary, Fold } from "./runtime/hlo.wado";
+use { Accumulation, Binary, Fold, RunningFold } from "./runtime/hlo.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { Geometry, ints, window_over } from "./window.wado";
 
@@ -140,7 +140,7 @@ internal fn decomposed(
         },
         _::ArgMax => {
             let ranking = Ranking {
-                axis: arg_max_axis(node, rank())?,
+                axis: axis_within(node, rank())?,
                 keep: int_attr(node, "keepdims")? != 0,
             };
             return Result::Ok([of_first(ComputedOp::ArgMax(ranking))]);
@@ -210,13 +210,23 @@ internal fn decomposed(
             };
             return Result::Ok([typed(ComputedOp::Scatter(fold), node.inputs)]);
         },
-        _::CumSum => {
-            let run = Accumulation {
-                axis: summed_axis(node, &scope.known, rank()).map_err(|reason| refusal(node, reason))?,
+        _::CumSum | _::CumProd => {
+            let along = Accumulation {
+                fold: if node.op matches { _::CumSum } { RunningFold::Sum } else { RunningFold::Prod },
+                axis: running_axis(node, &scope.known, rank()).map_err(|reason| refusal(node, reason))?,
                 exclusive: int_attr(node, "exclusive")? != 0,
                 reverse: int_attr(node, "reverse")? != 0,
             };
-            return Result::Ok([of_first(ComputedOp::RunningSum(run))]);
+            return Result::Ok([of_first(ComputedOp::Running(along))]);
+        },
+        _::LogCumSumExp => {
+            let along = Accumulation {
+                fold: _::LogSumExp,
+                axis: axis_within(node, rank())?,
+                exclusive: false,
+                reverse: false,
+            };
+            return Result::Ok([of_first(ComputedOp::Running(along))]);
         },
         _::Split => {
             let x = extents_in(scope, &node.inputs[0]);
@@ -791,20 +801,12 @@ fn reduced_axes(node: &Node, known: &HashMap<String, Known>, rank: i32) -> Resul
     return Result::Ok(axes);
 }
 
-/// The axis `ArgMax` ranks along. The kernels take the first of equal greatest
-/// elements, so `select_last_index` is refused.
-fn arg_max_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
-    if int_attr(node, "select_last_index")? != 0 {
-        return Result::Err(attribute_error(node, "select_last_index", "is set, and the kernels take the first index"));
-    }
-    return axis_within(node, rank);
-}
-
-/// The axis `CumSum` sums along, its second operand, which the build must know.
-fn summed_axis(node: &Node, known: &HashMap<String, Known>, rank: i32) -> Result<i32, String> {
+/// The axis `CumSum` and `CumProd` run along, the second operand, which the
+/// build must know.
+fn running_axis(node: &Node, known: &HashMap<String, Known>, rank: i32) -> Result<i32, String> {
     let axes = axis_indices(&axes_of(node, known, 1, "axis")?.unwrap(), rank)?;
     if axes.len() != 1 {
-        return Result::Err(`${node.inputs[1]} holds ${axes.len()} axes, and CumSum sums along one`);
+        return Result::Err(`${node.inputs[1]} holds ${axes.len()} axes, and ${node.op.name()} runs along one`);
     }
     return Result::Ok(axes[0]);
 }
@@ -882,10 +884,12 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     }
     return match op {
         _::Constant => Option::Some(0),
-        _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
+        _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
             1,
         ),
-        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum => Option::Some(2),
+        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd => Option::Some(
+            2,
+        ),
         _::If => Option::Some(1),
         _::Range | _::Where | _::ScatterND => Option::Some(3),
         _ => null,
