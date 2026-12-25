@@ -116,7 +116,7 @@ mod tests {
     }
 
     fn boxed(inner: SolverType) -> SolverType {
-        SolverType::Decl(BOX, vec![inner])
+        SolverType::Decl(BOX, vec![inner].into())
     }
 
     const TR: TraitDeclId = TraitDeclId(0);
@@ -135,7 +135,7 @@ mod tests {
         let p = program([
             concrete(TR, point()),
             concrete(OTHER_TR, point()),
-            concrete(TR, SolverType::Decl(BOX, vec![])),
+            concrete(TR, SolverType::Decl(BOX, vec![].into())),
         ]);
         assert_eq!(coherence_errors(&p), vec![]);
     }
@@ -179,9 +179,9 @@ mod tests {
     #[test]
     fn one_trait_at_two_argument_lists_is_no_duplicate() {
         let mut a = concrete(TR, point());
-        a.trait_args = vec![SolverType::Decl(I32, vec![])].into();
+        a.trait_args = vec![SolverType::Decl(I32, vec![].into())].into();
         let mut b = concrete(TR, point());
-        b.trait_args = vec![SolverType::Decl(BOX, vec![])].into();
+        b.trait_args = vec![SolverType::Decl(BOX, vec![].into())].into();
         assert_eq!(coherence_errors(&program([a, b])), vec![]);
     }
 

@@ -28,7 +28,7 @@ pub(super) fn holds_with_args(
 }
 
 pub(super) fn decl(id: TypeDeclId) -> SolverType {
-    SolverType::Decl(id, vec![])
+    SolverType::Decl(id, vec![].into())
 }
 
 pub(super) fn ref_to(inner: SolverType) -> SolverType {

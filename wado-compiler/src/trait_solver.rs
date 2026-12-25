@@ -10,6 +10,7 @@ mod program;
 mod rank;
 #[cfg(test)]
 mod testing;
+mod type_list;
 
 pub use candidates::{
     Candidates, answering_link, bound_candidates, bound_candidates_at_any_args, candidates,
@@ -29,3 +30,4 @@ pub use program::{
     TypeDef, Var, WrittenArgs, args_per_param, param_runs,
 };
 pub use rank::{Candidate, Generality, Selection, rank, rank_open};
+pub use type_list::TypeList;
