@@ -599,6 +599,7 @@ mod tests {
         Type::Generic(GenericType {
             id: AstId::fresh(),
             name: "Result".to_string(),
+            name_span: make_span(),
             args: vec![
                 Type::Named(NamedType::new(AstId::fresh(), ok.to_string(), make_span())),
                 Type::Named(NamedType::new(AstId::fresh(), err.to_string(), make_span())),

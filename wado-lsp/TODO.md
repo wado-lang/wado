@@ -83,6 +83,13 @@ Progress tracker for LSP 3.18 feature kinds. Each item represents a protocol kin
 - [ ] `window/workDoneProgress` (create / cancel)
 - [ ] `telemetry/event`
 
+## Rename
+
+- [ ] The name `use utils from "./utils.wado"` or `use { foo as bar }` binds,
+  and a block label, cannot be renamed: each is refused as no renamable name.
+- [ ] Every form of syntax that declares a name has a test in `src/rename.rs`
+  that renames it from each place spelling it, or one that shows it refused.
+
 ## Open Buffers
 
 - [ ] A query reads the modules its document imports from disk, not from the

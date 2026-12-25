@@ -57,6 +57,16 @@ enum AssocTarget {
     Projection { base: TypeId, owner: DefId },
 }
 
+impl AssocTarget {
+    /// The trait declaring the associated type, where one is known.
+    fn owner(&self) -> Option<DefId> {
+        match self {
+            Self::Family { owner, .. } => *owner,
+            Self::Projection { owner, .. } => Some(*owner),
+        }
+    }
+}
+
 impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_type(&mut self, ty: &Type) -> TypeId {
         self.resolve_type_writing(ty, ArgList::Type)
@@ -435,6 +445,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(target) = self.assoc_target(namespaced) else {
             return TypeTable::ERROR;
         };
+        if let Some(owner) = target.owner() {
+            self.record_assoc_type_reference(namespaced.id, owner, &namespaced.name);
+        }
         match target {
             // A binding a type supplies is read where its impl stands, which
             // this frame does not see.
@@ -2370,6 +2383,7 @@ impl TypeLookup<'_> {
                         Type::Generic(GenericType {
                             id: namespaced.id,
                             name: alias,
+                            name_span: namespaced.name_span,
                             args: namespaced.args.clone(),
                             span: namespaced.span,
                         })
