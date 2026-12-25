@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798214156103,
+  "lastUpdate": 1798216388453,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100685,6 +100685,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7742117c5deac3c1cff1fcee7a0d21d234d6fd20"
         },
         "date": 1798214155429,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "88f3ce7ec995b3de6492c695df6fc4e1d9b8ce21",
+          "message": "Merge pull request #3248 from wado-lang/gfx/fervent-clarke-6varjo\n\nfix(lsp): rename every declaration from any place that spells it",
+          "timestamp": "2026-12-26T01:10:51+09:00",
+          "tree_id": "f9afda520acac4cc1673c076f713e9072102e3a5",
+          "url": "https://github.com/wado-lang/wado/commit/88f3ce7ec995b3de6492c695df6fc4e1d9b8ce21"
+        },
+        "date": 1798216387493,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
