@@ -28,7 +28,7 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
     let mut chances = body.cast(given);
     if node.op matches { _::SoftmaxCrossEntropyLoss } {
         chances = log_softmaxed(body, &chances, &body.ints([1]));
-        if node.outputs.len() > 1 && node.outputs[1] != "" {
+        if node.has_output(1) {
             body.output_to(_::CastLike, [chances, given], node.outputs[1]);
         }
     }
@@ -38,7 +38,7 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
     } else {
         null;
     };
-    if node.outputs[0] == "" {
+    if !node.has_output(0) {
         return Result::Ok(());
     }
 
