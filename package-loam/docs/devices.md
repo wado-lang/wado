@@ -346,8 +346,9 @@ and a gather by it keep them there, and an elementwise operation whose output
 has the batch axis folds them into it. A `Slice` from a valid length gathers
 each row's window from that row's start. Where a node takes one length for
 every row, as a `ReduceMean`'s divisor does, reads how many rows the batch
-holds, or reads such a value any other way, the rows share their lengths, and
-`loam dump` says which node made them.
+holds, combines the rows while another axis is a valid length, or reads such a
+value any other way, the rows share their lengths, and `loam dump` says which
+node made them.
 
 The generated module takes them so:
 

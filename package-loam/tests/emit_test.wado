@@ -124,6 +124,23 @@ test "the rows share their lengths where a node takes one length for every row" 
     assert shared_rows(source) == "refused at Y = ReduceMean: it averages over a valid length, which takes one for every row";
 }
 
+test "the rows share their lengths where a node combines them while another axis is a length" {
+    let combining = |node: String| shared_rows(
+        `<ir_version: 7, opset_import: ["" : 16]> g (float[B, N] X, int64[B, 1] I) => (float[?, ?] Y) <int64 First = {0}, int64 Last = {1}> {
+            E = Exp(X)
+            Y = ${node}
+        }`,
+    );
+    for let node of [
+        "CumSum(E, First)", "CumSum <reverse = 1> (E, First)", "ScatterND(E, I, X)", "ReduceSum(E, First)",
+        "Softmax <axis = 0> (E)",
+    ] {
+        assert combining(node).contains("combines the rows of B, each valid to a length of its own")
+            || combining(node).contains("how many rows B holds"), `${node}: ${combining(node)}`;
+    }
+    assert combining("CumSum(E, Last)") == "";
+}
+
 /// How `build` writes each node `scope` and its branches plan.
 fn every_lowering(scope: &RowScope) -> List<RowLowering> {
     let mut lowered: List<RowLowering> = scope.lowered.values().map(|l| *l).collect();
