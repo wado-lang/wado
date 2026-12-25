@@ -14,11 +14,10 @@ use crate::parallel::Executor;
 use crate::canonical::CmCallTarget;
 use crate::hashmap::IndexSet;
 
-use crate::call_args::CallArgs;
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::hashmap::IndexMap;
-use crate::lower::plan::value_copy::{ValueCopyHelpers, copies_array_elements};
+use crate::lower::plan::value_copy::copies_array_elements;
 use crate::module_source::ModuleSource;
 use crate::name::{
     FqTypeName, FreeFunctionName, FunctionId, MODULE_INIT_FUNCTION, MethodName, UNIT_TYPE_NAME,
@@ -28,8 +27,8 @@ use crate::name::{
 use crate::nir;
 use crate::nir::{FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance};
 use crate::nir_arena::{
-    ArenaCallArg, BlockId, BlockNode, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId,
-    StmtKind, StmtNode,
+    BlockId, BlockNode, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
+    StmtNode,
 };
 use crate::nir_package::{AmbientStream, NirPackage};
 use crate::nir_value_graph::{ValueId, ValueKind};
@@ -167,74 +166,19 @@ pub(super) fn analyze_dce(
 pub(super) struct ReachableFunctions {
     pub(super) all: IndexSet<usize>,
     /// Those something other than a call in a body may run: an export, one whose
-    /// calls the compiler has yet to write, and the `taken`.
+    /// calls the compiler has yet to write, and the `implicit`.
     pub(super) entries: IndexSet<usize>,
-    /// The entries whose value a body takes. Where it does says nothing about
+    /// The entries a body reaches by an expression that is no call of them: a
+    /// closure whose value it takes, and the `$value_copy$` helper WIR build
+    /// calls on each element it copies. Where the expression sits does not say
     /// how often they run: a value made once, on a cold path or in a loop, may
     /// be called any number of times.
-    pub(super) taken: IndexSet<usize>,
-}
-
-/// The `$value_copy$` helper WIR build calls on each element an expression
-/// copies, which no call names.
-pub(super) struct ElementCopies<'a> {
-    /// The builtins [`copies_array_elements`] holds of.
-    copying: IndexSet<FuncId>,
-    helpers: &'a ValueCopyHelpers<FuncId>,
-    type_table: &'a TypeTable,
-}
-
-impl<'a> ElementCopies<'a> {
-    pub(super) fn of(project: &'a NirPackage, type_table: &'a TypeTable) -> Self {
-        let copying = project
-            .functions
-            .iter()
-            .filter_map(|f| {
-                let f = f.borrow();
-                copies_array_elements(f.intrinsic())
-                    .then(|| f.id.expect("func_id assigned at lower"))
-            })
-            .collect();
-        Self {
-            copying,
-            helpers: &project.value_copy_helpers,
-            type_table,
-        }
-    }
-
-    /// The helper a call of `func_id` with `args` runs on each element.
-    pub(super) fn helper(
-        &self,
-        body: &Body,
-        func_id: FuncId,
-        args: &CallArgs<ArenaCallArg>,
-    ) -> Option<FuncId> {
-        if !self.copying.contains(&func_id) {
-            return None;
-        }
-        let elem = copied_element(self.type_table, body, args)?;
-        element_copy_helper(self.helpers, self.type_table, elem)
-    }
-}
-
-/// The element type of the array that `args`, the arguments of a builtin
-/// [`copies_array_elements`] holds of, copy from, as WIR build reads it.
-fn copied_element(
-    type_table: &TypeTable,
-    body: &Body,
-    args: &CallArgs<ArenaCallArg>,
-) -> Option<TypeId> {
-    let array = type_table.peel_spelled_refs(body.operand_type(args.first()?.expr));
-    Some(
-        type_table
-            .seq_element(array)
-            .expect("an element-copying builtin's first operand is an array"),
-    )
+    pub(super) implicit: IndexSet<usize>,
 }
 
 /// The `$value_copy$` helper of `elem`, or `None` where it copies as it is.
 fn element_copy_helper(
-    helpers: &ValueCopyHelpers<FuncId>,
+    project: &NirPackage,
     type_table: &TypeTable,
     elem: TypeId,
 ) -> Option<FuncId> {
@@ -244,7 +188,7 @@ fn element_copy_helper(
     // missing slot). The top-level id suffices: `retain` keeps the closure over
     // exactly those edges.
     type_table.get_pruned(elem)?;
-    helpers.get(elem, type_table).copied()
+    project.value_copy_helpers.get(elem, type_table).copied()
 }
 
 /// The functions reachable from the exports and from `cached`, the clones a
@@ -271,14 +215,19 @@ pub(super) fn reachable_function_positions(
         .map(|id| Target::Stored(id.index()))
         .collect();
     let (reachable, mut entries) = compute_function_reachability(project, &mut graph, &roots);
-    let taken: IndexSet<usize> = stored_positions(&reachable)
-        .flat_map(|pos| graph.taken(pos))
+    let type_table = project.type_table.borrow();
+    let implicit: IndexSet<usize> = stored_positions(&reachable)
+        .flat_map(|pos| {
+            let elems = graph.analyses[pos].copied_elems.iter();
+            let helpers = elems.filter_map(|&e| element_copy_helper(project, &type_table, e));
+            graph.taken(pos).chain(helpers.map(EntityRef::index))
+        })
         .collect();
-    entries.extend(&taken);
+    entries.extend(&implicit);
     ReachableFunctions {
         all: stored_positions(&reachable).collect(),
         entries,
-        taken,
+        implicit,
     }
 }
 
@@ -469,9 +418,7 @@ fn extend_reachable_for_optimizer_passes(
             }
             scanned[index] = true;
             for &type_id in &graph.analyses[index].copied_elems {
-                if let Some(helper) =
-                    element_copy_helper(&project.value_copy_helpers, &type_table, type_id)
-                {
+                if let Some(helper) = element_copy_helper(project, &type_table, type_id) {
                     assert!(helper.index() < functions, "a helper is in the store");
                     let helper = Target::Stored(helper.index());
                     if !reachable.contains(&helper) {
@@ -1408,12 +1355,17 @@ impl DceWalker<'_> {
                         // An element-copying builtin reaches its helper by the
                         // element type of its first operand's array, as WIR
                         // build reads it, not by a call edge.
-                        if copies_array_elements(callee.intrinsic()) {
-                            self.analysis.copied_elems.extend(copied_element(
-                                self.type_table,
-                                body,
-                                args,
-                            ));
+                        if copies_array_elements(callee.intrinsic())
+                            && let Some(array) = args.first()
+                        {
+                            let array = self
+                                .type_table
+                                .peel_spelled_refs(body.operand_type(array.expr));
+                            let elem = self
+                                .type_table
+                                .seq_element(array)
+                                .expect("an element-copying builtin's first operand is an array");
+                            self.analysis.copied_elems.insert(elem);
                         }
                         match body.exprs[e].kind.as_method_call() {
                             Some((receiver, _, _)) => {

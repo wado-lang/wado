@@ -24,7 +24,6 @@ use crate::nir_package::NirPackage;
 use crate::nir_value_graph::{ConstIdentity, ValueId, ValueKind};
 use crate::niri::EditSink;
 use crate::optimize::const_folding::EngineSink;
-use crate::optimize::dce::ElementCopies;
 use crate::optimize::mod_ref;
 use crate::optimize::value_copy::mutation::MutationOracle;
 use crate::rarity::{Mark, Rarity};
@@ -1134,13 +1133,12 @@ pub(super) fn unreached_through<'a, Callees: IntoIterator<Item = &'a FuncId>>(
 pub(super) struct BodyHeat {
     /// Every expression in a cold run.
     pub(super) cold: IndexSet<ExprId>,
-    /// The callees of the sites no cold marker covers, and the helpers those
-    /// copy elements with.
+    /// The callees of the sites no cold marker covers.
     pub(super) hot_callees: IndexSet<FuncId>,
 }
 
 impl BodyHeat {
-    pub(super) fn of(func: &NirFunction, markers: MarkerBuiltins, copies: &ElementCopies) -> Self {
+    pub(super) fn of(func: &NirFunction, markers: MarkerBuiltins) -> Self {
         let Some(body) = func.body.as_ref().filter(|_| !func.is_dead) else {
             return Self::default();
         };
@@ -1148,11 +1146,10 @@ impl BodyHeat {
         let mut hot_callees = IndexSet::default();
         body.for_each_reachable_node(|node| {
             if let NodeRef::Expr(e) = node
-                && let ExprKind::Call { func_id, args, .. } = &body.exprs[e].kind
+                && let ExprKind::Call { func_id, .. } = &body.exprs[e].kind
                 && !cold.contains(&e)
             {
                 hot_callees.insert(*func_id);
-                hot_callees.extend(copies.helper(body, *func_id, args));
             }
         });
         Self { cold, hot_callees }
@@ -1165,12 +1162,10 @@ pub(super) fn cold_functions_of(
     entries: &IndexSet<usize>,
     markers: MarkerBuiltins,
 ) -> Vec<bool> {
-    let types = project.type_table.borrow();
-    let copies = ElementCopies::of(project, &types);
     let heat: Vec<_> = project
         .functions
         .iter()
-        .map(|f| BodyHeat::of(&f.borrow(), markers, &copies))
+        .map(|f| BodyHeat::of(&f.borrow(), markers))
         .collect();
     unreached_through(project, entries, |caller| &heat[caller].hot_callees)
 }

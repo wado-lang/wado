@@ -50,8 +50,7 @@ use crate::compiler_trace;
 use crate::nir::FuncId;
 use crate::niri::is_ctfe_eligible;
 use crate::optimize::dce::{
-    DescriptorCache, ElementCopies, ReachabilityCache, ReachableFunctions,
-    reachable_function_positions,
+    DescriptorCache, ReachabilityCache, ReachableFunctions, reachable_function_positions,
 };
 use crate::optimize::mod_ref::SummaryCache;
 use crate::parallel::{Executor, lock};
@@ -1031,9 +1030,6 @@ struct BodyScan {
     cold_callees: IndexSet<FuncId>,
     /// The callees called from at least one site outside every loop.
     unlooped_callees: IndexSet<FuncId>,
-    /// The helpers a site no cold marker covers copies elements with, each run
-    /// in the loop over them.
-    warm_copy_helpers: IndexSet<FuncId>,
     /// The callees called from at least one site no cold marker covers, with
     /// where those sites sit, by the heat the profile set on the site.
     warm_sites: IndexMap<FuncId, ByHeat<Spots>>,
@@ -1140,7 +1136,6 @@ fn scan_body(
     markers: MarkerBuiltins,
     heat_map: &HeatMap,
     type_table: &TypeTable,
-    element_copies: &ElementCopies,
 ) -> BodyScan {
     // A site's arguments are keyed by position and the callee's writes by
     // local index.
@@ -1206,8 +1201,6 @@ fn scan_body(
                 if cold.contains(&e) {
                     scan.cold_callees.insert(*func_id);
                 } else {
-                    scan.warm_copy_helpers
-                        .extend(element_copies.helper(body, *func_id, args));
                     let heat =
                         call_heat(heat_map, &body.exprs[e]).plain_where(unlikely.contains(&e));
                     let spots = scan.warm_sites.entry(*func_id).or_default().at_mut(heat);
@@ -2830,7 +2823,7 @@ fn inline_round(
     let ReachableFunctions {
         all,
         entries,
-        taken,
+        implicit,
     } = reachable_function_positions(project, descriptor_cache, reachability, gate.exec(), []);
     let live: Vec<bool> = (0..project.functions.len())
         .map(|pos| all.contains(&pos))
@@ -2849,27 +2842,24 @@ fn inline_round(
     let heat_map = &project.heat_map;
     let scans = {
         let type_table = &*project.type_table.borrow();
-        let element_copies = ElementCopies::of(project, type_table);
         bodies.refresh(project, gate.exec(), |f| {
-            scan_body(f, markers, heat_map, type_table, &element_copies)
+            scan_body(f, markers, heat_map, type_table)
         })
     };
     let sites = argument_sites(scans, &live);
     // Taken every round, unlike the prices below: a callee's only site is one
     // where its splice pays back.
     let call_sites = call_site_counts(&sites);
-    let cold_functions = unreached_through(project, &entries, |caller| {
-        let scan = &scans[caller];
-        scan.warm_sites.keys().chain(&scan.warm_copy_helpers)
-    });
+    let cold_functions =
+        unreached_through(project, &entries, |caller| scans[caller].warm_sites.keys());
     // A function only loops reach runs once per iteration of one, so each of
     // its sites pays its call edge on every iteration, as a site in a loop does.
-    // A function called as well as taken is judged by its calls: a value's
-    // unknown calls are no evidence that it runs outside a loop.
+    // An implicit entry with calls of its own is judged by them: the runs no
+    // call names are no evidence that it runs outside a loop.
     let unlooped_entries: IndexSet<usize> = entries
         .iter()
         .copied()
-        .filter(|&pos| call_sites[pos] == 0 || !taken.contains(&pos))
+        .filter(|&pos| call_sites[pos] == 0 || !implicit.contains(&pos))
         .collect();
     let looped = unreached_through(project, &unlooped_entries, |caller| {
         &scans[caller].unlooped_callees

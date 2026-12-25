@@ -32,7 +32,7 @@ use super::body_memo::BodyMemo;
 use super::const_branch_prune::BranchPruneRule;
 use super::const_folding::ConstFoldRule;
 use super::dae::callers_are_contract;
-use super::dce::{DescriptorCache, ElementCopies, ReachabilityCache, reachable_function_positions};
+use super::dce::{DescriptorCache, ReachabilityCache, reachable_function_positions};
 use super::extract::is_place_read;
 use super::gate::{FunctionGate, GatedPass};
 use super::heap_effect::{HeapEffects, HeapEffectsCache};
@@ -1663,8 +1663,8 @@ pub(super) fn specialize_const_params(
         reachable_function_positions(project, descriptors, reachability, gate.exec(), cached).all;
     let markers = MarkerBuiltins::of(project);
     let mut memos = RoundMemos::default();
-    // Without the cached clones: a closure only one of them takes the value of
-    // is not entered. A round adds no entry, since it writes calls alone.
+    // Without the cached clones: what only one of them reaches is not entered.
+    // A round adds no entry, since it writes calls alone.
     let entries =
         reachable_function_positions(project, descriptors, reachability, gate.exec(), []).entries;
     let changed = until_quiet(|| {
@@ -1883,10 +1883,9 @@ fn collect_sites(
             .get(&func.id.expect("func_id assigned at lower"));
         scan_caller(func, types, signatures, seed)
     });
-    let copies = ElementCopies::of(project, types);
     let heat = memos
         .heat
-        .refresh(project, exec, |func| BodyHeat::of(func, markers, &copies));
+        .refresh(project, exec, |func| BodyHeat::of(func, markers));
     let functions = &project.functions;
     let cold_functions = unreached_through(project, entries, |i| &heat[i].hot_callees);
     exec.filter_map_indices(functions.len(), |index| {
