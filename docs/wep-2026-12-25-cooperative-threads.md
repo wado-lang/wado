@@ -103,8 +103,35 @@ operation of another. Both follow from passing the handlers as an argument
 `spawn` passes its own context to the new thread.
 
 A handler may borrow variables, so a thread must not outlive the `with` that
-installed one. A `with` therefore ends only once the threads started in its body
+installed one. Where a `with` ends, it cancels the threads started in its body
+that still run, those that such threads started included. It goes on once they
 have ended.
+
+### Cancelling a thread runs its drops
+
+Cancellation is cooperative, as it is everywhere in the Component Model. A
+cancelled thread stops where it waits or yields, or at the next such point it
+reaches. A thread cancelled before its body began never runs it.
+
+From that point the thread leaves every function it is in, innermost first, and
+drops what each one holds, as a `return` from each would. The author of the
+thread writes nothing for this, and a library does not have to support it. A
+drop that itself waits, as that of a copy in flight does, waits as usual.
+
+The Component Model has no built-in that ends one thread, and needs none. The
+compiler can wake a waiting thread, and what is missing is leaving its functions.
+Wasm exceptions are the candidate for that.
+
+### Exceptions stay out of the language
+
+If the compiler uses Wasm exceptions, it uses them only to run drops.
+
+- Wado offers no way to catch one. No syntax, no function of the standard
+  library and no attribute can stop an unwinding, observe it, or turn it into a
+  value.
+- A failure that a program handles is a `Result`, as before.
+- A trap at the level of Wado, such as a `panic`, may be implemented as an
+  exception. The program still ends, and nothing in it can prevent that.
 
 ### How it compiles
 
@@ -117,6 +144,10 @@ without cooperative threads.
 
 ### Alternatives
 
+- A wait that answers "cancelled". Every wait would have to handle it, and a
+  library that did not would keep its thread alive.
+- Leaving a cancelled thread suspended for good. Its drops would never run, and
+  the resources it holds would stay open.
 - Asynchronous functions with `async` and `await`. Wado waits without them, and
   adding them would split functions into two kinds.
 - Wasm stack switching. It would let Wado schedule its own coroutines, but it is
@@ -129,18 +160,26 @@ without cooperative threads.
 
 1. `wado run`, `wado test` and `wado serve` turn cooperative threads on. Done
    when the experiment above is a test of `wado-host`.
-2. `core:thread`. Done when a fixture runs two threads that take turns at their
+2. An investigation of Wasm exceptions. Done when a research document says
+   whether wasmtime, the browsers and Node run them beside GC values and
+   suspended threads, which traps they cannot stand in for, and what they cost
+   in size and speed where nothing is thrown.
+3. `core:thread`. Done when a fixture runs two threads that take turns at their
    waits, one shows that `run` returning ends a waiting thread, one shows that
    a mock answers a thread its body started, and one shows that a `with` in one
    thread does not reach another.
-3. The rules above move to the specification.
+4. Cancellation. Done when a fixture shows that the end of a `with` cancels a
+   thread waiting in its body, and that the thread's drops run in order.
+5. The rules above move to the specification.
 
 ## Known gaps
 
-- A thread that never ends keeps the `with` around it from ending. A thread that
-  waits for a termination request is one, so a test that runs such a program
-  under a mock does not finish.
-- A program cannot wait for a thread to finish, cancel one, or ask how it ended.
+- A thread that computes without ever waiting or yielding cannot be cancelled,
+  and keeps the `with` around it from ending.
+- A program cannot wait for a thread to finish, cancel one itself, or ask how it
+  ended.
+- Whether a `panic` runs drops is undecided. The
+  [specification](./spec-affine.md) says that a trap runs none.
 - A closure that is kept cannot hold a variable of an affine type, so a
   resource cannot be handed to a thread.
 - A host without cooperative threads refuses to load a program that spawns.
