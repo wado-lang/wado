@@ -80,6 +80,7 @@ impl Fill<'_> {
             .collect();
         Some(DeclaredBound {
             trait_: TraitRef::new(bound.trait_.decl, args),
+            site: bound.site,
             written: bound.written.clone(),
             members,
         })
@@ -215,6 +216,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Every supertrait clause `subject` owes for meeting `of`: those `of`
     /// lists, each followed by those its own trait lists in turn.
     pub(super) fn inherited_at(&mut self, of: &TraitRef, subject: TypeId) -> Vec<DeclaredBound> {
+        let owed = self.inherited_as_written(of, subject);
+        self.answer_in_bounds(owed)
+    }
+
+    /// [`Self::inherited_at`] with each projection a clause writes off
+    /// `subject` left open: what the frame's bounds are asked while one of
+    /// their projections is being answered.
+    pub(super) fn inherited_as_written(
+        &mut self,
+        of: &TraitRef,
+        subject: TypeId,
+    ) -> Vec<DeclaredBound> {
         let mut owed = Vec::new();
         self.collect_inherited(of, subject, &mut vec![of.decl], &mut owed);
         owed
@@ -249,16 +262,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return Vec::new();
         };
         let declared = self.supertrait_clauses(of.decl);
-        let clauses: Vec<DeclaredBound> = {
-            let mut table = self.tysys.type_table.borrow_mut();
-            let slots = &table.frame_slots(&frame, subject, &args);
-            let rows = BoundRows::AsWritten;
-            (declared.iter())
-                .filter_map(|clause| Fill { slots, rows }.bound(&mut table, clause))
-                .collect()
-        };
-        (clauses.into_iter())
-            .map(|clause| clause.map_types(&mut |ty| self.answer_frame_projections(ty)))
+        let mut table = self.tysys.type_table.borrow_mut();
+        let slots = &table.frame_slots(&frame, subject, &args);
+        let rows = BoundRows::AsWritten;
+        (declared.iter())
+            .filter_map(|clause| Fill { slots, rows }.bound(&mut table, clause))
             .collect()
     }
 

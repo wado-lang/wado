@@ -5,10 +5,7 @@ use std::sync::Arc;
 use crate::ast::{AstId, Type};
 use crate::compiler_host::CompilerHost;
 use crate::resolve::Resolution;
-use crate::tir::{
-    ProjectionAnswer, ResolvedType, SlotProjections, StructDef, TypeArgMap, TypeId, TypeParamId,
-    positional_substitution,
-};
+use crate::tir::{ResolvedType, StructDef, TypeId, TypeParamId, positional_substitution};
 use crate::token::Span;
 use crate::type_table::{DeclaredBound, TypeTable};
 
@@ -22,6 +19,7 @@ use crate::ast;
 use crate::ast::{GenericType, NamedType, NamespacedGenericType, TraitBound};
 use crate::defs::DefId;
 use crate::elaborator::trait_env::{non_default_arg_count, written_arg_nodes};
+use crate::hashmap::IndexMap;
 use crate::name::{display_generic_name, namespace_member_alias, namespaced_name};
 use crate::tir::TraitRef;
 use crate::trait_solver::args_per_param;
@@ -191,6 +189,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// asks of it ([`Self::asked_projection_bounds`]). Whatever reads a type's
     /// bounds reads them here.
     pub(super) fn frame_bounds(&mut self, of: BoundsOf) -> Vec<DeclaredBound> {
+        let carried = self.frame_bounds_as_written(of);
+        self.answer_in_bounds(carried)
+    }
+
+    /// `bounds` with every projection they write answered by this frame.
+    pub(super) fn answer_in_bounds(&mut self, bounds: Vec<DeclaredBound>) -> Vec<DeclaredBound> {
+        (bounds.into_iter())
+            .map(|bound| bound.map_types(&mut |ty| self.answer_frame_projections(ty)))
+            .collect()
+    }
+
+    /// [`Self::frame_bounds`] with their projections left open. Answering one
+    /// asks for the bounds again, so what answers it reads them so.
+    fn frame_bounds_as_written(&mut self, of: BoundsOf) -> Vec<DeclaredBound> {
         let written = {
             let table = self.tysys.type_table.borrow();
             self.annotate_ctx.trait_ctx.bounds(&table, of)
@@ -219,7 +231,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return Vec::new();
         };
         let mut asked = Vec::new();
-        for bound in self.bounds_reached(BoundsOf::Type(base)) {
+        for bound in self.bounds_reached_as_written(BoundsOf::Type(base)) {
             let on_member = bound.asked_of(owning_trait, &assoc_name);
             if !on_member.is_empty()
                 && self.reaches_at(base, &bound.trait_, owning_trait, &trait_args)
@@ -239,7 +251,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         of: BoundsOf,
         assoc_name: &str,
     ) -> Option<DefId> {
-        let traits: Vec<DefId> = (self.frame_bounds(of).iter())
+        let traits: Vec<DefId> = (self.frame_bounds_as_written(of).iter())
             .map(|bound| bound.trait_.decl)
             .collect();
         (self.tysys.trait_env)
@@ -280,7 +292,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         assoc_name: &str,
         span: Span,
     ) -> bool {
-        let bounds = self.frame_bounds(of);
+        let bounds = self.frame_bounds_as_written(of);
         let traits: Vec<DefId> = bounds.iter().map(|bound| bound.trait_.decl).collect();
         let declaring = (self.tysys.trait_env).declaring_assoc_type(&traits, assoc_name);
         if declaring.len() < 2 {
@@ -370,11 +382,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let in_force = self.annotate_ctx.trait_ctx.bounds(&table, of);
         let source = (in_force.iter())
-            .find(|scoped| {
-                self.tysys.resolutions.bound_decl(&scoped.bound) == Some(bound.trait_.decl)
-                    && (scoped.resolved.as_ref())
-                        .is_none_or(|resolved| resolved.trait_ == bound.trait_)
-            })
+            .find(|scoped| scoped.bound.id == bound.site)
             .expect("a frame's bound is one it writes");
         let args: Vec<String> = (source.bound.type_args.iter())
             .map(|arg| {
@@ -1419,23 +1427,34 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// ([`Self::frame_bounds`]). Defaults fill what a bound leaves out. `None`
     /// where nothing in the frame says.
     pub(super) fn trait_args_for(&mut self, of: BoundsOf, owner: DefId) -> Option<Vec<TypeId>> {
-        let bound = (self.bounds_reached(of).into_iter()).find(|b| b.trait_.decl == owner)?;
-        self.trait_args_at(owner, of.base(), &bound.trait_.args)
+        let bound = (self.bounds_reached_as_written(of).into_iter())
+            .find(|bound| bound.trait_.decl == owner)?;
+        let mut args = self.trait_args_at(owner, of.base(), &bound.trait_.args)?;
+        self.answer_frame_projections_in(&mut args);
+        Some(args)
     }
 
     /// Every bound the type `of` names meets, those it carries itself first,
     /// then the supertrait clauses they inherit.
     pub(super) fn bounds_reached(&mut self, of: BoundsOf) -> Vec<DeclaredBound> {
-        let mut bounds = self.frame_bounds(of);
+        let reached = self.bounds_reached_as_written(of);
+        self.answer_in_bounds(reached)
+    }
+
+    /// [`Self::bounds_reached`] with their projections left open, as
+    /// [`Self::frame_bounds_as_written`] leaves them.
+    fn bounds_reached_as_written(&mut self, of: BoundsOf) -> Vec<DeclaredBound> {
+        let mut bounds = self.frame_bounds_as_written(of);
         let inherited: Vec<DeclaredBound> = (bounds.iter())
-            .flat_map(|bound| self.inherited_at(&bound.trait_, of.base()))
+            .flat_map(|bound| self.inherited_as_written(&bound.trait_, of.base()))
             .collect();
         bounds.extend(inherited);
         bounds
     }
 
     /// Whether `at` on `base` reaches `trait_` at `trait_args`: it names the
-    /// trait, or a subtrait inheriting it.
+    /// trait, or a subtrait inheriting it. Only a list that differs as written
+    /// has its projections answered, since answering one may ask this again.
     fn reaches_at(
         &mut self,
         base: TypeId,
@@ -1443,7 +1462,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         trait_: DefId,
         trait_args: &[TypeId],
     ) -> bool {
-        (self.trait_args_reached(base, at, trait_).iter()).any(|args| args == trait_args)
+        let mut reached = self.trait_args_as_written(base, at, trait_);
+        if reached.iter().any(|args| args == trait_args) {
+            return true;
+        }
+        let mut wanted = trait_args.to_vec();
+        self.answer_frame_projections_in(&mut wanted);
+        reached.iter_mut().any(|args| {
+            self.answer_frame_projections_in(args);
+            *args == wanted
+        })
     }
 
     /// Each argument list `at` on `base` reaches `trait_` at: its own, or where
@@ -1455,10 +1483,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         at: &TraitRef,
         trait_: DefId,
     ) -> Vec<Vec<TypeId>> {
+        let mut reached = self.trait_args_as_written(base, at, trait_);
+        for args in &mut reached {
+            self.answer_frame_projections_in(args);
+        }
+        reached
+    }
+
+    /// [`Self::trait_args_reached`] with their projections left open.
+    fn trait_args_as_written(
+        &mut self,
+        base: TypeId,
+        at: &TraitRef,
+        trait_: DefId,
+    ) -> Vec<Vec<TypeId>> {
         if at.decl == trait_ {
             return Vec::from_iter(self.trait_args_at(trait_, base, &at.args));
         }
-        (self.inherited_at(at, base).into_iter())
+        (self.inherited_as_written(at, base).into_iter())
             .filter(|clause| clause.trait_.decl == trait_)
             .filter_map(|clause| self.trait_args_at(trait_, base, &clause.trait_.args))
             .collect()
@@ -1504,29 +1546,34 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         trait_args: Option<&[TypeId]>,
         assoc: &str,
     ) -> Option<TypeId> {
-        let bounds = self.unless_on_walk(
+        let asked = (
+            of.base(),
+            trait_,
+            trait_args.map(<[TypeId]>::to_vec),
+            assoc.to_string(),
+        );
+        self.unless_on_walk(
             |scope| &mut scope.frame_projection_stack,
-            (
-                of.base(),
-                trait_,
-                trait_args.map(<[TypeId]>::to_vec),
-                assoc.to_string(),
-            ),
-            |e| Some(e.bounds_reached(of)),
-        )?;
-        for bound in &bounds {
-            // A bound on a subtrait binds what its supertraits declare too
-            // (`T: Stacked<Load = Box>` with `Load` from `Base`), at whatever
-            // arguments the subtrait reaches them.
-            let Some(pinned) = bound.pin_of(trait_, assoc) else {
-                continue;
-            };
-            if trait_args.is_some_and(|at| !self.reaches_at(of.base(), &bound.trait_, trait_, at)) {
-                continue;
-            }
-            return (pinned != TypeTable::UNKNOWN).then_some(pinned);
-        }
-        None
+            asked,
+            |e| {
+                for bound in e.bounds_reached_as_written(of) {
+                    // A bound on a subtrait binds what its supertraits declare
+                    // too (`T: Stacked<Load = Box>` with `Load` from `Base`),
+                    // at whatever arguments the subtrait reaches them.
+                    let Some(pinned) = bound.pin_of(trait_, assoc) else {
+                        continue;
+                    };
+                    if trait_args
+                        .is_some_and(|at| !e.reaches_at(of.base(), &bound.trait_, trait_, at))
+                    {
+                        continue;
+                    }
+                    let pinned = e.answer_frame_projections(pinned);
+                    return (pinned != TypeTable::UNKNOWN).then_some(pinned);
+                }
+                None
+            },
+        )
     }
 
     /// A callee's parameter types as this frame's bounds answer them, before an
@@ -1538,61 +1585,58 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// `ty` with each projection over this frame's parameters answered by its
-    /// bounds: a use site handing `C` to `T` in `&T::Value` reads `C::Value`.
+    /// `ty` with each projection in it answered by this frame's bounds: a use
+    /// site handing `C` to `T` in `&T::Value` reads `C::Value`.
     pub(super) fn answer_frame_projections(&mut self, ty: TypeId) -> TypeId {
         if !self.annotate_ctx.trait_ctx.has_bounds() {
             return ty;
         }
-        let asked: Vec<(TypeParamId, TypeId, ProjectionAnswer)> = {
-            let table = self.tysys.type_table.borrow();
-            let trait_ctx = &self.annotate_ctx.trait_ctx;
-            table
-                .assoc_type_projections(ty)
-                .into_iter()
-                .filter_map(|p| {
-                    let ResolvedType::AssocTypeProjection {
-                        param_id,
-                        owning_trait,
-                        trait_args,
-                        assoc_name,
-                        ..
-                    } = table.get(p)
-                    else {
-                        unreachable!("assoc_type_projections answers projections");
-                    };
-                    let ResolvedType::TypeParam { id, .. } = table.get(*param_id) else {
-                        return None;
-                    };
-                    let asked = ProjectionAnswer {
-                        owning_trait: *owning_trait,
-                        trait_args: Some(trait_args.clone()),
-                        assoc_name: assoc_name.clone(),
-                        answer: TypeTable::UNKNOWN,
-                    };
-                    trait_ctx.binder(*param_id).map(|_| (*id, *param_id, asked))
-                })
-                .collect()
-        };
-        let mut answers = SlotProjections::default();
-        for (slot, base, mut asked) in asked {
-            if let Some(answer) = self.frame_projection_of_trait(
-                BoundsOf::Type(base),
-                asked.owning_trait,
-                asked.trait_args.as_deref(),
-                &asked.assoc_name,
-            ) {
-                asked.answer = answer;
-                answers.entry(slot).or_default().push(asked);
+        let projections = self.tysys.type_table.borrow().assoc_type_projections(ty);
+        let mut answers: IndexMap<TypeId, TypeId> = IndexMap::default();
+        for projection in projections {
+            let answer = self.answer_frame_projection(projection);
+            if answer != projection {
+                answers.insert(projection, answer);
             }
         }
-        if answers.is_empty() {
-            return ty;
-        }
-        self.tysys
-            .type_table
-            .borrow_mut()
-            .substitute_type_params_with(ty, &TypeArgMap::default(), &answers)
+        (self.tysys.type_table.borrow_mut()).replace_subterms(ty, &answers)
+    }
+
+    /// The projection `projection` as this frame's bounds answer it, whatever
+    /// it is projected off: a parameter, a pack's element, or a projection
+    /// itself. The types it is written over are answered first.
+    fn answer_frame_projection(&mut self, projection: TypeId) -> TypeId {
+        let ResolvedType::AssocTypeProjection {
+            param_id,
+            assoc_name,
+            args,
+            owning_trait,
+            trait_args,
+            ..
+        } = self.tysys.type_table.borrow().get(projection).clone()
+        else {
+            unreachable!("only a projection is asked what it is");
+        };
+        let base = self.answer_frame_projections(param_id);
+        let family = self.frame_projection_of_trait(
+            BoundsOf::Type(base),
+            owning_trait,
+            Some(&trait_args),
+            &assoc_name,
+        );
+        let over: IndexMap<TypeId, TypeId> = (args.iter().chain(&trait_args))
+            .map(|&arg| (arg, self.answer_frame_projections(arg)))
+            .chain([(param_id, base)])
+            .filter(|(written, answered)| written != answered)
+            .collect();
+        let mut table = self.tysys.type_table.borrow_mut();
+        let Some(family) = family else {
+            return table.replace_subterms(projection, &over);
+        };
+        let args: Vec<TypeId> = (args.iter())
+            .map(|arg| over.get(arg).copied().unwrap_or(*arg))
+            .collect();
+        table.instantiate_family(owning_trait, &assoc_name, family, &args)
     }
 
     /// What `bounds`, declared on `owning_trait`'s associated type `assoc`, say
@@ -1760,28 +1804,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// base, the trait's parameters the arguments it was reached at, the
     /// family's parameters its arguments.
     fn declared_projection_bounds(&mut self, ty: TypeId) -> Vec<DeclaredBound> {
-        let declared = {
-            let mut table = self.tysys.type_table.borrow_mut();
-            let ResolvedType::AssocTypeProjection {
-                param_id,
-                assoc_name,
-                args,
-                owning_trait,
-                trait_args,
-                ..
-            } = table.get(ty).clone()
-            else {
-                return Vec::new();
-            };
-            let sig = table
-                .assoc_type_sig(owning_trait, &assoc_name)
-                .map(Arc::clone)
-                .expect("a projection's signature is built before its bounds are read");
-            table.instantiate_bounds(&sig, &sig.bounds, param_id, Some(&trait_args), &args)
+        let mut table = self.tysys.type_table.borrow_mut();
+        let ResolvedType::AssocTypeProjection {
+            param_id,
+            assoc_name,
+            args,
+            owning_trait,
+            trait_args,
+            ..
+        } = table.get(ty).clone()
+        else {
+            return Vec::new();
         };
-        (declared.into_iter())
-            .map(|bound| bound.map_types(&mut |ty| self.answer_frame_projections(ty)))
-            .collect()
+        let sig = table
+            .assoc_type_sig(owning_trait, &assoc_name)
+            .map(Arc::clone)
+            .expect("a projection's signature is built before its bounds are read");
+        table.instantiate_bounds(&sig, &sig.bounds, param_id, Some(&trait_args), &args)
     }
 }
 

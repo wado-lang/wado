@@ -1074,7 +1074,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
-    /// The supertrait clauses `owner` lists, as its own frame reads them.
+    /// The supertrait clauses `owner` lists, as its own frame reads them. One
+    /// read while a sibling is leaves a projection the sibling answers open,
+    /// so a reader answers what is left ([`Self::answer_frame_projections`]).
     pub(super) fn supertrait_clauses(&mut self, owner: DefId) -> Vec<DeclaredBound> {
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let Some(header) = trait_env.decl_header_of(&owner) else {
@@ -1102,7 +1104,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let read = self.in_trait_frame(owner, |e, _| {
             e.rereading_bound(|e| e.declared_bound(clause))
         })?;
-        if whole {
+        // A sibling whose arguments are being read names no type yet, and nor
+        // does what is projected through it.
+        if whole && read.names_types(&self.tysys.type_table.borrow()) {
             (self.tysys.type_table.borrow_mut())
                 .register_supertrait_clause(clause.id, read.clone());
         }
@@ -2175,6 +2179,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let own_bound = ScopedBound {
             resolved: Some(DeclaredBound {
                 trait_: TraitRef::new(trait_def, own),
+                site: id,
                 written: name.to_string(),
                 members: Vec::new(),
             }),

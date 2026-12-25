@@ -7995,6 +7995,8 @@ impl MemberQuestion {
 #[derive(Clone, Debug)]
 pub struct DeclaredBound {
     pub trait_: TraitRef,
+    /// Where the bound is written.
+    pub site: AstId,
     /// The trait as the bound spells it, for messages.
     pub written: String,
     pub members: Vec<DeclaredMember<TypeId, Self>>,
@@ -8015,6 +8017,17 @@ impl DeclaredBound {
         reads
     }
 
+    /// Whether each type the bound writes names one.
+    #[must_use]
+    pub fn names_types(&self, table: &TypeTable) -> bool {
+        let mut named = true;
+        let _ = self.map_types(&mut |ty| {
+            named &= !table.contains_unknown(ty) && !table.mentions_error(ty);
+            ty
+        });
+        named
+    }
+
     /// The same bound saying only what its members at `kept` say.
     #[must_use]
     pub fn with_members_at(&self, kept: &IndexSet<usize>) -> Self {
@@ -8024,6 +8037,7 @@ impl DeclaredBound {
             .collect();
         Self {
             trait_: self.trait_.clone(),
+            site: self.site,
             written: self.written.clone(),
             members,
         }
@@ -8107,6 +8121,7 @@ impl DeclaredBound {
             .collect();
         Self {
             trait_: TraitRef::new(self.trait_.decl, args),
+            site: self.site,
             written: self.written.clone(),
             members,
         }

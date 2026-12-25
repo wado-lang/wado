@@ -793,9 +793,9 @@ pub(super) struct Scope {
     /// other.
     pub(super) impl_binding_stack: IndexSet<(ast::AstId, String)>,
     /// The projections, by base, trait, its arguments and associated type,
-    /// whose binding the bounds are being asked for right now, since a
-    /// supertrait clause among them may be read at the same one (`trait Mid:
-    /// Base<Self::Item>`).
+    /// whose binding the bounds are being asked for right now, since two may
+    /// each be pinned to the other (`I: Src<Item = J::Item>, J: Src<Item =
+    /// I::Item>`).
     pub(super) frame_projection_stack: IndexSet<(TypeId, DefId, Option<Vec<TypeId>>, String)>,
     /// The bounds, by where each is written, whose arguments are being
     /// resolved right now, since `T: Conv<T::Out>` asks for them again.
@@ -1264,6 +1264,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .unwrap_or_default();
         Some(DeclaredBound {
             trait_: TraitRef::new(decl, args),
+            site: bound.id,
             written: bound.written_name(),
             members,
         })
