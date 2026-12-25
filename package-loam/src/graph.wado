@@ -893,6 +893,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Tile, needed: 2, stretched: [], write: tile },
     Function { op: _::GatherElements, needed: 2, stretched: [], write: gather_elements },
     Function { op: _::GatherND, needed: 2, stretched: [], write: gather_nd },
+    Function { op: _::ScatterND, needed: 3, stretched: [], write: scatter_nd },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
@@ -1059,6 +1060,24 @@ impl Decomposed {
             return Result::Err(`${self.node.site()}: ${known_at_run_time(&input)}`);
         };
         return polys_of(&k).map_err(|reason| `${self.node.site()}: ${reason}`);
+    }
+
+    /// How many axes each tuple of operand 1, along its last axis, indexes, of
+    /// `most`.
+    fn tuple_length(&self, most: i32) -> Result<i32, String> {
+        let site = self.node.site();
+        let indices = self.node.inputs[1];
+        let given = self.extents_of(1)?;
+        if given.is_empty() {
+            return Result::Err(`${site}: ${indices} is a scalar, which holds no tuple`);
+        }
+        let Static(count) = given[given.len() - 1] else {
+            return Result::Err(`${site}: only the run knows how many axes a tuple of ${indices} indexes`);
+        };
+        if !(1 <= count <= most) {
+            return Result::Err(`${site}: a tuple indexes ${count} axes, and ${most} are there to index`);
+        }
+        return Result::Ok(count);
     }
 
     /// `polys_of` where the build must know each as a number.
@@ -1783,23 +1802,36 @@ fn gather_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(),
     }
     let first = batch as i32;
     let last = given.len() - 1;
-    let Static(count) = given[last] else {
-        return Result::Err(`${site}: only the run knows how many axes a tuple of ${indices} indexes`);
-    };
-    if !(1 <= count <= rank - first) {
-        return Result::Err(`${site}: a tuple indexes ${count} axes of the ${rank - first} past the batch`);
-    }
+    let count = decomposed.tuple_length(rank - first)?;
     let mut coordinates: List<String> = [];
     for let a of 0..<first {
         coordinates.push(body.positions_along(&indices, a, last));
     }
-    let tuples = body.cast_to(indices, ElementKind::I64);
-    let mut signed: List<i32> = [];
-    for let i of 0..<count {
-        signed.push(first + i);
-        coordinates.push(body.node(_::Gather, [tuples, body.whole(i as i64)], [int_holder("axis", last as i64)]));
-    }
+    coordinates.extend(&body.tuple_coordinates(indices, count, last));
+    let signed: List<i32> = (first..<first + count).into_iter().collect();
     body.output(body.gathered_at(&x, coordinates, signed), &node);
+    return Result::Ok(());
+}
+
+/// `ScatterND`, whose output is the data with "updates[i] ... scattered to
+/// output[tuple(indices[i])]": written along the axes a tuple indexes
+/// flattened into one, then in the data's shape again.
+fn scatter_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let [x, indices, updates] = [node.inputs[0], node.inputs[1], node.inputs[2]];
+    let count = decomposed.tuple_length(decomposed.extents_of(0)?.len())?;
+    let last = decomposed.extents_of(1)?.len() - 1;
+    // Only from opset 16 on.
+    let reduction = if decomposed.since < 16 { "none" } else { decomposed.string_attr("reduction")? };
+    let attrs = [string_holder("reduction", reduction)] as List<Attr>;
+    if count == 1 {
+        body.output(body.node(_::ScatterND, [x, indices, updates], attrs), &node);
+        return Result::Ok(());
+    }
+    let flat = body.flattened_at(&x, body.tuple_coordinates(indices, count, last), (0..<count).into_iter().collect());
+    let position = body.binary(_::Unsqueeze, &flat.position, &body.ints([last as i64]));
+    let written = body.node(_::ScatterND, [flat.data, position, updates], attrs);
+    body.output(body.shaped(&written, [body.unary(_::Shape, &x)]), &node);
     return Result::Ok(());
 }
 
@@ -2118,14 +2150,7 @@ fn bit_shift(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(),
         &y,
         &body.constant(bits as f32),
     ));
-    let direction_attr = |value: String| [
-        Attr {
-            name: "direction",
-            values: [value],
-            is_list: false,
-            is_string: true,
-        },
-    ] as List<Attr>;
+    let direction_attr = |value: String| [string_holder("direction", value)] as List<Attr>;
     let z = match direction {
         "LEFT" => body.node(_::Where, [
             outside,
@@ -2189,6 +2214,12 @@ fn is_inf(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
     return Result::Ok(());
 }
 
+/// What `FunctionBody::flattened_at` computes.
+struct Flattened {
+    data: String,
+    position: String,
+}
+
 /// What `FunctionBody::moments` computes.
 struct Moments {
     mean: String,
@@ -2201,6 +2232,15 @@ fn int_holder(name: String, value: i64) -> Attr {
         name,
         values: [`${value}`],
         is_list: false,
+    };
+}
+
+fn string_holder(name: String, value: String) -> Attr {
+    return Attr {
+        name,
+        values: [value],
+        is_list: false,
+        is_string: true,
     };
 }
 
@@ -2453,6 +2493,24 @@ impl FunctionBody {
         if coordinates.len() == 1 {
             return self.binary(_::Gather, x, &coordinates[0]);
         }
+        let flat = self.flattened_at(x, coordinates, signed);
+        return self.binary(_::Gather, &flat.data, &flat.position);
+    }
+
+    /// Each of the `count` indices the tuples `indices` holds along its last
+    /// axis, `last`.
+    fn tuple_coordinates(&mut self, indices: String, count: i32, last: i32) -> List<String> {
+        let tuples = self.cast_to(indices, ElementKind::I64);
+        let mut coordinates: List<String> = [];
+        for let i of 0..<count {
+            coordinates.push(self.node(_::Gather, [tuples, self.whole(i as i64)], [int_holder("axis", last as i64)]));
+        }
+        return coordinates;
+    }
+
+    /// `x` with the axes `coordinates` are along merged into one, and where on
+    /// it they lie, each read as `gathered_at` reads it.
+    fn flattened_at(&mut self, x: &String, coordinates: List<String>, signed: List<i32>) -> Flattened {
         let mut position = "";
         let mut merged = "";
         for let [axis, c] of coordinates.into_iter().enumerate() {
@@ -2467,8 +2525,8 @@ impl FunctionBody {
                 merged = self.binary(_::Mul, &merged, &length);
             }
         }
-        let flat = self.shaped(x, [merged, self.extents(x, coordinates.len() as i64, null)]);
-        return self.binary(_::Gather, &flat, &position);
+        let data = self.shaped(x, [merged, self.extents(x, coordinates.len() as i64, null)]);
+        return Flattened { data, position };
     }
 
     /// `given`, one element for each channel of `x`, its axis 1, broadcast along

@@ -203,6 +203,20 @@ test "a window over a length refuses it, and the batch it runs over stays padded
     assert judged(source) == ["N: padded", "L: refused at Y = Conv: a window reads across it"] as List<String>;
 }
 
+test "a length a scatter's indices run along is refused, and one its slices hold stays padded" {
+    let source = `g (float[4, S] X, int64[K, 1] I, float[K, S] U) => (float[4, S] Y) {
+        Y = ScatterND(X, I, U)
+    }`;
+    assert judged(source) == ["S: padded", "K: refused at Y = ScatterND: a scatter writes at each of its indices"] as List<String>;
+}
+
+test "a running sum along a length keeps it padded" {
+    let source = `g (float[S, 4] X) => (float[S, 4] Y) <int64 Axis = {0}> {
+        Y = CumSum<reverse = 1>(X, Axis)
+    }`;
+    assert judged(source) == ["S: padded"] as List<String>;
+}
+
 test "an extent that falls as a length rises refuses it" {
     let source = `g (float[N] X) => (int64[?] P) {
         S = Shape(X)

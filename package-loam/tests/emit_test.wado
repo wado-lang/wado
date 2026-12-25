@@ -184,6 +184,14 @@ test "the rows share their lengths where a node gathers along one" {
     assert shared_rows(source) == "refused at Y = Gather: it gathers along a valid length, which takes one for every row";
 }
 
+test "the rows share their lengths where a node scatters along one" {
+    let source = `g (float[N, 2] X, int64[1, 1] I, float[1, 2] U, float[B, N] Z) => (float[N, 2] Y, float[B, N] W) {
+        Y = ScatterND(X, I, U)
+        W = Relu(Z)
+    }`;
+    assert shared_rows(source) == "refused at Y = ScatterND: it writes along a valid length, which takes one for every row";
+}
+
 test "the rows share their lengths where a node reads a valid length over no axis of the rows" {
     let source = `g (float[B, N] X, float[N] Z) => (float[B, N] W, float[N] Y) {
         W = Softmax<axis = 1>(X)

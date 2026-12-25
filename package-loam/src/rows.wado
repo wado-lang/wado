@@ -450,6 +450,12 @@ impl Judge {
             ArgMax(r) => self.masked(&x(), r.axis),
             Concat(axis) => self.joined(operation, *axis, checked),
             Gather(axis) => self.gathered(&x(), *axis),
+            Scatter(_) => self.scalar(
+                &x().axes[0].extent.poly(),
+                "it writes along a valid length, which takes one for every row",
+            ),
+            // One from the start adds up a prefix, which holds no padding.
+            RunningSum(run) => if run.reverse { self.masked(&x(), run.axis) } else { null },
             Slice(cuts) => self.sliced(&x(), &out, cuts),
             MatMul(right) => self.multiplied(operation, *right, &out, checked),
             Conv(_) | MaxPool(_) => null,

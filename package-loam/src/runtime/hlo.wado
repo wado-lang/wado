@@ -164,6 +164,15 @@ pub struct ScatterDims {
     pub index_vector_dim: i32,
 }
 
+/// Which elements a running sum adds up at each position: those along `axis`
+/// from its start to the position, or from the position to its end where it
+/// runs in `reverse`, the position's own left out where it is `exclusive`.
+pub struct Accumulation {
+    pub axis: i32,
+    pub exclusive: bool,
+    pub reverse: bool,
+}
+
 /// The attributes of a StableHLO `convolution` whose input and output are laid
 /// out batch, feature, then the spatial axes, and whose kernel is laid out
 /// output feature, input feature, then the spatial axes. `padding` holds each
@@ -398,16 +407,21 @@ pub affine trait Graph: Holds with _ {
         indices: &Self::Tensor<i64, I>,
         dims: &GatherDims,
     ) -> Self::Tensor<E, Out>;
-    /// StableHLO's `scatter` whose update computation returns the update, so
-    /// each element an update reaches is replaced. The specification leaves an
-    /// update outside the operand to the implementation; here it is dropped.
+    /// StableHLO's `scatter`: each element an update reaches is folded with it
+    /// by `fold`, accumulating as `reduce` does, or replaced where there is
+    /// none. The specification leaves an update outside the operand to the
+    /// implementation; here it is dropped.
     fn scatter<E: Element, D, I, U>(
         &mut self,
         operand: &Self::Tensor<E, D>,
         indices: &Self::Tensor<i64, I>,
         updates: &Self::Tensor<E, U>,
+        fold: Option<Fold>,
         dims: &ScatterDims,
     ) -> Self::Tensor<E, D>;
+    /// Each element the sum of the elements of `x` that `run` reads for it,
+    /// accumulating as `reduce` does.
+    fn running_sum<E: Element, Axes>(&mut self, x: &Self::Tensor<E, Axes>, run: &Accumulation) -> Self::Tensor<E, Axes>;
     fn convolution<E: Float, In, K, Out>(
         &mut self,
         x: &Self::Tensor<E, In>,
@@ -1086,7 +1100,7 @@ pub fn written_at<affine G: Graph, E: Element, A, B>(
             scatter_dims_to_operand_dims: [axis],
             index_vector_dim: 0,
         };
-        return g.scatter(a, at, b, &dims);
+        return g.scatter(a, at, b, null, &dims);
     }
     let r = rows_axis(rows, &g.extents_of(b), count);
     // Each row's index, then where its write starts along `axis`.
@@ -1099,7 +1113,7 @@ pub fn written_at<affine G: Graph, E: Element, A, B>(
         scatter_dims_to_operand_dims: [r, axis],
         index_vector_dim: 1,
     };
-    return g.scatter(a, &indices, b, &dims);
+    return g.scatter(a, &indices, b, null, &dims);
 }
 
 /// ONNX's `Range` of `count` elements: `start`, then `delta` apart, each a
@@ -1922,6 +1936,7 @@ impl Graph for CpuBackend {
         operand: &CpuTensor<E, D>,
         indices: &CpuTensor<i64, I>,
         updates: &CpuTensor<E, U>,
+        fold: Option<Fold>,
         dims: &ScatterDims,
     ) -> CpuTensor<E, D> {
         let [operand, indices, updates] = [
@@ -1949,7 +1964,8 @@ impl Graph for CpuBackend {
         } else {
             index_strides[dims.index_vector_dim];
         };
-        let mut data = operand.data;
+        // Each update inside the operand, and the element it reaches.
+        let mut reached: List<[i32, i32]> = [];
         let mut u = List::<i32>::filled(updates.extents.len(), 0);
         for let n of 0..<element_count(&updates.extents) {
             let mut index_base = 0;
@@ -1970,11 +1986,58 @@ impl Graph for CpuBackend {
                 at += position[a] as i32 * own[a];
             }
             if inside {
-                data[at] = updates.data[n];
+                reached.push([n, at]);
             }
             advance(&mut u, &updates.extents);
         }
-        return CpuTensor::Value(Tensor { data, extents: operand.extents });
+        let extents = operand.extents;
+        let Some(fold) = fold else {
+            let mut data = operand.data;
+            for let [n, at] of reached {
+                data[at] = updates.data[n];
+            }
+            return CpuTensor::Value(Tensor { data, extents });
+        };
+        let op = fold.binary();
+        if E::is_float() {
+            let mut wide = f32s_of(&operand.data);
+            for let [n, at] of reached {
+                wide[at] = binary_f32(op, wide[at], updates.data[n].cast_to::<f32>());
+            }
+            return CpuTensor::Value(Tensor { data: wide.into_iter().map(|v| E::from_f32(v)).collect(), extents });
+        }
+        let mut wide: List<i64> = operand.data.into_iter().map(|v| v.cast_to::<i64>()).collect();
+        for let [n, at] of reached {
+            wide[at] = binary_i64(op, wide[at], updates.data[n].cast_to::<i64>());
+        }
+        return CpuTensor::Value(Tensor { data: wide.into_iter().map(|v| E::from_i64(v)).collect(), extents });
+    }
+
+    fn running_sum<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, run: &Accumulation) -> CpuTensor<E, Axes> {
+        let x = &self.held(x);
+        let along = x.extents[run.axis];
+        let step = row_major_strides(&x.extents)[run.axis];
+        let mut data = x.data;
+        for let first of 0..<data.len() {
+            // Each lane is summed once, from the element it starts at.
+            if first / step % along != 0 {
+                continue;
+            }
+            let mut sum = 0.0 as f32;
+            let mut whole = 0 as i64;
+            for let i of 0..<along {
+                let at = first + step * if run.reverse { along - 1 - i } else { i };
+                let [before, whole_before] = [sum, whole];
+                if E::is_float() {
+                    sum += x.data[at].cast_to::<f32>();
+                    data[at] = E::from_f32(if run.exclusive { before } else { sum });
+                } else {
+                    whole += x.data[at].cast_to::<i64>();
+                    data[at] = E::from_i64(if run.exclusive { whole_before } else { whole });
+                }
+            }
+        }
+        return CpuTensor::Value(Tensor { data, extents: x.extents });
     }
 
     fn convolution<E: Float, In, K, Out>(
@@ -2407,7 +2470,7 @@ fn laid_out<E: Float, Axes>(x: &Tensor<E, Axes>, order: &List<i32>) -> Laid<E> {
 }
 
 /// A float tensor's elements widened to `f32`, which is exact for a half.
-fn f32s_of<E: Float>(data: &List<E>) -> List<f32> {
+fn f32s_of<E: Element>(data: &List<E>) -> List<f32> {
     let mut out = List::<f32>::with_capacity(data.len());
     for let v of *data {
         out.push(v.cast_to::<f32>());

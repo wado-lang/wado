@@ -1057,7 +1057,7 @@ test "a Pad, a Tile or a gather its operands do not fit stops the build" {
         ["Tile(X, Three)", "3 repeats are given for rank 2"],
         ["GatherElements(X, I)", "the data has rank 2 and the indices 1"],
         ["GatherElements <axis = 2> (X, J)", "axis 2 is outside rank 2"],
-        ["GatherND(X, J)", "a tuple indexes 3 axes of the 2 past the batch"],
+        ["GatherND(X, J)", "a tuple indexes 3 axes, and 2 are there to index"],
         ["GatherND <batch_dims = 1> (X, I)", "batch_dims 1 is not below both ranks, 2 and 1"],
     ] as List<[String, String]> {
         let source = `<ir_version: 8, opset_import: ["" : 19]> g (${inputs}) => (float[?, ?] Y)
@@ -1065,6 +1065,41 @@ test "a Pad, a Tile or a gather its operands do not fit stops the build" {
             Y = ${node}
         }`;
         assert y_axes(source).unwrap_err().contains(&reason), node;
+    }
+}
+
+test "a ScatterND and a CumSum keep every axis of the data" {
+    let given = "float[B, S, 4] X, int64[K, 1] Rows, float[K, S, 4] R, int64[K, 2] Pairs, float[K, 4] P, int64[K, 3] Full, float[K] F";
+    for let node of [
+        "ScatterND(X, Rows, R)", "ScatterND(X, Pairs, P)", "ScatterND <reduction = \"add\"> (X, Full, F)",
+        "CumSum <exclusive = 1, reverse = 1> (X, One)",
+    ] {
+        let source = `<ir_version: 8, opset_import: ["" : 18]> g (${given}) => (float[?, ?, ?] Y) <int64 One = {1}> {
+            Y = ${node}
+        }`;
+        assert y_axes(source) == Result::Ok("B=B,S=S,X2=4"), node;
+    }
+}
+
+test "a ScatterND or a CumSum its operands do not fit stops the build" {
+    let inputs = "float[2, 3] X, int64[4, 1] I, int64[4, 3] J, float[4, 3] U, float[4] V, float[4, 2] W, int64[4, 3] Z, int64 A";
+    for let [node, reason] of [
+        ["ScatterND(X, J, U)", "a tuple indexes 3 axes, and 2 are there to index"],
+        ["ScatterND(X, I, V)", "operand 2"],
+        ["ScatterND(X, I, W)", "3"],
+        ["ScatterND(X, I, Z)", "Z is i64 and X is f32"],
+        ["ScatterND(X, U, U)", "a tuple indexes 3 axes"],
+        ["ScatterND(X, V, U)", "a tuple indexes 4 axes"],
+        ["ScatterND <reduction = \"mean\"> (X, I, U)", "is mean, which is not supported"],
+        ["CumSum(X, A)", "operand A is computed at run time, and the build reads it"],
+        ["CumSum(X, Two)", "axis 2 is outside rank 2"],
+        ["CumSum(X, Both)", "Both holds 2 axes, and CumSum sums along one"],
+    ] as List<[String, String]> {
+        let source = `<ir_version: 8, opset_import: ["" : 18]> g (${inputs}) => (float[?, ?] Y) <int64 Two = {2}, int64[2] Both = {0, 1}> {
+            Y = ${node}
+        }`;
+        let refused = `${y_axes(source).unwrap_err()}`;
+        assert refused.contains(&reason), node;
     }
 }
 
