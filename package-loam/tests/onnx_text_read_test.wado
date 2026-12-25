@@ -1,18 +1,7 @@
 //! What the reader takes out of a graph, on the forms a real model carries.
 
-use {
-    Attr,
-    AttrError,
-    Decomposed,
-    Dim,
-    Elements,
-    Graph,
-    Known,
-    Node,
-    Rank,
-    ReadError,
-    Stored,
-} from "../src/graph.wado";
+use { Attr, AttrError, Dim, Elements, Graph, Known, Node, Rank, ReadError, Stored } from "../src/graph.wado";
+use { Decomposed } from "../src/function/body.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use { read } from "../src/onnx_text.wado";
 
@@ -458,8 +447,8 @@ test "a node given fewer operands than its form takes stops the read" {
 }
 
 test "an operator Loam does not lower is read with whatever attributes it carries" {
-    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = CumSum <axis = 0, gamma = 3> (X) }`).unwrap();
-    assert g.nodes[0].op == OnnxOp::CumSum;
+    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = Det <axis = 0, gamma = 3> (X) }`).unwrap();
+    assert g.nodes[0].op == OnnxOp::Det;
 }
 
 test "a negative dimension names the tensor, as the protobuf reader does" {

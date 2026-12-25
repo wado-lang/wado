@@ -430,6 +430,32 @@ fn cases() -> Vec<(&'static str, Vec<Node>)> {
                 &[],
             )],
         ),
+        (
+            "ScatterLast",
+            vec![
+                node(
+                    "ReduceMax",
+                    &["W"],
+                    &["Most"],
+                    &[("keepdims", Attr::Int(0))],
+                ),
+                node(
+                    "ScatterND",
+                    &["X", "MinusOne", "Most"],
+                    &["ScatterLast"],
+                    &[],
+                ),
+            ],
+        ),
+        (
+            "CumSumFromEnd",
+            vec![node(
+                "CumSum",
+                &["P", "ScalarZero"],
+                &["CumSumFromEnd"],
+                &[("exclusive", Attr::Int(1)), ("reverse", Attr::Int(1))],
+            )],
+        ),
     ]
 }
 

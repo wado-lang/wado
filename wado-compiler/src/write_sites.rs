@@ -95,7 +95,7 @@ impl<F: FnMut(WriteSite<'_>)> Sites<'_, F> {
             return true;
         };
         self.sem
-            .referenced_symbol_at(ident.id)
+            .referenced_symbol_at(ident.name_id())
             .is_some_and(|symbol| {
                 matches!(symbol.kind, SymbolKind::Variable(_) | SymbolKind::Global(_))
             })

@@ -1339,6 +1339,279 @@ mod tests {
         assert_eq!(out[0].1, a.replace("Dot", "Point"));
     }
 
+    /// Rename the declaration `old` names, once from each place that spells it.
+    /// Every rename must reach all of them, and nothing else: `files` spell
+    /// `old` for that declaration alone.
+    fn renames_everywhere(files: &[(&str, &str)], old: &str) {
+        let new = "renamed";
+        let expected: Vec<(String, String)> = files
+            .iter()
+            .filter(|(_, text)| text.contains(old))
+            .map(|(path, text)| {
+                let path = path.trim_start_matches('.');
+                (format!("file://{path}"), text.replace(old, new))
+            })
+            .collect();
+        assert!(!expected.is_empty(), "no file spells `{old}`");
+        for (path, text) in files {
+            for (start, _) in text.match_indices(old) {
+                let (line, column) = byte_line_column(text, start);
+                let mut out = rename(files, &at(path, line, column), new)
+                    .unwrap_or_else(|e| panic!("`{old}` from {path}:{line}:{column}: {e}"));
+                out.sort();
+                assert_eq!(out, expected, "`{old}` from {path}:{line}:{column}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_type_declaration() {
+        let a = "pub struct Dot { pub x: i32 }
+pub variant Shape { Round(i32), Blank }
+pub enum Hue { Red, Green }
+pub flags Perms { Read, Write }
+pub type Metres = f64;
+impl Dot { pub fn make() -> Dot { return Dot { x: 1 }; } }
+pub fn shape(s: &Shape) -> i32 { return match s { Shape::Round(n) => *n, _ => 0 }; }
+pub fn hue() -> Hue { return Hue::Red; }
+pub fn perms() -> Perms { return Perms::Read | Perms::none(); }
+pub fn metres(m: Metres) -> List<Metres> { return [m, 1.0 as Metres]; }
+pub fn inner() -> i32 {
+    struct Local { n: i32 }
+    let l = Local { n: 1 };
+    return l.n;
+}
+";
+        let b = "use { Dot, Shape, Hue, Perms, Metres } from \"./a.wado\";
+use ns from \"./a.wado\";
+pub fn dot(d: &Dot) -> ns::Dot { return ns::Dot { x: d.x }; }
+pub fn shape() -> Shape { return ns::Shape::Blank; }
+pub fn blank(s: &Shape) -> bool { return s matches { ns::Shape::Blank }; }
+pub fn made() -> i32 { return Dot::make().x + ns::Dot::make().x; }
+pub fn dots(ds: [..Dot]) -> i32 { return ds.len(); }
+pub fn hue(h: Hue) -> bool { return h == ns::Hue::Green; }
+pub fn perms(p: &Perms) -> ns::Perms { return *p; }
+pub fn metres() -> Metres { return 2.0; }
+";
+        let files = [("./a.wado", a), ("./b.wado", b)];
+        for old in ["Dot", "Shape", "Hue", "Perms", "Metres"] {
+            renames_everywhere(&files, old);
+        }
+        renames_everywhere(&[("./a.wado", a)], "Local");
+    }
+
+    #[test]
+    fn a_generic_type_through_every_turbofish() {
+        let a = "pub struct Cell<T> { pub held: T }
+pub variant Choice<T> { One(T), Nothing }
+pub trait Make with () { fn make() -> Self; }
+impl<T> Cell<T> {
+    pub fn new(held: T) -> Cell<T> { return Cell { held }; }
+    pub fn get(&self) -> T { return self.held; }
+}
+impl Make for i32 { fn make() -> i32 { return 1; } }
+impl Make for Cell<i32> { fn make() -> Cell<i32> { return Cell::<i32>::new(Make::<Self = i32>::make()); } }
+pub fn cells() -> i32 {
+    let a = Cell::<i32> { held: 1 };
+    let b = Cell::new(2);
+    let c = Make::<Self = Cell<i32>>::make();
+    return Cell::get(&a) + Cell::<i32>::get(&b) + c.get();
+}
+pub fn choices() -> List<Choice<i32>> {
+    return [Choice::<i32>::One(1), Choice::One::<i32>(2), Choice::<i32>::Nothing, Choice::Nothing];
+}
+";
+        let b = "use { Make } from \"./a.wado\";
+use ns from \"./a.wado\";
+pub fn cells() -> i32 {
+    let a = ns::Cell::<i32> { held: 1 };
+    let b = ns::Cell::<i32>::new(2);
+    return a.get() + ns::Cell::new(3).get() + b.get() + ns::Make::<Self = i32>::make();
+}
+pub fn choice() -> ns::Choice<i32> { return ns::Choice::<i32>::One(1); }
+";
+        for old in ["Cell", "Choice", "Make", "new", "One", "Nothing"] {
+            renames_everywhere(&[("./a.wado", a), ("./b.wado", b)], old);
+        }
+    }
+
+    #[test]
+    fn every_member_of_a_type() {
+        let a = "pub variant Shape { Round(i32), Blank }
+pub flags Perms { Read, Write }
+pub struct Dot { pub x: i32 }
+impl Dot {
+    pub const ZERO: i32 = 0;
+    pub fn origin() -> Dot { return Dot { x: Dot::ZERO }; }
+    pub fn moved(&self, by: i32) -> Dot { return Dot { x: self.x + by }; }
+}
+pub fn area(s: &Shape) -> i32 {
+    if let Round(n) = s { return *n; }
+    return match s { Shape::Round(n) => *n, _::Blank => Dot::ZERO };
+}
+pub fn both() -> Perms { return Perms::Read | Perms::Write; }
+";
+        let b = "use { Dot, Shape } from \"./a.wado\";
+use ns from \"./a.wado\";
+pub fn far() -> i32 { return Dot::origin().moved(1).x + ns::Dot::origin().moved(Dot::ZERO).x; }
+pub fn round() -> Shape { return Shape::Round(ns::Dot::ZERO); }
+pub fn blank() -> Shape { return ns::Shape::Blank; }
+pub fn read() -> ns::Perms { return ns::Perms::Read; }
+";
+        for old in ["Round", "Blank", "Read", "ZERO", "origin", "moved"] {
+            renames_everywhere(&[("./a.wado", a), ("./b.wado", b)], old);
+        }
+    }
+
+    #[test]
+    fn every_value_binding() {
+        let a = "pub global LIMIT: i32 = 3;
+pub fn pick<Item: Eq>(first: Item, other: &Item) -> Item {
+    assert first == *other;
+    return first;
+}
+pub fn walk(xs: List<i32>, opt: Option<i32>) -> i32 {
+    let mut total = 0;
+    for let elem of xs { if elem > LIMIT { total += elem; } }
+    for let mut idx = 0; idx < 3; idx += 1 { total += idx; }
+    let twice = |arg: i32| arg * 2;
+    let bound = match opt { Some(held) => held + 1, null => 0 };
+    if let Some(seen) = opt && seen > 1 { total += seen; }
+    return twice(total) + bound;
+}
+pub fn swap<Head, ..Rest: Default>(t: [Head, ..Rest]) -> [..Rest, Head] {
+    let made: [..Rest] = [..Rest::default()];
+    return [..made, t.0];
+}
+pub fn blank<Kind: Default>() -> Kind { return Kind::default(); }
+pub fn relay<effect Perform>(f: fn() with Perform) with Perform { f(); }
+pub fn keep<affine Held>(h: Held) -> Held { return move h; }
+";
+        let b = "use { LIMIT } from \"./a.wado\";
+use ns from \"./a.wado\";
+pub fn cap() -> i32 { return LIMIT + ns::LIMIT; }
+";
+        renames_everywhere(&[("./a.wado", a), ("./b.wado", b)], "LIMIT");
+        for old in [
+            "Item", "first", "other", "xs", "opt", "total", "elem", "idx", "twice", "arg", "bound",
+            "held", "seen", "Head", "Rest", "Kind", "Perform", "Held",
+        ] {
+            renames_everywhere(&[("./a.wado", a)], old);
+        }
+    }
+
+    /// Whatever its head says of effects: a head that says nothing still
+    /// declares the name where it is written.
+    #[test]
+    fn a_trait_under_every_head() {
+        for head in ["", " with ()", " with _"] {
+            let a = format!(
+                "pub trait Area{head} {{ fn size(&self) -> i32; }}
+pub trait Solid: Area{head} {{ fn mass(&self) -> i32; }}
+struct P {{}}
+impl Area for P {{ fn size(&self) -> i32 {{ return 1; }} }}
+pub fn f<T: Area>(t: &T) -> i32 with _ {{ return t.size(); }}
+"
+            );
+            let b = "use { Area } from \"./a.wado\";
+use ns from \"./a.wado\";
+struct Q {}
+impl ns::Area for Q { fn size(&self) -> i32 { return 2; } }
+fn h(q: &Q) -> i32 { return Area::size(q) + ns::Area::size(q); }
+pub fn g<T: Area, U: ns::Area>(t: &T, u: &U) -> i32 with _ { return t.size() + u.size(); }
+";
+            renames_everywhere(&[("./a.wado", &a), ("./b.wado", b)], "Area");
+        }
+    }
+
+    #[test]
+    fn an_associated_type_with_every_binding_and_projection() {
+        let a = "pub trait Source with () {
+    type Item: Eq;
+    fn get(&self) -> Self::Item;
+    fn twice(&self) -> [Self::Item, Self::Item] { return [self.get(), self.get()]; }
+}
+pub trait Wide: Source with () { fn wide(&self) -> List<Self::Item>; }
+pub struct A {}
+pub struct B<T> { t: T }
+impl Source for A {
+    type Item = i32;
+    fn get(&self) -> Self::Item {
+        let one: Self::Item = 1;
+        return one;
+    }
+}
+impl<T: Eq> Source for B<T> { type Item = T; fn get(&self) -> T { return self.t; } }
+pub fn read<S: Source>(s: &S) -> S::Item { let got: S::Item = s.get(); return got; }
+pub fn sum<S: Source<Item = i32>>(s: &S) -> i32 { return s.get() + 1; }
+pub fn less<S: Source<Item: Ord>>(s: &S) -> bool { return s.get() < s.get(); }
+";
+        let b = "use { Source } from \"./a.wado\";
+struct C {}
+impl Source for C { type Item = bool; fn get(&self) -> Self::Item { return true; } }
+pub fn all<S: Source>(s: List<S>) -> List<S::Item> {
+    let mut out: List<S::Item> = [];
+    for let one of s { out.push(one.get()); }
+    return out;
+}
+";
+        renames_everywhere(&[("./a.wado", a), ("./b.wado", b)], "Item");
+    }
+
+    #[test]
+    fn an_interface_with_its_handlers_and_dispatches() {
+        let a = "pub interface Ticker { fn tick() -> i32; }
+struct Fixed { at: i32 }
+impl Ticker for Fixed { fn tick(&mut self) -> i32 { resume self.at } }
+pub fn twice() -> i32 with Ticker { return Ticker::tick() * 2; }
+pub fn run() -> i32 {
+    let mut fixed = Fixed { at: 1 };
+    let mut out = 0;
+    with Ticker => &mut fixed do { out = twice(); }
+    return out;
+}
+";
+        let b = "use { Ticker } from \"./a.wado\";
+use ns from \"./a.wado\";
+pub fn once() -> i32 with Ticker { return ns::Ticker::tick(); }
+pub fn each(f: fn() -> i32 with Ticker) -> i32 with Ticker { return f(); }
+pub trait Beat with Ticker { fn beat(&self) -> i32; fn rest(&self) -> i32; }
+";
+        renames_everywhere(&[("./a.wado", a), ("./b.wado", b)], "Ticker");
+    }
+
+    #[test]
+    fn a_function_through_a_namespace() {
+        let a = "pub fn double(n: i32) -> i32 { return n * 2; }\n";
+        let b = "use ns from \"./a.wado\";
+pub fn call() -> i32 { return ns::double(1); }
+pub fn value() -> i32 {
+    let f: fn(i32) -> i32 = ns::double;
+    return f(1);
+}
+";
+        renames_everywhere(&[("./a.wado", a), ("./b.wado", b)], "double");
+    }
+
+    /// The trait keeps its method's clauses in a method of its own, which
+    /// repeats the parameters they read.
+    #[test]
+    fn a_parameter_a_contract_reads() {
+        let a = "pub trait Pick with () {
+    fn pick(&self, index: i32) -> i32
+        contract index >= 0, \"in range\";
+}
+pub fn half(num: i32) -> i32
+    contract num % 2 == 0
+{
+    return num / 2;
+}
+";
+        for old in ["index", "num"] {
+            renames_everywhere(&[("./a.wado", a)], old);
+        }
+    }
+
     #[test]
     fn an_interface_operation_with_its_handler() {
         let a = "interface Tick { fn tick() -> i32; }\nstruct H {}\nimpl Tick for H { fn tick(&mut self) -> i32 { resume 1 } }\nfn f() -> i32 {\n    let mut h = H {};\n    with Tick => &mut h do { return Tick::tick(); }\n}\n";

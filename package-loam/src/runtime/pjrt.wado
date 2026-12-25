@@ -6,6 +6,7 @@ use { HashMap, HashSet } from "core:collections";
 use { LinearArray } from "core:linear";
 use { Analysis, Buffer, ElementType, Executable, PjrtHost } from "wado-lang:pjrt";
 use {
+    Accumulation,
     Backend,
     Binary,
     Comparison,
@@ -747,9 +748,20 @@ impl Graph for PjrtBackend {
         operand: &Located<E, D>,
         indices: &Located<i64, I>,
         updates: &Located<E, U>,
+        fold: Option<Fold>,
         dims: &ScatterDims,
     ) -> Located<E, D> with PjrtHost {
-        return hosted(self.cpu.scatter(&self.on_cpu(operand), &self.on_cpu(indices), &self.on_cpu(updates), dims));
+        return hosted(
+            self.cpu.scatter(&self.on_cpu(operand), &self.on_cpu(indices), &self.on_cpu(updates), fold, dims),
+        );
+    }
+
+    fn running_sum<E: Element, Axes>(
+        &mut self,
+        x: &Located<E, Axes>,
+        run: &Accumulation,
+    ) -> Located<E, Axes> with PjrtHost {
+        return hosted(self.cpu.running_sum(&self.on_cpu(x), run));
     }
 
     fn convolution<E: Float, In, K, Out>(

@@ -1,7 +1,7 @@
 //! The operator forms the reader checks nodes against.
 
 use { HashMap } from "core:collections";
-use { LOWERED } from "../src/graph.wado";
+use { LOWERED } from "../src/function.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use { OPERATORS, declared_attributes, onnx_op, operator_form } from "../src/schema.wado";
 
@@ -149,6 +149,16 @@ global READ: HashMap<String, List<String>> = {
     BatchNormalization: ["consumed_inputs", "epsilon", "is_test", "momentum", "spatial", "training_mode"],
     DepthToSpace: ["blocksize", "mode"],
     SpaceToDepth: ["blocksize", "mode"],
+    Pad: ["mode", "paddings", "pads", "value"],
+    Tile: [],
+    GatherElements: ["axis"],
+    GatherND: ["batch_dims"],
+    ScatterND: ["reduction"],
+    ScatterElements: ["axis", "reduction"],
+    Scatter: ["axis"],
+    TensorScatter: ["axis", "mode"],
+    ReverseSequence: ["batch_axis", "time_axis"],
+    CumSum: ["exclusive", "reverse"],
     "com.microsoft.SkipSimplifiedLayerNormalization": ["epsilon"],
     "com.microsoft.GroupQueryAttention": [
         "causal", "do_rotary", "k_norm_epsilon", "k_quant_type", "kv_cache_bit_width", "kv_num_heads",

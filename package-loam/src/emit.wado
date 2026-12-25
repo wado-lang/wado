@@ -218,6 +218,7 @@ impl Prepared {
         let held_symbols = Symbols::of(
             &self.carriers,
             &self.names,
+            checked.counts,
             |input, axis| `backend.extents_of(${*input})[${axis}]`,
         );
         let mut symbols = held_symbols.padded(&self.padded, &self.padded_grown(), &self.conditions, &self.names);
@@ -273,7 +274,7 @@ impl Prepared {
         let per_row = built.per_row;
         // A past is held in the cache, at its capacity.
         let cached: List<String> = crossing.cached.into_iter().map(|t| names.get(&t)).collect();
-        let host_symbols = Symbols::of(&self.carriers, names, |input, axis| if cached.contains(input) {
+        let host_symbols = Symbols::of(&self.carriers, names, checked.counts, |input, axis| if cached.contains(input) {
             `backend.extents_of(&cache.${*input})[${axis}]`;
         } else {
             `${*input}.extents[${axis}]`;
@@ -1837,7 +1838,7 @@ fn emit_least_extents(
     arguments: &ProgramArguments,
     per_row: bool,
 ) -> Result<(), EmitError> {
-    let mut symbols = Symbols::at_one(carriers, names);
+    let mut symbols = Symbols::at_one(carriers, names, checked.counts);
     symbols.derive_owed(grown);
     let mut lines: List<String> = [];
     let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, &EntryLengths::Given)?;

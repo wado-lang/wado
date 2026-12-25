@@ -1,0 +1,106 @@
+//! Reading a graph written at an older opset as the newest one defines it.
+
+use { is_lowered } from "./function.wado";
+use { Attr, AttrError, Graph, Node, at_node, counted, default_holder, is_default_domain } from "./graph.wado";
+use { operator_form } from "./schema.wado";
+
+/// The version a model imports the default domain at, from `(domain, version)`
+/// pairs.
+pub fn default_opset(imports: &List<[String, i64]>) -> Option<i64> {
+    for let [domain, version] of *imports {
+        if is_default_domain(&domain) {
+            return Option::Some(version);
+        }
+    }
+    return null;
+}
+
+/// `nodes` as the current opset defines them, read from `opset`'s definitions.
+/// A graph naming no opset is read as the current one. An absent attribute
+/// whose default the current form changes, or gives none, takes `opset`'s
+/// default. Arithmetic keeps its `axis` only where it aligns B at it, as before
+/// opset 7 with `broadcast`, which no later opset spells. A subgraph is read at
+/// its model's opset.
+pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, String> {
+    let mut out: List<Node> = [];
+    for let read of nodes {
+        form_checked(&read, opset)?;
+        let node = Node { ..read, attrs: defaults_kept(&read, opset, upgraded_subgraphs(read.attrs, opset)?) };
+        let broadcasts = operator_form(node.op, opset) matches { Some(f) && f.attribute(&"broadcast") matches { Some(_) } };
+        if broadcasts && node.attr("axis") matches { Some(_) } {
+            let aligns = node.int_attr_at("broadcast", opset).map_err(|e| at_node(&node, e))? != 0;
+            if !aligns {
+                out.push(Node { ..node, attrs: node.attrs.into_iter().filter(|a| a.name != "axis").collect() });
+                continue;
+            }
+        }
+        out.push(node);
+    }
+    return Result::Ok(out);
+}
+
+/// `attrs` and each default `node`'s form at `opset` gives an attribute it
+/// leaves absent, where the newest form does not declare it with that default.
+fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Attr> {
+    let mut kept = attrs;
+    let [Some(read), Some(newest)] = [
+        operator_form(node.op, opset),
+        operator_form(node.op, null),
+    ] else {
+        return kept;
+    };
+    for let a of &read.attributes {
+        if node.attr(a.name) matches { Some(_) } {
+            continue;
+        }
+        let Some(values) = a.default else {
+            continue;
+        };
+        if !newest.attribute(&a.name) matches { Some(n) && n.default == Option::Some(values) } {
+            kept.push(default_holder(a, values));
+        }
+    }
+    return kept;
+}
+
+/// `node`, refused where its operator has no form at `opset`, or a form that
+/// does not declare one of its attributes, or takes another count of operands
+/// or outputs than it has. Every lowered operator has a form at the newest
+/// opset, so a model naming none finds one.
+fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
+    if !is_lowered(node.op) {
+        return Result::Ok(());
+    }
+    let Some(form) = operator_form(node.op, opset) else {
+        return Result::Err(`${node.site()}: no form of the operator is defined at opset ${opset.unwrap()}`);
+    };
+    for let a of &node.attrs {
+        if form.attribute(&a.name) matches { null } {
+            return Result::Err(at_node(node, AttrError { attr: a.name, reason: `is not one ${form} takes` }));
+        }
+    }
+    for let [noun, given, [fewest, most]] of [
+        ["operand", node.inputs.len(), form.inputs],
+        ["output", node.outputs.len(), form.outputs],
+    ] as List<[String, i32, [i32, i32]]> {
+        if given < fewest {
+            return Result::Err(`${node.site()}: ${form} takes at least ${counted(fewest, noun)} and was given ${given}`);
+        }
+        if most >= 0 && given > most {
+            return Result::Err(`${node.site()}: ${form} takes at most ${counted(most, noun)} and was given ${given}`);
+        }
+    }
+    return Result::Ok(());
+}
+
+fn upgraded_subgraphs(attrs: List<Attr>, opset: Option<i64>) -> Result<List<Attr>, String> {
+    let mut out: List<Attr> = [];
+    for let a of attrs {
+        let Some(g) = a.graph else {
+            out.push(a);
+            continue;
+        };
+        out.push(Attr { ..a, graph: Option::Some(Graph { ..g, nodes: upgraded(g.nodes, opset)?, opset }) });
+    }
+    return Result::Ok(out);
+}

@@ -22,6 +22,8 @@
     clippy::similar_names
 )]
 
+mod indexing;
+
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
@@ -316,11 +318,13 @@ fn rounds_nothing(node: &Node) -> bool {
         "Abs" | "And" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr" | "BitwiseXor"
         | "Cast" | "CastLike" | "Ceil" | "Clip" | "Concat" | "Constant" | "ConstantOfShape"
         | "DepthToSpace" | "Dropout" | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather"
-        | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
-        | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "Min" | "Mod" | "Neg" | "Not"
-        | "Or" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape" | "Round" | "Shape" | "Shrink"
-        | "Sign" | "Size" | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "ThresholdedRelu"
-        | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
+        | "GatherElements" | "GatherND" | "GlobalMaxPool" | "Greater" | "GreaterOrEqual"
+        | "Hardmax" | "Identity" | "IsInf" | "IsNaN" | "Less" | "LessOrEqual" | "Max"
+        | "MaxPool" | "Min" | "Mod" | "Neg" | "Not" | "Or" | "Pad" | "ReduceMax" | "ReduceMin"
+        | "Relu" | "Reshape" | "ReverseSequence" | "Round" | "Scatter" | "Shape" | "Shrink"
+        | "Sign" | "Size" | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "TensorScatter"
+        | "ThresholdedRelu" | "Tile" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
+        "ScatterElements" | "ScatterND" => node.attr("reduction").is_none(),
         "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
         _ => false,
     }
@@ -1006,19 +1010,18 @@ fn floor_mod_exact(_: &Spec, given: &Named) -> Values {
 /// The dims of the operands `A` and `B` `given` names, which share them, and
 /// their elements.
 fn paired(given: &Named) -> (Vec<i64>, [&Elements; 2]) {
-    let operand = |name: &str| {
-        let (_, t) = given
-            .iter()
-            .find(|(n, _)| n == name)
-            .expect("the case feeds A and B");
-        t
-    };
-    let [a, b] = [operand("A"), operand("B")];
+    let [(a, x), (b, y)] = [operand(given, "A"), operand(given, "B")];
     assert_eq!(a.dims, b.dims, "the case broadcasts nothing");
-    let [Some(x), Some(y)] = [&a.values, &b.values] else {
-        panic!("every operand is valued")
-    };
     (a.dims.clone(), [x, y])
+}
+
+/// The operand `name`, which `given` holds, and its elements.
+fn operand<'a>(given: &'a Named, name: &str) -> (&'a T, &'a Elements) {
+    let (_, t) = given
+        .iter()
+        .find(|(n, _)| n == name)
+        .expect("the case feeds the operand");
+    (t, t.values.as_ref().expect("the operand is valued"))
 }
 
 /// `BitShift` at opset 28, which onnxruntime does not run, over `A` and `B`
@@ -1081,11 +1084,7 @@ fn shift_exact(c: &Spec, given: &Named) -> Values {
 
 /// The operand `A` a case feeds, and its elements.
 fn only_operand(given: &Named) -> (&T, &Elements) {
-    let (_, a) = given
-        .iter()
-        .find(|(n, _)| n == "A")
-        .expect("the case feeds A");
-    (a, a.values.as_ref().expect("A is valued"))
+    operand(given, "A")
 }
 
 /// `Expm1`, "`exp(x) - 1` element-wise", or `Log1p`, "`ln(1 + x)`", which
@@ -1123,29 +1122,21 @@ fn near_zero_exact(c: &Spec, given: &Named) -> Values {
 /// onnxruntime drops that cast on the way to the second.
 fn half_group_normalization_exact(_: &Spec, given: &Named) -> Values {
     let half = |v: f64| f64::from(f16::from_f64(v));
-    let operand = |name: &str| {
-        let (_, t) = given
-            .iter()
-            .find(|(n, _)| n == name)
-            .expect("the case feeds A and holds C and B");
-        t.values.as_ref().expect("every operand is valued").floats()
-    };
-    let (a, _) = only_operand(given);
+    let (a, values) = operand(given, "A");
+    let [scale, bias] = ["C", "B"].map(|name| operand(given, name).1.floats());
     let [batch, channels, length] = a.dims[..] else {
         panic!("A has three axes")
     };
     let group = (channels / 2 * length) as usize;
     let mut data = Vec::new();
-    for (g, x) in operand("A").chunks(group).enumerate() {
+    for (g, x) in values.floats().chunks(group).enumerate() {
         let n = group as f64;
         let mean = x.iter().sum::<f64>() / n;
         let variance = x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n;
         for (at, v) in x.iter().enumerate() {
             let channel = g % 2 * (channels as usize / 2) + at / length as usize;
             let normalized = half((v - mean) / (variance + 1e-5).sqrt());
-            data.push(half(
-                half(normalized * operand("C")[channel]) + operand("B")[channel],
-            ));
+            data.push(half(half(normalized * scale[channel]) + bias[channel]));
         }
     }
     assert_eq!(data.len(), (batch * channels * length) as usize);
@@ -3530,6 +3521,119 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .opset(28)
         .exact(space_to_depth_exact),
+    );
+
+    // `A` padded by the operand `P`, and by what `inits` adds.
+    let padded = |opset: i64, a: T, pads: &[i64], attrs: &[(&str, Attr)], more: &[(&str, T)]| {
+        let mut inits = vec![("P", int64(&[pads.len() as i64], pads))];
+        inits.extend_from_slice(more);
+        let names: Vec<&str> = ["A", "P", "V", "X"]
+            .into_iter()
+            .map(|n| {
+                if n == "A" || inits.iter().any(|(given, _)| *given == n) {
+                    n
+                } else {
+                    ""
+                }
+            })
+            .collect();
+        let last = names.iter().rposition(|n| !n.is_empty()).unwrap();
+        Spec::new(&[("A", a)], one("Pad", &names[..=last], attrs))
+            .inits(&inits)
+            .opset(opset)
+    };
+    let mode = |name: &str| ("mode", s(name));
+    add(
+        "PadByAttributes",
+        reduction(
+            "Pad",
+            2,
+            float(&[2, 3]),
+            &[("pads", ints(&[0, 2, 1, 1])), ("value", f(1.5))],
+        ),
+    );
+    add(
+        "PadZeros",
+        padded(13, float(&[2, 3, 2]), &[1, 0, 2, 0, 0, 1], &[], &[]),
+    );
+    add(
+        "PadValueOnOneAxis",
+        padded(
+            18,
+            float(&[2, 3, 2]),
+            &[2, 1],
+            &[],
+            &[("V", floats(&[], &[1.5])), ("X", int64(&[1], &[-2]))],
+        ),
+    );
+    // A negative pad removes elements.
+    add(
+        "PadCrops",
+        padded(13, float(&[3, 4]), &[-1, 2, 1, -2], &[], &[]),
+    );
+    add(
+        "PadInt64",
+        padded(
+            13,
+            int64(&[2, 2], &[1, -2, 3, 4]),
+            &[1, 0, 0, 1],
+            &[],
+            &[("V", int64(&[], &[-7]))],
+        )
+        .out(INT64),
+    );
+    add(
+        "PadReflect",
+        padded(13, float(&[3, 4]), &[2, 1, 1, 3], &[mode("reflect")], &[]),
+    );
+    add(
+        "PadEdge",
+        padded(13, float(&[3, 4]), &[2, 1, 1, 3], &[mode("edge")], &[]),
+    );
+    // More on each side than the axis holds.
+    add(
+        "PadWrap",
+        padded(19, float(&[2, 3]), &[1, 4, 3, 5], &[mode("wrap")], &[]),
+    );
+
+    // Elements removed on one side and added on the other.
+    add(
+        "PadWrapCrops",
+        padded(19, float(&[2, 5]), &[0, -1, 0, 2], &[mode("wrap")], &[]),
+    );
+
+    let tiled = |a: T, repeats: &[i64]| {
+        Spec::new(&[("A", a)], one("Tile", &["A", "R"], &[]))
+            .inits(&[("R", int64(&[repeats.len() as i64], repeats))])
+    };
+    add("Tile", tiled(float(&[2, 3]), &[2, 3]));
+    add("TileMiddle", tiled(float(&[2, 3, 2]), &[1, 2, 1]));
+    add("TileOnce", tiled(float(&[2, 3]), &[1, 1]));
+
+    indexing::cases(&mut add);
+
+    let accumulated = |a: T, axis: i64, attrs: &[(&str, Attr)]| {
+        Spec::new(&[("A", a)], one("CumSum", &["A", "X"], attrs))
+            .inits(&[("X", int64(&[], &[axis]))])
+    };
+    let [exclusive, reverse] = [("exclusive", i(1)), ("reverse", i(1))];
+    add("CumSum", accumulated(float(&[3, 4]), 0, &[]));
+    add("CumSumLast", accumulated(float(&[2, 3, 4]), -1, &[]));
+    add(
+        "CumSumExclusive",
+        accumulated(float(&[2, 3, 4]), 1, std::slice::from_ref(&exclusive)),
+    );
+    add(
+        "CumSumReverse",
+        accumulated(float(&[3, 4]), 1, std::slice::from_ref(&reverse)),
+    );
+    add(
+        "CumSumExclusiveReverse",
+        accumulated(float(&[3, 4]), 0, &[exclusive, reverse]),
+    );
+    add(
+        "CumSumInt64",
+        accumulated(int64(&[2, 3], &[1, 1, 0, 1 << 40, 1, 1]), 1, &[]).out(INT64),
     );
 
     cases

@@ -243,6 +243,8 @@ internal struct Symbols {
     order: List<String>,
     requires: HashMap<String, List<String>>,
     used: HashSet<String>,
+    /// `Checked.counts`, of the graph the symbols are of.
+    counts: List<Poly>,
     params: BuildParams = BuildParams {},
     /// Where each row holds lengths of its own, the rows: a valid length is
     /// then a value of `[Slots]`, one per row.
@@ -342,13 +344,19 @@ impl Symbols {
 
     /// The symbols `carriers` bind, each read from its input's extent as
     /// `extent` spells it, given the input's identifier and the axis.
-    internal fn of(carriers: &List<Carrier>, names: &Names, extent: fn(&String, i32) -> String) -> Symbols {
+    internal fn of(
+        carriers: &List<Carrier>,
+        names: &Names,
+        counts: List<Poly>,
+        extent: fn(&String, i32) -> String,
+    ) -> Symbols {
         let mut symbols = Symbols {
             idents: HashMap::<String, String>::new(),
             sources: HashMap::<String, String>::new(),
             order: [],
             requires: HashMap::<String, List<String>>::new(),
             used: HashSet::<String>::new(),
+            counts,
         };
         for let c of *carriers {
             let Solved { symbol, coefficient, rest, .. } = c.solved;
@@ -370,8 +378,8 @@ impl Symbols {
     }
 
     /// The symbols `carriers` bind, each bound to 1.
-    internal fn at_one(carriers: &List<Carrier>, names: &Names) -> Symbols {
-        let mut symbols = Symbols::of(carriers, names, |_, _| "1");
+    internal fn at_one(carriers: &List<Carrier>, names: &Names, counts: List<Poly>) -> Symbols {
+        let mut symbols = Symbols::of(carriers, names, counts, |_, _| "1");
         for let c of *carriers {
             symbols.sources[c.solved.symbol] = "1 as i64";
             symbols.requires[c.solved.symbol] = [];
@@ -442,7 +450,7 @@ impl Symbols {
     /// Why the run cannot compute `p`, where it cannot: in `i64`, from the
     /// symbols the inputs bind.
     fn computable(&self, p: &Poly) -> Result<(), EmitError> {
-        if !p.fits_i64() {
+        if !p.fits_i64(&self.counts) {
             builtin::cold_path();
             return Result::Err(EmitError::Wide(*p));
         }

@@ -497,9 +497,8 @@ impl AstVisitor<'_> for SpanCollector {
             self.spans.insert(bound.name_span.start, token_type::TYPE);
             // `Output` in `Builder<Output = T>` and `Builder<Output: Eq>`
             // names an associated type.
-            let pinned = bound.assoc_types.iter().map(|assoc| assoc.span);
-            for span in pinned.chain(bound.assoc_bounds.iter().map(|assoc| assoc.span)) {
-                self.spans.insert(span.start, token_type::TYPE);
+            for assoc in bound.assoc_names() {
+                self.spans.insert(assoc.span.start, token_type::TYPE);
             }
         }
         ast::walk_trait_bounds(self, bounds);

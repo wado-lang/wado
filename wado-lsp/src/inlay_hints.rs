@@ -187,17 +187,7 @@ impl<'a> HintCollector<'a> {
             Expr::Ident(i) => i,
             _ => return None,
         };
-        // The use→def edge is keyed on the `IdentExpr` id for bare paths
-        // (`add`) and on the trailing path segment id for qualified paths
-        // (`Point::at`, `ns::add`). Try both, preferring the segment when
-        // the path is qualified — that matches how `resolve_ident` /
-        // `resolve_call` record the edge.
-        let trailing_id = ident.segments.last().map_or(ident.id, |seg| seg.id);
-        let def_key = self
-            .ctx
-            .sem
-            .referenced_symbol(trailing_id)
-            .or_else(|| self.ctx.sem.referenced_symbol(ident.id))?;
+        let def_key = self.ctx.sem.referenced_symbol(ident.name_id())?;
         if let Some(symbol) = self.ctx.sem.symbol_at(def_key)
             && let SymbolKind::Function(f) = &symbol.kind
         {

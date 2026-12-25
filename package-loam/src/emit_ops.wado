@@ -27,6 +27,7 @@ use { Elements, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use { Checked, range_bounds } from "./infer.wado";
 use { Poly } from "./poly.wado";
+use { Fold } from "./runtime/hlo.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { Axis, Shape } from "./shape.wado";
 
@@ -201,6 +202,17 @@ internal fn typed_call(
         _::Expand => broadcast_call(&element, &tensors.shape(&operation.operands[0]), &out, &operand(0), 0, symbols),
         Concat(axis) => built_concat(operation, axis, tensors, symbols),
         Gather(axis) => built_gather(operation, axis, tensors, symbols),
+        Scatter(fold) => built_scatter(operation, fold, tensors, symbols),
+        RunningSum(run) => {
+            let mut x = operand(0);
+            // One from the start adds up a prefix, which holds no padding.
+            if run.reverse {
+                x = masked_along(x, &element, &out, run.axis, 0.0, symbols)?;
+            }
+            Result::Ok(
+                `backend.running_sum::<${element}, [${axes}]>(${x}, &Accumulation { axis: ${run.axis}, exclusive: ${run.exclusive}, reverse: ${run.reverse} })`,
+            );
+        },
         Slice(cuts) => built_slice(operation, &cuts, tensors, symbols),
         Part(run) => built_part(operation, &run, tensors, symbols),
         MatMul(right) => built_matmul(operation, right, tensors, symbols),
@@ -564,9 +576,7 @@ fn built_gather(operation: &CoreNode, axis: i32, tensors: &Tensors, symbols: &mu
         sizes.push(if a == axis { "1" } else { symbols.spell_extent(&extent.poly())? });
     }
     let index_axes = axis_list(&indices);
-    let wrapped = `&from_end_indices::<${BACKEND_PARAM}, [${index_axes}]>(backend, ${tensors.indices(
-        &by,
-    )}, &${symbols.scalar_value(&data.axes[axis].extent.poly())?})`;
+    let wrapped = wrapped_indices(&by, &data.axes[axis], tensors, symbols)?;
     let dims = `&GatherDims { offset_dims: ${offset_dims}, collapsed_slice_dims: [${axis}], start_index_map: [${axis}], index_vector_dim: ${rank}, slice_sizes: [${sizes.join(
         ", ",
     )}] }`;
@@ -575,6 +585,42 @@ fn built_gather(operation: &CoreNode, axis: i32, tensors: &Tensors, symbols: &mu
         `backend.gather::<${element}, [${axis_list(&data)}], [${index_axes}], [${axis_list(&out)}]>(${tensors.reference(
             &table,
         )}, ${wrapped}, ${dims})`,
+    );
+}
+
+/// The indices `by`, each counted from the end of `axis` where negative.
+fn wrapped_indices(by: &String, axis: &Axis, tensors: &Tensors, symbols: &mut Symbols) -> Result<String, EmitError> {
+    return Result::Ok(
+        `&from_end_indices::<${BACKEND_PARAM}, [${axis_list(&tensors.shape(by))}]>(backend, ${tensors.indices(
+            by,
+        )}, &${symbols.scalar_value(&axis.extent.poly())?})`,
+    );
+}
+
+/// A `Scatter` as StableHLO's, along the operand's first axis.
+fn built_scatter(
+    operation: &CoreNode,
+    fold: Option<Fold>,
+    tensors: &Tensors,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
+    let [into, by, from] = [operation.operands[0], operation.operands[1], operation.operands[2]];
+    let [data, indices, updates] = [
+        tensors.shape(&into),
+        tensors.shape(&by),
+        tensors.shape(&from),
+    ];
+    let vector = indices.rank() - 1;
+    let slice: List<i32> = (vector..<updates.rank()).into_iter().collect();
+    let dims = `&ScatterDims { update_window_dims: ${slice}, inserted_window_dims: [0], scatter_dims_to_operand_dims: [0], index_vector_dim: ${vector} }`;
+    let folded = match fold {
+        Some(f) => `Option::Some(Fold::${f})`,
+        null => "null",
+    };
+    let types = `${tensors.element(&into)}, [${axis_list(&data)}], [${axis_list(&indices)}], [${axis_list(&updates)}]`;
+    let wrapped = wrapped_indices(&by, &data.axes[0], tensors, symbols)?;
+    return Result::Ok(
+        `backend.scatter::<${types}>(${tensors.reference(&into)}, ${wrapped}, ${tensors.reference(&from)}, ${folded}, ${dims})`,
     );
 }
 

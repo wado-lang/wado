@@ -4,6 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use {
+    Accumulation,
     Binary,
     Comparison,
     DotDims,
@@ -398,7 +399,8 @@ impl Writer {
             },
             DotGeneral(dims) => self.summed(id, node, "stablehlo.dot_general", "", "", "", dot_attributes(dims)),
             Gather(dims) => self.gathered(id, node, dims),
-            Scatter(dims) => self.scattered(id, node, dims),
+            Scatter([fold, dims]) => self.scattered(id, node, *fold, dims),
+            RunningSum(run) => self.running(id, node, run),
             Convolution(conv) => {
                 self.summed(
                     id,
@@ -465,6 +467,7 @@ impl Writer {
     /// `more_types`, each opening with a comma. It accumulates in
     /// [`accumulator`]'s element: a half operand widens to f32 on the way in and
     /// the result rounds once, as a long sum in a half loses its small terms.
+    /// An operand of another element than the node's, an index, stays as it is.
     fn summed(
         &mut self,
         id: i32,
@@ -492,6 +495,11 @@ impl Writer {
         let mut names: List<String> = [];
         let mut types: List<String> = [];
         for let [k, operand] of node.operands.into_iter().enumerate() {
+            if self.recorded.nodes[operand].kind != node.kind {
+                names.push(self.name(operand));
+                types.push(self.type_at(operand));
+                continue;
+            }
             names.push(`${n}w${k}`);
             types.push(self.widened(`${n}w${k}`, operand, into));
         }
@@ -517,8 +525,28 @@ impl Writer {
         let init = fold.identity();
         let value = if into matches { _::F32 } { `0x${init.to_bits():08X}` } else { `${node.kind.saturated(init)}` };
         self.scalar(`${n}i`, value, scalar);
-        let body = ` ({\n^bb0(${n}a: ${scalar}, ${n}b: ${scalar}):\n${n}r = "${binary_name(fold.binary())}"(${n}a, ${n}b) : (${scalar}, ${scalar}) -> ${scalar}\n"stablehlo.return"(${n}r) : (${scalar}) -> ()\n})`;
-        self.summed(id, node, op, `, ${n}i`, `, ${scalar}`, body, attributes);
+        self.summed(id, node, op, `, ${n}i`, `, ${scalar}`, fold_region(n, fold, into), attributes);
+    }
+
+    /// A `reduce_window` whose window at each position is the elements `run`
+    /// adds up there: as long as the axis, and padded on the side it starts
+    /// from. An `exclusive` one is moved one position further out, so its other
+    /// side loses one.
+    fn running(&mut self, id: i32, node: &RecordedNode, run: &Accumulation) {
+        let rank = node.extents.len();
+        let along = node.extents[run.axis];
+        let own = if run.exclusive { 1 } else { 0 };
+        let [outer, inner] = [along - 1 + own, -own];
+        let mut window = WindowReduce {
+            window_dimensions: List::<i32>::filled(rank, 1),
+            window_strides: List::<i32>::filled(rank, 1),
+            window_dilations: List::<i32>::filled(rank, 1),
+            padding: List::<i32>::filled(2 * rank, 0),
+        };
+        window.window_dimensions[run.axis] = along;
+        window.padding[2 * run.axis] = if run.reverse { inner } else { outer };
+        window.padding[2 * run.axis + 1] = if run.reverse { outer } else { inner };
+        self.folded(id, node, "stablehlo.reduce_window", _::Sum, window_attributes(&window));
     }
 
     /// A gather from a weight in bf16 reads it as it is and widens what it read:
@@ -543,7 +571,12 @@ impl Writer {
         self.line(id, node, "stablehlo.gather", "", attributes);
     }
 
-    fn scattered(&mut self, id: i32, node: &RecordedNode, dims: &ScatterDims) {
+    fn scattered(&mut self, id: i32, node: &RecordedNode, fold: Option<Fold>, dims: &ScatterDims) {
+        if let Some(fold) = fold {
+            let body = fold_region(node_name(id), fold, accumulator(node.kind));
+            self.summed(id, node, "stablehlo.scatter", "", "", body, scatter_attributes(dims));
+            return;
+        }
         let scalar = type_of(node.kind, &[]);
         let n = node_name(id);
         let body = ` ({\n^bb0(${n}a: ${scalar}, ${n}b: ${scalar}):\n"stablehlo.return"(${n}b) : (${scalar}) -> ()\n})`;
@@ -662,6 +695,12 @@ impl Writer {
             self.names[result] = `${n}#${k + 1}`;
         }
     }
+}
+
+/// The region of node `n` that folds two scalars of `element` by `fold`.
+fn fold_region(n: String, fold: Fold, element: ElementKind) -> String {
+    let scalar = type_of(element, &[]);
+    return ` ({\n^bb0(${n}a: ${scalar}, ${n}b: ${scalar}):\n${n}r = "${binary_name(fold.binary())}"(${n}a, ${n}b) : (${scalar}, ${scalar}) -> ${scalar}\n"stablehlo.return"(${n}r) : (${scalar}) -> ()\n})`;
 }
 
 /// The f32 tensor type `ty` in bf16.

@@ -20,11 +20,12 @@ use { Shape } from "./shape.wado";
 
 /// The tensor `operation` produces by `op` when every operand it reads is
 /// known, or `None` where the run computes it. `Err` says why the build cannot
-/// evaluate it.
+/// evaluate it. `counts` is `Checked.counts`.
 pub fn fold<Op>(
     operation: &CoreNode<Op>,
     op: &ComputedOp,
     known: &HashMap<String, Known>,
+    counts: &List<Poly>,
 ) -> Result<Option<Known>, String> {
     let mut operands: List<Known> = [];
     for let input of operation.operands {
@@ -39,7 +40,7 @@ pub fn fold<Op>(
     let x = &operands[0];
     let found = match *op {
         Binary(kind) && !kind matches { _::Maximum | _::Minimum } => Option::Some(
-            arithmetic(kind, x, &operands[1], operation)?,
+            arithmetic(kind, x, &operands[1], operation, counts)?,
         ),
         Convert(to) => {
             if x.element() == to {
@@ -68,7 +69,7 @@ pub fn fold<Op>(
         Concat(axis) => Option::Some(concat(&operands, axis)?),
         Gather(axis) => gather(x, &operands[1], axis)?,
         Slice(cuts) => slice(x, &cuts),
-        Unary(_) | Binary(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
+        Unary(_) | Binary(_) | Scatter(_) | RunningSum(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
     };
     return Result::Ok(found.map(&|k| in_width(k, operation)));
 }
@@ -763,7 +764,13 @@ fn chose<T>(holds: &List<bool>, on_true: &List<T>, on_false: &List<T>) -> List<T
 }
 
 /// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it.
-fn arithmetic<Op>(op: Binary, a: &Known, b: &Known, operation: &CoreNode<Op>) -> Result<Known, String> {
+fn arithmetic<Op>(
+    op: Binary,
+    a: &Known,
+    b: &Known,
+    operation: &CoreNode<Op>,
+    counts: &List<Poly>,
+) -> Result<Known, String> {
     let [extents, operands] = aligned(&[*a, *b])?;
     let [x, y] = [operands[0], operands[1]];
     let elements = match [&x, &y] {
@@ -791,7 +798,7 @@ fn arithmetic<Op>(op: Binary, a: &Known, b: &Known, operation: &CoreNode<Op>) ->
             let site = operation.site();
             let mut out: List<Poly> = [];
             for let i of 0..<l.len() {
-                out.push(poly_op(op, &l[i], &r[i], &site)?);
+                out.push(poly_op(op, &l[i], &r[i], &site, counts)?);
             }
             Elements::integers(out);
         },
@@ -826,13 +833,13 @@ fn expand(x: &Known, shape: &Known) -> Result<Option<Known>, String> {
 /// operation `site` names computes it. ONNX's quotient truncates toward zero,
 /// which a symbolic one takes as rounding down: a dividend not negative for any
 /// input, over a positive number, since a symbol may be 0.
-fn poly_op(op: Binary, l: &Poly, r: &Poly, site: &String) -> Result<Poly, String> {
+fn poly_op(op: Binary, l: &Poly, r: &Poly, site: &String, counts: &List<Poly>) -> Result<Poly, String> {
     let overflow = `${*l} ${op} ${*r} leaves i64`;
     return match op {
-        _::Add => in_int64(l.try_add(r), overflow),
-        _::Subtract => in_int64(l.try_sub(r), overflow),
-        _::Multiply => in_int64(l.try_mul(r), overflow),
-        _::Divide | _::Remainder => division(op, l, r, site, overflow),
+        _::Add => in_int64(l.try_add(r), counts, overflow),
+        _::Subtract => in_int64(l.try_sub(r), counts, overflow),
+        _::Multiply => in_int64(l.try_mul(r), counts, overflow),
+        _::Divide | _::Remainder => division(op, l, r, site, counts, overflow),
         _::Power => Result::Err(`${op} of integers is not evaluated`),
         _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => bitwise(op, l, r),
         _::Maximum | _::Minimum => unreachable(),
@@ -852,7 +859,14 @@ fn bitwise(op: Binary, l: &Poly, r: &Poly) -> Result<Poly, String> {
 
 /// The quotient `l / r`, or for `Remainder` what is left of `l` past it, `l - r
 /// (l / r)`.
-fn division(op: Binary, l: &Poly, r: &Poly, site: &String, overflow: String) -> Result<Poly, String> {
+fn division(
+    op: Binary,
+    l: &Poly,
+    r: &Poly,
+    site: &String,
+    counts: &List<Poly>,
+    overflow: String,
+) -> Result<Poly, String> {
     let sign = if op == Binary::Remainder { "%" } else { "/" };
     if r.as_constant() == Option::Some(0) {
         return Result::Err(`${*l} ${sign} 0 divides by zero`);
@@ -881,14 +895,14 @@ fn division(op: Binary, l: &Poly, r: &Poly, site: &String, overflow: String) -> 
     let Some(taken) = quotient.try_mul(r) else {
         return Result::Err(overflow);
     };
-    return in_int64(l.try_sub(&taken), overflow);
+    return in_int64(l.try_sub(&taken), counts, overflow);
 }
 
 /// An int64 the graph computed, or `overflow` where no polynomial holds it or
 /// some input carries it past i64, where ONNX's int64 wraps and it does not.
-fn in_int64(exact: Option<Poly>, overflow: String) -> Result<Poly, String> {
+fn in_int64(exact: Option<Poly>, counts: &List<Poly>, overflow: String) -> Result<Poly, String> {
     return match exact {
-        Some(v) && v.fits_i64() => Result::Ok(v),
+        Some(v) && v.fits_i64(counts) => Result::Ok(v),
         _ => Result::Err(overflow),
     };
 }
@@ -986,7 +1000,7 @@ fn joined_elements(parts: &List<Known>) -> Result<Elements, String> {
     return Result::Ok(joined);
 }
 
-fn polys_of(k: &Known) -> Result<List<Poly>, String> {
+internal fn polys_of(k: &Known) -> Result<List<Poly>, String> {
     return integer_polys(&k.elements).ok_or("an operand read as integers is not an integer tensor");
 }
 
@@ -1054,7 +1068,12 @@ pub fn polys_at(
 }
 
 fn known_tensor(tensor: &String, known: &HashMap<String, Known>) -> Result<Known, String> {
-    return known.get(*tensor).ok_or(`operand ${*tensor} is computed at run time, and the build reads it`);
+    return known.get(*tensor).ok_or(known_at_run_time(tensor));
+}
+
+/// Why the build cannot read `tensor`, which it has not folded.
+internal fn known_at_run_time(tensor: &String) -> String {
+    return `operand ${*tensor} is computed at run time, and the build reads it`;
 }
 
 fn int_attr(node: &Node, name: String) -> Result<i64, String> {

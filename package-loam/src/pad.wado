@@ -23,6 +23,8 @@ pub enum Why {
     SplitAlong,
     /// A window reads padding beside the valid elements.
     Window,
+    /// A scatter writes at every index, the padding's among them.
+    Scatters,
     /// An extent may fall as the length rises, so a capacity past the length
     /// may hold fewer elements than the length's own extent.
     Shrinks,
@@ -43,6 +45,7 @@ impl Display for Why {
             _::Unaligned => "the regrouping lines up with it at no axis",
             _::SplitAlong => "it splits along it",
             _::Window => "a window reads across it",
+            _::Scatters => "a scatter writes at each of its indices",
             _::Shrinks => "an extent may fall as it rises",
             _::Acausal => "a non-causal attention reads every key",
             _::Tied => "it must equal a sum of lengths, one refused there",
@@ -363,6 +366,13 @@ fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, 
     if let Computed(Part(run)) = &operation.op {
         let x = shapes[operation.operands[0]];
         return refusing(x.axes[run.axis].extent.poly().symbols(), Why::SplitAlong);
+    }
+    if operation.op matches { Computed(Scatter(_)) } {
+        let mut read: List<String> = [];
+        for let axis of shapes[operation.operands[1]].axes {
+            read.extend(&axis.extent.poly().symbols());
+        }
+        return refusing(read, Why::Scatters);
     }
     if operation.op matches { Computed(Conv(_) | MaxPool(_)) } {
         // A window runs over each row of the batch, axis 0, on its own.
