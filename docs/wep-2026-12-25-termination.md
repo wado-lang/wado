@@ -123,6 +123,33 @@ This was tried on wasmtime 52.0.1 on Linux, with a real `SIGINT` and a
 handwritten module. Work that waited gave way to the cleanup at once. Work that
 only computed ran to its end, and with a yield in its loop it gave way at once.
 
+### Which cleanup covers what
+
+A termination request is one of several ways a program can end early. Each has
+its own cleanup:
+
+| What happens                                  | What cleans up                        |
+| --------------------------------------------- | ------------------------------------- |
+| The work ends, or answers an `Err`            | ordinary code, and `Drop`             |
+| Ctrl-C, or a request to stop                  | the thread that waits for the request |
+| A bug in the work: a `panic`, any other trap  | the program that runs it in a worker  |
+| A bug in the cleanup, `SIGKILL`, a power loss | a limit held by the resource itself   |
+
+A `panic` [runs no drops](./wep-2026-12-25-cooperative-threads.md#a-panic-runs-no-drops).
+A program that must clean up even then runs the work in a
+[worker](./spec-workers.md) and keeps the cleanup to itself:
+
+```wado
+create_vm(name);
+let done = spawn_typed(work).unwrap().request(&name).wait();
+delete_vm(name);
+```
+
+A worker is another instance. A trap ends the worker, and `request` answers an
+`Err`. The cleanup then runs in an instance the bug never touched. This also
+covers the traps Wasm raises itself, which a Wasm exception handler does not
+catch. The work takes and returns only values that can be serialized.
+
 ### Where it ships
 
 It ships as `core:termination@0.1.0`, as `core:process` ships its interface.

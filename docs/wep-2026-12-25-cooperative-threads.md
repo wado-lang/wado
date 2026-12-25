@@ -141,6 +141,21 @@ If the compiler uses Wasm exceptions, it uses them only to run drops.
 - A trap at the level of Wado, such as a `panic`, may be implemented as an
   exception. The program still ends, and nothing in it can prevent that.
 
+### A `panic` runs no drops
+
+Only cancellation runs drops this way. A `panic` ends the program without them,
+as [the specification](./spec-affine.md) says of every trap.
+
+- Almost any call may panic. Running drops there would put the code for it
+  around nearly every value that has one.
+- A `panic` is a bug, so the state its drops would read may be broken.
+- The program is over, so the host takes back its memory and handles anyway.
+
+What must be cleaned up outside the program even then is the work of another
+instance:
+[Termination Requests](./wep-2026-12-25-termination.md#which-cleanup-covers-what)
+says how.
+
 ### How it compiles
 
 `thread.new-indirect` passes one `i32`, which cannot hold a reference. `spawn`
@@ -188,8 +203,6 @@ without cooperative threads.
   and keeps the `with` around it from ending.
 - A program cannot wait for a thread to finish, cancel one itself, or ask how it
   ended.
-- Whether a `panic` runs drops is undecided. The
-  [specification](./spec-affine.md) says that a trap runs none.
 - A closure that is kept cannot hold a variable of an affine type, so a
   resource cannot be handed to a thread.
 - A host without cooperative threads refuses to load a program that spawns.
