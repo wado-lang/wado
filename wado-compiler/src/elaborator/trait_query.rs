@@ -2992,8 +2992,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let scope = self.scope_type_param_ids();
         let table = self.tysys.type_table.borrow();
         let nameless = trait_.args.iter().any(|&arg| {
-            table.mentions_error(arg)
-                || table.contains_unknown(arg)
+            table.names_no_type(arg)
                 || table.any_type_pack(arg, &|_| true)
                 || names_foreign_param(&table, arg, &scope)
         });

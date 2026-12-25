@@ -375,9 +375,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Conv<T::Out>`), so such a bound is spelled as the source writes it.
     fn spelled_in_frame(&self, of: BoundsOf, bound: &DeclaredBound) -> String {
         let table = self.tysys.type_table.borrow();
-        if !(bound.trait_.args.iter())
-            .any(|&arg| table.contains_unknown(arg) || table.mentions_error(arg))
-        {
+        if !(bound.trait_.args.iter()).any(|&arg| table.names_no_type(arg)) {
             return table.trait_ref_name(&bound.trait_).to_display();
         }
         let in_force = self.annotate_ctx.trait_ctx.bounds(&table, of);
@@ -1803,7 +1801,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// They are the declaration's own, read at the projection: `Self` its
     /// base, the trait's parameters the arguments it was reached at, the
     /// family's parameters its arguments.
-    fn declared_projection_bounds(&mut self, ty: TypeId) -> Vec<DeclaredBound> {
+    fn declared_projection_bounds(&self, ty: TypeId) -> Vec<DeclaredBound> {
         let mut table = self.tysys.type_table.borrow_mut();
         let ResolvedType::AssocTypeProjection {
             param_id,

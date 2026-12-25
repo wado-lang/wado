@@ -5683,6 +5683,12 @@ impl TypeTable {
         self.single_arg_of(id, range_item(kind))
     }
 
+    /// Whether part of `id` names no type: not resolved yet, or already
+    /// reported.
+    pub fn names_no_type(&self, id: TypeId) -> bool {
+        self.contains_unknown(id) || self.mentions_error(id)
+    }
+
     /// Check if a type contains UNKNOWN (undefined type that was not resolved).
     pub fn contains_unknown(&self, id: TypeId) -> bool {
         match self.get(id) {
@@ -8022,7 +8028,7 @@ impl DeclaredBound {
     pub fn names_types(&self, table: &TypeTable) -> bool {
         let mut named = true;
         let _ = self.map_types(&mut |ty| {
-            named &= !table.contains_unknown(ty) && !table.mentions_error(ty);
+            named &= !table.names_no_type(ty);
             ty
         });
         named
