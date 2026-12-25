@@ -1,0 +1,313 @@
+//! The operators defined as functions of the core ones, and the body each
+//! stands for. `function/body.wado` holds what a body is written with, and each
+//! other module beside it writes the bodies of one kind.
+
+use { HashMap, HashSet } from "core:collections";
+use { CORE } from "./decompose.wado";
+use { Extent } from "./extent.wado";
+use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
+use {
+    activation,
+    bit_shift,
+    bitwise_not,
+    clip,
+    dropout,
+    gelu,
+    is_inf,
+    is_nan,
+    modulo,
+    negation,
+    pairwise,
+    shrink,
+    summed,
+} from "./function/elementwise.wado";
+use { gather_elements, gather_nd, scatter_nd } from "./function/indexing.wado";
+use { depth_to_space, pad, size, space_to_depth, tile } from "./function/layout.wado";
+use {
+    batch_normalization,
+    group_normalization,
+    instance_normalization,
+    layer_normalization,
+    lp_normalization,
+    mean_variance_normalization,
+    rms_normalization,
+    skip_rms_normalization,
+} from "./function/normalization.wado";
+use {
+    arg_min,
+    composite_reduction,
+    global_lp_pool,
+    global_pool,
+    hardmax,
+    log_softmax,
+    reduce_log_sum_exp,
+} from "./function/reduction.wado";
+use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
+use { OnnxOp } from "./onnx_op.wado";
+use { Condition } from "./poly.wado";
+use { ElementKind } from "./runtime/tensor.wado";
+use { operator_form } from "./schema.wado";
+
+/// `node`, a function's, with each output `kept` does not hold left unnamed,
+/// and the tensors its body then reads, which may be fewer than its operands.
+/// `None` for any other node, and for one whose body cannot be written, which
+/// stage 0 reports.
+internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>) -> Option<[Node, List<String>]> {
+    if function_of(node.op) matches { null } {
+        return null;
+    }
+    let cut = Node {
+        ..*node,
+        outputs: node.outputs.into_iter().map(|o| if kept.contains(o) { o } else { "" }).collect(),
+    };
+    // Which operands a body reads depends on neither their elements, their
+    // values nor their shapes. A body that needs one refuses without it, and
+    // stays uncut.
+    let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new(), &HashMap::new(), &HashMap::new()) else {
+        return null;
+    };
+    return Option::Some([cut, undefined_reads(&body.nodes, &mut HashSet::new())]);
+}
+
+/// An operator defined as a function of the core ones: how many leading
+/// operands its body reads, the operands its specification broadcasts
+/// unidirectionally to its first, and what writes it.
+struct Function {
+    op: OnnxOp,
+    needed: i32,
+    stretched: List<i32>,
+    write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
+}
+
+global FUNCTIONS: List<Function> = [
+    Function { op: _::Gelu, needed: 1, stretched: [], write: gelu },
+    Function { op: _::SimplifiedLayerNormalization, needed: 2, stretched: [], write: rms_normalization },
+    Function {
+        op: _::ComMicrosoftSkipSimplifiedLayerNormalization,
+        needed: 3,
+        stretched: [],
+        write: skip_rms_normalization,
+    },
+    Function { op: _::Max, needed: 1, stretched: [], write: pairwise },
+    Function { op: _::Min, needed: 1, stretched: [], write: pairwise },
+    Function { op: _::Clip, needed: 1, stretched: [], write: clip },
+    Function { op: _::Mod, needed: 2, stretched: [], write: modulo },
+    Function { op: _::Dropout, needed: 1, stretched: [], write: dropout },
+    Function { op: _::Size, needed: 1, stretched: [], write: size },
+    Function { op: _::Sum, needed: 1, stretched: [], write: summed },
+    Function { op: _::Mean, needed: 1, stretched: [], write: summed },
+    Function {
+        op: _::LayerNormalization,
+        needed: 2,
+        stretched: [1, 2],
+        write: layer_normalization,
+    },
+    Function {
+        op: _::RMSNormalization,
+        needed: 2,
+        stretched: [1],
+        write: rms_normalization,
+    },
+    Function {
+        op: _::PRelu,
+        needed: 2,
+        stretched: [1],
+        write: activation,
+    },
+    Function { op: _::LeakyRelu, needed: 1, stretched: [], write: activation },
+    Function { op: _::Elu, needed: 1, stretched: [], write: activation },
+    Function { op: _::Selu, needed: 1, stretched: [], write: activation },
+    Function { op: _::Celu, needed: 1, stretched: [], write: activation },
+    Function { op: _::HardSigmoid, needed: 1, stretched: [], write: activation },
+    Function { op: _::HardSwish, needed: 1, stretched: [], write: activation },
+    Function { op: _::Softplus, needed: 1, stretched: [], write: activation },
+    Function { op: _::Softsign, needed: 1, stretched: [], write: activation },
+    Function { op: _::Mish, needed: 1, stretched: [], write: activation },
+    Function { op: _::Reciprocal, needed: 1, stretched: [], write: activation },
+    Function { op: _::Swish, needed: 1, stretched: [], write: activation },
+    Function { op: _::ThresholdedRelu, needed: 1, stretched: [], write: activation },
+    Function { op: _::Shrink, needed: 1, stretched: [], write: shrink },
+    Function { op: _::Sign, needed: 1, stretched: [], write: activation },
+    Function { op: _::ReduceSumSquare, needed: 1, stretched: [], write: composite_reduction },
+    Function { op: _::ReduceL1, needed: 1, stretched: [], write: composite_reduction },
+    Function { op: _::ReduceL2, needed: 1, stretched: [], write: composite_reduction },
+    Function { op: _::ReduceLogSum, needed: 1, stretched: [], write: composite_reduction },
+    Function { op: _::GlobalAveragePool, needed: 1, stretched: [], write: global_pool },
+    Function { op: _::MeanVarianceNormalization, needed: 1, stretched: [], write: mean_variance_normalization },
+    Function { op: _::Not, needed: 1, stretched: [], write: negation },
+    Function { op: _::BitwiseNot, needed: 1, stretched: [], write: bitwise_not },
+    Function { op: _::BitShift, needed: 2, stretched: [], write: bit_shift },
+    Function { op: _::IsNaN, needed: 1, stretched: [], write: is_nan },
+    Function { op: _::IsInf, needed: 1, stretched: [], write: is_inf },
+    Function { op: _::Expm1, needed: 1, stretched: [], write: activation },
+    Function { op: _::Log1p, needed: 1, stretched: [], write: activation },
+    Function {
+        op: _::SwiGLU,
+        needed: 2,
+        stretched: [1],
+        write: activation,
+    },
+    Function {
+        op: _::GeGLU,
+        needed: 2,
+        stretched: [1],
+        write: gelu,
+    },
+    Function { op: _::LogSoftmax, needed: 1, stretched: [], write: log_softmax },
+    Function { op: _::Hardmax, needed: 1, stretched: [], write: hardmax },
+    Function { op: _::ArgMin, needed: 1, stretched: [], write: arg_min },
+    Function { op: _::ReduceLogSumExp, needed: 1, stretched: [], write: reduce_log_sum_exp },
+    Function { op: _::GlobalMaxPool, needed: 1, stretched: [], write: global_pool },
+    Function { op: _::GlobalLpPool, needed: 1, stretched: [], write: global_lp_pool },
+    Function { op: _::LpNormalization, needed: 1, stretched: [], write: lp_normalization },
+    Function { op: _::InstanceNormalization, needed: 3, stretched: [], write: instance_normalization },
+    Function { op: _::GroupNormalization, needed: 3, stretched: [], write: group_normalization },
+    Function { op: _::BatchNormalization, needed: 5, stretched: [], write: batch_normalization },
+    Function { op: _::DepthToSpace, needed: 1, stretched: [], write: depth_to_space },
+    Function { op: _::SpaceToDepth, needed: 1, stretched: [], write: space_to_depth },
+    Function { op: _::Pad, needed: 1, stretched: [], write: pad },
+    Function { op: _::Tile, needed: 2, stretched: [], write: tile },
+    Function { op: _::GatherElements, needed: 2, stretched: [], write: gather_elements },
+    Function { op: _::GatherND, needed: 2, stretched: [], write: gather_nd },
+    Function { op: _::ScatterND, needed: 3, stretched: [], write: scatter_nd },
+];
+
+/// The operands of `node`, whose body is `body`, that its specification
+/// broadcasts unidirectionally to its first and the body reads: an output left
+/// unnamed may leave one unread. None where `node` is not a function's.
+pub fn stretched_operands(node: &Node, body: &List<Node>) -> List<i32> {
+    let Some(function) = function_of(node.op) else {
+        return [];
+    };
+    let read = undefined_reads(body, &mut HashSet::new());
+    return function.stretched.into_iter().filter(|i| node.has_operand(i) && read.contains(&node.inputs[i])).collect();
+}
+
+/// Every operator Loam lowers: the core ones and the functions of them. Each
+/// reads every attribute its forms declare, or refuses a value it does not
+/// compute, except those that change nothing it computes: `consumed_inputs`, a
+/// hint before opset 6; `Cast`'s `saturate` and `round_mode` and `MaxPool`'s
+/// `storage_order`, which only an f8 type or a second output reads, each
+/// refused; `accuracy_level`, which only permits a coarser product; and
+/// `GroupQueryAttention`'s norm epsilons and cache width, which only operands it
+/// refuses read.
+pub global LOWERED: List<OnnxOp> = lowered_operators();
+
+fn lowered_operators() -> List<OnnxOp> {
+    let mut ops = CORE;
+    for let f of &FUNCTIONS {
+        if !ops.contains(&f.op) {
+            ops.push(f.op);
+        }
+    }
+    return ops;
+}
+
+pub fn is_lowered(op: OnnxOp) -> bool {
+    return LOWERED.contains(&op);
+}
+
+/// The nodes an operator defined as a function of others stands for, in the
+/// operators Loam lowers, or `None` for any other operator. Each kernel the body
+/// becomes is fused as written ones are, so an operator gains no kernel of its
+/// own by being one. The body's tensors are named after the node's output.
+/// `elements` holds the element of each operand stage 0 has read, since a
+/// definition may compute in another than its operand's, `known` the value of
+/// each the build folded, since one may choose what the body is, and `extents`
+/// the shape of each, whose rank may.
+///
+/// - `Gelu` is ONNX's function (opset 20): `0.5 x (1 + erf(x / √2))`, or with
+///   `approximate = "tanh"`, `0.5 x (1 + tanh(√(2/π) (x + 0.044715 x³)))`.
+/// - `SimplifiedLayerNormalization` is onnxruntime's RMS normalization over the
+///   last axis: `x / √(mean(x²) + epsilon) · scale`, the function ONNX's
+///   `RMSNormalization` (opset 23) defines.
+/// - `com.microsoft.SkipSimplifiedLayerNormalization` is that normalization
+///   of a sum, which it also gives.
+/// - `Max` and `Min` take any number of operands, two at a time.
+/// - `Clip` is `Min(Max(x, min), max)`, as ONNX defines it, each bound an
+///   optional operand, or before opset 11 an optional attribute.
+/// - `com.microsoft.GroupQueryAttention` given its query, key and value packed
+///   in its query is that attention given the three apart.
+internal fn function_body(
+    node: &Node,
+    opset: Option<i64>,
+    elements: &HashMap<String, ElementKind>,
+    known: &HashMap<String, Known>,
+    extents: &HashMap<String, List<Extent>>,
+) -> Result<Option<WrittenBody>, String> {
+    let packed_attention = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
+    let function = function_of(node.op);
+    if !packed_attention && function matches { null } {
+        return Result::Ok(null);
+    }
+    // `upgraded`, which every reader calls, refused a node without a form.
+    let mut decomposed = Decomposed {
+        node: *node,
+        since: operator_form(node.op, opset).unwrap().since,
+        elements: node.inputs.into_iter().map(|i| elements.get(i)).collect(),
+        known: node.inputs.into_iter().map(|i| known.get(i)).collect(),
+        extents: node.inputs.into_iter().map(|i| extents.get(i)).collect(),
+    };
+    let nodes = match function {
+        Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
+        null => unpacked_attention(&mut decomposed)?,
+    };
+    decomposed.unread_checked()?;
+    return Result::Ok(Option::Some(WrittenBody { nodes, owed: decomposed.owed }));
+}
+
+/// A function's body, and what it relies on its operands for.
+internal struct WrittenBody {
+    internal nodes: List<Node>,
+    internal owed: List<Condition> = [],
+}
+
+fn function_of(op: OnnxOp) -> Option<Function> {
+    return FUNCTIONS.into_iter().find(|f| f.op == op);
+}
+
+fn body_written(
+    decomposed: &mut Decomposed,
+    needed: i32,
+    write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
+) -> Result<List<Node>, String> {
+    let node = decomposed.node;
+    let given = node.leading_operands();
+    if given < needed {
+        return Result::Err(`${node.site()}: ${operands_short(needed, given)}`);
+    }
+    let mut body = FunctionBody::of(&node);
+    write(decomposed, &mut body)?;
+    return Result::Ok(body.nodes);
+}
+
+/// The nodes of a `GroupQueryAttention` whose query packs the query, key and
+/// value as `[batch, sequence, (heads + 2 kv_heads) × head]`, each head's run in
+/// turn, the query's heads first: its heads split apart, and the attention
+/// given each part as an operand of its own.
+fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String> {
+    let node = decomposed.handed_on();
+    if node.has_operand(2) {
+        return Result::Err(`${node.site()}: packs the key in the query and is given a value`);
+    }
+    let heads = decomposed.int_attr("num_heads")?;
+    let kv_heads = decomposed.int_attr("kv_num_heads")?;
+    let mut body = FunctionBody::of(&node);
+    let by_head = body.node(_::Reshape, [node.inputs[0], body.ints([0, 0, heads + 2 * kv_heads, -1])], []);
+    let parts: List<String> = (["query", "key", "value"] as List<String>)
+        .into_iter()
+        .map(|p| `${body.prefix}/${p}_heads`)
+        .collect();
+    body.nodes.push(Node {
+        op: _::Split,
+        inputs: [by_head, body.ints([heads, kv_heads, kv_heads])],
+        outputs: parts,
+        attrs: [int_holder("axis", 2)],
+    });
+    let mut inputs = node.inputs;
+    for let [i, part] of parts.into_iter().enumerate() {
+        inputs[i] = body.node(_::Reshape, [part, body.ints([0, 0, -1])], []);
+    }
+    body.nodes.push(Node { ..node, inputs });
+    return Result::Ok(body.nodes);
+}

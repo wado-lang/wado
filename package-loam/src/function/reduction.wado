@@ -1,0 +1,167 @@
+//! The functions that reduce or rank along axes.
+
+use { Attr } from "../graph.wado";
+use { OnnxOp } from "../onnx_op.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+
+/// A reduction composed with elementwise steps, as `Operators.md` defines each:
+/// its axes, `keepdims` and `noop_with_empty_axes` handed on to the `ReduceSum`
+/// inside, so an empty set of axes still takes the steps around it. A float is
+/// computed in f32 and rounded once, as onnxruntime computes a half's square;
+/// an integer in i64, so its sum is exact, and cast back wrapping as its own
+/// arithmetic would.
+internal fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    let x = body.widened(decomposed, 0);
+    let reduced = |body: &mut FunctionBody, y: String| -> String {
+        let mut inputs = node.inputs;
+        inputs[0] = y;
+        return body.node(_::ReduceSum, inputs, node.attrs);
+    };
+    let y = match node.op {
+        _::ReduceSumSquare => reduced(body, body.binary(_::Mul, &x, &x)),
+        _::ReduceL1 => {
+            let magnitude = if body.computes_integers() {
+                body.below_zero(&x, &body.binary(_::Sub, &body.constant(0.0), &x));
+            } else {
+                body.unary(_::Abs, &x);
+            };
+            reduced(body, magnitude);
+        },
+        _::ReduceL2 => {
+            let squares = reduced(body, body.binary(_::Mul, &x, &x));
+            if body.computes_integers() {
+                body.integer_root(&squares);
+            } else {
+                body.unary(_::Sqrt, &squares);
+            }
+        },
+        // An integer sum is logged in f32, so one within f32's rounding of a
+        // power of e truncates to one less. ONNX admits an integer here only
+        // before opset 28.
+        _::ReduceLogSum => {
+            let sum = reduced(body, x);
+            if body.computes_integers() {
+                body.cast(body.unary(_::Log, &body.cast_to(sum, ElementKind::F32)));
+            } else {
+                body.unary(_::Log, &sum);
+            }
+        },
+        _ => unreachable(),
+    };
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// The mean or the greatest element over every axis past the first two, kept as
+/// axes of 1.
+internal fn global_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let reduction: OnnxOp = match node.op {
+        _::GlobalAveragePool => _::ReduceMean,
+        _::GlobalMaxPool => _::ReduceMax,
+        _ => unreachable(),
+    };
+    let x = node.inputs[0];
+    body.output(body.binary(reduction, &x, &body.axes_from(2, &x)), &node);
+    return Result::Ok(());
+}
+
+/// The `p` norm over every axis past the first two, kept as axes of 1, in f32
+/// rounded once. `p` is a float before opset 2.
+internal fn global_lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let p = if decomposed.since < 2 { decomposed.float_attr("p")? } else { decomposed.int_attr("p")? as f32 };
+    if !(p > 0.0) {
+        return Result::Err(`${node.site()}: p ${p} is not positive`);
+    }
+    let given = node.inputs[0];
+    let axes = body.axes_from(2, &given);
+    body.computes_in(ElementKind::F32);
+    body.output(body.binary(_::CastLike, &body.lp_norm(&body.cast(given), p, &axes), &given), &node);
+    return Result::Ok(());
+}
+
+/// "LogSoftmax(input, axis) = Log(Softmax(input, axis=axis))", in f32 rounded
+/// once, as `c - log(sum(exp(c)))` for `c` the input less its greatest: a softmax
+/// that rounds to 0 has no logarithm. Before opset 13 the input is "coerced into
+/// 2D", so every axis from `axis` on is normalized as one.
+internal fn log_softmax(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let axis = decomposed.int_attr("axis")?;
+    let axes = if decomposed.since < 13 { body.axes_from(axis, &given) } else { body.ints([axis]) };
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(given);
+    let below = body.binary(_::Sub, &x, &body.binary(_::ReduceMax, &x, &axes));
+    let sum = body.binary(_::ReduceSum, &body.unary(_::Exp, &below), &axes);
+    body.output(body.binary(_::CastLike, &body.binary(_::Sub, &below, &body.unary(_::Log, &sum)), &given), &node);
+    return Result::Ok(());
+}
+
+/// `ReduceLogSumExp`, in f32 rounded once, as `m + log(sum(exp(x - m)))` for `m`
+/// the greatest element, so no `exp` overflows. An infinite `m` is taken as 0,
+/// since it leaves no difference: the plain form then gives minus infinity over
+/// an empty set, as the specification says, and over elements of only it.
+internal fn reduce_log_sum_exp(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(node.inputs[0]);
+    let kept = node.attrs.into_iter().filter(|a| a.name != "keepdims").collect();
+    let reduced = |body: &mut FunctionBody, op: OnnxOp, y: String, attrs: List<Attr>| -> String {
+        let mut inputs = node.inputs;
+        inputs[0] = y;
+        return body.node(op, inputs, attrs);
+    };
+    let greatest = reduced(body, _::ReduceMax, x, kept);
+    let zero = body.constant(0.0);
+    let infinite = body.binary(_::Equal, &body.unary(_::Abs, &greatest), &body.constant(f32::INFINITY));
+    let m = body.node(_::Where, [infinite, zero, greatest], []);
+    let sum = reduced(body, _::ReduceSum, body.unary(_::Exp, &body.binary(_::Sub, &x, &m)), kept);
+    let mut y = body.binary(_::Add, &body.unary(_::Log, &sum), &m);
+    if decomposed.int_attr("keepdims")? == 0 {
+        // Each reduced axis holds one element, so the sum only drops it.
+        y = reduced(body, _::ReduceSum, y, node.attrs);
+    }
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `ArgMin`, the `ArgMax` of the input negated, which takes its attributes.
+internal fn arg_min(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    body.output(body.node(_::ArgMax, [body.unary(_::Neg, &node.inputs[0])], node.attrs), &node);
+    return Result::Ok(());
+}
+
+/// "Hardmax(element in input, axis) = 1 if the element is the first maximum value
+/// along the specified axis, 0 otherwise": whether each position along the axis
+/// is the one `ArgMax` finds. Before opset 13 the input is "coerced into 2D" at
+/// `axis`, and the second of the two axes is ranked.
+internal fn hardmax(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let mut axis = decomposed.int_attr("axis")?;
+    let mut x = given;
+    let flattened = decomposed.since < 13;
+    if flattened {
+        x = body.node(_::Flatten, [given], [int_holder("axis", axis)]);
+        axis = -1;
+    }
+    let first = body.node(_::ArgMax, [x], [int_holder("axis", axis)]);
+    let along = body.extents(&x, axis, if axis == -1 { null } else { Option::Some(axis + 1) });
+    // How many axes there are from the ranked one through the last.
+    let from = if axis < 0 { body.ints([-axis]) } else { body.binary(_::Sub, &body.rank(&x), &body.ints([axis])) };
+    let positions = body.followed(&body.counted_to(0, &along), &from);
+    let mut y = body.node(_::Where, [
+        body.binary(_::Equal, &first, &positions),
+        body.constant(1.0),
+        body.constant(0.0),
+    ], []);
+    if flattened {
+        y = body.shaped(&y, [body.extents(&given, 0, null)]);
+    }
+    body.output(y, &node);
+    return Result::Ok(());
+}

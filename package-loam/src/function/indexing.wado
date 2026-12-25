@@ -1,0 +1,78 @@
+//! The functions that read or write elements by index.
+
+use { axis_indices } from "../fold.wado";
+use { Attr } from "../graph.wado";
+use { Decomposed, FunctionBody, string_holder } from "./body.wado";
+
+/// `GatherElements`, "out[i][j][k] = input[i][index[i][j][k]][k] if axis = 1":
+/// each element's position in the data flattened, gathered from it.
+internal fn gather_elements(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let [rank, given] = [
+        decomposed.extents_of(0)?.len(),
+        decomposed.extents_of(1)?.len(),
+    ];
+    if rank != given {
+        return Result::Err(`${node.site()}: the data has rank ${rank} and the indices ${given}`);
+    }
+    let axis = axis_indices(&[decomposed.int_attr("axis")?], rank).map_err(|reason| `${node.site()}: ${reason}`)?[0];
+    let mut coordinates: List<String> = [];
+    for let a of 0..<rank {
+        coordinates.push(if a == axis {
+            decomposed.indices(body)?;
+        } else {
+            decomposed.own_positions(body, a, rank, _::AtMost)?;
+        });
+    }
+    body.output(body.gathered_at(&node.inputs[0], coordinates, [axis]), &node);
+    return Result::Ok(());
+}
+
+/// `GatherND`, "output[p] = data[p[:b] + tuple(indices[p])]" for `b` the
+/// `batch_dims`: each tuple's position in the data with the axes it indexes
+/// flattened, gathered from it.
+internal fn gather_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let rank = decomposed.extents_of(0)?.len();
+    let given = decomposed.extents_of(1)?;
+    // Only from opset 12 on.
+    let batch = if decomposed.since < 12 { 0 as i64 } else { decomposed.int_attr("batch_dims")? };
+    if !(0 <= batch < i32::min(rank, given.len()) as i64) {
+        return Result::Err(`${site}: batch_dims ${batch} is not below both ranks, ${rank} and ${given.len()}`);
+    }
+    let first = batch as i32;
+    let last = given.len() - 1;
+    let count = decomposed.tuple_length(rank - first)?;
+    let mut coordinates: List<String> = [];
+    for let a of 0..<first {
+        coordinates.push(decomposed.own_positions(body, a, last, _::Equal)?);
+    }
+    coordinates.extend(&body.tuple_coordinates(&decomposed.indices(body)?, count, last));
+    let signed: List<i32> = (first..<first + count).into_iter().collect();
+    body.output(body.gathered_at(&node.inputs[0], coordinates, signed), &node);
+    return Result::Ok(());
+}
+
+/// `ScatterND`, whose output is the data with "updates[i] ... scattered to
+/// output[tuple(indices[i])]": written along the axes a tuple indexes
+/// flattened into one, then in the data's shape again.
+internal fn scatter_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let [x, indices, updates] = [node.inputs[0], node.inputs[1], node.inputs[2]];
+    let count = decomposed.tuple_length(decomposed.extents_of(0)?.len())?;
+    let last = decomposed.extents_of(1)?.len() - 1;
+    // Only from opset 16 on.
+    let reduction = if decomposed.since < 16 { "none" } else { decomposed.string_attr("reduction")? };
+    let attrs = [string_holder("reduction", reduction)] as List<Attr>;
+    if count == 1 {
+        body.output(body.node(_::ScatterND, [x, indices, updates], attrs), &node);
+        return Result::Ok(());
+    }
+    let coordinates = body.tuple_coordinates(&decomposed.indices(body)?, count, last);
+    let flat = body.flattened_at(&x, coordinates, (0..<count).into_iter().collect());
+    let position = body.binary(_::Unsqueeze, &flat.position, &body.ints([last as i64]));
+    let written = body.node(_::ScatterND, [flat.data, position, updates], attrs);
+    body.output(body.shaped(&written, [body.unary(_::Shape, &x)]), &node);
+    return Result::Ok(());
+}
