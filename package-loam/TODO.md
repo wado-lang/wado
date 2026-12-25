@@ -61,10 +61,10 @@ beside the roadmap and holds no item up.
    - Reductions and scans: `CumProd` and `LogCumSumExp`, `ReduceMax`
      and `ReduceMin` over bool, and `ArgMin` and `ArgMax` over integers or
      taking the last of equal elements.
-   - Normalization: `LRN`.
-   - Indexing and layout: `OneHot`, `Trilu`, `TopK`, `NonZero`, `Compress`,
-     `Unique`, `EyeLike`, `CenterCropPad`, `BitCast`, `Pack` and `Unpack`, and
-     `Tile` along one axis, as before opset 6.
+   - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `BitCast`,
+     `Pack` and `Unpack`, `Tile` along one axis, as before opset 6, and
+     `CenterCropPad` where a symbolic length decides whether it crops or pads,
+     which it refuses.
    - Convolution, pooling and images: `ConvTranspose`, `DeformConv`,
      `Col2Im`, `AveragePool`, `LpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`,
      `Upsample`, `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression`

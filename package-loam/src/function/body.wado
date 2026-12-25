@@ -436,6 +436,17 @@ impl FunctionBody {
         ], []);
     }
 
+    /// `y` with `counts[0]` elements of `value` before it along `axis` and
+    /// `counts[1]` after it, a negative count removing as many of its own.
+    internal fn resized(&mut self, y: &String, axis: i32, counts: [i64, i64], value: &String) -> String {
+        let sides = [
+            [0, Option::Some(counts.0)],
+            [1, Option::Some(counts.1)],
+        ] as List<[i32, Option<i64>]>;
+        let kept = self.cropped(y, axis, &sides);
+        return self.filled_around(&kept, axis, &self.ints([counts.0, counts.1]), &sides, value);
+    }
+
     /// `y` with `value` around it along `axis`. Each of `sides`, the one before
     /// and the one after, is where `pads` holds its count, and the count where
     /// the build knows it: one not above 0 adds nothing.
@@ -462,7 +473,19 @@ impl FunctionBody {
             ]);
             parts.push(self.binary(_::Expand, value, &shape));
         }
+        if parts.len() == 1 {
+            return *y;
+        }
         return self.node(_::Concat, parts, [int_holder("axis", axis as i64)]);
+    }
+
+    /// How far above the main diagonal each element of the matrices `x` holds in
+    /// the last two of its `rank` axes is, negative below it.
+    internal fn diagonals(&mut self, x: &String, rank: i32) -> String {
+        let last = rank as i64 - 1;
+        let columns = self.counted_to(0, &self.extents(x, last, null));
+        let rows = self.counted_to(0, &self.extents(x, last - 1, Option::Some(last)));
+        return self.binary(_::Sub, &columns, &self.followed(&rows, &self.ints([2])));
     }
 
     /// `positions`, each negative one counted from the end of an axis of

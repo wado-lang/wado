@@ -200,9 +200,9 @@ test "each axis's name says where it came from" {
 
 test "an operator with no shape rule stops the build naming it" {
     let source = `agraph (float[2, 3] X) => (float[2, 3] Y) {
-        Y = LRN <size = 3> (X)
+        Y = Einsum <equation = "ij -> ij"> (X)
     }`;
-    assert refused(source) == "LRN: no shape rule for this operator";
+    assert refused(source) == "Einsum: no shape rule for this operator";
     let indices = `agraph (int64[2, 3] X) => (int64[2, 3] Y) {
         Y = NonZero(X)
     }`;
@@ -1155,6 +1155,44 @@ test "a scatter, a ReverseSequence or a CumSum its operands do not fit stops the
         ["CumSum(X, Both)", "Both holds 2 axes, and CumSum sums along one"],
     ] as List<[String, String]> {
         let source = `<ir_version: 10, opset_import: ["" : 24]> g (${inputs}) => (float[?, ?] Y) <int64 Two = {2}, int64[2] Both = {0, 1}> {
+            Y = ${node}
+        }`;
+        assert y_axes(source).unwrap_err().contains(&reason), `${node}: ${y_axes(source):?}`;
+    }
+}
+
+test "an operator filling by position keeps the symbolic axes it reads" {
+    for let [output, node, axes] of [
+        ["float[?, ?]", "Trilu(X)", "B=B,S=S"],
+        ["float[?, ?]", "LRN <size = 3> (X)", "B=B,S=S"],
+        ["float[?, ?]", "EyeLike(X)", "Y0=B,Y1=S"],
+        ["float[?, ?, ?]", "OneHot(I, Four, OffOn)", "B=B,S=S,Y2=4"],
+        ["float[?, ?, ?]", "OneHot <axis = 0> (I, Four, OffOn)", "Y0=4,B=B,S=S"],
+        ["float[?, ?]", "CenterCropPad <axes = [1]> (C, Shape5)", "B=B,Y1=5"],
+    ] as List<[String, String, String]> {
+        let source = `<ir_version: 8, opset_import: ["" : 22]> g (float[B, S] X, int64[B, S] I, float[B, 4] C) => (${output} Y)
+            <int64 Four = {4}, float[2] OffOn = {0, 1}, int64[1] Shape5 = {5}> {
+            Y = ${node}
+        }`;
+        assert y_axes(source) == Result::Ok(axes), `${node}: ${y_axes(source):?}`;
+    }
+}
+
+test "an operator filling by position stops the build over operands it does not fit" {
+    let inputs = "float[2, 3] X, int64[4] I, float[4] V, float[2, 3, 4] Z, int64 D, float[S] W";
+    for let [node, reason] of [
+        ["CenterCropPad(W, Shape5)", "only the run knows whether S is cropped or padded to 5"],
+        ["CenterCropPad(X, Shape5)", "1 extents are given for 2 axes"],
+        ["CenterCropPad <axes = [2]> (X, Shape5)", "axis 2 is outside rank 2"],
+        ["OneHot <axis = 2> (I, Four, OffOn)", "axis 2 is outside rank 2"],
+        ["OneHot(I, D, OffOn)", "computed at run time"],
+        ["Trilu(V)", "V has rank 1, which holds no matrix"],
+        ["EyeLike(Z)", "operand 0 has rank 3 and the operator reads rank 2"],
+        ["EyeLike <dtype = 8> (X)", "dtype 8 is not an element type Loam holds"],
+        ["LRN <size = 0> (X)", "size 0 is not positive"],
+    ] as List<[String, String]> {
+        let source = `<ir_version: 8, opset_import: ["" : 22]> g (${inputs}) => (float[?, ?] Y)
+            <int64 Four = {4}, float[2] OffOn = {0, 1}, int64[1] Shape5 = {5}> {
             Y = ${node}
         }`;
         assert y_axes(source).unwrap_err().contains(&reason), `${node}: ${y_axes(source):?}`;
