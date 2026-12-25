@@ -94,6 +94,8 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(30)
 
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(31)
+
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
 import fn wasi/waitable-join from "wasi/waitable-join";
@@ -105,6 +107,7 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./codegen_flag_no_cold_paths.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:./codegen_flag_no_cold_paths.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(32, 111, 117, 116, 32, 111, 102, 32, 114, 97, 110, 103, 101);
@@ -357,6 +360,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_32: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -369,10 +373,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -706,12 +713,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
             };
         }
         $mv$self$fill = 0;
-        b72: block {
-            l73: loop {
-                break_if b72 $mv$self$fill >= $mv$self$width;
+        b73: block {
+            l74: loop {
+                break_if b73 $mv$self$fill >= $mv$self$width;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"($mv$self$buf, 48);
                 $mv$self$fill = $mv$self$fill + 1;
-                continue l73;
+                continue l74;
             };
         };
         if local.tee $mv$self$fill($mv$self$buf.used + digit_count) > builtin::array_len($mv$self$buf.repr) {
@@ -779,24 +786,24 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         $mv$self$sign_plus = $mv$self$buf.used;
         $mv$self$buf.used = $mv$self$align;
         $mv$self$align = 0;
-        b83: block {
-            l84: loop {
-                break_if b83 $mv$self$align >= $mv$self$width;
+        b84: block {
+            l85: loop {
+                break_if b84 $mv$self$align >= $mv$self$width;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push"($mv$self$buf, $mv$self$fill);
                 $mv$self$align = $mv$self$align + 1;
-                continue l84;
+                continue l85;
             };
         };
         return $mv$self$sign_plus;
     } else if $mv$self$align == 1 {
         $mv$self$zero_pad = $mv$self$width - local.tee $mv$self$align($mv$self$width / 2);
         $mv$self$width = 0;
-        b86: block {
-            l87: loop {
-                break_if b86 $mv$self$width >= $mv$self$align;
+        b87: block {
+            l88: loop {
+                break_if b87 $mv$self$width >= $mv$self$align;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push"($mv$self$buf, $mv$self$fill);
                 $mv$self$width = $mv$self$width + 1;
-                continue l87;
+                continue l88;
             };
         };
         if is_negative {
@@ -851,23 +858,23 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         $mv$self$sign_plus = $mv$self$buf.used;
         $mv$self$buf.used = $mv$self$align;
         $mv$self$align = 0;
-        b95: block {
-            l96: loop {
-                break_if b95 $mv$self$align >= $mv$self$zero_pad;
+        b96: block {
+            l97: loop {
+                break_if b96 $mv$self$align >= $mv$self$zero_pad;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push"($mv$self$buf, $mv$self$fill);
                 $mv$self$align = $mv$self$align + 1;
-                continue l96;
+                continue l97;
             };
         };
         return $mv$self$sign_plus;
     } else {
         $mv$self$align = 0;
-        b97: block {
-            l98: loop {
-                break_if b97 $mv$self$align >= $mv$self$width;
+        b98: block {
+            l99: loop {
+                break_if b98 $mv$self$align >= $mv$self$width;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push"($mv$self$buf, $mv$self$fill);
                 $mv$self$align = $mv$self$align + 1;
-                continue l98;
+                continue l99;
             };
         };
         if is_negative {

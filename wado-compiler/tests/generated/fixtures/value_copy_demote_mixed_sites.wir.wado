@@ -145,9 +145,11 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(54)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(55)
 
-type "functype//./value_copy_demote_mixed_sites.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(56)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(56)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(57)
+type "functype//./value_copy_demote_mixed_sites.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(57)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(58)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -161,6 +163,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
@@ -456,6 +459,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_31: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -468,10 +472,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_19 = builtin::load_i32(record + 4);
+            packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_4: count_19;
+            if (count_19 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_19);
+            }
+            break $inline_cm_stream_write_once_4: packed_31;
         }) >>u 4;
         if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -502,9 +509,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
     end_30 = 0;
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(f, $mv$text$repr, $inline_core_prelude_string_wado_StrSlice__char_prefix_end_4: block -> i32 {
         seen = 0;
-        b51: block {
-            l52: loop {
-                break_if b51 ((end_30 < $mv$text$used) & (seen < char_count_25)) == 0;
+        b52: block {
+            l53: loop {
+                break_if b52 ((end_30 < $mv$text$used) & (seen < char_count_25)) == 0;
                 end_30 = end_30 + $inline_utf8_seq_len_7: block -> i32 {
                     if local.tee end_30(builtin::array_get_value<u8>($mv$text$repr, end_30)) <u 128 {
                         break $inline_utf8_seq_len_7: 1;
@@ -518,7 +525,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
                     break $inline_utf8_seq_len_7: 4;
                 };
                 seen = seen + 1;
-                continue l52;
+                continue l53;
             };
         };
         if end_30 > $mv$text$used {
@@ -784,8 +791,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
     }
     new_used_19 = 0;
     start_20 = 0;
-    b72: block {
-        l73: loop {
+    b73: block {
+        l74: loop {
             $inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__10: block {
                 if new_used_19 >= $mv$content$used {
                     $sroa_slot_183 = 0;
@@ -820,9 +827,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
             if $sroa_slot_183 == 1 {
                 start_20 = start_20 + 1;
             } else {
-                break b72;
+                break b73;
             }
-            continue l73;
+            continue l74;
         };
     };
     if start_20 >= self.width {
@@ -944,8 +951,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
     }
     new_used_22 = 0;
     start_23 = 0;
-    b93: block {
-        l94: loop {
+    b94: block {
+        l95: loop {
             $inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__10: block {
                 if new_used_22 >= $mv$content$end {
                     $sroa_slot_182 = 0;
@@ -980,9 +987,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
             if $sroa_slot_182 == 1 {
                 start_23 = start_23 + 1;
             } else {
-                break b93;
+                break b94;
             }
-            continue l94;
+            continue l95;
         };
     };
     if start_23 >= self.width {
@@ -1165,19 +1172,19 @@ fn "./value_copy_demote_mixed_sites.wado/core:prelude/list.wado/List<core:prelud
     }
     buf = builtin::array_new<ref "core:prelude/string.wado//String">($mv$self$used);
     width = 1;
-    b123: block {
-        l124: loop {
+    b124: block {
+        l125: loop {
             start = 0;
-            b125: block {
-                l126: loop {
-                    break_if b125 width >= ($mv$self$used - start);
+            b126: block {
+                l127: loop {
+                    break_if b126 width >= ($mv$self$used - start);
                     b_14 = local.tee mid(start + width) + select i32(width < b_14, width, local.tee b_14($mv$self$used - mid));
                     i_7 = start;
                     j = mid;
                     k = start;
-                    b127: block {
-                        l128: loop {
-                            break_if b127 k >= b_14;
+                    b128: block {
+                        l129: loop {
+                            break_if b128 k >= b_14;
                             if i_7 < mid {
                                 if j < b_14 {
                                     a_10 = builtin::array_get_value<ref "core:prelude/string.wado//String">($mv$self$repr, i_7);
@@ -1187,9 +1194,9 @@ fn "./value_copy_demote_mixed_sites.wado/core:prelude/list.wado/List<core:prelud
                                     $licm_repr_38 = a_10.repr;
                                     if $inline_core_prelude_array_wado_seq_cmp_u8__0: block -> "core:prelude/traits.wado//enum:Ordering" {
                                         $licm_repr_39 = b_11.repr;
-                                        b132: block {
-                                            l133: loop {
-                                                break_if b132 (builtin::i64_extend_i32_s(i_32) + 3_i64) >= builtin::i64_extend_i32_s(min_len);
+                                        b133: block {
+                                            l134: loop {
+                                                break_if b133 (builtin::i64_extend_i32_s(i_32) + 3_i64) >= builtin::i64_extend_i32_s(min_len);
                                                 if local.tee x(builtin::array_get_value<u8>($licm_repr_38, i_32)) <u local.tee y(builtin::array_get_value<u8>($licm_repr_39, i_32)) {
                                                     break $inline_core_prelude_array_wado_seq_cmp_u8__0: 0;
                                                 }
@@ -1215,12 +1222,12 @@ fn "./value_copy_demote_mixed_sites.wado/core:prelude/list.wado/List<core:prelud
                                                     break $inline_core_prelude_array_wado_seq_cmp_u8__0: 2;
                                                 }
                                                 i_32 = i_32 + 1;
-                                                continue l133;
+                                                continue l134;
                                             };
                                         };
-                                        b142: block {
-                                            l143: loop {
-                                                break_if b142 i_32 >= min_len;
+                                        b143: block {
+                                            l144: loop {
+                                                break_if b143 i_32 >= min_len;
                                                 if local.tee x(builtin::array_get_value<u8>($licm_repr_38, i_32)) <u local.tee y(builtin::array_get_value<u8>($licm_repr_39, i_32)) {
                                                     break $inline_core_prelude_array_wado_seq_cmp_u8__0: 0;
                                                 }
@@ -1228,7 +1235,7 @@ fn "./value_copy_demote_mixed_sites.wado/core:prelude/list.wado/List<core:prelud
                                                     break $inline_core_prelude_array_wado_seq_cmp_u8__0: 2;
                                                 }
                                                 i_32 = i_32 + 1;
-                                                continue l143;
+                                                continue l144;
                                             };
                                         };
                                         if a_end < b_end {
@@ -1254,17 +1261,17 @@ fn "./value_copy_demote_mixed_sites.wado/core:prelude/list.wado/List<core:prelud
                                 j = j + 1;
                             }
                             k = k + 1;
-                            continue l128;
+                            continue l129;
                         };
                     };
                     builtin::array_copy<ref "core:prelude/string.wado//String">($mv$self$repr, start, buf, start, b_14 - start);
                     start = b_14;
-                    continue l126;
+                    continue l127;
                 };
             };
-            break_if b123 width >= ($mv$self$used - width);
+            break_if b124 width >= ($mv$self$used - width);
             width = width * 2;
-            continue l124;
+            continue l125;
         };
     };
 }
@@ -1280,11 +1287,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-    b148: block {
-        l149: loop {
+    b149: block {
+        l150: loop {
             if i >= n {
                 self.used = $hfs_used_35;
-                break b148;
+                break b149;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -1308,7 +1315,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_35 = $hfs_used_35 + "core:prelude/string.wado/encode_char"($licm_repr_32, $hfs_used_35, c);
             };
             i = i + 1;
-            continue l149;
+            continue l150;
         };
     };
 }

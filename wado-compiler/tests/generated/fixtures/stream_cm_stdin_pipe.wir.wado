@@ -48,7 +48,9 @@ type "functype//wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode" = f
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(16)
 
-type "functype//./stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(ref null "core:prelude//$Resource") -> i32;  // TypeId(17)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(17)
+
+type "functype//./stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(ref null "core:prelude//$Resource") -> i32;  // TypeId(18)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/waitable-join from "wasi/waitable-join";
@@ -60,6 +62,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:core:builtin::$shared$core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>$0: ref "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" { 0 };
 
@@ -105,6 +108,7 @@ fn "./stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<
     let packed_9: i32;
     let ptr: i32;
     let record: i32;
+    let packed_16: i32;
     let result: ref null "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>";
     ptr = "mem/realloc"(0, 0, 1, 2);
     packed_9 = $inline_cm_await_blocked_0: block -> i32 {
@@ -113,10 +117,13 @@ fn "./stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<
         }
         "wasi/waitable-join"(handle, local.tee packed_9("wasi/waitable-set-new"()));
         drop("wasi/waitable-set-wait"(packed_9, local.tee record("mem/realloc"(0, 0, 4, 8))));
-        packed_9 = builtin::load_i32(record + 4);
+        packed_16 = builtin::load_i32(record + 4);
         drop("mem/realloc"(record, 8, 4, 0));
         "wasi/waitable-join"(handle, 0);
-        break $inline_cm_await_blocked_0: packed_9;
+        if (packed_9 == 0) == 0 {
+            "wasi/waitable-set-drop"(packed_9);
+        }
+        break $inline_cm_await_blocked_0: packed_16;
     };
     result = ref.null none;
     if (packed_9 & 15) == 0 {
