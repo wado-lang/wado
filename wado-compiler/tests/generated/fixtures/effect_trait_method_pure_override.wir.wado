@@ -76,13 +76,13 @@ fn "./effect_trait_method_pure_override.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_1_14_151: i32;
     let $sroa_$pattern_temp_0_0_13_150: i32;
     let digit_count_99: i32;
-    let start_256: i32;
+    let start_257: i32;
     let tens: i32;
     let $cm_pair_7_144: i64;
     let q: u64;
     let new_repr_156: ref Array<u8>;
-    let new_repr_170: ref Array<u8>;
-    let $sroa_write_back_535: ref "core:prelude/string.wado//String";
+    let new_repr_171: ref Array<u8>;
+    let $sroa_write_back_536: ref "core:prelude/string.wado//String";
     $sroa_$pattern_temp_0_0_13_150 = builtin::i32_wrap_i64(local.tee $cm_pair_7_144("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_151 = builtin::i32_wrap_i64($cm_pair_7_144 >> 32_i64);
     $sroa_$pattern_temp_0_0_13_150 = "./effect_trait_method_pure_override.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_150);
@@ -165,15 +165,15 @@ fn "./effect_trait_method_pure_override.wado/$cm_export__run"() {
     }
     if @unlikely(local.tee $sroa_$pattern_temp_0_1_14_151($sroa_$pattern_temp_0_0_13_150 + digit_count_99) > 16) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_535(struct.new "core:prelude/string.wado//String" { repr: new_repr_156, used: $sroa_$pattern_temp_0_0_13_150 }), $sroa_$pattern_temp_0_1_14_151);
-        new_repr_156 = $sroa_write_back_535.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_536(struct.new "core:prelude/string.wado//String" { repr: new_repr_156, used: $sroa_$pattern_temp_0_0_13_150 }), $sroa_$pattern_temp_0_1_14_151);
+        new_repr_156 = $sroa_write_back_536.repr;
     }
-    start_256 = $sroa_$pattern_temp_0_0_13_150;
+    start_257 = $sroa_$pattern_temp_0_0_13_150;
     $sroa_$pattern_temp_0_0_13_150 = $sroa_$pattern_temp_0_1_14_151;
-    $sroa_$pattern_temp_0_1_14_151 = start_256 + digit_count_99;
+    $sroa_$pattern_temp_0_1_14_151 = start_257 + digit_count_99;
     b21: block {
         l22: loop {
-            break_if b21 ($sroa_$pattern_temp_0_1_14_151 - start_256) < 2;
+            break_if b21 ($sroa_$pattern_temp_0_1_14_151 - start_257) < 2;
             tens = local.tee digit_count_99(builtin::i32_wrap_i64($cm_pair_7_144 - (local.tee q($cm_pair_7_144 /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(new_repr_156, $sroa_$pattern_temp_0_1_14_151 - 1, (48 + digit_count_99) - (tens * 10));
             builtin::array_set<u8>(new_repr_156, $sroa_$pattern_temp_0_1_14_151 - 2, 48 + tens);
@@ -182,8 +182,8 @@ fn "./effect_trait_method_pure_override.wado/$cm_export__run"() {
             continue l22;
         };
     };
-    if $sroa_$pattern_temp_0_1_14_151 > start_256 {
-        builtin::array_set<u8>(new_repr_156, start_256, 48 + builtin::i32_wrap_i64($cm_pair_7_144 %u 10_i64));
+    if $sroa_$pattern_temp_0_1_14_151 > start_257 {
+        builtin::array_set<u8>(new_repr_156, start_257, 48 + builtin::i32_wrap_i64($cm_pair_7_144 %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__format___effect_trait_method_pure_override_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__format___effect_trait_method_pure_override_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
@@ -191,9 +191,9 @@ fn "./effect_trait_method_pure_override.wado/$cm_export__run"() {
     $sroa_$pattern_temp_0_1_14_151 = builtin::i32_wrap_i64(local.tee $cm_pair_7_144("wasi/stream-new"()));
     digit_count_99 = builtin::i32_wrap_i64($cm_pair_7_144 >> 32_i64);
     $sroa_$pattern_temp_0_1_14_151 = "./effect_trait_method_pure_override.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_1_14_151);
-    builtin::array_copy<u8>(local.tee new_repr_170(builtin::array_new<u8>($sroa_$pattern_temp_0_0_13_150 + 1)), 0, new_repr_156, 0, $sroa_$pattern_temp_0_0_13_150);
-    builtin::array_set<u8>(new_repr_170, $sroa_$pattern_temp_0_0_13_150, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"(digit_count_99, new_repr_170, $sroa_$pattern_temp_0_0_13_150 + 1));
+    builtin::array_copy<u8>(local.tee new_repr_171(builtin::array_new<u8>($sroa_$pattern_temp_0_0_13_150 + 1)), 0, new_repr_156, 0, $sroa_$pattern_temp_0_0_13_150);
+    builtin::array_set<u8>(new_repr_171, $sroa_$pattern_temp_0_0_13_150, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"(digit_count_99, new_repr_171, $sroa_$pattern_temp_0_0_13_150 + 1));
     "wasi/stream-drop-writable"(digit_count_99);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_1_14_151);
     "wasi/task-return"(0);

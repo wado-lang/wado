@@ -21,13 +21,13 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(6)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(7)
 
-type "functype//./const_object_globalization_cold.wado/rare" = fn();  // TypeId(8)
+type "functype//./const_object_globalization_cold.wado/byte_sum" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(8)
 
-type "functype//./const_object_globalization_cold.wado/$cm_export__run" = fn();  // TypeId(9)
+type "functype//./const_object_globalization_cold.wado/rare" = fn();  // TypeId(9)
 
-type "functype//./const_object_globalization_cold.wado/run$cold0" = fn();  // TypeId(10)
+type "functype//./const_object_globalization_cold.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//./const_object_globalization_cold.wado/byte_sum$specialized1$sroa[s.repr]" = fn(ref Array<u8>, i32) -> i32;  // TypeId(11)
+type "functype//./const_object_globalization_cold.wado/run$cold0" = fn();  // TypeId(11)
 
 type "functype//./const_object_globalization_cold.wado/byte_sum$specialized0$sroa[s.repr]" = fn(ref Array<u8>, i32) -> i32;  // TypeId(12)
 
@@ -76,11 +76,26 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./const_object_globalization_cold.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(104, 101, 108, 108, 111);
 
+fn "./const_object_globalization_cold.wado/byte_sum"($mv$s$repr, $mv$s$used, extra) {
+    let $sroa_$iter_0_next_24: i32;
+    let current: i32;
+    $sroa_$iter_0_next_24 = 0;
+    b0: block {
+        l1: loop {
+            break_if b0 $sroa_$iter_0_next_24 >= $mv$s$used;
+            $sroa_$iter_0_next_24 = local.tee current($sroa_$iter_0_next_24) + 1;
+            extra = extra + builtin::array_get_value<u8>($mv$s$repr, current);
+            continue l1;
+        };
+    };
+    return extra;
+}
+
 fn "./const_object_globalization_cold.wado/rare"() with Stdout {
-    let $mv_repr_1: ref Array<u8>;
-    let $mv_used_2: i32;
-    multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./const_object_globalization_cold.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./const_object_globalization_cold.wado/byte_sum$specialized0$sroa[s.repr]"(array.new_fixed<u8>(114, 97, 114, 101), black_box(0)));
-    "core:cli/println"($mv_repr_1, $mv_used_2);
+    let $mv_repr_4: ref Array<u8>;
+    let $mv_used_5: i32;
+    multivalue_bind [$mv_repr_4, $mv_used_5] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./const_object_globalization_cold.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./const_object_globalization_cold.wado/byte_sum"(array.new_fixed<u8>(114, 97, 114, 101), 4, black_box(0)));
+    "core:cli/println"($mv_repr_4, $mv_used_5);
 }
 
 fn "./const_object_globalization_cold.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
@@ -94,7 +109,7 @@ fn "./const_object_globalization_cold.wado/$cm_export__run"() {
     let new_repr: ref Array<u8>;
     let $mv$message_0$repr: ref Array<u8>;
     let $cm_pair_7: i64;
-    multivalue_bind [$mv$message_0$repr, $mv$message_0$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./const_object_globalization_cold.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./const_object_globalization_cold.wado/byte_sum$specialized1$sroa[s.repr]"(global:./const_object_globalization_cold.wado::$const_obj_0, black_box(0)));
+    multivalue_bind [$mv$message_0$repr, $mv$message_0$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./const_object_globalization_cold.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./const_object_globalization_cold.wado/byte_sum$specialized0$sroa[s.repr]"(global:./const_object_globalization_cold.wado::$const_obj_0, black_box(0)));
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_13 = "./const_object_globalization_cold.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
@@ -111,26 +126,11 @@ fn "./const_object_globalization_cold.wado/$cm_export__run"() {
 }
 
 fn "./const_object_globalization_cold.wado/run$cold0"() with Stdout {
-    let $mv_repr_1: ref Array<u8>;
-    let $mv_used_2: i32;
-    multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./const_object_globalization_cold.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./const_object_globalization_cold.wado/byte_sum$specialized0$sroa[s.repr]"(array.new_fixed<u8>(99, 111, 108, 100), black_box(0)));
-    "core:cli/println"($mv_repr_1, $mv_used_2);
+    let $mv_repr_4: ref Array<u8>;
+    let $mv_used_5: i32;
+    multivalue_bind [$mv_repr_4, $mv_used_5] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./const_object_globalization_cold.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./const_object_globalization_cold.wado/byte_sum"(array.new_fixed<u8>(99, 111, 108, 100), 4, black_box(0)));
+    "core:cli/println"($mv_repr_4, $mv_used_5);
     "./const_object_globalization_cold.wado/rare"();
-}
-
-fn "./const_object_globalization_cold.wado/byte_sum$specialized1$sroa[s.repr]"(s, extra) {
-    let $sroa_$iter_0_next_24: i32;
-    let current: i32;
-    $sroa_$iter_0_next_24 = 0;
-    b1: block {
-        l2: loop {
-            break_if b1 $sroa_$iter_0_next_24 >= 5;
-            $sroa_$iter_0_next_24 = local.tee current($sroa_$iter_0_next_24) + 1;
-            extra = extra + builtin::array_get_value<u8>(s, current);
-            continue l2;
-        };
-    };
-    return extra;
 }
 
 fn "./const_object_globalization_cold.wado/byte_sum$specialized0$sroa[s.repr]"(s, extra) {
@@ -139,7 +139,7 @@ fn "./const_object_globalization_cold.wado/byte_sum$specialized0$sroa[s.repr]"(s
     $sroa_$iter_0_next_24 = 0;
     b3: block {
         l4: loop {
-            break_if b3 $sroa_$iter_0_next_24 >= 4;
+            break_if b3 $sroa_$iter_0_next_24 >= 5;
             $sroa_$iter_0_next_24 = local.tee current($sroa_$iter_0_next_24) + 1;
             extra = extra + builtin::array_get_value<u8>(s, current);
             continue l4;
