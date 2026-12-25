@@ -44,13 +44,12 @@ use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::elaborator::SelfBinding;
 use crate::tir::EffectRows;
-use crate::tir::TraitFrame;
 use crate::tir::TypeArgMap;
 use crate::tir::TypeId;
 use crate::token;
+use crate::trait_solver::param_runs;
 use crate::type_table::TypeTable;
 use std::ops::ControlFlow;
-use std::sync::Arc;
 
 /// A static call as [`Elaborator::solve_static_slots`] reads it.
 pub(super) struct StaticSolve<'a> {
@@ -695,7 +694,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return Vec::new();
         }
         let by_receiver = self.slots_settled_by_receiver(block, at_receiver);
-        let read = self.trait_args_read(block, method_name, arg_count);
+        let read = self.trait_args_read(block, method_name, trait_args.len(), arg_count);
         let table = self.tysys.type_table.borrow();
         let left_to_call = |declared: TypeId| {
             (table.impl_trait_arg_slots(block).iter()).any(|&slot| {
@@ -733,35 +732,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         slots
     }
 
-    /// The positions among the arguments of `block`'s trait that the first
-    /// `arg_count` parameters of its `method_name` mention.
-    fn trait_args_read(&self, block: DefId, method_name: &str, arg_count: usize) -> Vec<usize> {
+    /// The positions among the `written` arguments of `block`'s trait that the
+    /// first `arg_count` parameters of its `method_name` mention.
+    fn trait_args_read(
+        &self,
+        block: DefId,
+        method_name: &str,
+        written: usize,
+        arg_count: usize,
+    ) -> Vec<usize> {
         let trait_decl = self.tysys.signatures.impl_trait(block);
-        let Some((frame, sig)) =
-            trait_decl.and_then(|decl| self.typing_declaration(decl, method_name))
+        let Some((frame, declared)) =
+            trait_decl.and_then(|decl| self.tysys.trait_declaration(decl, method_name))
         else {
             return Vec::new();
         };
         let table = self.tysys.type_table.borrow();
-        let params = &sig.decl.param_types;
+        let params = &declared.sig.decl.param_types;
         let read = |slot: TypeId| {
             (params.iter().take(arg_count)).any(|&param| table.mentions_any(param, &[slot]))
         };
-        (0..frame.params.len())
-            .filter(|&i| frame.params[i].is_some_and(read))
+        (param_runs(written, frame.params.len(), frame.pack).into_iter())
+            .zip(&frame.params)
+            .filter(|(_, slot)| slot.is_some_and(read))
+            .flat_map(|(run, _)| run)
             .collect()
-    }
-
-    /// [`TypeSystem::trait_declaration`](super::tysys::TypeSystem::trait_declaration)
-    /// where it can type the arguments of a call that has chosen no impl. A
-    /// trait taking a pack cannot, since no one variable stands for its run.
-    fn typing_declaration(
-        &self,
-        trait_decl: DefId,
-        method_name: &str,
-    ) -> Option<(Arc<TraitFrame>, &MethodSig)> {
-        let (frame, declared) = self.tysys.trait_declaration(trait_decl, method_name)?;
-        frame.pack.is_none().then_some((frame, &declared.sig))
     }
 
     /// The type parameters of the block `declaring_impl` as `receiver_args`,
@@ -985,7 +980,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `method_name` at `trait_args`, open where none are written. The impls
     /// share that declaration, so what an argument settles of it types the
     /// others before any impl is chosen. `None` where `lookup` leaves no such
-    /// choice, or no [`Self::typing_declaration`] does.
+    /// choice, or where no written argument says how many a pack takes.
     pub(super) fn type_overloaded_args(
         &mut self,
         lookup: &StaticLookup,
@@ -1001,15 +996,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         else {
             return ControlFlow::Continue(None);
         };
-        let declared = self.typing_declaration(*trait_decl, method_name);
-        let (Some((frame, sig)), Some(self_type)) = (declared, site.self_type) else {
+        let declared = self.tysys.trait_declaration(*trait_decl, method_name);
+        let (Some((frame, declared)), Some(self_type)) = (declared, site.self_type) else {
             return ControlFlow::Continue(None);
         };
-        let mut sig = sig.clone();
-        let trait_args: Vec<TypeId> = if trait_args.is_empty() {
-            frame.params.iter().map(|_| self.mint_infer_var()).collect()
-        } else {
-            trait_args.to_vec()
+        let mut sig = declared.sig.clone();
+        let trait_args: Vec<TypeId> = match trait_args {
+            [] if frame.pack.is_some() => return ControlFlow::Continue(None),
+            [] => frame.params.iter().map(|_| self.mint_infer_var()).collect(),
+            written => written.to_vec(),
         };
         sig.trait_frame =
             (self.tysys.type_table.borrow_mut()).frame_slots(&frame, self_type, &trait_args);
