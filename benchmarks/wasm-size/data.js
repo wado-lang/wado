@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798190491684,
+  "lastUpdate": 1798199181959,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100485,6 +100485,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 343227,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e47d91f215244074b84316a7dcddd9a0ffe52883",
+          "message": "Merge pull request #3237 from wado-lang/gfx/fervent-cerf-50mkw1\n\nperf(compiler): compile assertions to less code, for smaller and faster-building tests",
+          "timestamp": "2026-12-25T20:25:27+09:00",
+          "tree_id": "132839117ff2c76d1f917db419b27d59cb2a45aa",
+          "url": "https://github.com/wado-lang/wado/commit/e47d91f215244074b84316a7dcddd9a0ffe52883"
+        },
+        "date": 1798199180786,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26066,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
             "unit": "bytes"
           }
         ]
