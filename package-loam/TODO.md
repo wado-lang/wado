@@ -301,7 +301,7 @@ That bound takes each symbol apart from the others, so it also stops a length
 the inputs bound together. `[N, M, 3]` flattened is `3 * N * M` elements, which
 no input carrying `N` and `M` on one tensor takes past a list, and still stops
 the build. So does a `GroupNormalization` over a symbolic height and width with
-more than one channel to a group, whose mean counts the elements of a group.
+more than two channels to a group, whose mean counts the elements of a group.
 
 A `dim_param` spells arithmetic only in the whitespace-separated form The Graph
 Is ONNX gives. `past_sequence_length+1` is one opaque name, and so is any
