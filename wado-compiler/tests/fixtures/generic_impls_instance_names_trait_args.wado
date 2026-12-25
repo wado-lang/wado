@@ -37,22 +37,47 @@ impl<A: Display, B> Mk<A> for P<B, A> {
     }
 }
 
+// The receiver writes a concrete argument ahead of the parameter, and a second
+// impl's trait argument is that concrete type: the two instances stay apart.
+struct Q<X, Y> {
+    x: X,
+    y: Y,
+}
+
+impl<V: Display> Mk<V> for Q<String, V> {
+    #[inline(never)]
+    fn mk(&self, x: V) -> String {
+        return `v${x}`;
+    }
+}
+
+impl<V> Mk<String> for Q<String, V> {
+    #[inline(never)]
+    fn mk(&self, x: String) -> String {
+        return `s${x}`;
+    }
+}
+
 export fn run() with Stdout {
     let w = W { v: builtin::black_box(1) };
     let a = Mk::<i32>::mk(&w, builtin::black_box(5));
     let b = Mk::<List<i32>>::mk(&w, builtin::black_box([1, 2]));
     let p = P { x: builtin::black_box(1), y: builtin::black_box("s") };
     let c = Mk::<String>::mk(&p, builtin::black_box("z"));
-    println(`${a} ${b} ${c}`);
+    let q = Q { x: builtin::black_box("q"), y: builtin::black_box(1) };
+    let d = Mk::<i32>::mk(&q, builtin::black_box(7));
+    let e = Mk::<String>::mk(&q, builtin::black_box("t"));
+    println(`${a} ${b} ${c} ${d} ${e}`);
 }
 
 __DATA__
 {
-    "stdout": "5 2 z\n",
-    "wir_expect:O2": ["/Mk<i32>::mk", "Mk<core:prelude/list.wado/List<i32>>::mk", "Mk<core:prelude/string.wado/String>::mk"],
+    "stdout": "5 2 z v7 st\n",
+    "wir_expect:O2": ["/W<i32>^./generic_impls_instance_names_trait_args.wado/Mk<i32>::mk", "Mk<core:prelude/list.wado/List<i32>>::mk", "/P<i32,core:prelude/string.wado/String>^./generic_impls_instance_names_trait_args.wado/Mk<core:prelude/string.wado/String>::mk", "/Q<core:prelude/string.wado/String,i32>^./generic_impls_instance_names_trait_args.wado/Mk<i32>::mk"],
     "wir_contrast": {"O2": [
         {"Mk::<i32>::mk(&w, builtin::black_box(5))": "\"5\""},
         {"Mk::<List<i32>>::mk(&w, builtin::black_box([1, 2]))": "\"2\""},
-        {"Mk::<String>::mk(&p, builtin::black_box(\"z\"))": "\"z\""}
+        {"Mk::<String>::mk(&p, builtin::black_box(\"z\"))": "\"z\""},
+        {"Mk::<i32>::mk(&q, builtin::black_box(7))": "\"v7\""}
     ]}
 }

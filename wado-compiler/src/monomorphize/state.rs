@@ -452,11 +452,8 @@ impl Monomorphizer {
             // Normal: append type args: "List" → "List<i32>"
             method_info.receiver().mangle(&impl_arg_names)
         };
-        let trait_name = method_info
-            .trait_name
-            .as_ref()
-            .map(|name| trait_at_instance(name, impl_type_params, &key.impl_type_args, type_table));
-        let mangled_struct = MethodName::format_struct_with_trait(&receiver, trait_name.as_ref());
+        let mangled_struct =
+            MethodName::format_struct_with_trait(&receiver, method_info.trait_name.as_ref());
 
         // Build method name: transform<i64> (using method type args)
         let method_arg_names: Vec<String> = key
@@ -563,23 +560,4 @@ impl Monomorphizer {
             _ => None,
         }
     }
-}
-
-/// `trait_name`, as its impl block writes it, at the instance binding the
-/// block's parameters `params` to `args`: `Mk<T>` at `T = i32` is `Mk<i32>`,
-/// as the receiver `W<T>` is `W<i32>`. A pack's binder stays as written: it
-/// stands for a run of elements, which no one type replaces. A projection
-/// keeps its spelling over the replaced parameter (`Make<i32::Base>`), which
-/// names the instance as uniquely as its answer would.
-fn trait_at_instance(
-    trait_name: &FqTraitName,
-    params: &[TirTypeParam],
-    args: &[TypeId],
-    type_table: &TypeTable,
-) -> FqTraitName {
-    trait_name.rewrite_args(&|name| {
-        let binder = name.binder_name()?;
-        let at = params.iter().position(|p| p.name == binder && !p.is_pack)?;
-        Some(type_table.fq_type_name(*args.get(at)?))
-    })
 }

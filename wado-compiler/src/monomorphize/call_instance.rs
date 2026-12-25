@@ -12,6 +12,7 @@ use crate::type_table::TypeTable;
 
 use crate::synthesis::template::blanket_impl_args;
 
+use super::func_inst::instance_substitution;
 use super::state::Monomorphizer;
 use super::{Templates, generic_function_name};
 
@@ -154,6 +155,22 @@ impl Monomorphizer {
             };
             return self.method_instantiation_name_inner(&key, type_table, &[]);
         }
+        // A key leaving a parameter open names no instance anything builds.
+        let key = match (
+            &template.method_info,
+            instance_substitution(&template, key, type_table),
+        ) {
+            (Some(info), Some(substitution)) => &InstantiationKey {
+                method_info: Some(trait_at_substitution(
+                    &template,
+                    info,
+                    &substitution,
+                    type_table,
+                )),
+                ..key.clone()
+            },
+            _ => key,
+        };
         self.method_instantiation_name_inner(key, type_table, &template.impl_type_params)
     }
 
@@ -336,6 +353,25 @@ pub(super) fn named_at_trait_args(
             .at_owner(&type_table.fq_type_name(receiver))
             .with_trait_type_args(&trait_args),
     )
+}
+
+/// `info`, a method of `template`, named with its trait at the instance's
+/// `substitution` (`W<T>^Mk<T>` at `T = i32` names `Mk<i32>`), the one its
+/// body is built under. `info` itself for a method of no trait impl.
+pub(super) fn trait_at_substitution(
+    template: &TirFunction,
+    info: &LocalMethodName,
+    substitution: &TypeArgMap,
+    type_table: &mut TypeTable,
+) -> LocalMethodName {
+    let (Some(block), Some(_)) = (template.impl_origin, &info.trait_name) else {
+        return info.clone();
+    };
+    let trait_args: Vec<FqTypeName> = (type_table.impl_trait_args_at(block, substitution))
+        .into_iter()
+        .map(|arg| type_table.fq_type_name(arg))
+        .collect();
+    info.with_trait_type_args(&trait_args)
 }
 
 /// The slots of `template`'s block `receiver_args` fill, where they leave one
