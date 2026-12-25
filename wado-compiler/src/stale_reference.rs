@@ -1,6 +1,6 @@
-//! The `stale_reference` lint: a read of a `&` whose place an assignment
-//! replaced after the `&` was taken. A `&` of a type replaced on assignment is a
-//! copy of the value, so the read sees the old one. It runs on the
+//! The `stale_reference` lint: a use of a copy after a write to what it copied.
+//! A `&` of a type replaced on assignment is a copy of the value, and a closure
+//! copies the variables it reads, so either sees the old value. It runs on the
 //! monomorphized functions, so a generic body is checked per instance, with the
 //! type argument the instance made a copy of. See
 //! `docs/wep-2026-11-27-writable-references.md`.
@@ -104,8 +104,7 @@ pub fn stale_reference_diagnostics(
         let mut walk = Walk {
             func: &func,
             type_table: &type_table,
-            refs: IndexMap::default(),
-            stale: IndexMap::default(),
+            held: Held::default(),
             found: Vec::new(),
         };
         walk.visit_block(body);
@@ -214,21 +213,31 @@ enum Effect {
     Rebinds,
 }
 
-/// A `&` a local holds: the place it copied and the type it copied.
+/// What made a copy that a later write leaves behind.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Copier {
+    /// A `&` of a type replaced on assignment. Any other write reaches the
+    /// place it names.
+    Reference,
+    /// A closure, of a variable it reads. Every write leaves it behind.
+    Closure,
+}
+
+/// A copy a local holds, or a closure in it: the place copied and its type.
 #[derive(Clone)]
 struct Taken {
+    copier: Copier,
     place: Place,
     spelled: String,
     copied: TypeId,
 }
 
-/// A read of a reference an assignment left behind.
+/// A read of a copy a write left behind.
 struct StaleRead {
     span: Span,
     holder: String,
-    spelled: String,
-    copied: TypeId,
-    assignment: Span,
+    taken: Taken,
+    written: Span,
 }
 
 impl StaleRead {
@@ -246,27 +255,40 @@ impl StaleRead {
                 format!(" in `{}::<{}>`", info.generic_name, args.join(", "))
             })
             .unwrap_or_default();
+        let (write, copier) = match self.taken.copier {
+            Copier::Reference => (
+                "assignment",
+                format!("a `&` of `{}`", type_table.name(self.taken.copied)),
+            ),
+            Copier::Closure => ("write", "a closure that only reads a variable".to_string()),
+        };
         format!(
-            "`{}` holds a copy of `{}` from before the assignment at {}:{}, \
-             since a `&` of `{}` copies the value{instance}; \
+            "`{}` holds a copy of `{}` from before the {write} at {}:{}, \
+             since {copier} copies the value{instance}; \
              `#[allow(stale_reference)]` waives this",
-            self.holder,
-            self.spelled,
-            self.assignment.line,
-            self.assignment.column,
-            type_table.name(self.copied),
+            self.holder, self.taken.spelled, self.written.line, self.written.column,
         )
     }
 }
 
-/// One function's walk, in evaluation order. An assignment marks the
-/// references it leaves behind only on the path it dominates: a mark made in a
-/// branch, a loop body or a labeled block is dropped where that ends.
+/// What is known at a point of the walk, each keyed by local.
+#[derive(Clone, Default)]
+struct Held {
+    /// The copies the local holds.
+    copies: IndexMap<u32, Vec<Taken>>,
+    /// The first of them a write left behind, and that write.
+    stale: IndexMap<u32, (Taken, Span)>,
+    /// The variables the closure in the local is lent. Using it writes them.
+    lent: IndexMap<u32, Vec<Place>>,
+}
+
+/// One function's walk, in evaluation order. A write marks the copies it
+/// leaves behind only on the path it dominates: a mark made in a branch, a loop
+/// body or a labeled block is dropped where that ends.
 struct Walk<'a> {
     func: &'a TirFunction,
     type_table: &'a TypeTable,
-    refs: IndexMap<u32, Taken>,
-    stale: IndexMap<u32, Span>,
+    held: Held,
     found: Vec<StaleRead>,
 }
 
@@ -276,80 +298,136 @@ impl Walk<'_> {
     }
 
     fn take(&mut self, holder: u32, value: &TirExpr) {
-        self.refs.swap_remove(&holder);
-        self.stale.swap_remove(&holder);
-        let TirExprKind::Unary {
-            op: TirUnaryOp::Ref,
-            expr: inner,
-        } = &value.kind
-        else {
+        self.held.copies.swap_remove(&holder);
+        self.held.stale.swap_remove(&holder);
+        self.held.lent.swap_remove(&holder);
+        if !self.is_source_local(holder) {
             return;
-        };
-        let Some(place) = Place::of(inner, self.type_table) else {
-            return;
-        };
-        if self.is_source_local(holder)
-            && self.is_source_local(place.local)
-            && self.type_table.ref_is_copy(value.type_id)
-        {
-            self.refs.insert(
-                holder,
-                Taken {
-                    place,
-                    spelled: spelling(inner),
-                    copied: inner.type_id,
-                },
-            );
+        }
+        match &value.kind {
+            TirExprKind::Unary {
+                op: TirUnaryOp::Ref,
+                expr: inner,
+            } if self.type_table.ref_is_copy(value.type_id) => {
+                let taken = self.taken(Copier::Reference, inner);
+                self.held.copies.insert(holder, taken.into_iter().collect());
+            }
+            TirExprKind::Block(block)
+                if matches!(
+                    block.tail_expr().map(|tail| &tail.kind),
+                    Some(TirExprKind::Closure { .. })
+                ) =>
+            {
+                self.take_closure(holder, block);
+            }
+            _ => {}
         }
     }
 
-    /// Mark the references an assignment to `target` leaves behind, and take
-    /// what a local assigned a `&` now holds.
-    fn assign(&mut self, target: &TirExpr, value: &TirExpr, span: Span) {
-        let Some(written) = Place::of(target, self.type_table) else {
-            return;
-        };
-        let mut rebound = Vec::new();
-        for (&holder, taken) in &self.refs {
-            match written.effect_on(&taken.place) {
-                Effect::None => {}
-                Effect::Replaces => {
-                    self.stale.entry(holder).or_insert(span);
-                }
-                Effect::Rebinds => rebound.push(holder),
+    /// Take what the closure `block` makes captured, each variable bound by one
+    /// of the `let`s ahead of it.
+    fn take_closure(&mut self, holder: u32, block: &TirBlock) {
+        let mut copies = Vec::new();
+        let mut lent = Vec::new();
+        for stmt in &block.stmts {
+            let TirStmtKind::Let {
+                value: Some(value), ..
+            } = &stmt.kind
+            else {
+                continue;
+            };
+            match &value.kind {
+                TirExprKind::Unary {
+                    op: TirUnaryOp::MutRef,
+                    expr: variable,
+                } => lent.extend(Place::of(variable, self.type_table)),
+                _ => copies.extend(self.taken(Copier::Closure, value)),
             }
         }
-        for holder in rebound {
-            if !self.stale.contains_key(&holder) {
-                self.refs.swap_remove(&holder);
-            }
+        self.held.copies.insert(holder, copies);
+        self.held.lent.insert(holder, lent);
+    }
+
+    fn taken(&self, copier: Copier, copied: &TirExpr) -> Option<Taken> {
+        let place = Place::of(copied, self.type_table)?;
+        self.is_source_local(place.local).then(|| Taken {
+            copier,
+            place,
+            spelled: spelling(copied),
+            copied: copied.type_id,
+        })
+    }
+
+    /// Mark the copies an assignment to `target` leaves behind, and take what a
+    /// local assigned one now holds.
+    fn assign(&mut self, target: &TirExpr, value: &TirExpr, span: Span) {
+        let Some(written) = Place::of(target, self.type_table) else {
+            self.write(target, span);
+            return;
+        };
+        let Held { copies, stale, .. } = &mut self.held;
+        for (&holder, taken) in copies {
+            taken.retain(|taken| match written.effect_on(&taken.place) {
+                Effect::None => true,
+                Effect::Replaces => {
+                    stale.entry(holder).or_insert_with(|| (taken.clone(), span));
+                    true
+                }
+                Effect::Rebinds => false,
+            });
         }
         if written.steps.is_empty() {
             self.take(written.local, value);
         }
     }
 
+    /// Mark the closures a write in `target` leaves behind.
+    fn write(&mut self, target: &TirExpr, span: Span) {
+        let mut target = target;
+        loop {
+            if let Some(place) = Place::of(target, self.type_table) {
+                self.write_place(&place, span);
+                return;
+            }
+            match step(target) {
+                Some((Step::Field, base)) if self.type_table.is_cell(base.type_id) => return,
+                Some((Step::Field | Step::Payload | Step::Index, base)) => target = base,
+                Some((Step::Ref | Step::MutRef | Step::Deref, _)) | None => return,
+            }
+        }
+    }
+
+    fn write_place(&mut self, written: &Place, span: Span) {
+        let Held { copies, stale, .. } = &mut self.held;
+        for (&holder, taken) in copies {
+            for taken in taken.iter().filter(|t| t.copier == Copier::Closure) {
+                if matches!(written.effect_on(&taken.place), Effect::Replaces) {
+                    stale.entry(holder).or_insert_with(|| (taken.clone(), span));
+                }
+            }
+        }
+    }
+
     fn read(&mut self, index: u32, span: Span) {
-        let Some(assignment) = self.stale.swap_remove(&index) else {
-            return;
-        };
-        let taken = self.refs.swap_remove(&index).unwrap();
-        self.found.push(StaleRead {
-            span,
-            holder: self.func.locals[index as usize].name.clone(),
-            spelled: taken.spelled,
-            copied: taken.copied,
-            assignment,
-        });
+        if let Some((taken, written)) = self.held.stale.swap_remove(&index) {
+            self.held.copies.swap_remove(&index);
+            self.found.push(StaleRead {
+                span,
+                holder: self.func.locals[index as usize].name.clone(),
+                taken,
+                written,
+            });
+        }
+        for place in self.held.lent.get(&index).cloned().unwrap_or_default() {
+            self.write_place(&place, span);
+        }
     }
 
     /// Walk what may not run, keeping none of the marks it made.
     fn maybe(&mut self, walk: impl FnOnce(&mut Self)) {
-        let refs = self.refs.clone();
-        let stale = self.stale.clone();
+        let held = self.held.clone();
         walk(self);
-        self.refs = refs;
-        self.stale = stale;
+        self.held = held;
     }
 
     fn maybe_block(&mut self, block: &TirBlock) {
@@ -427,6 +505,13 @@ impl TirRefVisitor for Walk<'_> {
                 }
             }
             TirExprKind::LabeledBlock { block, .. } => self.maybe_block(block),
+            TirExprKind::Unary {
+                op: TirUnaryOp::MutRef,
+                expr: target,
+            } if !expr.marks().capture_box => {
+                self.visit_expr(target);
+                self.write(target, expr.span);
+            }
             _ => self.walk_expr_in_frame(expr),
         }
     }

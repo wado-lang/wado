@@ -266,7 +266,7 @@ fn by_picks<affine G: Graph, E: Float>(
 ) -> G::Tensor<f32, [Picked, Hidden]> with _ {
     let plane = g.extents_of(rows);
     let count = plane[0] * experts.k;
-    let column = |t: G::Tensor<i64, [Tokens, ExpertPicks]>| -> G::Tensor<i64, [ExpertPicks, One]> {
+    let mut column = |t:G::Tensor<i64, [Tokens, ExpertPicks]>| -> G::Tensor<i64, [ExpertPicks, One]> {
         return g.reshape(&t, [count, 1]);
     };
     let experts_picked = column(*picks);
@@ -274,8 +274,8 @@ fn by_picks<affine G: Graph, E: Float>(
     let picked_weights: G::Tensor<f32, [ExpertPicks, One]> = g.reshape(weights, [count, 1]);
     let token_rows: G::Tensor<i64, [Picked, Hidden]> = g.iota(plane, 0);
     let zero = full::<G, f32, [Picked, Hidden]>(g, 0.0, plane);
-    return summed(g, &scalar(g, count as i64), &zero, |run| {
-        let of = |t: &G::Tensor<i64, [ExpertPicks, One]>| -> G::Tensor<i64, [One]> {
+    return summed(g, &scalar(g, count as i64), &zero, &mut |run| {
+        let mut of = |t:&G::Tensor<i64, [ExpertPicks, One]>| -> G::Tensor<i64, [One]> {
             return g.reshape(&rows_at::<G, i64, ExpertPicks, One, One>(g, t, run), [1]);
         };
         let [expert, token] = [
@@ -319,7 +319,7 @@ fn by_experts<affine G: Graph, E: Float>(
     let [Some(count), Some(order)] = [held.count, held.order] else {
         panic("a mixture run by experts holds their order");
     };
-    return summed(g, &count, &zero, |run| {
+    return summed(g, &count, &zero, &mut |run| {
         let expert: G::Tensor<i64, [One]> = g.reshape(&rows_at::<G, i64, Pool, One, One>(g, &order, run), [1]);
         let out = expert_output(g, ffn, &held.slot_of(g, &expert), rows, experts);
         let column = rows_at::<G, f32, Pool, Picked, One>(g, &columns, &expert);
@@ -349,12 +349,12 @@ fn summed<affine G: Graph>(
     g: &mut G,
     runs: &G::Tensor<i64, []>,
     zero: &G::Tensor<f32, [Picked, Hidden]>,
-    added: fn(&G::Tensor<i64, [One]>) -> G::Tensor<f32, [Picked, Hidden]> with _,
+    added: &mut fn(&G::Tensor<i64, [One]>) -> G::Tensor<f32, [Picked, Hidden]> with _,
 ) -> G::Tensor<f32, [Picked, Hidden]> with _ {
     let last = g.repeated(
         runs,
         &([Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(zero))] as List<Any<G>>),
-        |at, state| {
+        &mut |at, state| {
             let total = typed::<G, f32, [Picked, Hidden]>(g, &state[0]);
             let run: G::Tensor<i64, [One]> = g.reshape(at, [1]);
             return [
@@ -532,7 +532,7 @@ fn swiglu<affine G: Graph>(
     let extents = g.extents_of(h);
     let [rows, inner] = [extents[0], extents[1] / 2];
     let pairs: G::Tensor<f32, [Picked, Inner, Pair]> = g.reshape(h, [rows, inner, 2]);
-    let half = |offset: i32| -> G::Tensor<f32, [Picked, Inner]> {
+    let mut half = |offset: i32| -> G::Tensor<f32, [Picked, Inner]> {
         return g.reshape(
             &g.slice::<f32, [Picked, Inner, Pair], [Picked, Inner, One]>(&pairs, [0, 0, offset], [
                 rows, inner, offset + 1,
@@ -541,7 +541,7 @@ fn swiglu<affine G: Graph>(
         );
     };
     let plane: List<i32> = [rows, inner];
-    let constant = |value: f32| full::<G, f32, [Picked, Inner]>(g, value, plane);
+    let mut constant = |value: f32| full::<G, f32, [Picked, Inner]>(g, value, plane);
     let gate = g.binary(Binary::Minimum, &half(0), &constant(experts.limit));
     let up = g.binary(
         Binary::Maximum,

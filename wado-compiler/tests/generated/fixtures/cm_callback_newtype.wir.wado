@@ -103,7 +103,7 @@ type "functype//./cm_callback_newtype.wado/$cm_callback__call-handle" = fn(ref e
 
 type "functype//./cm_callback_newtype.wado/$cm_export__run" = fn();  // TypeId(27)
 
-type "functype//./cm_callback_newtype.wado/run$cold0" = fn(ref "core:prelude//$Cell<i32>");  // TypeId(28)
+type "functype//./cm_callback_newtype.wado/run$cold0" = fn(i32);  // TypeId(28)
 
 type "functype//./cm_callback_newtype.wado/$hole_fmt$./cm_callback_newtype.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(29)
 
@@ -218,67 +218,68 @@ fn "./cm_callback_newtype.wado/$cm_export__run"() {
     let $local_3_15: ref null "./cm_callback_newtype.wado//$Dispatch_./cm_callback_newtype.wado/Target";
     let $save_./cm_callback_newtype.wado/Target: ref null "./cm_callback_newtype.wado//$Dispatch_./cm_callback_newtype.wado/Target";
     let self_12: ref "core:prelude//$Cell<extern>";
-    let events: ref "core:prelude//$Cell<i32>";
     let $local_4_16: ref "./cm_callback_newtype.wado//$Dispatch_./cm_callback_newtype.wado/Target";
     let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
+    let events: ref "core:prelude//$Cell<i32>";
     let target: ref extern;
     let named: ref "canonical//CanonicalClosure_0";
     let listener_14: ref "./cm_callback_newtype.wado//$Closure_1";
     let listener_24: ref "./cm_callback_newtype.wado//$Closure_3";
     let echo: ref "./cm_callback_newtype.wado//Echo";
+    let $v_0: i32;
     echo = global:core:builtin::$shared$./cm_callback_newtype.wado//Echo$0;
     target = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("target"), used: 6 } });
     events = struct.new "core:prelude//$Cell<i32>" { value: 0 };
     global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = struct.new "./cm_callback_newtype.wado//$Dispatch_./cm_callback_newtype.wado/Target" { outer: local.tee $save_./cm_callback_newtype.wado/Target(global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target), op_listen: struct.new "canonical//CanonicalClosure_1" { env: struct.new "./cm_callback_newtype.wado//$Closure_0" { $capture_0: echo }, func: ref.func "closure/./cm_callback_newtype.wado/$closure_wrapper_0" } };
     self_12 = struct.new "core:prelude//$Cell<extern>" { value: target };
     listener_14 = struct.new "./cm_callback_newtype.wado//$Closure_1" { $capture_0: events };
-    $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_1_4: block {
+    $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_1_5: block {
         if ref.is_null(local.tee $local_3_15(global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target)) == 0 {
             global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = local.tee $local_4_16(ref.as_non_null($local_3_15)).outer;
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_4_16.op_listen).env, self_12, 1, struct.new "canonical//CanonicalClosure_0" { env: listener_14, func: ref.func "closure/./cm_callback_newtype.wado/$closure_wrapper_1" });
-            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_1_4: global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = $local_3_15;
+            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_1_5: global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = $local_3_15;
         } else {
-            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_1_4: "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen$specialized0"(self_12.value, 1, extern.externalize(struct.new "canonical//CanonicalClosure_0" { env: listener_14, func: ref.func "closure/./cm_callback_newtype.wado/$closure_wrapper_1" }));
+            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_1_5: "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen$specialized0"(self_12.value, 1, extern.externalize(struct.new "canonical//CanonicalClosure_0" { env: listener_14, func: ref.func "closure/./cm_callback_newtype.wado/$closure_wrapper_1" }));
         }
     };
     named = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./cm_callback_newtype.wado//$Closure_2" { $capture_0: events }, func: ref.func "closure/./cm_callback_newtype.wado/$closure_wrapper_2" };
     self_12 = struct.new "core:prelude//$Cell<extern>" { value: target };
-    $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen_5: block {
+    $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen_6: block {
         if ref.is_null(local.tee $local_3_15(global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target)) == 0 {
             global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = local.tee $local_4_16(ref.as_non_null($local_3_15)).outer;
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_4_16.op_listen).env, self_12, 1, named);
-            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen_5: global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = $local_3_15;
+            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen_6: global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = $local_3_15;
         } else {
-            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen_5: "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen$specialized0"(self_12.value, 1, extern.externalize(named));
+            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen_6: "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen$specialized0"(self_12.value, 1, extern.externalize(named));
         }
     };
     self_12 = struct.new "core:prelude//$Cell<extern>" { value: target };
     listener_24 = struct.new "./cm_callback_newtype.wado//$Closure_3" { $capture_0: events };
-    $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_3_6: block {
+    $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_3_7: block {
         if ref.is_null(local.tee $local_3_15(global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target)) == 0 {
             global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = local.tee $local_4_16(ref.as_non_null($local_3_15)).outer;
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_4_16.op_listen).env, self_12, 0, struct.new "canonical//CanonicalClosure_0" { env: listener_24, func: ref.func "closure/./cm_callback_newtype.wado/$closure_wrapper_3" });
-            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_3_6: global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = $local_3_15;
+            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_3_7: global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = $local_3_15;
         } else {
-            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_3_6: "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen$specialized1"(self_12.value, 0, extern.externalize(struct.new "canonical//CanonicalClosure_0" { env: listener_24, func: ref.func "closure/./cm_callback_newtype.wado/$closure_wrapper_3" }));
+            break $inline__effect_dispatch____cm_callback_newtype_wado_Target__listen__Closure_3_7: "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen$specialized1"(self_12.value, 0, extern.externalize(struct.new "canonical//CanonicalClosure_0" { env: listener_24, func: ref.func "closure/./cm_callback_newtype.wado/$closure_wrapper_3" }));
         }
     };
     global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = $save_./cm_callback_newtype.wado/Target;
-    if @unlikely(events.value != 11) {
+    if @unlikely(local.tee $v_0(events.value) != 11) {
         cold_path;
-        "./cm_callback_newtype.wado/run$cold0"(events);
+        "./cm_callback_newtype.wado/run$cold0"($v_0);
         unreachable;
     }
     "wasi/task-return"(0);
 }
 
-fn "./cm_callback_newtype.wado/run$cold0"(events) {
+fn "./cm_callback_newtype.wado/run$cold0"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./cm_callback_newtype.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./cm_callback_newtype.wado//$tmpl$ebaa20f4a908b504" { h0: events.value, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_newtype.wado:43
-condition: events == 11
-events: "), used: 89 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_newtype.wado:43
-condition: events == 11
-events: "), used: 89 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./cm_callback_newtype.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./cm_callback_newtype.wado//$tmpl$ebaa20f4a908b504" { h0: $v_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_newtype.wado:43
+condition: events.value == 11
+events.value: "), used: 101 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_newtype.wado:43
+condition: events.value == 11
+events.value: "), used: 101 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
     unreachable;
 }
 

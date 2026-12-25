@@ -37,7 +37,7 @@ use {
 /// Read a graph out of the ONNX textual format. A syntax error comes back as
 /// the first diagnostic; anything the reader does not cover names itself.
 pub fn read<S: AsStrSlice>(source: S) -> Result<Graph<Node>, ReadError> {
-    return read_model(source).map_err(|reason| ReadError { reason });
+    return read_model(source).map_err(&|reason| ReadError { reason });
 }
 
 fn read_model<S: AsStrSlice>(source: S) -> Result<Graph<Node>, String> {
@@ -324,7 +324,7 @@ fn literal_text(toks: &onnx::TokenStream, token: i32, name: &String) -> Result<S
         return Result::Ok(text);
     }
     // The grammar lexes a signed word as a `FLOAT`, and only a number has a digit.
-    if kind == onnx::TokenKind::ID || !text.chars().any(|c| c.is_ascii_digit()) {
+    if kind == onnx::TokenKind::ID || !text.chars().any(&|c| c.is_ascii_digit()) {
         return Result::Err(`${name}: ${text} is not a value`);
     }
     digit_after_point(&mut text);

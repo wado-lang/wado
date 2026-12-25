@@ -293,11 +293,12 @@ global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.
 fn "./opt_elide_nonnull_casts.wado/run"() {
     let i: i32;
     let $v_1_1: i32;
+    let new_used_56: i32;
     let start_57: i32;
-    let s: ref "core:prelude/string.wado//String";
-    let $sroa_lens_repr_114: ref Array<fn()->i32>;
-    let $array_clone_src_1: ref Array<u8>;
+    let $sroa_s_repr_117: ref Array<u8>;
     let $array_clone_dst_2: ref Array<u8>;
+    let $sroa_lens_repr_114: ref Array<fn()->i32>;
+    let $sroa_write_back_119: ref "core:prelude/string.wado//String";
     let $indirect_call_4: ref null "canonical//CanonicalClosure_0";
     let self_33: ref "core:prelude/list.wado//List<i32>";
     let self_40: ref "core:prelude/list.wado//List<./opt_elide_nonnull_casts.wado/P>";
@@ -333,18 +334,20 @@ fn "./opt_elide_nonnull_casts.wado/run"() {
     }
     $sroa_lens_repr_114 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
     i = 0;
-    s = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+    $sroa_s_repr_117 = builtin::array_new<u8>(0);
+    $v_1_1 = 0;
     b5: block {
         l6: loop {
-            break_if b5 s.used >= 3;
-            if @unlikely(local.tee $v_1_1(s.used + 1) > builtin::array_len(s.repr)) {
+            break_if b5 $v_1_1 >= 3;
+            if @unlikely(local.tee new_used_56($v_1_1 + 1) > builtin::array_len($sroa_s_repr_117)) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, $v_1_1);
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_119(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_117, used: $v_1_1 }), new_used_56);
+                $sroa_s_repr_117 = $sroa_write_back_119.repr;
             }
-            start_57 = s.used;
-            s.used = $v_1_1;
-            builtin::array_set<u8>(s.repr, start_57, 121);
-            value_73 = struct.new "./opt_elide_nonnull_casts.wado//$Closure_0" { $capture_0: s };
+            start_57 = $v_1_1;
+            $v_1_1 = new_used_56;
+            builtin::array_set<u8>($sroa_s_repr_117, start_57, 121);
+            value_73 = struct.new "./opt_elide_nonnull_casts.wado//$Closure_0" { $capture_0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($v_1_1)), 0, $sroa_s_repr_117, 0, $v_1_1); $array_clone_dst_2, used: $v_1_1 } };
             if @unlikely(i >= builtin::array_len($sroa_lens_repr_114)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_116(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_lens_repr_114, used: i }));
@@ -352,19 +355,18 @@ fn "./opt_elide_nonnull_casts.wado/run"() {
             }
             builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_lens_repr_114, i, struct.new "canonical//CanonicalClosure_0" { env: value_73, func: ref.func "closure/./opt_elide_nonnull_casts.wado/$closure_wrapper_0" });
             i = i + 1;
-            $v_1_1 = s.used;
-            s = struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = s.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($v_1_1)), 0, $array_clone_src_1, 0, $v_1_1); $array_clone_dst_2, used: $v_1_1 };
-            if @unlikely(local.tee $v_1_1($v_1_1 + 1) > builtin::array_len(s.repr)) {
+            if @unlikely(local.tee new_used_56($v_1_1 + 1) > builtin::array_len($sroa_s_repr_117)) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, $v_1_1);
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_119(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_117, used: $v_1_1 }), new_used_56);
+                $sroa_s_repr_117 = $sroa_write_back_119.repr;
             }
-            start_57 = s.used;
-            s.used = $v_1_1;
-            builtin::array_set<u8>(s.repr, start_57, 120);
+            start_57 = $v_1_1;
+            $v_1_1 = new_used_56;
+            builtin::array_set<u8>($sroa_s_repr_117, start_57, 120);
             continue l6;
         };
     };
-    if @unlikely(local.tee start_57(local.tee $v_1_1(if @unlikely(0 >= i) {
+    if @unlikely(local.tee new_used_56(local.tee $v_1_1(if @unlikely(0 >= i) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(0, i, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_elide_nonnull_casts.wado:42"), used: 33 });
         unreachable;
@@ -374,7 +376,7 @@ fn "./opt_elide_nonnull_casts.wado/run"() {
         unreachable;
     }; call_ref "functype/$canonical_closure_fn_0"($indirect_call_4.func, local.tee $indirect_call_4(builtin::array_get_value<ref "canonical//CanonicalClosure_0">($sroa_lens_repr_114, 1)).env))) != 4) {
         cold_path;
-        "./opt_elide_nonnull_casts.wado/run$cold0"($v_1_1, i, start_57);
+        "./opt_elide_nonnull_casts.wado/run$cold0"($v_1_1, i, new_used_56);
         unreachable;
     }
 }

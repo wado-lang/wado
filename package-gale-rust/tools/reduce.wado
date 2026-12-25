@@ -15,7 +15,7 @@ use { Preopens } from "core:fs";
 fn tree_of(source: &String) -> ReduceTree<NodeKind> {
     let p = verified(source).unwrap_err().parse;
     let mut tree = ReduceTree::<NodeKind>::new();
-    p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
+    p.walk(&mut |k, s, e| tree.open(k, s, e), &mut || tree.close(), &mut |_, _, s, e| tree.leaf(s, e));
     return tree;
 }
 

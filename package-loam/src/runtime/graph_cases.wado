@@ -402,13 +402,13 @@ pub fn branching<affine G: Graph>(
     x: &G::Tensor<f32, [A]>,
 ) -> G::Tensor<f32, [A]> with _ {
     let doubled = g.binary(Binary::Add, x, x);
-    let [first, second] = g.conditional(pred, || {
+    let [first, second] = g.conditional(pred, &mut || {
         let negated = g.unary(Unary::Negate, &doubled);
         return [
             g.yielded(&negated),
             g.yielded(x),
         ];
-    }, || {
+    }, &mut || {
         let squared = g.binary(Binary::Multiply, &doubled, x);
         return [
             g.yielded(x),
@@ -770,7 +770,7 @@ fn stacked_pass(r: &mut Recorder, extents: &List<List<i32>>, stacking: Stacking)
         r.parameter::<f32, [A, C]>(extents[2]),
     ];
     let count = r.parameter::<i64, []>(extents[3]);
-    let pools = |at: i32| [
+    let mut pools = |at: i32| [
         [
             r.parameter::<u8, [C, Rows, Blob]>(extents[at]),
             r.parameter::<f32, [C, Rows, Blocks]>(extents[at + 1]),
@@ -784,14 +784,14 @@ fn stacked_pass(r: &mut Recorder, extents: &List<List<i32>>, stacking: Stacking)
     ];
     let [first_up, first_down] = pools(4);
     let [second_up, second_down] = pools(10);
-    let layers = |input: &Value<f32, [A, B]>| {
+    let mut layers = |input: &Value<f32, [A, B]>| {
         let first = mixing(r, input, &routers.0, &first_up, &first_down, 0);
         return mixing(r, &first, &routers.1, &second_up, &second_down, 1);
     };
     let out = match stacking {
         _::Straight => layers(&x),
         _::Looped => {
-            let last = r.repeated(&count, &[Any::F32(r.relabeled::<f32, [A, B], Untyped>(&x))], |_, state| {
+            let last = r.repeated(&count, &[Any::F32(r.relabeled::<f32, [A, B], Untyped>(&x))], &mut |_, state| {
                 let y = layers(&typed::<Recorder, f32, [A, B]>(r, &state[0]));
                 return [Any::F32(r.relabeled::<f32, [A, B], Untyped>(&y))];
             });
@@ -799,7 +799,7 @@ fn stacked_pass(r: &mut Recorder, extents: &List<List<i32>>, stacking: Stacking)
         },
         _::Branched => {
             let positive = r.compare(Comparison::Gt, &count, &scalar(r, 0 as i64));
-            r.conditional(&positive, || r.yielded(&layers(&x)), || r.yielded(&x));
+            r.conditional(&positive, &mut || r.yielded(&layers(&x)), &mut || r.yielded(&x));
         },
     };
     return r.finished([out.id]);
@@ -846,12 +846,12 @@ pub fn stacked_runs<affine G: Backend>(
         let second = noisy::<[A, C]>(c.router.extents, 17);
         let got = programs.run(g, [
             [tokens],
-        ], |r, extents| stacked_pass(r, extents, stacking), || [
+        ], &|r, extents| stacked_pass(r, extents, stacking), &mut || [
             Any::F32(g.relabeled::<f32, [A, B], Untyped>(&g.upload(&c.x))),
             Any::F32(g.relabeled::<f32, [A, C], Untyped>(&g.upload(&c.router))),
             Any::F32(g.relabeled::<f32, [A, C], Untyped>(&g.upload(&second))),
             Any::I64(g.relabeled::<i64, [], Untyped>(&scalar(g, count))),
-        ], || pools, |step, read, weights| store.fetched(g, &files, step, read, weights));
+        ], &mut || pools, &mut |step, read, weights| store.fetched(g, &files, step, read, weights));
         results.push(got[0]);
     }
     store.settled(g);
@@ -1063,7 +1063,7 @@ pub fn repeating<affine G: Graph>(
         Any::F32(g.relabeled::<f32, [A], Untyped>(x)),
         Any::I64(g.relabeled::<i64, [A], Untyped>(ids)),
     ];
-    let last = g.repeated(count, &start, |step, state| {
+    let last = g.repeated(count, &start, &mut |step, state| {
         let held = typed::<G, f32, [A]>(g, &state[0]);
         let tally = typed::<G, i64, [A]>(g, &state[1]);
         let doubled = g.binary(Binary::Multiply, &held, &scale);
@@ -1087,7 +1087,7 @@ pub fn repeating_view<affine G: Graph>(
     x: &G::Tensor<f32, [A, A]>,
 ) -> G::Tensor<f32, [A, A]> with _ {
     let start: List<Any<G>> = [Any::F32(g.relabeled::<f32, [A, A], Untyped>(x))];
-    let last = g.repeated(count, &start, |_, state| {
+    let last = g.repeated(count, &start, &mut |_, state| {
         let held = typed::<G, f32, [A, A]>(g, &state[0]);
         let doubled = g.binary(Binary::Add, &held, &held);
         let turned = g.transpose::<f32, [A, A], [A, A]>(&doubled, [1, 0]);
@@ -1115,7 +1115,7 @@ pub fn repeating_attention<affine G: Graph>(
     let last = g.repeated(
         count,
         &start,
-        |step, state| {
+        &mut |step, state| {
             let attended = typed::<G, f32, [Bt, St, Qt]>(g, &state[0]);
             let keys = typed::<G, f32, [Bt, Ht, Pt, Dt]>(g, &state[1]);
             let values = typed::<G, f32, [Bt, Ht, Pt, Dt]>(g, &state[2]);

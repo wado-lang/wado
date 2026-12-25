@@ -1,5 +1,6 @@
-// A `for` header's write reaches a closure built in the body unless it lands on
-// a binding the header declares, which each iteration holds a copy of.
+// A closure built in a `for` body copies what it reads as it is there, so a
+// later write by the header reaches none of them, whether it lands on a binding
+// the header declares or on one around the loop.
 
 export fn run() {
     let mut n = 0;
@@ -8,24 +9,24 @@ export fn run() {
         updated.push(|| n);
         k += 1;
     }
-    assert updated[0]() == 2;
-    assert updated[1]() == 2;
+    assert updated[0]() == 0;
+    assert updated[1]() == 1;
 
     let mut c = 0;
     let mut tested: List<fn() -> i32> = [];
     for let mut k = 0; t: { c += 1; c < 3 }; k += 1 {
         tested.push(|| c);
     }
-    assert tested[0]() == 3;
-    assert tested[1]() == 3;
+    assert tested[0]() == 1;
+    assert tested[1]() == 2;
 
     let mut m = 0;
     let mut undeclared: List<fn() -> i32> = [];
     for ; m < 2; m += 1 {
         undeclared.push(|| m);
     }
-    assert undeclared[0]() == 2;
-    assert undeclared[1]() == 2;
+    assert undeclared[0]() == 0;
+    assert undeclared[1]() == 1;
 
     let mut own: List<fn() -> i32> = [];
     for let mut i = 0; i < 2; i += 1 {

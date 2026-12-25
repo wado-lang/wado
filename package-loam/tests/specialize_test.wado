@@ -171,7 +171,7 @@ fn cut(model: Graph<Node>, last: HashMap<String, i32>) -> Result<String, OptionC
 fn defined_before_read(graph: &Graph<CoreNode>) -> bool {
     let mut defined = graph.given();
     for let operation of &graph.nodes {
-        if operation.operands.into_iter().any(|operand| operand != "" && !defined.contains_str(&operand)) {
+        if operation.operands.into_iter().any(&|operand| operand != "" && !defined.contains_str(&operand)) {
             return false;
         }
         defined.extend(&operation.results);
@@ -293,7 +293,7 @@ fn ranked(model: Graph<Node>, arg_max: HashMap<String, i32>) -> Result<String, O
         .collect();
     let out = c.checked.shapes.get("Y").unwrap();
     let axes: List<String> = out.axes.into_iter().map(|a| `${a.name}=${a.extent}`).collect();
-    let declared = c.graph.outputs.into_iter().find(|vi| vi.name == "Y").unwrap().dtype;
+    let declared = c.graph.outputs.into_iter().find(&|vi| vi.name == "Y").unwrap().dtype;
     return Result::Ok(`${nodes.join(" ")} | Y ${declared} ${c.checked.elements["Y"]} ${axes.join(",")}`);
 }
 
@@ -323,7 +323,7 @@ test "what a reshape owes survives the check that follows a ranking" {
         }`,
         1,
     );
-    assert before.into_iter().any(|r| r.contains("must divide"));
+    assert before.into_iter().any(&|r| r.contains("must divide"));
     assert after == before;
 }
 
@@ -345,7 +345,7 @@ test "what a function's unidirectional broadcast owes survives the check that fo
         }`,
         1,
     );
-    assert before.into_iter().any(|r| r.contains("must not widen"));
+    assert before.into_iter().any(&|r| r.contains("must not widen"));
     assert after == before;
 }
 
@@ -407,7 +407,7 @@ test "a name a specialization mints passes over one the graph holds" {
     keep_last(&mut c.graph, &c.checked, &"Y", 1).unwrap();
     c = reinfer(c.graph).unwrap();
     assert c.graph.constants["Y"].elements == Elements::Floats([5.0]);
-    assert c.graph.initializers.into_iter().any(|t| t.name == "Y/whole");
+    assert c.graph.initializers.into_iter().any(&|t| t.name == "Y/whole");
 }
 
 test "a cut slices anew where the slice the graph computes follows a reader" {

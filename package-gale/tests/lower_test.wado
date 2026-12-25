@@ -2263,7 +2263,7 @@ fn first_tournament(node: &RulePrediction) -> List<i32> {
         Dispatch(d) => if !d.fallback.is_empty() {
             d.fallback;
         } else {
-            d.branches.iter_ref().map(|b| first_tournament(&b.child)).find(|t| !t.is_empty()).unwrap_or([]);
+            d.branches.iter_ref().map(|b| first_tournament(&b.child)).find(&|t| !t.is_empty()).unwrap_or([]);
         },
     };
 }
@@ -4545,7 +4545,7 @@ test "predict drops an alternative whose predicate fails from the viable ones" {
         0,
         &false_preds,
         &[],
-        |label| {
+        &mut |label| {
             assert label != bracket, "a predicate of an alternative the input rules out is never asked";
             return false;
         },
@@ -4591,7 +4591,7 @@ test "a failed alternative covering the others does not settle the decision" {
         0,
         &false_preds,
         &[],
-        |_| false,
+        &mut |_| false,
     );
     let p = left_edge_pred_id(&g, 1, 0);
     assert pick(&x_only, []) == 0;
@@ -4633,7 +4633,7 @@ test "a failed predicate in a called rule closes only its own path" {
         0,
         false_preds,
         &[],
-        |_| false,
+        &mut |_| false,
     );
     assert pick("TokenKind::A", &[]) == 0;
     assert pick("TokenKind::A", &q) == 1;
@@ -4660,7 +4660,7 @@ test "a failed own-invocation predicate closes no other invocation's path" {
     let p = [left_edge_pred_id(&g, 1, 0)] as List<i32>;
     let stack: List<i32> = [-1, atn.call_site_returns[0]];
     let a = ([kind_of(&tk, "TokenKind::A"), eof] as List<TokenKind>).to_array();
-    let picked = atn_predict_with_stack(&sim, rule_block_decision(&atn, 1), &stack, &a, 0, eof, 0, &p, &p, |_| false);
+    let picked = atn_predict_with_stack(&sim, rule_block_decision(&atn, 1), &stack, &a, 0, eof, 0, &p, &p, &mut |_| false);
     assert picked == 1;
 }
 
@@ -4864,9 +4864,9 @@ test "a cached prediction answers only its own caller stack" {
     let mut state = AtnPredictor::new();
     for let round of 0..<2 {
         state.stack = [-1, csr[0], csr[1]];
-        assert state.predict(-1, &sim, d, &kinds, 0, eof, 0, &[], &[], atn_unasked) == 0, `round ${round}`;
+        assert state.predict(-1, &sim, d, &kinds, 0, eof, 0, &[], &[], &mut atn_unasked) == 0, `round ${round}`;
         state.stack = [-1, csr[0], csr[2]];
-        assert state.predict(-1, &sim, d, &kinds, 0, eof, 0, &[], &[], atn_unasked) == 1, `round ${round}`;
+        assert state.predict(-1, &sim, d, &kinds, 0, eof, 0, &[], &[], &mut atn_unasked) == 1, `round ${round}`;
     }
 }
 
@@ -6226,7 +6226,7 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[], anchored
                     return -1;
                 }
                 let t = tokens[at];
-                if let Some(g) = edges.iter_ref().find(|e| e.group && e.tokens.contains(&t)) {
+                if let Some(g) = edges.iter_ref().find(&|e| e.group && e.tokens.contains(&t)) {
                     let mut open = 0;
                     let mut i = at;
                     while i < tokens.len() {
@@ -6247,7 +6247,7 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[], anchored
                     at = i + 1;
                     continue;
                 }
-                let Some(e) = edges.iter_ref().find(|e| !e.group && e.tokens.contains(&t)) else {
+                let Some(e) = edges.iter_ref().find(&|e| !e.group && e.tokens.contains(&t)) else {
                     return -1;
                 };
                 node = e.to;

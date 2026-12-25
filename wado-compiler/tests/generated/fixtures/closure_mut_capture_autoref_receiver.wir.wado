@@ -138,7 +138,7 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./closure_mut_capture_autoref_receiver.wado/$cm_export__$test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding" = fn();  // TypeId(20)
 
-type "functype//./closure_mut_capture_autoref_receiver.wado/$test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding$cold0" = fn(i32);  // TypeId(21)
+type "functype//./closure_mut_capture_autoref_receiver.wado/$test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding$cold0" = fn(ref "core:prelude//$Cell<i32>");  // TypeId(21)
 
 type "functype//./closure_mut_capture_autoref_receiver.wado/$test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding$cold1" = fn(ref "core:prelude//$Cell<i32>");  // TypeId(22)
 
@@ -322,30 +322,30 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "./closure_mut_capture_autoref_receiver.wado/$cm_export__$test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding"() {
-    let $load_15: i32;
     let n: ref "core:prelude//$Cell<i32>";
-    local.tee n(struct.new "core:prelude//$Cell<i32>" { value: black_box(1) }).value = local.tee $load_15(n.value + 1);
-    if @unlikely($load_15 != 2) {
+    let $load_11: i32;
+    local.tee n(struct.new "core:prelude//$Cell<i32>" { value: black_box(1) }).value = local.tee $load_11(n.value + 1);
+    if @unlikely($load_11 != 2) {
         cold_path;
         "./closure_mut_capture_autoref_receiver.wado/$test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding$cold1"(n);
         unreachable;
     }
-    n.value = local.tee $load_15($load_15 + 1);
-    if @unlikely($load_15 != 3) {
+    n.value = local.tee $load_11($load_11 + 1);
+    if @unlikely($load_11 != 3) {
         cold_path;
-        "./closure_mut_capture_autoref_receiver.wado/$test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding$cold0"($load_15);
+        "./closure_mut_capture_autoref_receiver.wado/$test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding$cold0"(n);
         unreachable;
     }
     "wasi/task-return"(0);
 }
 
-fn "./closure_mut_capture_autoref_receiver.wado/$test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding$cold0"($v_3) {
+fn "./closure_mut_capture_autoref_receiver.wado/$test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding$cold0"(n) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./closure_mut_capture_autoref_receiver.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./closure_mut_capture_autoref_receiver.wado//$tmpl$ebaa20f4a908b504" { h0: $v_3, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding at ./closure_mut_capture_autoref_receiver.wado:22
-condition: read() == 3
-read(): "), used: 173 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding at ./closure_mut_capture_autoref_receiver.wado:22
-condition: read() == 3
-read(): "), used: 173 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./closure_mut_capture_autoref_receiver.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./closure_mut_capture_autoref_receiver.wado//$tmpl$ebaa20f4a908b504" { h0: n.value, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding at ./closure_mut_capture_autoref_receiver.wado:21
+condition: n == 3
+n: "), used: 163 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_method_call_through_a_mut_capture_writes_the_captured_binding at ./closure_mut_capture_autoref_receiver.wado:21
+condition: n == 3
+n: "), used: 163 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
     unreachable;
 }
 

@@ -149,7 +149,7 @@ impl Reviewed {
 /// Whether there were `steps` and each failed: a review whose steps of one
 /// kind all failed has nothing to report, and fails itself.
 fn every_failed(steps: &List<Reviewed>) -> bool {
-    return !steps.is_empty() && steps.into_iter().all(|s| s.error matches { Some(_) });
+    return !steps.is_empty() && steps.into_iter().all(&|s| s.error matches { Some(_) });
 }
 
 /// How many of `steps` failed and why the first did, or none where none did.
@@ -276,7 +276,7 @@ pub fn review(
 ) -> Reviewed with (Client, Preopens, Process, MonotonicClock) {
     assert 1 <= reviewers <= MAX_REVIEWERS;
     let parts: List<List<Unit>> = match ws {
-        Some(w) => batches(&units(&change.diff, &as_checked_out(ws, commit, || sources(w, &change.diff))), reviewers),
+        Some(w) => batches(&units(&change.diff, &as_checked_out(ws, commit, &mut || sources(w, &change.diff))), reviewers),
         null => [],
     };
     let mut tasks: List<[String, Task]> = [];
@@ -293,7 +293,7 @@ pub fn review(
     let mut searches: List<Reviewed> = [];
     let mut candidates: List<Finding> = [];
     for let [focus, task] of tasks {
-        let mut search = as_checked_out(ws, commit, || ask::<Answer>(
+        let mut search = as_checked_out(ws, commit, &mut || ask::<Answer>(
             credential,
             model,
             searching(ws),
@@ -323,7 +323,7 @@ pub fn review(
 internal fn as_checked_out<T, effect E>(
     ws: &Option<Workspace>,
     commit: &String,
-    read: fn() -> T with E,
+    read: &mut fn() -> T with E,
 ) -> T with (E, Process, Preopens) {
     if let Some(w) = ws && w.runner matches { Some(_) } {
         reset_snapshot(&w.repo, &w.root, commit);

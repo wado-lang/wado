@@ -554,7 +554,7 @@ performs:
 <!-- {"fixture":"effect_param_carried_by_type.wado"} -->
 
 ```wado
-fn mapped<U, effect E, F: fn mut(i32) -> U with E>(f: F) -> Mapped<SliceValueIter<i32>, F> {
+fn mapped<U, effect E, F: fn(i32) -> U with E>(f: F) -> Mapped<SliceValueIter<i32>, F> {
     let xs: List<i32> = [1, 2];
     return Mapped { inner: xs.iter_value(), f };
 }
@@ -573,9 +573,8 @@ test {
 ```
 
 A loop over `mapped(|x: i32| x + 1)` demands nothing. `mapped(loud)` with
-`loud: fn mut(i32) -> i32 with Stdout` is a
-`Mapped<…, fn mut(i32) -> i32 with Stdout>`, and a loop over it demands
-`Stdout`.
+`loud: fn(i32) -> i32 with Stdout` is a `Mapped<…, fn(i32) -> i32 with Stdout>`,
+and a loop over it demands `Stdout`.
 
 That row is part of the value's type. Two instances whose arguments differ only
 in a row are two types, and a bound on the argument selects the impl written for

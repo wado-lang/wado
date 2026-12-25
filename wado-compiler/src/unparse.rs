@@ -1232,10 +1232,7 @@ impl<'a> Unparser<'a> {
     fn unparse_trait_bounds(&mut self, bounds: &[TraitBound]) {
         self.comma_sep_with(" + ", bounds, |s, bound| {
             if let Some(sig) = &bound.fn_signature {
-                // `<F: fn(...)>` / `<F: fn mut(...)>` round-trip. Use
-                // bound-aware fn-type printing so multi-effect `with` clauses
-                // come back out parens-grouped.
-                s.unparse_fn_signature_in_bound(sig);
+                unparse_fn_type_into(sig, &mut s.output);
             } else {
                 s.output.push_str(&bound.written_name());
                 unparse_bound_arguments_into(bound, &mut s.output);
@@ -1637,14 +1634,6 @@ impl<'a> Unparser<'a> {
 
     fn unparse_type(&mut self, ty: &Type) {
         unparse_type_into(ty, &mut self.output);
-    }
-
-    /// Print a `fn(...)` / `fn mut(...)` closure-type bound. Multi-effect
-    /// `with` clauses are emitted parens-grouped so the round-tripped source
-    /// re-parses as a single bound (a bare comma would otherwise be eaten by
-    /// the surrounding trait-bound or generic-param list).
-    fn unparse_fn_signature_in_bound(&mut self, sig: &FunctionType) {
-        unparse_fn_signature_in_bound_into(sig, &mut self.output);
     }
 
     /// `block`'s statements, taking no comment written before `floor`.
@@ -4044,12 +4033,7 @@ pub fn unparse_type_into(ty: &Type, output: &mut String) {
             output.push_str(&g.name);
             delimited_into("<", ">", &g.args, output, unparse_type_into);
         }
-        Type::Function(f) => {
-            output.push_str(if f.is_mut { "fn mut" } else { "fn" });
-            delimited_into("(", ")", &f.params, output, unparse_type_into);
-            unparse_fn_return_into(&f.return_type, output);
-            unparse_with_row_into(&f.effects, output);
-        }
+        Type::Function(f) => unparse_fn_type_into(f, output),
         Type::Tuple(types) => {
             delimited_into("[", "]", types, output, unparse_type_into);
         }
@@ -4435,7 +4419,7 @@ fn unparse_trait_bounds_into(bounds: &[TraitBound], o: &mut String) {
             o.push_str(" + ");
         }
         if let Some(sig) = &bound.fn_signature {
-            unparse_fn_signature_in_bound_into(sig, o);
+            unparse_fn_type_into(sig, o);
         } else {
             o.push_str(&bound.written_name());
             unparse_bound_arguments_into(bound, o);
@@ -4538,21 +4522,15 @@ pub(crate) fn unparse_with_row_into<S: AsRef<str>>(items: &[S], output: &mut Str
     }
 }
 
-/// Emit ` -> <ret>` for a function type, omitting it entirely when the return
-/// is the unit type — same rule as function declarations, so `fn mut(T)` and
-/// `fn mut(T) -> ()` round-trip to the canonical arrowless form.
-fn unparse_fn_return_into(return_type: &Type, output: &mut String) {
-    if !return_type.is_unit() {
-        output.push_str(" -> ");
-        unparse_type_into(return_type, output);
-    }
-}
-
-/// Bound-context variant of `fn(...)` printing.
-fn unparse_fn_signature_in_bound_into(sig: &FunctionType, output: &mut String) {
-    output.push_str(if sig.is_mut { "fn mut" } else { "fn" });
+/// Emit a function type, its arrow omitted when the return is the unit type, as
+/// a function declaration's is.
+fn unparse_fn_type_into(sig: &FunctionType, output: &mut String) {
+    output.push_str("fn");
     delimited_into("(", ")", &sig.params, output, unparse_type_into);
-    unparse_fn_return_into(&sig.return_type, output);
+    if !sig.return_type.is_unit() {
+        output.push_str(" -> ");
+        unparse_type_into(&sig.return_type, output);
+    }
     unparse_with_row_into(&sig.effects, output);
 }
 

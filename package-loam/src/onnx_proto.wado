@@ -36,7 +36,7 @@ use {
 
 /// A bare `TensorProto`, which is how ONNX's backend test data stores one.
 pub fn read_tensor<S: AsByteSlice>(bytes: S) -> Result<onnx::TensorProto, String> {
-    return grog::decode::<onnx::TensorProto, S>(bytes).map_err(|e| `${e}`);
+    return grog::decode::<onnx::TensorProto, S>(bytes).map_err(&|e| `${e}`);
 }
 
 /// A tensor's elements, from its typed field or the little-endian `raw_data`
@@ -154,7 +154,7 @@ fn read_value_info(vi: &onnx::ValueInfoProto) -> Result<ValueInfo, String> {
 
 /// The `external_data` entry `key` of `t`.
 internal fn external_entry(t: &onnx::TensorProto, key: String) -> Option<String> {
-    let entry = t.external_data.into_iter().find(|e| e.key == Option::Some(key))?;
+    let entry = t.external_data.into_iter().find(&|e| e.key == Option::Some(key))?;
     return entry.value;
 }
 
@@ -167,7 +167,7 @@ fn external_number(t: &onnx::TensorProto, name: &String, key: String) -> Result<
     let Some(text) = external_entry(t, key) else {
         return Result::Ok(null);
     };
-    return Result::Ok(Option::Some(i64::from_str(&text).map_err(|_| `${*name}: external data ${key} ${text}`)?));
+    return Result::Ok(Option::Some(i64::from_str(&text).map_err(&|_| `${*name}: external data ${key} ${text}`)?));
 }
 
 fn external_location(t: &onnx::TensorProto, name: &String) -> Result<String, String> {
@@ -356,13 +356,13 @@ pub fn read<S: AsByteSlice>(bytes: S) -> Result<Graph<Node>, ReadError> {
 /// Read a graph whose initializers may keep their data in other files: `files`
 /// holds each such file's bytes under the location the model names it by.
 pub fn read_with_external<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, ReadError> {
-    return read_model(bytes, files).map_err(|reason| ReadError { reason });
+    return read_model(bytes, files).map_err(&|reason| ReadError { reason });
 }
 
 /// The files a model's initializers keep their data in, each named once, as
 /// `read_with_external` wants them.
 pub fn external_locations<S: AsByteSlice>(bytes: S) -> Result<List<String>, ReadError> {
-    let model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(|e| ReadError { reason: `${e}` })?;
+    let model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(&|e| ReadError { reason: `${e}` })?;
     let mut locations: List<String> = [];
     let Some(graph) = &model.graph else {
         return Result::Ok(locations);
@@ -381,7 +381,7 @@ pub fn external_locations<S: AsByteSlice>(bytes: S) -> Result<List<String>, Read
 /// since the build reads it. A weight already external is refused, since the
 /// data file written would not hold it.
 pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteList, ByteList], ReadError> {
-    let mut model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(|e| ReadError { reason: `${e}` })?;
+    let mut model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(&|e| ReadError { reason: `${e}` })?;
     let mut data: ByteList = [];
     if let Some(graph) = &mut model.graph {
         for let t of &mut graph.initializer {
@@ -419,7 +419,7 @@ pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteLi
 /// printed for Loam to read again is this one, since a function body's nodes
 /// take forms the model's opset may not define.
 pub fn read_as_written<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, ReadError> {
-    return written_model(bytes, files).map_err(|reason| ReadError { reason });
+    return written_model(bytes, files).map_err(&|reason| ReadError { reason });
 }
 
 fn read_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, String> {
@@ -428,7 +428,7 @@ fn read_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Re
 }
 
 fn written_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, String> {
-    let model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(|e| `${e}`)?;
+    let model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(&|e| `${e}`)?;
     let Some(graph) = &model.graph else {
         return Result::Err("a model without a graph");
     };

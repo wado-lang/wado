@@ -57,7 +57,7 @@ use merged from "../models/tiny-gpt2/merged/model.onnx"
 
 /// Runs every program on `device`, and passes `note` each output's name and how
 /// far it sits from `CpuBackend`'s.
-pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) with (_, PjrtHost) {
+pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) with (_, PjrtHost) {
     let cpu = &mut CpuBackend {};
 
     let [x, ids] = cases::mixed_inputs();
@@ -385,7 +385,7 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
 /// Attention over rows of different pasts in one buffer, passing `note` how far
 /// each output sits from `CpuBackend`'s. Its presents update its pasts in place, so it
 /// stays out of `programs`, whose one such step a topology's analysis bounds.
-pub fn ragged_attention(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) with (_, PjrtHost) {
+pub fn ragged_attention(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) with (_, PjrtHost) {
     let cpu = &mut CpuBackend {};
     let rows = cases::attention_rows([1, 2]);
     let want = cases::attending(

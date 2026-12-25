@@ -48,14 +48,14 @@ fn gen_lexer_match_fn<S: AsStrSlice>(w: &mut CodeWriter, m: &LexerMatcherFn, ea:
     let fn_name = lexer_try_fn_name(&m.rule);
     match &m.body {
         Atn(atn) => {
-            emit_lexer_matcher(w, &fn_name, m.calls_super, hm, sc_name, |w| {
+            emit_lexer_matcher(w, &fn_name, m.calls_super, hm, sc_name, &mut |w| {
                 w.line(`return latn_match(&LATN_SIM, ${atn.index}, src, start, ${atn.longest});`);
             });
         },
         Static(s) => {
             let mut ids = IdGen::new();
             let mut e = LexerEmit { ci: s.ci, hm, ids: &mut ids };
-            emit_lexer_matcher(w, &fn_name, m.calls_super, hm, sc_name, |w| lexer_matcher_body(w, &s.plan, &mut e, ea));
+            emit_lexer_matcher(w, &fn_name, m.calls_super, hm, sc_name, &mut |w| lexer_matcher_body(w, &s.plan, &mut e, ea));
         },
     }
 }
@@ -63,7 +63,7 @@ fn gen_lexer_match_fn<S: AsStrSlice>(w: &mut CodeWriter, m: &LexerMatcherFn, ea:
 fn gen_lexer_fragment_fn<S: AsStrSlice>(w: &mut CodeWriter, frag: &LexerFragmentFn, ea: bool, hm: bool, sc_name: S) {
     let mut ids = IdGen::new();
     let mut e = LexerEmit { ci: frag.key.ci, hm, ids: &mut ids };
-    emit_lexer_matcher(w, &frag.key.fn_name(), frag.calls_super, hm, sc_name, |w| {
+    emit_lexer_matcher(w, &frag.key.fn_name(), frag.calls_super, hm, sc_name, &mut |w| {
         lexer_matcher_body(w, &frag.plan, &mut e, ea);
     });
 }
@@ -77,7 +77,7 @@ fn emit_lexer_matcher<S: AsStrSlice, S1: AsStrSlice>(
     calls_super: bool,
     hm: bool,
     sc_name: S1,
-    mut body: fn mut(&mut CodeWriter),
+    body: &mut fn(&mut CodeWriter),
 ) {
     let mut f = FnSpec::new(fn_name);
     if hm {
@@ -92,7 +92,7 @@ fn emit_lexer_matcher<S: AsStrSlice, S1: AsStrSlice>(
     if calls_super {
         f.add_effect(sc_name);
     }
-    f.emit(w, |w| {
+    f.emit(w, &mut |w| {
         if hm {
             w.line("let src = &lx.src;");
         }
@@ -158,7 +158,7 @@ internal fn gen_lexer_apply_fns<S: AsStrSlice>(w: &mut CodeWriter, replays: &Lis
         if r.calls_super {
             f.add_effect(sc_name);
         }
-        f.emit(w, |w| gen_lexer_apply_replay_body(w, r, hm));
+        f.emit(w, &mut |w| gen_lexer_apply_replay_body(w, r, hm));
         w.blank();
     }
 }

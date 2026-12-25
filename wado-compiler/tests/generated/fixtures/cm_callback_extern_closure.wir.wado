@@ -74,28 +74,28 @@ struct core:prelude//$Cell<extern> {  // TypeId(15)
     mut value: ref extern,
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref extern);  // TypeId(16)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32);  // TypeId(16)
 
 struct canonical//CanonicalClosure_0 {  // TypeId(17)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32);  // TypeId(18)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref extern);  // TypeId(18)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(19)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_1",
 }
 
-type "functype/$canonical_closure_fn_2" = fn(ref null struct, ref "core:prelude//$Cell<extern>", ref "canonical//CanonicalClosure_0");  // TypeId(20)
+type "functype/$canonical_closure_fn_2" = fn(ref null struct, ref "core:prelude//$Cell<extern>", ref "canonical//CanonicalClosure_1");  // TypeId(20)
 
 struct canonical//CanonicalClosure_2 {  // TypeId(21)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_2",
 }
 
-type "functype/$canonical_closure_fn_3" = fn(ref null struct, ref "core:prelude//$Cell<extern>", ref "canonical//CanonicalClosure_1");  // TypeId(22)
+type "functype/$canonical_closure_fn_3" = fn(ref null struct, ref "core:prelude//$Cell<extern>", ref "canonical//CanonicalClosure_0");  // TypeId(22)
 
 struct canonical//CanonicalClosure_3 {  // TypeId(23)
     env: ref null struct,
@@ -126,9 +126,9 @@ type "functype//./cm_callback_extern_closure.wado/$cm_callback__call-i32" = fn(r
 
 type "functype//./cm_callback_extern_closure.wado/$cm_export__run" = fn();  // TypeId(35)
 
-type "functype//./cm_callback_extern_closure.wado/run$cold0" = fn(ref "core:prelude//$Cell<i32>");  // TypeId(36)
+type "functype//./cm_callback_extern_closure.wado/run$cold0" = fn(i32);  // TypeId(36)
 
-type "functype//./cm_callback_extern_closure.wado/run$cold1" = fn(ref "core:prelude//$Cell<i32>");  // TypeId(37)
+type "functype//./cm_callback_extern_closure.wado/run$cold1" = fn(i32);  // TypeId(37)
 
 type "functype//./cm_callback_extern_closure.wado/$hole_fmt$./cm_callback_extern_closure.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(38)
 
@@ -186,9 +186,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(65)
 
-type "functype//./cm_callback_extern_closure.wado/./cm_callback_extern_closure.wado/$Closure_0::$call$dae[self#0,self#1]" = fn(ref "canonical//CanonicalClosure_0");  // TypeId(66)
+type "functype//./cm_callback_extern_closure.wado/./cm_callback_extern_closure.wado/$Closure_0::$call$dae[self#0,self#1]" = fn(ref "canonical//CanonicalClosure_1");  // TypeId(66)
 
-type "functype//./cm_callback_extern_closure.wado/./cm_callback_extern_closure.wado/$Closure_1::$call$dae[self#0,self#1]" = fn(ref "canonical//CanonicalClosure_1");  // TypeId(67)
+type "functype//./cm_callback_extern_closure.wado/./cm_callback_extern_closure.wado/$Closure_1::$call$dae[self#0,self#1]" = fn(ref "canonical//CanonicalClosure_0");  // TypeId(67)
 
 type "functype//./cm_callback_extern_closure.wado/./cm_callback_extern_closure.wado/$Closure_2::$call$dae[$discarded_0]" = fn(ref "./cm_callback_extern_closure.wado//$Closure_2");  // TypeId(68)
 
@@ -242,26 +242,27 @@ fn "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#tick"(sel
 }
 
 fn "./cm_callback_extern_closure.wado/$cm_callback__call-handle"(closure, a0) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
-    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0);
-}
-
-fn "./cm_callback_extern_closure.wado/$cm_callback__call-i32"(closure, a0) {
     let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
     call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_1"(extern.internalize(closure))).env, a0);
 }
 
+fn "./cm_callback_extern_closure.wado/$cm_callback__call-i32"(closure, a0) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0);
+}
+
 fn "./cm_callback_extern_closure.wado/$cm_export__run"() {
+    let $local_2_18: ref null "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
+    let $save_./cm_callback_extern_closure.wado/Target: ref null "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
     let events: ref "core:prelude//$Cell<i32>";
     let ticks: ref "core:prelude//$Cell<i32>";
-    let $local_2_14: ref null "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
-    let $save_./cm_callback_extern_closure.wado/Target: ref null "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
-    let self_12: ref "core:prelude//$Cell<extern>";
-    let $local_3_15: ref "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
+    let self_16: ref "core:prelude//$Cell<extern>";
+    let $v_0: i32;
+    let $local_3_19: ref "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
     let echo: ref "./cm_callback_extern_closure.wado//Echo";
     let target: ref extern;
-    let listener_13: ref "./cm_callback_extern_closure.wado//$Closure_2";
-    let listener_17: ref "./cm_callback_extern_closure.wado//$Closure_3";
+    let listener_17: ref "./cm_callback_extern_closure.wado//$Closure_2";
+    let listener_21: ref "./cm_callback_extern_closure.wado//$Closure_3";
     let $indirect_call_1: ref null "canonical//CanonicalClosure_2";
     let $indirect_call_2: ref null "canonical//CanonicalClosure_3";
     echo = global:core:builtin::$shared$./cm_callback_extern_closure.wado//Echo$0;
@@ -269,59 +270,59 @@ fn "./cm_callback_extern_closure.wado/$cm_export__run"() {
     events = struct.new "core:prelude//$Cell<i32>" { value: 0 };
     ticks = struct.new "core:prelude//$Cell<i32>" { value: 0 };
     global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = struct.new "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target" { outer: local.tee $save_./cm_callback_extern_closure.wado/Target(global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target), op_listen: struct.new "canonical//CanonicalClosure_2" { env: struct.new "./cm_callback_extern_closure.wado//$Closure_0" { $capture_0: echo }, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_0" }, op_tick: struct.new "canonical//CanonicalClosure_3" { env: struct.new "./cm_callback_extern_closure.wado//$Closure_1" { $capture_0: echo }, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_1" } };
-    self_12 = struct.new "core:prelude//$Cell<extern>" { value: target };
-    listener_13 = struct.new "./cm_callback_extern_closure.wado//$Closure_2" { $capture_0: events };
-    $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__listen__Closure_2_4: block {
-        if ref.is_null(local.tee $local_2_14(global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target)) == 0 {
-            global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = local.tee $local_3_15(ref.as_non_null($local_2_14)).outer;
-            call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1($local_3_15.op_listen).env, self_12, struct.new "canonical//CanonicalClosure_0" { env: listener_13, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_2" });
-            break $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__listen__Closure_2_4: global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = $local_2_14;
+    self_16 = struct.new "core:prelude//$Cell<extern>" { value: target };
+    listener_17 = struct.new "./cm_callback_extern_closure.wado//$Closure_2" { $capture_0: events };
+    $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__listen__Closure_2_6: block {
+        if ref.is_null(local.tee $local_2_18(global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target)) == 0 {
+            global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = local.tee $local_3_19(ref.as_non_null($local_2_18)).outer;
+            call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1($local_3_19.op_listen).env, self_16, struct.new "canonical//CanonicalClosure_1" { env: listener_17, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_2" });
+            break $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__listen__Closure_2_6: global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = $local_2_18;
         } else {
-            break $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__listen__Closure_2_4: "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#listen"(self_12.value, extern.externalize(struct.new "canonical//CanonicalClosure_0" { env: listener_13, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_2" }));
+            break $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__listen__Closure_2_6: "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#listen"(self_16.value, extern.externalize(struct.new "canonical//CanonicalClosure_1" { env: listener_17, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_2" }));
         }
     };
-    self_12 = struct.new "core:prelude//$Cell<extern>" { value: target };
-    listener_17 = struct.new "./cm_callback_extern_closure.wado//$Closure_3" { $capture_0: ticks };
-    $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__tick__Closure_3_5: block {
-        if ref.is_null(local.tee $local_2_14(global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target)) == 0 {
-            global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = local.tee $local_3_15(ref.as_non_null($local_2_14)).outer;
-            call_ref "functype/$canonical_closure_fn_3"($indirect_call_2.func, local.tee $indirect_call_2($local_3_15.op_tick).env, self_12, struct.new "canonical//CanonicalClosure_1" { env: listener_17, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_3" });
-            break $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__tick__Closure_3_5: global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = $local_2_14;
+    self_16 = struct.new "core:prelude//$Cell<extern>" { value: target };
+    listener_21 = struct.new "./cm_callback_extern_closure.wado//$Closure_3" { $capture_0: ticks };
+    $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__tick__Closure_3_7: block {
+        if ref.is_null(local.tee $local_2_18(global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target)) == 0 {
+            global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = local.tee $local_3_19(ref.as_non_null($local_2_18)).outer;
+            call_ref "functype/$canonical_closure_fn_3"($indirect_call_2.func, local.tee $indirect_call_2($local_3_19.op_tick).env, self_16, struct.new "canonical//CanonicalClosure_0" { env: listener_21, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_3" });
+            break $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__tick__Closure_3_7: global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = $local_2_18;
         } else {
-            break $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__tick__Closure_3_5: "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#tick"(self_12.value, extern.externalize(struct.new "canonical//CanonicalClosure_1" { env: listener_17, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_3" }));
+            break $inline__effect_dispatch____cm_callback_extern_closure_wado_Target__tick__Closure_3_7: "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#tick"(self_16.value, extern.externalize(struct.new "canonical//CanonicalClosure_0" { env: listener_21, func: ref.func "closure/./cm_callback_extern_closure.wado/$closure_wrapper_3" }));
         }
     };
     global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = $save_./cm_callback_extern_closure.wado/Target;
-    if @unlikely(events.value != 1) {
+    if @unlikely(local.tee $v_0(events.value) != 1) {
         cold_path;
-        "./cm_callback_extern_closure.wado/run$cold1"(events);
+        "./cm_callback_extern_closure.wado/run$cold1"($v_0);
         unreachable;
     }
-    if @unlikely(ticks.value != 7) {
+    if @unlikely(local.tee $v_0(ticks.value) != 7) {
         cold_path;
-        "./cm_callback_extern_closure.wado/run$cold0"(ticks);
+        "./cm_callback_extern_closure.wado/run$cold0"($v_0);
         unreachable;
     }
     "wasi/task-return"(0);
 }
 
-fn "./cm_callback_extern_closure.wado/run$cold0"(ticks) {
+fn "./cm_callback_extern_closure.wado/run$cold0"($v_3) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./cm_callback_extern_closure.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./cm_callback_extern_closure.wado//$tmpl$ebaa20f4a908b504" { h0: ticks.value, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_extern_closure.wado:45
-condition: ticks == 7
-ticks: "), used: 93 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_extern_closure.wado:45
-condition: ticks == 7
-ticks: "), used: 93 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./cm_callback_extern_closure.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./cm_callback_extern_closure.wado//$tmpl$ebaa20f4a908b504" { h0: $v_3, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_extern_closure.wado:45
+condition: ticks.value == 7
+ticks.value: "), used: 105 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_extern_closure.wado:45
+condition: ticks.value == 7
+ticks.value: "), used: 105 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
     unreachable;
 }
 
-fn "./cm_callback_extern_closure.wado/run$cold1"(events) {
+fn "./cm_callback_extern_closure.wado/run$cold1"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./cm_callback_extern_closure.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./cm_callback_extern_closure.wado//$tmpl$ebaa20f4a908b504" { h0: events.value, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_extern_closure.wado:44
-condition: events == 1
-events: "), used: 95 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_extern_closure.wado:44
-condition: events == 1
-events: "), used: 95 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<./cm_callback_extern_closure.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./cm_callback_extern_closure.wado//$tmpl$ebaa20f4a908b504" { h0: $v_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_extern_closure.wado:44
+condition: events.value == 1
+events.value: "), used: 107 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./cm_callback_extern_closure.wado:44
+condition: events.value == 1
+events.value: "), used: 107 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
     unreachable;
 }
 
@@ -723,11 +724,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 }
 
 fn "./cm_callback_extern_closure.wado/./cm_callback_extern_closure.wado/$Closure_0::$call$dae[self#0,self#1]"(listener) {
-    call_ref "functype/$canonical_closure_fn_0"(listener.func, listener.env, extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("event"), used: 5 } }));
+    call_ref "functype/$canonical_closure_fn_1"(listener.func, listener.env, extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("event"), used: 5 } }));
 }
 
 fn "./cm_callback_extern_closure.wado/./cm_callback_extern_closure.wado/$Closure_1::$call$dae[self#0,self#1]"(listener) {
-    call_ref "functype/$canonical_closure_fn_1"(listener.func, listener.env, 7);
+    call_ref "functype/$canonical_closure_fn_0"(listener.func, listener.env, 7);
 }
 
 fn "./cm_callback_extern_closure.wado/./cm_callback_extern_closure.wado/$Closure_2::$call$dae[$discarded_0]"(self) {

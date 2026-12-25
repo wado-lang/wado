@@ -24,7 +24,7 @@ use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
 use super::orchestration::{NewtypeGraph, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
 use super::type_resolution::slot_type_ids;
-use super::types::{BindingSite, FunctionContext, MustBind, TypeError};
+use super::types::{BindingSite, FunctionContext, LendTaken, MustBind, TypeError};
 use super::tysys::TypeSystem;
 use super::util;
 use super::{Elaborator, ForwardDefaults};
@@ -591,11 +591,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             } else {
                 // Use expected type for numeric literal coercion
-                let value_type = self.resolve_expr(ast_value, ctx, Some(target_type));
+                let value_type = self.resolve_bound_value(ast_value, ctx, Some(target_type));
                 (value_type, target_type)
             }
         } else {
-            let value_type = self.resolve_expr(ast_value, ctx, None);
+            let value_type = self.resolve_bound_value(ast_value, ctx, None);
             (value_type, value_type)
         };
 
@@ -631,6 +631,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             BindingSite::Let,
             ctx,
         );
+        if let ast::Expr::Closure(closure) = ast_value
+            && let ast::Pattern::Ident { name, .. } | ast::Pattern::MutIdent { name, .. } =
+                &let_stmt.pattern
+        {
+            let lent = self.closure_lend(closure);
+            ctx.bind_lend(name, lent);
+        }
+    }
+
+    /// Resolve the value a `let` binds, which may be a closure that is lent a
+    /// variable.
+    fn resolve_bound_value(
+        &mut self,
+        value: &ast::Expr,
+        ctx: &mut FunctionContext,
+        expected_type: Option<TypeId>,
+    ) -> TypeId {
+        if matches!(value, ast::Expr::Closure(_)) {
+            self.resolve_expr(
+                value,
+                &mut ctx.lending(value, LendTaken::Bound),
+                expected_type,
+            )
+        } else {
+            self.resolve_expr(value, ctx, expected_type)
+        }
     }
 
     /// Resolve a `let PAT = EXPR else { ... }` statement. The else block is
@@ -3218,7 +3244,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             InPlaceWalk::EachTurn
         };
-        self.record_mut_ref(iterable, ctx);
+        self.record_write(iterable, ctx);
         let refusal = if self.place_roots_at_immutable_ref(iterable) {
             Some("cannot walk an iterator through an immutable reference: a loop advances the iterator it walks, so reach it through a `&mut`".to_string())
         } else {

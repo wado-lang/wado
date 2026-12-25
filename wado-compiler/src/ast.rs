@@ -4784,7 +4784,6 @@ impl Type {
                         ..e.clone()
                     })
                     .collect(),
-                is_mut: f.is_mut,
             })),
             Type::Tuple(elems) => Type::Tuple(each(elems, fresh)),
             Type::Reference(inner) => Type::Reference(Box::new(inner.refreshed(fresh))),
@@ -4967,9 +4966,6 @@ pub struct NamespacedGenericType {
 
 #[derive(Debug, Clone)]
 pub struct FunctionType {
-    /// `true` for `fn mut(...)` (closure may mutate captures);
-    /// `false` for `fn(...)` (read-only captures).
-    pub is_mut: bool,
     pub params: Vec<Type>,
     pub return_type: Type,
     pub effects: Vec<EffectName>,
@@ -5046,10 +5042,8 @@ pub struct AssocTypeBound {
 /// A single trait bound on a generic parameter.
 /// Simple: `Ord`; with the trait's own arguments: `Add<String>`; with
 /// associated type bindings: `Builder<Output = T>`.
-/// `fn(...)` / `fn mut(...)` closure-type bound: `<F: fn(i32) -> i32>` —
-/// surface syntax for the internal `Fn` / `FnMut` traits; the parsed function
-/// signature is recorded in `fn_signature` and the bound's `name` is set to
-/// `"Fn"` or `"FnMut"` for diagnostic and elaborator routing.
+/// A closure-type bound, `<F: fn(i32) -> i32>`, records its signature in
+/// `fn_signature` and is named `"Fn"`.
 #[derive(Debug, Clone)]
 pub struct TraitBound {
     /// This reference's own id — the key its resolution is recorded under.
@@ -5066,7 +5060,7 @@ pub struct TraitBound {
     pub type_args: Vec<Type>,
     pub assoc_types: Vec<AssocTypeBound>,
     pub span: Span,
-    /// Set when the bound was written as `fn(...)` / `fn mut(...)` in source.
+    /// Set when the bound was written as `fn(...)` in source.
     /// Carries the parsed closure signature so the elaborator can constrain the
     /// generic parameter to that exact function type at use sites.
     pub fn_signature: Option<Box<FunctionType>>,

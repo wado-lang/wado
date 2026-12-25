@@ -8,8 +8,8 @@ use crate::ast::{AstId, Expr, UnaryOp};
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::tir::{
-    EffectRef, ResolvedType, RowFlow, StructDef, TupleSlot, TypeId, TypeParamId, fn_head_fits,
-    is_open_row,
+    EffectRef, ResolvedType, RowFlow, StructDef, TupleSlot, TypeId, TypeParamId, is_open_row,
+    row_fits,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -214,33 +214,27 @@ fn check_at(
     }
 
     // Rule 7: Function types -- structural comparison of params + return type.
-    // Sub-typing: `fn <: fn mut` where the position admits a subtype.
     if let ResolvedType::Function {
-        is_mut: actual_is_mut,
         params: actual_params,
         return_type: actual_ret,
         effects: actual_effects,
     } = type_table.get(actual_inner)
         && let ResolvedType::Function {
-            is_mut: expected_is_mut,
             params: expected_params,
             return_type: expected_ret,
             effects: expected_effects,
         } = type_table.get(expected_inner)
     {
         // A call through the slot performs no more than its type says. Where a
-        // value can also be written back through the slot, a narrower head or
-        // row would admit a wider one, so there the two fit each other.
-        let actual = (*actual_is_mut, actual_effects.as_slice());
-        let expected = (*expected_is_mut, expected_effects.as_slice());
-        let admitted = fn_head_fits(actual, expected)
+        // value can also be written back through the slot, a narrower row would
+        // admit a wider one, so there the two fit each other.
+        let admitted = row_fits(actual_effects, expected_effects)
             && match position {
                 Position::Covariant => true,
                 Position::Invariant => {
-                    actual_is_mut == expected_is_mut
-                        && (is_open_row(expected_effects)
-                            || actual_effects.iter().any(EffectRef::is_var)
-                            || expected_effects.iter().all(|e| actual_effects.contains(e)))
+                    is_open_row(expected_effects)
+                        || actual_effects.iter().any(EffectRef::is_var)
+                        || expected_effects.iter().all(|e| actual_effects.contains(e))
                 }
             };
         if !admitted {
@@ -661,9 +655,9 @@ fn apart_around_holes(actual: TypeId, expected: TypeId, type_table: &TypeTable) 
 
 /// Whether `actual` and `expected` are apart at their outermost type, which no
 /// rule here relates across: two declarations, two primitives, or two kinds of
-/// type. A reference, a resource and `!` are not judged here, since a rule
-/// relates one to another of a different outermost type, and a hole or a
-/// parameter is no outermost type at all.
+/// type, a reference and what is none among them. Two references, a resource and
+/// `!` are not judged here, since a rule relates one to another of a different
+/// outermost type, and a hole or a parameter is no outermost type at all.
 fn heads_apart(actual: TypeId, expected: TypeId, type_table: &TypeTable) -> bool {
     let head = |id: TypeId| match type_table.get(id) {
         ResolvedType::Primitive(_)
@@ -678,8 +672,10 @@ fn heads_apart(actual: TypeId, expected: TypeId, type_table: &TypeTable) -> bool
         | ResolvedType::Flags { .. } => Some(type_table.get(id)),
         _ => None,
     };
+    let is_ref = |id: TypeId| unwrap_ref(id, type_table).1;
     let (Some(a), Some(e)) = (head(actual), head(expected)) else {
-        return false;
+        return is_ref(actual) && head(expected).is_some()
+            || head(actual).is_some() && is_ref(expected);
     };
     match (a, e) {
         (ResolvedType::Primitive(a), ResolvedType::Primitive(e)) => a != e,

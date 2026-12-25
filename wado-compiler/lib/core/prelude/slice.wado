@@ -64,7 +64,7 @@ pub trait Sequence with () {
         return self.get(self.len() - 1);
     }
 
-    fn position(&self, mut pred: fn mut(Self::Elem) -> bool with _) -> Option<i32> with _ {
+    fn position(&self, pred: &fn(Self::Elem) -> bool with _) -> Option<i32> with _ {
         for let mut i = 0; i < self.len(); i += 1 {
             if pred(vouched self.at(i)) {
                 return Option::Some(i);

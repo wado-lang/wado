@@ -341,34 +341,53 @@ fn linear(g: &mut Graph, x: &mut List<Shared<Value>>, w: &mut List<List<Shared<V
     let mut out: List<Shared<Value>> = [];
     for let mut o = 0; o < w.len(); o += 1 {
         let row = &mut w[o];
-        let mut terms: List<Shared<Value>> = (0..<row.len()).into_iter().map(|i| g.mul(row[i], x[i])).collect();
+        let mut terms: List<Shared<Value>> = [];
+        for let i of 0..<row.len() {
+            terms.push(g.mul(row[i], x[i]));
+        }
         out.push(g.sum(&mut terms));
     }
     return out;
 }
 
 fn softmax(g: &mut Graph, logits: &mut List<Shared<Value>>) -> List<Shared<Value>> {
-    let max_val = logits.into_iter().fold(f64::NEG_INFINITY, |acc, val| f64::max(acc, val.value.data));
-    let mut exps: List<Shared<Value>> = (0..<logits.len()).into_iter().map(|i| {
-        let shifted = g.sub_num(logits[i], max_val);
-        return g.exp(shifted);
-    }).collect();
+    let max_val = logits.into_iter().fold(f64::NEG_INFINITY, &|acc, val| f64::max(acc, val.value.data));
+    let mut exps: List<Shared<Value>> = [];
+    for let logit of logits {
+        let shifted = g.sub_num(logit, max_val);
+        exps.push(g.exp(shifted));
+    }
     let total = g.sum(&mut exps);
-    return (0..<exps.len()).into_iter().map(|i| g.div(exps[i], total)).collect();
+    let mut probs: List<Shared<Value>> = [];
+    for let e of exps {
+        probs.push(g.div(e, total));
+    }
+    return probs;
 }
 
 fn rmsnorm(g: &mut Graph, x: &mut List<Shared<Value>>) -> List<Shared<Value>> {
-    let mut squares: List<Shared<Value>> = (0..<x.len()).into_iter().map(|i| g.mul(x[i], x[i])).collect();
+    let mut squares: List<Shared<Value>> = [];
+    for let xi of x {
+        squares.push(g.mul(xi, xi));
+    }
     let sum_sq = g.sum(&mut squares);
     let ms = g.div_num(sum_sq, x.len() as f64);
     let shifted = g.add_num(ms, 1e-5);
     let scale = g.pow(shifted, -0.5);
-    return (0..<x.len()).into_iter().map(|i| g.mul(x[i], scale)).collect();
+    let mut out: List<Shared<Value>> = [];
+    for let xi of x {
+        out.push(g.mul(xi, scale));
+    }
+    return out;
 }
 
 fn add_vec(g: &mut Graph, a: &mut List<Shared<Value>>, b: &mut List<Shared<Value>>) -> List<Shared<Value>> {
     assert a.len() == b.len();
-    return (0..<a.len()).into_iter().map(|i| g.add(a[i], b[i])).collect();
+    let mut out: List<Shared<Value>> = [];
+    for let i of 0..<a.len() {
+        out.push(g.add(a[i], b[i]));
+    }
+    return out;
 }
 
 fn gpt(
@@ -406,10 +425,10 @@ fn gpt(
             let mut attn_logits: List<Shared<Value>> = [];
             for let mut t = 0; t < layer_keys.len(); t += 1 {
                 let kt = &mut layer_keys[t];
-                let mut terms: List<Shared<Value>> = (0..<HEAD_DIM)
-                    .into_iter()
-                    .map(|j| g.mul(q[hs + j], kt[hs + j]))
-                    .collect();
+                let mut terms: List<Shared<Value>> = [];
+                for let j of 0..<HEAD_DIM {
+                    terms.push(g.mul(q[hs + j], kt[hs + j]));
+                }
                 let score = g.sum(&mut terms);
                 attn_logits.push(g.div_num(score, f64::pow(HEAD_DIM as f64, 0.5)));
             }
@@ -431,7 +450,10 @@ fn gpt(
         let mut mlp_residual = x;
         x = rmsnorm(g, &mut x);
         x = linear(g, &mut x, &mut layer.mlp_fc1);
-        let mut activated: List<Shared<Value>> = x.into_iter().map(|xi| g.relu(xi)).collect();
+        let mut activated: List<Shared<Value>> = [];
+        for let xi of x {
+            activated.push(g.relu(xi));
+        }
         x = linear(g, &mut activated, &mut layer.mlp_fc2);
         x = add_vec(g, &mut x, &mut mlp_residual);
     }
@@ -539,7 +561,10 @@ fn generate(g: &mut Graph, state: &mut StateDict, tok: &Tokenizer, rng: &mut Sam
     let mut sample = String::with_capacity(BLOCK_SIZE);
     for let pos_id of 0..<BLOCK_SIZE {
         let logits = gpt(g, state, token_id, pos_id, &mut keys, &mut values);
-        let mut scaled: List<Shared<Value>> = logits.into_iter().map(|l| g.div_num(l, TEMPERATURE)).collect();
+        let mut scaled: List<Shared<Value>> = [];
+        for let l of logits {
+            scaled.push(g.div_num(l, TEMPERATURE));
+        }
         let probs = softmax(g, &mut scaled);
         let weights: List<f64> = probs.into_iter().map(|p| p.value.data).collect();
         token_id = rng.choice(&weights);

@@ -1134,7 +1134,7 @@ mod tests {
     /// does — on the function's own clause and inside an `fn(…) with E` type.
     #[test]
     fn an_effect_named_in_a_with_clause_is_a_type() {
-        let src = "effect E {\n    fn f();\n}\nfn run<\n    T,\n>(\n    body: fn mut() -> T with E,\n) -> T with E {\n    return body();\n}\n";
+        let src = "effect E {\n    fn f();\n}\nfn run<\n    T,\n>(\n    body: &mut fn() -> T with E,\n) -> T with E {\n    return body();\n}\n";
         let tokens = compute(src, None);
         assert_eq!(kind_of(&tokens, src, 6, "E"), token_type::TYPE);
         assert_eq!(kind_of(&tokens, src, 7, "E"), token_type::TYPE);

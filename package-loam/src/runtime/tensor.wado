@@ -1208,7 +1208,7 @@ impl Expr {
                     Some(v) => Option::Some(unary_over(op, &whole([v]))[0]),
                     null => null,
                 },
-                Rounded([to, a]) => values[a].map(|v: f32| to.rounded(v)),
+                Rounded([to, a]) => values[a].map(&|v: f32| to.rounded(v)),
                 Binary([op, a, b]) => match [values[a], values[b]] {
                     [Some(x), Some(y)] => Option::Some(binary_over(op, &whole([x]), &whole([y]))[0]),
                     _ => null,
@@ -1286,7 +1286,7 @@ impl Expr {
     /// Where `step` is computed: an equal step already here, or `step` added
     /// last.
     pub fn shared(&mut self, step: Step) -> i32 {
-        if let Some(at) = self.steps.position(|s| s == step) {
+        if let Some(at) = self.steps.position(&|s| s == step) {
             return at;
         }
         self.steps.push(step);

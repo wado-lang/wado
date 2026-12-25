@@ -26,13 +26,13 @@ internal fn dtype_name(elem_type: i32) -> Option<String> {
 
 /// The element ONNX's type name `dtype` names, where a kernel holds one.
 pub fn kind_of_dtype(dtype: &String) -> Option<ElementKind> {
-    return KINDS.into_iter().find(|k| k.dtype() == *dtype);
+    return KINDS.into_iter().find(&|k| k.dtype() == *dtype);
 }
 
 /// The element `TensorProto.DataType` numbers `number`, where a kernel holds
 /// one.
 pub fn kind_of_number(number: i64) -> Option<ElementKind> {
-    return KINDS.into_iter().find(|k| k.number() == number);
+    return KINDS.into_iter().find(&|k| k.number() == number);
 }
 
 pub trait Named with () {

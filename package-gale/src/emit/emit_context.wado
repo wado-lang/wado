@@ -195,7 +195,7 @@ impl EmitCursor {
 
     /// The alternative's shared local for a label, where it has one.
     pub fn shared_label<S: AsStrSlice>(&self, is_token: bool, base: S) -> Option<&AltBinding> {
-        return self.alt_bindings.iter_ref().find(|b| b.reach matches { _::Shared } && b.binds(is_token, &base));
+        return self.alt_bindings.iter_ref().find(&|b| b.reach matches { _::Shared } && b.binds(is_token, &base));
     }
 
     /// The rendered expected-token set the action about to be emitted would see.
@@ -254,7 +254,7 @@ impl EmitCursor {
 
     /// The text of `cond`, the fn it calls recorded as `note_ref` records one.
     pub fn take_cond(&mut self, cond: GateCond) -> String {
-        return cond.text_noting(|name| self.note_ref(name));
+        return cond.text_noting(&mut |name| self.note_ref(name));
     }
 
     pub fn next_scan_id(&mut self) -> i32 {
@@ -708,12 +708,12 @@ impl EmitContext {
     {
         let canonical = self.vocabulary.canonical_ids(tokens);
         let vocabulary = &self.vocabulary;
-        let helper = self.kind_set_fns.intern_fn(`${canonical:?}`, "_kind_set_", |w, name| {
+        let helper = self.kind_set_fns.intern_fn(`${canonical:?}`, "_kind_set_", &mut |w, name| {
             let mut f = FnSpec::new(name);
             f.add_param({ name: "k", type: "TokenKind" });
             f.set_return_type("bool");
             f.set_prunable();
-            f.emit(w, |w| w.line(`return k matches { ${constant_patterns(&vocabulary.token_names_of(&canonical))} };`));
+            f.emit(w, &mut |w| w.line(`return k matches { ${constant_patterns(&vocabulary.token_names_of(&canonical))} };`));
             w.blank();
         });
         return self.cursor.noted(helper);

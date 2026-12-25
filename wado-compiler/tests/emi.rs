@@ -819,8 +819,8 @@ impl AstVisitor<'_> for SiteCollector {
     }
 
     /// A closure body keeps the enclosing scopes: it may read a capture, while
-    /// assigning to one would promote it to `fn mut` and every call through a
-    /// plain `let` would stop compiling.
+    /// one assigning to a variable is lent it, so a closure called through a
+    /// plain `let` or kept would stop compiling.
     fn visit_expr(&mut self, expr: &Expr) {
         let Expr::Closure(closure) = expr else {
             walk_expr(self, expr);
@@ -3171,8 +3171,8 @@ fn a_binding_a_body_is_entered_with_is_in_scope_inside_it() {
 }
 
 /// A closure may read what it captured — that is just a use — but assigning to
-/// a capture promotes it to `fn mut` and every call through a plain `let` then
-/// stops compiling, so the write payload stays inside the closure's own scope.
+/// a variable has the closure lent it, and one called through a plain `let` or
+/// kept then stops compiling, so the write payload stays inside the closure's own scope.
 #[test]
 fn a_closure_reads_its_captures_and_writes_only_its_own_bindings() {
     let source = r#"fn f(mut n: i32) -> i32 {

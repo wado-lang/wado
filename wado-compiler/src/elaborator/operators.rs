@@ -26,8 +26,8 @@ use super::trait_query::primitive_has_operator;
 use super::transposition::{Clean, Path, Reading, Step, Transposition, field_path, target_reads};
 use super::typecheck::{Dereference, TypeCheckResult, check_assignable, widens};
 use super::types::{
-    DEREFERENCE_HINT, FunctionContext, MethodInfo, OperatorImpl, ResolvedTraitMethod, TypeError,
-    append_reason_chain,
+    DEREFERENCE_HINT, FunctionContext, LendTaken, MethodInfo, OperatorImpl, ResolvedTraitMethod,
+    TypeError, append_reason_chain,
 };
 use super::tysys::TypeSystem;
 use super::util::bound_param_name;
@@ -1107,13 +1107,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.record_expression_type(lit.id, TypeTable::I32);
                     TypeTable::I32
                 }
-                None => self.resolve_expr(&unary.expr, ctx, inner_expected),
+                None => {
+                    let taken = match unary.op {
+                        UnaryOp::Ref => Some(LendTaken::Ref),
+                        UnaryOp::MutRef => Some(LendTaken::MutRef),
+                        _ => None,
+                    };
+                    match taken {
+                        Some(taken) => self.resolve_expr(
+                            &unary.expr,
+                            &mut ctx.lending(&unary.expr, taken),
+                            inner_expected,
+                        ),
+                        None => self.resolve_expr(&unary.expr, ctx, inner_expected),
+                    }
+                }
             },
         };
 
         if unary.op == UnaryOp::MutRef {
             self.refuse_lost_writes(Write::Lend(&unary.expr));
-            self.record_mut_ref(&unary.expr, ctx);
+            self.record_write(&unary.expr, ctx);
         }
 
         if matches!(unary.op, UnaryOp::Neg | UnaryOp::BitNot) {
@@ -1141,6 +1155,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             UnaryOp::Not => TypeTable::BOOL,
             UnaryOp::Ref => self.tysys.type_table.borrow_mut().make_ref(expr_type),
             UnaryOp::MutRef => self.tysys.type_table.borrow_mut().make_mut_ref(expr_type),
+            UnaryOp::Deref
+                if self.tysys.type_table.borrow().is_lent_function(expr_type)
+                    && ctx.lend_site.is_none_or(|site| site.expr != unary.id) =>
+            {
+                let _ = self.emit(TypeError::LentFunctionCopied { span: unary.span });
+                TypeTable::ERROR
+            }
             UnaryOp::Deref => self.tysys.dereferenced(expr_type).unwrap_or_else(|| {
                 let _ = self.emit(TypeError::TypeMismatch {
                     expected: "reference type".to_string(),
@@ -1390,6 +1411,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if container_type == TypeTable::ERROR {
             return Err(None);
         }
+        self.record_write(container, ctx);
         if self.holds_rebindable_reference(
             &transposition.container_path(),
             root_type,
@@ -1566,8 +1588,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> TypeId {
         let projected = projected_subscripts_of_place(target);
-        let resolved = self.resolve_expr(expr, &mut ctx.marking_mut_places(&projected), None);
+        let resolved = self.resolve_expr(
+            expr,
+            &mut ctx
+                .marking_mut_places(&projected)
+                .lending(expr, LendTaken::Replaced),
+            None,
+        );
         self.refuse_lost_writes(Write::Assign(target));
+        self.record_write(target, ctx);
         resolved
     }
 

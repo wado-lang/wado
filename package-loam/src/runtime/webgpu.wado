@@ -1023,7 +1023,7 @@ impl WebGpuBackend {
                 nanoseconds: *nanoseconds,
             });
         }
-        times.sort_by(|a, b| b.nanoseconds.cmp(&a.nanoseconds));
+        times.sort_by(&|a, b| b.nanoseconds.cmp(&a.nanoseconds));
         return times;
     }
 
@@ -1886,14 +1886,14 @@ impl WebGpuBackend {
         // A copy to make a view whole is a command, which empties `read`, so
         // every copy is made before anything is read. Contiguous halves are
         // read as stored, and widened here.
-        let wholes: List<DeviceTensor> = (*ts)
-            .into_iter()
-            .map(|t| if is_contiguous(&t) && t.packed matches { null | Some(_::F16) | Some(_::BF16) } {
+        let mut wholes: List<DeviceTensor> = [];
+        for let t of *ts {
+            wholes.push(if is_contiguous(&t) && t.packed matches { null | Some(_::F16) | Some(_::BF16) } {
                 t;
             } else {
                 self.materialized(&t);
-            })
-            .collect();
+            });
+        }
         self.flush();
         let counts: List<i32> = (*ts).into_iter().map(|t| element_count(&t.extents)).collect();
         let mut queued = QueuedRead {
@@ -1905,7 +1905,7 @@ impl WebGpuBackend {
             bytes: 0,
             ready: [],
         };
-        if counts.into_iter().all(|c| c == 0) {
+        if counts.into_iter().all(&|c| c == 0) {
             queued.ready = (*ts).into_iter().map(|t| [t, []] as [DeviceTensor, List<f32>]).collect();
             return move queued;
         }
@@ -3094,7 +3094,7 @@ impl WebGpuBackend {
         contract q.extents[0] > 0, "a batch holds a row"
         contract (0..<pasts.len())
             .into_iter()
-            .all(|b| 0 <= pasts[b] <= past_k.extents[2] && reaches[b] <= pasts[b] + q.extents[1])
+            .all(&|b| 0 <= pasts[b] <= past_k.extents[2] && reaches[b] <= pasts[b] + q.extents[1])
     {
         let [batch, s, d] = [q.extents[0], q.extents[1], past_k.extents[3]];
         let [heads, kv] = [options.heads, options.kv_heads];
@@ -3614,7 +3614,7 @@ impl Holds for WebGpuBackend {
         // The newest spares first, so a pass finds those the one before left.
         let mut kept = List::<bool>::filled(self.spare.len(), false);
         let mut kept_bytes: i64 = 0;
-        for let i of (0..<self.spare.len()).into_iter().map(|k| self.spare.len() - 1 - k) {
+        for let mut i = self.spare.len() - 1; i >= 0; i -= 1 {
             let s = self.spare[i];
             let bytes = 4 * s.words as i64;
             if s.freed > self.passes - SPARE_PASSES && kept_bytes + bytes <= SPARE_BYTES {
@@ -4151,7 +4151,7 @@ internal fn sliced(t: &DeviceTensor, axis: i32, start: i32, length: i32) -> Devi
 /// The first axis of `extents` longer than 1, along which a kernel too wide
 /// for one dispatch is halved.
 fn split_axis(extents: &List<i32>) -> i32 {
-    let Some(axis) = extents.position(|e| e > 1) else {
+    let Some(axis) = extents.position(&|e| e > 1) else {
         panic("loam: one element outgrows a binding");
     };
     return axis;

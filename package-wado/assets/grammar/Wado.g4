@@ -419,7 +419,7 @@ typeAtom
     | '_'
     | '(' (typeRef (',' typeRef)*)? ')'
     | '[' (typeElement (',' typeElement)*)? ']'
-    | 'fn' 'mut'? '(' (typeRef (',' typeRef)*)? ')' returnType? withClause?
+    | 'fn' '(' (typeRef (',' typeRef)*)? ')' returnType? withClause?
     | typePath typeArgs?
     ;
 

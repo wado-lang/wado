@@ -228,7 +228,7 @@ impl Eq for Elements {
     fn eq(&self, other: &Elements) -> bool {
         return match [self, other] {
             [Floats(a), Floats(b)] => a.len() == b.len()
-                && (0..<a.len()).into_iter().all(|i| a[i].to_bits() == b[i].to_bits()),
+                && (0..<a.len()).into_iter().all(&|i| a[i].to_bits() == b[i].to_bits()),
             [Ints(a), Ints(b)] => *a == *b,
             [Symbolic(a), Symbolic(b)] => *a == *b,
             [Bools(a), Bools(b)] => *a == *b,
@@ -305,7 +305,7 @@ impl Attr {
     pub fn ints(&self) -> Result<List<i64>, AttrError> {
         let mut values: List<i64> = [];
         for let text of self.numbers()? {
-            values.push(int_of(&text).map_err(|reason| self.error(reason))?);
+            values.push(int_of(&text).map_err(&|reason| self.error(reason))?);
         }
         return Result::Ok(values);
     }
@@ -314,19 +314,19 @@ impl Attr {
     pub fn floats(&self) -> Result<List<f32>, AttrError> {
         let mut values: List<f32> = [];
         for let text of self.numbers()? {
-            values.push(float_of(&text).map_err(|reason| self.error(reason))?);
+            values.push(float_of(&text).map_err(&|reason| self.error(reason))?);
         }
         return Result::Ok(values);
     }
 
     /// The one value an operator reads as an integer.
     pub fn int(&self) -> Result<i64, AttrError> {
-        return int_of(&self.one_of(self.numbers()?)?).map_err(|reason| self.error(reason));
+        return int_of(&self.one_of(self.numbers()?)?).map_err(&|reason| self.error(reason));
     }
 
     /// `int` for a float attribute.
     pub fn float(&self) -> Result<f32, AttrError> {
-        return float_of(&self.one_of(self.numbers()?)?).map_err(|reason| self.error(reason));
+        return float_of(&self.one_of(self.numbers()?)?).map_err(&|reason| self.error(reason));
     }
 
     /// The one value an operator reads as a string.
@@ -479,7 +479,7 @@ impl Node {
     /// How many operands the node gives before the first it leaves absent,
     /// which ONNX writes as an empty name.
     pub fn leading_operands(&self) -> i32 {
-        return self.inputs.position(|input| input == "").unwrap_or(self.inputs.len());
+        return self.inputs.position(&|input| input == "").unwrap_or(self.inputs.len());
     }
 
     /// Whether the node was given operand `index`. ONNX writes an absent
@@ -755,7 +755,7 @@ pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, Str
         let node = Node { ..read, attrs: defaults_kept(&read, opset, upgraded_subgraphs(read.attrs, opset)?) };
         let broadcasts = operator_form(node.op, opset) matches { Some(f) && f.attribute(&"broadcast") matches { Some(_) } };
         if broadcasts && node.attr("axis") matches { Some(_) } {
-            let aligns = node.int_attr_at("broadcast", opset).map_err(|e| at_node(&node, e))? != 0;
+            let aligns = node.int_attr_at("broadcast", opset).map_err(&|e| at_node(&node, e))? != 0;
             if !aligns {
                 out.push(Node { ..node, attrs: node.attrs.into_iter().filter(|a| a.name != "axis").collect() });
                 continue;
@@ -979,7 +979,7 @@ internal fn function_body(
 }
 
 fn function_of(op: OnnxOp) -> Option<Function> {
-    return FUNCTIONS.into_iter().find(|f| f.op == op);
+    return FUNCTIONS.into_iter().find(&|f| f.op == op);
 }
 
 /// A node as its decomposition reads it, keeping which attributes it read: one
@@ -1031,7 +1031,7 @@ impl Decomposed {
     /// `value`, attribute `name` as read, noted as read and said at the node.
     fn noted<T>(&mut self, name: String, value: Result<T, AttrError>) -> Result<T, String> {
         self.read.push(name);
-        return value.map_err(|e| at_node(&self.node, e));
+        return value.map_err(&|e| at_node(&self.node, e));
     }
 
     /// The node, its attributes handed on to the nodes the body writes.
@@ -1067,7 +1067,7 @@ fn body_written(
     if given < needed {
         return Result::Err(`${node.site()}: ${operands_short(needed, given)}`);
     }
-    let named = node.outputs.into_iter().find(|o| o != "");
+    let named = node.outputs.into_iter().find(&|o| o != "");
     let mut body = FunctionBody { prefix: named.unwrap_or(node.op.name()), operand: node.inputs[0], nodes: [] };
     write(decomposed, &mut body)?;
     return Result::Ok(body.nodes);

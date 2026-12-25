@@ -972,12 +972,12 @@ test "reduce_window takes each window's greatest, padding counting as none" {
 test "conditional runs the branch its predicate picks" {
     let g = &mut CpuBackend {};
     let x = t::<f32>([1.0, 2.0], [2]);
-    let pick = |p: bool| -> List<f32> {
+    let mut pick = |p: bool| -> List<f32> {
         let pred = cpu(Tensor::<bool, [A]> {
             data: [p],
             extents: [1],
         });
-        return g.conditional(&pred, || g.unary(Unary::Negate, &x), || g.binary(Binary::Add, &x, &x)).value().data;
+        return g.conditional(&pred, &mut || g.unary(Unary::Negate, &x), &mut || g.binary(Binary::Add, &x, &x)).value().data;
     };
     assert pick(true) == [-1.0, -2.0] as List<f32>;
     assert pick(false) == [2.0, 4.0] as List<f32>;

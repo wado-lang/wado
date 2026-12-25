@@ -71,7 +71,6 @@ pub(super) fn narrow_to_reaching<T>(candidates: &mut Vec<T>, reaches: impl Fn(&T
 /// A function type with its row left out.
 #[derive(PartialEq)]
 struct FunctionShape {
-    is_mut: bool,
     params: Vec<TypeId>,
     return_type: TypeId,
 }
@@ -2414,13 +2413,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Record that `place` is taken `&mut` here. One rooted at a binding of an
-    /// enclosing frame is written through, so the closure must capture it `&mut`.
-    pub(super) fn record_mut_ref(&self, place: &ast::Expr, ctx: &mut FunctionContext) {
-        if let Some(root) = self.place_root(place)
-            && ctx.lookup(root).is_none()
+    /// Record that `place` is written here, or lent by `&mut`. The write is one
+    /// of the variable it roots at, a `&mut` it goes through included; what a
+    /// cell holds is no variable's.
+    pub(super) fn record_write(&self, place: &ast::Expr, ctx: &mut FunctionContext) {
+        if !self.place_crosses_cell(place)
+            && let ast::Expr::Ident(root) = source_place::base_through(place, |_| true)
         {
-            ctx.mut_ref_captures.insert(root.to_string());
+            ctx.record_written(&root.name);
         }
     }
 
@@ -3695,12 +3695,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     Agreement::RowOnly(shape) => {
                         let mut tt = self.tysys.type_table.borrow_mut();
                         let row = vec![tt.mint_effect_var()];
-                        Some(tt.make_function_with_mut(
-                            shape.is_mut,
-                            shape.params,
-                            shape.return_type,
-                            row,
-                        ))
+                        Some(tt.make_function(shape.params, shape.return_type, row))
                     }
                     Agreement::Differ => None,
                 }
@@ -3727,7 +3722,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let tt = self.tysys.type_table.borrow();
         let shape = |ty: Option<TypeId>| {
             let ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 ..
@@ -3736,7 +3730,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return None;
             };
             Some(FunctionShape {
-                is_mut: *is_mut,
                 params: params.clone(),
                 return_type: *return_type,
             })

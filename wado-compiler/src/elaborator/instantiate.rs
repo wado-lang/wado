@@ -257,7 +257,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             inferred.push(true);
         }
         // Once every slot has its variable, which a closure bound may name
-        // (`F: fn mut(T) -> U`), as it may the enclosing impl's parameters,
+        // (`F: fn(T) -> U`), as it may the enclosing impl's parameters,
         // which the receiver settles.
         let fn_bounds: Vec<(TypeId, TypeId)> = {
             let mut table = self.tysys.type_table.borrow_mut();

@@ -229,9 +229,7 @@ fn derived_bounds(
 #[cfg(test)]
 mod tests {
     use super::super::holds::owed;
-    use super::super::program::{
-        ArgDefault, AssocId, Fact, FnBound, ParamDef, Pin, Source, TypeDef,
-    };
+    use super::super::program::{ArgDefault, AssocId, Fact, ParamDef, Pin, Source, TypeDef};
     use super::super::testing::{Builder, bounded, concrete, decl, holds, ref_to};
     use super::*;
 
@@ -297,10 +295,7 @@ mod tests {
     #[test]
     fn a_closure_bound_binder_reaches_some_instances() {
         let bounded = ParamDef {
-            fn_bound: Some(FnBound {
-                shape: decl(OPAQUE),
-                admits: vec![OPAQUE],
-            }),
+            fn_bound: Some(decl(OPAQUE)),
             ..ParamDef::default()
         };
         let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0)]);

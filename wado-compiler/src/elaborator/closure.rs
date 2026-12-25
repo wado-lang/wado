@@ -1,113 +1,32 @@
-//! Annotation pass for closure expressions. The body walk allocates the
-//! synthetic `$ref_<var>` locals, address-takes their outer bindings, walks the
-//! body so its `ModuleSemantics` lands, projects the closure's `fn(…)` type for
-//! the caller's typecheck, and records the
-//! [`super::sem::types::ClosureCaptureInfo`] reify rebuilds from.
+//! Annotation pass for closure expressions. It walks the body so its
+//! `ModuleSemantics` lands, settles how the closure holds each variable the
+//! body captured, projects the closure's `fn(…)` type for the caller's
+//! typecheck, and records the [`super::sem::types::ClosureCaptureInfo`] reify
+//! rebuilds from.
 
 use crate::ModuleSource;
-use crate::ast::{self, Expr};
+use crate::ast::{self, AstId, Expr};
 use crate::compiler_host::CompilerHost;
 use crate::effect_check::{OwnedEffectData, WalkInProgress, call_rows, closure_row};
-use crate::name::capture_ref_name;
-use crate::tir::{
-    CaptureSource, EffectRef, EffectRows, ResolvedType, RowClosing, TirCapture, TypeId,
-};
+use crate::tir::{EffectRef, EffectRows, ResolvedType, RowClosing, TypeId};
+use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
 use super::held_mut_ref::Holder;
 use super::item::reaches_location;
 use super::typecheck::Dereference;
-use super::types::{FunctionContext, OuterReach, TypeError, VarRef};
+use super::types::{FunctionContext, LendTaken, TypeError};
 use super::tysys::TypeSystem;
-use crate::elaborator::sem::types::{CaptureEntry, ClosureCaptureInfo, MutCapture, site_params};
-use crate::hashmap::IndexMap;
-
-/// The captures reify emits: the seeded environment, each source resolved
-/// against `ctx`, and the recorded types, which hole inference substitutes into
-/// after annotate is done.
-pub(super) fn relink_recorded_captures(
-    recorded: &[CaptureEntry],
-    closure_ctx: &FunctionContext,
-    ctx: &mut FunctionContext,
-    type_table: &TypeTable,
-) -> Vec<TirCapture> {
-    let linked = link_parent_captures(closure_ctx, ctx);
-    assert_eq!(
-        linked.len(),
-        recorded.len(),
-        "in {}: the seeded environment pairs up with the record it was seeded from",
-        closure_ctx.function_name
-    );
-    linked
-        .into_iter()
-        .zip(recorded)
-        .map(|(linked, recorded)| {
-            assert!(
-                !closure_ctx.outer_box_types.contains_key(&linked.name)
-                    || type_table.is_spelled_mut_ref(recorded.type_id),
-                "in {}: reify reads `{}` through its box, so annotate must have recorded the box",
-                closure_ctx.function_name,
-                linked.name
-            );
-            TirCapture {
-                type_id: recorded.type_id,
-                ..linked
-            }
-        })
-        .collect()
-}
+use crate::elaborator::sem::types::{
+    CaptureEntry, CaptureMode, ClosureCaptureInfo, ClosureLend, LendReason, site_params,
+};
 
 /// Expected function-type info extracted from an `expected_type` hint.
 struct ExpectedFn {
     ty: TypeId,
     params: Vec<TypeId>,
     return_type: TypeId,
-}
-
-/// The environment slot `ctx` holds `name` in, registering the capture if this
-/// is the first inner closure to ask for it.
-fn parent_capture_slot(ctx: &mut FunctionContext, name: &str) -> u32 {
-    match ctx.lookup_or_capture(name) {
-        Some(VarRef::Capture { index, .. } | VarRef::DerefCapture { index, .. }) => index,
-        Some(VarRef::Local { .. }) => {
-            unreachable!(
-                "in {}: `{name}` is a local of the frame that was recorded as reaching it by capture",
-                ctx.function_name
-            )
-        }
-        None => {
-            unreachable!(
-                "in {}: `{name}` was reached through the enclosing environment but is not in it",
-                ctx.function_name
-            )
-        }
-    }
-}
-
-/// One [`TirCapture`] per capture, resolved against `ctx`, the frame that builds
-/// the closure. A binding `ctx` only reaches through its own environment makes
-/// `ctx` capture it too, which is what makes capture transitive.
-pub(super) fn link_parent_captures(
-    closure_ctx: &FunctionContext,
-    ctx: &mut FunctionContext,
-) -> Vec<TirCapture> {
-    closure_ctx
-        .get_captures()
-        .into_iter()
-        .map(|(name, local, reach)| {
-            let source = match reach {
-                OuterReach::ParentLocal(index) => CaptureSource::Local(index),
-                OuterReach::ParentEnv => CaptureSource::Capture(parent_capture_slot(ctx, &name)),
-            };
-            TirCapture {
-                name,
-                source,
-                type_id: local.type_id,
-                through_ref: false,
-            }
-        })
-        .collect()
 }
 
 impl TypeSystem {
@@ -118,7 +37,9 @@ impl TypeSystem {
         // fn(...)` newtype still gets its parameter types inferred from the
         // underlying fn signature. A parameter bounded `<F: fn(...)>` lends its
         // bound the parameter types, though no closure literal is ever an `F`.
-        match tt.get(tt.callable_head(tid)) {
+        // A closure where a `&fn(...)` goes takes them too, so that its missing
+        // `&` is all that is reported.
+        match tt.get(tt.callable_head(tt.peel_refs(tid))) {
             ResolvedType::Function {
                 params,
                 return_type,
@@ -207,44 +128,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected_type.map(|expected| self.open_fn_bound(expected).unwrap_or(expected));
         let expected_fn = self.tysys.extract_expected_fn(signature_from);
 
-        // Reify replays the `MutCapture`s in this order.
-        let writes = Self::collect_capture_writes(closure);
-        let mut deref_overrides: IndexMap<String, (String, TypeId)> = IndexMap::default();
-        let mut mut_captures: Vec<MutCapture> = Vec::new();
-        let mut any_mutating_capture = false;
-
-        for var_name in writes.assigned.union(&writes.mut_referenced) {
-            let written = writes.assigned.contains(var_name);
-            let Some(local) = ctx.lookup(var_name) else {
-                // A binding `ctx` only reaches by capture is boxed where it is
-                // owned; writing through that box is still a mutating capture.
-                any_mutating_capture |= written && ctx.binding(var_name).is_some_and(|b| b.is_mut);
-                continue;
-            };
-            if local.is_mut {
-                any_mutating_capture |= written;
-                let inner_type = local.type_id;
-                let outer_index = local.index;
-                let ref_type = self.tysys.type_table.borrow_mut().make_mut_ref(inner_type);
-                let ref_name = capture_ref_name(var_name);
-                ctx.add_local(ref_name.clone(), ref_type, false, None);
-                ctx.mut_captured_locals.insert(outer_index);
-
-                mut_captures.push(MutCapture {
-                    var_name: var_name.clone(),
-                    ref_name: ref_name.clone(),
-                    inner_type,
-                    ref_type,
-                });
-                deref_overrides.insert(var_name.clone(), (ref_name, inner_type));
-            }
-        }
-
-        // Open the closure scope with the deref overrides and walk params
-        // + body so their facts land on `ModuleSemantics`.
-        let mut closure_ctx =
-            FunctionContext::new_closure(TypeTable::UNKNOWN, ctx, &self.tysys.type_table);
-        closure_ctx.deref_overrides = deref_overrides;
+        // Walk params + body so their facts land on `ModuleSemantics`.
+        let mut closure_ctx = FunctionContext::new_closure(TypeTable::UNKNOWN, ctx);
         // In a default that reads the site's location, its holder's site
         // parameters reach the closure only by capture.
         if reaches_location(&closure.body) {
@@ -333,38 +218,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         self.refuse_held_mut_ref(return_type, Holder::Held("a returned value"), closure.span);
 
-        // Only the walk knows which `&mut`s reach a capture's own storage.
-        for var_name in std::mem::take(&mut closure_ctx.mut_ref_captures) {
-            if closure_ctx.deref_overrides.contains_key(&var_name) {
-                any_mutating_capture = true;
-            } else if let Some(local) = ctx.lookup(&var_name) {
-                assert!(
-                    !local.is_mut,
-                    "a `mut` receiver `{var_name}` is boxed before the walk"
-                );
-            } else {
-                any_mutating_capture |= ctx.binding(&var_name).is_some_and(|b| b.is_mut);
-                ctx.mut_ref_captures.insert(var_name);
-            }
+        let (captures, lent) = self.settle_captures(&closure_ctx, ctx);
+        if let Some(lend) = &lent {
+            self.check_lent(closure.id, closure.span, lend, ctx);
         }
 
-        // The source each capture reads from belongs to this walk alone: reify
-        // resolves it again against its own frame, so recording it would be a
-        // second answer to one question.
-        let recorded_captures = link_parent_captures(&closure_ctx, ctx)
-            .into_iter()
-            .map(|capture| CaptureEntry {
-                name: capture.name,
-                type_id: capture.type_id,
-            })
-            .collect();
-
-        // Project the closure's `fn(...)` / `fn mut(...)` type so the
-        // caller's typecheck context (`expression_types[closure.id]`, etc.)
-        // sees it. Reify rebuilds an equivalent type from its own facts.
-        // Its row is a variable, solved here to what the body performs where
-        // every row the body reads is solved already, and by the effect check
-        // otherwise.
+        // The type the caller checks. Reify rebuilds an equivalent one from its
+        // own facts. Its row is a variable, solved here to what the body
+        // performs where every row the body reads is solved already, and by the
+        // effect check otherwise.
         let param_types: Vec<TypeId> = params.iter().map(|(_, t)| *t).collect();
         let performed = self.closure_performs(closure);
         let site = RowClosing {
@@ -377,12 +239,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             table.solve_effect_var(var.as_var().expect("a variable"), performed, site);
         }
         let row = vec![var];
-        let func_type = table.make_function_with_mut(
-            any_mutating_capture,
-            param_types,
-            return_type,
-            row.clone(),
-        );
+        let func_type = table.make_function(param_types, return_type, row.clone());
         drop(table);
 
         // WEP 2026-05-26: the only signal reify needs
@@ -390,9 +247,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.record_closure_captures(
             closure.id,
             ClosureCaptureInfo {
-                mut_captures,
-                captures: recorded_captures,
-                is_mutating: any_mutating_capture,
+                captures,
+                lent,
                 declared_return,
                 return_type,
                 effects: row,
@@ -401,6 +257,112 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         ctx.source_bindings.extend(closure_ctx.source_bindings);
         func_type
+    }
+
+    /// How the closure whose body `closure_ctx` walked holds each variable it
+    /// captures, and what it is lent. `ctx`, the frame that makes the closure,
+    /// captures and writes what it only reaches from a frame of its own.
+    fn settle_captures(
+        &self,
+        closure_ctx: &FunctionContext,
+        ctx: &mut FunctionContext,
+    ) -> (Vec<CaptureEntry>, Option<ClosureLend>) {
+        let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+        let mut lent: Option<ClosureLend> = None;
+        let captures = closure_ctx
+            .captured()
+            .map(|(name, binding)| {
+                let type_id = self.apply_infer_holes(binding.type_id);
+                let is_affine = self.tysys.is_affine(type_id, &affine_params);
+                let mut table = self.tysys.type_table.borrow_mut();
+                let reason = if closure_ctx.written_captures.contains(name) {
+                    ctx.record_written(name);
+                    Some(LendReason::Written)
+                } else if is_affine {
+                    Some(LendReason::Affine)
+                } else if binding.lent.is_some() || table.is_lent_function(type_id) {
+                    Some(LendReason::Lent)
+                } else {
+                    None
+                };
+                if let Some(reason) = reason
+                    && lent
+                        .as_ref()
+                        .is_none_or(|strongest| strongest.reason < reason)
+                {
+                    lent = Some(ClosureLend {
+                        variable: name.to_string(),
+                        reason,
+                    });
+                }
+                // A `&mut` is lent too: a copy of one is another owner of it.
+                let has_copy = !is_affine && !table.is_mut_ref(type_id);
+                let mode = if !binding.is_mut {
+                    CaptureMode::Unchanging
+                } else if reason == Some(LendReason::Written) || !has_copy {
+                    CaptureMode::Lent(table.make_mut_ref(type_id))
+                } else {
+                    CaptureMode::Copied
+                };
+                let reached = ctx.lookup_or_capture(name);
+                assert!(
+                    reached.is_some(),
+                    "in {}: a closure made here captures `{name}`",
+                    ctx.function_name
+                );
+                CaptureEntry {
+                    name: name.to_string(),
+                    type_id,
+                    mode,
+                }
+            })
+            .collect();
+        (captures, lent)
+    }
+
+    /// What the closure literal `closure`, already resolved, is lent.
+    pub(super) fn closure_lend(&self, closure: &ast::ClosureExpr) -> Option<ClosureLend> {
+        self.sem
+            .types
+            .closure_captures
+            .get(&closure.id)?
+            .lent
+            .clone()
+    }
+
+    /// Refuse to keep the closure `expr` is or names, which is lent `lend`:
+    /// where it stands, it may only be called, lent, or bound as a literal.
+    pub(super) fn check_lent(
+        &self,
+        expr: AstId,
+        span: Span,
+        lend: &ClosureLend,
+        ctx: &FunctionContext,
+    ) {
+        let taken = ctx
+            .lend_site
+            .filter(|site| site.expr == expr)
+            .map(|site| site.taken);
+        let error = match taken {
+            None => TypeError::LentClosureKept {
+                lend: lend.clone(),
+                span,
+            },
+            Some(LendTaken::Ref) if lend.reason == LendReason::Written => {
+                TypeError::WritingClosureLentShared {
+                    variable: lend.variable.clone(),
+                    span,
+                }
+            }
+            Some(
+                LendTaken::Bound
+                | LendTaken::Called
+                | LendTaken::Ref
+                | LendTaken::MutRef
+                | LendTaken::Replaced,
+            ) => return,
+        };
+        let _ = self.emit(error);
     }
 
     /// What the body of `closure`, just walked, performs, where every row it

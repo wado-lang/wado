@@ -308,10 +308,10 @@ pub affine trait Backend: Graph + RefMut with _ {
     /// reads it in, or decoded and kept as [`Holds::keep`] keeps it.
     fn kept_weights<Er>(
         &mut self,
-        record: fn(&mut Recorder) -> Recorded with _,
+        record: &fn(&mut Recorder) -> Recorded with _,
         first: i32,
         count: i32,
-        load: fn(i32) -> Result<HostWeight, Er> with _,
+        load: &fn(i32) -> Result<HostWeight, Er> with _,
     ) -> Result<List<Any<Self>>, Er> with _ {
         let mut kept: List<Any<Self>> = [];
         for let at of 0..<count {
@@ -429,8 +429,8 @@ pub affine trait Graph: Holds with _ {
     fn conditional<Axes, T>(
         &mut self,
         pred: &Self::Tensor<bool, Axes>,
-        then: fn() -> T with _,
-        otherwise: fn() -> T with _,
+        then: &mut fn() -> T with _,
+        otherwise: &mut fn() -> T with _,
     ) -> T with _;
 
     /// `x` as a result of the branch being built, each in the order the
@@ -441,7 +441,7 @@ pub affine trait Graph: Holds with _ {
 
     /// `branch`, the one the host took, whose results are its own: nothing it
     /// yields is a result of the region it is added to.
-    fn taken<T>(&mut self, branch: fn() -> T with _) -> T with _ {
+    fn taken<T>(&mut self, branch: &mut fn() -> T with _) -> T with _ {
         return branch();
     }
 
@@ -453,7 +453,7 @@ pub affine trait Graph: Holds with _ {
         &mut self,
         count: &Self::Tensor<i64, []>,
         initial: &List<Any<Self>>,
-        body: fn(&Self::Tensor<i64, []>, &List<Any<Self>>) -> List<Any<Self>> with _,
+        body: &mut fn(&Self::Tensor<i64, []>, &List<Any<Self>>) -> List<Any<Self>> with _,
     ) -> List<Any<Self>> with _ {
         let mut state = *initial;
         for let at of 0..<self.download(count).data[0] {
@@ -1020,11 +1020,11 @@ pub fn masked<affine G: Graph, E: Element, Axes>(
         varying.sort();
     }
     let plane: List<i32> = varying.into_iter().map(|d| extents[d]).collect();
-    let positions: G::Tensor<i64, [Slots, Row]> = g.iota(plane, varying.position(|d| d == axis).unwrap());
+    let positions: G::Tensor<i64, [Slots, Row]> = g.iota(plane, varying.position(&|d| d == axis).unwrap());
     let lengths: G::Tensor<i64, [Slots, Row]> = if count == 1 {
         g.broadcast_in_dim(&g.reshape::<i64, [Slots], []>(length, []), plane, []);
     } else {
-        g.broadcast_in_dim(length, plane, [varying.position(|d| d != axis).unwrap()]);
+        g.broadcast_in_dim(length, plane, [varying.position(&|d| d != axis).unwrap()]);
     };
     let valid: G::Tensor<bool, Axes> = g.broadcast_in_dim(
         &g.compare(Comparison::Lt, &positions, &lengths),
@@ -1056,8 +1056,8 @@ pub fn branched<affine G: Graph, Axes, T>(
     g: &mut G,
     pred: &G::Tensor<bool, Axes>,
     chosen: Option<bool>,
-    then: fn() -> T with _,
-    otherwise: fn() -> T with _,
+    then: &mut fn() -> T with _,
+    otherwise: &mut fn() -> T with _,
 ) -> T with _ {
     return match chosen {
         Some(true) => g.taken(then),
@@ -1551,10 +1551,10 @@ impl Backend for CpuBackend {
     /// Each weight kept as it is stored, in linear memory.
     fn kept_weights<Er>(
         &mut self,
-        record: fn(&mut Recorder) -> Recorded with _,
+        record: &fn(&mut Recorder) -> Recorded with _,
         first: i32,
         count: i32,
-        load: fn(i32) -> Result<HostWeight, Er> with _,
+        load: &fn(i32) -> Result<HostWeight, Er> with _,
     ) -> Result<List<Any<CpuBackend>>, Er> with _ {
         let mut kept: List<Any<CpuBackend>> = [];
         for let at of 0..<count {
@@ -1786,7 +1786,7 @@ impl Graph for CpuBackend {
             let row = laid.data[r * width..<(r + 1) * width];
             if E::is_float() {
                 data.push(E::from_f32(
-                    row.into_iter().fold(fold.identity(), |acc, v| binary_f32(op, acc, v.cast_to::<f32>())),
+                    row.into_iter().fold(fold.identity(), &|acc, v| binary_f32(op, acc, v.cast_to::<f32>())),
                 ));
             } else {
                 data.push(
@@ -1795,7 +1795,7 @@ impl Graph for CpuBackend {
                             .into_iter()
                             .fold(
                                 E::kind().saturated(fold.identity()),
-                                |acc, v| binary_i64(op, acc, v.cast_to::<i64>()),
+                                &|acc, v| binary_i64(op, acc, v.cast_to::<i64>()),
                             ),
                     ),
                 );
@@ -1876,7 +1876,7 @@ impl Graph for CpuBackend {
         let mut outer_rank = out_rank;
         let mut table_axis = rank - 1;
         while outer_rank > 0 && table_axis >= 0 {
-            let Some(j) = dims.offset_dims.position(|d| d == outer_rank - 1) else {
+            let Some(j) = dims.offset_dims.position(&|d| d == outer_rank - 1) else {
                 break;
             };
             if offset_axes[j] != table_axis {
@@ -2029,8 +2029,8 @@ impl Graph for CpuBackend {
     fn conditional<Axes, T>(
         &mut self,
         pred: &CpuTensor<bool, Axes>,
-        then: fn() -> T with _,
-        otherwise: fn() -> T with _,
+        then: &mut fn() -> T with _,
+        otherwise: &mut fn() -> T with _,
     ) -> T with _ {
         let pred = &self.held(pred);
         assert pred.data.len() == 1, "a condition is one element";
@@ -2050,7 +2050,7 @@ impl Graph for CpuBackend {
             &self.held(weight.packed),
             &self.held(weight.scales),
         ];
-        let zero_points = weight.zero_points.map(|z| &self.held(z));
+        let zero_points = weight.zero_points.map(&|z| &self.held(z));
         let mut extents = a.extents;
         let last = extents.len() - 1;
         let k = extents[last];
@@ -2090,7 +2090,7 @@ impl Graph for CpuBackend {
             &self.held(indices),
             &self.held(table.scales),
         ];
-        let zero_points = table.zero_points.map(|z| &self.held(z));
+        let zero_points = table.zero_points.map(&|z| &self.held(z));
         let [rows, bytes] = [packed.extents[0], packed.extents[1]];
         let width = bytes * (8 / quantized.bits);
         let mut values = List::<f32>::filled(width, 0.0);
