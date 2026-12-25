@@ -199,10 +199,6 @@ test "each axis's name says where it came from" {
 }
 
 test "an operator with no shape rule stops the build naming it" {
-    let source = `agraph (float[2, 3] X) => (float[2, 3] Y) {
-        Y = Einsum <equation = "ij -> ij"> (X)
-    }`;
-    assert refused(source) == "Einsum: no shape rule for this operator";
     let indices = `agraph (int64[2, 3] X) => (int64[2, 3] Y) {
         Y = NonZero(X)
     }`;
@@ -2341,4 +2337,44 @@ test "an integer Mod the build knows folds into the shape it computes" {
         Y = Reshape(X, S)
     }`;
     assert y_axes(source).unwrap() == "Y0=2,Y1=3";
+}
+
+test "an Einsum over symbolic lengths keeps them" {
+    let source = `<ir_version: 9, opset_import: ["" : 12]> g (float[N, 4, M] X, float[N, M, K] W) => (float[?, ?, ?] Y) {
+        Y = Einsum <equation = "bij, bjk -> kbi"> (X, W)
+    }`;
+    assert y_axes(source).unwrap() == "K=K,N=N,X1=4";
+}
+
+test "an Einsum refuses an equation its operands do not fit" {
+    let refused = |equation: String| refused(
+        `<ir_version: 9, opset_import: ["" : 12]> g (float[2, 3] X) => (float[?] Y) { Y = Einsum <equation = "${equation}"> (X) }`,
+    );
+    assert refused("ij,jk") == "Y = Einsum: equation ij,jk is of 2 operands, and the node gives 1";
+    assert refused("ijk") == "Y = Einsum: term ijk does not name the axes of an operand of rank 2";
+    assert refused("i") == "Y = Einsum: term i does not name the axes of an operand of rank 2";
+    assert refused("ij->k") == "Y = Einsum: equation ij->k outputs axis k, which no operand has";
+    assert refused("ij->ii") == "Y = Einsum: equation ij->ii outputs axis i twice";
+    assert refused("i1") == "Y = Einsum: term i1 names an axis 1, which is no letter";
+    assert refused("ij->i->j") == "Y = Einsum: equation ij->i->j has more than one ->";
+    assert refused("...i...j") == "Y = Einsum: term ...i...j has more than one ellipsis";
+    assert refused("ii->i") == "Y = Einsum: axis 1 of X must be axis 0 of X, and it is not";
+}
+
+test "a Det refuses what is no matrix of a size the build knows" {
+    let refused = |shape: String| refused(
+        `<ir_version: 9, opset_import: ["" : 11]> g (float[${shape}] X) => (float[?] Y) { Y = Det (X) }`,
+    );
+    assert refused("3") == "Y = Det: X has rank 1, which holds no matrix";
+    assert refused("2, N, N") == "Y = Det: only the run knows N, the extent of a matrix";
+    assert refused("2, 3, 4") == "Y = Det: axis 1 of X must be 4, and it is not";
+}
+
+test "a loss refuses labels its scores do not fit" {
+    let refused = |labels: String, attrs: String| refused(
+        `<ir_version: 9, opset_import: ["" : 13]> g (float[2, 3, 5] X, int64[${labels}] L) => (float Y) { Y = NegativeLogLikelihoodLoss ${attrs} (X, L) }`,
+    );
+    assert refused("2", "") == "Y = NegativeLogLikelihoodLoss: operand 1 has rank 1 and the operator reads rank 2";
+    assert refused("2, 4", "") == "Y = NegativeLogLikelihoodLoss: axis 1 of L must be axis 2 of X, and it is not";
+    assert refused("2, 5", "<reduction = \"max\">") == "Y = NegativeLogLikelihoodLoss: reduction max is none of none, sum and mean";
 }

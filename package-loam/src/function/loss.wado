@@ -1,0 +1,85 @@
+//! The losses of a classifier's outputs.
+
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody } from "./body.wado";
+use { log_softmaxed } from "./reduction.wado";
+
+/// `NegativeLogLikelihoodLoss`, less the log probability each label picks along
+/// axis 1, weighed by its class, and `SoftmaxCrossEntropyLoss`, that loss of
+/// scores whose `LogSoftmax` is its other output. A label of `ignore_index`
+/// loses 0 and weighs 0, and may lie outside the classes.
+internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let given = node.inputs[0];
+    let rank = decomposed.extents_of(0)?.len();
+    if rank < 2 {
+        return Result::Err(`${site}: ${given} has rank ${rank}, and its axis 1 lists the classes`);
+    }
+    decomposed.ranked(1, rank - 1)?;
+    for let i of 0..<rank - 1 {
+        decomposed.fitted([1, i], [0, if i == 0 { 0 } else { i + 1 }], _::Equal)?;
+    }
+    body.computes_in(ElementKind::F32);
+    let mut chances = body.cast(given);
+    if node.op matches { _::SoftmaxCrossEntropyLoss } {
+        chances = log_softmaxed(body, &chances, &body.ints([1]));
+        if node.outputs.len() > 1 && node.outputs[1] != "" {
+            body.output_to(_::CastLike, [chances, given], node.outputs[1]);
+        }
+    }
+    let reduction = decomposed.string_attr("reduction")?;
+    let ignored = if decomposed.attr("ignore_index") matches { Some(_) } {
+        Option::Some(decomposed.int_attr("ignore_index")?);
+    } else {
+        null;
+    };
+    if node.outputs[0] == "" {
+        return Result::Ok(());
+    }
+
+    let labels = body.cast_to(node.inputs[1], ElementKind::I64);
+    let skipped = ignored.map(|label: i64| body.binary(_::Equal, &labels, &body.whole(label)));
+    let class = match &skipped {
+        Some(s) => body.node(_::Where, [*s, body.whole(0), labels], []),
+        null => labels,
+    };
+    let mut weight: Option<String> = null;
+    if node.has_operand(2) {
+        decomposed.ranked(2, 1)?;
+        decomposed.fitted([2, 0], [0, 1], _::Equal)?;
+        weight = Option::Some(body.binary(_::Gather, &body.cast(node.inputs[2]), &class));
+    }
+    if let Some(s) = &skipped {
+        let kept = weight.unwrap_or(body.constant(1.0));
+        weight = Option::Some(body.node(_::Where, [*s, body.constant(0.0), kept], []));
+    }
+
+    let mut coordinates = (0..<rank - 1)
+        .into_iter()
+        .map(|i| body.positions_along(&labels, i, rank - 1))
+        .collect::<List<String>>();
+    coordinates.insert(1, class);
+    let mut loss = body.unary(_::Neg, &body.gathered_at(&chances, coordinates, []));
+    if let Some(w) = &weight {
+        loss = body.binary(_::Mul, &loss, w);
+    }
+    let all: List<i64> = (0..<rank as i64 - 1).into_iter().collect();
+    let y = match reduction {
+        "none" => loss,
+        "sum" => body.reduced_away(_::ReduceSum, &loss, all),
+        "mean" => match &weight {
+            Some(w) => body.binary(
+                _::Div,
+                &body.reduced_away(_::ReduceSum, &loss, all),
+                &body.reduced_away(_::ReduceSum, w, all),
+            ),
+            null => body.reduced_away(_::ReduceMean, &loss, all),
+        },
+        other => {
+            return Result::Err(`${site}: reduction ${other} is none of none, sum and mean`);
+        },
+    };
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
