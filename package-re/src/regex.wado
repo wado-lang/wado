@@ -736,6 +736,7 @@ test "a lookaround whose DFA gives up is read by the oracle's own scan" {
     assert !r.lazy.off;
 }
 
+#[timeout(seconds = 30)]
 test "a one-byte body whose DFA gives up is read by the oracle's own scan" {
     // The branch that never matches holds a thread for each `a?`.
     let r = Regex::new(#"(?<=(?:a?){499990}[]|z)"#).unwrap();
