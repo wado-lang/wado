@@ -1964,8 +1964,17 @@ impl Graph for CpuBackend {
         } else {
             index_strides[dims.index_vector_dim];
         };
-        // Each update inside the operand, and the element it reaches.
-        let mut reached: List<[i32, i32]> = [];
+        // The result is written into the one of these its element folds in.
+        let mut data: List<E> = [];
+        let mut floats: List<f32> = [];
+        let mut wholes: List<i64> = [];
+        if fold matches { null } {
+            data = operand.data;
+        } else if E::is_float() {
+            floats = f32s_of(&operand.data);
+        } else {
+            wholes = operand.data.into_iter().map(|v| v.cast_to::<i64>()).collect();
+        }
         let mut u = List::<i32>::filled(updates.extents.len(), 0);
         for let n of 0..<element_count(&updates.extents) {
             let mut index_base = 0;
@@ -1986,31 +1995,24 @@ impl Graph for CpuBackend {
                 at += position[a] as i32 * own[a];
             }
             if inside {
-                reached.push([n, at]);
+                match fold {
+                    null => {
+                        data[at] = updates.data[n];
+                    },
+                    Some(f) && E::is_float() => {
+                        floats[at] = binary_f32(f.binary(), floats[at], updates.data[n].cast_to::<f32>());
+                    },
+                    Some(f) => {
+                        wholes[at] = binary_i64(f.binary(), wholes[at], updates.data[n].cast_to::<i64>());
+                    },
+                }
             }
             advance(&mut u, &updates.extents);
         }
-        let extents = operand.extents;
-        let Some(fold) = fold else {
-            let mut data = operand.data;
-            for let [n, at] of reached {
-                data[at] = updates.data[n];
-            }
-            return CpuTensor::Value(Tensor { data, extents });
-        };
-        let op = fold.binary();
-        if E::is_float() {
-            let mut wide = f32s_of(&operand.data);
-            for let [n, at] of reached {
-                wide[at] = binary_f32(op, wide[at], updates.data[n].cast_to::<f32>());
-            }
-            return CpuTensor::Value(Tensor { data: wide.into_iter().map(|v| E::from_f32(v)).collect(), extents });
+        if fold matches { Some(_) } {
+            data = if E::is_float() { rounded(&floats) } else { wholes.into_iter().map(|v| E::from_i64(v)).collect() };
         }
-        let mut wide: List<i64> = operand.data.into_iter().map(|v| v.cast_to::<i64>()).collect();
-        for let [n, at] of reached {
-            wide[at] = binary_i64(op, wide[at], updates.data[n].cast_to::<i64>());
-        }
-        return CpuTensor::Value(Tensor { data: wide.into_iter().map(|v| E::from_i64(v)).collect(), extents });
+        return CpuTensor::Value(Tensor { data, extents: operand.extents });
     }
 
     fn running_sum<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, run: &Accumulation) -> CpuTensor<E, Axes> {
@@ -2479,7 +2481,7 @@ fn f32s_of<E: Element>(data: &List<E>) -> List<f32> {
 }
 
 /// What a kernel computed in `f32`, rounded once to the type it is stored in.
-fn rounded<E: Float>(data: &List<f32>) -> List<E> {
+fn rounded<E: Element>(data: &List<f32>) -> List<E> {
     let mut out = List::<E>::with_capacity(data.len());
     for let v of *data {
         out.push(E::from_f32(v));

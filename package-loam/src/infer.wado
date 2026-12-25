@@ -19,6 +19,7 @@ use {
     ValueInfo,
     absent,
     dims_of,
+    WrittenBody,
     function_body,
     stretched_operands,
     operands_short,
@@ -48,7 +49,7 @@ use {
     expert_operands,
 } from "./core.wado";
 use { admitted, attr_read, decomposed, extents_in } from "./decompose.wado";
-use { is_index, kind_of_dtype } from "./element.wado";
+use { index_checked, kind_of_dtype } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
@@ -679,13 +680,14 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
         |e| InferError::Decomposition(e),
     )?;
     let stretched = match &body {
-        Some(written) => stretched_operands(node, written),
+        Some(b) => stretched_operands(node, &b.nodes),
         null => [] as List<i32>,
     };
+    let { nodes, owed: mut owed } = body.unwrap_or(WrittenBody { nodes: [*node] });
     let mut core: List<CoreNode<CoreOp>> = [];
     // A body is written in core operators, so its nodes are not expanded
     // again.
-    for let written of body.unwrap_or([*node]) {
+    for let written of nodes {
         admitted(&written, scope)?;
         if written.op == OnnxOp::If {
             core.push(branched(&written, scope)?);
@@ -703,11 +705,12 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
     if !stretched.is_empty() {
         materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
         let target = scope.shapes[node.inputs[0]];
-        let mut owed: List<Condition> = [];
         for let index of stretched {
             materialize(&node.inputs[index], &scope.known, &mut scope.shapes, &mut scope.axes)?;
             unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, &mut owed, &mut scope.axes)?;
         }
+    }
+    if !owed.is_empty() {
         scope.owed.extend(&owed);
         let last = core.len() - 1;
         core[last].owed.extend(&owed);
@@ -1337,20 +1340,16 @@ fn distinct(owed: List<Condition>) -> List<Condition> {
     return kept;
 }
 
-/// Holds operand `index` of `operation` to an element that indexes, where the
-/// build knows it.
+/// `index_checked` for operand `index` of `operation`.
 fn index_operand(
     operation: &CoreNode<CoreOp>,
     index: i32,
     elements: &HashMap<String, ElementKind>,
 ) -> Result<(), InferError> {
     let input = operation.operands[index];
-    if let Some(p) = elements.get(input) && !is_index(p) {
-        return Result::Err(
-            refusal(operation, `operand ${input} is ${p}, and ${operation.origin.op} indexes with i64 or i32`),
-        );
-    }
-    return Result::Ok(());
+    return index_checked(&input, elements.get(input), operation.origin.op).map_err(
+        |reason| refusal(operation, reason),
+    );
 }
 
 /// A packed operation's element, the first of its `weights`' scales': each

@@ -3605,6 +3605,12 @@ fn cases() -> Vec<(String, Spec)> {
         padded(19, float(&[2, 3]), &[1, 4, 3, 5], &[mode("wrap")], &[]),
     );
 
+    // Elements removed on one side and added on the other.
+    add(
+        "PadWrapCrops",
+        padded(19, float(&[2, 5]), &[0, -1, 0, 2], &[mode("wrap")], &[]),
+    );
+
     let tiled = |a: T, repeats: &[i64]| {
         Spec::new(&[("A", a)], one("Tile", &["A", "R"], &[]))
             .inits(&[("R", int64(&[repeats.len() as i64], repeats))])

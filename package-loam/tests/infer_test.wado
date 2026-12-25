@@ -1049,7 +1049,7 @@ test "a Pad, a Tile and a gather keep the symbolic axes they do not touch" {
 }
 
 test "a Pad, a Tile or a gather its operands do not fit stops the build" {
-    let inputs = "float[2, 3] X, int64[3] I, int64[2, 3] J, int64[4] P";
+    let inputs = "float[2, 3] X, int64[3] I, int64[2, 3] J, int64[1, 4] K, int64[1, 1] L, float[1, 2] F, int64[4] P";
     for let [node, reason] of [
         ["Pad(X, P)", "operand P is computed at run time, and the build reads it"],
         ["Pad(X, Three)", "3 pads are given for 2 axes"],
@@ -1059,6 +1059,10 @@ test "a Pad, a Tile or a gather its operands do not fit stops the build" {
         ["GatherElements <axis = 2> (X, J)", "axis 2 is outside rank 2"],
         ["GatherND(X, J)", "a tuple indexes 3 axes, and 2 are there to index"],
         ["GatherND <batch_dims = 1> (X, I)", "batch_dims 1 is not below both ranks, 2 and 1"],
+        ["GatherElements(X, K)", "axis 1 of K must be at most X's, and it is not"],
+        ["GatherND <batch_dims = 1> (X, L)", "axis 0 of L must be X's, and it is not"],
+        ["GatherElements(X, F)", "operand F is f32, and GatherElements indexes with i64 or i32"],
+        ["GatherND(X, F)", "operand F is f32, and GatherND indexes with i64 or i32"],
     ] as List<[String, String]> {
         let source = `<ir_version: 8, opset_import: ["" : 19]> g (${inputs}) => (float[?, ?] Y)
             <int64[3] Three = {1, 1, 1}, int64[4] Four = {1, 1, 1, 1}> {
@@ -1066,6 +1070,15 @@ test "a Pad, a Tile or a gather its operands do not fit stops the build" {
         }`;
         assert y_axes(source).unwrap_err().contains(&reason), node;
     }
+}
+
+test "a gather owes that its indices fit the axes they do not index" {
+    let owed = |node: String| owed_by(`<ir_version: 8, opset_import: ["" : 19]> g (float[B, S] X, int64[K, S] I, int64[K, 3, 1] J) => (float[?, ?] Y) {
+        Y = ${node}
+    }`);
+    assert owed("GatherElements <axis = 1> (X, I)") == ["Y = GatherElements: axis 0 of I must be at most X's (B - K >= 0)"] as List<String>;
+    assert owed("GatherElements(X, I)").is_empty();
+    assert owed("GatherND <batch_dims = 1> (X, J)").len() == 2;
 }
 
 test "a ScatterND and a CumSum keep every axis of the data" {
@@ -1082,11 +1095,13 @@ test "a ScatterND and a CumSum keep every axis of the data" {
 }
 
 test "a ScatterND or a CumSum its operands do not fit stops the build" {
-    let inputs = "float[2, 3] X, int64[4, 1] I, int64[4, 3] J, float[4, 3] U, float[4] V, float[4, 2] W, int64[4, 3] Z, int64 A";
+    let inputs = "float[2, 3] X, int64[4, 1] I, int64[4, 3] J, float[4, 3] U, float[4] V, float[4, 2] W, float[4, 1] F, int64[4, 3] Z, int64 A";
     for let [node, reason] of [
         ["ScatterND(X, J, U)", "a tuple indexes 3 axes, and 2 are there to index"],
-        ["ScatterND(X, I, V)", "operand 2"],
-        ["ScatterND(X, I, W)", "3"],
+        ["ScatterND(X, I, V)", "operand 2 has rank 1 and the operator reads rank 2"],
+        ["ScatterND(X, I, W)", "axis X[1] is 3 on the left and 2 on the right"],
+        ["ScatterND(X, F, V)", "operand F is f32, and ScatterND indexes with i64 or i32"],
+        ["ScatterND(X, W, V)", "operand W is f32, and ScatterND indexes with i64 or i32"],
         ["ScatterND(X, I, Z)", "Z is i64 and X is f32"],
         ["ScatterND(X, U, U)", "a tuple indexes 3 axes"],
         ["ScatterND(X, V, U)", "a tuple indexes 4 axes"],
@@ -1098,8 +1113,7 @@ test "a ScatterND or a CumSum its operands do not fit stops the build" {
         let source = `<ir_version: 8, opset_import: ["" : 18]> g (${inputs}) => (float[?, ?] Y) <int64 Two = {2}, int64[2] Both = {0, 1}> {
             Y = ${node}
         }`;
-        let refused = `${y_axes(source).unwrap_err()}`;
-        assert refused.contains(&reason), node;
+        assert y_axes(source).unwrap_err().contains(&reason), `${node}: ${y_axes(source):?}`;
     }
 }
 

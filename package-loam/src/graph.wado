@@ -8,10 +8,10 @@ use onnx from "./onnx.proto"
         generator: { module: "wado-lang:grog" },
     };
 use { CORE } from "./decompose.wado";
-use { Named, kind_of_dtype, kind_of_number } from "./element.wado";
+use { Named, index_checked, kind_of_dtype, kind_of_number } from "./element.wado";
 use { Extent } from "./extent.wado";
 use { axis_indices, known_at_run_time, polys_of } from "./fold.wado";
-use { Poly } from "./poly.wado";
+use { Condition, Poly, owe, owe_equal } from "./poly.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { AttributeForm } from "./operator_form.wado";
 use { onnx_op, operator_form } from "./schema.wado";
@@ -731,7 +731,7 @@ internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>
     let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new(), &HashMap::new(), &HashMap::new()) else {
         return null;
     };
-    return Option::Some([cut, undefined_reads(&body, &mut HashSet::new())]);
+    return Option::Some([cut, undefined_reads(&body.nodes, &mut HashSet::new())]);
 }
 
 /// The version a model imports the default domain at, from `(domain, version)`
@@ -993,7 +993,7 @@ internal fn function_body(
     elements: &HashMap<String, ElementKind>,
     known: &HashMap<String, Known>,
     extents: &HashMap<String, List<Extent>>,
-) -> Result<Option<List<Node>>, String> {
+) -> Result<Option<WrittenBody>, String> {
     let packed_attention = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
     let function = function_of(node.op);
     if !packed_attention && function matches { null } {
@@ -1012,7 +1012,20 @@ internal fn function_body(
         null => unpacked_attention(&mut decomposed)?,
     };
     decomposed.unread_checked()?;
-    return Result::Ok(Option::Some(nodes));
+    return Result::Ok(Option::Some(WrittenBody { nodes, owed: decomposed.owed }));
+}
+
+/// How long an axis of the indices is beside the data's, where the body reads
+/// both at one position.
+enum Fit {
+    Equal,
+    AtMost,
+}
+
+/// A function's body, and what it relies on its operands for.
+internal struct WrittenBody {
+    internal nodes: List<Node>,
+    internal owed: List<Condition> = [],
 }
 
 fn function_of(op: OnnxOp) -> Option<Function> {
@@ -1032,6 +1045,8 @@ internal struct Decomposed {
     known: List<Option<Known>> = [],
     /// Each operand's extents, where stage 0 has read them.
     extents: List<Option<List<Extent>>> = [],
+    /// What the body relies on its operands for, where no node of it checks it.
+    owed: List<Condition> = [],
     read: List<String> = [],
 }
 
@@ -1060,6 +1075,33 @@ impl Decomposed {
             return Result::Err(`${self.node.site()}: ${known_at_run_time(&input)}`);
         };
         return polys_of(&k).map_err(|reason| `${self.node.site()}: ${reason}`);
+    }
+
+    /// Each position along axis `axis` of the indices, operand 1, broadcast
+    /// along it against a tensor of `rank`: where the body reads the data,
+    /// operand 0, along the same axis. Owes that the indices' axis fits the
+    /// data's as `fit` says.
+    fn own_positions(&mut self, body: &mut FunctionBody, axis: i32, rank: i32, fit: Fit) -> Result<String, String> {
+        let site = self.node.site();
+        let [data, indices] = [self.extents_of(0)?[axis].poly(), self.extents_of(1)?[axis].poly()];
+        let [x, i] = [self.node.inputs[0], self.node.inputs[1]];
+        let held = match fit {
+            _::Equal => owe_equal(&mut self.owed, &site, &data, &indices, `axis ${axis} of ${i} must be ${x}'s`),
+            _::AtMost => {
+                let slack = data.try_sub(&indices).ok_or(`${site}: ${data} - ${indices} leaves i64`)?;
+                owe(&mut self.owed, &site, &slack, `axis ${axis} of ${i} must be at most ${x}'s`);
+            },
+        };
+        held.map_err(|reason| `${site}: ${reason}`)?;
+        let along = body.counted_to(0, &body.extents(&i, axis as i64, Option::Some(axis as i64 + 1)));
+        return Result::Ok(body.followed(&along, &body.ints([(rank - axis) as i64])));
+    }
+
+    /// The indices, operand 1, in i64, which a position is computed in.
+    fn indices(&self, body: &mut FunctionBody) -> Result<String, String> {
+        let given = self.node.inputs[1];
+        index_checked(&given, self.elements[1], self.node.op).map_err(|reason| `${self.node.site()}: ${reason}`)?;
+        return Result::Ok(body.cast_to(given, ElementKind::I64));
     }
 
     /// How many axes each tuple of operand 1, along its last axis, indexes, of
@@ -1691,7 +1733,8 @@ fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Strin
                 counts[axes.len() + k].as_constant(),
             ],
         ] as List<[i32, Option<i64>]>;
-        if sides.into_iter().all(|side| side[1] == Option::Some(0)) {
+        y = body.cropped(&y, axis, &sides);
+        if sides.into_iter().all(|side| side[1] matches { Some(n) && n <= 0 }) {
             continue;
         }
         if mode == "constant" {
@@ -1699,10 +1742,12 @@ fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Strin
             continue;
         }
         let extent = body.extent(&y, axis);
-        let [before, after] = [
-            body.element(&pads, sides[0][0]),
-            body.element(&pads, sides[1][0]),
-        ];
+        let mut added = |side: i32| if sides[side][1] matches { Some(n) && n <= 0 } {
+            body.whole(0);
+        } else {
+            body.element(&pads, sides[side][0]);
+        };
+        let [before, after] = [added(0), added(1)];
         let positions = body.node(_::Range, [
             body.binary(_::Sub, &body.whole(0), &before),
             body.binary(_::Add, &extent, &after),
@@ -1765,7 +1810,6 @@ fn tile(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
 /// each element's position in the data flattened, gathered from it.
 fn gather_elements(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let [x, indices] = [node.inputs[0], node.inputs[1]];
     let [rank, given] = [
         decomposed.extents_of(0)?.len(),
         decomposed.extents_of(1)?.len(),
@@ -1777,12 +1821,12 @@ fn gather_elements(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let mut coordinates: List<String> = [];
     for let a of 0..<rank {
         coordinates.push(if a == axis {
-            body.cast_to(indices, ElementKind::I64);
+            decomposed.indices(body)?;
         } else {
-            body.positions_along(&indices, a, rank);
+            decomposed.own_positions(body, a, rank, _::AtMost)?;
         });
     }
-    body.output(body.gathered_at(&x, coordinates, [axis]), &node);
+    body.output(body.gathered_at(&node.inputs[0], coordinates, [axis]), &node);
     return Result::Ok(());
 }
 
@@ -1792,7 +1836,6 @@ fn gather_elements(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
 fn gather_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
-    let [x, indices] = [node.inputs[0], node.inputs[1]];
     let rank = decomposed.extents_of(0)?.len();
     let given = decomposed.extents_of(1)?;
     // Only from opset 12 on.
@@ -1805,11 +1848,11 @@ fn gather_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(),
     let count = decomposed.tuple_length(rank - first)?;
     let mut coordinates: List<String> = [];
     for let a of 0..<first {
-        coordinates.push(body.positions_along(&indices, a, last));
+        coordinates.push(decomposed.own_positions(body, a, last, _::Equal)?);
     }
-    coordinates.extend(&body.tuple_coordinates(indices, count, last));
+    coordinates.extend(&body.tuple_coordinates(&decomposed.indices(body)?, count, last));
     let signed: List<i32> = (first..<first + count).into_iter().collect();
-    body.output(body.gathered_at(&x, coordinates, signed), &node);
+    body.output(body.gathered_at(&node.inputs[0], coordinates, signed), &node);
     return Result::Ok(());
 }
 
@@ -1828,7 +1871,8 @@ fn scatter_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         body.output(body.node(_::ScatterND, [x, indices, updates], attrs), &node);
         return Result::Ok(());
     }
-    let flat = body.flattened_at(&x, body.tuple_coordinates(indices, count, last), (0..<count).into_iter().collect());
+    let coordinates = body.tuple_coordinates(&decomposed.indices(body)?, count, last);
+    let flat = body.flattened_at(&x, coordinates, (0..<count).into_iter().collect());
     let position = body.binary(_::Unsqueeze, &flat.position, &body.ints([last as i64]));
     let written = body.node(_::ScatterND, [flat.data, position, updates], attrs);
     body.output(body.shaped(&written, [body.unary(_::Shape, &x)]), &node);
@@ -2401,9 +2445,27 @@ impl FunctionBody {
         return self.element(&self.unary(_::Shape, x), axis);
     }
 
+    /// `y` without the elements a negative count of `sides`, as `filled_around`
+    /// takes them, removes along `axis`.
+    fn cropped(&mut self, y: &String, axis: i32, sides: &List<[i32, Option<i64>]>) -> String {
+        let [before, after] = [
+            sides[0][1].unwrap_or(0),
+            sides[1][1].unwrap_or(0),
+        ];
+        if before >= 0 && after >= 0 {
+            return *y;
+        }
+        return self.node(_::Slice, [
+            *y,
+            self.ints([i64::max(-before, 0)]),
+            self.ints([if after < 0 { after } else { i64::MAX }]),
+            self.ints([axis as i64]),
+        ], []);
+    }
+
     /// `y` with `value` around it along `axis`. Each of `sides`, the one before
     /// and the one after, is where `pads` holds its count, and the count where
-    /// the build knows it: a negative one removes elements.
+    /// the build knows it: one not above 0 adds nothing.
     fn filled_around(
         &mut self,
         y: &String,
@@ -2412,36 +2474,20 @@ impl FunctionBody {
         sides: &List<[i32, Option<i64>]>,
         value: &String,
     ) -> String {
-        let [before, after] = [
-            sides[0][1].unwrap_or(0),
-            sides[1][1].unwrap_or(0),
-        ];
-        let mut kept = *y;
-        if before < 0 || after < 0 {
-            kept = self.node(_::Slice, [
-                *y,
-                self.ints([i64::max(-before, 0)]),
-                self.ints([if after < 0 { after } else { i64::MAX }]),
-                self.ints([axis as i64]),
-            ], []);
-        }
         let mut parts: List<String> = [];
         for let [i, [at, count]] of sides.into_iter().enumerate() {
             if i == 1 {
-                parts.push(kept);
+                parts.push(*y);
             }
             if count matches { Some(n) && *n <= 0 } {
                 continue;
             }
             let shape = self.joined([
-                self.extents(&kept, 0, Option::Some(axis as i64)),
+                self.extents(y, 0, Option::Some(axis as i64)),
                 self.binary(_::Gather, pads, &self.ints([at as i64])),
-                self.extents(&kept, axis as i64 + 1, null),
+                self.extents(y, axis as i64 + 1, null),
             ]);
             parts.push(self.binary(_::Expand, value, &shape));
-        }
-        if parts.len() == 1 {
-            return kept;
         }
         return self.node(_::Concat, parts, [int_holder("axis", axis as i64)]);
     }
@@ -2478,13 +2524,6 @@ impl FunctionBody {
         return self.node(_::Where, [self.binary(_::Less, &last, &within), mirrored, within], []);
     }
 
-    /// Each position along axis `axis` of `x`, broadcast along it against a
-    /// tensor of `rank`.
-    fn positions_along(&mut self, x: &String, axis: i32, rank: i32) -> String {
-        let along = self.counted_to(0, &self.extents(x, axis as i64, Option::Some(axis as i64 + 1)));
-        return self.followed(&along, &self.ints([(rank - axis) as i64]));
-    }
-
     /// The elements of `x` at `coordinates` along its first axes, one for each,
     /// the axes past them kept whole. A coordinate along one of the axes
     /// `signed` may count from the end.
@@ -2497,13 +2536,12 @@ impl FunctionBody {
         return self.binary(_::Gather, &flat.data, &flat.position);
     }
 
-    /// Each of the `count` indices the tuples `indices` holds along its last
-    /// axis, `last`.
-    fn tuple_coordinates(&mut self, indices: String, count: i32, last: i32) -> List<String> {
-        let tuples = self.cast_to(indices, ElementKind::I64);
+    /// Each of the `count` indices that `tuples` holds along its last axis,
+    /// `last`.
+    fn tuple_coordinates(&mut self, tuples: &String, count: i32, last: i32) -> List<String> {
         let mut coordinates: List<String> = [];
         for let i of 0..<count {
-            coordinates.push(self.node(_::Gather, [tuples, self.whole(i as i64)], [int_holder("axis", last as i64)]));
+            coordinates.push(self.node(_::Gather, [*tuples, self.whole(i as i64)], [int_holder("axis", last as i64)]));
         }
         return coordinates;
     }
