@@ -2162,6 +2162,21 @@ pub(super) fn impl_applies(
         .map(|answer| answer.args)
 }
 
+/// Whether impl `id` applies to `ty` itself, at any arguments of its trait. A
+/// newtype whose base alone meets a bound does not meet it here.
+pub fn applies_at_itself(program: &Program, env: &Env, id: ImplId, ty: &SolverType) -> Verdict {
+    let def = program.impl_def(id);
+    Query::new(program, env)
+        .answers_at_itself(
+            id,
+            def,
+            ty,
+            &ParamArgs::default(),
+            OpenArguments::OwedByTheCall,
+        )
+        .map(|answer| answer.holds)
+}
+
 /// Whether `def`'s target meets `ty` at every instance of `ty`'s variables, so
 /// that committing to `def` settles none of them. A literal's variable may be
 /// settled, to a type a literal may be: its type is a default the one impl

@@ -1,19 +1,16 @@
 //! Trait query functions: checking trait implementations, bounds validation,
 //! and associated type resolution.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::hashmap::{IndexMap, IndexSet};
+use crate::hashmap::IndexSet;
 
 use crate::ast;
 use crate::compiler_host::CompilerHost;
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
-use crate::module_source::ModuleSource;
-use crate::name::{FqTypeName, Receiver, TypeHead, display_generic_name};
-use crate::primitive::PrimitiveType;
+use crate::name::display_generic_name;
 use crate::tir::{ResolvedType, StructDef, TypeArgMap, TypeId, TypeParamId};
 use crate::token::Span;
 use crate::type_table::{DeclaredAsk, DeclaredBound, TypeTable};
@@ -25,8 +22,7 @@ use super::infer_hole::{
 };
 use super::method_lookup::ImplParamSlots;
 use super::scope::{
-    BinderInScope, BoundsOf, FamilySite, ParamRef, Scope, ScopedBound, TraitCheckFrame,
-    trait_params_from_impl,
+    BinderInScope, BoundsOf, FamilySite, ParamRef, Scope, ScopedBound, trait_params_from_impl,
 };
 use super::sem::decls::{Owed, OwedBounds, PendingBounds};
 use super::sig::HeaderFill;
@@ -44,16 +40,11 @@ use crate::ast::{AstId, Projections, SelfKind};
 use crate::elaborator::sig;
 use crate::elaborator::sig::{InstantiatedSig, TraitSig};
 use crate::elaborator::synth::{ArgClass, ArgSource, param_takes};
-use crate::elaborator::trait_env::{
-    BlanketBound, BlanketImpl, BlanketReceiver, ImplHeader, TraitEnv, trait_args_answer,
-    written_arg_nodes,
-};
+use crate::elaborator::trait_env::{BlanketReceiver, ImplHeader, TraitEnv, written_arg_nodes};
 use crate::elaborator::types::{RequiredTrait, StructFieldInfo, VariantInfo};
 use crate::name::FqTraitName;
 use crate::resolve::{Resolution, Resolutions};
-use crate::synthesis::template::{
-    PairedEq, eq_from_written_cmp, written_impl_reaches, written_impl_reaches_by,
-};
+use crate::synthesis::template::{PairedEq, eq_from_written_cmp, written_impl_reaches};
 use crate::synthesis::traits::{
     REFLECT_CASE_PAYLOADS_ASSOC, REFLECT_FIELD_TYPES_ASSOC, REFLECT_HOLES_ASSOC,
 };
@@ -66,14 +57,6 @@ use crate::unparse::unparse_generic_params_into;
 /// [`TypeError::TraitBoundNotSatisfied`] can be raised from nowhere else.
 #[derive(Clone, Debug)]
 pub struct BoundUnmet(());
-
-/// Whether a bound query may follow a newtype to its base. Dispatch does; rank
-/// 2 does not (`docs/wep-2026-09-01-trait-resolution.md`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum NewtypePeel {
-    Follow,
-    Here,
-}
 
 /// What a derived method is asked of: an instance, whose bound must hold, or a
 /// generic declaration at its own parameters, which the call's arguments have
@@ -167,10 +150,6 @@ impl OnBoundTrait {
         )
     }
 
-    pub(super) fn is_reflect(self) -> bool {
-        CompilerItem::REFLECT_KINDS.contains(&self.compiler_item())
-    }
-
     /// The associated type listing a reflection kind's member types, which a
     /// derivation pins to bind its pack: `ReflectStruct<FieldTypes = [..F]>`.
     pub(super) fn member_channel(self) -> Option<&'static str> {
@@ -243,22 +222,6 @@ pub(super) fn assoc_const_owner_of_path(
     match resolutions.get(ident.owner_segment()?.id) {
         Resolution::Def(def) => Some(def),
         _ => None,
-    }
-}
-
-/// A bound question on the open stack, closed when dropped.
-struct OpenQuestion<'s>(&'s RefCell<Vec<TraitCheckFrame>>);
-
-impl<'s> OpenQuestion<'s> {
-    fn open(stack: &'s RefCell<Vec<TraitCheckFrame>>, frame: TraitCheckFrame) -> Self {
-        stack.borrow_mut().push(frame);
-        Self(stack)
-    }
-}
-
-impl Drop for OpenQuestion<'_> {
-    fn drop(&mut self) {
-        self.0.borrow_mut().pop();
     }
 }
 
@@ -525,12 +488,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|arg| self.resolve_type(arg))
             .collect();
         for owed in self.inherited_at(&TraitRef::new(trait_decl, arg_ids), self_type) {
-            let asked = self.tysys.type_table.borrow().trait_ref_name(&owed.trait_);
             // The clause's pins are owed as its arguments are:
             // `Mul<Output = Self>` asks `Output` to be the target.
             if self
                 .tysys
-                .type_implements_trait(&self.annotate_ctx, self_type, &asked)
+                .type_implements_trait(&self.annotate_ctx, self_type, &owed.trait_)
             {
                 self.enforce_members(self_type, &owed, impl_block.span);
                 continue;
@@ -904,13 +866,11 @@ impl TypeSystem {
         self.type_table.borrow().compiler_items().trait_def(item)
     }
 
-    /// [`Self::compiler_trait_def`] as a trait reference. A compiler item
-    /// declares its own parameter defaults, so the reference writes no argument.
-    pub(super) fn compiler_trait(&self, item: CompilerItem) -> Option<FqTraitName> {
-        Some(FqTraitName::declared(
-            self.resolutions.defs(),
-            self.compiler_trait_def(item)?,
-        ))
+    /// [`Self::compiler_trait_def`] as a reference writing no argument.
+    pub(super) fn compiler_trait(&self, item: CompilerItem) -> Option<TraitRef> {
+        self.type_table
+            .borrow()
+            .compiler_trait_ref(item, Vec::new())
     }
 
     /// The declaration `type_id` is an instance of. `None` where its head names
@@ -930,27 +890,26 @@ impl TypeSystem {
 
     /// Whether `type_id` implements `trait_`, at the arguments `trait_` writes
     /// for the trait's own parameters.
-    ///
-    /// The trait arrives as one value carrying both. There is no name beside it
-    /// to compare instead, and no way to pass the identity while dropping the
-    /// arguments — the two shapes that let this query answer about a trait the
-    /// caller did not ask about.
     pub(super) fn type_implements_trait(
         &self,
         ctx: &Scope,
         type_id: TypeId,
-        trait_: &FqTraitName,
+        trait_: &TraitRef,
     ) -> bool {
-        // A binder-headed name declares nothing, so no impl answers it.
-        if trait_.canonical().is_none() {
-            return false;
-        }
         // The answer is the solver's, and so are the bodies it owes
         // (WEP 2026-09-01).
         let answer = self.solver().answer_owing(self, ctx, type_id, trait_);
         let holds = answer.is_some();
         self.record_owed(answer.into_iter().flatten());
         holds
+    }
+
+    /// [`SolverBridge::blanket_may_apply`], the bodies it owes requested.
+    pub(super) fn blanket_may_apply(&self, ctx: &Scope, block: DefId, type_id: TypeId) -> bool {
+        let answer = self.solver().blanket_may_apply(self, ctx, block, type_id);
+        let applies = answer.is_some();
+        self.record_owed(answer.into_iter().flatten());
+        applies
     }
 
     fn record_owed(&self, bodies: impl IntoIterator<Item = OwedBody>) {
@@ -966,11 +925,16 @@ impl TypeSystem {
     pub(super) fn tied_impl_errors(
         &self,
         tied: &[Option<DefId>],
-        trait_: &FqTraitName,
+        trait_: &TraitRef,
         receiver: TypeId,
         span: Span,
     ) -> Vec<TypeError> {
         let env = &self.trait_env;
+        let trait_name = || {
+            (self.type_table.borrow())
+                .trait_ref_name(trait_)
+                .to_display()
+        };
         let (blankets, heads): (Vec<DefId>, Vec<DefId>) = tied
             .iter()
             .flatten()
@@ -985,7 +949,7 @@ impl TypeSystem {
         let mut errors = Vec::new();
         if let [_, _, ..] = blankets.as_slice() {
             errors.push(TypeError::AmbiguousValueBlankets {
-                trait_name: trait_.to_display(),
+                trait_name: trait_name(),
                 receiver: receiver.clone(),
                 bounds: blankets
                     .iter()
@@ -996,7 +960,7 @@ impl TypeSystem {
         }
         if let [_, _, ..] = heads.as_slice() {
             errors.push(TypeError::AmbiguousHeadImpls {
-                trait_name: trait_.to_display(),
+                trait_name: trait_name(),
                 receiver,
                 headers: heads
                     .iter()
@@ -1016,20 +980,21 @@ impl TypeSystem {
         &self,
         ctx: &Scope,
         type_id: TypeId,
-        bounds: &'b [FqTraitName],
+        bounds: &'b [DeclaredBound],
         unsettled: Unsettled,
-    ) -> Option<&'b FqTraitName> {
+    ) -> Option<&'b TraitRef> {
         let table = self.type_table.borrow();
         if ctx.awaits_pending_call(&table, type_id) {
             return None;
         }
         let awaiting: Vec<bool> = bounds
             .iter()
-            .map(|trait_| ctx.trait_awaits_pending_call(&table, trait_))
+            .map(|bound| ctx.trait_awaits_pending_call(&table, &bound.trait_))
             .collect();
         drop(table);
         bounds
             .iter()
+            .map(|bound| &bound.trait_)
             .zip(awaiting)
             .find(|&(trait_, awaits)| {
                 !awaits
@@ -1042,84 +1007,6 @@ impl TypeSystem {
             .map(|(trait_, _)| trait_)
     }
 
-    /// `answer` under the recursion guard. A question already open does not
-    /// hold: reached through bounds alone, it grounds nothing (WEP 2026-09-01).
-    fn asking(
-        ctx: &Scope,
-        type_id: TypeId,
-        trait_: DefId,
-        wanted: &[FqTypeName],
-        answer: impl FnOnce() -> bool,
-    ) -> bool {
-        // Keyed by the arguments too: the same trait asked at two
-        // instantiations is two questions, and only one of them may hold.
-        let frame = TraitCheckFrame {
-            type_id,
-            trait_,
-            wanted: wanted.to_vec(),
-        };
-        if ctx.trait_check_stack.borrow().contains(&frame) {
-            return false;
-        }
-        let _open = OpenQuestion::open(&ctx.trait_check_stack, frame);
-        answer()
-    }
-
-    /// Whether `type_id` satisfies `trait_` at the type itself, without peeling
-    /// a newtype — rank 1's question, where [`Self::type_implements_trait`]
-    /// answers dispatch's (`docs/wep-2026-09-01-trait-resolution.md`).
-    pub(super) fn type_implements_trait_here(
-        &self,
-        ctx: &Scope,
-        scope: &TypeLookup,
-        type_id: TypeId,
-        trait_: &FqTraitName,
-    ) -> bool {
-        let is_newtype = matches!(
-            self.type_table.borrow().get(type_id),
-            ResolvedType::Newtype { .. }
-        );
-        if !is_newtype {
-            return self.type_implements_trait(ctx, type_id, trait_);
-        }
-        // The two facts a newtype owns rather than inherits: it has a name, and
-        // it is a newtype (WEP 2026-06-13). Both are synthesized, so no impl
-        // block exists for the index search below to find, and both hold at
-        // depth 0 — which is what makes a `ReflectNewtype`-keyed blanket
-        // outrank one the base satisfies.
-        let Some(decl) = trait_.canonical() else {
-            return false;
-        };
-        if matches!(
-            self.on_bound_of(decl),
-            Some(OnBoundTrait::Reflect | OnBoundTrait::ReflectNewtype)
-        ) {
-            return true;
-        }
-        let wanted = trait_.args();
-        // The newtype's own arguments: an impl naming `W<i32>` answers nothing
-        // at `W<String>`.
-        let (receiver, args) = {
-            let table = self.type_table.borrow();
-            (
-                table.impl_receiver_key(type_id),
-                table.declared_type_args(type_id),
-            )
-        };
-        Self::asking(ctx, type_id, decl, wanted, || {
-            self.find_trait_impl_for_type_with_args(
-                ctx,
-                scope,
-                Some(type_id),
-                &receiver,
-                decl,
-                args.as_deref(),
-                NewtypePeel::Here,
-                wanted,
-            )
-        })
-    }
-
     /// Whether every member of `resolved` satisfies `trait_` under `tr`'s
     /// structural rule, and which one decided when they do not. One walk: the
     /// check takes the yes and the diagnostic the no, so they cannot disagree.
@@ -1129,7 +1016,7 @@ impl TypeSystem {
         scope: &TypeLookup,
         resolved: &ResolvedType,
         tr: OnBoundTrait,
-        trait_: &FqTraitName,
+        trait_: &TraitRef,
     ) -> StructuralConformance {
         let mut failing: Option<(String, TypeId)> = None;
         let walked =
@@ -1165,7 +1052,7 @@ impl TypeSystem {
         else {
             return chain;
         };
-        let fq_trait = FqTraitName::declared(self.resolutions.defs(), trait_);
+        let asked = TraitRef::bare(trait_);
         let mut type_id = type_id;
         // Bounded, so a pathologically nested (or cyclic) type cannot produce
         // an unbounded chain.
@@ -1188,11 +1075,7 @@ impl TypeSystem {
             // A written impl reads none of the members the walk below names.
             if let Some(bounded) = self.written_bounded_args(type_id, trait_) {
                 let unmet = bounded.into_iter().find(|&(arg, bound)| {
-                    !self.type_implements_trait(
-                        ctx,
-                        arg,
-                        &FqTraitName::declared(self.resolutions.defs(), bound),
-                    )
+                    !self.type_implements_trait(ctx, arg, &TraitRef::bare(bound))
                 });
                 let Some((arg, bound)) = unmet else {
                     break;
@@ -1220,7 +1103,7 @@ impl TypeSystem {
             let StructuralConformance::Fails {
                 member: label,
                 type_id: member_tid,
-            } = self.structural_conformance(ctx, scope, &resolved, tr, &fq_trait)
+            } = self.structural_conformance(ctx, scope, &resolved, tr, &asked)
             else {
                 break;
             };
@@ -1383,7 +1266,7 @@ impl TypeSystem {
         let Some(trait_def) = self.compiler_trait_def(tr.compiler_item()) else {
             return false;
         };
-        let trait_ = FqTraitName::declared(self.resolutions.defs(), trait_def);
+        let trait_ = TraitRef::bare(trait_def);
         if tr.is_total() {
             return true;
         }
@@ -1582,50 +1465,6 @@ impl TypeSystem {
                 .any(|p| p.bounds.iter().any(|b| b.names_self(projections)))
     }
 
-    /// Whether an impl block makes `type_key` implement `decl`. `subject` is
-    /// the receiver's own `TypeId` where the caller holds one: a blanket
-    /// pinning an assoc type to its receiver is decidable only against that.
-    pub(super) fn find_trait_impl_for_subject(
-        &self,
-        ctx: &Scope,
-        scope: &TypeLookup,
-        subject: Option<TypeId>,
-        type_key: &Receiver,
-        trait_: DefId,
-        peel: NewtypePeel,
-        wanted: &[FqTypeName],
-    ) -> bool {
-        self.find_trait_impl_for_type_with_args(
-            ctx, scope, subject, type_key, trait_, None, peel, wanted,
-        )
-    }
-
-    pub(super) fn has_real_trait_impl_for_type(
-        &self,
-        ctx: &Scope,
-        scope: &TypeLookup,
-        type_id: TypeId,
-        trait_: DefId,
-    ) -> bool {
-        let receiver = {
-            let table = self.type_table.borrow();
-            if written_impl_reaches_by(&self.trait_env, trait_, type_id, &table, |block| {
-                self.impl_reaches_instance(ctx, block, type_id)
-            }) {
-                return true;
-            }
-            table.impl_receiver_key(type_id)
-        };
-        self.blanket_trait_impl_applies(
-            ctx,
-            scope,
-            Some(type_id),
-            &receiver,
-            trait_,
-            NewtypePeel::Follow,
-        )
-    }
-
     /// Which comparison trait `type_id` writes without the other, by
     /// [`SolverBridge::comparison_written_alone`].
     pub(super) fn comparison_written_alone(&self, type_id: TypeId) -> Option<OnBoundTrait> {
@@ -1732,148 +1571,6 @@ impl TypeSystem {
         ))
     }
 
-    /// Whether a bound writing `wanted` selects the header — see
-    /// [`super::trait_env::trait_args_answer`] — at the receiver whose
-    /// arguments are `type_args`: an impl parameter the target places stands
-    /// for the receiver's argument there, not for any type. One whose argument
-    /// inference has yet to settle stays open.
-    fn header_answers_bound_args(
-        &self,
-        ctx: &Scope,
-        block: DefId,
-        header: &ImplHeader,
-        wanted: &[FqTypeName],
-        type_args: Option<&[TypeId]>,
-    ) -> bool {
-        let Some(decl) = header.trait_def() else {
-            return true;
-        };
-        let Some(decl_header) = self.trait_env.decl_header_of(&decl) else {
-            return true;
-        };
-        // Most headers write no argument an impl parameter stands in.
-        let written = header.trait_arg_ids();
-        let target = Some(&header.target_id);
-        let Some(type_args) = type_args.filter(|_| written.iter().any(FqTypeName::mentions_binder))
-        else {
-            return trait_args_answer(written, wanted, &decl_header.defaults, target);
-        };
-        let slots = ImplParamSlots::of(&header.ty, &header.type_params);
-        // Matched against the target at any depth: `T` in
-        // `impl<T> Mark<T> for W<List<T>>` is the receiver's `List` element.
-        let placed = self.impl_slots(ctx, block, type_args);
-        let at_receiver: Vec<FqTypeName> = {
-            let table = self.type_table.borrow();
-            // A pack's slot is where its spread stands in the target, not one
-            // receiver argument, so it stays open.
-            let settled: IndexMap<FqTypeName, FqTypeName> = header
-                .type_params
-                .iter()
-                .filter(|param| !param.is_pack)
-                .filter_map(|param| {
-                    let index = slots.of_name(&param.name)?;
-                    let &arg = placed.get(&TypeParamId {
-                        owner: block,
-                        index,
-                    })?;
-                    let binder =
-                        ParamRef::declared(param, &self.resolutions).binder(&self.resolutions);
-                    (!table.awaits_inference(arg)).then(|| (binder, table.fq_type_name(arg)))
-                })
-                .collect();
-            // All at once: a receiver argument spelled like another impl
-            // parameter is not that parameter.
-            written
-                .iter()
-                .map(|written| written.rewrite(&|node| settled.get(node).cloned()))
-                .collect()
-        };
-        trait_args_answer(&at_receiver, wanted, &decl_header.defaults, target)
-    }
-
-    /// Check if there's a trait impl for a type, with optional type args for bounds checking.
-    /// For `impl<T: Eq> Eq for List<T>`, when checking `List<Foo>`, passes `[Foo]` as `type_args`.
-    pub(super) fn find_trait_impl_for_type_with_args(
-        &self,
-        ctx: &Scope,
-        scope: &TypeLookup,
-        subject: Option<TypeId>,
-        type_key: &Receiver,
-        trait_: DefId,
-        type_args: Option<&[TypeId]>,
-        peel: NewtypePeel,
-        wanted: &[FqTypeName],
-    ) -> bool {
-        let trait_env = self.trait_env.clone();
-        // A `&X` block answers only for the reference to `X`.
-        let subject_ref = subject.and_then(|id| {
-            let fq = self.type_table.borrow().fq_type_name(id);
-            let (kind, _) = fq.split_reference()?;
-            Some(Receiver::of_ref_impl(kind, &fq))
-        });
-        {
-            for entry in trait_env.entries_by_receiver_vec(type_key) {
-                let header = &trait_env.impl_headers[&entry];
-                if let Some(referent) = header.ref_receiver()
-                    && subject_ref
-                        .as_ref()
-                        .is_some_and(|subject| *subject != referent)
-                {
-                    continue;
-                }
-                // Both sides are declarations: the query's comes from the
-                // reference site that asked (a bound, a `T::method()` prefix),
-                // the header's from the site it writes, and each was resolved by
-                // the module that wrote it. Comparing spellings instead is what
-                // made an aliased bound unsatisfiable and a same-named foreign
-                // trait satisfied (#1785).
-                if header.trait_def() == Some(trait_)
-                    && self.header_answers_bound_args(ctx, entry, header, wanted, type_args)
-                    && self.impl_reaches(ctx, entry, type_args)
-                    && self.check_impl_block_bounds(
-                        ctx,
-                        entry,
-                        subject,
-                        type_args,
-                        Unsettled::Fails,
-                    )
-                {
-                    return true;
-                }
-            }
-        }
-
-        // The current module's trait impls are already covered by
-        // `impl_index` above (the index is built from every loaded module,
-        // including this one), so no separate current-module scan is needed.
-
-        self.blanket_trait_impl_applies(ctx, scope, subject, type_key, trait_, peel)
-    }
-
-    /// Whether a primitive receiver key meets `bound` by what the compiler
-    /// supplies. An impl-index lookup finds `impl Ord for i32` but not the
-    /// compiler-supplied `Add`, so a blanket bounded by one needs this.
-    fn primitive_satisfies_builtin_trait(&self, type_key: &Receiver, bound: &BlanketBound) -> bool {
-        let Receiver::Type(fq) = type_key else {
-            return false;
-        };
-        let TypeHead::Builtin(name) = fq.head() else {
-            return false;
-        };
-        if !PrimitiveType::is_primitive_name(name) {
-            return false;
-        }
-        let Some(trait_) = bound.decl() else {
-            return false;
-        };
-        matches!(
-            self.on_bound_of(trait_),
-            Some(OnBoundTrait::Eq | OnBoundTrait::Ord)
-        ) || self
-            .compiler_item_of_trait(trait_)
-            .is_some_and(|op| primitive_has_operator(name, op))
-    }
-
     /// Which compiler item `trait_` is, or `None` for a trait the compiler does
     /// not know.
     pub(super) fn compiler_item_of_trait(&self, trait_: DefId) -> Option<CompilerItem> {
@@ -1882,225 +1579,6 @@ impl TypeSystem {
             .borrow()
             .compiler_items()
             .trait_item_of_decl(decl)
-    }
-
-    /// Whether one of a blanket's receiver bounds holds at the level `peel`
-    /// names. `Follow` also asks the subject query, the one entry a
-    /// structurally derived `Eq` / `Ord` has; `Here` asks only the guarded one,
-    /// since an unguarded index lookup cannot stop a cycle among bounds.
-    fn blanket_bound_holds(
-        &self,
-        ctx: &Scope,
-        scope: &TypeLookup,
-        subject: Option<TypeId>,
-        type_key: &Receiver,
-        bound_trait: &FqTraitName,
-        peel: NewtypePeel,
-    ) -> bool {
-        match (peel, subject) {
-            (NewtypePeel::Here, Some(id)) => {
-                self.type_implements_trait_here(ctx, scope, id, bound_trait)
-            }
-            // The general question already searches the impls, under the guard.
-            (NewtypePeel::Follow, Some(id)) => self.type_implements_trait(ctx, id, bound_trait),
-            (_, None) => bound_trait.canonical().is_some_and(|decl| {
-                self.find_trait_impl_for_subject(
-                    ctx,
-                    scope,
-                    subject,
-                    type_key,
-                    decl,
-                    peel,
-                    bound_trait.args(),
-                )
-            }),
-        }
-    }
-
-    fn blanket_trait_impl_applies(
-        &self,
-        ctx: &Scope,
-        scope: &TypeLookup,
-        subject: Option<TypeId>,
-        type_key: &Receiver,
-        trait_: DefId,
-        peel: NewtypePeel,
-    ) -> bool {
-        // A structural obligation is derivation's to answer, so a
-        // `Reflect*`-bounded blanket does not get to answer it: its bound holds
-        // for every type of that kind, while the bound that decides eligibility
-        // is the pack's (`..F: Serialize`), which this index does not carry.
-        // Letting it answer would admit a type whose own members refuse the
-        // trait being asked for, and lose the reason chain that says which one.
-        // Only that shape is skipped — a user-written blanket over the same
-        // trait still answers for itself.
-        let structural = self
-            .on_bound_of(trait_)
-            .is_some_and(OnBoundTrait::is_field_recursive);
-        let trait_env = self.trait_env.clone();
-        for blanket in trait_env
-            .blanket_impls
-            .get(&trait_)
-            .into_iter()
-            .flatten()
-            // A value blanket mints no instance for a reference, so it does not
-            // answer one. This is what left `&i32: Sum` holding with nothing to
-            // dispatch to.
-            .filter(|b| {
-                b.receiver == BlanketReceiver::Value && !matches!(type_key, Receiver::Ref(_))
-            })
-            .filter(|b| !(structural && self.is_reflect_bounded(b)))
-        {
-            let bounds_satisfied = blanket.bounds.iter().all(|bound| {
-                self.synthesized_reflect_bound_holds(scope, type_key, bound)
-                    || self.primitive_satisfies_builtin_trait(type_key, bound)
-                    || bound.trait_.as_ref().is_some_and(|bound_trait| {
-                        self.blanket_bound_holds(ctx, scope, subject, type_key, bound_trait, peel)
-                    })
-            });
-            if bounds_satisfied && self.blanket_assoc_constraints_hold(subject, &blanket.bounds) {
-                return true;
-            }
-        }
-
-        false
-    }
-
-    /// Whether `subject` satisfies the associated-type constraints a blanket's
-    /// bounds pin to its receiver param (`impl<T: Mul<Output = T>> Product for
-    /// T`). Compared as `TypeId`s, so a generic argument counts.
-    pub(super) fn blanket_assoc_constraints_hold(
-        &self,
-        subject: Option<TypeId>,
-        bounds: &[BlanketBound],
-    ) -> bool {
-        bounds.iter().all(|bound| {
-            if bound.pinned_to_receiver.is_empty() {
-                return true;
-            }
-            let (Some(subject), Some(trait_)) = (subject, bound.decl()) else {
-                return false;
-            };
-            bound.pinned_to_receiver.iter().all(|assoc| {
-                self.type_table
-                    .borrow_mut()
-                    .answer_projection(subject, &trait_, None, assoc, &[])
-                    .is_none_or(|actual| actual == subject)
-            })
-        })
-    }
-
-    /// Whether `blanket`'s receiver bound is a reflection trait — the shape the
-    /// stdlib derives structural traits through.
-    fn is_reflect_bounded(&self, blanket: &BlanketImpl) -> bool {
-        blanket.bounds.iter().any(|bound| {
-            bound
-                .decl()
-                .and_then(|trait_| self.on_bound_of(trait_))
-                .is_some_and(OnBoundTrait::is_reflect)
-        })
-    }
-
-    /// The module declaring `def`, when `def` is a newtype. The kind with no
-    /// members carries no member info to read a module off, so the declaration
-    /// answers directly.
-    fn newtype_declaring_module(&self, scope: &TypeLookup, def: DefId) -> Option<ModuleSource> {
-        // A generic declaration is a newtype too, and it is recorded in its own
-        // table: each instantiation resolves the base afresh, so there is no
-        // single type to key it by.
-        if scope.newtype_of(def).is_none() && scope.generic_newtype_of(def).is_none() {
-            return None;
-        }
-        Some(self.type_table.borrow().defs().module(def).clone())
-    }
-
-    /// Whether `bound` is a synthesized reflection trait the subject is eligible
-    /// for by kind. A hit records the bound-driven synth request.
-    fn synthesized_reflect_bound_holds(
-        &self,
-        scope: &TypeLookup,
-        subject: &Receiver,
-        bound: &BlanketBound,
-    ) -> bool {
-        let Some(on_bound) = bound.decl().and_then(|trait_| self.on_bound_of(trait_)) else {
-            return false;
-        };
-        let Some(def) = subject.def() else {
-            return false;
-        };
-        let subject = match on_bound {
-            // The root asks for a name, not for a shape, so whichever kind
-            // answers answers for it.
-            OnBoundTrait::Reflect => [
-                OnBoundTrait::ReflectStruct,
-                OnBoundTrait::ReflectVariant,
-                OnBoundTrait::ReflectEnum,
-                OnBoundTrait::ReflectFlags,
-            ]
-            .into_iter()
-            .find_map(|kind| declaring_module_of_kind(scope, def, kind))
-            .or_else(|| self.newtype_declaring_module(scope, def)),
-            OnBoundTrait::ReflectStruct
-            | OnBoundTrait::ReflectVariant
-            | OnBoundTrait::ReflectEnum
-            | OnBoundTrait::ReflectFlags => declaring_module_of_kind(scope, def, on_bound),
-            OnBoundTrait::ReflectNewtype => self.newtype_declaring_module(scope, def),
-            // A template shape names no declaration; its request is recorded
-            // at the site that mints it.
-            OnBoundTrait::ReflectTemplate => None,
-            OnBoundTrait::Eq
-            | OnBoundTrait::Ord
-            | OnBoundTrait::Hash
-            | OnBoundTrait::Serialize
-            | OnBoundTrait::Deserialize
-            | OnBoundTrait::Default
-            | OnBoundTrait::Ref
-            | OnBoundTrait::RefMut
-            | OnBoundTrait::Inspect => None,
-        };
-        let Some(module_source) = subject else {
-            return false;
-        };
-        let Some(key) = self.compiler_trait_def(on_bound.compiler_item()) else {
-            return false;
-        };
-        let head = {
-            let tt = self.type_table.borrow();
-            FqTypeName::declared(tt.defs(), def).head().clone()
-        };
-        self.type_table
-            .borrow_mut()
-            .record_bound_driven_synth_request(&head, &module_source, &key);
-        true
-    }
-}
-
-/// The module declaring `def`, when `def` is the kind `on_bound` names.
-/// `None` for any other kind, and for a bound that is not a reflection kind.
-fn declaring_module_of_kind(
-    scope: &TypeLookup,
-    def: DefId,
-    on_bound: OnBoundTrait,
-) -> Option<ModuleSource> {
-    match on_bound {
-        OnBoundTrait::ReflectStruct => scope.struct_fields_of(def).map(|i| i.module_source.clone()),
-        OnBoundTrait::ReflectVariant => {
-            scope.variant_cases_of(def).map(|i| i.module_source.clone())
-        }
-        OnBoundTrait::ReflectEnum => scope.enum_cases_of(def).map(|i| i.module_source.clone()),
-        OnBoundTrait::ReflectFlags => scope.flags_members_of(def).map(|i| i.module_source.clone()),
-        OnBoundTrait::Reflect
-        | OnBoundTrait::ReflectNewtype
-        | OnBoundTrait::ReflectTemplate
-        | OnBoundTrait::Eq
-        | OnBoundTrait::Ord
-        | OnBoundTrait::Hash
-        | OnBoundTrait::Serialize
-        | OnBoundTrait::Deserialize
-        | OnBoundTrait::Default
-        | OnBoundTrait::Ref
-        | OnBoundTrait::RefMut
-        | OnBoundTrait::Inspect => None,
     }
 }
 
@@ -2769,16 +2247,10 @@ impl TypeSystem {
         let def = slot.owner;
         let declared = header.type_params.iter().find(|p| p.name == param)?;
         let owed = self.bounds_at_slots(slot, fill.slots(), BoundRows::All(fill.rows()));
-        let bounds: Vec<FqTraitName> = {
-            let table = self.type_table.borrow();
-            (owed.iter())
-                .map(|bound| table.trait_ref_name(&bound.trait_))
-                .collect()
-        };
         subjects.iter().find_map(|&subject| {
             let missing = if !declared.is_affine && self.is_affine(subject, affine_params) {
                 UnmetKind::Affine
-            } else if let Some(trait_) = self.unmet_bound(ctx, subject, &bounds, unsettled) {
+            } else if let Some(trait_) = self.unmet_bound(ctx, subject, &owed, unsettled) {
                 UnmetKind::Trait(trait_.clone())
             } else {
                 let refuted = self
@@ -2817,7 +2289,7 @@ pub(super) enum Unsettled {
 }
 
 pub(super) enum UnmetKind {
-    Trait(FqTraitName),
+    Trait(TraitRef),
     /// The argument's impl binds an associated type a bound asks something else
     /// of, `fill` being what the header of `block` is settled to.
     Members {
@@ -3096,19 +2568,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // not be this slot's variable (`List<?T>`, a pack's element),
                 // so no variable carries the bound already.
                 if !rigid || asks == Some(false) {
-                    let owed = SlotBound::of(&self.tysys.type_table.borrow(), bound, param);
+                    let owed = SlotBound::of(bound, param);
                     self.defer_declared_bounds(param, type_arg, vec![owed], span);
                     continue;
                 }
                 if asks.is_none() {
                     continue;
                 }
-                let asked = (self.tysys.type_table.borrow()).trait_ref_name(&bound.trait_);
                 for &subject in &subjects {
                     self.enforce_single_bound_args(
                         subject,
                         &bound.written,
-                        &asked,
+                        &bound.trait_,
                         &param.name,
                         span,
                     );
@@ -3128,10 +2599,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         continue;
                     }
                     if self.asks_here(&owed.trait_) == Some(true) {
-                        let asked = (self.tysys.type_table.borrow()).trait_ref_name(&owed.trait_);
                         // Asking records an on-demand derivation request.
                         self.tysys
-                            .type_implements_trait(&self.annotate_ctx, subject, &asked);
+                            .type_implements_trait(&self.annotate_ctx, subject, &owed.trait_);
                     }
                     self.enforce_members(subject, &owed, span);
                 }
@@ -3277,20 +2747,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         param_name: &str,
         span: Span,
     ) -> bool {
-        let (trait_, open) = {
+        let open = {
             let table = self.tysys.type_table.borrow();
-            let args = bound.trait_.args.iter();
-            (
-                table.trait_ref_name(&bound.trait_),
-                args.chain([&type_arg])
-                    .any(|&ty| table.contains_infer_var(ty)),
-            )
+            (bound.trait_.args.iter().chain([&type_arg])).any(|&ty| table.contains_infer_var(ty))
         };
         if !open {
             return self.enforce_single_bound_args(
                 type_arg,
                 &bound.written,
-                &trait_,
+                &bound.trait_,
                 param_name,
                 span,
             ) && self.enforce_members(type_arg, bound, span);
@@ -3298,7 +2763,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let witness = self.mint_infer_var();
         self.equate(witness, type_arg);
         let owed = SlotBound {
-            trait_,
+            trait_: bound.trait_.clone(),
             written: bound.written.clone(),
             each_element: false,
         };
@@ -3319,7 +2784,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &self,
         type_arg: TypeId,
         trait_name: &str,
-        trait_: &FqTraitName,
+        trait_: &TraitRef,
         param_name: &str,
         span: Span,
     ) -> bool {
@@ -3327,9 +2792,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // written, so the bound reads them, and they stay what it read.
         let (type_arg, trait_) = {
             let mut table = self.tysys.type_table.borrow_mut();
-            let type_arg = table.read_effect_rows_in(type_arg);
-            let trait_ = trait_.map_rows(&|row| table.read_effect_row(row));
-            (type_arg, trait_)
+            let mut read = |ty| table.read_effect_rows_in(ty);
+            let args = trait_.args.iter().map(|&arg| read(arg)).collect();
+            (read(type_arg), TraitRef::new(trait_.decl, args))
         };
         let trait_ = &trait_;
         let implements = self
@@ -3349,21 +2814,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             || trait_.clone(),
             |bridge| bridge.named_at_members(&self.tysys, &self.annotate_ctx, type_arg, trait_),
         );
-        let reason = trait_
-            .canonical()
-            .map(|decl| {
-                self.tysys.trait_unimpl_reason_chain(
-                    &self.annotate_ctx,
-                    &self.type_lookup(),
-                    type_arg,
-                    decl,
-                    trait_name,
-                )
-            })
-            .unwrap_or_default();
+        let reason = self.tysys.trait_unimpl_reason_chain(
+            &self.annotate_ctx,
+            &self.type_lookup(),
+            type_arg,
+            trait_.decl,
+            trait_name,
+        );
+        let written = bound_as_written(&self.tysys.type_table.borrow(), trait_name, trait_);
         let _ = self.emit(TypeError::TraitBoundNotSatisfied {
             type_name,
-            trait_name: bound_as_written(trait_name, trait_),
+            trait_name: written,
             param_name: param_name.to_string(),
             reason,
             span,
@@ -3560,8 +3021,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if says_nothing(expected) || !self.tells_apart(expected, actual) {
             return true;
         }
-        let asked = self.tysys.type_table.borrow().trait_ref_name(trait_);
-        if !(self.tysys).type_implements_trait(&self.annotate_ctx, subject, &asked) {
+        if !(self.tysys).type_implements_trait(&self.annotate_ctx, subject, trait_) {
             return true;
         }
         let tt = self.tysys.type_table.borrow();
@@ -3814,8 +3274,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
 /// The bound as the source writes it, so a failure over an argument names the
 /// argument: `Add<i32>` and not the `Add` the type does implement.
-fn bound_as_written(name: &str, trait_: &FqTraitName) -> String {
-    let args: Vec<String> = trait_.args().iter().map(FqTypeName::to_display).collect();
+fn bound_as_written(table: &TypeTable, name: &str, trait_: &TraitRef) -> String {
+    let args: Vec<String> = (trait_.args.iter())
+        .map(|&arg| table.fq_type_name(arg).to_display())
+        .collect();
     display_generic_name(name, &args)
 }
 

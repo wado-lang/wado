@@ -10,25 +10,26 @@ use crate::elaborator::ImplParamSlots;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, RefKind, TypeHead, UNIT_TYPE_NAME,
+    ARRAY_TYPE_NAME, FqTypeName, NEVER_TYPE_NAME, RefKind, TypeHead, UNIT_TYPE_NAME,
 };
 use crate::primitive::PrimitiveType;
 use crate::synthesis::traits::{
     REFLECT_FIELD_INPUTS_ASSOC, REFLECT_FIELD_SLOTS_ASSOC, REFLECT_MEMBERS_ASSOC,
 };
 use crate::tir::{
-    EffectRef, InferVarId, REFLECT_NEWTYPE_BASE, ResolvedType, TypeArgMap, TypeId, TypeParamId,
+    EffectRef, InferVarId, REFLECT_NEWTYPE_BASE, ResolvedType, TraitRef, TypeArgMap, TypeId,
+    TypeParamId,
 };
 use crate::trait_solver::{
     ArgDefault, Asked, Asking, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
-    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
-    MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
-    Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, TypeList, Var, Verdict,
-    WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
-    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
-    impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
-    newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
-    written_over,
+    Declaration, DerivationRequest, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin,
+    MemberBound, MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef,
+    Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef,
+    TypeList, Var, Verdict, WrittenArgs, answering_link, applies_at_itself, args_at_members,
+    bound_candidates, bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row,
+    derive, derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected,
+    member, members_refuted, names_unanswered, newtype_base, owed, pair_comparisons, rank,
+    rank_open, same_type, sourced, written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
@@ -481,23 +482,12 @@ impl Lowering {
         self.decls.get(key).map(|&i| TypeDeclId(i))
     }
 
-    /// A written trait argument as the solver spells it, `param` placing the
-    /// binder heads of the space it is written in.
-    fn named_arg(
-        &self,
-        table: &TypeTable,
-        name: &FqTypeName,
-        param: &dyn Fn(&TypeHead) -> Option<u32>,
-    ) -> Result<SolverType, Unsaid> {
-        let args = said(
-            name.args()
-                .iter()
-                .map(|arg| self.named_arg(table, arg, param)),
-        )?;
+    /// A trait argument a callee's name holds as the solver spells it. A binder
+    /// is of the call's own frame, which leaves it open.
+    fn named_arg(&self, table: &TypeTable, name: &FqTypeName) -> Result<SolverType, Unsaid> {
+        let args = said(name.args().iter().map(|arg| self.named_arg(table, arg)))?;
         let pointee = match name.head() {
-            binder @ TypeHead::Binder { .. } => {
-                SolverType::Param(param(binder).ok_or(Unsaid::Open)?)
-            }
+            TypeHead::Binder { .. } => SolverType::Param(0),
             TypeHead::Tuple => SolverType::Tuple(args),
             TypeHead::Builtin(builtin) => SolverType::Decl(
                 self.known_type(&DeclKey::Builtin(builtin.clone()))
@@ -512,7 +502,7 @@ impl Lowering {
                 effects,
             } => self.fn_type(
                 *is_mut,
-                said(signature.iter().map(|ty| self.named_arg(table, ty, param)))?,
+                said(signature.iter().map(|ty| self.named_arg(table, ty)))?,
                 self.effect_row(table, effects),
             ),
             TypeHead::Projection(_) => {
@@ -524,10 +514,10 @@ impl Lowering {
                     .ok_or(Unsaid::Unsayable)?;
                 let trait_args = projected
                     .trait_args
-                    .map(|at| said(at.iter().map(|arg| self.named_arg(table, arg, param))))
+                    .map(|at| said(at.iter().map(|arg| self.named_arg(table, arg))))
                     .transpose()?;
                 SolverType::Projection {
-                    base: Box::new(self.named_arg(table, projected.base, param)?),
+                    base: Box::new(self.named_arg(table, projected.base)?),
                     trait_,
                     trait_args,
                     assoc: self
@@ -553,25 +543,16 @@ impl Lowering {
             }))
     }
 
-    /// A trait reference as the solver spells a bound, `param` placing the
-    /// binders its arguments are written in.
-    fn bound_named(
+    /// `trait_` with its arguments lowered by `lower`.
+    fn trait_ref(
         &self,
-        table: &TypeTable,
-        named: &FqTraitName,
-        param: &dyn Fn(&TypeHead) -> Option<u32>,
-    ) -> Result<ParamBound, Unsaid> {
-        let trait_ = named
-            .canonical()
-            .and_then(|def| self.known_trait(def))
-            .ok_or(Unsaid::Unsayable)?;
-        let args = said(
-            named
-                .args()
-                .iter()
-                .map(|arg| self.named_arg(table, arg, param)),
-        )?;
-        Ok(ParamBound::new(trait_, args))
+        trait_: &TraitRef,
+        lower: &dyn Fn(TypeId) -> Result<SolverType, Unsaid>,
+    ) -> Result<(TraitDeclId, WrittenArgs), Unsaid> {
+        Ok((
+            self.known_trait(trait_.decl).ok_or(Unsaid::Unsayable)?,
+            said(trait_.args.iter().map(|&arg| lower(arg)))?,
+        ))
     }
 
     /// The ids of the associated type `name` that `declaring` declares.
@@ -617,9 +598,10 @@ impl Lowering {
         bound: &DeclaredBound,
         lower: &dyn Fn(TypeId) -> Result<SolverType, Unsaid>,
     ) -> Result<ParamBound, Unsaid> {
+        let (trait_, args) = self.trait_ref(&bound.trait_, lower)?;
         Ok(ParamBound {
-            trait_: (self.known_trait(bound.trait_.decl)).ok_or(Unsaid::Unsayable)?,
-            args: said(bound.trait_.args.iter().map(|&arg| lower(arg)))?,
+            trait_,
+            args,
             members: (bound.members.iter())
                 .filter_map(|member| self.declared_member(member, lower))
                 .collect::<Result<_, _>>()?,
@@ -1444,10 +1426,8 @@ impl SolverBridge {
             })
             .filter(|blanket| blanket.receiver == BlanketReceiver::Value)
             .filter_map(|blanket| {
-                let kind = blanket
-                    .bounds
-                    .iter()
-                    .find_map(|bound| reflect.get(&bound.decl()?).copied())?;
+                let kind =
+                    (blanket.bound_traits.iter()).find_map(|bound| reflect.get(bound).copied())?;
                 Some((blanket.def, kind))
             })
             .collect()
@@ -2463,7 +2443,7 @@ impl SolverBridge {
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         type_id: TypeId,
-        asked: &FqTraitName,
+        asked: &TraitRef,
         variables: Variables<'_>,
     ) -> Result<Question, Unsaid> {
         let (env, ty) = self.env_for(tysys, ctx, type_id, variables)?;
@@ -2472,9 +2452,10 @@ impl SolverBridge {
         }
         let table = tysys.type_table.borrow();
         let binders = binder_types(ctx);
-        let ParamBound { trait_, args, .. } =
-            self.lowering
-                .bound_named(&table, asked, &place_head(&binders, &table))?;
+        let placed = place_binder(&binders, &table);
+        let (trait_, args) = self
+            .lowering
+            .trait_ref(asked, &|arg| self.lowering.type_id(&table, arg, &placed))?;
         let args = args_at_members(&self.program, &env, &args);
         Ok(Question {
             env,
@@ -2491,23 +2472,23 @@ impl SolverBridge {
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         type_id: TypeId,
-        asked: &FqTraitName,
-    ) -> FqTraitName {
+        asked: &TraitRef,
+    ) -> TraitRef {
         let Ok(q) = self.question(tysys, ctx, type_id, asked, Variables::Refused) else {
             return asked.clone();
         };
         let mut table = tysys.type_table.borrow_mut();
         let noted = Noted::of_binders(&table, &binder_types(ctx));
-        let args = (asked.args().iter().zip(q.args.iter()))
-            .map(|(written, read)| {
-                written
-                    .mentions(&|head| matches!(head, TypeHead::Projection(_)))
+        let args = (asked.args.iter().zip(q.args.iter()))
+            .map(|(&written, read)| {
+                table
+                    .contains_assoc_type_projection(written)
                     .then(|| self.readback(&q.env, &noted, &[]).raise(read, &mut table))
                     .flatten()
-                    .map_or_else(|| written.clone(), |read| table.fq_type_name(read))
+                    .unwrap_or(written)
             })
             .collect();
-        asked.clone().with_args(args)
+        TraitRef::new(asked.decl, args)
     }
 
     /// Whether `a` and `b` are one type as the bounds in force here read them.
@@ -2574,7 +2555,7 @@ impl SolverBridge {
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         type_id: TypeId,
-        asked: &FqTraitName,
+        asked: &TraitRef,
     ) -> Option<Vec<OwedBody>> {
         let q = match self.question(tysys, ctx, type_id, asked, Variables::Refused) {
             Ok(q) => q,
@@ -2584,17 +2565,19 @@ impl SolverBridge {
             // No impl answers for a type still open, so it holds what every
             // type holds.
             Err(Unsaid::Open) => {
-                let holds = asked
-                    .canonical()
-                    .and_then(|decl| self.lowering.known_trait(decl))
+                let holds = (self.lowering.known_trait(asked.decl))
                     .and_then(|trait_| self.program.traits.get(&trait_))
                     .is_some_and(|def| def.holds_for_all);
                 return holds.then(Vec::new);
             }
-            Err(Unsaid::Unsayable) => panic!(
-                "the lowering states no `{}: {asked}`",
-                tysys.type_table.borrow().name(type_id)
-            ),
+            Err(Unsaid::Unsayable) => {
+                let table = tysys.type_table.borrow();
+                panic!(
+                    "the lowering states no `{}: {}`",
+                    table.name(type_id),
+                    table.trait_ref_name(asked)
+                )
+            }
         };
         self.answer(tysys, || binder_types(ctx), type_id, &q)
     }
@@ -2609,7 +2592,19 @@ impl SolverBridge {
         q: &Question,
     ) -> Option<Vec<OwedBody>> {
         let held = holds_with_args(&self.program, &q.env, &q.ty, q.trait_, &q.args).settled()?;
-        let owed = owed(&self.program, &q.env, held.requests);
+        Some(self.bodies_owed(tysys, binders, type_id, &q.env, held.requests))
+    }
+
+    /// The bodies `requests`, made by an answer about `type_id` in `env`, owe.
+    fn bodies_owed(
+        &self,
+        tysys: &TypeSystem,
+        binders: impl FnOnce() -> Vec<TypeId>,
+        type_id: TypeId,
+        env: &Env,
+        requests: Vec<DerivationRequest>,
+    ) -> Vec<OwedBody> {
+        let owed = owed(&self.program, env, requests);
         let table = tysys.type_table.borrow();
         let shape_heads = [
             self.lowering.anonymous_head(),
@@ -2629,8 +2624,7 @@ impl SolverBridge {
             );
         }
         let defs = tysys.resolutions.defs();
-        let bodies = owed
-            .into_iter()
+        owed.into_iter()
             .flat_map(|request| {
                 let trait_ = self.lowering.trait_def_of(request.trait_);
                 let SolverType::Decl(head, _) = &request.ty else {
@@ -2665,8 +2659,7 @@ impl SolverBridge {
                     | DeclKey::EffectParam(_) => Vec::new(),
                 }
             })
-            .collect();
-        Some(bodies)
+            .collect()
     }
 
     /// Whether `type_id` may satisfy `asked` once its variables settle: the
@@ -2677,7 +2670,7 @@ impl SolverBridge {
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         type_id: TypeId,
-        asked: &FqTraitName,
+        asked: &TraitRef,
     ) -> bool {
         let literal = |var: TypeId| ctx.awaits_literal(var);
         match self.question(
@@ -2695,22 +2688,72 @@ impl SolverBridge {
                 Verdict::Fails
             ),
             Err(Unsaid::Failed) => true,
-            Err(Unsaid::Open) => self.may_hold_at_some_args(tysys, ctx, type_id, asked),
+            Err(Unsaid::Open) => self.may_hold_at_some_args(tysys, ctx, type_id, asked.decl),
             Err(Unsaid::Unsayable) => false,
         }
     }
 
-    /// [`Self::may_hold`] where an argument `asked` writes is still open: no
-    /// answer to it helps a type with no impl of the trait at any argument.
+    /// Whether value blanket `block` may apply to `type_id` itself, at any
+    /// arguments of its trait, once its variables settle, with the bodies a
+    /// settled answer owes; `None` where it cannot. A newtype whose base alone
+    /// meets a bound does not meet it here: the base's link answers.
+    pub(super) fn blanket_may_apply(
+        &self,
+        tysys: &TypeSystem,
+        ctx: &scope::Scope,
+        block: DefId,
+        type_id: TypeId,
+    ) -> Option<Vec<OwedBody>> {
+        let &id = self.lowering.written_impls.get(&block)?;
+        let literal = |var: TypeId| ctx.awaits_literal(var);
+        let variables = Variables::Asked {
+            literal: &literal,
+            refused: None,
+        };
+        match self.env_for(tysys, ctx, type_id, variables) {
+            Ok((env, ty)) => match applies_at_itself(&self.program, &env, id, &ty) {
+                // What an open type owes is asked once it settles.
+                Verdict::Holds(held) if !ty.contents().var => {
+                    let binders = || binder_types(ctx);
+                    Some(self.bodies_owed(tysys, binders, type_id, &env, held.requests))
+                }
+                Verdict::Holds(_) | Verdict::Unknown => Some(Vec::new()),
+                Verdict::Fails => None,
+            },
+            Err(Unsaid::Failed | Unsaid::Open) => Some(Vec::new()),
+            Err(Unsaid::Unsayable) => None,
+        }
+    }
+
+    /// Whether an impl written with a body answers `trait_` on `type_id`
+    /// itself, a marker, a derivation and one its base has being none.
+    pub(super) fn written_impl_answers(
+        &self,
+        tysys: &TypeSystem,
+        ctx: &scope::Scope,
+        type_id: TypeId,
+        trait_: DefId,
+    ) -> bool {
+        let asked = TraitRef::bare(trait_);
+        let Ok(q) = self.question(tysys, ctx, type_id, &asked, Variables::Refused) else {
+            return false;
+        };
+        bound_candidates(&self.program, &q.env, &q.ty, q.trait_, &q.args)
+            .iter()
+            .any(|c| c.depth == 0 && self.program.impl_def(c.impl_).origin == ImplOrigin::Written)
+    }
+
+    /// [`Self::may_hold`] where an argument the bound writes is still open: no
+    /// answer to it helps a type with no impl of `trait_` at any argument.
     fn may_hold_at_some_args(
         &self,
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         type_id: TypeId,
-        asked: &FqTraitName,
+        trait_: DefId,
     ) -> bool {
-        let Ok(q) = self.question(tysys, ctx, type_id, &asked.head_only(), Variables::Refused)
-        else {
+        let asked = TraitRef::bare(trait_);
+        let Ok(q) = self.question(tysys, ctx, type_id, &asked, Variables::Refused) else {
             return true;
         };
         // A bound in force answers for a parameter, and is no candidate.
@@ -2819,7 +2862,7 @@ impl SolverBridge {
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         type_id: TypeId,
-        asked: &FqTraitName,
+        asked: &TraitRef,
     ) -> Vec<Option<DefId>> {
         self.bound_order(tysys, ctx, type_id, asked, tied_blankets)
     }
@@ -2832,7 +2875,7 @@ impl SolverBridge {
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         type_id: TypeId,
-        asked: &FqTraitName,
+        asked: &TraitRef,
     ) -> Vec<DefId> {
         self.bound_order(tysys, ctx, type_id, asked, |selection| match selection {
             Selection::One(index) => vec![index],
@@ -2855,10 +2898,10 @@ impl SolverBridge {
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         type_id: TypeId,
-        trait_: &FqTraitName,
+        trait_: DefId,
     ) -> BoundImpls {
-        let Ok(q) = self.question(tysys, ctx, type_id, &trait_.head_only(), Variables::Refused)
-        else {
+        let asked = TraitRef::bare(trait_);
+        let Ok(q) = self.question(tysys, ctx, type_id, &asked, Variables::Refused) else {
             return BoundImpls::Several;
         };
         let found = bound_candidates_at_any_args(&self.program, &q.env, &q.ty, q.trait_);
@@ -2886,7 +2929,7 @@ impl SolverBridge {
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         type_id: TypeId,
-        asked: &FqTraitName,
+        asked: &TraitRef,
         pick: impl FnOnce(Selection) -> Vec<usize>,
     ) -> Vec<Option<DefId>> {
         let Ok(q) = self.question(tysys, ctx, type_id, asked, Variables::Refused) else {
@@ -3337,11 +3380,23 @@ impl SolverBridge {
         }
     }
 
-    /// What the order selects for `trait_<args>` on `instance`, every parameter
-    /// settled: the question a generic body's instance asks of a call through a
-    /// bound. An argument naming a binder of the call's own frame is open.
+    /// What the order selects for `trait_` on `instance`, every parameter
+    /// settled. An argument naming a binder of the call's own frame is open.
     /// `None` where the lowering cannot say the instance or the trait.
-    pub(crate) fn instance_order(
+    pub(super) fn instance_order(
+        &self,
+        table: &TypeTable,
+        instance: TypeId,
+        trait_: &TraitRef,
+    ) -> Option<InstanceOrder> {
+        let lower = |arg| self.lowering.type_id(table, arg, &|_| Some(0));
+        let (trait_, args) = self.lowering.trait_ref(trait_, &lower).ok()?;
+        self.instance_order_at(table, instance, trait_, &args)
+    }
+
+    /// [`Self::instance_order`] of the trait a callee's name holds: what a
+    /// generic body's instance asks of a call through a bound.
+    pub(crate) fn instance_order_named(
         &self,
         table: &TypeTable,
         instance: TypeId,
@@ -3349,12 +3404,20 @@ impl SolverBridge {
         args: &[FqTypeName],
     ) -> Option<InstanceOrder> {
         let trait_ = self.lowering.known_trait(trait_)?;
+        let args: WrittenArgs =
+            said(args.iter().map(|arg| self.lowering.named_arg(table, arg))).ok()?;
+        self.instance_order_at(table, instance, trait_, &args)
+    }
+
+    fn instance_order_at(
+        &self,
+        table: &TypeTable,
+        instance: TypeId,
+        trait_: TraitDeclId,
+        args: &WrittenArgs,
+    ) -> Option<InstanceOrder> {
         let ty = self.lowering.type_id(table, instance, &|_| None).ok()?;
-        let args = args
-            .iter()
-            .map(|arg| self.lowering.named_arg(table, arg, &|_| Some(0)).ok())
-            .collect::<Option<WrittenArgs>>()?;
-        let found = instance_candidates(&self.program, &ty, trait_, &args);
+        let found = instance_candidates(&self.program, &ty, trait_, args);
         Some(match rank(&found) {
             Selection::One(index) => InstanceOrder::One(self.instance_impl(&ty, &found[index])),
             Selection::None => InstanceOrder::Nothing,
@@ -4398,17 +4461,6 @@ struct CallQuestion {
 pub(super) struct Commitment {
     question: CallQuestion,
     chosen: ImplId,
-}
-
-/// Where the binder a [`TypeHead::Binder`] names sits among `binders` (a
-/// scope's [`binder_types`]): the one spelled with that head, which carries
-/// the declaration owning the parameter as well as its name.
-fn place_head(binders: &[TypeId], table: &TypeTable) -> impl Fn(&TypeHead) -> Option<u32> {
-    let heads: Vec<TypeHead> = binders
-        .iter()
-        .map(|&binder| table.fq_type_name(binder).head().clone())
-        .collect();
-    move |head| position_among(&heads, |held| held == head)
 }
 
 /// The type of each of `ctx`'s binders, at its position.

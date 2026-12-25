@@ -754,23 +754,11 @@ pub(super) struct SelfFrame {
     abstract_selections: Option<Rc<AbstractSelections>>,
 }
 
-/// One open `type_implements_trait` question.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub(super) struct TraitCheckFrame {
-    pub(super) type_id: TypeId,
-    pub(super) trait_: DefId,
-    /// The arguments the asking bound wrote. Part of the key: the same trait
-    /// at two instantiations is two questions.
-    pub(super) wanted: Vec<FqTypeName>,
-}
-
 /// Per-function annotate-time scope, bundled so queries take one `&Scope`.
 /// Every field is walk-local, so none of it belongs on the shared `TypeSystem`.
 #[derive(Default)]
 pub(super) struct Scope {
     pub(super) trait_ctx: TraitContext,
-    /// The `(type, trait)` questions open above the current one.
-    pub(super) trait_check_stack: RefCell<Vec<TraitCheckFrame>>,
     /// The module that wrote the AST being resolved, while that is not this
     /// one — a default expression taken at a site in another module. Names in
     /// it resolve in their author's module, so this replaces the walk's own

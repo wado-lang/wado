@@ -1448,7 +1448,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } = unmet;
         match missing {
             UnmetKind::Trait(trait_) => {
-                !self.enforce_single_bound_args(type_arg, trait_.base_name(), &trait_, &param, span)
+                let written = self.tysys.resolutions.defs().name(trait_.decl).to_string();
+                !self.enforce_single_bound_args(type_arg, &written, &trait_, &param, span)
             }
             UnmetKind::Members { block, fill } => {
                 let trait_env = Arc::clone(&self.tysys.trait_env);
@@ -1582,10 +1583,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .compiler_trait_def(item)
             .expect("a compiler trait item names a declaration");
         let bound = SlotBound {
-            trait_: self
-                .tysys
-                .compiler_trait(item)
-                .expect("its declaration exists"),
+            trait_: TraitRef::bare(decl),
             written: self.tysys.resolutions.defs().name(decl).to_string(),
             each_element: false,
         };
@@ -3273,7 +3271,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn report_tied_impls(
         &self,
         tied: &[Option<DefId>],
-        trait_: &FqTraitName,
+        trait_: &TraitRef,
         receiver: TypeId,
         span: Span,
     ) {
@@ -3284,12 +3282,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Trait `decl` at `args`, its holes settled as far as they are: the
     /// instance a tie reaches, which names what an impl ending it writes.
-    pub(super) fn trait_at(&self, decl: DefId, args: &[TypeId]) -> FqTraitName {
-        let args = self.apply_infer_holes_each(args);
-        self.tysys
-            .type_table
-            .borrow()
-            .trait_ref_name(&TraitRef { decl, args })
+    pub(super) fn trait_at(&self, decl: DefId, args: &[TypeId]) -> TraitRef {
+        TraitRef::new(decl, self.apply_infer_holes_each(args))
     }
 
     /// The tie of the impls of one trait that each leave a slot to the call
@@ -3333,8 +3327,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let decl = env.impl_headers[&blocks[0]]
             .trait_def()
             .expect("a tied block implements a resolved trait");
+        let trait_ = self.trait_at(decl, trait_args);
         TypeError::AmbiguousHeadImpls {
-            trait_name: self.trait_at(decl, trait_args).to_display(),
+            trait_name: (self.tysys.type_table.borrow())
+                .trait_ref_name(&trait_)
+                .to_display(),
             receiver: receiver.to_string(),
             headers: blocks
                 .iter()
@@ -4281,10 +4278,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &concrete_type_args,
             trait_,
             |s, impl_ref, impl_sig| {
-                // Check trait bounds on type parameters (e.g., impl<T: Eq> Eq for List<T>).
-                // Shared with `lookup_method_info_uncached` and
-                // `find_trait_impl_for_type_with_args`, so a bound-checking
-                // fix for any AST shape applies to every caller.
                 let trait_env = Arc::clone(&s.tysys.trait_env);
                 let header = impl_header(&trait_env, impl_ref);
                 if !s.tysys.check_impl_block_bounds(

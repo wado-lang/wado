@@ -258,10 +258,9 @@ impl VariantCaseData {
     }
 }
 
-/// Variant info: module source, type parameters, and cases
+/// Variant info: type parameters and cases
 #[derive(Clone)]
 pub(crate) struct VariantInfo {
-    pub(super) module_source: ModuleSource,
     /// `AstId` of the `variant` declaration (`VariantDecl::id`).
     pub(super) defined_at: AstId,
     /// The declaration's real type parameters, like
@@ -283,10 +282,9 @@ pub(super) struct EnumCaseData {
     pub(super) ast_id: AstId,
 }
 
-/// Enum info: module source and cases (enums have no type parameters or payloads)
+/// Enum info: cases (enums have no type parameters or payloads)
 #[derive(Clone)]
 pub(crate) struct EnumInfo {
-    pub(super) module_source: ModuleSource,
     /// `AstId` of the `enum` declaration (`EnumDecl::id`).
     pub(super) defined_at: AstId,
     pub(super) cases: Vec<EnumCaseData>,
@@ -296,13 +294,11 @@ pub(crate) struct EnumInfo {
 
 impl VariantInfo {
     pub(super) fn of_decl(
-        module_source: ModuleSource,
         decl: &ast::VariantDecl,
         cases: Vec<VariantCaseData>,
         type_param_type_ids: Vec<TypeId>,
     ) -> Self {
         Self {
-            module_source,
             defined_at: decl.id,
             type_params: RealTypeParams::of(&decl.type_params),
             cases,
@@ -317,7 +313,7 @@ impl VariantInfo {
 }
 
 impl EnumInfo {
-    pub(super) fn of_decl(module_source: ModuleSource, decl: &ast::EnumDecl) -> Self {
+    pub(super) fn of_decl(decl: &ast::EnumDecl) -> Self {
         let cases: Vec<EnumCaseData> = decl
             .cases
             .iter()
@@ -330,7 +326,6 @@ impl EnumInfo {
             .collect();
         let case_index = cases.iter().map(|c| (c.name.clone(), c.index)).collect();
         Self {
-            module_source,
             defined_at: decl.id,
             cases,
             case_index,
@@ -357,7 +352,6 @@ pub(super) struct FlagsMemberData {
 #[derive(Clone)]
 pub(crate) struct FlagsInfo {
     pub(super) type_id: TypeId,
-    pub(super) module_source: ModuleSource,
     pub(super) members: Vec<FlagsMemberData>,
 }
 
@@ -369,11 +363,7 @@ impl FlagsInfo {
     /// second error. One past [`Self::MAX_MEMBERS`] has no bit and gets mask 0:
     /// its declaration is reported (`FlagsTooManyMembers`), so the program never
     /// reaches codegen to read it.
-    pub(super) fn of_decl(
-        type_id: TypeId,
-        module_source: ModuleSource,
-        decl: &ast::FlagsDecl,
-    ) -> Self {
+    pub(super) fn of_decl(type_id: TypeId, decl: &ast::FlagsDecl) -> Self {
         let members = decl
             .flags
             .iter()
@@ -387,11 +377,7 @@ impl FlagsInfo {
                 ast_id: m.id,
             })
             .collect();
-        Self {
-            type_id,
-            module_source,
-            members,
-        }
+        Self { type_id, members }
     }
 }
 
@@ -4967,7 +4953,6 @@ impl DataDecls {
         &mut self,
         type_table: &RefCell<TypeTable>,
         def: DefId,
-        module_source: ModuleSource,
         decl: &ast::FlagsDecl,
     ) {
         let flags_type = type_table.borrow_mut().make_flags(def);
@@ -4976,7 +4961,7 @@ impl DataDecls {
             .register_decl_type(decl.id, flags_type);
         self.newtypes.insert(def, flags_type);
         self.flags_cases
-            .insert(def, FlagsInfo::of_decl(flags_type, module_source, decl));
+            .insert(def, FlagsInfo::of_decl(flags_type, decl));
     }
 
     /// Declare the newtype `decl_id` over `base`, which is also a type name.

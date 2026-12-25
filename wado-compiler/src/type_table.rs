@@ -2223,11 +2223,18 @@ impl TypeTable {
         self.compiler_items.trait_fq(item)
     }
 
+    /// The compiler trait `item` at `args`. A compiler item declares its own
+    /// parameter defaults, so a reference may write no argument.
+    #[must_use]
+    pub fn compiler_trait_ref(&self, item: CompilerItem, args: Vec<TypeId>) -> Option<TraitRef> {
+        Some(TraitRef::new(self.compiler_items.trait_def(item)?, args))
+    }
+
     /// `From<source>`, the trait a conversion from `source` asks for.
     #[must_use]
-    pub fn from_trait_fq(&self, source: TypeId) -> FqTraitName {
-        self.compiler_trait_fq(CompilerItem::From)
-            .with_args(vec![self.fq_type_name(source)])
+    pub fn from_trait_ref(&self, source: TypeId) -> TraitRef {
+        self.compiler_trait_ref(CompilerItem::From, vec![source])
+            .expect("core:prelude declares `From`")
     }
 
     pub fn compiler_variant_name(&self, item: CompilerItem) -> &str {

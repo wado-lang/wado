@@ -95,12 +95,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     let module_source = scope.current_module_source.clone();
                     scope.sem.decls.local.variant_cases.insert(
                         def,
-                        VariantInfo::of_decl(
-                            module_source.clone(),
-                            variant_decl,
-                            cases,
-                            type_param_type_ids,
-                        ),
+                        VariantInfo::of_decl(variant_decl, cases, type_param_type_ids),
                     );
                     register_variant_compiler_items(
                         &scope.tysys.type_table,
@@ -113,7 +108,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Item::Enum(enum_decl) => {
                     self.sem.decls.local.enum_cases.insert(
                         self.tysys.def_at(enum_decl.id),
-                        EnumInfo::of_decl(self.current_module_source.clone(), enum_decl),
+                        EnumInfo::of_decl(enum_decl),
                     );
                     register_enum_compiler_items(
                         &self.tysys.type_table,
@@ -124,12 +119,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
                 Item::Flags(flags_decl) => {
                     let def = self.tysys.def_at(flags_decl.id);
-                    self.sem.decls.local.declare_flags(
-                        &self.tysys.type_table,
-                        def,
-                        self.current_module_source.clone(),
-                        flags_decl,
-                    );
+                    self.sem
+                        .decls
+                        .local
+                        .declare_flags(&self.tysys.type_table, def, flags_decl);
                 }
                 Item::Function(func) => {
                     register_function_compiler_item(

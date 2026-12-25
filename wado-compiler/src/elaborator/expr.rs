@@ -10,7 +10,7 @@ use crate::ast::{
 use crate::compiler_host::CompilerHost;
 use crate::cut_memo::CutWalk;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, RefKind, mangle_generic_name, split_local_method};
+use crate::name::{RefKind, mangle_generic_name, split_local_method};
 use crate::tir::{
     EffectRef, InstancePattern, REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, TirLiteralPattern,
     TirStruct, TypeArgMap, TypeId,
@@ -57,7 +57,7 @@ use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
 use crate::source_place;
-use crate::tir::StructDef;
+use crate::tir::{StructDef, TraitRef};
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
 use std::cmp::Ordering;
@@ -5434,12 +5434,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && !tt.mentions_error(inner_err_type)
         };
         if needs_impl {
-            let from = self.tysys.type_table.borrow().from_trait_fq(inner_err_type);
+            let from = self
+                .tysys
+                .type_table
+                .borrow()
+                .from_trait_ref(inner_err_type);
             if self
                 .tysys
                 .type_implements_trait(&self.annotate_ctx, outer_err_type, &from)
             {
-                self.resolve_from_call(outer_err_type, inner_err_type, &from, qm_id);
+                self.resolve_from_call(outer_err_type, inner_err_type, qm_id);
             } else {
                 let (outer, inner) = {
                     let tt = self.tysys.type_table.borrow();
@@ -5470,10 +5474,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         target_type: TypeId,
         from_type: TypeId,
-        from: &FqTraitName,
         qm_id: AstId,
     ) {
         let tt = self.tysys.type_table.borrow();
+        let from = tt.from_trait_ref(from_type);
         // Reify reads the names below back as written, so an unsolved type
         // would mangle into a callee no monomorphization produces.
         assert!(
@@ -5484,7 +5488,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .then(|| tt.fq_type_name(target_type));
         drop(tt);
 
-        let (impl_def, module_source) = self.find_from_impl(target_type, from);
+        let (impl_def, module_source) = self.find_from_impl(target_type, &from);
         let target_receiver = match (impl_def, param_binder) {
             (Some(def), _) => {
                 self.impl_receiver(&self.tysys.trait_env.impl_headers[&def], target_type)
@@ -5506,7 +5510,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     &self.tysys.resolutions,
                 )
                 .expect("a `From` impl names its trait"),
-            None => from.clone(),
+            None => self.tysys.type_table.borrow().trait_ref_name(&from),
         };
         // A generic block's function is instantiated at what the target binds,
         // and at every slot where the source the trait reference names settles
@@ -5560,7 +5564,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn find_from_impl(
         &self,
         target_type: TypeId,
-        from: &FqTraitName,
+        from: &TraitRef,
     ) -> (Option<DefId>, ModuleSource) {
         let keys =
             self.tysys

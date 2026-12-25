@@ -1325,9 +1325,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .record_bound_driven_synth_request_for(target_type_id, &module_source, &trait_);
             return;
         }
-        if self.tysys.has_real_trait_impl_for_type(
+        if self.tysys.solver().written_impl_answers(
+            &self.tysys,
             &self.annotate_ctx,
-            &self.type_lookup(),
             target_type_id,
             trait_,
         ) {

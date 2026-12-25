@@ -7,7 +7,7 @@
 
 use crate::compiler_host::{CompilerHost, DiagnosticSpan};
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::tir::{EffectRows, InferVarId, ResolvedType, StructDef, TypeId};
+use crate::tir::{EffectRows, InferVarId, ResolvedType, StructDef, TraitRef, TypeId};
 use crate::token::Span;
 use crate::type_table::{DeclaredBound, TypeTable};
 
@@ -35,7 +35,7 @@ use crate::elaborator::sem::types::{
 use crate::elaborator::typecheck::{
     MeetRules, Meetings, NeverMeets, TypeMismatchPayload, meetings,
 };
-use crate::name::{FqTraitName, FqTypeName, RefKind, TypeHead, mangle_generic_name};
+use crate::name::mangle_generic_name;
 use crate::tir;
 
 /// What a `_` the source wrote means where it stands.
@@ -77,7 +77,7 @@ pub(crate) struct InferHoleTable {
     obligations: std::cell::RefCell<Vec<Obligation>>,
     /// Each bound decided of a class, so a bound required of it twice (a
     /// slot two calls reach, two variables joined) is enforced once.
-    decided_bounds: IndexSet<(TypeId, FqTraitName)>,
+    decided_bounds: IndexSet<(TypeId, TraitRef)>,
     /// What each pending selection selected, by the id its recorded dispatch
     /// carries; `None` until it is made, and for good where it is reported.
     selections: Vec<Option<SelectedDispatch>>,
@@ -291,7 +291,7 @@ impl Extent {
 /// arguments it writes, and the spelling that site wrote.
 #[derive(Clone, Debug)]
 pub(crate) struct SlotBound {
-    pub(crate) trait_: FqTraitName,
+    pub(crate) trait_: TraitRef,
     pub(crate) written: String,
     /// A pack's bound (`..F: Make`), which binds each element of the tuple
     /// the pack is answered with rather than the tuple.
@@ -1572,13 +1572,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let mut open = IndexSet::default();
         self.in_body_frame(|this| {
-            let asked = this
-                .tysys
-                .type_table
-                .borrow()
-                .trait_ref_name(&owed.bound.trait_);
             for subject in this.tysys.bound_subjects(owed.each_element, owed.owner) {
-                if (this.tysys).type_implements_trait(&this.annotate_ctx, subject, &asked) {
+                if (this.tysys).type_implements_trait(
+                    &this.annotate_ctx,
+                    subject,
+                    &owed.bound.trait_,
+                ) {
                     open.extend(this.hold_members(subject, &owed.bound, owed.span).open);
                 }
             }
@@ -1680,18 +1679,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !self.is_settled(self.apply_infer_holes(var)) {
             return None;
         }
-        let open = std::cell::Cell::new(false);
-        let trait_ = bound.trait_.rewrite_args(&|name| match name.head() {
-            TypeHead::Infer { var, .. } => {
-                let hole = self.tysys.type_table.borrow_mut().make_infer_var(*var);
-                let answer = self.apply_infer_holes(hole);
-                open.set(open.get() || !self.is_settled(answer));
-                Some(self.tysys.type_table.borrow().fq_type_name(answer))
-            }
-            _ => None,
-        });
-        (!open.get()).then(|| SlotBound {
-            trait_,
+        let args = self.apply_infer_holes_each(&bound.trait_.args);
+        (args.iter().all(|&arg| self.is_settled(arg))).then(|| SlotBound {
+            trait_: TraitRef::new(bound.trait_.decl, args),
             written: bound.written.clone(),
             each_element: bound.each_element,
         })
@@ -1710,13 +1700,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let in_force: Vec<_> = self
             .frame_bounds(BoundsOf::Type(subject))
             .into_iter()
-            .filter(|carried| Some(carried.trait_.decl) == bound.trait_.canonical())
+            .filter(|carried| carried.trait_.decl == bound.trait_.decl)
             .collect();
         let impls = self.tysys.solver().bound_impls_at_any_args(
             &self.tysys,
             &self.annotate_ctx,
             subject,
-            &bound.trait_,
+            bound.trait_.decl,
         );
         // A bound in force and an impl are each an answer, so one of either
         // beside any of the other settles nothing.
@@ -1738,7 +1728,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             } else {
                 return;
             };
-        for (asked, offered) in bound.trait_.args().iter().zip(offered) {
+        for (&asked, offered) in bound.trait_.args.iter().zip(offered) {
             if let Some(offered) = offered {
                 self.equate_open_parts(asked, offered);
             }
@@ -1747,19 +1737,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Equate each variable `asked` writes with the part of `offered` at its
     /// position, where the two agree on every head above it.
-    fn equate_open_parts(&mut self, asked: &FqTypeName, offered: TypeId) {
-        let mut offered = offered;
-        for kind in asked.references() {
-            let ((ResolvedType::Ref(behind), RefKind::ImmutableReference)
-            | (ResolvedType::MutRef(behind), RefKind::Mut)) =
-                (self.tysys.type_table.borrow().get(offered).clone(), kind)
-            else {
-                return;
-            };
-            offered = behind;
-        }
-        if let TypeHead::Infer { var, .. } = asked.head() {
-            let hole = self.tysys.type_table.borrow_mut().make_infer_var(*var);
+    fn equate_open_parts(&mut self, asked: TypeId, offered: TypeId) {
+        let mut met = Meetings::default();
+        meetings(
+            offered,
+            asked,
+            &self.tysys.type_table.borrow(),
+            MeetRules::PLAIN,
+            &mut met,
+        );
+        for (offered, hole) in met.pairs {
+            if !self.tysys.type_table.borrow().is_infer_var(hole) {
+                continue;
+            }
             // A literal's type is a default that settles last, so the bound
             // chooses it first where the literal can take the type. One still
             // waiting for its call's own arguments is left to them.
@@ -1776,55 +1766,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             };
             if takes {
                 self.equate(offered, hole);
-            }
-            return;
-        }
-        let (name, parts) = {
-            let table = self.tysys.type_table.borrow();
-            let parts = if let ResolvedType::Function {
-                params,
-                return_type,
-                ..
-            } = table.get(offered)
-            {
-                params.iter().copied().chain([*return_type]).collect()
-            } else if let Some(elems) = table.as_tuple(offered) {
-                elems
-            } else {
-                table.nominal_type_args(offered).unwrap_or_default()
-            };
-            (table.fq_type_name(offered), parts)
-        };
-        if !name.references().is_empty() {
-            return;
-        }
-        // A function type's head is its whole signature, which is where its
-        // variables are, so two of them agree on the rest of it.
-        let asked_parts = if let (
-            TypeHead::Function {
-                is_mut,
-                signature,
-                effects,
-            },
-            TypeHead::Function {
-                is_mut: offered_mut,
-                effects: offered_effects,
-                ..
-            },
-        ) = (asked.head(), name.head())
-        {
-            if is_mut != offered_mut || effects != offered_effects {
-                return;
-            }
-            &signature[..]
-        } else if name.head() == asked.head() {
-            asked.args()
-        } else {
-            return;
-        };
-        if asked_parts.len() == parts.len() {
-            for (asked, part) in asked_parts.iter().zip(parts) {
-                self.equate_open_parts(asked, part);
             }
         }
     }

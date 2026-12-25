@@ -2687,9 +2687,10 @@ impl Monomorphizer {
         let InstanceOrder::One(InstanceImpl {
             body: InstanceBody::Block(block),
             depth: 0,
-        }) = type_table
-            .solver()
-            .instance_order(type_table, owner, trait_, trait_fq.args())?
+        }) =
+            type_table
+                .solver()
+                .instance_order_named(type_table, owner, trait_, trait_fq.args())?
         else {
             return None;
         };
@@ -2716,9 +2717,10 @@ impl Monomorphizer {
         let InstanceOrder::One(InstanceImpl {
             body: InstanceBody::Block(block),
             ..
-        }) = type_table
-            .solver()
-            .instance_order(type_table, bound, trait_, trait_fq.args())?
+        }) =
+            type_table
+                .solver()
+                .instance_order_named(type_table, bound, trait_, trait_fq.args())?
         else {
             return None;
         };
@@ -3018,7 +3020,7 @@ impl Monomorphizer {
             return false;
         }
         ranked_value_blanket(&self.functions.trait_env, trait_name, receiver, type_table)
-            .is_some_and(|blanket| blanket_is_reflect_keyed(&blanket.bounds, type_table))
+            .is_some_and(|blanket| blanket_is_reflect_keyed(blanket, type_table))
     }
 
     /// Route a type-param receiver (`T^Trait::method`, resolved to a concrete
