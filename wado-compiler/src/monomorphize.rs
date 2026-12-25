@@ -324,10 +324,15 @@ pub fn monomorphize(
     }
     drop(type_table);
     session.run(flat);
-    session.monomorphizer.expanding = session.monomorphizer.expanding_templates(
+    // Refused as written where a reached template's calls expand, before the
+    // one the run's instances showed to.
+    let refused = session.monomorphizer.expanding_templates(
         &session.monomorphizer.functions.templates,
         &mut flat.type_table.borrow_mut(),
     );
+    if !refused.is_empty() {
+        session.monomorphizer.expanding = refused;
+    }
     session
 }
 
@@ -998,6 +1003,7 @@ impl Monomorphizer {
                         generic_functions: &scannable_generic_functions,
                         type_table: &mut type_table,
                         template: None,
+                        asker: Some((concrete.module_source.clone(), concrete.name.clone())),
                     };
                     collector.visit_block(body);
                 }
