@@ -1,0 +1,47 @@
+// A closure's value may be called wherever it goes, so the closure runs as hot
+// as the site taking its value. `warm`'s is taken on the way through, though its
+// only direct call is a cold one: a clone of `scaled` for each constant it
+// passes buys time. `cold`'s is taken only once a cold path is, so a clone of
+// `shifted` would buy none.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn scaled(n: i32, factor: i32) -> i32 {
+    if factor == 0 {
+        return 0;
+    }
+    return n * factor;
+}
+
+#[inline(never)]
+fn shifted(n: i32, by: i32) -> i32 {
+    if by == 0 {
+        return 0;
+    }
+    return n - by;
+}
+
+#[inline(never)]
+fn drive(f: fn(i32) -> i32, n: i32) -> i32 {
+    return f(n);
+}
+
+export fn run() with Stdout {
+    let warm = |x: i32| scaled(x, 0) + scaled(x, 3);
+    let n = builtin::black_box(-7);
+    let mut total = drive(warm, n) + drive(|x: i32| x, n);
+    if n < 0 {
+        builtin::cold_path();
+        let cold = |x: i32| shifted(x, 0) + shifted(x, 5);
+        total += warm(n) + drive(cold, n);
+    }
+    println(`${total}`);
+}
+
+__DATA__
+{
+    "stdout": "-61\n",
+    "wir_expect:O2": ["scaled$specialized", "param_specialize_function_value.wado/shifted\"("],
+    "wir_not_expect:O2": ["shifted$specialized"]
+}

@@ -14,10 +14,11 @@ use crate::parallel::Executor;
 use crate::canonical::CmCallTarget;
 use crate::hashmap::IndexSet;
 
+use crate::call_args::CallArgs;
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::hashmap::IndexMap;
-use crate::lower::plan::value_copy::copies_array_elements;
+use crate::lower::plan::value_copy::{ValueCopyHelpers, copies_array_elements};
 use crate::module_source::ModuleSource;
 use crate::name::{
     FqTypeName, FreeFunctionName, FunctionId, MODULE_INIT_FUNCTION, MethodName, UNIT_TYPE_NAME,
@@ -27,8 +28,8 @@ use crate::name::{
 use crate::nir;
 use crate::nir::{FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance};
 use crate::nir_arena::{
-    BlockId, BlockNode, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
-    StmtNode,
+    ArenaCallArg, BlockId, BlockNode, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId,
+    StmtKind, StmtNode,
 };
 use crate::nir_package::{AmbientStream, NirPackage};
 use crate::nir_value_graph::{ValueId, ValueKind};
@@ -72,8 +73,6 @@ struct FunctionAnalysis {
     /// Pending `$Closure_N^Inspect::inspect` edges, added to the graph by
     /// `apply_inspect_edges` once the inspectable-signature set is known.
     pending_inspects: Vec<PendingInspectEdge>,
-    /// The closures' `$call`s this takes the value of.
-    taken: IndexSet<FuncId>,
     /// `(module-path-joined-by-::, name)` pairs that this function reads via
     /// `GlobalVarGet`. Globals only written to (via `GlobalVarSet`) are not
     /// recorded here — those are dead per `remove_unreachable_globals`.
@@ -165,9 +164,105 @@ pub(super) fn analyze_dce(
 /// The functions the program reaches, by position in `project.functions`.
 pub(super) struct ReachableFunctions {
     pub(super) all: IndexSet<usize>,
-    /// Those something other than a call reaches: an export, a function a body
-    /// takes the value of, and one whose calls the compiler has yet to write.
+    /// Those no site in a body reaches: an export, a closure's `^Inspect` impl,
+    /// and one whose calls the compiler has yet to write. A site reaches the
+    /// callee it names, and its [`IndirectCallees`].
     pub(super) entries: IndexSet<usize>,
+}
+
+/// The functions an expression reaches without naming them in a call.
+pub(super) struct IndirectCallees<'a> {
+    functors: FunctorMethods,
+    /// The builtins [`copies_array_elements`] holds of.
+    copying: IndexSet<FuncId>,
+    helpers: &'a ValueCopyHelpers<FuncId>,
+    type_table: &'a TypeTable,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum IndirectCallee {
+    /// The `$call` of a closure whose value the expression takes.
+    Taken(FuncId),
+    /// The helper WIR build calls on each element of an array the expression
+    /// copies.
+    PerElement(FuncId),
+}
+
+impl IndirectCallee {
+    pub(super) fn func_id(self) -> FuncId {
+        match self {
+            Self::Taken(id) | Self::PerElement(id) => id,
+        }
+    }
+}
+
+impl<'a> IndirectCallees<'a> {
+    pub(super) fn of(project: &'a NirPackage, type_table: &'a TypeTable) -> Self {
+        let copying = project
+            .functions
+            .iter()
+            .filter_map(|f| {
+                let f = f.borrow();
+                copies_array_elements(f.intrinsic())
+                    .then(|| f.id.expect("func_id assigned at lower"))
+            })
+            .collect();
+        Self {
+            functors: functor_methods(project),
+            copying,
+            helpers: &project.value_copy_helpers,
+            type_table,
+        }
+    }
+
+    pub(super) fn at(&self, body: &Body, e: ExprId) -> Option<IndirectCallee> {
+        match &body.exprs[e].kind {
+            ExprKind::ClosureToCanonical {
+                functor_id,
+                closure_module,
+                ..
+            } => {
+                let (call, _) = &self.functors[&(closure_module.clone(), *functor_id)];
+                Some(IndirectCallee::Taken(call.id))
+            }
+            ExprKind::Call { func_id, args, .. } if self.copying.contains(func_id) => {
+                let elem = copied_element(self.type_table, body, args)?;
+                element_copy_helper(self.helpers, self.type_table, elem)
+                    .map(IndirectCallee::PerElement)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The element type of the array that `args`, the arguments of a builtin
+/// [`copies_array_elements`] holds of, copy from, as WIR build reads it.
+fn copied_element(
+    type_table: &TypeTable,
+    body: &Body,
+    args: &CallArgs<ArenaCallArg>,
+) -> Option<TypeId> {
+    let array = type_table.peel_spelled_refs(body.operand_type(args.first()?.expr));
+    Some(
+        type_table
+            .seq_element(array)
+            .expect("an element-copying builtin's first operand is an array"),
+    )
+}
+
+/// The `$value_copy$` helper of `elem`, or `None` where it copies as it is.
+fn element_copy_helper(
+    helpers: &ValueCopyHelpers<FuncId>,
+    type_table: &TypeTable,
+    elem: TypeId,
+) -> Option<FuncId> {
+    // A stale element-copying call can name a type already pruned from the
+    // table; it has no helper, so skip it rather than resolve an absent id (the
+    // structural key recurses through `TypeTable::get`, which panics on a
+    // missing slot). The top-level id suffices: `retain` keeps the closure over
+    // exactly those edges.
+    type_table.get_pruned(elem)?;
+    helpers.get(elem, type_table).copied()
 }
 
 /// The functions reachable from the exports and from `cached`, the clones a
@@ -302,7 +397,8 @@ fn compute_function_reachability(
     extend_reachable_for_optimizer_passes(project, graph, &mut reachable, &mut entries);
 
     for pos in stored_positions(&reachable) {
-        entries.extend(graph.taken(pos));
+        let inspects = graph.inspect_edges.get(&pos).into_iter().flatten();
+        entries.extend(inspects.map(|name| graph.func_positions[name]));
     }
     (reachable, entries)
 }
@@ -317,8 +413,8 @@ fn stored_positions(reachable: &Reached) -> impl Iterator<Item = usize> + '_ {
 
 /// Add functions the NIR optimizer's rewrites reach without a call edge: the
 /// functions `#[optimizer_callee(from = ...)]` names, and `array_clone::<T>`'s
-/// helper. Each is an entry, but for a rewrite's target a call reaches too:
-/// those calls say how it runs until the rewrite adds its own.
+/// helper. A rewrite's target is an entry where no call reaches it yet: one a
+/// call does reach runs as that call does until the rewrite adds its own.
 fn extend_reachable_for_optimizer_passes(
     project: &NirPackage,
     graph: &AnalysisGraph,
@@ -389,18 +485,10 @@ fn extend_reachable_for_optimizer_passes(
             }
             scanned[index] = true;
             for &type_id in &graph.analyses[index].copied_elems {
-                // A stale element-copying call can name a type already
-                // pruned from the table; it has no helper, so skip it
-                // rather than resolve an absent id (the structural key
-                // recurses through `TypeTable::get`, which panics on a
-                // missing slot). The top-level id suffices: `retain`
-                // keeps the closure over exactly those edges.
-                if type_table.get_pruned(type_id).is_none() {
-                    continue;
-                }
-                if let Some(helper) = project.value_copy_helpers.get(type_id, &type_table) {
+                if let Some(helper) =
+                    element_copy_helper(&project.value_copy_helpers, &type_table, type_id)
+                {
                     assert!(helper.index() < functions, "a helper is in the store");
-                    entries.insert(helper.index());
                     let helper = Target::Stored(helper.index());
                     if !reachable.contains(&helper) {
                         fresh.push(helper);
@@ -651,14 +739,6 @@ impl AnalysisGraph<'_> {
                 .flatten()
                 .map(|name| self.locate(name)),
         )
-    }
-
-    /// The positions of the functions the one at `pos` takes the value of: a
-    /// closure's `$call`, and its `^Inspect` impl where a call may reach that.
-    fn taken(&self, pos: usize) -> impl Iterator<Item = usize> {
-        let calls = self.analyses[pos].taken.iter().map(|id| id.index());
-        let inspects = self.inspect_edges.get(&pos).into_iter().flatten();
-        calls.chain(inspects.map(|name| self.func_positions[name]))
     }
 
     /// The position of the function `name` names, or `name` where none does.
@@ -1263,7 +1343,6 @@ impl<'a> DceWalker<'a> {
                 "a functor whose closure a live body converts reaches its `$call`, so DCE keeps it",
             );
         self.analysis.callees.insert(call.name.clone());
-        self.analysis.taken.insert(call.id);
         self.analysis.named.extend([call.id, inspect.id]);
 
         // A per-functor `$Closure_N^Inspect` impl only needs to stay alive
@@ -1336,17 +1415,12 @@ impl DceWalker<'_> {
                         // An element-copying builtin reaches its helper by the
                         // element type of its first operand's array, as WIR
                         // build reads it, not by a call edge.
-                        if copies_array_elements(callee.intrinsic())
-                            && let Some(array) = args.first()
-                        {
-                            let array = self
-                                .type_table
-                                .peel_spelled_refs(body.operand_type(array.expr));
-                            let elem = self
-                                .type_table
-                                .seq_element(array)
-                                .expect("an element-copying builtin's first operand is an array");
-                            self.analysis.copied_elems.insert(elem);
+                        if copies_array_elements(callee.intrinsic()) {
+                            self.analysis.copied_elems.extend(copied_element(
+                                self.type_table,
+                                body,
+                                args,
+                            ));
                         }
                         match body.exprs[e].kind.as_method_call() {
                             Some((receiver, _, _)) => {
