@@ -1138,14 +1138,10 @@ test "a match does not reach into the zlib stream or gzip member before" {
 
 test "an InflateStream of zlib keeps to the smaller window" {
     let noise = make_incompressible(1000);
-    let twice = |declared: i32| {
-        let mut deflate = DeflateStream::new(Format::Zlib, DEFAULT_COMPRESSION, Strategy::Default, declared);
-        let mut stream = flush_pieces(&mut deflate, &noise, 1000);
-        stream.extend(&flush_pieces(&mut deflate, &noise, 1000));
-        stream.extend(&deflate.finish());
-        return stream;
-    };
-    let far = twice(10);
+    let mut deflate = DeflateStream::new(Format::Zlib, DEFAULT_COMPRESSION, Strategy::Default, 10);
+    let mut far = flush_pieces(&mut deflate, &noise, 1000);
+    far.extend(&flush_pieces(&mut deflate, &noise, 1000));
+    far.extend(&deflate.finish());
     let mut inflate = InflateStream::new(Format::Zlib, 10);
     assert inflate.update(&far) matches { Ok(got) && got.output.len() == 2000 };
     let mut narrow = InflateStream::new(Format::Zlib, 9);

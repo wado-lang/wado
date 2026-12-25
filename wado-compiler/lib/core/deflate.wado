@@ -3509,10 +3509,7 @@ impl InflateStream {
                     self.part = Part::Fields(flags);
                 },
                 Terminated(flags) => {
-                    loop {
-                        if self.take_field(input, 1)? == 0 {
-                            break;
-                        }
+                    while self.take_field::<u8>(input)? != 0 {
                     }
                     self.part = Part::Fields(flags);
                 },
@@ -3531,31 +3528,27 @@ impl InflateStream {
         }
     }
 
-    // The next `len` bytes, least significant first. It takes none where the
-    // input does not hold them all.
+    // The `U` next in the input, little-endian. It takes nothing where the input
+    // does not hold all of it.
 
-    fn take_field(&mut self, input: &LinearArray<u8>, len: i32) -> Result<u64, DeflateError>
-        contract 0 < len <= 8
-    {
-        if self.state.end - self.state.next < len {
+    fn take_field<U: AnyBits>(&mut self, input: &LinearArray<u8>) -> Result<U, DeflateError> {
+        let start = self.state.next;
+        let size = builtin::size_of::<U>();
+        if self.state.end - start < size {
             return Err(DeflateError::TruncatedDeflateData);
         }
-        let mut value: u64 = 0;
-        for let i of 0..<len {
-            value |= input.at(self.state.next + i) as u64 << 8 * i as u64;
-        }
-        self.state.next += len;
-        return Ok(value);
+        self.state.next += size;
+        return Ok(input.load_at::<U>(start));
     }
 
     fn read_header(&mut self, input: &LinearArray<u8>) -> Result<Part, DeflateError> {
         if self.format == Format::Zlib {
-            let header = self.take_field(input, 2)?;
+            let header = self.take_field::<u16>(input)?;
             let declared = zlib_window(header as u8, (header >> 8) as u8)?;
             self.output.window = i32::min(declared, self.window);
             return Ok(Part::Body);
         }
-        let start = self.take_field(input, 4)?;
+        let start = self.take_field::<u32>(input)?;
         let flags = (start >> 24) as u8;
         check_member_start(start as u8, (start >> 8) as u8, (start >> 16) as u8, flags)?;
         // MTIME, XFL and OS.
@@ -3567,7 +3560,7 @@ impl InflateStream {
 
     fn open_field(&mut self, input: &LinearArray<u8>, flags: u8) -> Result<Part, DeflateError> {
         if flags & GZIP_FEXTRA != 0 {
-            let xlen = self.take_field(input, 2)? as i32;
+            let xlen = self.take_field::<u16>(input)? as i32;
             return Ok(Part::Skipped([xlen, flags & ~GZIP_FEXTRA]));
         }
         if flags & GZIP_FNAME != 0 {
@@ -3596,7 +3589,7 @@ impl InflateStream {
     fn check_trailer(&mut self, input: &LinearArray<u8>) -> Result<(), DeflateError> {
         if self.format == Format::Zlib {
             // ADLER32 is big-endian (RFC 1950 section 2.2).
-            let stored = self.take_field(input, 4)? as u32;
+            let stored = self.take_field::<u32>(input)?;
             let swapped = stored << 24 | (stored & 0xFF00) << 8 | stored >> 8 & 0xFF00 | stored >> 24;
             if self.checksum != swapped {
                 return Err(DeflateError::Adler32Mismatch);
@@ -3604,7 +3597,7 @@ impl InflateStream {
             return Ok(());
         }
         // CRC32, then ISIZE (RFC 1952 section 2.3.1).
-        let stored = self.take_field(input, 8)?;
+        let stored = self.take_field::<u64>(input)?;
         if self.checksum != stored as u32 {
             return Err(DeflateError::Crc32Mismatch);
         }
