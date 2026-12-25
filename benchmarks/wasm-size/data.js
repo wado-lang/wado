@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798163995237,
+  "lastUpdate": 1798165491360,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100245,6 +100245,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ce392b9d82e21670798c349e63251242550b1925"
         },
         "date": 1798163994115,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7502,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26037,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343006,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9adffe01fc529f7ca528e3569ba49392837d70a5",
+          "message": "Merge pull request #3235 from wado-lang/gfx/awesome-gates-1npygn\n\nfeat(loam): run Gemma 3 on a Cloud TPU with one command, measured against JAX",
+          "timestamp": "2026-12-25T10:59:39+09:00",
+          "tree_id": "be507addee6536809e3528dc35461f0b07607fab",
+          "url": "https://github.com/wado-lang/wado/commit/9adffe01fc529f7ca528e3569ba49392837d70a5"
+        },
+        "date": 1798165490476,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
