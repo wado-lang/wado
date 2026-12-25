@@ -816,7 +816,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./closure_c
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -857,6 +857,19 @@ fn "closure/./closure_calls_effectful_fn_under_expected_effects.wado/$closure_wr
 
 fn "closure/./closure_calls_effectful_fn_under_expected_effects.wado/$closure_wrapper_2"($env) {
     return "./closure_calls_effectful_fn_under_expected_effects.wado/./closure_calls_effectful_fn_under_expected_effects.wado/$Closure_4::$call"(ref.cast "./closure_calls_effectful_fn_under_expected_effects.wado//$Closure_4"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./closure_calls_effectful_fn_under_expected_effects.wado//$Dispatch_./closure_calls_effectful_fn_under_expected_effects.wado/Tick";
+    let saved1: ref null "./closure_calls_effectful_fn_under_expected_effects.wado//$Dispatch_./closure_calls_effectful_fn_under_expected_effects.wado/Tock";
+    saved0 = global:./closure_calls_effectful_fn_under_expected_effects.wado::$effect_./closure_calls_effectful_fn_under_expected_effects.wado/Tick;
+    global:./closure_calls_effectful_fn_under_expected_effects.wado::$effect_./closure_calls_effectful_fn_under_expected_effects.wado/Tick = ref.null none;
+    saved1 = global:./closure_calls_effectful_fn_under_expected_effects.wado::$effect_./closure_calls_effectful_fn_under_expected_effects.wado/Tock;
+    global:./closure_calls_effectful_fn_under_expected_effects.wado::$effect_./closure_calls_effectful_fn_under_expected_effects.wado/Tock = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./closure_calls_effectful_fn_under_expected_effects.wado::$effect_./closure_calls_effectful_fn_under_expected_effects.wado/Tick = saved0;
+    global:./closure_calls_effectful_fn_under_expected_effects.wado::$effect_./closure_calls_effectful_fn_under_expected_effects.wado/Tock = saved1;
+    return p0;
 }
 
 export fn "./closure_calls_effectful_fn_under_expected_effects.wado/$cm_export__$test_0_a_closure_calls_a_function_declaring_the_effect_its_type_carries" as "$test_0_a_closure_calls_a_function_declaring_the_effect_its_type_carries"

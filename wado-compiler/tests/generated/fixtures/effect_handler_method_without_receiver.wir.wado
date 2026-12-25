@@ -1235,7 +1235,7 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1351,6 +1351,15 @@ fn "closure/./effect_handler_method_without_receiver.wado/$closure_wrapper_0"($e
 
 fn "closure/./effect_handler_method_without_receiver.wado/$closure_wrapper_1"($env, $p_0) {
     return "./effect_handler_method_without_receiver.wado/./effect_handler_method_without_receiver.wado/$Closure_1::$call$dae[self]"($p_0.repr, $p_0.used);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effect_handler_method_without_receiver.wado//$Dispatch_./effect_handler_method_without_receiver.wado/Greeting";
+    saved0 = global:./effect_handler_method_without_receiver.wado::$effect_./effect_handler_method_without_receiver.wado/Greeting;
+    global:./effect_handler_method_without_receiver.wado::$effect_./effect_handler_method_without_receiver.wado/Greeting = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effect_handler_method_without_receiver.wado::$effect_./effect_handler_method_without_receiver.wado/Greeting = saved0;
+    return p0;
 }
 
 export fn "./effect_handler_method_without_receiver.wado/$cm_export__$test_0_a_concrete_handler_method_without_a_receiver" as "$test_0_a_concrete_handler_method_without_a_receiver"

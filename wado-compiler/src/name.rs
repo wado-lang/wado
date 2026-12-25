@@ -1442,6 +1442,12 @@ pub fn dispatch_global_name(label: &str) -> String {
     format!("$effect_{label}")
 }
 
+/// The function that calls the suspending `import` with the effect-dispatch
+/// globals saved and emptied.
+pub fn suspension_wrapper_name(import: &str) -> String {
+    format!("$suspend/{import}")
+}
+
 /// Build the per-operation effect-dispatch wrapper function name.
 ///
 /// Examples:

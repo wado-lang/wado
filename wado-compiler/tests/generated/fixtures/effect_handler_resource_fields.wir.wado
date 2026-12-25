@@ -1419,7 +1419,7 @@ fn "./effect_handler_resource_fields.wado/./effect_handler_resource_fields.wado/
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1460,6 +1460,15 @@ fn "closure/./effect_handler_resource_fields.wado/$closure_wrapper_1"($env, $p_0
 
 fn "closure/./effect_handler_resource_fields.wado/$closure_wrapper_2"($env, $p_0) {
     "./effect_handler_resource_fields.wado/./effect_handler_resource_fields.wado/$Closure_10::$call$dae[self#0]"($p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effect_handler_resource_fields.wado//$Dispatch_wasi:http/types.wado/Fields";
+    saved0 = global:./effect_handler_resource_fields.wado::$effect_wasi:http/types.wado/Fields;
+    global:./effect_handler_resource_fields.wado::$effect_wasi:http/types.wado/Fields = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effect_handler_resource_fields.wado::$effect_wasi:http/types.wado/Fields = saved0;
+    return p0;
 }
 
 export fn "./effect_handler_resource_fields.wado/$cm_export__handle" as "handle"

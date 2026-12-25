@@ -765,7 +765,7 @@ fn "./cm_callback_newtype_later_module.wado/./cm_callback_newtype_later_module.w
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -806,6 +806,15 @@ fn "closure/./cm_callback_newtype_later_module.wado/$closure_wrapper_0"($env, $p
 
 fn "closure/./cm_callback_newtype_later_module.wado/$closure_wrapper_1"($env, $p_0) {
     "./cm_callback_newtype_later_module.wado/./cm_callback_newtype_later_module.wado/$Closure_1::$call$dae[$discarded_0]"(ref.cast "./cm_callback_newtype_later_module.wado//$Closure_1"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./cm_callback_newtype_later_module.wado//$Dispatch_./sub/cm_callback_newtype_later_module_target.wado/Target";
+    saved0 = global:./cm_callback_newtype_later_module.wado::$effect_./sub/cm_callback_newtype_later_module_target.wado/Target;
+    global:./cm_callback_newtype_later_module.wado::$effect_./sub/cm_callback_newtype_later_module_target.wado/Target = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./cm_callback_newtype_later_module.wado::$effect_./sub/cm_callback_newtype_later_module_target.wado/Target = saved0;
+    return p0;
 }
 
 export fn "./cm_callback_newtype_later_module.wado/$cm_callback__call-handle" as "$cm_callback__call-handle"

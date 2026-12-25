@@ -1217,7 +1217,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1246,6 +1246,23 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
 
 fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$ebaa20f4a908b504,i32>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
     return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/list.wado/$template_segment$core:prelude/list.wado/$tmpl$ebaa20f4a908b504"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Dom";
+    let saved1: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Document";
+    let saved2: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/HtmlInputElement";
+    saved0 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = ref.null none;
+    saved1 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = ref.null none;
+    saved2 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = saved0;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = saved1;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = saved2;
+    return p0;
 }
 
 export fn "./type_pattern_narrowing_web_handles.wado/$cm_export__run" as "run"

@@ -952,7 +952,7 @@ fn "./spec_functions_cm_callback.wado/./spec_functions_cm_callback.wado/$Closure
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -993,6 +993,15 @@ fn "closure/./spec_functions_cm_callback.wado/$closure_wrapper_0"($env, $p_0, $p
 
 fn "closure/./spec_functions_cm_callback.wado/$closure_wrapper_1"($env, $p_0) {
     "./spec_functions_cm_callback.wado/./spec_functions_cm_callback.wado/$Closure_1::$call"(ref.cast "./spec_functions_cm_callback.wado//$Closure_1"($env), $p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./spec_functions_cm_callback.wado//$Dispatch_./spec_functions_cm_callback.wado/Target";
+    saved0 = global:./spec_functions_cm_callback.wado::$effect_./spec_functions_cm_callback.wado/Target;
+    global:./spec_functions_cm_callback.wado::$effect_./spec_functions_cm_callback.wado/Target = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./spec_functions_cm_callback.wado::$effect_./spec_functions_cm_callback.wado/Target = saved0;
+    return p0;
 }
 
 export fn "./spec_functions_cm_callback.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"

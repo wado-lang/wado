@@ -272,7 +272,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -472,6 +472,15 @@ fn "closure/./resource_without_cm_default_impl.wado/$closure_wrapper_0"($env, $p
 
 fn "closure/./resource_without_cm_default_impl.wado/$closure_wrapper_1"($env) {
     return "./resource_without_cm_default_impl.wado/./resource_without_cm_default_impl.wado/$Closure_1::$call$dae[self]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./resource_without_cm_default_impl.wado//$Dispatch_./resource_without_cm_default_impl.wado/Counter";
+    saved0 = global:./resource_without_cm_default_impl.wado::$effect_./resource_without_cm_default_impl.wado/Counter;
+    global:./resource_without_cm_default_impl.wado::$effect_./resource_without_cm_default_impl.wado/Counter = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./resource_without_cm_default_impl.wado::$effect_./resource_without_cm_default_impl.wado/Counter = saved0;
+    return p0;
 }
 
 export fn "./resource_without_cm_default_impl.wado/$cm_export__run" as "run"
