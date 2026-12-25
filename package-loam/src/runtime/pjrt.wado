@@ -742,12 +742,12 @@ impl Graph for PjrtBackend {
         );
     }
 
-    fn running_sum<E: Element, Axes>(
+    fn running<E: Element, Axes>(
         &mut self,
         x: &Located<E, Axes>,
-        run: &Accumulation,
+        along: &Accumulation,
     ) -> Located<E, Axes> with PjrtHost {
-        return hosted(self.cpu.running_sum(&self.on_cpu(x), run));
+        return hosted(self.cpu.running(&self.on_cpu(x), along));
     }
 
     fn convolution<E: Float, In, K, Out>(

@@ -309,8 +309,8 @@ each symbolic axis whether it can promise that, at build time:
 - A `Concat` along a padded axis would put padding between the parts, so it
   becomes a `scatter` that writes the second part at the first part's valid
   length.
-- A running sum from an axis's start adds up valid elements before any padding.
-  One from its end sets the padding to 0 first.
+- A running fold from an axis's start folds valid elements before any padding.
+  One from its end sets the padding to the fold's identity first.
 - A graph's `ScatterND` writes at every index it is given, the padding's among
   them, so the generator refuses a length its indices run along.
 - A merge of a padded axis with an axis after it keeps the valid elements a

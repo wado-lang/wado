@@ -418,6 +418,17 @@ impl FunctionBody {
         return self.element(&self.unary(_::Shape, x), axis);
     }
 
+    /// `x` read from its last element back along `axis`.
+    internal fn reversed(&mut self, x: &String, axis: i32) -> String {
+        return self.node(_::Slice, [
+            *x,
+            self.ints([-1]),
+            self.ints([i64::MIN]),
+            self.ints([axis as i64]),
+            self.ints([-1]),
+        ], []);
+    }
+
     /// `y` without the elements a negative count of `sides`, as `filled_around`
     /// takes them, removes along `axis`.
     internal fn cropped(&mut self, y: &String, axis: i32, sides: &List<[i32, Option<i64>]>) -> String {

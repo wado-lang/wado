@@ -25,6 +25,7 @@
 mod indexing;
 mod layout;
 mod normalization;
+mod reduction;
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -1548,15 +1549,28 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .inits(&[("R", floats(&[], &[0.5])), ("T", integers(BOOL, &[], &[0]))]),
     );
+    // Before opset 12 the specification leaves the mask's elements open, and
+    // before opset 10 it is of the data's type.
+    for (name, opset) in [("DropoutMask", 13), ("DropoutMaskBefore12", 10)] {
+        add(
+            name,
+            Spec::new(
+                &[("A", float(&[2, 3]))],
+                vec![
+                    node("Dropout", &["A"], &["D", "M"], &[]),
+                    node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+                ],
+            )
+            .opset(opset),
+        );
+    }
     add(
-        "DropoutMask",
+        "DropoutMaskBefore10",
         Spec::new(
             &[("A", float(&[2, 3]))],
-            vec![
-                node("Dropout", &["A"], &["D", "M"], &[]),
-                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-            ],
-        ),
+            vec![node("Dropout", &["A"], &["D", "Y"], &[])],
+        )
+        .opset(7),
     );
     add(
         "DropoutRatio",
@@ -3616,30 +3630,7 @@ fn cases() -> Vec<(String, Spec)> {
     indexing::cases(&mut add);
     layout::cases(&mut add);
     normalization::cases(&mut add);
-
-    let accumulated = |a: T, axis: i64, attrs: &[(&str, Attr)]| {
-        Spec::new(&[("A", a)], one("CumSum", &["A", "X"], attrs))
-            .inits(&[("X", int64(&[], &[axis]))])
-    };
-    let [exclusive, reverse] = [("exclusive", i(1)), ("reverse", i(1))];
-    add("CumSum", accumulated(float(&[3, 4]), 0, &[]));
-    add("CumSumLast", accumulated(float(&[2, 3, 4]), -1, &[]));
-    add(
-        "CumSumExclusive",
-        accumulated(float(&[2, 3, 4]), 1, std::slice::from_ref(&exclusive)),
-    );
-    add(
-        "CumSumReverse",
-        accumulated(float(&[3, 4]), 1, std::slice::from_ref(&reverse)),
-    );
-    add(
-        "CumSumExclusiveReverse",
-        accumulated(float(&[3, 4]), 0, &[exclusive, reverse]),
-    );
-    add(
-        "CumSumInt64",
-        accumulated(int64(&[2, 3], &[1, 1, 0, 1 << 40, 1, 1]), 1, &[]).out(INT64),
-    );
+    reduction::cases(&mut add);
 
     cases
 }
