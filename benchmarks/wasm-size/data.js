@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798189150397,
+  "lastUpdate": 1798190491684,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100421,6 +100421,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b6ff382b3324df8e495c7095e8707556356fb351"
         },
         "date": 1798189149529,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26326,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343227,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bacc2deddb0535ef626083b7623af74128c7256a",
+          "message": "Merge pull request #3241 from wado-lang/gfx/kind-ride-243e4a\n\nfeat!: a `Shared<T>` is a plain struct, read and written through `value`",
+          "timestamp": "2026-12-25T17:45:14+09:00",
+          "tree_id": "fc767907a4d5c5c6af3e5318060fc8a3a23faa59",
+          "url": "https://github.com/wado-lang/wado/commit/bacc2deddb0535ef626083b7623af74128c7256a"
+        },
+        "date": 1798190491249,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
