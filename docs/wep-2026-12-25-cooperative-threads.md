@@ -1,6 +1,7 @@
 # WEP: Cooperative Threads
 
-Status: proposed.
+Status: proposed. It needs
+[Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md).
 
 ## Context
 
@@ -93,12 +94,17 @@ That WEP already treats a suspension point as a call that may write any cell
 and any `global`. Threads therefore add no new rule for what a program may
 assume after a wait.
 
-### Each thread has its own effect handlers
+### A thread begins with its spawner's handlers
 
-A `with` in one thread never answers an operation of another. The compiler holds
-the installed handlers in globals, so it saves and empties them where a thread
-suspends, and restores them where it resumes. It does this already for the
-tasks of one instance, such as two requests a service answers at the same time.
+A thread begins with the handlers installed where `spawn` was called, so a mock
+covers the threads its body starts. A `with` in one thread never answers an
+operation of another. Both follow from passing the handlers as an argument
+([Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md)):
+`spawn` passes its own context to the new thread.
+
+A handler may borrow variables, so a thread must not outlive the `with` that
+installed one. A `with` therefore ends only once the threads started in its body
+have ended.
 
 ### How it compiles
 
@@ -124,16 +130,16 @@ without cooperative threads.
 1. `wado run`, `wado test` and `wado serve` turn cooperative threads on. Done
    when the experiment above is a test of `wado-host`.
 2. `core:thread`. Done when a fixture runs two threads that take turns at their
-   waits, one shows that `run` returning ends a waiting thread, and one shows
-   that a `with` in one thread does not reach another.
+   waits, one shows that `run` returning ends a waiting thread, one shows that
+   a mock answers a thread its body started, and one shows that a `with` in one
+   thread does not reach another.
 3. The rules above move to the specification.
 
 ## Known gaps
 
-- Which handlers a new thread starts with is undecided. With none, a program
-  running under a mock escapes it wherever it spawns: the thread's operations
-  reach the host. With the spawner's, a thread can outlive the `with` that
-  installed them, and with it the variables a handler borrows.
+- A thread that never ends keeps the `with` around it from ending. A thread that
+  waits for a termination request is one, so a test that runs such a program
+  under a mock does not finish.
 - A program cannot wait for a thread to finish, cancel one, or ask how it ended.
 - A closure that is kept cannot hold a variable of an affine type, so a
   resource cannot be handed to a thread.

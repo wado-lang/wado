@@ -245,6 +245,7 @@
 - [DEFLATE Streams — Compressing and Decompressing a Piece at a Time](./wep-2026-12-24-deflate-streams.md)
 - [Cooperative Threads](./wep-2026-12-25-cooperative-threads.md)
 - [Termination Requests](./wep-2026-12-25-termination.md)
+- [Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md)
 
 ## Standard Library
 
