@@ -1,0 +1,56 @@
+// `IndexMut` lends, and `IndexAssign` takes, the `Output` the type's `Index`
+// names, and neither stands without an `Index` at its key.
+
+struct Shown {
+    n: i32,
+}
+
+struct Kept {
+    n: i32,
+}
+
+struct Store {
+    shown: Shown,
+    kept: Kept,
+}
+
+impl Index<i32> for Store {
+    type Output = Shown;
+
+    fn index(&self, _index: i32) -> &Shown {
+        yield &self.shown;
+    }
+}
+
+impl IndexMut<i32> for Store {
+    fn index_mut(&mut self, _index: i32) -> &mut Kept {
+        yield &mut self.kept;
+    }
+}
+
+impl IndexAssign<i32> for Store {
+    fn index_assign(&mut self, _index: i32, value: Kept) {
+        self.kept = value;
+    }
+}
+
+struct Sink {
+    kept: Kept,
+}
+
+impl IndexAssign<i32> for Sink {
+    fn index_assign(&mut self, _index: i32, value: Kept) {
+        self.kept = value;
+    }
+}
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": ":26:8: analysis error: method `index_mut` returns `&mut Kept`, but `IndexMut` declares `&mut Shown`",
+    "compile_errors_contains": [
+        "method `index_assign` takes `Kept` for parameter `value`, but `IndexAssign` declares `Shown`",
+        "type 'Sink' implements trait 'IndexAssign' but not its supertrait 'Index'"
+    ]
+}

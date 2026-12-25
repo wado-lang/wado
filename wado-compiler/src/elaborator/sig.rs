@@ -14,7 +14,7 @@ use super::sem::decls::FunctionSig;
 use crate::Span;
 use crate::ast;
 use crate::ast::SelfKind;
-use crate::name::FqTypeName;
+use crate::name::{FqTypeName, RefKind};
 use crate::tir::SlotProjections;
 
 /// What an `impl` block's `const NAME: T = expr;` declares.
@@ -222,12 +222,29 @@ impl Signatures {
 pub(crate) struct DeclSig {
     pub(crate) type_params: Vec<(String, TypeId)>,
     pub(crate) param_types: Vec<TypeId>,
-    /// `None` when the declaration declares no return type.
+    /// The type of a call: the declared return type, less the `&` or `&mut` a
+    /// projection writes on it, since a call of one is a place. `None` when the
+    /// declaration declares no return type.
     pub(crate) return_type: Option<TypeId>,
+    /// How a projection lends its result. `None` for a function that returns.
+    pub(crate) lends: Option<RefKind>,
     /// The declaration's own effect parameters, `_` among them: each use
     /// takes a fresh variable for one. An effect parameter of the enclosing
     /// impl is the receiver's to bind instead.
     pub(crate) own_effects: Vec<EffectParam>,
+}
+
+/// The type of a call of a declaration that writes `written` as its return type
+/// and lends it as `lends` says.
+pub(crate) fn call_type(
+    written: Option<TypeId>,
+    lends: Option<RefKind>,
+    table: &TypeTable,
+) -> Option<TypeId> {
+    lends
+        .and(written)
+        .and_then(|written| table.spelled_ref_pointee(written))
+        .or(written)
 }
 
 /// The effect parameters `params` declare, `_` among them.
@@ -672,6 +689,15 @@ impl DeclSig {
         self.type_params.iter().map(|(_, id)| *id).collect()
     }
 
+    /// The return type as the declaration writes it, `()` where it writes none.
+    pub(crate) fn written_return(&self, type_table: &RefCell<TypeTable>) -> TypeId {
+        let ty = self.return_type.unwrap_or(TypeTable::UNIT);
+        match self.lends {
+            Some(kind) => type_table.borrow_mut().make_ref_of(kind, ty),
+            None => ty,
+        }
+    }
+
     /// Fill the signature's slots with `type_args`, positionally.
     ///
     /// Arity is the caller's contract: it owns the diagnostic for a
@@ -786,7 +812,7 @@ mod tests {
             type_params: vec![("T".to_string(), t)],
             param_types: vec![t],
             return_type: Some(t),
-            own_effects: Vec::new(),
+            ..DeclSig::default()
         }
     }
 
@@ -823,8 +849,7 @@ mod tests {
         let sig = DeclSig {
             type_params: vec![("T".to_string(), t)],
             param_types: vec![list_of_t],
-            return_type: None,
-            own_effects: Vec::new(),
+            ..DeclSig::default()
         };
 
         let inst = sig.instantiate(&table, &[TypeTable::I32]);
@@ -847,7 +872,7 @@ mod tests {
             type_params: vec![("T".to_string(), t), ("U".to_string(), u)],
             param_types: vec![t, u],
             return_type: Some(u),
-            own_effects: Vec::new(),
+            ..DeclSig::default()
         };
 
         let inst = sig.instantiate(&table, &[TypeTable::I32]);
@@ -860,10 +885,9 @@ mod tests {
     fn a_slotless_signature_is_unchanged_by_instantiation() {
         let table = RefCell::new(TypeTable::new());
         let sig = DeclSig {
-            type_params: Vec::new(),
             param_types: vec![TypeTable::I32],
             return_type: Some(TypeTable::BOOL),
-            own_effects: Vec::new(),
+            ..DeclSig::default()
         };
 
         let inst = sig.instantiate(&table, &[]);

@@ -538,7 +538,7 @@ impl WriteBack<'_> {
     /// local's own slot, so that box *is* the storage. Every other one, a
     /// capture and a deref alike, is wrapped in a fresh box nothing else can
     /// see: `&mut *p` re-boxes what `p` points at, whatever `p` is. `&mut xs[i]`
-    /// arrives here as `&mut *xs.index_ref(i)`, hence the deref.
+    /// arrives here as `&mut *xs.index_mut(i)`, hence the deref.
     fn detached_ref<'e>(&self, arg: &'e TirExpr) -> Option<&'e TirExpr> {
         let TirExprKind::Unary {
             op: TirUnaryOp::MutRef,
@@ -566,9 +566,8 @@ impl WriteBack<'_> {
     /// assignment reaches the storage the temp was read from. A projection
     /// always does — it lands on whatever object the base evaluated to, which
     /// is the one the read came from. A whole `*p` does only when `p` names a
-    /// slot: a source `xs[i]` reaches here as `*xs.index_ref(i)`, whose box is
-    /// already detached from the element, so storing back through it needs an
-    /// `index_assign` the pass cannot synthesise. The `Index` arm is for a
+    /// slot: a source `xs[i]` reaches here as `*xs.index_mut(i)`, whose own
+    /// projection stores the element back. The `Index` arm is for a
     /// tuple's positional field. A whole capture is out for the same reason a
     /// list element is: assigning it lands in the closure's environment, which
     /// closure lowering filled with a copy of the enclosing slot before this

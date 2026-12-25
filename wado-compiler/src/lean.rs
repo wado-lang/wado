@@ -431,12 +431,6 @@ impl<'a> Translator<'a> {
                 .ok_or_else(|| refuse("the type")),
             ResolvedType::Unit | ResolvedType::Never => Ok("Unit".to_string()),
             ResolvedType::Ref(inner) => self.ty(*inner, function),
-            ResolvedType::Shared(held) => {
-                if !self.is_cell_value(*held) {
-                    return Err(refuse("a `Shared` of"));
-                }
-                Ok(format!("(Wado.Shared {})", self.ty(*held, function)?))
-            }
             ResolvedType::MutRef(_) => Err(LeanError {
                 function: function.to_string(),
                 message: format!(
@@ -457,6 +451,12 @@ impl<'a> Translator<'a> {
                     0 => "Unit".to_string(),
                     _ => format!("({})", parts.join(" × ")),
                 })
+            }
+            ResolvedType::Struct { .. } if let Some(held) = self.tt.cell_value(id) => {
+                if !self.is_cell_value(held) {
+                    return Err(self.untranslated("a `Shared` of", held, function));
+                }
+                Ok(format!("(Wado.Shared {})", self.ty(held, function)?))
             }
             ResolvedType::Struct { .. }
             | ResolvedType::Variant { .. }
@@ -668,6 +668,7 @@ const LEAN_RESERVED_WORDS: &str = include_str!("lean_reserved_words.txt");
 /// holds this to `lean/Wado/Prelude.lean`.
 pub const PRELUDE_BUILTINS: &[&str] = &[
     "array_get_value",
+    "array_get_ref",
     "array_len",
     "array_new",
     "array_set",
@@ -1163,6 +1164,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 let whole = self.expr(value)?;
                 self.destructure(pattern, &whole, value.type_id)?;
             }
+            TirStmtKind::Yield { .. } => {
+                return Err(self.refuse("a projection is not translated yet"));
+            }
             TirStmtKind::TaskReturn { .. } => {
                 return Err(self.refuse("`task return` is not translated yet"));
             }
@@ -1432,7 +1436,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 self.line(&format!("Wado.global_set (α := {ty}) {key} {value}"));
             }
             TirExprKind::Assign { target, value } => {
-                if let Some(cell) = cell_deref(self.tr.tt, target) {
+                if let Some(cell) = cell_read(self.tr.tt, target) {
                     let [cell, value]: [String; 2] = self
                         .exprs([cell, &**value])?
                         .try_into()
@@ -2019,7 +2023,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     /// The place `expr` names, where it names one. What a cell holds is in
     /// `Mem.cells`, not in a local.
     fn place(&self, expr: &TirExpr) -> Option<Place> {
-        if cell_deref(self.tr.tt, expr).is_some() {
+        if cell_read(self.tr.tt, expr).is_some() {
             return None;
         }
         match &expr.kind {
@@ -2310,7 +2314,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 name,
             } => format!("(← {})", self.global(module_source, name)?),
             TirExprKind::Binary { left, op, right } => self.binary(left, *op, right)?,
-            TirExprKind::Unary { .. } if let Some(cell) = cell_deref(self.tr.tt, expr) => {
+            TirExprKind::FieldAccess { .. } if let Some(cell) = cell_read(self.tr.tt, expr) => {
                 let cell = self.expr(cell)?;
                 self.touches_memory = true;
                 format!("(← Wado.shared_get {cell})")
@@ -2364,6 +2368,11 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                     0 => "()".to_string(),
                     _ => format!("({})", parts.join(", ")),
                 }
+            }
+            TirExprKind::StructLiteral { fields, .. } if self.tr.tt.is_cell(expr.type_id) => {
+                let value = self.expr(&fields[0].value)?;
+                self.touches_memory = true;
+                format!("(← Wado.shared_new {value})")
             }
             TirExprKind::StructLiteral { fields, .. } => {
                 let ty = self.ty(expr.type_id)?;
@@ -2595,17 +2604,6 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     }
 
     fn cast(&mut self, inner: &TirExpr, target: TypeId) -> Result<String, LeanError> {
-        // `Shared::new` makes its cell as `&mut held as Shared<T>`.
-        if self.tr.tt.is_cell(target)
-            && let TirExprKind::Unary {
-                op: TirUnaryOp::MutRef,
-                expr: held,
-            } = &inner.kind
-        {
-            let value = self.expr(held)?;
-            self.touches_memory = true;
-            return Ok(format!("(← Wado.shared_new {value})"));
-        }
         let operand = self.expr(inner)?;
         if inner.type_id == target {
             return Ok(operand);
@@ -2779,13 +2777,10 @@ fn global_key(module: &ModuleSource, name: &str) -> String {
     format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// The cell `expr` reads or writes, where it is `*cell`.
-fn cell_deref<'e>(tt: &TypeTable, expr: &'e TirExpr) -> Option<&'e TirExpr> {
+/// The cell `expr` reads or writes, where it is `cell.value`.
+fn cell_read<'e>(tt: &TypeTable, expr: &'e TirExpr) -> Option<&'e TirExpr> {
     match &expr.kind {
-        TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: cell,
-        } if tt.is_cell(cell.type_id) => Some(cell),
+        TirExprKind::FieldAccess { expr: cell, .. } if tt.is_cell(cell.type_id) => Some(cell),
         _ => None,
     }
 }
@@ -3098,7 +3093,7 @@ impl Events<'_, '_> {
         match &expr.kind {
             TirExprKind::Assign { target, value } => {
                 let from = self.after_operands(expr);
-                if cell_deref(self.tr.tt, target).is_some() {
+                if cell_read(self.tr.tt, target).is_some() {
                     return;
                 }
                 if let Some(path) = place_path(target) {

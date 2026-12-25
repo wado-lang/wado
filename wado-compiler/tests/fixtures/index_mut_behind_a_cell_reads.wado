@@ -1,0 +1,56 @@
+// A write behind a cell an element holds takes `Index`, so a borrow of what
+// the cell names is kept as one of any other place is.
+
+struct Tally {
+    n: i32,
+}
+
+struct Pen {
+    tally: Tally,
+}
+
+struct Pens {
+    pen: Shared<Pen>,
+    lent: i32,
+}
+
+impl Index<i32> for Pens {
+    type Output = Shared<Pen>;
+
+    fn index(&self, _index: i32) -> &Shared<Pen> {
+        yield &self.pen;
+    }
+}
+
+impl IndexMut<i32> for Pens {
+    fn index_mut(&mut self, _index: i32) -> &mut Shared<Pen> {
+        yield &mut self.pen;
+        self.lent += 1;
+    }
+}
+
+fn through_bound<P: IndexMut<i32, Output = Shared<Pen>>>(pens: &mut P) {
+    pens[0].value.tally.n += 1;
+}
+
+fn replace(slot: &mut Shared<Pen>) {
+    *slot = Shared::new(Pen { tally: Tally { n: 100 } });
+}
+
+test {
+    let pen = Shared::new(Pen { tally: Tally { n: 0 } });
+    let mut pens = Pens { pen, lent: 0 };
+    let kept = &mut pens[0].value.tally;
+    kept.n = 1;
+    pens[0].value.tally.n += 1;
+    through_bound(&mut pens);
+    assert pen.value.tally.n == 3 && pens.lent == 0;
+
+    let mut list: List<Shared<Pen>> = [pen];
+    let element = &mut list[0].value.tally;
+    element.n = 7;
+    assert pen.value.tally.n == 7;
+
+    replace(&mut pens[0]);
+    assert pens.lent == 1 && pens[0].value.tally.n == 100 && pen.value.tally.n == 7;
+}

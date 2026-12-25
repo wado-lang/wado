@@ -103,7 +103,7 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_b
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(32)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(33)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/traits.wado/Index<i32>::index$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(33)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/format.wado//Formatter";  // TypeId(34)
 
@@ -155,9 +155,11 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(57)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(58)
 
-type "functype//./tir_optimize_early_exit_guard.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(59)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(59)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(60)
+type "functype//./tir_optimize_early_exit_guard.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(60)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(61)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -171,6 +173,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./tir_optimize_early_exit_guard.wado::$const_obj_0: ref "core:prelude/list.wado//List<char>" = struct.new "core:prelude/list.wado//List<char>" { repr: array.new_fixed<char>(97, 98, 99), used: 3 };
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
@@ -181,7 +184,7 @@ fn "./tir_optimize_early_exit_guard.wado/safe_get"($mv$arr$repr, $mv$arr$used, p
     }
     if @unlikely(0 > pos) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, $mv$arr$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./tir_optimize_early_exit_guard.wado:15"), used: 39 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(pos, $mv$arr$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./tir_optimize_early_exit_guard.wado:15"), used: 39 });
         unreachable;
     }
     return builtin::array_get_value<char>($mv$arr$repr, pos);
@@ -464,6 +467,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_32: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -476,10 +480,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -519,8 +526,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(f, end = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end"(local.tee view("core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(text.repr, text.used)).repr, view.end, f.precision); struct.new "core:prelude/string.wado//StrSlice" { repr: view.repr, start: local.tee $load_16(view.start), end: $load_16 + end });
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index, $v_1, $site) {
-    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+fn "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(index, $v_1, $site) {
+    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index failed at "), used: 34 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index failed at "), used: 34 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
@@ -558,8 +565,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     $licm_used_11 = self.used;
     $licm_repr_12 = self.repr;
     $hfs_byte_index_13 = self.byte_index;
-    b58: block {
-        l59: loop {
+    b59: block {
+        l60: loop {
             $inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
                 if $hfs_byte_index_13 >= $licm_used_11 {
                     $sroa_slot_9 = 0;
@@ -573,9 +580,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
             if $sroa_slot_9 == 1 {
                 n = n + 1;
             } else {
-                break b58: self.byte_index = $hfs_byte_index_13;
+                break b59: self.byte_index = $hfs_byte_index_13;
             }
-            continue l59;
+            continue l60;
         };
     };
     return n;
@@ -668,8 +675,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
     }
     new_used_19 = 0;
     start_20 = 0;
-    b68: block {
-        l69: loop {
+    b69: block {
+        l70: loop {
             $inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__10: block {
                 if new_used_19 >= $mv$content$used {
                     $sroa_slot_183 = 0;
@@ -683,9 +690,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
             if $sroa_slot_183 == 1 {
                 start_20 = start_20 + 1;
             } else {
-                break b68;
+                break b69;
             }
-            continue l69;
+            continue l70;
         };
     };
     if start_20 >= self.width {
@@ -916,11 +923,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-    b99: block {
-        l100: loop {
+    b100: block {
+        l101: loop {
             if i >= n {
                 self.used = $hfs_used_35;
-                break b99;
+                break b100;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -944,7 +951,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_35 = $hfs_used_35 + "core:prelude/string.wado/encode_char"($licm_repr_32, $hfs_used_35, c);
             };
             i = i + 1;
-            continue l100;
+            continue l101;
         };
     };
 }
@@ -976,21 +983,21 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./tir_optimize_early_exit_guard.wado/$tmpl$f4fb5950b15c9edb,[char]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let out_3: ref "core:prelude/string.wado//String";
-    let new_used_100: i32;
-    let start_101: i32;
+    let new_used_106: i32;
+    let start_107: i32;
     out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_20;
     };
     $inline_char_core_prelude_traits_wado_Display__fmt_sroa_self_value__specialized0_sroa_f_buf__0__$inline_core_prelude_string_wado_String__push_1: block {
         if t <u 128 {
-            if @unlikely(local.tee new_used_100(0 + 1) > builtin::array_len(out_3.repr)) {
+            if @unlikely(local.tee new_used_106(0 + 1) > builtin::array_len(out_3.repr)) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_3, new_used_100);
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_3, new_used_106);
             }
-            start_101 = out_3.used;
-            out_3.used = new_used_100;
-            builtin::array_set<u8>(out_3.repr, start_101, t);
+            start_107 = out_3.used;
+            out_3.used = new_used_106;
+            builtin::array_set<u8>(out_3.repr, start_107, t);
             break $inline_char_core_prelude_traits_wado_Display__fmt_sroa_self_value__specialized0_sroa_f_buf__0__$inline_core_prelude_string_wado_String__push_1;
         }
         if @unlikely((out_3.used + 4) > builtin::array_len(out_3.repr)) {

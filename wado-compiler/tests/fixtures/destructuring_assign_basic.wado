@@ -61,14 +61,20 @@ struct Sink {
     last: i64,
 }
 
-impl IndexAssign<i32> for Sink {
+impl Index<i32> for Sink {
     type Output = i64;
+    fn index(&self, _index: i32) -> &i64 {
+        yield &self.last;
+    }
+}
+
+impl IndexAssign<i32> for Sink {
     fn index_assign(&mut self, index: i32, value: i64) {
         self.last = index as i64 + value;
     }
 }
 
-test "a target that takes IndexAssign alone, and its Output" {
+test "a target that takes IndexAssign, and the Output of Index" {
     let mut s = Sink { last: 0 };
     let mut b = 0;
     [s[1], b] = [1 << 40, 6];

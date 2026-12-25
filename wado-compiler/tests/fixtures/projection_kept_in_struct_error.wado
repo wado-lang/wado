@@ -1,0 +1,24 @@
+// A borrow kept inside a value outlives the use as one kept bare does.
+
+struct Cell { n: i32, log: List<i32> }
+
+impl Cell {
+    fn logged(&mut self) -> &mut List<i32> {
+        yield &mut self.log;
+        self.n = self.log.len();
+    }
+}
+
+affine struct Holder { log: &mut List<i32> }
+
+test {
+    let mut c = Cell { n: 1, log: [] };
+    let kept = Holder { log: &mut c.logged() };
+    kept.log.push(1);
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":16:16: analysis error: this borrow ends with the statement that takes it"
+}

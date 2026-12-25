@@ -42,7 +42,7 @@ struct Holder {
 }
 
 fn keep(r: &String) -> &String {
-    return r;
+    yield r;
 }
 
 fn hold(r: &String) -> Holder {
@@ -55,7 +55,7 @@ test "a write to the storage" {
     let f = &n.get(0).text;
     let tuple = [&n.text(0), 0];
     let holder = Holder { held: &n.text(0) };
-    let kept = keep(&n.text(0));
+    let kept = &keep(&n.text(0));
     let held = hold(&n.text(0));
     let other: String = "x";
     let mut assigned = &other;

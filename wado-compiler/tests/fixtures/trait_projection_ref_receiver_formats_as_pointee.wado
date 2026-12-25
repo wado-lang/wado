@@ -14,12 +14,12 @@ struct H {
 impl Holder for H {
     type Item = i32;
     fn item_ref(&self) -> &i32 {
-        return &self.v;
+        yield &self.v;
     }
 }
 
 fn via_projection<X: Holder>(h: &X) -> String {
-    let r = h.item_ref();
+    let r = &h.item_ref();
     return `${r:?}`;
 }
 

@@ -69,34 +69,19 @@ enum LiteralKey {
 /// Which impls a subscript's key is typed for ([`Elaborator::index_key_type`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum KeyedAccess {
+    /// Every subscript but a [`Self::Write`]'s, one written through included:
+    /// `IndexMut` takes a key `Index` takes.
     Read,
     /// `c[i] = v`, which writes the element whole.
     Write,
-    /// A subscript a write passes through, or a method call's receiver, read
-    /// or written as the method says.
-    Either,
 }
 
 impl KeyedAccess {
-    /// The indexing traits whose impls serve the access, each with its method:
-    /// `IndexValue` and `IndexRef` for a read, `IndexAssign` and `IndexRefMut`
-    /// for a whole-element write, and all four otherwise.
+    /// The indexing traits whose impls serve the access, each with its method.
     pub(super) fn serving(self) -> &'static [(CompilerItem, &'static str)] {
         match self {
-            Self::Read => &[
-                (CompilerItem::IndexValue, "index_value"),
-                (CompilerItem::IndexRef, "index_ref"),
-            ],
-            Self::Write => &[
-                (CompilerItem::IndexAssign, "index_assign"),
-                (CompilerItem::IndexRefMut, "index_ref_mut"),
-            ],
-            Self::Either => &[
-                (CompilerItem::IndexValue, "index_value"),
-                (CompilerItem::IndexRef, "index_ref"),
-                (CompilerItem::IndexAssign, "index_assign"),
-                (CompilerItem::IndexRefMut, "index_ref_mut"),
-            ],
+            Self::Read => &[(CompilerItem::Index, "index")],
+            Self::Write => &[(CompilerItem::IndexAssign, "index_assign")],
         }
     }
 }
@@ -325,8 +310,8 @@ fn condition_binding_names(condition: &ast::Condition) -> Vec<String> {
 }
 
 /// Whether an argument of type `arg` answers a parameter of type `param`,
-/// the reference conversion included: a `&mut T` or a cell argument answers a
-/// `&T` parameter, as [`unify`] binds it. A function answers what the argument's
+/// the reference conversion included: a `&mut T` argument answers a `&T`
+/// parameter, as [`unify`] binds it. A function answers what the argument's
 /// typecheck lets it fill, `fn` for `fn mut` and an open row included; one
 /// whose effects are still a variable answers every row of its shape. A part
 /// of `param` already refused answers whatever stands there, as the argument's
@@ -339,7 +324,7 @@ pub(super) fn param_takes(tt: &TypeTable, param: TypeId, arg: TypeId) -> bool {
         return check_assignable(arg, param, tt) != TypeCheckResult::Incompatible;
     }
     match (tt.get(param), tt.get(arg)) {
-        (ResolvedType::Ref(p), ResolvedType::MutRef(a) | ResolvedType::Shared(a)) => p == a,
+        (ResolvedType::Ref(p), ResolvedType::MutRef(a)) => p == a,
         (ResolvedType::Function { .. }, ResolvedType::Function { .. }) => {
             check_assignable(arg, param, tt) != TypeCheckResult::Incompatible
         }
@@ -846,7 +831,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     return open;
                 };
                 let tt = self.tysys.type_table.borrow();
-                tt.ref_pointee(t).map_or(open, ArgClass::Exact)
+                tt.referent(t).map_or(open, ArgClass::Exact)
             }
             // `!x` is bool-only: unlike `-x` / `~x` it dispatches to no trait.
             ast::UnaryOp::Not => {
@@ -1135,11 +1120,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let lookup_type = self.tysys.newtype_base_lookup(base);
         let found = self
             .index_lookup_or_newtype_base(base, lookup_type, |s, t| {
-                s.find_index_value_trait_impl(t, Some(key))
-                    .map(|i| i.output_type)
-                    .or_else(|| s.find_index_trait_impl(t, Some(key)).map(|i| i.output_type))
+                s.find_index_trait_impl(t, Some(key))
             })
-            .map(|(output, _)| output);
+            .map(|(info, _)| info.output_type);
         match found {
             Some(output) => self.class_of_type(output),
             None => ArgClass::Opaque(OpaqueReason::Inference),

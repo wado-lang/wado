@@ -1087,7 +1087,7 @@ impl u8x16 {
         contract 0 <= offset && offset + 16 <= s.len()
     {
         let view = s.as_str_slice();
-        let arr = view.internal_raw_bytes();
+        let arr = &view.internal_raw_bytes();
         let offset = offset + view.internal_byte_offset();
         let v: u8x16 = [
             builtin::array_get_value(arr, offset) as i32,
@@ -1113,7 +1113,7 @@ impl u8x16 {
     /// Append 16 bytes from this u8x16 to a String.
     pub fn store_to_string(&self, s: &mut String) {
         let base = s.internal_reserve_uninit(16);
-        let arr = s.internal_raw_bytes_mut();
+        let arr = &mut s.internal_raw_bytes_mut();
         let v = *self as v128;
         builtin::array_set(arr, base, builtin::i8x16_extract_lane_u(0, v) as u8);
         builtin::array_set(arr, base + 1, builtin::i8x16_extract_lane_u(1, v) as u8);

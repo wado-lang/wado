@@ -17,7 +17,7 @@ abbrev codesAt (Q : Nat) : «core:linear/LinearArray<i32>» := filledAt Q 1450
 /-- The state `InflateState::new` makes, its table block at `Q`. -/
 def newState (next «end» : Int32) (Q : Nat) : «core:deflate/InflateState» :=
   { next, «end», hold := 0, bits := 0, codes := codesAt Q, lencode_off := 0, distcode_off := 0, lenbits := 0,
-    distbits := 0, lens := { repr := Array.replicate 320 0, used := Int32.ofNat 320 },
+    distbits := 0, fixed := false, lens := { repr := Array.replicate 320 0, used := Int32.ofNat 320 },
     work := { repr := Array.replicate 288 0, used := Int32.ofNat 288 } }
 
 /-- `InflateState::new` hands out the table block as `filled` does. -/

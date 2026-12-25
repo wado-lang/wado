@@ -150,9 +150,11 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(52)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(53)
 
-type "functype//./effect_handler_resume_positions.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(54)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(54)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(55)
+type "functype//./effect_handler_resume_positions.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(55)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(56)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -166,6 +168,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global mut global:./effect_handler_resume_positions.wado::$effect_./effect_handler_resume_positions.wado/B: ref null "./effect_handler_resume_positions.wado//$Dispatch_./effect_handler_resume_positions.wado/B" = ref.null none;
 global mut global:./effect_handler_resume_positions.wado::$effect_./effect_handler_resume_positions.wado/A: ref null "./effect_handler_resume_positions.wado//$Dispatch_./effect_handler_resume_positions.wado/A" = ref.null none;
@@ -184,7 +187,7 @@ fn "./effect_handler_resume_positions.wado/run"() with Stdout {
     let $local_3_11: i32;
     let $local_3_15: i32;
     let is_negative_275: bool;
-    let start_540: i32;
+    let start_577: i32;
     let $sroa_out_repr_1271: ref Array<u8>;
     let new_repr_95: ref Array<u8>;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
@@ -252,9 +255,9 @@ fn "./effect_handler_resume_positions.wado/run"() with Stdout {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1271, used: $sroa_out_used_1272 }), is_negative_275);
         $sroa_out_repr_1271 = $mv_arg_1.repr;
     }
-    start_540 = $sroa_out_used_1272;
+    start_577 = $sroa_out_used_1272;
     $sroa_out_used_1272 = is_negative_275;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1271, start_540, x_279, $local_3_7);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1271, start_577, x_279, $local_3_7);
     if @unlikely(local.tee $local_3_7($sroa_out_used_1272 + 1) > builtin::array_len($sroa_out_repr_1271)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1271, used: $sroa_out_used_1272 }), $local_3_7);
@@ -612,6 +615,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_31: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -624,10 +628,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_19 = builtin::load_i32(record + 4);
+            packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_4: count_19;
+            if (count_19 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_19);
+            }
+            break $inline_cm_stream_write_once_4: packed_31;
         }) >>u 4;
         if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -736,7 +743,7 @@ fn "./effect_handler_resume_positions.wado/./effect_handler_resume_positions.wad
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_handler_resume_positions.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let $sroa_out_used_432: i32;
     let is_negative_65: bool;
-    let start_154: i32;
+    let start_162: i32;
     let $sroa_out_repr_431: ref Array<u8>;
     let x: i64;
     let $sroa_write_back_434: ref "core:prelude/string.wado//String";
@@ -757,9 +764,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_ha
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_434(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_431, used: $sroa_out_used_432 }), is_negative_65);
         $sroa_out_repr_431 = $sroa_write_back_434.repr;
     }
-    start_154 = $sroa_out_used_432;
+    start_162 = $sroa_out_used_432;
     $sroa_out_used_432 = is_negative_65;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_431, start_154, x, t);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_431, start_162, x, t);
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;
     };
@@ -769,7 +776,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_ha
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_handler_resume_positions.wado/$tmpl$8db8629cb9c7db93,[i32,i32]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1) {
     let $sroa_out_used_840: i32;
     let is_negative_52: bool;
-    let start_232: i32;
+    let start_250: i32;
     let $sroa_out_repr_839: ref Array<u8>;
     let x_56: i64;
     let $sroa_write_back_843: ref "core:prelude/string.wado//String";
@@ -790,9 +797,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_ha
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_843(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_839, used: $sroa_out_used_840 }), is_negative_52);
         $sroa_out_repr_839 = $sroa_write_back_843.repr;
     }
-    start_232 = $sroa_out_used_840;
+    start_250 = $sroa_out_used_840;
     $sroa_out_used_840 = is_negative_52;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_839, start_232, x_56, $mv$t$h0);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_839, start_250, x_56, $mv$t$h0);
     if @unlikely(local.tee $mv$t$h0($sroa_out_used_840 + 1) > builtin::array_len($sroa_out_repr_839)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_843(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_839, used: $sroa_out_used_840 }), $mv$t$h0);

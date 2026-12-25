@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use crate::ast::{RestClause, Visibility};
 use crate::call_args::CallArgs;
+use crate::canonical::RESOURCE_DROP;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::cm_payload_function_key;
 use crate::defs::DefId;
@@ -22,7 +23,6 @@ use crate::name::{
     minted_name,
 };
 use crate::package::Package;
-use crate::synthesis::cm_binding::RESOURCE_DROP;
 use crate::synthesis::common::{
     alloc_local, alloc_named_local, assign, expr_stmt, let_mut_stmt, local_ref, mut_ref_expr,
     option_none, option_some, panic_call, ref_expr, synth_span, unreachable_call,
@@ -900,10 +900,13 @@ fn build_dispatch_wrapper_function(
         }
     } else if is_resource
         && let Some(cm_name) = op.cm_name.as_deref().or_else(|| {
-            // A drop of a resource no host implements binds no import, but
+            // The release of a resource no host implements binds no import, but
             // `cm_binding` ends it with the guest value it holds.
-            (op_name == "drop" && type_table.borrow().is_hostless_resource(effect.def()))
-                .then_some(RESOURCE_DROP)
+            (op_name == "drop"
+                && type_table
+                    .borrow()
+                    .is_droppable_hostless_resource(effect.def()))
+            .then_some(RESOURCE_DROP)
         })
     {
         let placeholder_call = build_resource_fallback_call(
@@ -1277,7 +1280,9 @@ fn lower_dispatch_in_block(block: &mut TirBlock, env: &DispatchEnv, ctx: &mut Lo
 
 fn lower_dispatch_in_stmt(stmt: &mut TirStmt, env: &DispatchEnv, ctx: &mut LowerCtx) {
     match &mut stmt.kind {
-        TirStmtKind::Expr(value) | TirStmtKind::TaskReturn { value } => {
+        TirStmtKind::Expr(value)
+        | TirStmtKind::Yield { value }
+        | TirStmtKind::TaskReturn { value } => {
             lower_dispatch_in_expr(value, env, ctx);
         }
         TirStmtKind::Let { value, .. }
@@ -2005,7 +2010,9 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
         match &mut stmt.kind {
             TirStmtKind::Expr(value)
             | TirStmtKind::LetDestructure { value, .. }
-            // A `task return` delivers the result but stays in the body.
+            // A `yield` and a `task return` deliver the result but stay in the
+            // body.
+            | TirStmtKind::Yield { value }
             | TirStmtKind::TaskReturn { value } => self.visit_expr(value),
             TirStmtKind::Let { value, .. }
             | TirStmtKind::Return { value }
@@ -2758,7 +2765,9 @@ fn rewrite_calls_in_block(block: &mut TirBlock, ctx: &RewriteCtx<'_>) {
 
 fn rewrite_calls_in_stmt(stmt: &mut TirStmt, ctx: &RewriteCtx<'_>) {
     match &mut stmt.kind {
-        TirStmtKind::Expr(value) | TirStmtKind::TaskReturn { value } => {
+        TirStmtKind::Expr(value)
+        | TirStmtKind::Yield { value }
+        | TirStmtKind::TaskReturn { value } => {
             rewrite_calls_in_expr(value, ctx);
         }
         TirStmtKind::Let { value, .. }

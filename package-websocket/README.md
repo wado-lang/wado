@@ -16,11 +16,12 @@ on port 8080:
 
 ```wado
 use { Stdout, println } from "core:cli";
+use { Command } from "wasi:cli";
 use { IpSocketAddress, Ipv4SocketAddress, TcpSocket } from "wasi:sockets";
 use { MonotonicClock } from "wasi:clocks";
 use { listen } from "wado-lang:websocket";
 
-export fn run() with (Stdout, TcpSocket, MonotonicClock) {
+export(Command::run) fn run() with (Stdout, TcpSocket, MonotonicClock) {
     let address = IpSocketAddress::Ipv4(Ipv4SocketAddress {
         port: 8080,
         address: [127, 0, 0, 1],
@@ -73,8 +74,7 @@ without it.
 [Autobahn|Testsuite](https://github.com/crossbario/autobahn-testsuite)'s
 `fuzzingclient` judges the server from outside, as the client. The run fails on
 any case it does not judge `OK` or `INFORMATIONAL`, so a `NON-STRICT` verdict
-fails it too. It has not yet judged cases 12 and 13, which test
-permessage-deflate.
+fails it too. Cases 12 and 13 test permessage-deflate.
 `mise run autobahn` in this directory runs it, in Docker. CI does not.
 
 Autobahn sends only well-formed handshakes, and one connection at a time. The
@@ -119,10 +119,10 @@ These hold nothing back:
   one connection carries a secret and text an attacker chooses, the lengths leak
   the secret, through TLS too (RFC 7692 §8). Leave it off for such a server.
 - With permessage-deflate, a client can make the server work on frames that
-  decompress to nothing, which `max_message` does not count. A frame of empty
-  fixed Huffman blocks costs about 10 µs a byte, and the server reads one frame
-  whole before it turns to the next client. A lower `max_frame` bounds that wait,
-  but not the work a client causes by sending more frames.
+  decompress to nothing, which `max_message` does not count. Empty blocks that
+  each bring new Huffman tables cost up to about 1 µs a byte, and the server
+  reads one frame whole before it turns to the next client. A lower `max_frame`
+  bounds that wait, but not the work a client causes by sending more frames.
 - `ws://` is plaintext. Put a TLS proxy in front of a server that the internet
   reaches.
 - One program answers every event in turn, so a slow answer to one client

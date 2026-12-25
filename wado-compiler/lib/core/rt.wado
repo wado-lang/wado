@@ -137,11 +137,11 @@ internal fn write_string_to_stream(tx: StreamWritable<u8>, message: String, add_
     let len = message.len();
     if add_newline {
         let mut new_repr: Array<u8> = builtin::array_new(len + 1);
-        builtin::array_copy(&mut new_repr, 0, message.internal_raw_bytes(), 0, len);
+        builtin::array_copy(&mut new_repr, 0, &message.internal_raw_bytes(), 0, len);
         builtin::array_set(&mut new_repr, len, 10);
         tx.write_raw_all(Slice::internal_new(&new_repr, 0, len + 1));
     } else {
-        tx.write_raw_all(Slice::internal_new(message.internal_raw_bytes(), 0, len));
+        tx.write_raw_all(Slice::internal_new(&message.internal_raw_bytes(), 0, len));
     }
     (move tx).drop();
 }
@@ -299,7 +299,7 @@ pub fn unreachable() -> ! {
 #[compiler_item("cm_lower_string")]
 internal fn cm_lower_string(s: String) -> i64 {
     let len = s.len();
-    let bytes = s.internal_raw_bytes();
+    let bytes = &s.internal_raw_bytes();
     let ptr = builtin::realloc(0, 0, 1, len);
     gc_array_to_memory(bytes, 0, ptr, len);
     return pack_ptr_len(ptr, len);
@@ -325,7 +325,7 @@ internal fn cm_lower_list_u8(data: &Array<u8>, start: i32, len: i32) -> i64 {
 #[compiler_item("cm_lower_array_u8")]
 internal fn cm_lower_array_u8(arr: List<u8>) -> i64 {
     let len = arr.len();
-    return cm_lower_list_u8(arr.internal_raw_data_ref(), 0, len);
+    return cm_lower_list_u8(&arr.internal_raw_data_ref(), 0, len);
 }
 
 /// The class an extern handle carries.
@@ -520,7 +520,7 @@ internal fn memory_to_byte_list(ptr: i32, count: i32) -> List<u8> {
 #[compiler_item("cm_stream_write_u8")]
 internal fn cm_stream_write_u8(handle: i32, data: List<u8>) -> StartedWrite<u8> with WaitableSet {
     let len = data.len();
-    let ptr = cm_lower_list_u8(data.internal_raw_data_ref(), 0, len) as i32;
+    let ptr = cm_lower_list_u8(&data.internal_raw_data_ref(), 0, len) as i32;
     let packed = builtin::stream_write(handle, ptr, cm_copy_count(len));
     return StartedWrite {
         buffer: cm_copy_buffer(handle, packed, ptr, len, 1),
@@ -542,7 +542,7 @@ internal fn cm_stream_write_raw_all_u8(handle: i32, data: Slice<u8>) -> CopyResu
     if len == 0 {
         return CopyResult::Completed;
     }
-    let ptr = cm_lower_list_u8(data.internal_repr(), data.internal_start(), len) as i32;
+    let ptr = cm_lower_list_u8(&data.internal_repr(), data.internal_start(), len) as i32;
     let mut taken = 0;
     loop {
         let written = cm_stream_write_once(handle, ptr + taken, len - taken);

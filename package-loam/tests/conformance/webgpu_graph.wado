@@ -217,7 +217,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         3,
         2,
     );
-    let held_mask = gpu.compare(Comparison::Gt, &uploaded, &gpu.upload(zero.value()));
+    let held_mask = gpu.compare(Comparison::Gt, &uploaded, &gpu.upload(&zero.value()));
     let read_before = gpu.read_backs();
     let start_zero = full::<WebGpuBackend, i64, [Slots]>(&mut gpu, 0, [1]);
     let alternate = strided_gather::<WebGpuBackend, bool, [Rows, Run, Pair], [Rows, Run, Pair]>(
@@ -234,7 +234,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 
     // Two masks join on the device, read back by nothing.
     let negative = cpu.compare(Comparison::Lt, &cpu_rows, &zero);
-    let held_negative = gpu.compare(Comparison::Lt, &uploaded, &gpu.upload(zero.value()));
+    let held_negative = gpu.compare(Comparison::Lt, &uploaded, &gpu.upload(&zero.value()));
     for let op of [Binary::And, Binary::Or, Binary::Xor] as List<Binary> {
         let read_before_join = gpu.read_backs();
         let joined = gpu.binary(op, &held_mask, &held_negative);
@@ -606,7 +606,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     ] {
         let read = gpu.download(&present);
         println(
-            `attending ${name} ${deviation(&leading(&read, valid).data, &leading(reference.value(), valid).data)}`,
+            `attending ${name} ${deviation(&leading(&read, valid).data, &leading(&reference.value(), valid).data)}`,
         );
     }
 
@@ -927,7 +927,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     let converted = gpu.binary(
         Binary::Add,
         &gpu.convert::<f32, i64, [cases::A]>(&gpu.upload(&wide)),
-        &gpu.upload(ones.value()),
+        &gpu.upload(&ones.value()),
     );
     assert gpu.download(&converted).data == reckoned.value().data;
 

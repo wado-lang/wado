@@ -2,17 +2,16 @@
 // takes no marker, whatever contract `IndexAssign` declares.
 struct Cells { items: List<i32> }
 
-impl IndexValue<i32> for Cells {
+impl Index<i32> for Cells {
     type Output = i32;
-    fn index_value(&self, i: i32) -> i32
+    fn index(&self, i: i32) -> &i32
         contract i < self.items.len()
     {
-        return self.items[i];
+        yield &self.items[i];
     }
 }
 
 impl IndexAssign<i32> for Cells {
-    type Output = i32;
     fn index_assign(&mut self, i: i32, v: i32)
         contract i < self.items.len()
     {
@@ -30,6 +29,6 @@ export fn run() {
 
 __DATA__
 {
-  "compile_error": ":25:5: analysis error: an index assignment takes no `vouched`: the marker vouches for a read",
+  "compile_error": ":24:5: analysis error: an index assignment takes no `vouched`: the marker vouches for a read",
   "compile_errors_contains": ["an index assignment takes no `vouched`"]
 }

@@ -554,7 +554,7 @@ fn lr_continuation_of(lowered_rule: &Rule) -> List<i32> {
 }
 
 fn gen_scan_function(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
-    let header = rule_header(lowered_rule);
+    let header = &rule_header(lowered_rule);
     let name = scan_fn_name(&header.name);
     assert !(lowered_rule matches { LeftRecursive(_) } && header.scan_gate_scope matches { Some(_) }), "`runnable_gate_scope` drops a left-recursive rule's scope, which no wrapper could carry";
     if let Some(scope) = &header.scan_gate_scope {
@@ -622,7 +622,7 @@ fn scan_element_can_match_empty(se: &ScanElement, ctx: &mut EmitContext) -> bool
 /// A rule's scan function. A left-recursive rule's is the family
 /// `gen_scan_lr_functions` emits; every other shape gets one `scan_<rule>`.
 fn gen_scan_function_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext, fn_name: S) {
-    let header = rule_header(lowered_rule);
+    let header = &rule_header(lowered_rule);
     if let LeftRecursive(l) = lowered_rule {
         // ATN-class LR rule: route the scan loop through
         // `atn_lr_loop_decision` (the rule's ATN loop-entry); every scan
@@ -1481,7 +1481,7 @@ fn emit_lr_overlap(
                 seconds.push([] as List<i32>);
                 continue;
             }
-            seconds.push(*lr_alts[lr_dispatch.valid_lr_alts[group[k]]].second_token(*shared_tk));
+            seconds.push(lr_alts[lr_dispatch.valid_lr_alts[group[k]]].second_token(*shared_tk));
         }
         // Compute the sub-conditions before emitting: each local they read is
         // only declared when one of them reads it.
@@ -1584,7 +1584,7 @@ fn gen_scan_pick<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &m
 /// The scan function of every alternative a contested overlap group chooses
 /// between, emitted before the scan that calls them.
 fn gen_group_alt_scan_fns(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
-    let decision = rule_decision(lowered_rule);
+    let decision = &rule_decision(lowered_rule);
     for let group of &decision.groups {
         if group.len() < 2 {
             continue;
@@ -2418,7 +2418,7 @@ fn gen_scan_op_group<S: AsStrSlice>(
         let branch_known = branch_proves(&branches, i);
         let simulated = atn_dec >= 0 && branches[i].alts.len() > 1;
         if simulated {
-            let met = *ctx.decisions.at_site(ge.atn_site);
+            let met = ctx.decisions.at_site(ge.atn_site);
             body.line(`let ${atn_var} = ${atn_predict_call(atn_dec, &met, PickSide::Scan, ctx)};`);
         }
         for let ai of &branches[i].alts {
@@ -2866,7 +2866,7 @@ fn gen_scan_op_elements_in_block<S: AsStrSlice>(
 }
 
 fn gen_parse_fn(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
-    let header = rule_header(lowered_rule);
+    let header = &rule_header(lowered_rule);
     ctx.enter_rule(ctx.rule_index_named(&header.name));
     // The canonical name every other rule (and the public input entry)
     // calls. We emit the rule body under `<canonical>__inner` and wrap it
@@ -2891,7 +2891,7 @@ fn gen_parse_fn(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) 
         rule_takes_min_prec(lowered_rule),
         ctx.current_rule_reads_follow(),
         ctx.settings.trace,
-        &rule_result_type_for(ctx.current_rule_attrs(), ctx),
+        &rule_result_type_for(&ctx.current_rule_attrs(), ctx),
         ctx,
         lr_mid_operand_gated(lowered_rule),
     );
@@ -3013,7 +3013,7 @@ fn gen_rule_entry_wrapper<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
 /// single AltBody whose `fields` drives the struct-literal field
 /// assignments emitted after the alt body.
 fn gen_parse_fn_simple_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext, fn_name: S) {
-    let header = rule_header(lowered_rule);
+    let header = &rule_header(lowered_rule);
     gen_visibility_comment(w, &header.visibility);
     let body = rule_alt_body(lowered_rule, 0).unwrap();
     emit_rule_inner_fn(w, header, ctx, fn_name, |w| gen_alt_body(w, header, body, 0, &header.after_action, ctx));
@@ -3031,11 +3031,11 @@ fn emit_rule_inner_fn<S: AsStrSlice>(
 ) {
     let mut f = parse_fn_spec(fn_name, ctx);
     add_arg_params(&mut f, ctx);
-    set_rule_result_type(&mut f, rule_result_type_for(ctx.current_rule_attrs(), ctx));
+    set_rule_result_type(&mut f, rule_result_type_for(&ctx.current_rule_attrs(), ctx));
     f.set_prunable();
     emit_fn(w, ctx, &f, |w| {
         if ctx.current_rule_emits_vals() {
-            w.line(`let mut vals = ${vals_struct_name(ctx.current_rule_attrs())} {};`);
+            w.line(`let mut vals = ${vals_struct_name(&ctx.current_rule_attrs())} {};`);
         }
         emit_attr_inits(w, ctx);
         emit_arg_stores(w, ctx);
@@ -3058,7 +3058,7 @@ fn emit_seeded_alt_fn(w: &mut CodeWriter, f: &mut FnSpec, ctx: &mut EmitContext,
     if ctx.cursor.lr_cont_in_atom() {
         add_lr_cont_param(f);
     }
-    set_rule_result_type(f, rule_result_type_for(ctx.current_rule_attrs(), ctx));
+    set_rule_result_type(f, rule_result_type_for(&ctx.current_rule_attrs(), ctx));
     emit_fn(w, ctx, f, |w| {
         if ctx.current_rule_emits_vals() {
             w.line("let mut vals = vals;");
@@ -3117,7 +3117,7 @@ fn gen_parse_fn_single_token<S: AsStrSlice>(
 fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext, fn_name: S)
     contract !lowered_rule matches { Simple(_) }, "`gen_parse_fn` emits a `Simple` rule apart"
 {
-    let header = rule_header(lowered_rule);
+    let header = &rule_header(lowered_rule);
     // Rules whose alts are all a single token (e.g. SQLite's 122-keyword
     // `keyword`) use a compact `{ span, token }` struct (see
     // `gen_multi_alt_cst`), built once rather than per alternative.
@@ -3130,7 +3130,7 @@ fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ct
 
     gen_visibility_comment(w, &header.visibility);
 
-    let decision = rule_decision(lowered_rule);
+    let decision = &rule_decision(lowered_rule);
     mark_gated_predicates(lowered_rule, ctx);
     let was_in_atom = ctx.cursor.set_lr_cont_in_atom(lr_mid_operand_gated(lowered_rule));
 
@@ -3266,7 +3266,7 @@ fn gen_picked_rule_alt(
     ctx: &mut EmitContext,
     proven_first: &List<i32>,
 ) {
-    let header = rule_header(lowered_rule);
+    let header = &rule_header(lowered_rule);
     let body = rule_alt_body(lowered_rule, alt_index).unwrap();
     gen_trace_pick(w, header, alt_index, ctx);
     gen_alt_body(w, header, body, alt_index, &NO_AFTER, ctx, proven_first);
@@ -3311,7 +3311,7 @@ fn gen_rule_pick<S: AsStrSlice>(
 }
 
 fn gen_multi_alt_body(w: &mut CodeWriter, side: PickSide, lowered_rule: &Rule, ctx: &mut EmitContext) {
-    let decision = rule_decision(lowered_rule);
+    let decision = &rule_decision(lowered_rule);
     let non_lr_indices = &decision.non_lr_indices;
     let all_pos_sets = &decision.position_first_sets;
     let depth = find_needed_depth(all_pos_sets);
@@ -3391,7 +3391,7 @@ fn enter_alt_label_scope(
     ctx: &mut EmitContext,
     left_operand: Option<String> = null,
 ) -> List<AltBinding> {
-    let outer = *ctx.cursor.alt_bindings();
+    let outer = ctx.cursor.alt_bindings();
     if !ctx.settings.emit_actions {
         return outer;
     }
@@ -3801,7 +3801,7 @@ fn gen_group_atn_pick(
     nc: &mut List<[String, i32]>,
 ) -> String {
     let var = dedup_name("gd_atn", nc);
-    let met = *ctx.decisions.at_site(site);
+    let met = ctx.decisions.at_site(site);
     w.line(`let ${var} = ${atn_predict_call(dec, &met, PickSide::Parse, ctx)};`);
     return var;
 }
@@ -3861,7 +3861,7 @@ fn gen_lr_fn<S: AsStrSlice>(
     if mid_operand_gated {
         add_lr_cont_param(&mut f);
     }
-    set_rule_result_type(&mut f, rule_result_type_for(ctx.current_rule_attrs(), ctx));
+    set_rule_result_type(&mut f, rule_result_type_for(&ctx.current_rule_attrs(), ctx));
     emit_fn(
         w,
         ctx,
@@ -3882,10 +3882,10 @@ fn gen_lr_fn<S: AsStrSlice>(
                 let entry_needs_mut = ctx.settings.emit_actions
                     && (rule.init_action matches { Some(_) }
                         || rule.after_action matches { Some(_) }
-                        || rule_threads_args(ctx.current_rule_attrs())
+                        || rule_threads_args(&ctx.current_rule_attrs())
                         || rule_has_attr_inits(ctx));
                 let mut_kw = if entry_needs_mut { "mut " } else { "" };
-                w.line(`let ${mut_kw}vals = ${vals_struct_name(ctx.current_rule_attrs())} {};`);
+                w.line(`let ${mut_kw}vals = ${vals_struct_name(&ctx.current_rule_attrs())} {};`);
             }
             let left_operand_text = lr_alts.iter_ref().any(|a| ctx.captures_span(&a.prefix_self_ref.name));
             emit_span_capture(w, ctx, left_operand_text);
@@ -3937,7 +3937,7 @@ fn gen_lr_fn<S: AsStrSlice>(
             w.line("let _sk = p.peek_kind();");
             if loop_dec >= 0 {
                 w.line("let _lrc_at = p.pos;");
-                let met = *ctx.decisions.at_lr_loop(ctx.cursor.current_rule_index());
+                let met = ctx.decisions.at_lr_loop(ctx.cursor.current_rule_index());
                 if !met.is_empty() {
                     w.line("let mut _lrc_verdict: [i32, bool] = [-1, false];");
                     gen_kept_lines(
@@ -4106,7 +4106,7 @@ fn gen_lr_loop_check(w: &mut CodeWriter, decision: i32, ctx: &mut EmitContext, a
         _::IterationStart => "_lrc_at",
         _::Exit => "p.pos",
     };
-    let met = *ctx.decisions.at_lr_loop(ctx.cursor.current_rule_index());
+    let met = ctx.decisions.at_lr_loop(ctx.cursor.current_rule_index());
     ctx.cursor.note_ref(&ATN_VERIFIED);
     if met.is_empty() {
         let call = atn_verified_call(decision, AtnPicker::LrLoop, ctx.atn_arg(), "&p.kinds", pos, "min_prec", `${edge}`);
@@ -4154,7 +4154,7 @@ fn emit_lr_branch_body<S: AsStrSlice>(
     let emits_vals = ctx.current_rule_emits_vals();
     if emits_vals {
         w.line(`let ${lr.prefix_self_ref.name} = _lr_acc;`);
-        w.line(`let mut vals = ${vals_struct_name(ctx.current_rule_attrs())} {};`);
+        w.line(`let mut vals = ${vals_struct_name(&ctx.current_rule_attrs())} {};`);
         emit_attr_inits(w, ctx);
         capture_left_operand(w, &lr.prefix_self_ref.name, ctx);
     }
@@ -4619,7 +4619,7 @@ fn optional_asks_simulator(non_greedy: bool, atn_decides: bool, gate_caller_foll
 fn atn_repeat_pick(ctx: &mut EmitContext, site: i32, non_greedy: bool, side: PickSide) -> [String, i32] {
     let decision = ctx.plan.atn_decision_site(site);
     assert decision >= 0, "a repeat the simulator decides marked the grammar as needing the ATN, which numbers every repeat's decision";
-    let met = *ctx.decisions.at_site(site);
+    let met = ctx.decisions.at_site(site);
     return [atn_predict_call(decision, &met, side, ctx), if non_greedy { 1 } else { 0 }];
 }
 
@@ -4759,9 +4759,9 @@ fn gen_prequel_action<S: AsStrSlice>(
     // A prequel stands outside every alternative: `@init` runs before any label
     // binds, and `@after` reaches one only through the captures the rule's
     // value struct keeps.
-    let outer = *ctx.cursor.alt_bindings();
+    let outer = ctx.cursor.alt_bindings();
     ctx.cursor.set_alt_bindings(if at_entry {
-        unmatched_bindings(ctx.current_rule_attrs());
+        unmatched_bindings(&ctx.current_rule_attrs());
     } else {
         after_label_bindings(ctx);
     });
@@ -4791,7 +4791,7 @@ fn prequel_expected_names<S: AsStrSlice>(rule_name: S, at_entry: bool, ctx: &mut
     if !at_entry {
         return ctx.vocabulary.render_expected(&follow);
     }
-    let rule = ctx.rule_named(rule_name);
+    let rule = &ctx.rule_named(rule_name);
     if rule.nullable {
         return ctx.vocabulary.render_expected(&union_kind_arrays(&rule.first, &follow));
     }
@@ -5006,7 +5006,7 @@ fn gen_op_optional_with_shape_lookahead_storable(
             // every shape branch runs them; only the element is conditional.
             gen_alt_actions_at(w, &body.actions, i, ctx);
             if entry.positions.contains(&i) {
-                gen_op(w, shape_present_op(&body.ops[i]), ctx, &mut nc);
+                gen_op(w, &shape_present_op(&body.ops[i]), ctx, &mut nc);
             }
         }
         gen_alt_actions_at(w, &body.actions, body.ops.len(), ctx);
@@ -5022,9 +5022,10 @@ fn gen_op_optional_with_shape_lookahead_storable(
 /// the parse takes the body without deciding again.
 fn shape_present_op(op: &Op) -> &Op {
     if let Repeat(r) = op && r.kind matches { _::Optional } {
-        return &r.body;
+        yield &r.body;
+    } else {
+        yield op;
     }
-    return op;
 }
 
 /// Bump `name_counts` for a leaf `Op` exactly the way lower did, by
@@ -5440,7 +5441,7 @@ fn optional_entry_yielding<S: AsStrSlice>(
     }
     let verdict = dedup_name("opt_enter", nc);
     w.line(`let mut ${verdict}: bool = ${entry};`);
-    let lr_suffix = *ctx.cursor.lr_continuation();
+    let lr_suffix = ctx.cursor.lr_continuation();
     let exit_admits = repeat_exit_admits(ctx, &r.exit, "&p.kinds", "p.pos");
     let contested = if lr_suffix.is_empty() {
         exit_admits;
@@ -5497,7 +5498,7 @@ fn continuation_resumes_at<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     at: S2,
 ) -> String {
     let resumes = repeat_continuation_yields(ctx, after_iteration, tokens, &at);
-    let lr_suffix = *ctx.cursor.lr_continuation();
+    let lr_suffix = ctx.cursor.lr_continuation();
     if lr_suffix.is_empty() {
         return resumes;
     }
@@ -7310,7 +7311,7 @@ fn gen_group_branch_body(
 /// reads it. A table holds no predicate, so a loop that meets one asks the
 /// simulator.
 fn lr_decision_call(ctx: &mut EmitContext, decision: i32, side: PickSide) -> String {
-    let met = *ctx.decisions.at_lr_loop(ctx.cursor.current_rule_index());
+    let met = ctx.decisions.at_lr_loop(ctx.cursor.current_rule_index());
     if !met.is_empty() {
         let gates = atn_decision_gates(&met, ctx, side matches { _::Scan });
         return atn_gated_predict_call(decision, &gates, side, ctx, GatedDfa::Skip);
@@ -7743,7 +7744,7 @@ fn emit_scan_tournament<S: AsStrSlice, S1: AsStrSlice>(
     // runs its last alternative untested, which holds only while some
     // alternative always matches.
     let guard_pick = fall_through_on_no_match
-        || sorted_indices.iter_ref().any(|idx| ctx.alt_has_gate(rule_alt_actions(rule, *idx)));
+        || sorted_indices.iter_ref().any(|idx| ctx.alt_has_gate(&rule_alt_actions(rule, *idx)));
     let fallback = if guard_pick || ctx.settings.trace { -1 } else { sorted_indices[sorted_indices.len() - 1] };
     emit_scan_tournament_winner(w, sorted_indices, rule, &rule_display, ctx, fallback);
     if guard_pick {
@@ -7864,7 +7865,7 @@ fn gen_shadow_block<S: AsStrSlice>(w: &mut CodeWriter, guard: S, body: CodeWrite
 /// checks the gate itself. Either way its predicate is marked gated, so the
 /// body drops its inline guard; only a gate the tournament writes is rendered.
 fn tournament_gate(rule: &Rule, idx: i32, ctx: &mut EmitContext) -> Option<String> {
-    let actions = rule_alt_actions(rule, idx);
+    let actions = &rule_alt_actions(rule, idx);
     if !ctx.alt_has_gate(actions) {
         return null;
     }
@@ -7922,7 +7923,7 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
                 assert !in_scan || ctx.plan.needs_atn, "a scan picks through the ATN only where every scan takes its state by `&mut`";
                 let numbers = rule_decision(rule).slots_of(sorted_indices);
                 let rule_index = ctx.cursor.current_rule_index();
-                let met = *ctx.decisions.at_rule(rule_index);
+                let met = ctx.decisions.at_rule(rule_index);
                 let dec = ctx.plan.atn_rule_body_decision(rule_index);
                 let gates = atn_decision_gates(&met, ctx, side matches { _::Scan });
                 w.line(`let _atn_alt = ${atn_gated_predict_call(dec, &gates, side, ctx, GatedDfa::First)};`);
@@ -8079,7 +8080,7 @@ fn gen_multi_alt_body_alt<S: AsStrSlice>(
     ctx: &mut EmitContext,
     fn_name: S,
 ) {
-    let decision = rule_decision(lowered_rule);
+    let decision = &rule_decision(lowered_rule);
     let non_lr_indices = &decision.non_lr_indices;
     emit_pick_kind_read(w, side);
 
@@ -8140,7 +8141,7 @@ fn gen_multi_alt_body_alt<S: AsStrSlice>(
 /// names gated.
 fn side_gate(side: PickSide, rule: &Rule, idx: i32, ctx: &mut EmitContext) -> String {
     return match side {
-        _::Parse => alt_gate_condition(rule_alt_actions(rule, idx), ctx),
+        _::Parse => alt_gate_condition(&rule_alt_actions(rule, idx), ctx),
         _::Scan => rule_alt_scan_body(rule, idx).unwrap().gate_cond,
     };
 }
@@ -8149,7 +8150,7 @@ fn side_gate(side: PickSide, rule: &Rule, idx: i32, ctx: &mut EmitContext) -> St
 /// registering it.
 fn side_has_gate(side: PickSide, rule: &Rule, idx: i32, ctx: &EmitContext) -> bool {
     return match side {
-        _::Parse => ctx.alt_has_gate(rule_alt_actions(rule, idx)),
+        _::Parse => ctx.alt_has_gate(&rule_alt_actions(rule, idx)),
         _::Scan => !rule_alt_scan_body(rule, idx).unwrap().gate_cond.is_empty(),
     };
 }
@@ -8185,7 +8186,7 @@ fn gen_pick_alt(
 /// What a rule does when no alternative's test admits the lookahead.
 fn emit_no_alternative(w: &mut CodeWriter, side: PickSide, lowered_rule: &Rule, ctx: &mut EmitContext) {
     match side {
-        _::Parse => gen_error_fallback(w, rule_header(lowered_rule), ctx),
+        _::Parse => gen_error_fallback(w, &rule_header(lowered_rule), ctx),
         _::Scan => w.line("return -1;"),
     }
 }

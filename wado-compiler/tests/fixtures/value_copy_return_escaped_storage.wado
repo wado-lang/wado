@@ -51,13 +51,13 @@ fn via_select(sink: &mut List<&List<i32>>, flag: bool) -> List<i32> {
 // A closure's `$call` hands back what the closure captured.
 #[inline(never)]
 fn apply(f: fn() -> &List<i32>) -> &List<i32> {
-    return f();
+    yield f();
 }
 
 #[inline(never)]
 fn via_closure_result(sink: &mut List<&List<i32>>) -> List<i32> {
     let a: List<i32> = [1];
-    sink.push(apply(|| &a));
+    sink.push(&apply(|| &a));
     return a;
 }
 

@@ -297,7 +297,7 @@ impl ReadInto {
         return ReadInto { ptr: 0, room: 0, lending: null };
     }
 
-    /// The `room` bytes at `ptr`, lent while `*lending` holds. Only a byte
+    /// The `room` bytes at `ptr`, lent while `lending.value` holds. Only a byte
     /// stream's read takes it.
     internal fn lent(ptr: i32, room: i32, lending: Shared<bool>) -> ReadInto
         contract ptr != 0
@@ -309,7 +309,7 @@ impl ReadInto {
     /// the bytes the copy owns there: none of lent memory.
     internal fn landing(&self, room: i32) -> [i32, i32, i32] {
         if let Some(lending) = self.lending {
-            assert *lending, "a lent destination is written only while it is lent";
+            assert lending.value, "a lent destination is written only while it is lent";
             return [self.ptr, i32::min(room, self.room), 0];
         }
         return [builtin::realloc(0, 0, 1, room), room, room];

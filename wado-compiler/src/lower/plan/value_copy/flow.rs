@@ -1334,7 +1334,9 @@ impl<'p, 'a> Body<'p, 'a> {
                 None
             }
             TirStmtKind::Expr(e) => self.eval(e),
-            TirStmtKind::Return { value: Some(value) } | TirStmtKind::TaskReturn { value } => {
+            TirStmtKind::Return { value: Some(value) }
+            | TirStmtKind::Yield { value }
+            | TirStmtKind::TaskReturn { value } => {
                 if let Some(v) = self.eval(value) {
                     self.g.copy(v, self.result);
                 }

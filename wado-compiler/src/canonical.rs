@@ -209,6 +209,10 @@ impl CmFuturePayload {
     }
 }
 
+/// The `cm_name` of a resource's drop operation, which wado-from-idl declares
+/// on every affine resource.
+pub(crate) const RESOURCE_DROP: &str = "resource-drop";
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CanonicalIntrinsic {
     StreamNew(CmStreamPayload),
@@ -317,6 +321,16 @@ impl CanonicalIntrinsic {
     #[must_use]
     pub fn returns_discarded_result(&self) -> bool {
         matches!(self, Self::FutureCancelWrite(_))
+    }
+
+    /// Whether `base` is the payload-less name of an intrinsic that ends the
+    /// handle it takes. [`RESOURCE_DROP`] is not one: what it names depends on
+    /// the resource.
+    pub fn names_handle_end(base: &str) -> bool {
+        // Any payload does, since none changes what the operation is.
+        Self::from_import_name(base)
+            .or_else(|| Self::future_op(base, CmFuturePayload::Trailers))
+            .is_some_and(|intrinsic| intrinsic.ends_handle())
     }
 
     /// Whether the intrinsic ends the handle it takes.

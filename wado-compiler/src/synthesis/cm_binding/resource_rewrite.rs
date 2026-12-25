@@ -27,7 +27,7 @@ use crate::tir::{
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
 
-use crate::canonical::{CanonicalIntrinsic, CmDecl, CmStreamPayload};
+use crate::canonical::{CanonicalIntrinsic, CmDecl, CmStreamPayload, RESOURCE_DROP};
 use crate::synthesis::common::{
     affine_handle, alloc_named_local, assign, binary, block, break_stmt, builtin_call, cast,
     cm_canonical_call, convert, entry_call, expr_stmt, i32_const, i64_const, if_stmt,
@@ -1877,10 +1877,6 @@ impl CmMethodRewriter<'_> {
     }
 }
 
-/// The `cm_name` of a resource's drop operation, which wado-from-idl declares
-/// on every affine resource.
-pub(crate) const RESOURCE_DROP: &str = "resource-drop";
-
 /// The Component Model declaration of the resource `resource_type`.
 fn resource_decl(
     resource_type: TypeId,
@@ -1901,7 +1897,8 @@ fn resource_decl(
 
 /// `resource.drop()` on a resource of type `resource_type`: the call a user
 /// writes, which the dispatch rewrite routes to an installed handler and this
-/// pass binds otherwise. A scope-exit drop is one (WEP: Affine Types).
+/// pass binds otherwise, a stream or future end's once its payload is known. A
+/// scope-exit drop is one (WEP: Affine Types).
 pub(crate) fn resource_drop_call(
     resource: TirExpr,
     resource_type: TypeId,
@@ -1910,56 +1907,24 @@ pub(crate) fn resource_drop_call(
     let head = tt.representation_head(resource_type);
     let def = tt.nominal_def(head).expect("a resource is declared");
     let mut info = LocalMethodName::new(tt.fq_base_type_name(head), None, "drop".to_string());
-    info.cm_name = Some(RESOURCE_DROP.to_string());
-    drop_call(resource, tt.def_module(def), info)
-}
-
-/// The call of the `drop` that `info` names, declared in `module`.
-fn drop_call(receiver: TirExpr, module: &ModuleSource, info: LocalMethodName) -> TirExpr {
+    if let Some(type_args) = tt.generic_type_args(head) {
+        let type_args: Vec<_> = type_args.iter().map(|arg| tt.fq_type_name(*arg)).collect();
+        info = info.with_struct_type_args(&type_args);
+    }
+    let cm_name = tt.resource_drop_cm_name(def).unwrap_or(RESOURCE_DROP);
+    info.cm_name = Some(cm_name.to_string());
     let func = FunctionRef {
-        module_source: module.clone(),
+        module_source: tt.def_module(def).clone(),
         name: info.to_mangled_name(),
         template: None,
         monomorph_info: None,
         method_info: Some(info),
     };
     TirExpr::new(
-        TirExprKind::method_call(receiver, func, vec![], vec![]),
+        TirExprKind::method_call(resource, func, vec![], vec![]),
         TypeTable::UNIT,
         synth_span(),
     )
-}
-
-/// `end.drop()` on a stream or future end of type `end_type`: the call a user
-/// writes, which this pass binds once the end's payload is known. A scope-exit
-/// drop is one (WEP: Affine Types).
-pub(crate) fn end_drop_call(end: TirExpr, end_type: TypeId, tt: &TypeTable) -> TirExpr {
-    let head = peel_newtypes(tt, end_type);
-    let is = |item| tt.is_compiler_item_type(head, item);
-    let cm_name = if is(CompilerItem::Stream) {
-        "stream-drop-readable"
-    } else if is(CompilerItem::StreamWritable) {
-        "stream-drop-writable"
-    } else if is(CompilerItem::Future) {
-        "future-drop-readable"
-    } else {
-        assert!(
-            is(CompilerItem::FutureWritable),
-            "a generic resource is a stream or future end"
-        );
-        "future-drop-writable"
-    };
-    let def = tt.nominal_def(head).expect("an end is a declared resource");
-    let type_args: Vec<_> = tt
-        .generic_type_args(head)
-        .expect("an end names its payload")
-        .iter()
-        .map(|arg| tt.fq_type_name(*arg))
-        .collect();
-    let mut info = LocalMethodName::new(tt.fq_base_type_name(head), None, "drop".to_string())
-        .with_struct_type_args(&type_args);
-    info.cm_name = Some(cm_name.to_string());
-    drop_call(end, tt.def_module(def), info)
 }
 
 /// Drop and cancel are the canonical import itself, so the parameterized name

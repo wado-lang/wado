@@ -32,7 +32,7 @@ use {
     strided_gather,
     written_at,
 } from "../../src/runtime/hlo.wado";
-use { Attention, CpuBackend, CpuTensor, Holds, Tensor } from "../../src/runtime/tensor.wado";
+use { Attention, CpuBackend, CpuTensor, Float, Holds, Tensor } from "../../src/runtime/tensor.wado";
 use { HostWeight } from "../../src/runtime/weight.wado";
 
 struct A {
@@ -587,6 +587,46 @@ test "dot_general reads a right operand whose contracting axis is last in place"
     let y: CpuTensor<f32, [A, C]> = g.dot_general(&lhs, &rhs, &dims);
     assert y.value().extents == [1, 2] as List<i32>;
     assert y.value().data == [6.0, 8.0] as List<f32>;
+}
+
+/// Holds the product by a weight `CpuBackend` keeps, of a value and of another
+/// weight, to the product of the values. The weight on the right is 90 elements under
+/// `extents`, whose axis `contracting` of extent 5 is summed.
+fn assert_kept_product<E: Float + Eq>(extents: List<i32>, contracting: i32) {
+    let g = &mut CpuBackend {};
+    let lhs = cpu(Tensor::<E, [A, B]> {
+        data: factors(10),
+        extents: [2, 5],
+    });
+    let weight = Tensor::<E, [C, D]> { data: factors(90), extents };
+    let kept = CpuTensor::<E, [C, D]>::Kept(g.kept_weight(HostWeight::of(&weight)));
+    let dims = DotDims {
+        lhs_batch: [],
+        rhs_batch: [],
+        lhs_contracting: [1],
+        rhs_contracting: [contracting],
+    };
+    let decoding = &mut CpuBackend {};
+    let expected: CpuTensor<E, [A, D]> = decoding.dot_general(&lhs, &cpu(weight), &dims);
+    let left = CpuTensor::<E, [A, B]>::Kept(g.kept_weight(HostWeight::of(&lhs.value())));
+    for let a of [lhs, left] as List<CpuTensor<E, [A, B]>> {
+        let y: CpuTensor<E, [A, D]> = g.dot_general(&a, &kept, &dims);
+        assert y.value().extents == expected.value().extents;
+        assert y.value().data == expected.value().data;
+    }
+}
+
+/// `count` elements that vary along every axis they are laid out under.
+fn factors<E: Float>(count: i32) -> List<E> {
+    return (0..<count).into_iter().map(|i| E::from_f32((i * i % 23) as f32 - 7.5)).collect();
+}
+
+test "dot_general by a weight CpuBackend keeps is the product by its value" {
+    // By columns the 18 go past a run of 16, and by rows the 5 past one of 4.
+    assert_kept_product::<f32>([5, 18], 0);
+    assert_kept_product::<f32>([18, 5], 1);
+    assert_kept_product::<bf16>([5, 18], 0);
+    assert_kept_product::<bf16>([18, 5], 1);
 }
 
 /// The table `gather` reads in its tests, `[3, 2]`.
@@ -1155,13 +1195,13 @@ test "the attention composite decomposes to what the direct attention computes" 
             extents: [positions, half],
         });
         let want = attended_directly::<Bt, St, Qt, Kt, Ht, Pt, Tt, Dt, Pos, Half, Bt, Ht>(
-            q.value(),
-            k.value(),
-            v.value(),
-            past_k.value(),
-            past_v.value(),
-            Option::Some(cos.value()),
-            Option::Some(sin.value()),
+            &q.value(),
+            &k.value(),
+            &v.value(),
+            &past_k.value(),
+            &past_v.value(),
+            Option::Some(&cos.value()),
+            Option::Some(&sin.value()),
             null,
             &options,
         );

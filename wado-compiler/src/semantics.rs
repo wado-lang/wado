@@ -899,16 +899,10 @@ impl Semantics {
         self.iter_live(ModuleSemantics::COERCIONS).map(|(id, _)| id)
     }
 
-    /// Whether the `for let v of &mut xs` at `id` walks `xs` by index, storing
-    /// each element back at the end of its turn.
+    /// Whether the `for let v of &mut xs` at `id` walks `xs` by index, lending
+    /// each element to its turn.
     pub(crate) fn walks_by_index(&self, id: AstId) -> bool {
         self.fact_at(ModuleSemantics::FOR_OF_INDEX_WALKS, id)
-            .is_some()
-    }
-
-    /// Whether `IndexAssign` stores back what the subscript at `id` writes.
-    pub(crate) fn stores_element_back(&self, id: AstId) -> bool {
-        self.fact_at(ModuleSemantics::INDEX_ASSIGN_DISPATCH, id)
             .is_some()
     }
 

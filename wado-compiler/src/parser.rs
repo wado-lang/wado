@@ -33,7 +33,7 @@ use crate::lexer::{
     lex_interpolation,
 };
 use crate::name::{contract_holder_name, namespaced_name, repeat_pack_name};
-use crate::syntax::statement_keyword_name_message;
+use crate::syntax::{is_statement_keyword, statement_keyword_name_message};
 use crate::token::{Position, Quote, Span, TemplateTokenPart, Token, TokenKind, TokenKind as T};
 use crate::{ast, format_spec, hashmap};
 use std::sync::Arc;
@@ -3206,8 +3206,8 @@ impl Parser {
             return self.parse_let_stmt();
         }
 
-        if self.at_resume() {
-            return self.parse_resume_stmt();
+        if let Some(keyword) = self.at_statement_keyword() {
+            return self.parse_handover_stmt(keyword);
         }
 
         match self.peek_kind() {
@@ -5212,10 +5212,12 @@ impl Parser {
 
         // Handle identifiers and contextual keywords (flags, type)
         if let Some(name) = self.peek_kind().as_ident_name() {
-            if name == "resume" {
+            if is_statement_keyword(name) {
                 return Err(self.error_at_span(
                     start_span,
-                    "`resume` is a statement and has no value; write `resume value;` on its own",
+                    &format!(
+                        "`{name}` is a statement and has no value; write `{name} value;` on its own"
+                    ),
                 ));
             }
             let name = name.to_string();
@@ -5603,34 +5605,44 @@ impl Parser {
         })
     }
 
-    /// Whether the next token is the contextual keyword `resume`. The lexer
-    /// hands it over as an identifier, and no name can spell it.
-    fn at_resume(&self) -> bool {
-        self.peek_kind().as_ident_name() == Some("resume")
+    /// The [`STATEMENT_KEYWORDS`] entry the next token is. The lexer hands one
+    /// over as an identifier, and no name can spell it.
+    ///
+    /// [`STATEMENT_KEYWORDS`]: crate::syntax::STATEMENT_KEYWORDS
+    fn at_statement_keyword(&self) -> Option<ReturnKeyword> {
+        let name = self.peek_kind().as_ident_name()?;
+        [ReturnKeyword::Resume, ReturnKeyword::Yield]
+            .into_iter()
+            .find(|keyword| keyword.as_str() == name)
     }
 
-    /// Parse `resume value;`. Valid only inside an effect handler method body;
-    /// the elaborator is responsible for that check.
-    fn parse_resume_stmt(&mut self) -> ParseResult<Stmt> {
+    /// Parse `resume value;` or `yield value;`. The elaborator checks where
+    /// each may stand.
+    fn parse_handover_stmt(&mut self, keyword: ReturnKeyword) -> ParseResult<Stmt> {
         let start_span = self.peek().span;
         let id = self.alloc_ast_id();
-        let value = self.parse_resume_value(true)?;
+        let value = self.parse_handover_value(keyword, true)?;
         let end_span = self.expect_stmt_separator(value.span())?;
         Ok(Stmt::Return(ReturnStmt {
             id,
-            keyword: ReturnKeyword::Resume,
+            keyword,
             value: Some(value),
             span: start_span.merge(&end_span),
         }))
     }
 
-    /// Consume `resume` and the value it requires. `recovering` is what
+    /// Consume `keyword` and the value it requires. `recovering` is what
     /// `return` does in the same position: a statement recovers from a broken
     /// value, a match arm does not.
-    fn parse_resume_value(&mut self, recovering: bool) -> ParseResult<Expr> {
+    fn parse_handover_value(
+        &mut self,
+        keyword: ReturnKeyword,
+        recovering: bool,
+    ) -> ParseResult<Expr> {
+        let keyword = keyword.as_str();
         let start_span = self.peek().span;
         self.mark_contextual_keyword(start_span);
-        self.advance(); // consume `resume` ident
+        self.advance();
         let before = self.pos;
         let value_start = self.peek().span;
         let result = if recovering {
@@ -5642,8 +5654,8 @@ impl Parser {
             Err(err) if err.span.start == value_start.start => Err(self.error_at_span(
                 start_span,
                 &format!(
-                    "`resume` takes a value; {}",
-                    statement_keyword_name_message("resume")
+                    "`{keyword}` takes a value; {}",
+                    statement_keyword_name_message(keyword)
                 ),
             )),
             Err(err) if !recovering => Err(err),
@@ -5712,13 +5724,13 @@ impl Parser {
             // Block body: `{ ... }`
             let block = self.parse_block()?;
             Expr::Block(Box::new(block))
-        } else if self.check(&TokenKind::Return) || self.at_resume() {
-            // `return expr` or `resume expr` as an arm, wrapped in a synthetic
-            // block. The comma/closing brace terminates the arm; no semicolon
-            // needed.
+        } else if self.check(&TokenKind::Return) || self.at_statement_keyword().is_some() {
+            // `return expr`, `resume expr` or `yield expr` as an arm, wrapped in
+            // a synthetic block. The comma/closing brace terminates the arm; no
+            // semicolon needed.
             let ret_start = self.peek().span;
-            let (keyword, value) = if self.at_resume() {
-                (ReturnKeyword::Resume, Some(self.parse_resume_value(false)?))
+            let (keyword, value) = if let Some(keyword) = self.at_statement_keyword() {
+                (keyword, Some(self.parse_handover_value(keyword, false)?))
             } else {
                 self.advance(); // consume 'return'
                 let value = if self.check(&TokenKind::Comma) || self.check(&TokenKind::RBrace) {
@@ -7021,9 +7033,9 @@ impl Parser {
         //   - A full type: `List<String>`, `i32`, `V`, etc. → parse with parse_type()
         //
         // Only bounded type params are added to type_params. Params without bounds are either
-        // concrete types (like `i32` in `impl IndexValue<i32>`) or bare type params handled by
+        // concrete types (like `i32` in `impl Index<i32>`) or bare type params handled by
         // the elaborator. Adding bare params would shift the index of real type params, breaking
-        // associated type resolution (e.g., `type Output = T` for `impl IndexValue<i32> for List<T>`).
+        // associated type resolution (e.g., `type Output = T` for `impl Index<i32> for List<T>`).
         let start_span = self.peek().span;
         let name = self.consume_ident()?;
         self.advance(); // consume '<'
@@ -11092,8 +11104,12 @@ line 2
     #[test]
     fn recovery_return_value_keeps_statement() {
         // `return a + ;` — the return survives, keeping the partial `a + <error>`.
-        // `resume` is the same statement and recovers the same way.
-        for keyword in [ReturnKeyword::Return, ReturnKeyword::Resume] {
+        // `resume` and `yield` are the same statement and recover the same way.
+        for keyword in [
+            ReturnKeyword::Return,
+            ReturnKeyword::Resume,
+            ReturnKeyword::Yield,
+        ] {
             let source = format!("fn f() -> i32 {{\n    {} a + ;\n}}\n", keyword.as_str());
             let (module, errors) = parse_recovering(&source);
             assert!(!errors.is_empty());

@@ -54,7 +54,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(22)
 
-type "functype//./opt_licm_mut_ref_unwritten_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(23)
+
+type "functype//./opt_licm_mut_ref_unwritten_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -67,6 +69,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 fn "./opt_licm_mut_ref_unwritten_field.wado/increment_scale"(c) {
     c.scale = c.scale + 1;
@@ -75,7 +78,7 @@ fn "./opt_licm_mut_ref_unwritten_field.wado/increment_scale"(c) {
 fn "./opt_licm_mut_ref_unwritten_field.wado/run"() with Stdout {
     let sum: i32;
     let i: i32;
-    let $licm_threshold_122: i32;
+    let $licm_threshold_128: i32;
     let tens: i32;
     let x: i64;
     let q: u64;
@@ -85,12 +88,12 @@ fn "./opt_licm_mut_ref_unwritten_field.wado/run"() with Stdout {
     config = struct.new "./opt_licm_mut_ref_unwritten_field.wado//Config" { threshold: black_box(100), scale: 2 };
     sum = 0;
     i = 0;
-    $licm_threshold_122 = config.threshold;
+    $licm_threshold_128 = config.threshold;
     b0: block {
         l1: loop {
             break_if b0 i >= 5;
             "./opt_licm_mut_ref_unwritten_field.wado/increment_scale"(config);
-            sum = sum + (($licm_threshold_122 * i) + config.scale);
+            sum = sum + (($licm_threshold_128 * i) + config.scale);
             i = i + 1;
             continue l1;
         };
@@ -166,22 +169,22 @@ fn "./opt_licm_mut_ref_unwritten_field.wado/run"() with Stdout {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_16, i);
         }
-        $licm_threshold_122 = out_16.used;
+        $licm_threshold_128 = out_16.used;
         out_16.used = i;
-        builtin::array_set<u8>(out_16.repr, $licm_threshold_122, 45);
+        builtin::array_set<u8>(out_16.repr, $licm_threshold_128, 45);
     } else {
     }
     if @unlikely(local.tee i(out_16.used + sum) > builtin::array_len(out_16.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_16, i);
     }
-    $licm_threshold_122 = out_16.used;
+    $licm_threshold_128 = out_16.used;
     out_16.used = i;
     arr = out_16.repr;
-    sum = $licm_threshold_122 + sum;
+    sum = $licm_threshold_128 + sum;
     b24: block {
         l25: loop {
-            break_if b24 (sum - $licm_threshold_122) < 2;
+            break_if b24 (sum - $licm_threshold_128) < 2;
             tens = local.tee i(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, sum - 1, (48 + i) - (tens * 10));
             builtin::array_set<u8>(arr, sum - 2, 48 + tens);
@@ -190,8 +193,8 @@ fn "./opt_licm_mut_ref_unwritten_field.wado/run"() with Stdout {
             continue l25;
         };
     };
-    if sum > $licm_threshold_122 {
-        builtin::array_set<u8>(arr, $licm_threshold_122, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if sum > $licm_threshold_128 {
+        builtin::array_set<u8>(arr, $licm_threshold_128, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_42: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_42;
@@ -199,9 +202,9 @@ fn "./opt_licm_mut_ref_unwritten_field.wado/run"() with Stdout {
     sum = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     i = builtin::i32_wrap_i64(x >> 32_i64);
     sum = "./opt_licm_mut_ref_unwritten_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $licm_threshold_122(out_16.used) + 1)), 0, out_16.repr, 0, $licm_threshold_122);
-    builtin::array_set<u8>(arr, $licm_threshold_122, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"(i, arr, $licm_threshold_122 + 1));
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $licm_threshold_128(out_16.used) + 1)), 0, out_16.repr, 0, $licm_threshold_128);
+    builtin::array_set<u8>(arr, $licm_threshold_128, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"(i, arr, $licm_threshold_128 + 1));
     "wasi/stream-drop-writable"(i);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(sum);
 }
@@ -270,6 +273,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_32: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -282,10 +286,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;

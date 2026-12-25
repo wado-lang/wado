@@ -995,8 +995,43 @@ impl FunctionTranslator<'_, '_> {
                 op: TirUnaryOp::Deref,
                 expr: inner,
             } => self.try_boxing_deref(inner, expr.type_id, expr.span),
+            TirExprKind::Call { func, args, .. } if func.is_builtin_named("array_get_ref") => {
+                self.element_borrow(args, expr.type_id, expr.span)
+            }
             _ => None,
         }
+    }
+
+    /// `array_get_ref(array, index)` as `&array_get_value(array, index)`, so
+    /// the optimizer knows one read of an element. `None` where the slot is the
+    /// cell the reference names, which only the builtin reaches.
+    fn element_borrow(
+        &self,
+        args: &CallArgs<CallArg>,
+        ref_type: tir::TypeId,
+        span: Span,
+    ) -> Option<ExprId> {
+        let (element, boxed) = {
+            let table = self.base.type_table.borrow();
+            let element = (table.referent(ref_type)).expect("the builtin lends an element");
+            if table.boxes_slot(element) {
+                return None;
+            }
+            (element, table.is_boxed_reference_target(element))
+        };
+        let args = args.iter().map(|arg| arg.expr.clone()).collect();
+        let mut value = builtin_call("array_get_value", args, element);
+        value.span = span;
+        let value: Operand = self.convert_expr(&value).into();
+        Some(if boxed {
+            self.new_cell(value, ref_type, span)
+        } else {
+            let kind = ExprKind::Unary {
+                op: nir::NirUnaryOp::Ref,
+                expr: value,
+            };
+            self.alloc_expr(kind, ref_type, span)
+        })
     }
 
     /// `isolated`: whether a write into the place while the reference lives
@@ -1048,7 +1083,7 @@ impl FunctionTranslator<'_, '_> {
             // hold a copy, so a write through it would be lost (`|| n.bump()`
             // on a mut-captured `i32`), and an affine variant's slot would be
             // detached. A `&mut` taken where the elaborator reaches the slot
-            // through `IndexRef`'s `&` stays a `&mut`, so nothing downstream
+            // through `Index`'s `&` stays a `&mut`, so nothing downstream
             // reads its write as one through a `&`.
             (
                 PlaceRef::Storage,
@@ -1982,9 +2017,9 @@ impl FunctionTranslator<'_, '_> {
             TirStmtKind::Return { value } => StmtKind::Return {
                 value: value.as_ref().map(|v| self.convert_returned_operand(v)),
             },
-            TirStmtKind::TaskReturn { .. } => unreachable!(
-                "TirStmtKind::TaskReturn should be eliminated by synthesis::cm_binding before lower::translate runs"
-            ),
+            TirStmtKind::TaskReturn { .. } | TirStmtKind::Yield { .. } => {
+                unreachable!("synthesis and `projection` run before this phase")
+            }
             TirStmtKind::If {
                 condition,
                 then_block,

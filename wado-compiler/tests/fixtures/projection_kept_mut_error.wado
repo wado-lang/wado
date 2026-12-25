@@ -1,0 +1,22 @@
+// A `&mut` cannot outlive the statement whose use the projection finishes after.
+
+struct Cell { n: i32, log: List<i32> }
+
+impl Cell {
+    fn logged(&mut self) -> &mut List<i32> {
+        yield &mut self.log;
+        self.n += 1;
+    }
+}
+
+test {
+    let mut c = Cell { n: 1, log: [] };
+    let kept = &mut c.logged();
+    kept.push(1);
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":14:16: analysis error: this borrow ends with the statement that takes it"
+}

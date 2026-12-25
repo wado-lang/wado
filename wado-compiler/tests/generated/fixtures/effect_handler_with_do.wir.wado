@@ -71,7 +71,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(27)
 
-type "functype//./effect_handler_with_do.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(28)
+
+type "functype//./effect_handler_with_do.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(29)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -85,6 +87,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global mut global:./effect_handler_with_do.wado::$effect_wasi:clocks/monotonic_clock.wado/MonotonicClock: ref null "./effect_handler_with_do.wado//$Dispatch_wasi:clocks/monotonic_clock.wado/MonotonicClock" = ref.null none;
 global global:./effect_handler_with_do.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(109, 97, 114, 107, 58, 32);
@@ -101,7 +104,7 @@ fn "./effect_handler_with_do.wado/$cm_export__run"() {
     let $local_2: u64;
     let q: u64;
     let digit_count_88: i32;
-    let new_used_200: i32;
+    let new_used_208: i32;
     let pair: i32;
     let tens: i32;
     let $sroa_out_repr_309: ref Array<u8>;
@@ -126,7 +129,7 @@ fn "./effect_handler_with_do.wado/$cm_export__run"() {
         unreachable;
     };
     builtin::array_copy<u8>(local.tee $sroa_out_repr_309(builtin::array_new<u8>(22)), 0, global:./effect_handler_with_do.wado::$const_obj_0, 0, 6);
-    if @unlikely(local.tee new_used_200(6 + local.tee digit_count_88($inline_count_digits_u64_0: block -> i32 {
+    if @unlikely(local.tee new_used_208(6 + local.tee digit_count_88($inline_count_digits_u64_0: block -> i32 {
         if $local_2 <u 100000_i64 {
             if $local_2 <u 100_i64 {
                 if $local_2 <u 10_i64 {
@@ -187,7 +190,7 @@ fn "./effect_handler_with_do.wado/$cm_export__run"() {
         break $inline_count_digits_u64_0: 20;
     })) > 22) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_312(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_309, used: 6 }), new_used_200);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_312(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_309, used: 6 }), new_used_208);
         $sroa_out_repr_309 = $sroa_write_back_312.repr;
     }
     digit_count_88 = 6 + digit_count_88;
@@ -211,9 +214,9 @@ fn "./effect_handler_with_do.wado/$cm_export__run"() {
     digit_count_88 = builtin::i32_wrap_i64(local.tee $local_2("wasi/stream-new"()));
     pair = builtin::i32_wrap_i64($local_2 >> 32_i64);
     digit_count_88 = "./effect_handler_with_do.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(digit_count_88);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(new_used_200 + 1)), 0, $sroa_out_repr_309, 0, new_used_200);
-    builtin::array_set<u8>(new_repr, new_used_200, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"(pair, new_repr, new_used_200 + 1));
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(new_used_208 + 1)), 0, $sroa_out_repr_309, 0, new_used_208);
+    builtin::array_set<u8>(new_repr, new_used_208, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"(pair, new_repr, new_used_208 + 1));
     "wasi/stream-drop-writable"(pair);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(digit_count_88);
     global:./effect_handler_with_do.wado::$effect_wasi:clocks/monotonic_clock.wado/MonotonicClock = $save_wasi:clocks/monotonic_clock.wado/MonotonicClock;
@@ -275,6 +278,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_31: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -287,10 +291,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_19 = builtin::load_i32(record + 4);
+            packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_4: count_19;
+            if (count_19 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_19);
+            }
+            break $inline_cm_stream_write_once_4: packed_31;
         }) >>u 4;
         if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;

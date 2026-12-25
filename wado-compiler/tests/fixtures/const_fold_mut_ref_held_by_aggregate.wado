@@ -12,7 +12,7 @@ affine struct Slot {
 
 fn fresh() -> &mut Cell {
     let mut held = Cell { value: null };
-    return &mut held;
+    yield &mut held;
 }
 
 impl Slot {
@@ -34,20 +34,20 @@ fn store(target: &mut Slot, v: i32) {
 }
 
 test "a write through a closure holding the reference is read back" {
-    let mut slot = Slot { held: fresh() };
+    let mut slot = Slot { held: &mut fresh() };
     let set = slot.setter(3);
     set();
     assert slot.get() == 3;
 }
 
 test "a write through a reference passed to a call is read back" {
-    let mut slot = Slot { held: fresh() };
+    let mut slot = Slot { held: &mut fresh() };
     store(&mut slot, 4);
     assert slot.get() == 4;
 }
 
 test "a write through a tuple holding the reference is read back" {
-    let mut pair = [fresh(), 1];
+    let mut pair = [&mut fresh(), 1];
     let through = &mut pair;
     through.0.value = Option::Some(5);
     assert pair.0.value.unwrap() == 5;

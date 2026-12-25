@@ -535,18 +535,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             // Where the frame stands at the trait's arguments, the impl at those
             // answers: a type may implement the trait at others too.
-            let trait_ctx = &self.annotate_ctx.trait_ctx;
-            if let Some(self_type) = trait_ctx.self_type
+            if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type
                 && let Some(owner) = declared
-                && trait_ctx.self_trait == Some(owner)
-                && !trait_ctx.self_trait_args.is_empty()
-                && let Some(family) = self.tysys.type_table.borrow_mut().answer_projection(
-                    self_type,
-                    &owner,
-                    Some(&trait_ctx.self_trait_args),
-                    &namespaced.name,
-                    &[],
-                )
+                && let Some(family) = self
+                    .self_trait_args_of(self_type, owner)
+                    .into_iter()
+                    .find_map(|args| {
+                        self.tysys.type_table.borrow_mut().answer_projection(
+                            self_type,
+                            &owner,
+                            Some(&args),
+                            &namespaced.name,
+                            &[],
+                        )
+                    })
             {
                 return Some(AssocTarget::Family {
                     owner: Some(owner),
@@ -647,6 +649,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .projected_binder(namespaced)
             .expect("`projects` reached the binder");
         self.project_off(BoundsOf::Binder(binder.key()), namespaced)
+    }
+
+    /// Each argument list the frame's trait stands at `owner` at on
+    /// `self_type`: its own where it is `owner`, else the ones it reaches that
+    /// supertrait at. Empty where the frame stands at none.
+    fn self_trait_args_of(&mut self, self_type: TypeId, owner: DefId) -> Vec<Vec<TypeId>> {
+        let trait_ctx = &self.annotate_ctx.trait_ctx;
+        let args = trait_ctx.self_trait_args.clone();
+        let Some(self_trait) = trait_ctx.self_trait.filter(|_| !args.is_empty()) else {
+            return Vec::new();
+        };
+        if self_trait == owner {
+            return vec![args];
+        }
+        // A clause may name the projection being resolved, as its argument.
+        self.unless_on_walk(
+            |scope| &mut scope.bound_args_stack,
+            (self_type, owner),
+            |e| Some(e.supertrait_args(self_type, self_trait, &args, owner)),
+        )
+        .unwrap_or_default()
     }
 
     /// `ns::Type` / `ns::Type<args>`, where `ns` is a namespace import or an
@@ -1190,26 +1213,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return TypeTable::ERROR;
             };
             let elem = self.resolve_type(arg);
-            let built = make(&mut self.tysys.type_table.borrow_mut(), elem);
-            // A copy of a cell is the same cell, so what it holds is never
-            // moved out: the other builders' types own what they hold.
-            let affine_params = self.annotate_ctx.trait_ctx.affine_params();
-            if self.tysys.type_table.borrow().is_cell(built)
-                && let Some(affine) = self.affine_subject(false, elem, &affine_params)
-            {
-                let _ = self.emit(TypeError::AffineArgument {
-                    type_name: self.tysys.type_id_to_string(affine),
-                    param_name: "T".to_string(),
-                    span,
-                });
-            }
-            return built;
+            return make(&mut self.tysys.type_table.borrow_mut(), elem);
         }
         // The kind of the declaration the head names decides which shape is built.
         let Some(def) = def else {
             return self.resolve_generic_type_out_of_scope(site, name, args, list, span);
         };
-        // A trait head (`impl IndexValue<i32> for T`) keeps its parameters on
+        // A trait head (`impl Index<i32> for T`) keeps its parameters on
         // its own declaration, so only a type declaration's list is read here.
         let is_newtype = self.lookup_generic_newtype_of_decl(def).is_some();
         if !is_newtype
@@ -1638,10 +1648,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         decl: DefId,
         trait_: DefId,
     ) -> Vec<Vec<TypeId>> {
-        let Some(args) = self.bound_trait_args(base, bound, space, decl) else {
-            return Vec::new();
-        };
-        self.inherited_clauses(decl, &args, base)
+        match self.bound_trait_args(base, bound, space, decl) {
+            Some(args) => self.supertrait_args(base, decl, &args, trait_),
+            None => Vec::new(),
+        }
+    }
+
+    /// Each argument list `decl`, reached at `args` on `base`, reaches its
+    /// supertrait `trait_` at.
+    fn supertrait_args(
+        &mut self,
+        base: TypeId,
+        decl: DefId,
+        args: &[TypeId],
+        trait_: DefId,
+    ) -> Vec<Vec<TypeId>> {
+        self.inherited_clauses(decl, args, base)
             .into_iter()
             .filter(|(inherited, _, _)| *inherited == trait_)
             .filter_map(|(_, clause, space)| {

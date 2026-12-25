@@ -1233,9 +1233,9 @@ fn chained_alias_static_method_call_definition() {
 }
 
 #[test]
-fn index_ref_mut_method_call_definition() {
+fn index_mut_method_call_definition() {
     futures::executor::block_on(async {
-        // `w[0].add(..)` on a `&mut self` method routes through `IndexRefMut`,
+        // `w[0].add(..)` on a `&mut self` method routes through `IndexMut`,
         // a path of its own that must record the method name's edge itself.
         let source = concat!(
             "struct Acc { sum: i32 }\n",
@@ -1245,17 +1245,20 @@ fn index_ref_mut_method_call_definition() {
             "    }\n",
             "}\n",
             "struct Wrapper { acc: Acc }\n",
-            "impl IndexRefMut<i32> for Wrapper {\n",
+            "impl Index<i32> for Wrapper {\n",
             "    type Output = Acc;\n",
-            "    fn index_ref_mut(&mut self, _idx: i32) -> &mut Self::Output {\n",
-            "        return &mut self.acc;\n",
+            "    fn index(&self, _idx: i32) -> &Self::Output { yield &self.acc; }\n",
+            "}\n",
+            "impl IndexMut<i32> for Wrapper {\n",
+            "    fn index_mut(&mut self, _idx: i32) -> &mut Self::Output {\n",
+            "        yield &mut self.acc;\n",
             "    }\n",
             "}\n",
             "fn f(w: &mut Wrapper) {\n",
             "    w[0].add(1);\n",
             "}\n",
         );
-        let result = def_at(source, 14, 10).await.expect("w[0].add");
+        let result = def_at(source, 17, 10).await.expect("w[0].add");
         assert_range(&result, 2, 7, 10);
     });
 }

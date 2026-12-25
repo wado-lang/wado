@@ -715,8 +715,10 @@ pub trait Element with () {
     }
 }
 
-/// An [`Element`] a graph's float arithmetic is spelled in.
-pub trait Float: Element with () {
+/// An [`Element`] a graph's float arithmetic is spelled in. Its bits are the
+/// ones a checkpoint stores for its `kind`, so a product may read a kept weight
+/// where it is stored instead of through `loaded`.
+pub trait Float: Element + AnyBits with () {
 }
 
 impl Float for f32 {
@@ -1743,17 +1745,17 @@ impl<E: Element, Axes> CpuTensor<E, Axes> {
         let Value(t) = self else {
             panic("a kept weight is read through the CpuBackend that keeps it");
         };
-        return t;
+        yield t;
     }
 }
 
 impl CpuBackend {
     /// The elements of `t`: its value, or the weight decoded.
     pub fn held<E: Element, Axes>(&self, t: &CpuTensor<E, Axes>) -> &Tensor<E, Axes> {
-        return match t {
+        yield match t {
             Value(v) => v,
             Kept(k) => &Tensor {
-                data: E::loaded(self.weight(k).bytes(), 0, element_count(&k.extents)),
+                data: E::loaded(&self.weight(k).bytes(), 0, element_count(&k.extents)),
                 extents: k.extents,
             },
         };
@@ -1766,7 +1768,7 @@ impl CpuBackend {
         for let start of *starts {
             match t {
                 Value(v) => out.extend_from_slice(v.data.slice(start, start + run)),
-                Kept(k) => out.extend(&E::loaded(self.weight(k).bytes(), start, run)),
+                Kept(k) => out.extend(&E::loaded(&self.weight(k).bytes(), start, run)),
             }
         }
         return out;
@@ -1779,15 +1781,16 @@ impl CpuBackend {
         return KeptWeight { cpu: self.id, at: self.kept.len() - 1, extents };
     }
 
-    fn weight(&self, k: &KeptWeight) -> &HostWeight {
+    /// The weight `k` names, as it is stored.
+    internal fn weight(&self, k: &KeptWeight) -> &HostWeight {
         assert k.cpu == self.id, "a kept weight is read by the CpuBackend that keeps it";
-        return &self.kept[k.at];
+        yield &self.kept[k.at];
     }
 
     /// The weight `k` names, which this keeps.
     pub fn kept_mut(&mut self, k: &KeptWeight) -> &mut HostWeight {
         assert k.cpu == self.id, "a kept weight is written by the CpuBackend that keeps it";
-        return &mut self.kept[k.at];
+        yield &mut self.kept[k.at];
     }
 }
 
@@ -1806,6 +1809,6 @@ impl Holds for CpuBackend {
     }
 
     fn download<E: Element, Axes>(&mut self, t: &CpuTensor<E, Axes>) -> Tensor<E, Axes> {
-        return *self.held(t);
+        return self.held(t);
     }
 }

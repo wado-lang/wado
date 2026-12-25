@@ -65,8 +65,10 @@
 ; uncoloured, by the kind the compiler resolved it to.
 (typeAtom (IDENTIFIER) @type)
 (typeAtom "resume" @type)
+(typeAtom "yield" @type)
 (genericParam (IDENTIFIER) @type)
 (genericParam "resume" @type)
+(genericParam "yield" @type)
 ; `.method()`, and `.field` with a field's name wherever it is declared or
 ; written. A member name is a name whichever word it is, `self` and `Self`
 ; included, and `memberName` accepts ~47 of them. The whole rule carries the
@@ -114,11 +116,15 @@
 (identifier "task" @variable)
 (identifier "extends" @variable)
 (identifier "contract" @variable)
-; `resume` declares a name wherever no expression begins.
+; `resume` and `yield` declare a name wherever no expression begins.
 (typeName "resume" @type)
+(typeName "yield" @type)
 (withItem "resume" @type)
+(withItem "yield" @type)
 (name "resume" @variable)
+(name "yield" @variable)
 (bindingName "resume" @variable)
+(bindingName "yield" @variable)
 
 ; Operators, matching the compiler's `is_highlight_operator` set. `&` / `|`
 ; (references, unions, closure params) and `::` / `?` / `..` / `...` double as
@@ -211,3 +217,4 @@
 "while" @keyword
 "with" @keyword
 "world" @keyword
+"yield" @keyword

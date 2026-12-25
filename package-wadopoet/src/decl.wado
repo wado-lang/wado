@@ -107,24 +107,24 @@ impl StructSpec {
     /// Sets the doc comment, written as `///` lines above the declaration.
     pub fn set_doc<S: AsStrSlice>(&mut self, doc: S) -> &mut StructSpec {
         self.head.doc = Option::Some(doc.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds an attribute, written `#[body]` above the declaration.
     pub fn add_attr<S: AsStrSlice>(&mut self, body: S) -> &mut StructSpec {
         self.head.attrs.push(body.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds a type parameter, written as it renders (`"T: Default"`).
     pub fn add_generic<S: AsStrSlice>(&mut self, generic: S) -> &mut StructSpec {
         self.generics.push(generic.to_string());
-        return self;
+        yield self;
     }
 
     pub fn add_field(&mut self, field: FieldSpec) -> &mut StructSpec {
         self.fields.push(field);
-        return self;
+        yield self;
     }
 
     pub fn emit(&self, w: &mut CodeWriter) {
@@ -164,24 +164,24 @@ impl VariantSpec {
     /// Sets the doc comment, written as `///` lines above the declaration.
     pub fn set_doc<S: AsStrSlice>(&mut self, doc: S) -> &mut VariantSpec {
         self.head.doc = Option::Some(doc.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds an attribute, written `#[body]` above the declaration.
     pub fn add_attr<S: AsStrSlice>(&mut self, body: S) -> &mut VariantSpec {
         self.head.attrs.push(body.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds a type parameter, written as it renders (`"T"`).
     pub fn add_generic<S: AsStrSlice>(&mut self, generic: S) -> &mut VariantSpec {
         self.generics.push(generic.to_string());
-        return self;
+        yield self;
     }
 
     pub fn add_case(&mut self, case: CaseSpec) -> &mut VariantSpec {
         self.cases.push(case);
-        return self;
+        yield self;
     }
 
     pub fn emit(&self, w: &mut CodeWriter) {
@@ -215,18 +215,18 @@ impl EnumSpec {
     /// Sets the doc comment, written as `///` lines above the declaration.
     pub fn set_doc<S: AsStrSlice>(&mut self, doc: S) -> &mut EnumSpec {
         self.head.doc = Option::Some(doc.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds an attribute, written `#[body]` above the declaration.
     pub fn add_attr<S: AsStrSlice>(&mut self, body: S) -> &mut EnumSpec {
         self.head.attrs.push(body.to_string());
-        return self;
+        yield self;
     }
 
     pub fn add_member(&mut self, member: MemberSpec) -> &mut EnumSpec {
         self.members.push(member);
-        return self;
+        yield self;
     }
 
     pub fn emit(&self, w: &mut CodeWriter) {
@@ -251,18 +251,18 @@ impl FlagsSpec {
     /// Sets the doc comment, written as `///` lines above the declaration.
     pub fn set_doc<S: AsStrSlice>(&mut self, doc: S) -> &mut FlagsSpec {
         self.head.doc = Option::Some(doc.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds an attribute, written `#[body]` above the declaration.
     pub fn add_attr<S: AsStrSlice>(&mut self, body: S) -> &mut FlagsSpec {
         self.head.attrs.push(body.to_string());
-        return self;
+        yield self;
     }
 
     pub fn add_member(&mut self, member: MemberSpec) -> &mut FlagsSpec {
         self.members.push(member);
-        return self;
+        yield self;
     }
 
     pub fn emit(&self, w: &mut CodeWriter) {
@@ -301,19 +301,19 @@ impl NewtypeSpec {
     /// Sets the doc comment, written as `///` lines above the declaration.
     pub fn set_doc<S: AsStrSlice>(&mut self, doc: S) -> &mut NewtypeSpec {
         self.head.doc = Option::Some(doc.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds an attribute, written `#[body]` above the declaration.
     pub fn add_attr<S: AsStrSlice>(&mut self, body: S) -> &mut NewtypeSpec {
         self.head.attrs.push(body.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds a type parameter, written as it renders (`"T"`).
     pub fn add_generic<S: AsStrSlice>(&mut self, generic: S) -> &mut NewtypeSpec {
         self.generics.push(generic.to_string());
-        return self;
+        yield self;
     }
 
     pub fn emit(&self, w: &mut CodeWriter) {
@@ -345,48 +345,48 @@ impl FnSpec {
     /// Sets the doc comment, written as `///` lines above the declaration.
     pub fn set_doc<S: AsStrSlice>(&mut self, doc: S) -> &mut FnSpec {
         self.head.doc = Option::Some(doc.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds an attribute, written `#[body]` above the declaration.
     pub fn add_attr<S: AsStrSlice>(&mut self, body: S) -> &mut FnSpec {
         self.head.attrs.push(body.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds a type parameter, written as it renders (`"V: Visitor"`).
     pub fn add_generic<S: AsStrSlice>(&mut self, generic: S) -> &mut FnSpec {
         self.generics.push(generic.to_string());
-        return self;
+        yield self;
     }
 
     /// Sets the receiver, written as it renders (`"&self"`) before the
     /// parameters.
     pub fn set_receiver<S: AsStrSlice>(&mut self, recv: S) -> &mut FnSpec {
         self.receiver = Option::Some(recv.to_string());
-        return self;
+        yield self;
     }
 
     pub fn add_param(&mut self, param: ParamSpec) -> &mut FnSpec {
         self.params.push(param);
-        return self;
+        yield self;
     }
 
     pub fn set_return_type<S: AsStrSlice>(&mut self, ty: S) -> &mut FnSpec {
         self.return_type = Option::Some(ty.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds an effect to the `with` clause.
     pub fn add_effect<S: AsStrSlice>(&mut self, effect_name: S) -> &mut FnSpec {
         self.effects.push(effect_name.to_string());
-        return self;
+        yield self;
     }
 
     /// Marks the function `export`, which implies `pub`.
     pub fn set_export(&mut self) -> &mut FnSpec {
         self.is_export = true;
-        return self;
+        yield self;
     }
 
     /// Let `CodeWriter::prune` drop the function when nothing kept calls it or
@@ -394,7 +394,7 @@ impl FnSpec {
     /// must then be a `CallStmt` or a `note`.
     pub fn set_prunable(&mut self) -> &mut FnSpec {
         self.prunable = true;
-        return self;
+        yield self;
     }
 
     /// Writes the function, its body written by `body`.
@@ -489,19 +489,19 @@ impl GlobalSpec {
     /// Sets the doc comment, written as `///` lines above the declaration.
     pub fn set_doc<S: AsStrSlice>(&mut self, doc: S) -> &mut GlobalSpec {
         self.head.doc = Option::Some(doc.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds an attribute, written `#[body]` above the declaration.
     pub fn add_attr<S: AsStrSlice>(&mut self, body: S) -> &mut GlobalSpec {
         self.head.attrs.push(body.to_string());
-        return self;
+        yield self;
     }
 
     /// Marks the global `mut`.
     pub fn set_mut(&mut self) -> &mut GlobalSpec {
         self.is_mut = true;
-        return self;
+        yield self;
     }
 
     pub fn emit(&self, w: &mut CodeWriter) {
@@ -534,19 +534,19 @@ impl ImplSpec {
     /// Sets the doc comment, written as `///` lines above the declaration.
     pub fn set_doc<S: AsStrSlice>(&mut self, doc: S) -> &mut ImplSpec {
         self.head.doc = Option::Some(doc.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds an attribute, written `#[body]` above the declaration.
     pub fn add_attr<S: AsStrSlice>(&mut self, body: S) -> &mut ImplSpec {
         self.head.attrs.push(body.to_string());
-        return self;
+        yield self;
     }
 
     /// Adds a type parameter of the impl, written as it renders (`"T: Default"`).
     pub fn add_generic<S: AsStrSlice>(&mut self, generic: S) -> &mut ImplSpec {
         self.generics.push(generic.to_string());
-        return self;
+        yield self;
     }
 
     /// Writes the impl, its body written by `body`.

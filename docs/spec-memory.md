@@ -191,20 +191,22 @@ unmarked one is lent a `&F` where that meets its bounds
 
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 
-### Returning References to Local Variables
+### Lending Local Variables
 
-A reference to a local variable stays valid after the function returns:
+A function whose result is a reference is a
+[projection](./spec-functions.md#projections). It may lend a local variable of
+its own:
 
 <!-- {"fixture":"spec_memory_values.wado"} -->
 
 ```wado
 fn make_ref() -> &i32 {
     let x = 42;
-    return &x;  // OK in Wado (x is GC-managed and stays alive)
+    yield &x;  // OK in Wado (x is GC-managed and stays alive)
 }
 
 test {
-    let r = make_ref();
+    let r = &make_ref();
     assert *r == 42;
 }
 ```
@@ -232,7 +234,7 @@ A place may have any number of writers. The one limit is on two
 
 A function may keep a reference parameter past its return: it may store it in a
 global, or write it through a `&mut` parameter the caller still holds. It may
-also return a reference into a parameter's storage. Each is safe, because the
+also lend a place in a parameter's storage. Each is safe, because the
 referent is GC-managed and cannot dangle.
 
 A function with a body declares nothing about what it keeps: that is inferred
@@ -393,25 +395,20 @@ assert f() == g();
 
 ## Shared Cells
 
-A shared cell is a reference that is one object under every copy, and that a
-`&` may write. Its type is `Shared<T>`, a prelude type the compiler knows.
-`Shared::new(value)` puts a value into a new cell, and nothing else makes one:
-no cell is taken from a variable or a field, so no cell aliases one.
-
-`*c` is the place the cell holds. It reads and writes whatever path reached
-`c`, a `&` included, and `c` needs no `mut`: the dereference of a cell starts
-[the path a write goes through](./spec-expressions.md#variable-mutability)
-again. A field access, a method call, an index and a `for` loop dereference a
-cell as they do a `&mut`, so `for let x of c` is `for let x of &mut *c`. The
-exception is a cell holding an iterator that is not `RefMut`, which no `&mut`
-holds across turns: the loop keeps the cell and calls `next` on what it holds
-each turn, so every copy of the cell sees where the loop stopped. A cell passes
-where a `&T` is expected, as a `&mut T` does, and only a cell passes where a
-cell is expected.
+A shared cell is a `struct` a copy of which is the same object. Its type is
+`Shared<T>`, which the prelude declares with one field, `value`.
+`Shared::new(value)` and `Shared { value }` each put a value into a new cell, a
+copy of it where it is a place, so no cell aliases a variable or a field.
 
 A copy of a cell is the same cell, so the deep copy of a value stops at one.
-`Shared::new(*c)` makes a separate cell. `T` is not affine: an affine value has
-one owner, which drops it, and a cell every copy shares has none.
+`Shared::new(c.value)` makes a separate cell. `T` is not affine: an affine value
+has one owner, which drops it, and a cell every copy shares has none.
+
+`c.value` is written whatever path reached `c`, a `&` included, and `c` needs no
+`mut`: a cell starts
+[the path a write goes through](./spec-expressions.md#variable-mutability)
+again. In all else `value` is a field like any other: `&mut c.value` lends it,
+and `for let x of &mut c.value` walks it.
 
 <!-- {"fixture": "shared_cell.wado"} -->
 
@@ -419,54 +416,53 @@ one owner, which drops it, and a cell every copy shares has none.
 test "a copy of a cell is the same cell" {
     let a = Shared::new(1);
     let b = a;
-    *b = 5;
-    assert *a == 5;
+    b.value = 5;
+    assert a.value == 5;
 
     let counter = Counter { hits: a };
     let copy = counter;
-    *copy.hits = 9;
-    assert *counter.hits == 9;
-    assert *a == 9;
+    copy.hits.value = 9;
+    assert counter.hits.value == 9;
+    assert a.value == 9;
 
-    let separate = Shared::new(*a);
-    *separate = 0;
-    assert *a == 9;
+    let separate = Shared::new(a.value);
+    separate.value = 0;
+    assert a.value == 9;
 }
 ```
 
-A cast makes no cell and unwraps none, so a cell never names a variable's
-storage and no `&mut` outlives the rules of one by coming out of a cell.
+A cell is `Default` where `T` is, and `${c:?}` writes what it holds, as
+`Shared(…)`.
 
-What a cell implements follows from its being a reference whose copies are one
-object:
+Two cells have no `==` and no order, which could compare the cells or what they
+hold. The program says which: `a.value == b.value` compares what they hold, and
+`ref_eq(&a, &b)` asks whether they are one cell, whatever holds the `&`s. As for
+[any two references](#reference-identity), one cell is always `ref_eq`, and
+two cells may be.
 
-| Trait                       | A `Shared<T>`                                                  |
-| --------------------------- | -------------------------------------------------------------- |
-| `Eq`                        | where `T` is: `==` compares what the cells hold                |
-| `Ord`                       | where `T` is, as for a reference: `<` compares what each holds |
-| `Hash`                      | not implemented, as for a reference                            |
-| `Default`                   | where `T` is, as `Shared::new(T::default())`                   |
-| `Inspect`                   | `${c:?}` writes what the cell holds, as `Shared(…)`            |
-| `Serialize` / `Deserialize` | not implemented: two holders of one cell would become two      |
+<!-- {"fixture": "shared_cell.wado"} -->
 
-A pair of cells has the operators of what they hold, as a pair of references
-does (see [Arithmetic Operator Traits](./spec-standard-traits.md#arithmetic-operator-traits)).
-A cell paired with a value has none: `*c == 1` compares what `c` holds with
-`1`, and `c == 1` is an error.
+```wado
+let a = Shared::new(1);
+let b = a;
+let c = Shared::new(1);
+assert a.value == c.value;
+assert ref_eq(&a, &b);          // always
+ref_eq(&a, &c);                 // false or true: the two may be stored once
+```
 
-`ref_eq(a, b)` asks whether two cells are one. A struct holding a cell derives
-`Eq` and `Ord` over what its cells hold, and derives none of `Hash`, `Serialize`
-and `Deserialize`. A type that wants one of them writes it. A write to a cell
-changes where a key holding it sorts, as a write through any reference key does
-(see [Ord](./spec-standard-traits.md#ord---ordering)). A write to a cell
-changes a hash written over what it holds, so a key holding a cell is not
-written while a map holds it: a lookup would then miss an entry the map still
-has.
+A cell has no `Hash`, `Serialize` or `Deserialize` either: two holders of one
+cell would become two. None of these five traits is derived for a type holding a
+cell. A type that wants one writes it. A write to a cell changes what an `Ord`
+or a `Hash` written over its value answers, so a key holding a cell is not
+written while a map or a set holds it: a lookup would then miss an entry the
+collection still has.
 
 A cell does not cross a component boundary, for the reason it is not
 serialized.
 
-Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
+Rationale:
+[WEP: Second-Class References](./wep-2026-12-22-second-class-references.md#sharedt).
 
 ## Parameters
 
