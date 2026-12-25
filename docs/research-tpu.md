@@ -231,8 +231,9 @@ compiles after it took within 1.3 times of one another.
 - TPU Research Cloud gives accepted researchers Cloud TPUs at no charge.
 - Cloud TPU rents a TPU VM by the hour.
 
-Execution on a TPU was not measured. The probe's `run` mode is what measures
-it, and needs one of these.
+This research did not measure execution on a TPU. Loam has run on one since, a
+Cloud TPU v5e: [its benchmarks](../package-loam/benchmark/README.md#on-a-tpu)
+hold the figures.
 
 ## 10. Sources
 

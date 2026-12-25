@@ -37,7 +37,7 @@ export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Res
         eprintln("no WebGPU adapter");
         return;
     };
-    let mut model = Q4Model::load(gpu).unwrap();
+    let mut model = Q4Model::load(move gpu).unwrap();
     timed_by("gemma3-270m-quantized", &mut model, |m, ids| m.continued(ids, STEPS).0);
 }
 

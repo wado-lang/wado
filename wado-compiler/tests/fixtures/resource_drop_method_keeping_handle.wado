@@ -1,0 +1,62 @@
+// Only a `drop` taking `self` by value releases a resource. One that keeps the
+// handle is an ordinary operation, which a scope exit never calls.
+use { Gauges } from "./sub/wasm_import_cm_resource_drop_method.wat" with { type: "wat" };
+
+resource Lamp {
+    fn drop(&self);
+}
+
+struct Bulb {
+    watts: i32,
+}
+
+struct CountCalls {
+    calls: i32,
+}
+
+impl Lamp for CountCalls {
+    fn drop(&mut self, _this: &Lamp) {
+        self.calls += 1;
+        resume ();
+    }
+    ..trap
+}
+
+test "a component's `drop` method runs where it is called" {
+    let calls = Gauges::calls();
+    let drops = Gauges::drops();
+    scope: {
+        let g = Gauges::Gauge::new(5);
+        g.drop();
+        assert Gauges::calls() == calls + 1;
+        assert Gauges::drops() == drops;
+    }
+    assert Gauges::calls() == calls + 1;
+    assert Gauges::drops() == drops + 1;
+}
+
+test "a handler answers a `drop` method where it is called" {
+    let mut h = CountCalls { calls: 0 };
+    with Lamp => &mut h do {
+        let lamp = Lamp::backed_by(Bulb { watts: 7 });
+        lamp.drop();
+    }
+    assert h.calls == 1;
+}
+
+resource Switch {
+    fn drop(&self) -> i32 {
+        return 3;
+    }
+}
+
+test "a `drop` method takes a default implementation" {
+    let s = Switch::backed_by(Bulb { watts: 7 });
+    assert s.drop() == 3;
+}
+
+#[expect_trap]
+test "a `drop` method no handler answers traps" {
+    let lamp = Lamp::backed_by(Bulb { watts: 7 });
+    lamp.drop();
+}
