@@ -443,19 +443,19 @@ One worker — a 1-core container scaled out horizontally:
 
 | Request                         | Rust (Axum) | JavaScript (Hono on Bun) | JavaScript (Hono on Node) | **Wado** (wado serve) |
 | ------------------------------- | ----------: | -----------------------: | ------------------------: | --------------------: |
-| `GET /user`                     |     141,188 |                  126,410 |                    67,867 |                50,100 |
-| `GET /user/lookup/username/hey` |     137,411 |                  122,584 |                    63,491 |                46,652 |
-| `POST /event/abcd1234/comment`  |     136,794 |                  123,268 |                    53,722 |                49,797 |
-| `GET /static/index.html`        |     137,627 |                  121,609 |                    63,755 |                50,056 |
+| `GET /user`                     |     137,623 |                  127,285 |                    69,538 |                53,849 |
+| `GET /user/lookup/username/hey` |     134,675 |                  120,982 |                    65,088 |                51,169 |
+| `POST /event/abcd1234/comment`  |     133,379 |                  120,824 |                    54,397 |                51,421 |
+| `GET /static/index.html`        |     134,073 |                  121,056 |                    64,347 |                51,440 |
 
 Four workers — a small VM running one instance:
 
 | Request                         | Rust (Axum) | JavaScript (Hono on Bun) | JavaScript (Hono on Node) | **Wado** (wado serve) |
 | ------------------------------- | ----------: | -----------------------: | ------------------------: | --------------------: |
-| `GET /user`                     |     482,828 |                  467,199 |                   259,314 |               172,757 |
-| `GET /user/lookup/username/hey` |     472,175 |                  442,649 |                   240,871 |               165,332 |
-| `POST /event/abcd1234/comment`  |     469,309 |                  443,377 |                   202,164 |               165,835 |
-| `GET /static/index.html`        |     468,800 |                  441,364 |                   237,804 |               166,386 |
+| `GET /user`                     |     473,569 |                  462,745 |                   256,460 |               193,340 |
+| `GET /user/lookup/username/hey` |     463,914 |                  429,546 |                   240,586 |               183,610 |
+| `POST /event/abcd1234/comment`  |     464,593 |                  436,172 |                   203,294 |               184,342 |
+| `GET /static/index.html`        |     467,831 |                  432,275 |                   237,218 |               185,391 |
 
 What separates `wado serve` from Axum is the component-model boundary, not the
 compiled code.
