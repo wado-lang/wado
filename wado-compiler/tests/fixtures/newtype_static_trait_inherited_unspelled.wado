@@ -1,0 +1,33 @@
+// A generic newtype written without its arguments takes them from the call for
+// a static its base has from a trait, whether the impl writes it or inherits it.
+trait Convert<T> with () { type Out; }
+
+trait Build with () {
+    fn written(_it: &Self, n: i64) -> i64;
+    fn given(_it: &Self, n: i64) -> i64 { return n; }
+    fn check<N, H: Convert<Self, Out = N>>(_it: &Self, _held: &H, n: N) -> N { return n; }
+    fn same(it: &Self) -> Self;
+}
+
+struct Wrap<T> { t: T }
+impl<T> Build for Wrap<T> {
+    fn written(_it: &Self, n: i64) -> i64 { return n + 1; }
+    fn same(it: &Self) -> Self { return Wrap { t: it.t }; }
+}
+type Named<T> = Wrap<T>;
+impl<T> Named<T> { fn own(&self) -> i32 { return 3; } }
+
+struct Item { n: i32 }
+impl<T> Convert<Named<T>> for Item { type Out = i64; }
+
+test {
+    let wrap: Named<bool> = { t: true };
+    assert Named::written(&wrap, 5) == 6;
+    assert Named::given(&wrap, 5) == 5;
+    let n: i64 = 5_000_000_000;
+    assert Named::check(&wrap, &Item { n: 1 }, n) == n;
+    assert Named::same(&wrap).t;
+    let again: Named<bool> = Named::same(&wrap);
+    assert again.own() == 3;
+    assert Named::same(&wrap).own() == 3;
+}

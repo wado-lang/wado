@@ -1,0 +1,23 @@
+// A static a generic type inherits reads `Self` in its bounds, so what the
+// bound says of `N` reaches the literal before it settles.
+trait Convert<T> with () { type Out; }
+trait Holder with () { type Item; }
+trait Build with () {
+    fn check<N, H: Holder<Item: Convert<Self, Out = N>>>(_it: &Self, _held: &H, n: N) -> N {
+        return n;
+    }
+}
+
+struct Wrap<T> { t: T }
+impl<T> Build for Wrap<T> {}
+
+struct Item { n: i32 }
+impl<T> Convert<Wrap<T>> for Item { type Out = i64; }
+struct Held { n: i32 }
+impl Holder for Held { type Item = Item; }
+
+test {
+    let wrap = Wrap { t: true };
+    assert Wrap::check(&wrap, &Held { n: 1 }, 5_000_000_000) == 5_000_000_000;
+    assert Wrap::<bool>::check(&wrap, &Held { n: 1 }, 5_000_000_000) == 5_000_000_000;
+}

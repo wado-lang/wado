@@ -56,17 +56,44 @@
 ; a rule nested inside another is listed above it.
 ;
 ; Only a rule whose whole subtree is of one nature can carry an override.
-; `typeAtom` and `genericParam` hold nothing but types. For a member name the
-; subtree is whatever `postfixOp` holds beside it, so `Wado.g4` wraps each use
-; site in a one-token rule and those carry the captures instead.
+; `typeAtom`, `namedBound`, `implTarget` and `genericParam` hold nothing but
+; types. For a member name the subtree is whatever `postfixOp` holds beside it,
+; so `Wado.g4` wraps each use site in a one-token rule and those carry the
+; captures instead.
 ;
 ; Telling a function from a variable takes name resolution, which no
 ; context-free grammar has. `mise run check-highlight` reports what stays
 ; uncoloured, by the kind the compiler resolved it to.
 (typeAtom (IDENTIFIER) @type)
+(typeAtom "from" @type)
+(typeAtom "of" @type)
+(typeAtom "type" @type)
+(typeAtom "flags" @type)
+(typeAtom "extends" @type)
 (typeAtom "resume" @type)
 (typeAtom "yield" @type)
+(namedBound (IDENTIFIER) @type)
+(namedBound "from" @type)
+(namedBound "of" @type)
+(namedBound "type" @type)
+(namedBound "flags" @type)
+(namedBound "extends" @type)
+(namedBound "resume" @type)
+(namedBound "yield" @type)
+(implTarget (IDENTIFIER) @type)
+(implTarget "from" @type)
+(implTarget "of" @type)
+(implTarget "type" @type)
+(implTarget "flags" @type)
+(implTarget "extends" @type)
+(implTarget "resume" @type)
+(implTarget "yield" @type)
 (genericParam (IDENTIFIER) @type)
+(genericParam "from" @type)
+(genericParam "of" @type)
+(genericParam "type" @type)
+(genericParam "flags" @type)
+(genericParam "extends" @type)
 (genericParam "resume" @type)
 (genericParam "yield" @type)
 ; `.method()`, and `.field` with a field's name wherever it is declared or
@@ -119,12 +146,24 @@
 ; `resume` and `yield` declare a name wherever no expression begins.
 (typeName "resume" @type)
 (typeName "yield" @type)
+(withItem "from" @type)
+(withItem "of" @type)
+(withItem "type" @type)
+(withItem "flags" @type)
+(withItem "extends" @type)
 (withItem "resume" @type)
 (withItem "yield" @type)
 (name "resume" @variable)
 (name "yield" @variable)
 (bindingName "resume" @variable)
 (bindingName "yield" @variable)
+; A type's name can be a clause's keyword, and so can any other `name`.
+(typeName "from" @type)
+(typeName "of" @type)
+(typeName "type" @type)
+(typeName "flags" @type)
+(typeName "extends" @type)
+(clauseKeyword) @variable
 
 ; Operators, matching the compiler's `is_highlight_operator` set. `&` / `|`
 ; (references, unions, closure params) and `::` / `?` / `..` / `...` double as

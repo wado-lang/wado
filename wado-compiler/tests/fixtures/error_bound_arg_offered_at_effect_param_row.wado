@@ -1,0 +1,32 @@
+// `A` in `T: Uses<A>` takes the receiver's row, which the caller must declare.
+use { Stdout } from "core:cli";
+
+trait Uses<A> with () {
+    fn give(&self) -> A;
+}
+
+struct Wrap<F> {
+    f: F,
+}
+
+impl<effect E> Uses<fn() with E> for Wrap<fn() with E> {
+    fn give(&self) -> fn() with E {
+        return self.f;
+    }
+}
+
+fn take<A, T: Uses<A>>(t: &T) -> A {
+    return t.give();
+}
+
+fn loud(w: &Wrap<fn() with Stdout>) {
+    let f = take(w);
+    f();
+}
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": ":24:5: analysis error: missing effect 'Stdout' required by '(indirect call)'"
+}

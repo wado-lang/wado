@@ -1048,6 +1048,54 @@ the clause as itself: its target as written, `&A` on `impl … for &A`, and
 `Self::X` as its own binding, whatever other arguments the target implements the
 trait at.
 
+### Bounding an Associated Type
+
+A bound may ask traits of an associated type: `T: Holder<Item: Ord + Display>`.
+The impl that answers the bound must bind `Item` to a type implementing both.
+The clause goes where a pin goes, after the trait's own arguments, and the two
+mix in any order: `T: Mix<i32, Left = bool, Right: Eq>`.
+
+It holds in every position a bound is written:
+
+- On a type parameter, each call owes it for the type it passes, and the body
+  has it: under `H: Holder<Item: Ord>`, `H::Item` is `Ord`. An impl whose header
+  writes it applies only to a type that meets it.
+- On a supertrait, `trait Ranked: Holder<Item: Ord>`, every `impl Ranked` owes
+  it, and `R: Ranked` supplies it.
+- On an associated type, `type Slot: Holder<Item: Ord>`, every impl's binding of
+  `Slot` owes it, and `T::Slot::Item` is `Ord`.
+
+<!-- {"fixture":"spec_traits_assoc_type_bound.wado"} -->
+
+```wado
+fn larger<H: Holder<Item: Ord + Display>>(a: &H, b: &H) -> String {
+    let x = a.held();
+    let y = b.held();
+    return if x < y { `${y}` } else { `${x}` };
+}
+
+trait Ranked: Holder<Item: Ord> with () {}
+
+impl Ranked for Num {}
+
+fn outranks<R: Ranked>(a: &R, b: &R) -> bool {
+    return a.held() > b.held();
+}
+
+test {
+    assert larger(&Num { n: 1 }, &Num { n: 2 }) == "2";
+    assert outranks(&Num { n: 2 }, &Num { n: 1 });
+}
+```
+
+The clause adds to the bounds the trait declares on the associated type, and
+removes none. It may itself say something of an associated type:
+`T: Shelf<Slot: Holder<Item: Ord>>`. A name the trait neither declares nor
+inherits is an error, and so is a generic associated type, which is no one type.
+A `fn(…)` signature is an error in it, as it is in a supertrait clause and on an
+associated type's declaration: no impl answers one. So is `affine`, which marks
+a parameter and names no trait.
+
 ### Naming an Associated Type Under Several Bounds
 
 A pin to a type parameter settles that parameter. Once the call settles `T`, the

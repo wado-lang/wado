@@ -1,0 +1,36 @@
+// A keyword only a declaration or a clause reads as one names a type, a trait,
+// a type parameter and an associated type.
+trait from<type> with () { fn mark(&self) -> type; }
+trait of with () {
+    type flags;
+    type extends;
+    fn held(&self) -> Self::flags;
+    fn other(&self) -> Self::extends;
+}
+
+struct type { n: i32 }
+impl from<i32> for type { fn mark(&self) -> i32 { return self.n; } }
+
+struct flags { n: i32 }
+impl of for flags {
+    type flags = type;
+    type extends = i32;
+    fn held(&self) -> type { return type { n: self.n }; }
+    fn other(&self) -> i32 { return self.n + 1; }
+}
+
+fn both<extends: of<extends = i32, flags: from<i32>>>(h: &extends) -> i32 {
+    return h.held().mark() + h.other();
+}
+
+// A target may declare its parameter where it writes it.
+struct extends<T> { held: T }
+impl extends<type: Ord> { fn above(&self, than: &type) -> bool { return self.held > *than; } }
+
+test {
+    assert both(&flags { n: 3 }) == 7;
+    assert extends { held: 3 }.above(&2);
+}
+
+__DATA__
+{"test": {}}

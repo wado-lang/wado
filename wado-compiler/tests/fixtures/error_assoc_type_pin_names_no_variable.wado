@@ -1,0 +1,30 @@
+// A pin that waits for no inference is checked where it is asked: in a type a
+// declaration writes, which lies outside every body, and on a tuple holding the
+// caller's own pack.
+trait Src with () { type Item; }
+
+struct Good {}
+impl Src for Good { type Item = i32; }
+struct Bad {}
+impl Src for Bad { type Item = bool; }
+impl<..T> Src for [..T] { type Item = bool; }
+
+struct Knot<T: Src<Item = i32>> { t: T }
+
+struct Fields { good: Knot<Good>, bad: Knot<Bad> }
+
+trait Has with () { type Kept; }
+impl Has for Good { type Kept = Knot<Bad>; }
+
+fn param(k: &Knot<Bad>) {}
+
+fn need<T: Src<Item = i32>>(t: T) {}
+struct Asker {}
+impl Asker {
+    fn need<T: Src<Item = i32>>(&self, t: T) {}
+}
+fn through_function<..F>(xs: [..F]) { need(xs); }
+fn through_method<..F>(xs: [..F]) { Asker {}.need(xs); }
+
+__DATA__
+{"compile_error": ":14:40: analysis error: type 'Bad' does not satisfy the associated type 'Src::Item = i32': it is 'bool'; 17:33: type 'Bad' does not satisfy the associated type 'Src::Item = i32': it is 'bool'; 19:14: type 'Bad' does not satisfy the associated type 'Src::Item = i32': it is 'bool'; 26:39: type '[..F]' does not satisfy the associated type 'Src::Item = i32': it is 'bool'; 27:37: type '[..F]' does not satisfy the associated type 'Src::Item = i32': it is 'bool'"}

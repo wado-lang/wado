@@ -1,0 +1,20 @@
+// A closure's row is one row with the row a pin's answer writes, however each
+// is spelled.
+use { Stdout, println } from "core:cli";
+
+trait Inner with () { type Out; }
+trait Outer with () { type Item; }
+struct Held { n: i32 }
+impl Inner for Held { type Out = fn() with Stdout; }
+struct Holds { n: i32 }
+impl Outer for Holds { type Item = Held; }
+
+fn direct<A, T: Inner<Out = A>>(_t: &T, _a: A) -> i32 { return 1; }
+fn nested<A, T: Outer<Item: Inner<Out = A>>>(_t: &T, _a: A) -> i32 { return 2; }
+
+test {
+    let loud = || println("loud");
+    assert direct(&Held { n: 1 }, loud) == 1;
+    assert nested(&Holds { n: 1 }, loud) == 2;
+    assert nested(&Holds { n: 1 }, || println("inline")) == 2;
+}
