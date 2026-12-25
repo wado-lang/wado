@@ -729,6 +729,8 @@ pub enum CompilerItem {
     FormatterWriteStr,
     /// `core:rt::assert_failed`.
     AssertFailed,
+    /// `core:rt::assert_slot`.
+    AssertSlot,
     /// `core:worker::entry_index`, whose body `synthesis::worker_entries`
     /// writes.
     WorkerEntryIndex,
@@ -1073,6 +1075,7 @@ impl CompilerItem {
         Self::FormatterWriteLiteral,
         Self::FormatterWriteStr,
         Self::AssertFailed,
+        Self::AssertSlot,
         Self::WorkerEntryIndex,
         Self::WorkerRespond,
         Self::MessageRespondTyped,
@@ -1334,6 +1337,7 @@ impl CompilerItem {
             Self::FormatterWriteLiteral => "formatter_write_literal",
             Self::FormatterWriteStr => "formatter_write_str",
             Self::AssertFailed => "assert_failed",
+            Self::AssertSlot => "assert_slot",
             Self::WorkerEntryIndex => "worker_entry_index",
             Self::WorkerRespond => "worker_respond",
             Self::MessageRespondTyped => "message_respond_typed",
@@ -1462,6 +1466,7 @@ impl CompilerItem {
             // Always loaded — `core:prelude` is auto-imported, and `core:rt`
             // carries the CM ABI helpers the binding synthesis calls.
             | Self::AssertFailed
+            | Self::AssertSlot
             | Self::I64Add128Soft
             | Self::I64Sub128Soft
             | Self::I64MulWideUSoft
@@ -1817,6 +1822,7 @@ impl CompilerItem {
                 CompilerItemKind::Method
             }
             Self::AssertFailed
+            | Self::AssertSlot
             | Self::WorkerEntryIndex
             | Self::WorkerRespond
             | Self::MessageRespondTyped

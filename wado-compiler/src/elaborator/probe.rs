@@ -52,7 +52,7 @@ impl Reify<'_> {
         let call = rt_call(
             &self.tysys.type_table.borrow(),
             CompilerItem::CoverageProbe,
-            id_literal,
+            vec![id_literal],
             TypeTable::UNIT,
             span,
         );
