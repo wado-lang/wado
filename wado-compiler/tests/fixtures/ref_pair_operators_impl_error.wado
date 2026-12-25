@@ -1,7 +1,7 @@
-// The prelude's blanket impls are the only operators a reference or a cell
-// has, so an operator impl for one written anywhere else is an error. A cell's
-// is a foreign trait on a foreign type. A reference or a cell paired with a
-// value has no operator, so one taking either as its operand is an error too.
+// The prelude's blanket impls are the only operators a reference has, so an
+// operator impl for one written anywhere else is an error. A cell's is a
+// foreign trait on a foreign type. A reference paired with a value has no
+// operator, so one taking a reference as its operand is an error too.
 struct Foo {
     x: i32,
 }
@@ -33,16 +33,9 @@ impl Add<&Foo> for Foo {
     }
 }
 
-impl Sub<Shared<Foo>> for Foo {
-    type Output = i32;
-    fn sub(&self, rhs: &Shared<Foo>) -> i32 {
-        return 0;
-    }
-}
-
 export fn run() {}
 
 __DATA__
 {
-    "compile_error": ":22:1: analysis error: orphan rule violation: cannot implement foreign trait `Neg` for foreign type `Shared`; 9:1: cannot implement `Eq` for `&Foo`: a reference has only the prelude's operators, which answer as its referent does; implement `Eq` for the referent; 15:1: cannot implement `Add` for `&mut Foo`: a reference has only the prelude's operators, which answer as its referent does; implement `Add` for the referent; 29:1: cannot implement `Add<&Foo>`: a reference or a cell paired with a value has no operator; take the referent, and the caller writes `*r`; 36:1: cannot implement `Sub<Shared<Foo>>`: a reference or a cell paired with a value has no operator; take the referent, and the caller writes `*r`"
+    "compile_error": ":22:1: analysis error: orphan rule violation: cannot implement foreign trait `Neg` for foreign type `Shared`; 9:1: cannot implement `Eq` for `&Foo`: a reference has only the prelude's operators, which answer as its referent does; implement `Eq` for the referent; 15:1: cannot implement `Add` for `&mut Foo`: a reference has only the prelude's operators, which answer as its referent does; implement `Add` for the referent; 29:1: cannot implement `Add<&Foo>`: a reference paired with a value has no operator; take the referent, and the caller writes `*r`"
 }

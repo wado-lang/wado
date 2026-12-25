@@ -304,7 +304,7 @@ impl View {
     /// Hands the element to `target` once it is built or claimed.
     pub fn node_ref(&self, target: NodeRef) -> View {
         return self.then(|at: &mut Build| {
-            *target.slot = Option::Some(at.node);
+            target.slot.value = Option::Some(at.node);
         });
     }
 }
@@ -446,7 +446,7 @@ pub fn node_ref() -> NodeRef {
 impl NodeRef {
     /// The element, once the view naming this ref is built.
     pub fn get(&self) -> Element {
-        let Some(node) = *self.slot else {
+        let Some(node) = self.slot.value else {
             panic("a node ref is read before its view is built");
         };
         return node;

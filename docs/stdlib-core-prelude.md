@@ -1504,80 +1504,6 @@ starting at `dst`, as if through a buffer, so `src` may be `self`.
 
 ##### `pub fn fmt(&self, f: &mut Formatter)`
 
-### `pub type Shared<T>`
-
-A value that is one object under every copy. `*c` is the place it holds,
-written through a `&` and without `mut`.
-
-#### `pub fn new(value: T) -> Shared<T>`
-
-Puts `value` into a new cell. Nothing else makes one, so no cell
-aliases a variable or a field.
-
-#### `impl Eq for Shared<T>`
-
-##### `pub fn eq(&self, other: &Self) -> bool`
-
-#### `impl Ord for Shared<T>`
-
-##### `pub fn cmp(&self, other: &Self) -> Ordering`
-
-#### `impl Add<Shared<R>> for Shared<T>`
-
-##### `pub fn add(&self, rhs: &Shared<R>) -> T::Output`
-
-#### `impl Sub<Shared<R>> for Shared<T>`
-
-##### `pub fn sub(&self, rhs: &Shared<R>) -> T::Output`
-
-#### `impl Mul<Shared<R>> for Shared<T>`
-
-##### `pub fn mul(&self, rhs: &Shared<R>) -> T::Output`
-
-#### `impl Div<Shared<R>> for Shared<T>`
-
-##### `pub fn div(&self, rhs: &Shared<R>) -> T::Output`
-
-#### `impl Rem<Shared<R>> for Shared<T>`
-
-##### `pub fn rem(&self, rhs: &Shared<R>) -> T::Output`
-
-#### `impl BitAnd<Shared<R>> for Shared<T>`
-
-##### `pub fn bitand(&self, rhs: &Shared<R>) -> T::Output`
-
-#### `impl BitOr<Shared<R>> for Shared<T>`
-
-##### `pub fn bitor(&self, rhs: &Shared<R>) -> T::Output`
-
-#### `impl BitXor<Shared<R>> for Shared<T>`
-
-##### `pub fn bitxor(&self, rhs: &Shared<R>) -> T::Output`
-
-#### `impl Shl<Shared<R>> for Shared<T>`
-
-##### `pub fn shl(&self, rhs: &Shared<R>) -> T::Output`
-
-#### `impl Shr<Shared<R>> for Shared<T>`
-
-##### `pub fn shr(&self, rhs: &Shared<R>) -> T::Output`
-
-#### `impl Neg for Shared<T>`
-
-##### `pub fn neg(&self) -> T::Output`
-
-#### `impl BitNot for Shared<T>`
-
-##### `pub fn bitnot(&self) -> T::Output`
-
-#### `impl Default for Shared<T>`
-
-##### `pub fn default() -> Shared<T>`
-
-#### `impl Inspect for Shared<T>`
-
-##### `pub fn inspect(&self, f: &mut Formatter)`
-
 ### `pub type ByteArray = Array<u8>`
 
 An owned, fixed-length byte buffer.
@@ -5595,6 +5521,25 @@ Open a pretty-printed brace: write opening delimiter, increase indent.
 #### `pub fn close_brace<S: AsStrSlice>(&mut self, close: S)`
 
 Close a pretty-printed brace: decrease indent, write newline+indent, write closing delimiter.
+
+### `pub struct Shared<T>`
+
+A value that is one object under every copy. `value` is the place it holds,
+written through a `&` and without `mut`.
+
+#### `value: T`
+
+#### `pub fn new(value: T) -> Shared<T>`
+
+Puts `value` into a new cell.
+
+#### `impl Default for Shared<T>`
+
+##### `pub fn default() -> Shared<T>`
+
+#### `impl Inspect for Shared<T>`
+
+##### `pub fn inspect(&self, f: &mut Formatter)`
 
 ### `pub struct Slice<T>`
 

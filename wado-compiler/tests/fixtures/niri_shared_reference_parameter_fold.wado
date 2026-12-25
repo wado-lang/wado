@@ -34,15 +34,15 @@ fn total_commas(lines: List<String>) -> i32 {
 
 #[inline(never)]
 fn bump(c: &Shared<i32>) -> i32 {
-    let before = **c;
-    **c += 1;
-    return before * 10 + **c;
+    let before = c.value;
+    c.value += 1;
+    return before * 10 + c.value;
 }
 
 export fn run() with Stdout {
     println(`${total_commas(["a,b", "c,d,e", "f"])}`);
     let cell = Shared::new(4);
-    println(`${bump(&cell)} ${*cell}`);
+    println(`${bump(&cell)} ${cell.value}`);
 }
 
 __DATA__

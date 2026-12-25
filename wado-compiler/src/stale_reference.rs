@@ -140,8 +140,8 @@ struct Place {
 
 impl Place {
     /// The place `expr` names, where it is a local under fields and
-    /// dereferences.
-    fn of(expr: &TirExpr) -> Option<Self> {
+    /// dereferences. What a cell holds is behind it, as behind a reference.
+    fn of(expr: &TirExpr, type_table: &TypeTable) -> Option<Self> {
         let Some((step, base)) = step(expr) else {
             return local_index(expr).map(|local| Self {
                 local,
@@ -149,14 +149,16 @@ impl Place {
                 fields: Vec::new(),
             });
         };
-        let mut place = Self::of(base)?;
-        match (step, &expr.kind) {
+        let mut place = Self::of(base, type_table)?;
+        let step = match (step, &expr.kind) {
+            (Step::Field, _) if type_table.is_cell(base.type_id) => Step::Deref,
             (Step::Field, TirExprKind::FieldAccess { field_index, .. }) => {
                 place.fields.push(*field_index);
+                step
             }
-            (Step::Deref, _) => {}
+            (Step::Deref, _) => step,
             _ => return None,
-        }
+        };
         place.steps.push(step);
         Some(place)
     }
@@ -283,7 +285,7 @@ impl Walk<'_> {
         else {
             return;
         };
-        let Some(place) = Place::of(inner) else {
+        let Some(place) = Place::of(inner, self.type_table) else {
             return;
         };
         if self.is_source_local(holder)
@@ -304,7 +306,7 @@ impl Walk<'_> {
     /// Mark the references an assignment to `target` leaves behind, and take
     /// what a local assigned a `&` now holds.
     fn assign(&mut self, target: &TirExpr, value: &TirExpr, span: Span) {
-        let Some(written) = Place::of(target) else {
+        let Some(written) = Place::of(target, self.type_table) else {
             return;
         };
         let mut rebound = Vec::new();

@@ -412,7 +412,8 @@ theorem lowered_list_ok (l : Bytes) (D : ByteArray) (h : Filled l D) (h0 : 0 < D
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len»,
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_repr»,
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_start», «core:rt/cm_lower_list_u8»,
-      «core:rt/pack_ptr_len», «core:linear/core:linear/view_of<u8>», «core:prelude/shared.wado/Shared<bool>::new»,
+      «core:rt/pack_ptr_len», «core:linear/core:linear/view_of<u8>»,
+      «core:prelude/shared.wado/core:prelude/shared.wado/Shared<bool>::new»,
       hu, Int32.sub_zero, pure_bind, bind_assoc]
     rw [bind_ok _ _ _ _ _ _ hr]
     simp only [cast_u32_i32, i32_lit] at h2 ⊢

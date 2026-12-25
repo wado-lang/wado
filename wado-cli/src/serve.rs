@@ -35,6 +35,7 @@ use wasmtime_wasi_http::p3::Request as WasiRequest;
 use wasmtime_wasi_http::p3::bindings::{Service, ServicePre};
 
 use crate::args::{self, CliExit};
+use crate::batch_yields::{BatchYields, HostCalls};
 use crate::build::build_for_driver;
 use crate::eval_host::{Caller, EvalHost, EvalSession};
 use crate::host_memory::FreedMemory;
@@ -906,90 +907,91 @@ async fn worker_loop(
         // Outside the dispatch loop, so what ends the loop still leaves the
         // reading here to report.
         let mut reading: Option<FuelReading> = None;
-        let stop = store
-            .run_concurrent(async |accessor| {
-                let mut inflight = FuturesUnordered::new();
-                let mut handled: u64 = 0;
-                let mut stopping: Option<WorkerStop> = None;
-                loop {
-                    if let Some(stop) = stopping
-                        && inflight.is_empty()
-                    {
-                        return Ok(stop);
-                    }
-
-                    let mut job: Option<RequestJob> = None;
-                    let step = if inflight.len() >= max_inflight || stopping.is_some() {
-                        // At the bound, or draining towards a stop: take
-                        // nothing new, so the connections holding the queued
-                        // requests back-pressure.
-                        assert!(!inflight.is_empty());
-                        drain_or_tick(&mut inflight, &mut tick_rx).await;
-                        Step::Turn
-                    } else if inflight.is_empty() {
-                        // Idle — only a new job can wake us.
-                        job = job_rx.recv().await;
-                        Step::Job
-                    } else {
-                        // Accept new jobs and drain in-flight concurrently.
-                        let recv = pin!(job_rx.recv());
-                        let drain = pin!(drain_or_tick(&mut inflight, &mut tick_rx));
-                        match select(recv, drain).await {
-                            Either::Left((j, _drain)) => {
-                                job = j;
-                                Step::Job
-                            }
-                            Either::Right(((), _recv)) => Step::Turn,
-                        }
-                    };
-
-                    // The loop turned, so the worker is not starved by a
-                    // runaway guest: push the epoch deadline back out.
-                    accessor.with(|mut access| {
-                        access.as_context_mut().set_epoch_deadline(epoch_ticks);
-                    });
-
-                    let spent = accessor.with(|access| runtime::fuel_spent(access));
-                    if inflight.is_empty()
-                        && let Some(reading) = reading.as_mut()
-                    {
-                        let spent = spent.expect("a reading opens on a metered store");
-                        reading.report(spent, false);
-                    }
-
-                    match step {
-                        Step::Turn => {}
-                        Step::Job => match job {
-                            Some(job) => {
-                                if let Some(spent) = spent {
-                                    assert!(
-                                        inflight.is_empty(),
-                                        "--report-fuel serves one request at a time"
-                                    );
-                                    reading = Some(FuelReading::open(spent, &job.wasi_req));
-                                }
-                                // The `JoinHandle` is kept in `inflight` so a
-                                // recycle can wait for the request to finish;
-                                // the task itself is driven by `run_concurrent`.
-                                let task = HandlerTask {
-                                    service: Arc::clone(&service),
-                                    job,
-                                    idle_timeout: request_timeout,
-                                };
-                                inflight.push(
-                                    accessor
-                                        .spawn(async move |accessor| task.run(accessor).await)?,
-                                );
-                                handled += 1;
-                                if recycle_requests != 0 && handled >= recycle_requests {
-                                    stopping = Some(WorkerStop::Recycle);
-                                }
-                            }
-                            None => stopping = Some(WorkerStop::Shutdown),
-                        },
-                    }
+        let calls = HostCalls::default();
+        let serving = store.run_concurrent(async |accessor| {
+            let mut inflight = FuturesUnordered::new();
+            let mut handled: u64 = 0;
+            let mut stopping: Option<WorkerStop> = None;
+            loop {
+                if let Some(stop) = stopping
+                    && inflight.is_empty()
+                {
+                    return Ok(stop);
                 }
-            })
+
+                let mut job: Option<RequestJob> = None;
+                let step = if inflight.len() >= max_inflight || stopping.is_some() {
+                    // At the bound, or draining towards a stop: take
+                    // nothing new, so the connections holding the queued
+                    // requests back-pressure.
+                    assert!(!inflight.is_empty());
+                    drain_or_tick(&mut inflight, &mut tick_rx).await;
+                    Step::Turn
+                } else if inflight.is_empty() {
+                    // Idle — only a new job can wake us.
+                    job = job_rx.recv().await;
+                    Step::Job
+                } else {
+                    // Accept new jobs and drain in-flight concurrently.
+                    let recv = pin!(job_rx.recv());
+                    let drain = pin!(drain_or_tick(&mut inflight, &mut tick_rx));
+                    match select(recv, drain).await {
+                        Either::Left((j, _drain)) => {
+                            job = j;
+                            Step::Job
+                        }
+                        Either::Right(((), _recv)) => Step::Turn,
+                    }
+                };
+
+                // The loop turned, so the worker is not starved by a
+                // runaway guest: push the epoch deadline back out.
+                accessor.with(|mut access| {
+                    access.as_context_mut().set_epoch_deadline(epoch_ticks);
+                });
+
+                let spent = accessor.with(|access| runtime::fuel_spent(access));
+                if inflight.is_empty()
+                    && let Some(reading) = reading.as_mut()
+                {
+                    let spent = spent.expect("a reading opens on a metered store");
+                    reading.report(spent, false);
+                }
+
+                match step {
+                    Step::Turn => {}
+                    Step::Job => match job {
+                        Some(job) => {
+                            if let Some(spent) = spent {
+                                assert!(
+                                    inflight.is_empty(),
+                                    "--report-fuel serves one request at a time"
+                                );
+                                reading = Some(FuelReading::open(spent, &job.wasi_req));
+                            }
+                            // The `JoinHandle` is kept in `inflight` so a
+                            // recycle can wait for the request to finish;
+                            // the task itself is driven by `run_concurrent`.
+                            let task = HandlerTask {
+                                service: Arc::clone(&service),
+                                job,
+                                idle_timeout: request_timeout,
+                            };
+                            inflight.push(
+                                accessor.spawn(async move |accessor| task.run(accessor).await)?,
+                            );
+                            calls.started();
+                            handled += 1;
+                            if recycle_requests != 0 && handled >= recycle_requests {
+                                stopping = Some(WorkerStop::Recycle);
+                            }
+                        }
+                        None => stopping = Some(WorkerStop::Shutdown),
+                    },
+                }
+            }
+        });
+        let stop = BatchYields::new(serving, calls.clone())
             .await
             .and_then(|inner| inner);
 

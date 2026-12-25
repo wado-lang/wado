@@ -4,7 +4,7 @@
 use { ListView } from "core:linear";
 
 fn bump(cell: Shared<i32>) {
-    *cell += 1;
+    cell.value += 1;
 }
 
 /// A cell bumped through a copy, read through the original.
@@ -14,7 +14,7 @@ pub fn counted(n: i32) -> i32 {
     for let _ of 0..<n {
         bump(copy);
     }
-    return *cell;
+    return cell.value;
 }
 
 struct Flagged {
@@ -25,24 +25,24 @@ struct Flagged {
 pub fn flagged() -> bool {
     let a = Flagged { flag: Shared::new(false) };
     let b = a;
-    *b.flag = true;
-    return *a.flag;
+    b.flag.value = true;
+    return a.flag.value;
 }
 
 /// Two cells, one written.
 pub fn apart() -> i32 {
     let a = Shared::new(1);
     let b = Shared::new(2);
-    *a += 10;
-    return *a * 100 + *b;
+    a.value += 10;
+    return a.value * 100 + b.value;
 }
 
 /// A cell held in a list, written through the list and read through a copy.
 pub fn listed() -> i32 {
     let cell = Shared::new(1);
     let xs: List<Shared<i32>> = [cell];
-    *xs[0] += 4;
-    return *cell;
+    xs[0].value += 4;
+    return cell.value;
 }
 
 fn sum(view: &ListView<u8>) -> i32 {

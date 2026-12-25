@@ -382,7 +382,7 @@ pub fn run() -> i32 { let mut xs: List<i32> = []; return read(H { r: &xs }, grow
 #[test]
 fn a_cell_is_read_and_written_in_mem_through_every_copy() {
     let source = r#"
-pub fn run() -> i32 { let a = Shared::new(1); let b = a; *b += 1; return *a; }
+pub fn run() -> i32 { let a = Shared::new(1); let b = a; b.value += 1; return a.value; }
 "#;
     let lean = translate(source, &["run"]).unwrap();
     assert!(
@@ -396,7 +396,7 @@ fn a_list_of_cells_is_translated() {
     let source = r#"
 pub fn run() -> i32 {
     let xs: List<Shared<i32>> = [Shared::new(1)];
-    return *xs[0];
+    return xs[0].value;
 }
 "#;
     translate(source, &["run"]).unwrap();
@@ -406,7 +406,7 @@ pub fn run() -> i32 {
 fn a_cell_of_a_struct_is_refused() {
     let source = r#"
 struct P { x: i32 }
-pub fn run() -> i32 { let p = Shared::new(P { x: 1 }); return p.x; }
+pub fn run() -> i32 { let p = Shared::new(P { x: 1 }); return p.value.x; }
 "#;
     let error = translate(source, &["run"]).unwrap_err();
     assert!(error.message.contains("a `Shared` of"), "{error}");
