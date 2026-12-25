@@ -9,12 +9,12 @@
 //
 // Each mode first records the benchmarks' profiles, which no commit holds, and
 // measures under them with `wado test --report-fuel` (the dev build, through
-// tools/dev-bin.sh). Only `-O2` is held to a baseline: it is the
-// level a performance change answers for, and the others are for reference. A series is named
-// `<region label> (<level>)`, the label a `<category>/…` path, and holds the region's
-// fuel, in github-action-benchmark's `customSmallerIsBetter` form. Fuel does
-// not depend on the host, so a difference is the program's or wasmtime's,
-// never noise.
+// tools/dev-bin.sh). Only `-O2` is held to a baseline: it is the level a
+// performance change answers for, and the others are for reference. A series is
+// named `<region label> (<level>)`, the label a `<category>/…` path, and holds
+// the region's fuel, in github-action-benchmark's `customSmallerIsBetter` form.
+// Fuel does not depend on the host, so a difference is the program's or
+// wasmtime's, never noise.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

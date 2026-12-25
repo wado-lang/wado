@@ -62,9 +62,10 @@ mise run on-task-started
 A Wado row in the procedure is a PGO build: `wado run` and `wado compile` apply
 the profile in the benchmark's `pgo/` by default, and the harness records it
 just before the row, with the compiler that runs the row. `benchmark-all` runs
-each one again as its `(no-pgo)` row, which `wado_rows` in `benchmark/wado.sh` records, and
-the tables list both. http-routing has no such row, and the README says so.
-wasm-size has no profile, so a size change is the compiler's or the program's.
+each one again as its `(no-pgo)` row, which `wado_rows` in `benchmark/wado.sh`
+records, and the tables list both. http-routing has no such row, and the README
+says so. wasm-size has no profile, so a size change is the compiler's or the
+program's.
 
 The README's PGO section compares the two builds by wall clock. It records no
 fuel: `benchmark/fuel.json` is the one record of that.
@@ -85,8 +86,9 @@ compiler moved it apart from PGO. If not, PGO moved it: either the profile each
 arm recorded, or how the compiler uses one, such as the thresholds in `pgo.rs`
 or the inliner's hot price. No history holds the profiles, so record the row's
 with each arm and diff the two. `git log` shows what changed in the compiler.
-When both did, isolate them before naming one. http-routing has no `(no-pgo)` row, so its
-A/B, which `benchmark/http_routing/README.md` states, ends at the first verdict.
+When both changed, isolate them before naming one. http-routing has no
+`(no-pgo)` row, so its A/B, which `benchmark/http_routing/README.md` states, ends
+at the first verdict.
 
 ## Sweeping a compiler knob
 

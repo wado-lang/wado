@@ -94,10 +94,9 @@ Check mergeability again, as above: `main` moves while these steps run.
 
 Then run `mise run update-baselines` and commit the update. CI's `tidy` job
 records the fuel again on every push, but only this step updates the coverage
-baseline. CI fails on any difference from either one:
-the stdlib coverage, a region a test now reaches included, and the fuel
-benchmarks. `wado-compiler/lib/AGENTS.md` says what the coverage baseline may
-change.
+baseline. CI fails on any difference from either one: the stdlib coverage, a
+region a test now reaches included, and the fuel benchmarks.
+`wado-compiler/lib/AGENTS.md` says what the coverage baseline may change.
 
 ## After opening
 

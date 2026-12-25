@@ -427,9 +427,9 @@ done
 ```
 
 Both arms compile with the profiles the head arm just recorded, so a difference
-is the compiler's. `benchmark-all` also times the build without one. Run it again with `-f no-pgo` after `-O2` in both
-compiles: identical bytes under the profile say nothing about the build without
-it.
+is the compiler's. `benchmark-all` also times the build without a profile. Run
+the sweep again with `-f no-pgo` after `-O2` in both compiles: identical bytes
+under the profile say nothing about the build without it.
 
 Give the four `wasm-size` programs the same pass at `-Os`: no benchmark covers
 `sqlite_highlight`, the largest generated program in the tree.
