@@ -5,7 +5,7 @@
 use { Stdout } from "core:cli";
 use { Benchmark } from "core:benchmark";
 use { MonotonicClock } from "wasi:clocks";
-use { Cpu, Tensor } from "wado-lang:loam";
+use { CpuBackend, Tensor } from "wado-lang:loam";
 use mnist from "../tests/models/mnist-12/model.onnx"
     with {
         type: "onnx",
@@ -26,14 +26,14 @@ fn image() -> Tensor<f32, [mnist::Input30, mnist::Input31, mnist::Input32, mnist
 }
 
 test "smoke" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = mnist::Model::new(mnist::Params::embedded(&mut cpu));
     let logits = mnist::compute(&mut cpu, &image(), &mut model);
     assert logits.extents == [1, 10] as List<i32>;
 }
 
 export fn run() with (Stdout, MonotonicClock) {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = mnist::Model::new(mnist::Params::embedded(&mut cpu));
     let x = image();
     let mut b = Benchmark { name: "MNIST-12 compute on the CPU", work_per_iter: Option::Some(1.0), unit: "images" };

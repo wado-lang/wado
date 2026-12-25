@@ -6,7 +6,7 @@ use { PjrtHost } from "wado-lang:pjrt";
 use {
     Any,
     Backend,
-    Cpu,
+    CpuBackend,
     CpuTensor,
     Element,
     Graph,
@@ -56,9 +56,9 @@ use merged from "../models/tiny-gpt2/merged/model.onnx"
     };
 
 /// Runs every program on `device`, and passes `note` each output's name and how
-/// far it sits from `Cpu`'s.
+/// far it sits from `CpuBackend`'s.
 pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) with (_, PjrtHost) {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
 
     let [x, ids] = cases::mixed_inputs();
     let want = cases::mixed(cpu, &cpu.upload(&x), &cpu.upload(&ids));
@@ -96,8 +96,8 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
 
     let [want_halves, want_bytes] = cases::written_pools(cpu);
     let pools = cases::written_pools(device);
-    let pooled_halves = cpu.download(&typed::<Cpu, f16, Untyped>(cpu, &want_halves));
-    let pooled_bytes = cpu.download(&typed::<Cpu, u8, Untyped>(cpu, &want_bytes));
+    let pooled_halves = cpu.download(&typed::<CpuBackend, f16, Untyped>(cpu, &want_halves));
+    let pooled_bytes = cpu.download(&typed::<CpuBackend, u8, Untyped>(cpu, &want_bytes));
     note("pool of halves", apart(device, &pools.0, &CpuTensor::Value(pooled_halves)));
     note("pool of bytes", apart(device, &pools.1, &CpuTensor::Value(pooled_bytes)));
     for let stacking of cases::STACKINGS {
@@ -106,7 +106,7 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
         for let [k, fetched] of runs.into_iter().enumerate() {
             note(
                 `experts fetched ${stacking}, run ${k}`,
-                apart(device, &fetched, &typed::<Cpu, f32, Untyped>(cpu, &resident[k])),
+                apart(device, &fetched, &typed::<CpuBackend, f32, Untyped>(cpu, &resident[k])),
             );
         }
     }
@@ -139,8 +139,8 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
         cpu.upload(&hx),
         cpu.upload(&edges),
     ];
-    let want_narrow = cases::halved::<Cpu, f16>(cpu, &cpu_x, &cpu_edges);
-    let want_wide = cases::halved::<Cpu, bf16>(cpu, &cpu_x, &cpu_edges);
+    let want_narrow = cases::halved::<CpuBackend, f16>(cpu, &cpu_x, &cpu_edges);
+    let want_wide = cases::halved::<CpuBackend, bf16>(cpu, &cpu_x, &cpu_edges);
     note("halved f16 product", apart(device, &in_halves[0], &want_narrow.0));
     note("halved f16 summed", apart(device, &in_halves[1], &want_narrow.1));
     note("halved f16 stored", apart(device, &in_halves[2], &want_narrow.2));
@@ -383,10 +383,10 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
 }
 
 /// Attention over rows of different pasts in one buffer, passing `note` how far
-/// each output sits from `Cpu`'s. Its presents update its pasts in place, so it
+/// each output sits from `CpuBackend`'s. Its presents update its pasts in place, so it
 /// stays out of `programs`, whose one such step a topology's analysis bounds.
 pub fn ragged_attention(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) with (_, PjrtHost) {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let rows = cases::attention_rows([1, 2]);
     let want = cases::attending(
         cpu,
@@ -461,7 +461,7 @@ fn untyped<E: Element, Axes>(g: &PjrtBackend, t: &Located<E, Axes>) -> Located<E
     return g.relabeled(t);
 }
 
-/// How far the program's result `got` sits from `want`, what `Cpu` computed,
+/// How far the program's result `got` sits from `want`, what `CpuBackend` computed,
 /// each as f32.
 fn apart<E: Element, Axes>(g: &mut PjrtBackend, got: &Any<PjrtBackend>, want: &CpuTensor<E, Axes>) -> f32 with PjrtHost {
     let read = match got {

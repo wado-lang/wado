@@ -6,7 +6,7 @@
 use { args, println, Environment, Stderr, Stdout } from "core:cli";
 use { Preopens } from "core:fs";
 use { MonotonicClock } from "wasi:clocks";
-use { Cpu } from "wado-lang:loam";
+use { CpuBackend } from "wado-lang:loam";
 use { loaded, recorded } from "./continued.wado";
 use { Model, Tokenizer } from "./model.wado";
 
@@ -14,7 +14,7 @@ global STEPS: i32 = 8;
 
 /// `STEPS` greedy tokens after `ids`, and the milliseconds each took after the
 /// first, which reads the whole prompt.
-fn continued(model: &mut Model<Cpu>, ids: &List<i32>) -> [List<i32>, f64, f64] with MonotonicClock {
+fn continued(model: &mut Model<CpuBackend>, ids: &List<i32>) -> [List<i32>, f64, f64] with MonotonicClock {
     let mut all = *ids;
     let started = MonotonicClock::now();
     all.push(model.next_token(&all));
@@ -29,7 +29,7 @@ fn continued(model: &mut Model<Cpu>, ids: &List<i32>) -> [List<i32>, f64, f64] w
 }
 
 export fn run() with (Stdout, Stderr, Environment, Preopens, MonotonicClock) {
-    let Some(mut model) = loaded(Cpu {}) else {
+    let Some(mut model) = loaded(CpuBackend {}) else {
         return;
     };
     let prompt = args().join(" ");
