@@ -729,6 +729,8 @@ pub enum CompilerItem {
     FormatterWriteStr,
     /// `core:rt::assert_failed`.
     AssertFailed,
+    /// `core:rt::assert_slot`.
+    AssertSlot,
     /// `core:worker::entry_index`, whose body `synthesis::worker_entries`
     /// writes.
     WorkerEntryIndex,
@@ -845,8 +847,7 @@ pub enum CompilerItem {
     /// name are recorded so the type resolver can bind the name to the
     /// `ResolvedType::BuiltinArray` builtin.
     Array,
-    /// `Shared<T>` — the shared cell, declared definition-less
-    /// (`pub type Shared<T>;`) and bound to `ResolvedType::Shared`.
+    /// `Shared<T>` — the struct a copy of which is the same object.
     Shared,
 }
 
@@ -1074,6 +1075,7 @@ impl CompilerItem {
         Self::FormatterWriteLiteral,
         Self::FormatterWriteStr,
         Self::AssertFailed,
+        Self::AssertSlot,
         Self::WorkerEntryIndex,
         Self::WorkerRespond,
         Self::MessageRespondTyped,
@@ -1335,6 +1337,7 @@ impl CompilerItem {
             Self::FormatterWriteLiteral => "formatter_write_literal",
             Self::FormatterWriteStr => "formatter_write_str",
             Self::AssertFailed => "assert_failed",
+            Self::AssertSlot => "assert_slot",
             Self::WorkerEntryIndex => "worker_entry_index",
             Self::WorkerRespond => "worker_respond",
             Self::MessageRespondTyped => "message_respond_typed",
@@ -1463,6 +1466,7 @@ impl CompilerItem {
             // Always loaded — `core:prelude` is auto-imported, and `core:rt`
             // carries the CM ABI helpers the binding synthesis calls.
             | Self::AssertFailed
+            | Self::AssertSlot
             | Self::I64Add128Soft
             | Self::I64Sub128Soft
             | Self::I64MulWideUSoft
@@ -1818,6 +1822,7 @@ impl CompilerItem {
                 CompilerItemKind::Method
             }
             Self::AssertFailed
+            | Self::AssertSlot
             | Self::WorkerEntryIndex
             | Self::WorkerRespond
             | Self::MessageRespondTyped
@@ -1886,7 +1891,8 @@ impl CompilerItem {
             | Self::CopyBuffer
             | Self::ReadInto
             | Self::ListView
-            | Self::LinearArray => CompilerItemKind::Struct,
+            | Self::LinearArray
+            | Self::Shared => CompilerItemKind::Struct,
             Self::Future
             | Self::FutureWritable
             | Self::Stream
@@ -2053,7 +2059,7 @@ impl CompilerItem {
             | Self::DeserializeVariantPayload
             | Self::DeserializeVariantEnd => CompilerItemKind::Method,
             Self::Tuple => CompilerItemKind::TupleFamily,
-            Self::Array | Self::Shared => CompilerItemKind::BuiltinType,
+            Self::Array => CompilerItemKind::BuiltinType,
             Self::OptionSome | Self::OptionNone | Self::ResultOk | Self::ResultErr => {
                 CompilerItemKind::VariantCase
             }

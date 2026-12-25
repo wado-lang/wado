@@ -461,8 +461,6 @@ impl TypeSystem {
             // lowering for BuiltinArray"). Its comparison dispatches through the
             // element-wise `Eq` / `Ord` impls in `core:prelude/array.wado`.
             ResolvedType::BuiltinArray(_) => true,
-            // `==` on a cell is its `Eq`, which asks whether two cells are one.
-            ResolvedType::Shared(_) => true,
             // A reference has only the operators an impl for references
             // writes, as `Eq for &T` does; the value behind it is not read.
             ResolvedType::Ref(_) | ResolvedType::MutRef(_) => true,
@@ -663,7 +661,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // `fq_base_type_name` spells a raw GC array `Array` and the
                 // unit type `()`, the names their `Eq` / `Ord` impls attach to.
                 | ResolvedType::BuiltinArray(_)
-                | ResolvedType::Shared(_)
                 | ResolvedType::Unit => Some(
                     self.tysys
                         .type_table
@@ -702,8 +699,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     match tt.get(ultimate) {
                         ResolvedType::Struct { .. }
                         | ResolvedType::Tuple(_)
-                        | ResolvedType::Variant { .. }
-                        | ResolvedType::Shared(_) => {
+                        | ResolvedType::Variant { .. } => {
                             Some(tt.fq_base_type_name(ultimate).into_string())
                         }
                         ResolvedType::Resource { type_args, .. } if !type_args.is_empty() => {

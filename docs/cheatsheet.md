@@ -719,25 +719,24 @@ bump(&mut stack.last_mut());        // lent on
 
 ### Shared Cells
 
-A `Shared<T>` is a reference that is one object under every copy, written
-through a `&` and without `mut`. See [the spec](./spec-memory.md#shared-cells).
+A `Shared<T>` is a `struct` with one field, `value`, a copy of which is the same
+object. The field is written through a `&` and without `mut`. See
+[the spec](./spec-memory.md#shared-cells).
 
 ```wado
-let hits = Shared::new(0);     // the only way to make a cell
+let hits = Shared::new(0);
 let same = hits;               // a copy is the same cell
-*same += 1;                    // `*c` is what it holds; no `mut` needed
-assert *hits == 1;
+same.value += 1;               // no `mut` needed
+assert hits.value == 1;
+bump(&mut hits.value);         // lent as any field is
 
-let p = Shared::new(Point { x: 1, y: 2 });
-p.x = 10;                      // fields, methods, `[]` and `for` dereference
-hits == Shared::new(1);        // true: `==` compares what they hold
-ref_eq(hits, same);            // true: the two are one cell
+ref_eq(&hits, &same);          // true: the two are one cell
+hits.value == same.value;      // cells have no `==`; what they hold does
 `${hits:?}`;                   // "Shared(1)"
 ```
 
-A pair of cells has the operators of what they hold; `hits == 1` is an error,
-`*hits == 1` is not. A cell has no `Hash` or `Serialize`, holds no affine
-value, and does not cross a component boundary.
+A cell, and a type holding one, derives no `Eq`, `Ord`, `Hash` or `Serialize`.
+It holds no affine value, and does not cross a component boundary.
 
 ## Operators
 

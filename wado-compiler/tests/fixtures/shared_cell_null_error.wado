@@ -1,0 +1,15 @@
+// A cell is one object to every holder, so one holding a bare `null` is never
+// rebuilt as a cell of an `Option<T>`.
+
+test {
+    let made: Shared<Option<i32>> = Shared::new(null);
+    let written: Shared<Option<i32>> = Shared { value: null };
+    assert made.value matches { null } && written.value matches { null };
+
+    let c = Shared::new(null);
+    let d: Shared<Option<i32>> = c;
+}
+__DATA__
+{
+    "compile_error": ":10:34: analysis error: type mismatch: expected 'Shared<Option<i32>>', found 'Shared<Option<!>>'"
+}

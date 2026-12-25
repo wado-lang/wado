@@ -18,6 +18,7 @@ pub mod builtin_facts;
 pub mod builtin_registry;
 pub mod call_args;
 pub mod canonical;
+mod cells;
 pub mod cm_abi;
 pub mod cm_type_decls;
 pub mod codegen;

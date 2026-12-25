@@ -160,7 +160,6 @@ pub fn map_key_rejection(type_table: &TypeTable, key: TypeId) -> Option<String> 
         | ResolvedType::Never
         | ResolvedType::Ref(_)
         | ResolvedType::MutRef(_)
-        | ResolvedType::Shared(_)
         | ResolvedType::Function { .. }
         | ResolvedType::TypeParam { .. }
         | ResolvedType::AssocParam { .. }

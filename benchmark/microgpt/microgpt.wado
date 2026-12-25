@@ -105,28 +105,28 @@ impl Graph {
     }
 
     fn add(&mut self, a: Shared<Value>, b: Shared<Value>) -> Shared<Value> {
-        return self.value(a.data + b.data, [a, b], [1.0, 1.0]);
+        return self.value(a.value.data + b.value.data, [a, b], [1.0, 1.0]);
     }
 
     fn mul(&mut self, a: Shared<Value>, b: Shared<Value>) -> Shared<Value> {
-        return self.value(a.data * b.data, [a, b], [b.data, a.data]);
+        return self.value(a.value.data * b.value.data, [a, b], [b.value.data, a.value.data]);
     }
 
     fn pow(&mut self, a: Shared<Value>, p: f64) -> Shared<Value> {
-        return self.value(f64::pow(a.data, p), [a], [p * f64::pow(a.data, p - 1.0)]);
+        return self.value(f64::pow(a.value.data, p), [a], [p * f64::pow(a.value.data, p - 1.0)]);
     }
 
     fn log(&mut self, a: Shared<Value>) -> Shared<Value> {
-        return self.value(f64::ln(a.data), [a], [1.0 / a.data]);
+        return self.value(f64::ln(a.value.data), [a], [1.0 / a.value.data]);
     }
 
     fn exp(&mut self, a: Shared<Value>) -> Shared<Value> {
-        return self.value(f64::exp(a.data), [a], [f64::exp(a.data)]);
+        return self.value(f64::exp(a.value.data), [a], [f64::exp(a.value.data)]);
     }
 
     fn relu(&mut self, a: Shared<Value>) -> Shared<Value> {
-        let slope = if a.data > 0.0 { 1.0 } else { 0.0 };
-        return self.value(f64::max(0.0, a.data), [a], [slope]);
+        let slope = if a.value.data > 0.0 { 1.0 } else { 0.0 };
+        return self.value(f64::max(0.0, a.value.data), [a], [slope]);
     }
 
     // Python's operators wrap a bare number in a `Value` first, so the graph
@@ -179,12 +179,12 @@ impl Graph {
 }
 
 fn build_topo(v: Shared<Value>, visited: &mut List<bool>, topo: &mut List<Shared<Value>>) {
-    if visited[v.id] {
+    if visited[v.value.id] {
         return;
     }
-    visited[v.id] = true;
-    for let mut i = 0; i < v.children.len(); i += 1 {
-        build_topo(v.children[i], visited, topo);
+    visited[v.value.id] = true;
+    for let mut i = 0; i < v.value.children.len(); i += 1 {
+        build_topo(v.value.children[i], visited, topo);
     }
     topo.push(v);
 }
@@ -194,11 +194,11 @@ fn backward(root: Shared<Value>, node_count: i32) {
     let mut visited = List::<bool>::filled(node_count, false);
     build_topo(root, &mut visited, &mut topo);
 
-    root.grad = 1.0;
+    root.value.grad = 1.0;
     for let mut i = topo.len() - 1; i >= 0; i -= 1 {
         let v = topo[i];
-        for let mut j = 0; j < v.children.len(); j += 1 {
-            v.children[j].grad += v.local_grads[j] * v.grad;
+        for let mut j = 0; j < v.value.children.len(); j += 1 {
+            v.value.children[j].value.grad += v.value.local_grads[j] * v.value.grad;
         }
     }
 }
@@ -348,7 +348,7 @@ fn linear(g: &mut Graph, x: &mut List<Shared<Value>>, w: &mut List<List<Shared<V
 }
 
 fn softmax(g: &mut Graph, logits: &mut List<Shared<Value>>) -> List<Shared<Value>> {
-    let max_val = logits.into_iter().fold(f64::NEG_INFINITY, |acc, val| f64::max(acc, val.data));
+    let max_val = logits.into_iter().fold(f64::NEG_INFINITY, |acc, val| f64::max(acc, val.value.data));
     let mut exps: List<Shared<Value>> = (0..<logits.len()).into_iter().map(|i| {
         let shifted = g.sub_num(logits[i], max_val);
         return g.exp(shifted);
@@ -488,12 +488,12 @@ impl Adam {
         let bias2 = 1.0 - f64::pow(BETA2, (step + 1) as f64);
         for let mut i = 0; i < params.len(); i += 1 {
             let p = params[i];
-            self.m[i] = BETA1 * self.m[i] + (1.0 - BETA1) * p.grad;
-            self.v[i] = BETA2 * self.v[i] + (1.0 - BETA2) * p.grad * p.grad;
+            self.m[i] = BETA1 * self.m[i] + (1.0 - BETA1) * p.value.grad;
+            self.v[i] = BETA2 * self.v[i] + (1.0 - BETA2) * p.value.grad * p.value.grad;
             let m_hat = self.m[i] / bias1;
             let v_hat = self.v[i] / bias2;
-            p.data -= lr * m_hat / (f64::sqrt(v_hat) + EPS_ADAM);
-            p.grad = 0.0;
+            p.value.data -= lr * m_hat / (f64::sqrt(v_hat) + EPS_ADAM);
+            p.value.grad = 0.0;
         }
     }
 }
@@ -520,7 +520,7 @@ fn train(steps: i32) -> f64 {
         let tokens = tok.encode(&DOCS[step % DOCS.len()]);
         let loss = forward_loss(&mut g, &mut state, &tokens);
         backward(loss, g.len());
-        loss_value = loss.data;
+        loss_value = loss.value.data;
         adam.step(&mut params, LEARNING_RATE * (1.0 - step as f64 / steps as f64), step);
         g.rewind(n_params);
     }
@@ -541,7 +541,7 @@ fn generate(g: &mut Graph, state: &mut StateDict, tok: &Tokenizer, rng: &mut Sam
         let logits = gpt(g, state, token_id, pos_id, &mut keys, &mut values);
         let mut scaled: List<Shared<Value>> = logits.into_iter().map(|l| g.div_num(l, TEMPERATURE)).collect();
         let probs = softmax(g, &mut scaled);
-        let weights: List<f64> = probs.into_iter().map(|p| p.data).collect();
+        let weights: List<f64> = probs.into_iter().map(|p| p.value.data).collect();
         token_id = rng.choice(&weights);
         if token_id != tok.bos {
             sample.push(tok.uchars[token_id]);

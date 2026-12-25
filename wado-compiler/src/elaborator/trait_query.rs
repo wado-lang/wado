@@ -1563,8 +1563,7 @@ impl TypeSystem {
             | ResolvedType::BuiltinArray(_)
             | ResolvedType::Function { .. }
             | ResolvedType::Ref(_)
-            | ResolvedType::MutRef(_)
-            | ResolvedType::Shared(_) => true,
+            | ResolvedType::MutRef(_) => true,
             ResolvedType::Newtype { base_type, .. } => {
                 let base = self.type_table.borrow().get(*base_type).clone();
                 self.is_ref_identity(&base)
@@ -1596,7 +1595,12 @@ impl TypeSystem {
         match resolved {
             ResolvedType::Variant { def, .. } => self.type_table.borrow().is_affine_decl(*def),
             ResolvedType::MutRef(_) => true,
-            ResolvedType::Function { .. } | ResolvedType::Ref(_) | ResolvedType::Shared(_) => false,
+            ResolvedType::Function { .. } | ResolvedType::Ref(_) => false,
+            ResolvedType::Struct { def, .. }
+                if (self.type_table.borrow()).is_compiler_struct(*def, CompilerItem::Shared) =>
+            {
+                false
+            }
             ResolvedType::Newtype { base_type, .. } => {
                 let base = self.type_table.borrow().get(*base_type).clone();
                 self.is_ref_mut_identity(&base)

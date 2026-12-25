@@ -1684,22 +1684,6 @@ impl TraitEnv {
             })
     }
 
-    /// The `impl` blocks written for `receiver` that give it `method_name`:
-    /// as their own method, or as a default of the trait they implement. A
-    /// blanket impl is written for no receiver, so none is among them.
-    pub(crate) fn blocks_with_method_by_receiver<'s>(
-        &'s self,
-        receiver: &name::Receiver,
-        method_name: &'s str,
-    ) -> impl Iterator<Item = DefId> + 's {
-        self.all_by_receiver
-            .get(receiver)
-            .into_iter()
-            .flatten()
-            .copied()
-            .filter(move |&block| self.method_template(block, method_name).is_some())
-    }
-
     /// Whether an inherent `impl` on `receiver` declares `method_name`.
     pub(crate) fn has_inherent_method_by_receiver(
         &self,

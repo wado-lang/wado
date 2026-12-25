@@ -50,20 +50,20 @@ fn "./cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"
 }
 
 fn "./cm_import_user_list_view_param.wado/$cm_export__run"() {
-    let written_65: i32;
-    let self_84: i32;
+    let written_63: i32;
+    let self_81: i32;
     let b: i32;
     let $temp_2: ref null "core:linear//ListView<u8>";
     let block: ref null "core:linear//Block";
-    let $drop_spill_10: ref null "core:linear//LinearArray<u8>";
-    $drop_spill_10 = struct.new "core:linear//LinearArray<u8>" { block: local.tee block(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 4), bytes: 4 }), len: 4 };
-    builtin::store_u8(local.tee self_84(block.ptr), 1);
-    written_65 = 1;
+    let $drop_spill_9: ref null "core:linear//LinearArray<u8>";
+    $drop_spill_9 = struct.new "core:linear//LinearArray<u8>" { block: local.tee block(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 4), bytes: 4 }), len: 4 };
+    builtin::store_u8(local.tee self_81(block.ptr), 1);
+    written_63 = 1;
     b1: block {
         l2: loop {
-            break_if b1 written_65 >= 4;
-            builtin::memory_copy(self_84 + written_65, self_84, local.tee b(select i32(written_65 < b, written_65, local.tee b(4 - written_65))));
-            written_65 = written_65 + b;
+            break_if b1 written_63 >= 4;
+            builtin::memory_copy(self_81 + written_63, self_81, local.tee b(select i32(written_63 < b, written_63, local.tee b(4 - written_63))));
+            written_63 = written_63 + b;
             continue l2;
         };
     };
@@ -74,16 +74,16 @@ fn "./cm_import_user_list_view_param.wado/$cm_export__run"() {
             drop("mem/realloc"($temp_2.ptr, $temp_2.owned_bytes, 1, 0));
         }
     }
-    drop("./cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(local.tee $temp_2(struct.new "core:linear//ListView<u8>" { ptr: builtin::i32_wrap_i64("core:rt/gc_array_to_memory$dae[src_start,len]"(array.new_fixed<u8>(1, 2), local.tee self_84("mem/realloc"(0, 0, 1, 2))); builtin::i64_extend_i32_u(self_84) | 8589934592_i64), len: 2, owned_bytes: 2, released: struct.new "core:prelude//$Cell<bool>" { value: 0 } })));
+    drop("./cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(local.tee $temp_2(struct.new "core:linear//ListView<u8>" { ptr: builtin::i32_wrap_i64("core:rt/gc_array_to_memory$dae[src_start,len]"(array.new_fixed<u8>(1, 2), local.tee self_81("mem/realloc"(0, 0, 1, 2))); builtin::i64_extend_i32_u(self_81) | 8589934592_i64), len: 2, owned_bytes: 2, released: struct.new "core:prelude//$Cell<bool>" { value: 0 } })));
     if ref.is_null($temp_2) == 0 {
         $temp_2.released.value = 1;
         if $temp_2.owned_bytes > 0 {
             drop("mem/realloc"($temp_2.ptr, $temp_2.owned_bytes, 1, 0));
         }
     }
-    if ref.is_null($drop_spill_10) == 0 {
+    if ref.is_null($drop_spill_9) == 0 {
         drop("mem/realloc"(block.ptr, 4, 16, 0));
-        $drop_spill_10.block = ref.null none;
+        $drop_spill_9.block = ref.null none;
     }
     "wasi/task-return"(0);
 }

@@ -9,7 +9,7 @@ struct Counter {
 }
 
 fn bump(c: Counter) {
-    *c.count += 1;
+    c.count.value += 1;
 }
 
 variant Once {
@@ -39,7 +39,7 @@ export fn run() with Stdout {
     let n = Shared::new(0);
     bump(Counter { count: n });
     let mut o = Once::Ready(3);
-    println(`${*n} ${first(&mut o)} ${o:?}`);
+    println(`${n.value} ${first(&mut o)} ${o:?}`);
 }
 
 __DATA__

@@ -27,7 +27,7 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::arena_query::{MarkerBuiltins, RareRuns};
+use super::arena_query::{BodyHeat, MarkerBuiltins, entries_by_heat, unreached_through};
 use super::body_memo::BodyMemo;
 use super::const_branch_prune::BranchPruneRule;
 use super::const_folding::ConstFoldRule;
@@ -43,7 +43,6 @@ use crate::module_source::ModuleSource;
 use crate::name::param_specialized_name;
 use crate::nir::NirLocal;
 use crate::parallel::Executor;
-use crate::rarity::Rarity;
 
 /// Default whole-module cap on synthesized clones, so a pathological program
 /// cannot trade unbounded code size for constant propagation;
@@ -1031,8 +1030,8 @@ fn struct_literal_under(body: &Body, value: Operand) -> Option<ExprId> {
 }
 
 /// What a caller's body alone says about the constants it passes: its calls,
-/// the roots before the callee summaries narrow them, which
-/// [`CallerScan::roots`] does each round, and the calls a cold run holds.
+/// and the roots before the callee summaries narrow them, which
+/// [`CallerScan::roots`] does each round.
 #[derive(Debug, Default, PartialEq)]
 struct CallerScan {
     /// Every reachable call, in walk order.
@@ -1043,7 +1042,6 @@ struct CallerScan {
     /// The calls each root is passed to, whose callees may write its fields.
     forwards: IndexMap<u32, Vec<(FuncId, u32)>>,
     alias_of: IndexMap<u32, u32>,
-    cold_calls: IndexSet<ExprId>,
 }
 
 impl CallerScan {
@@ -1074,7 +1072,6 @@ fn scan_caller(
     types: &TypeTable,
     signatures: &Signatures,
     seed: Option<&IndexMap<String, ParamSeed>>,
-    markers: MarkerBuiltins,
 ) -> CallerScan {
     let Some(body) = func.body.as_ref().filter(|_| !func.is_dead) else {
         return CallerScan::default();
@@ -1083,7 +1080,6 @@ fn scan_caller(
         .into_iter()
         .filter(|&id| matches!(body.exprs[id].kind, ExprKind::Call { .. }))
         .collect();
-    let cold_calls = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
     let locals = &func.locals;
     let mut roots: IndexMap<u32, FieldConsts> = IndexMap::default();
     for param in &func.params {
@@ -1177,7 +1173,6 @@ fn scan_caller(
     if roots.is_empty() {
         return CallerScan {
             calls,
-            cold_calls,
             ..CallerScan::default()
         };
     }
@@ -1231,7 +1226,6 @@ fn scan_caller(
         roots,
         forwards,
         alias_of,
-        cold_calls,
     }
 }
 
@@ -1366,10 +1360,10 @@ struct Site {
     call: ExprId,
     callee: FuncId,
     bindings: Vec<Binding>,
-    /// In a cold run. Such a call is pointed at a clone
-    /// other calls pay for, and never has one minted for it: a clone for a call
-    /// that rarely runs buys no time for its size, unless it binds a field of
-    /// an object the hot path builds: see [`binds_hot_field`].
+    /// In a cold run, or in a function only cold runs reach. Such a call is
+    /// pointed at a clone other calls pay for, and never has one minted for it:
+    /// a clone for a call that rarely runs buys no time for its size, unless it
+    /// binds a field of an object the hot path builds: see [`binds_hot_field`].
     cold: bool,
     /// Returns `!`, so it runs at most once per call of its caller and never
     /// has a clone minted for it, whatever it binds.
@@ -1667,9 +1661,30 @@ pub(super) fn specialize_const_params(
     let cached = state.cached_clones(project);
     let mut reachable =
         reachable_function_positions(project, descriptors, reachability, gate.exec(), cached);
+    let markers = MarkerBuiltins::of(project);
     let mut memos = RoundMemos::default();
-    let changed =
-        until_quiet(|| specialize_round(project, state, gate, heap, &mut memos, &mut reachable));
+    // Taken once: a round that leaves a function no caller does not make it an
+    // entry. A clone kept for a later call has none either, so it is not live.
+    let entries = {
+        let live =
+            reachable_function_positions(project, descriptors, reachability, gate.exec(), []);
+        let heat = memos
+            .heat
+            .refresh(project, gate.exec(), |func| BodyHeat::of(func, markers));
+        entries_by_heat(project, &live, heat)
+    };
+    let changed = until_quiet(|| {
+        specialize_round(
+            project,
+            state,
+            gate,
+            heap,
+            markers,
+            &entries,
+            &mut memos,
+            &mut reachable,
+        )
+    });
     gate.catch_up(GatedPass::ParamSpecialize, project.functions.len());
     changed
 }
@@ -1683,15 +1698,19 @@ struct RoundMemos {
     call_constants: BodyMemo<CallConsts>,
     param_uses: BodyMemo<Vec<(u32, ParamFacts)>>,
     callers: BodyMemo<CallerScan>,
+    heat: BodyMemo<BodyHeat>,
 }
 
-/// One step deeper. `reachable` holds the callers whose arguments the call
-/// constants are taken over, and gains the clones the round mints.
+/// One step deeper. `entries` holds the functions the program enters, and
+/// `reachable` the callers whose arguments the call constants are taken over,
+/// which gains the clones the round mints.
 fn specialize_round(
     project: &mut NirPackage,
     state: &mut SpecializationState,
     gate: &mut FunctionGate,
     heap: &mut HeapEffectsCache,
+    markers: MarkerBuiltins,
+    entries: &[usize],
     memos: &mut RoundMemos,
     reachable: &mut IndexSet<usize>,
 ) -> bool {
@@ -1706,7 +1725,6 @@ fn specialize_round(
         Signatures::build(project, &types, &effects, &recursive, gate.exec())
     };
     let facts = summarize_params(project, &signatures, &mut memos.param_uses, gate.exec());
-    let markers = MarkerBuiltins::of(project);
     let per_caller = collect_sites(
         project,
         state,
@@ -1714,7 +1732,8 @@ fn specialize_round(
         &facts,
         &constants,
         markers,
-        &mut memos.callers,
+        entries,
+        memos,
         gate.exec(),
     );
     if per_caller.is_empty() {
@@ -1858,18 +1877,23 @@ fn collect_sites(
     facts: &IndexMap<(FuncId, u32), ParamFacts>,
     constants: &CallConsts,
     markers: MarkerBuiltins,
-    memo: &mut BodyMemo<CallerScan>,
+    entries: &[usize],
+    memos: &mut RoundMemos,
     exec: &Executor,
 ) -> Vec<(usize, Vec<Site>)> {
     let types = project.type_table.borrow();
     let types: &TypeTable = &types;
-    let scans = memo.refresh(project, exec, |func| {
+    let scans = memos.callers.refresh(project, exec, |func| {
         let seed = state
             .param_consts
             .get(&func.id.expect("func_id assigned at lower"));
-        scan_caller(func, types, signatures, seed, markers)
+        scan_caller(func, types, signatures, seed)
     });
+    let heat = memos
+        .heat
+        .refresh(project, exec, |func| BodyHeat::of(func, markers));
     let functions = &project.functions;
+    let cold_functions = unreached_through(project, entries, |i| &heat[i].hot_callees);
     exec.filter_map_indices(functions.len(), |index| {
         let func = functions[index].borrow();
         let body = func.body.as_ref().filter(|_| !func.is_dead)?;
@@ -1886,16 +1910,25 @@ fn collect_sites(
             constants,
             state,
         );
+        if sites.is_empty() {
+            return None;
+        }
+        let whole: IndexSet<ExprId>;
+        let cold = if cold_functions[index] {
+            whole = reachable_exprs(body).into_iter().collect();
+            &whole
+        } else {
+            &heat[index].cold
+        };
         let mut lets: Option<LetValues> = None;
         for site in &mut sites {
             site.diverges = types.is_never(body.exprs[site.call].type_id);
-            site.cold = scan.cold_calls.contains(&site.call) || site.diverges;
+            site.cold = cold.contains(&site.call) || site.diverges;
             if site.cold {
-                site.binds_hot_field =
-                    binds_hot_field(body, &scan.cold_calls, &mut lets, signatures, site);
+                site.binds_hot_field = binds_hot_field(body, cold, &mut lets, signatures, site);
             }
         }
-        (!sites.is_empty()).then_some((index, sites))
+        Some((index, sites))
     })
 }
 

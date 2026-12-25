@@ -27,7 +27,7 @@ use crate::tir::{
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
 
-use crate::canonical::{CanonicalIntrinsic, CmDecl, CmStreamPayload};
+use crate::canonical::{CanonicalIntrinsic, CmDecl, CmStreamPayload, RESOURCE_DROP};
 use crate::synthesis::common::{
     affine_handle, alloc_named_local, assign, binary, block, break_stmt, builtin_call, cast,
     cm_canonical_call, convert, entry_call, expr_stmt, i32_const, i64_const, if_stmt,
@@ -1875,10 +1875,6 @@ impl CmMethodRewriter<'_> {
         *expr = TirExpr::new(TirExprKind::Block(block(stmts)), pair_type, synth_span());
     }
 }
-
-/// The `cm_name` of a resource's drop operation, which wado-from-idl declares
-/// on every affine resource.
-pub(crate) const RESOURCE_DROP: &str = "resource-drop";
 
 /// The Component Model declaration of the resource `resource_type`.
 fn resource_decl(

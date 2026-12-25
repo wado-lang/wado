@@ -365,7 +365,7 @@ pub fn to_value<T: Serialize>(value: &T) -> Result<Value, SerializeError> {
     let out = Shared::new(Value::Null);
     let mut ser = ValueSerializer { out };
     value.serialize(&mut ser)?;
-    return Result::Ok(*out);
+    return Result::Ok(out.value);
 }
 
 pub struct ValueSerializer {
@@ -401,7 +401,7 @@ impl SerializeSeq for ValueSeqSerializer {
     }
 
     fn end(&mut self) -> Result<(), SerializeError> {
-        *self.out = Value::List(self.items);
+        self.out.value = Value::List(self.items);
         return Result::Ok(());
     }
 }
@@ -421,7 +421,7 @@ impl SerializeMap for ValueMapSerializer {
     }
 
     fn end(&mut self) -> Result<(), SerializeError> {
-        *self.out = Value::Object(self.entries);
+        self.out.value = Value::Object(self.entries);
         return Result::Ok(());
     }
 }
@@ -433,7 +433,7 @@ impl SerializeStruct for ValueStructSerializer {
     }
 
     fn end(&mut self) -> Result<(), SerializeError> {
-        *self.out = Value::Object(self.entries);
+        self.out.value = Value::Object(self.entries);
         return Result::Ok(());
     }
 }
@@ -448,7 +448,7 @@ impl SerializeVariant for ValueVariantSerializer {
         let payload = if self.payloads.len() == 1 { self.payloads[0] } else { Value::List(self.payloads) };
         let mut obj = HashMap::<String, Value>::new();
         obj[self.name] = payload;
-        *self.out = Value::Object(obj);
+        self.out.value = Value::Object(obj);
         return Result::Ok(());
     }
 }
@@ -460,64 +460,64 @@ impl Serializer for ValueSerializer {
     type VariantSerializer = ValueVariantSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        *self.out = Value::Int(v as i64);
+        self.out.value = Value::Int(v as i64);
         return Result::Ok(());
     }
 
     fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError> {
-        *self.out = Value::Int(v);
+        self.out.value = Value::Int(v);
         return Result::Ok(());
     }
 
     fn serialize_u32(&mut self, v: u32) -> Result<(), SerializeError> {
-        *self.out = Value::UInt(v as u64);
+        self.out.value = Value::UInt(v as u64);
         return Result::Ok(());
     }
 
     fn serialize_u64(&mut self, v: u64) -> Result<(), SerializeError> {
-        *self.out = Value::UInt(v);
+        self.out.value = Value::UInt(v);
         return Result::Ok(());
     }
 
     fn serialize_i128(&mut self, v: i128) -> Result<(), SerializeError> {
-        *self.out = Value::Int128(v);
+        self.out.value = Value::Int128(v);
         return Result::Ok(());
     }
 
     fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError> {
-        *self.out = Value::UInt128(v);
+        self.out.value = Value::UInt128(v);
         return Result::Ok(());
     }
 
     fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError> {
-        *self.out = Value::Float(v as f64);
+        self.out.value = Value::Float(v as f64);
         return Result::Ok(());
     }
 
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
-        *self.out = Value::Float(v);
+        self.out.value = Value::Float(v);
         return Result::Ok(());
     }
 
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
-        *self.out = Value::Bool(v);
+        self.out.value = Value::Bool(v);
         return Result::Ok(());
     }
 
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
         let mut s = String::with_capacity(4);
         s.push(v);
-        *self.out = Value::String(s);
+        self.out.value = Value::String(s);
         return Result::Ok(());
     }
 
     fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError> {
-        *self.out = Value::String(v.to_string());
+        self.out.value = Value::String(v.to_string());
         return Result::Ok(());
     }
 
     fn serialize_null(&mut self) -> Result<(), SerializeError> {
-        *self.out = Value::Null;
+        self.out.value = Value::Null;
         return Result::Ok(());
     }
 
@@ -526,7 +526,7 @@ impl Serializer for ValueSerializer {
         // fallback that would yield `Value::List([Int, …])`.
         let mut it = v.iter_value();
         let bytes = it.collect() as ByteList;
-        *self.out = Value::Bytes(bytes);
+        self.out.value = Value::Bytes(bytes);
         return Result::Ok(());
     }
 
@@ -555,7 +555,7 @@ impl Serializer for ValueSerializer {
         variant_name: S1,
         disc: i32,
     ) -> Result<(), SerializeError> {
-        *self.out = Value::String(variant_name.to_string());
+        self.out.value = Value::String(variant_name.to_string());
         return Result::Ok(());
     }
 

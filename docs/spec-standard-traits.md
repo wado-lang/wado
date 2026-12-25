@@ -487,11 +487,12 @@ construction, since both come from one source
 A type may write both, so that `==` can answer faster than `cmp`, as a length
 check does for a `String`. Nothing proves or checks that such a pair agrees.
 
-A reference is `Ord` where its referent is: `&a < &b` answers `a < b`, for
-`&T`, `&mut T` and [`Shared<T>`](./spec-memory.md#shared-cells) alike.
+A reference is `Ord` where its referent is: `&a < &b` answers `a < b`, for `&T`
+and `&mut T` alike. A [shared cell](./spec-memory.md#shared-cells) is neither
+`Eq` nor `Ord`.
 
-An ordered collection keyed by a reference (`TreeMap<&K, V>`,
-`TreeSet<Shared<K>>`) reads its keys through the references. A write to a key
+An ordered collection keyed by a reference (`TreeMap<&K, V>`) reads its keys
+through the references. A write to a key
 it holds changes the key's place in the order without moving it, and the
 collection then answers as if misordered. Nothing stops such a write; the
 caller does not make one.
@@ -1021,12 +1022,12 @@ lists (see
 `Neg` and `BitNot` are unary and take no argument.
 
 A pair of references has every operator its referents have and answers what
-they answer, so `&a + &b` is `a + b`. The prelude's blanket impls give `&T`,
-`&mut T` and `Shared<T>` these operators, and they are the only operator impls a
-reference type has: an operator impl for one written anywhere else is an error.
-A reference paired with a value has no operator, so `r + 1` for `r: &i32` is
-written `*r + 1`, and an operator impl taking a reference or a `Shared<T>` as
-its operand (`impl Add<&Item> for Item`) is an error.
+they answer, so `&a + &b` is `a + b`. The prelude's blanket impls give `&T` and
+`&mut T` these operators, and they are the only operator impls a reference type
+has: an operator impl for one written anywhere else is an error. A reference
+paired with a value has no operator, so `r + 1` for `r: &i32` is written
+`*r + 1`, and an operator impl taking a reference as its operand
+(`impl Add<&Item> for Item`) is an error.
 
 The compiler supplies all of these for the integers, each with `Rhs = Self`, so
 a shift amount has the type of the value it shifts. For `f32` and `f64` it
@@ -1128,7 +1129,7 @@ target passes through is written into: `o[i][j] = v` and `o[i][j].f = v` take
 `IndexMut` on `o`. A write that lands behind a `Shared` cell or a reference
 needs only `Index`, since every copy of one names the same object: on a
 `List<&mut P>`, `l[i].f = v` writes into the `P` the element refers to, and
-`l[i].cell.f = v` writes into the cell a field of the element holds.
+`l[i].cell.value.f = v` writes into the cell a field of the element holds.
 
 `IndexAssign` is apart from `IndexMut` because the container may hold no element
 at the key yet: `map[k] = v` inserts one.

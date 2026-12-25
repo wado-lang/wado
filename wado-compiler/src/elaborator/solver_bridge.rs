@@ -10,8 +10,7 @@ use crate::elaborator::ImplParamSlots;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, RefKind, SHARED_TYPE_NAME, TypeHead,
-    UNIT_TYPE_NAME,
+    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, RefKind, TypeHead, UNIT_TYPE_NAME,
 };
 use crate::primitive::PrimitiveType;
 use crate::synthesis::traits::{
@@ -291,14 +290,9 @@ impl Lowering {
         }
         // `type_id` spells a type under these heads, which no declaration
         // above interns.
-        for name in [
-            ARRAY_TYPE_NAME,
-            SHARED_TYPE_NAME,
-            UNIT_TYPE_NAME,
-            NEVER_TYPE_NAME,
-        ]
-        .into_iter()
-        .chain(PrimitiveType::all_primitive_names())
+        for name in [ARRAY_TYPE_NAME, UNIT_TYPE_NAME, NEVER_TYPE_NAME]
+            .into_iter()
+            .chain(PrimitiveType::all_primitive_names())
         {
             lowering.builtin(name);
         }
@@ -751,10 +745,6 @@ impl Lowering {
                 DeclKey::Builtin(ARRAY_TYPE_NAME.to_string()),
                 vec![lower(*elem)?],
             ),
-            ResolvedType::Shared(held) => decl(
-                DeclKey::Builtin(SHARED_TYPE_NAME.to_string()),
-                vec![lower(*held)?],
-            ),
             // `()` is the unit declaration, not the empty tuple
             // (WEP 2026-09-01, "The candidates").
             ResolvedType::Unit => decl(DeclKey::Builtin(UNIT_TYPE_NAME.into()), vec![]),
@@ -1109,7 +1099,6 @@ fn representative(
             }
             match name.as_str() {
                 ARRAY_TYPE_NAME => Some(ResolvedType::BuiltinArray(TypeTable::UNIT)),
-                SHARED_TYPE_NAME => Some(ResolvedType::Shared(TypeTable::UNIT)),
                 _ => None,
             }
         }
@@ -1896,7 +1885,7 @@ impl SolverBridge {
         mut declarations: Vec<Declaration>,
         handles: Vec<Declaration>,
     ) {
-        let handles_from = declarations.len();
+        let handle_count = handles.len();
         declarations.extend(handles);
         // First: the other derivations ask it of their members' instances.
         if let Some(copyable) = program.copyable {
@@ -1909,6 +1898,16 @@ impl SolverBridge {
                 .collect();
             derive(program, copyable, &unrestricted);
         }
+        // Two `Shared` compare as neither what they hold nor whether they are
+        // one: the program says which.
+        declarations.retain(|decl| {
+            !matches!(
+                lowering.decl_key(decl.id),
+                DeclKey::Def(def)
+                    if table.is_compiler_struct(StructDef::Decl(*def), CompilerItem::Shared)
+            )
+        });
+        let handles_from = declarations.len() - handle_count;
         let traits: Vec<(CompilerItem, TraitDeclId)> = Self::DERIVED
             .into_iter()
             .filter_map(|item| Some((item, Self::derived_trait(tysys, lowering, item)?)))
@@ -1988,7 +1987,7 @@ impl SolverBridge {
             })
             .collect();
         let defs = tysys.resolutions.defs();
-        let eligible = |def: DefId| !table.is_sealed_reflect_member(defs.ast_id(def));
+        let eligible = |def: DefId| !table.is_reflection_withheld(defs.ast_id(def));
         // The member channel a pin reads, spelled with the declaration's own
         // parameters. One the lowering cannot say is left out, and a pin on it
         // waits for monomorphization.
@@ -4038,7 +4037,6 @@ impl Readback<'_> {
                     DeclKey::Def(def) => table.make_decl_instance(*def, args),
                     DeclKey::Builtin(name) => match (name.as_str(), &args[..]) {
                         (ARRAY_TYPE_NAME, &[element]) => Some(table.make_builtin_array(element)),
-                        (SHARED_TYPE_NAME, &[held]) => Some(table.make_shared(held)),
                         (UNIT_TYPE_NAME, []) => Some(TypeTable::UNIT),
                         (NEVER_TYPE_NAME, []) => Some(TypeTable::NEVER),
                         (name, []) => PrimitiveType::from_name(name)

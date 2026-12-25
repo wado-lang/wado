@@ -9,6 +9,7 @@ use std::fmt;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use crate::canonical::{CanonicalIntrinsic, RESOURCE_DROP};
 use crate::defs::DefId;
 use crate::escape::escape_string;
 use crate::hashmap::IndexMap;
@@ -2501,12 +2502,32 @@ impl ResourceDecl {
     }
 
     /// The CM name this resource's release operation binds. None where it
-    /// declares none, or one no host answers.
-    #[must_use]
-    pub fn drop_cm_name(&self) -> Option<String> {
-        let release = self.release_operation()?;
-        release.attrs.iter().find_map(Attribute::cm_identifier)
+    /// declares none, or one no host answers. `Err` where it binds a name
+    /// ending no handle.
+    pub fn drop_cm_name(&self) -> Result<Option<String>, UnknownDrop> {
+        let Some(release) = self.release_operation() else {
+            return Ok(None);
+        };
+        for attr in &release.attrs {
+            if let Some(CmBoundary::Name(name)) = &attr.cm_boundary
+                && name != RESOURCE_DROP
+                && !CanonicalIntrinsic::names_handle_end(name)
+            {
+                return Err(UnknownDrop {
+                    cm_name: name.clone(),
+                    span: attr.span,
+                });
+            }
+        }
+        Ok(release.attrs.iter().find_map(Attribute::cm_identifier))
     }
+}
+
+/// A release operation bound to a name that ends no handle.
+#[derive(Debug, Clone)]
+pub struct UnknownDrop {
+    pub cm_name: String,
+    pub span: Span,
 }
 
 /// Whether a resource declares its release operation.
