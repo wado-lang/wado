@@ -6,7 +6,8 @@ use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
-use { det, einsum } from "./function/algebra.wado";
+use { det, einsum, grouped_mat_mul } from "./function/algebra.wado";
+use { attention, rotary_embedding } from "./function/attention.wado";
 use {
     activation,
     bit_shift,
@@ -66,7 +67,15 @@ use {
 } from "./function/reduction.wado";
 use { max_roi_pool, roi_align } from "./function/region.wado";
 use { cosine_window, dft, mel_weight_matrix, stft } from "./function/signal.wado";
-use { average_pool, col2im, conv_transpose, deform_conv, lp_pool, max_unpool } from "./function/window.wado";
+use {
+    average_pool,
+    causal_conv_with_state,
+    col2im,
+    conv_transpose,
+    deform_conv,
+    lp_pool,
+    max_unpool,
+} from "./function/window.wado";
 use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition } from "./poly.wado";
@@ -227,6 +236,10 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::STFT, needed: 2, stretched: [], write: stft },
     Function { op: _::Einsum, needed: 1, stretched: [], write: einsum },
     Function { op: _::Det, needed: 1, stretched: [], write: det },
+    Function { op: _::GroupedMatMul, needed: 3, stretched: [], write: grouped_mat_mul },
+    Function { op: _::CausalConvWithState, needed: 2, stretched: [], write: causal_conv_with_state },
+    Function { op: _::Attention, needed: 3, stretched: [], write: attention },
+    Function { op: _::RotaryEmbedding, needed: 3, stretched: [], write: rotary_embedding },
     Function { op: _::NegativeLogLikelihoodLoss, needed: 2, stretched: [], write: likelihood_loss },
     Function { op: _::SoftmaxCrossEntropyLoss, needed: 2, stretched: [], write: likelihood_loss },
 ];

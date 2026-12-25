@@ -23,6 +23,7 @@
 )]
 
 mod algebra;
+mod attention;
 mod image;
 mod indexing;
 mod layout;
@@ -3549,6 +3550,7 @@ fn cases() -> Vec<(String, Spec)> {
     add("TileOnce", tiled(float(&[2, 3]), &[1, 1]));
 
     algebra::cases(&mut add);
+    attention::cases(&mut add);
     image::cases(&mut add);
     indexing::cases(&mut add);
     layout::cases(&mut add);

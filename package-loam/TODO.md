@@ -63,10 +63,8 @@ beside the roadmap and holds no item up.
      `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
      each region is long, and `MaxRoiPool` over an image whose height or width
      only the run knows. Loam refuses the last two.
-   - Attention and its parts: `Attention`, `RotaryEmbedding`,
-     `GroupedMatMul`, `LinearAttention` with each of its update rules,
-     and `CausalConvWithState`. The cases cover each with and without a past
-     state, the ones that read a second output among them.
+   - Attention: `LinearAttention` with each of its update rules, with and
+     without a past state.
    - Quantization: `QuantizeLinear`, `DequantizeLinear`, `DequantizePacked`,
      `DynamicQuantizeLinear`, `MatMulInteger`, `ConvInteger`, `QLinearMatMul`
      and `QLinearConv`. A `DequantizeLinear` with a `block_size` before the

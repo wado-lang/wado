@@ -73,6 +73,56 @@ internal fn lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
     return Result::Ok(());
 }
 
+/// `CausalConvWithState`: "Form `P` by concatenating `past_state` and `input`
+/// along axis 2; use a zero tensor of shape `(B, C, H)` when `past_state` is
+/// absent", convolved a channel at a time. "The next state is `present_state =
+/// P[:, :, L:L+H]`".
+internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let given = node.inputs[0];
+    decomposed.ranked(0, 3)?;
+    let weight = weight_extents(decomposed, 1)?;
+    let dilation = if decomposed.since < 29 { 1 as i64 } else { decomposed.int_attr("dilation")? };
+    if dilation < 1 {
+        return Result::Err(`${site}: dilation ${dilation} is not positive`);
+    }
+    let history = (weight[2] - 1) * dilation;
+    let past = if node.has_operand(3) {
+        decomposed.extent_is([3, 2], &Poly::constant(history))?;
+        body.node(_::Concat, [node.inputs[3], given], [int_holder("axis", 2)]);
+    } else {
+        body.resized(&given, 2, [history, 0], &body.binary(_::CastLike, &body.constant(0.0), &given));
+    };
+    if node.has_output(1) {
+        // Without a history, `-0` would start at the first sample.
+        let [start, end] = if history == 0 { [0 as i64, 0 as i64] } else { [-history, i64::MAX] };
+        body.output_to(_::Identity, [body.sliced(&past, 2, start, end)], node.outputs[1]);
+    }
+
+    body.computes_in(ElementKind::F32);
+    let mut inputs = [
+        body.cast(past),
+        body.cast(node.inputs[1]),
+    ] as List<String>;
+    if node.has_operand(2) {
+        inputs.push(body.cast(node.inputs[2]));
+    }
+    let mut z = body.node(_::Conv, inputs, [
+        int_holder("group", weight[0]),
+        ints_holder("dilations", &[dilation]),
+    ]);
+    let activation = decomposed.string_attr("activation")?;
+    // "`z / (1 + exp(-z))` elementwise for 'silu' and its alias 'swish'."
+    if activation matches { "silu" | "swish" } {
+        z = body.binary(_::Mul, &z, &body.unary(_::Sigmoid, &z));
+    } else if activation != "none" {
+        return Result::Err(`${site}: activation ${activation} is none of none, silu and swish`);
+    }
+    body.output(body.binary(_::CastLike, &z, &given), &node);
+    return Result::Ok(());
+}
+
 /// `ConvTranspose`, as the convolution whose gradient it is: over the input with
 /// `strides - 1` zeros after each element, by the weight reversed along each
 /// spatial axis and its two channel axes exchanged, padded to where the kernel
