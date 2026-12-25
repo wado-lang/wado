@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798154033130,
+  "lastUpdate": 1798163995237,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100221,6 +100221,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 343173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ce392b9d82e21670798c349e63251242550b1925",
+          "message": "Merge pull request #3236 from wado-lang/gfx/kind-ride-243e4a\n\nfeat!: a function lends a place with `yield`, and `c[i]` is one on every container",
+          "timestamp": "2026-12-25T10:40:42+09:00",
+          "tree_id": "f66e055dc463974e19fdca08986c8c4e82ba86b5",
+          "url": "https://github.com/wado-lang/wado/commit/ce392b9d82e21670798c349e63251242550b1925"
+        },
+        "date": 1798163994115,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7502,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26037,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343006,
             "unit": "bytes"
           }
         ]
