@@ -163,9 +163,8 @@ global global:./variant_value_semantics.wado::$const_obj_0: ref Array<u8> = arra
 global global:./variant_value_semantics.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(112, 49, 32, 105, 115, 32, 80, 111, 105, 110, 116);
 global global:./variant_value_semantics.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(99, 50, 32, 114, 97, 100, 105, 117, 115, 58, 32);
 global global:./variant_value_semantics.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(99, 49, 32, 114, 97, 100, 105, 117, 115, 58, 32);
-global global:core:prelude/numeric.wado::$const_obj_4: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/numeric.wado::$const_obj_13: ref Array<u8> = array.new_fixed<u8>(78, 97, 78);
-global global:core:prelude/numeric.wado::$const_obj_14: ref Array<u8> = array.new_fixed<u8>(48);
+global global:core:prelude/numeric.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(78, 97, 78);
+global global:core:prelude/numeric.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(48);
 
 fn "./variant_value_semantics.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
@@ -1013,9 +1012,7 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/strin
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     let is_negative: bool;
-    is_negative = self < 0;
-    self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_4, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
@@ -1078,7 +1075,7 @@ fn "core:prelude/numeric.wado/f64::fmt_into$sroa[self.value]$specialized0$sroa[f
             }
             $sroa_slot_241 = f.used;
             f.used = $sroa_slot_240;
-            builtin::array_copy<u8>(f.repr, $sroa_slot_241, global:core:prelude/numeric.wado::$const_obj_13, 0, 3);
+            builtin::array_copy<u8>(f.repr, $sroa_slot_241, global:core:prelude/numeric.wado::$const_obj_4, 0, 3);
         } else {
             $sroa_slot_240 = f.used;
             if $sroa_slot_242 == 2 {
@@ -1119,7 +1116,7 @@ fn "core:prelude/numeric.wado/f64::fmt_into$sroa[self.value]$specialized0$sroa[f
                 }
                 $sroa_slot_241 = f.used;
                 f.used = $sroa_slot_240;
-                builtin::array_copy<u8>(f.repr, $sroa_slot_241, global:core:prelude/numeric.wado::$const_obj_14, 0, 1);
+                builtin::array_copy<u8>(f.repr, $sroa_slot_241, global:core:prelude/numeric.wado::$const_obj_5, 0, 1);
             }
         }
         return;

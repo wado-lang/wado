@@ -169,10 +169,9 @@ global global:core:prelude/fpfmt.wado::POW10_FINE: ref "core:prelude/list.wado//
 global global:core:prelude/fpfmt.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(101);
 global global:./assert_inspect_float_precision.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(10);
 global mut global:./assert_inspect_float_precision.wado::$const_obj_2: ref null Array<u8> = ref.null none;
-global global:core:prelude/numeric.wado::$const_obj_5: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/string.wado::$const_obj_27: ref Array<u8> = array.new_fixed<u8>(46, 48);
-global global:core:prelude/string.wado::$const_obj_28: ref Array<u8> = array.new_fixed<u8>(78, 97, 78);
-global global:core:prelude/string.wado::$const_obj_29: ref Array<u8> = array.new_fixed<u8>(48, 46, 48);
+global global:core:prelude/string.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(46, 48);
+global global:core:prelude/string.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(78, 97, 78);
+global global:core:prelude/string.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(48, 46, 48);
 
 fn "./assert_inspect_float_precision.wado/$cm_export__run"() {
     "./assert_inspect_float_precision.wado/run$cold0$dae[x]"();
@@ -1134,9 +1133,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     let is_negative: bool;
-    is_negative = self < 0;
-    self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_5, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
@@ -1190,7 +1187,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./assert_in
                 }
                 $sroa_slot_89 = out_2.used;
                 out_2.used = $sroa_slot_88;
-                builtin::array_copy<u8>(out_2.repr, $sroa_slot_89, global:core:prelude/string.wado::$const_obj_28, 0, 3);
+                builtin::array_copy<u8>(out_2.repr, $sroa_slot_89, global:core:prelude/string.wado::$const_obj_4, 0, 3);
             } else if $sroa_slot_90 == 2 {
                 other_214 = (if $sroa_slot_89 -> ref "core:prelude/string.wado//String" {
                     struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(45, 105, 110, 102), used: 4 };
@@ -1229,7 +1226,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./assert_in
                 }
                 $sroa_slot_89 = out_2.used;
                 out_2.used = $sroa_slot_88;
-                builtin::array_copy<u8>(out_2.repr, $sroa_slot_89, global:core:prelude/string.wado::$const_obj_29, 0, 3);
+                builtin::array_copy<u8>(out_2.repr, $sroa_slot_89, global:core:prelude/string.wado::$const_obj_5, 0, 3);
             }
             break $inline__hole_fmt___assert_inspect_float_precision_wado__tmpl_30c3a06d190b1674_sroa_t_h0__specialized0_sroa_f_buf__0__$inline_f64__inspect_into_sroa_self_value__0;
         }
@@ -1256,7 +1253,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./assert_in
             }
             $sroa_slot_89 = out_2.used;
             out_2.used = $sroa_slot_88;
-            builtin::array_copy<u8>(out_2.repr, $sroa_slot_89, global:core:prelude/string.wado::$const_obj_27, 0, 2);
+            builtin::array_copy<u8>(out_2.repr, $sroa_slot_89, global:core:prelude/string.wado::$const_obj_3, 0, 2);
         } else {
             "core:prelude/fpfmt.wado/write_decimal"(out_2, bits, $sroa_slot_88, $sroa_slot_90);
         }

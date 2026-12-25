@@ -369,7 +369,6 @@ global global:./cm_callback_returns_value.wado::$const_obj_2: ref Array<u8> = ar
 global global:./cm_callback_returns_value.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(124, 110, 58, 32, 105, 51, 50, 124, 32, 40, 110, 32, 42, 32, 50, 41);
 global global:./cm_callback_returns_value.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(124, 124, 32, 45, 62, 32, 78, 111, 100, 101);
 global mut global:./cm_callback_returns_value.wado::$const_obj_5: ref null Array<u8> = ref.null none;
-global global:core:prelude/numeric.wado::$const_obj_6: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:builtin::$shared$./cm_callback_returns_value.wado//Host$0: ref "./cm_callback_returns_value.wado//Host" = struct.new "./cm_callback_returns_value.wado//Host" {};
 global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./cm_callback_returns_value.wado//$Closure_3" {}, inspect: ref.as_non_null(ref.func "closure/./cm_callback_returns_value.wado/$closure_inspect_wrapper_3"), func: ref.as_non_null(ref.func "closure/./cm_callback_returns_value.wado/$closure_wrapper_3") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_1$2: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./cm_callback_returns_value.wado//$Closure_4" {}, inspect: ref.as_non_null(ref.func "closure/./cm_callback_returns_value.wado/$closure_inspect_wrapper_4"), func: ref.as_non_null(ref.func "closure/./cm_callback_returns_value.wado/$closure_wrapper_4") };
@@ -1200,9 +1199,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./cm_callba
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     let is_negative: bool;
-    is_negative = self < 0;
-    self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_6, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
