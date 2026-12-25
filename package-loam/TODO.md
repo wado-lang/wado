@@ -57,8 +57,8 @@ beside the roadmap and holds no item up.
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
    - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `BitCast`,
-     `Pack` and `Unpack`, and `CenterCropPad` where a symbolic length decides whether it crops or pads,
-     which it refuses.
+     `Pack` and `Unpack`, and `CenterCropPad` where a symbolic length decides
+     whether it crops or pads, which it refuses.
    - Convolution, pooling and images: `NonMaxSuppression`, `ImageDecoder`,
      `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
      each region is long, and `MaxRoiPool` over an image whose height or width

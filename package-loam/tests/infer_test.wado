@@ -1892,6 +1892,11 @@ test "a DeformConv refuses offsets that move no element of its kernel" {
     assert refused("1, 8, 4, 4", "group = 4") == "Y = DeformConv: group 4 does not divide the 6 output channels";
 }
 
+test "a DeformConv refuses a bias of another length than its outputs" {
+    let source = `<ir_version: 9, opset_import: ["" : 19]> g (float[1, 4, 5, 5] X, float[6, 4, 2, 2] K, float[1, 8, 4, 4] O, float[1] B) => (float[?, ?, ?, ?] Y) { Y = DeformConv (X, K, O, B) }`;
+    assert refused(source) == "Y = DeformConv: axis 0 of B must be 6, and it is not";
+}
+
 test "a ConvTranspose refuses what it cannot pad" {
     let given = "float[1, 4, H, 5] X, float[4, 2, 3, 3] K";
     let refused = |attrs: String| refused(

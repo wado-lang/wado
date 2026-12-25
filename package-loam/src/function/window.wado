@@ -308,6 +308,8 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     );
     let mut y = body.shaped(&weighed, [batch, output, body.ints([weight[0]])]);
     if node.has_operand(3) {
+        decomposed.ranked(3, 1)?;
+        decomposed.extent_is([3, 0], &Poly::constant(weight[0]))?;
         y = body.binary(_::Add, &y, &body.cast(node.inputs[3]));
     }
     let mut first: List<i64> = [0, spatial as i64 + 1];
