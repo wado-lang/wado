@@ -37,7 +37,7 @@ use crate::tir::{
     ResolvedType, RowClosing, RowFlow, RowVar, ShapeSubstitution, SlotProjections, StructDef,
     TemplateHole, TemplateShape, TirExpr, TirExprKind, TirUnaryOp, TraitFrame, TraitRef, TupleSlot,
     TypeArgMap, TypeId, TypeParamId, canonicalize_row, fn_head_fits, positional_substitution,
-    projection_arguments, range_item, slots_from_impl_args, solve_row,
+    projection_arguments, range_item, solve_row,
 };
 
 /// The effect variables a question read, noted behind a shared reference: a
@@ -7014,14 +7014,6 @@ impl TypeTable {
                 }
             }
         }
-    }
-
-    /// Impl block `def`'s receiver and trait arguments at the instance `args`
-    /// key, one argument per slot in slot order.
-    pub fn impl_instance_at(&mut self, def: DefId, args: &[TypeId]) -> (TypeId, Vec<TypeId>) {
-        let slots = slots_from_impl_args(def, args);
-        let receiver = self.substitute_type_params(self.impl_target_whole(def), &slots);
-        (receiver, self.impl_trait_args_at(def, &slots))
     }
 
     /// The arguments impl block `def`'s trait reference writes, at `slots`.

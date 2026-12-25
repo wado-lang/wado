@@ -117,7 +117,7 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
   suffices hs : ∃ ll, R ll ∧ Yields F («core:deflate/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H by
     obtain ⟨ll, ⟨L, h1, h2, h3, h4⟩, hy⟩ := hs
     exact ⟨ll, L, hy, h1, h2, h3, h4⟩
-  have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from» #[] =
+  have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<[i32,i32,i32]>>::from» #[] =
       pure ⟨#[], 0⟩ := rfl
   simp only [«core:deflate/build_huffman_tree», «core:deflate/build_huffman_tree$loop_1».eq_unfold, hr0, pure_bind]
   let I : Rows × Int32 → Prop := fun s => ∃ i, s.2 = Int32.ofNat i ∧ i ≤ S ∧

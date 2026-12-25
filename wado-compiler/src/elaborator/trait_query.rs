@@ -3810,7 +3810,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return true;
         }
         let tt = self.tysys.type_table.borrow();
-        let (type_name, expected, actual) = (tt.name(subject), tt.name(expected), tt.name(actual));
+        let type_name = tt.name(subject);
+        let (expected, actual) = tt.names_for_mismatch(expected, actual);
         drop(tt);
         let _ = self.emit(TypeError::AssocTypeBoundNotSatisfied {
             type_name,
