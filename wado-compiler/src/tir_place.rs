@@ -284,17 +284,10 @@ pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
     };
     // An impl may hold a method its trait does not declare, so the trait alone
     // does not make a call `a[i]`.
-    let accessor = match items.trait_among(
-        declared,
-        &[
-            CompilerItem::IndexValue,
-            CompilerItem::IndexRef,
-            CompilerItem::IndexRefMut,
-        ],
-    ) {
-        Some(CompilerItem::IndexValue) => "index_value",
-        Some(CompilerItem::IndexRef) => "index_ref",
-        Some(CompilerItem::IndexRefMut) => "index_ref_mut",
+    let accessor = match items.trait_among(declared, &[CompilerItem::Index, CompilerItem::IndexMut])
+    {
+        Some(CompilerItem::Index) => "index",
+        Some(CompilerItem::IndexMut) => "index_mut",
         Some(other) => unreachable!("`trait_among` answered `{other}`, not one it was given"),
         None => return false,
     };

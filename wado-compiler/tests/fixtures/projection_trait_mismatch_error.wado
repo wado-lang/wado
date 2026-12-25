@@ -1,0 +1,24 @@
+// A method lends its result where the trait's declaration does, not where the
+// trait returns a type an implementation settles on a reference.
+
+trait Give<affine K> with () {
+    fn give(&self) -> K;
+}
+
+struct Cell { n: i32 }
+
+impl Give<&i32> for Cell {
+    fn give(&self) -> &i32 {
+        yield &self.n;
+    }
+}
+
+test {
+    let _c = Cell { n: 1 };
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":11:8: analysis error: method `give` lends its result, but `Give` returns it"
+}

@@ -1,0 +1,37 @@
+// A closure made past a `yield` captures what was bound before it.
+
+struct Cell { n: i32, log: List<i32> }
+
+impl Cell {
+    fn read_by(&mut self) -> &mut i32 {
+        let extra: List<i32> = [1, 2, 3];
+        yield &mut self.n;
+        let f = |x: i32| x + extra.len();
+        self.log.push(f(1));
+    }
+
+    fn written_by(&mut self) -> &mut i32 {
+        let mut seen: List<i32> = [];
+        let mut calls = 0;
+        yield &mut self.n;
+        let n = self.n;
+        let mut f = || {
+            let mut twice = || {
+                seen.push(n);
+                calls += 1;
+            };
+            twice();
+            twice();
+        };
+        f();
+        self.log.push(seen.len() + calls);
+    }
+}
+
+test {
+    let mut c = Cell { n: 1, log: [] };
+    c.read_by() = 4;
+    c.written_by() = 5;
+    assert c.n == 5;
+    assert c.log == [4, 4];
+}

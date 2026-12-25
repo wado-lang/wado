@@ -1,6 +1,6 @@
 // A literal key on a receiver reached through bounds selects neither the
-// `IndexValue<i32>` bound nor the `IndexRefMut<i64>` one, as it selects neither
-// impl on a concrete container.
+// `Index<i32>` bound nor the `Index<i64>` one its `IndexMut<i64>` bound
+// implies, as it selects neither impl on a concrete container.
 struct A {
     n: i32,
 }
@@ -21,11 +21,11 @@ impl B {
     }
 }
 
-fn bump_first<C: IndexValue<i32, Output = A> + IndexRefMut<i64, Output = B>>(c: &mut C) {
+fn bump_first<C: Index<i32, Output = A> + IndexMut<i64, Output = B>>(c: &mut C) {
     c[0].bump();
 }
 
 test {}
 
 __DATA__
-{"compile_error": ":25:7: analysis error: ambiguous call to 'index_value': the arguments do not select between 'IndexValue<i32>' and 'IndexRefMut<i64>'"}
+{"compile_error": ":25:5: analysis error: ambiguous call to 'index': the arguments do not select between 'Index<i32>' and 'Index<i64>'"}

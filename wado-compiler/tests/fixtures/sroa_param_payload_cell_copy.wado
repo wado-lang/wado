@@ -4,7 +4,7 @@ use { println, Stdout } from "core:cli";
 
 #[inline(never)]
 fn payload(o: &Option<i32>) -> &i32 {
-    return match o {
+    yield match o {
         Some(n) => n,
         null => &0,
     };
@@ -12,7 +12,7 @@ fn payload(o: &Option<i32>) -> &i32 {
 
 export fn run() with Stdout {
     let o = Option::<i32>::Some(builtin::black_box(7));
-    println(`${*payload(&o)}`);
+    println(`${payload(&o)}`);
 }
 
 __DATA__

@@ -14,7 +14,7 @@ impl ParseError {
 struct Parser { tokens: List<Token>, pos: i32 }
 impl Parser {
     fn peek_kind(&self) -> i32 { return self.tokens[self.pos].kind; }
-    fn peek(&self) -> &Token { return &self.tokens[self.pos]; }
+    fn peek(&self) -> &Token { yield &self.tokens[self.pos]; }
     fn last_end(&self) -> i32 {
         if self.pos == 0 { return 0; }
         return self.tokens[self.pos - 1].span.end;

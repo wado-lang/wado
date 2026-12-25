@@ -2390,6 +2390,7 @@ impl ExitScope {
             TirStmtKind::Break { label: None, .. } | TirStmtKind::Continue => self.loops == 0,
             TirStmtKind::Let { .. }
             | TirStmtKind::Expr(_)
+            | TirStmtKind::Yield { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Loop { .. }
@@ -2514,6 +2515,12 @@ pub enum TirStmtKind {
     Expr(TirExpr),
     Return {
         value: Option<TirExpr>,
+    },
+    /// `yield &place;` — lends the place to the projection's caller, which
+    /// runs the statements past it once its use of the place ends.
+    /// Eliminated by [`crate::projection`] before lowering.
+    Yield {
+        value: TirExpr,
     },
     /// `task return expr;` — delivers the async task result without terminating the function.
     /// Eliminated by `synthesis::cm_binding` before lower/optimize phases.
@@ -4113,6 +4120,35 @@ impl FrameLocals<'_> {
             .iter()
             .enumerate()
             .map(move |(at, local)| (u32::try_from(first + at).unwrap(), local))
+    }
+
+    /// Whether the slot `index` may be assigned again.
+    pub fn is_mut(&self, index: u32) -> bool {
+        let index = index as usize;
+        match self {
+            Self::Function { locals, .. } => locals[index].is_mut,
+            Self::Closure {
+                params,
+                body_locals,
+            } => {
+                params
+                    .get(index)
+                    .unwrap_or_else(|| &body_locals[index - params.len()])
+                    .is_mut
+            }
+        }
+    }
+
+    /// Mark the body local `index` as one assigned again.
+    pub fn make_mut(&mut self, index: u32) {
+        let index = index as usize;
+        match self {
+            Self::Function { locals, .. } => locals[index].is_mut = true,
+            Self::Closure {
+                params,
+                body_locals,
+            } => body_locals[index - params.len()].is_mut = true,
+        }
     }
 
     /// The index the next `alloc` returns.

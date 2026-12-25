@@ -1,0 +1,20 @@
+// A projection lends a place whatever its type is, one replaced on assignment
+// included, from a generic body too.
+
+fn keep<T>(p: &mut T) -> &mut T {
+    yield p;
+}
+
+test "a scalar" {
+    let mut n = 0;
+    keep(&mut n) = 1;
+    assert n == 1;
+    keep(&mut n) += 2;
+    assert n == 3;
+}
+
+test "a string" {
+    let mut s = "a";
+    keep(&mut s).push_str("b");
+    assert s == "ab";
+}

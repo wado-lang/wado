@@ -171,14 +171,14 @@ structure IntsHas (l : Ints) (vs : List Int32) : Prop where
   get : ∀ k (hk : k < vs.length), l.repr[k]! = vs[k]
 
 theorem ints_has_get (l : Ints) (vs : List Int32) (h : IntsHas l vs) (x : Nat) (hx : x < vs.length) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
       l (Int32.ofNat x) = pure vs[x] := by
   have hs := h.cap
   have hz := h.size
   have hg := h.get x hx
   rw [getElem!_pos l.repr x (by omega)] at hg
-  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», h.used, Builtin.array_get_value,
     Int32.toInt_ofNat_of_lt (show x < 2 ^ 31 by omega), Int.toNat_natCast, getElem?_pos l.repr x (by omega), hg,
     i32_lit, i32_le 0 x (by omega) (by omega), i32_lt x vs.length (by omega) (by omega), Nat.zero_le, hx,
@@ -233,7 +233,7 @@ theorem trim_bind {β : Type} {H : Mem → Prop} (ll : Lens) (L : Nat → Nat) (
       ∃ b, R b ∧ Yields F (k (e, Int32.ofNat n)) b H) :
     ∃ b, R b ∧ Yields F (Wado.loop (Int32.ofNat S) (fun n =>
       if decide (n > Int32.ofNat lo) = true then
-        ((«core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+        ((«core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index»
             ll (n - Int32.ofNat 1) >>= fun d => pure (d == 0)) >>= fun d =>
           if (!d) = true then pure (Step.done 0 n) else pure (Step.next (n - Int32.ofNat 1)))
       else
@@ -461,7 +461,7 @@ theorem filled_len (l : «core:prelude/list.wado/List<u8>») (d : ByteArray) (h 
 
 theorem filled_get (l : «core:prelude/list.wado/List<u8>») (d : ByteArray) (h : Filled l d) (k : Nat)
     (hk : k < d.size) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index»
       l (Int32.ofNat k) = pure d[k]! := by
   rw [u8_index l d.size k h.rep.hu h.rep.hsz h.rep.h30 hk, h.rep.hd k hk]
 
@@ -720,9 +720,9 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
       have hcl_len : ((List.range T).map C).length = T := by simp
       have hcl_get : ∀ j, j < T → ((List.range T).map C)[j]? = some (C j) := fun j hj => by simp [hj]
       generalize hcl : (List.range T).map C = cl at hcl_len hcl_get
-      have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from»
+      have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from»
           #[] = pure ⟨#[], 0⟩ := rfl
-      have he0 : «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from»
+      have he0 : «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from»
           #[] = pure ⟨#[], 0⟩ := rfl
       rw [hr0, pure_bind, he0, pure_bind]
       refine loop_bind_measure (⟨#[], 0⟩, ⟨#[], 0⟩, Int32.ofNat 0) _ _

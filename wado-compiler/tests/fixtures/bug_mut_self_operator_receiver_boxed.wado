@@ -7,16 +7,15 @@ variant Two<T> {
     Pair([T, T]),
 }
 
-impl<T> IndexValue<i32> for Two<T> {
+impl<T> Index<i32> for Two<T> {
     type Output = T;
-    fn index_value(&self, i: i32) -> T {
+    fn index(&self, i: i32) -> &T {
         let Two::Pair([x, y]) = *self;
-        return if i == 0 { x } else { y };
+        yield &(if i == 0 { x } else { y });
     }
 }
 
 impl<T> IndexAssign<i32> for Two<T> {
-    type Output = T;
     fn index_assign(&mut self, i: i32, v: T) {
         let Two::Pair([x, y]) = *self;
         *self = if i == 0 { Two::Pair([v, y]) } else { Two::Pair([x, v]) };
@@ -40,21 +39,20 @@ variant Cell<T> {
     Never(T),
 }
 
-impl<T> IndexRef<i32> for Cell<T> {
+impl<T> Index<i32> for Cell<T> {
     type Output = Point;
-    fn index_ref(&self, i: i32) -> &Point {
+    fn index(&self, i: i32) -> &Point {
         let Cell::One(p) = self else { unreachable(); };
-        return p;
+        yield p;
     }
 }
 
-impl<T> IndexRefMut<i32> for Cell<T> {
-    type Output = Point;
-    fn index_ref_mut(&mut self, i: i32) -> &mut Point {
+impl<T> IndexMut<i32> for Cell<T> {
+    fn index_mut(&mut self, i: i32) -> &mut Point {
         let Cell::One(seen) = *self else { unreachable(); };
         *self = Cell::One(Point { x: seen.x, calls: seen.calls + 1 });
         let Cell::One(p) = self else { unreachable(); };
-        return p;
+        yield p;
     }
 }
 

@@ -2364,7 +2364,7 @@ impl<'t, 's> Walker<'t, 's> {
                 }
                 true
             }
-            TirStmtKind::TaskReturn { value } => {
+            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
                 self.walk_value(value);
                 false
             }

@@ -140,19 +140,19 @@ affine struct Grid {
     cells: List<Tok>,
 }
 
-impl IndexRef<i32> for Grid {
+impl Index<i32> for Grid {
     type Output = Tok;
 
-    fn index_ref(&self, i: i32) -> &Tok {
-        return &self.cells[i];
+    fn index(&self, i: i32) -> &Tok {
+        yield &self.cells[i];
     }
 }
 
-impl IndexRef<String> for Grid {
+impl Index<String> for Grid {
     type Output = Tok;
 
-    fn index_ref(&self, k: String) -> &Tok {
-        return &self.cells[if k == "a" { 0 } else { 1 }];
+    fn index(&self, k: String) -> &Tok {
+        yield &self.cells[if k == "a" { 0 } else { 1 }];
     }
 }
 
@@ -189,5 +189,5 @@ __DATA__
         {"    [xs[i], xs[j]] = [xs[j], xs[i]];": "    [xs[i], xs[j]] = [xs[j], xs[j]];"}
     ]},
     "wir_not_expect:O2": ["$value_copy$core:prelude/list.wado/List<i32>"],
-    "wir_not_expect:O0": ["List<core:prelude/list.wado/List<i32>>^core:prelude/traits.wado/IndexValue<i32>::index_value"]
+    "wir_not_expect:O0": ["List<core:prelude/list.wado/List<i32>>^core:prelude/traits.wado/Index<i32>::index"]
 }

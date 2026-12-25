@@ -18,11 +18,11 @@ fn make(n: i32) -> Result<Tok, String> {
 }
 
 fn id(t: &Alias) -> &Alias {
-    return t;
+    yield t;
 }
 
 fn tried() -> Result<i32, String> {
-    let r = id(&(make(1)? as Alias));
+    let r = &id(&(make(1)? as Alias));
     return Ok(r.n);
 }
 
@@ -31,4 +31,4 @@ test {
 }
 
 __DATA__
-{"test": {}, "compile_error": ":26:15: analysis error: `r` refers into the temporary at 25:17, which dropped as its statement ended"}
+{"test": {}, "compile_error": ":26:15: analysis error: `r` refers into the temporary at 25:18, which dropped as its statement ended"}

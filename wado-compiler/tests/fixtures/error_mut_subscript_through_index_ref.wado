@@ -1,8 +1,8 @@
-// A `&mut` subscript where only `IndexRef` answers writes what it hands out,
-// and with no `IndexAssign` nothing stores that back, on a type parameter as on
-// a concrete container.
+// A `&mut` subscript is lent by `IndexMut`, so a type parameter whose only
+// bound is `Index` offers none, as a concrete container without the impl does
+// not.
 
-fn first_len<B: IndexRef<i32, Output = String>>(names: &mut B) -> i32 {
+fn first_len<B: Index<i32, Output = String>>(names: &mut B) -> i32 {
     let name = &mut names[0];
     return name.len();
 }
@@ -13,4 +13,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error": ":6:21: analysis error: cannot write through an element of 'B': it has no IndexRefMut, and no IndexAssign to store the copy back"}
+{"compile_error": ":6:21: analysis error: cannot write through an element of 'B': it has no IndexMut"}

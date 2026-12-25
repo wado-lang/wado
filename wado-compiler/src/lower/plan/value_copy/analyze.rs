@@ -168,12 +168,10 @@ pub fn carries_no_storage(expr: &TirExpr) -> bool {
 /// Whether `expr` produces an *owned* value in the context of the owned locals
 /// in `fresh_locals` — a value that aliases nothing the caller can still reach,
 /// so consuming it into an owner is a move. A call is owned iff its callee
-/// returns owned (`oracle`), the caller-side, single-phase replacement for the
-/// old interprocedural escape recovery: the accessor `index_value(self: &List,
-/// i) -> T { return self.repr[i] }` returns a shared projection of `&self`
-/// (wado-lang/wado#1527), so it is *not* owned and its result is copied at a
-/// materialization — but never at a mutable-place use, which is not a
-/// materialization, so `arr[i].field.push(x)` keeps its element aliased.
+/// returns owned (`oracle`). One returning a part of what its `&self` refers to
+/// (wado-lang/wado#1527) does not, so its result is copied at a materialization
+/// — but never at a mutable-place use, which is not a materialization, so
+/// `arr[i].field.push(x)` keeps its element aliased.
 pub(crate) fn is_owned_value(
     expr: &TirExpr,
     fresh_locals: &IndexSet<u32>,

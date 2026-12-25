@@ -1675,7 +1675,7 @@ returns.",
                     w.line(`let ids = self.slots.last_tokens::<[${ids_axes}]>();`);
                     w.line(`let mask = self.slots.open_positions::<[${mask_axes}]>();`);
                     w.line(
-                        `let decoded = ${DECODE_ROWS}(backend, ${decode_args.join(", ")}, &self.cache, self.slots.pasts(), steps, sampling, model);`,
+                        `let decoded = ${DECODE_ROWS}(backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, sampling, model);`,
                     );
                     w.line("self.cache = decoded.cache;");
                     w.line("self.slots.advanced(&decoded.tokens, steps);");
@@ -2152,12 +2152,12 @@ they do not read from `source` as a pass picks them.",
             .set_doc("The experts the pools hold, and what the passes have picked of them.")
             .set_receiver("&self")
             .set_return_type("&HeldExperts")
-            .emit(w, |w| w.line("return &self.experts;"));
+            .emit(w, |w| w.line("yield &self.experts;"));
         w.blank();
         FnSpec::new("experts_mut", Vis::Pub)
             .set_receiver("&mut self")
             .set_return_type("&mut HeldExperts")
-            .emit(w, |w| w.line("return &mut self.experts;"));
+            .emit(w, |w| w.line("yield &mut self.experts;"));
     });
 }
 

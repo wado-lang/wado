@@ -785,7 +785,7 @@ impl Run {
     }
 
     fn keep(&mut self, e: ValidationError) {
-        let top = self.top();
+        let top = &mut self.top();
         if top.seen.insert(`${e}`) {
             top.errors.push(e);
         }
@@ -793,12 +793,12 @@ impl Run {
 
     /// The sink errors go to now.
     fn top(&mut self) -> &mut Sink {
-        return &mut self.sinks[self.sinks.len() - 1];
+        yield &mut self.sinks[self.sinks.len() - 1];
     }
 
     /// The memo of the document being evaluated.
     fn memo(&mut self) -> &mut HashMap<MemoKey, i32> {
-        return &mut self.memos[self.memos.len() - 1];
+        yield &mut self.memos[self.memos.len() - 1];
     }
 
     /// Reports outcome `k` here, as though its subschema were evaluated again.

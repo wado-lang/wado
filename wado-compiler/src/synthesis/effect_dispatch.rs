@@ -1277,7 +1277,9 @@ fn lower_dispatch_in_block(block: &mut TirBlock, env: &DispatchEnv, ctx: &mut Lo
 
 fn lower_dispatch_in_stmt(stmt: &mut TirStmt, env: &DispatchEnv, ctx: &mut LowerCtx) {
     match &mut stmt.kind {
-        TirStmtKind::Expr(value) | TirStmtKind::TaskReturn { value } => {
+        TirStmtKind::Expr(value)
+        | TirStmtKind::Yield { value }
+        | TirStmtKind::TaskReturn { value } => {
             lower_dispatch_in_expr(value, env, ctx);
         }
         TirStmtKind::Let { value, .. }
@@ -2005,7 +2007,9 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
         match &mut stmt.kind {
             TirStmtKind::Expr(value)
             | TirStmtKind::LetDestructure { value, .. }
-            // A `task return` delivers the result but stays in the body.
+            // A `yield` and a `task return` deliver the result but stay in the
+            // body.
+            | TirStmtKind::Yield { value }
             | TirStmtKind::TaskReturn { value } => self.visit_expr(value),
             TirStmtKind::Let { value, .. }
             | TirStmtKind::Return { value }
@@ -2758,7 +2762,9 @@ fn rewrite_calls_in_block(block: &mut TirBlock, ctx: &RewriteCtx<'_>) {
 
 fn rewrite_calls_in_stmt(stmt: &mut TirStmt, ctx: &RewriteCtx<'_>) {
     match &mut stmt.kind {
-        TirStmtKind::Expr(value) | TirStmtKind::TaskReturn { value } => {
+        TirStmtKind::Expr(value)
+        | TirStmtKind::Yield { value }
+        | TirStmtKind::TaskReturn { value } => {
             rewrite_calls_in_expr(value, ctx);
         }
         TirStmtKind::Let { value, .. }

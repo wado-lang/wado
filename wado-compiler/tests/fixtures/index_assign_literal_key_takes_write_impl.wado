@@ -1,13 +1,27 @@
 // A literal key in `c[k] = v` takes the key of the impl that writes, as a read
-// takes the reading impl's: `Sink` offers no read, so `3` is the `i64` its
-// `IndexAssign` takes rather than the default `i32`.
+// takes the reading impl's: `Sink` reads by two keys and writes by one, so `3`
+// is the `i64` its `IndexAssign` takes rather than the default `i32`.
 struct Sink {
     last: i64,
 }
 
-impl IndexAssign<i64> for Sink {
+impl Index<i32> for Sink {
     type Output = i64;
 
+    fn index(&self, _i: i32) -> &i64 {
+        yield &self.last;
+    }
+}
+
+impl Index<i64> for Sink {
+    type Output = i64;
+
+    fn index(&self, _i: i64) -> &i64 {
+        yield &self.last;
+    }
+}
+
+impl IndexAssign<i64> for Sink {
     fn index_assign(&mut self, i: i64, v: i64) {
         self.last = i + v;
     }

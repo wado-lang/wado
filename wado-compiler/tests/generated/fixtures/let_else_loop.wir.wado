@@ -86,21 +86,21 @@ global global:core:prelude/string.wado::$const_obj_2: ref Array<u8> = array.new_
 
 fn "./let_else_loop.wado/run"() with Stdout {
     let sum: i32;
-    let $sroa_$iter_0_index_88: i32;
+    let $sroa_$iter_0_index_25: i32;
     let $sroa_$pattern_temp_0_1_14_41: i32;
     let $sroa_$pattern_temp_0_1_14_71: i32;
-    let $cse_90: i32;
+    let $cse_87: i32;
     let new_repr_46: ref Array<u8>;
     let $mv$message_27$repr: ref Array<u8>;
     let $cm_pair_7_34: i64;
     let item: ref "core:prelude/option.wado//Option<i32>";
     sum = 0;
-    $sroa_$iter_0_index_88 = 0;
+    $sroa_$iter_0_index_25 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_index_88 >= 3;
-            item = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">(global:./let_else_loop.wado::$const_obj_0, $sroa_$iter_0_index_88);
-            $sroa_$iter_0_index_88 = $sroa_$iter_0_index_88 + 1;
+            break_if b0 $sroa_$iter_0_index_25 >= 3;
+            item = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">(global:./let_else_loop.wado::$const_obj_0, $sroa_$iter_0_index_25);
+            $sroa_$iter_0_index_25 = $sroa_$iter_0_index_25 + 1;
             sum = sum + (if ref.test "core:prelude/option.wado//Option<i32>::Some"(item) -> i32 {
                 ref.cast "core:prelude/option.wado//Option<i32>::Some"(item).payload_0;
             } else {
@@ -110,18 +110,18 @@ fn "./let_else_loop.wado/run"() with Stdout {
         };
     };
     multivalue_bind [$mv$message_27$repr, sum] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./let_else_loop.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(sum);
-    $sroa_$iter_0_index_88 = builtin::i32_wrap_i64(local.tee $cm_pair_7_34("wasi/stream-new"()));
+    $sroa_$iter_0_index_25 = builtin::i32_wrap_i64(local.tee $cm_pair_7_34("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_41 = builtin::i32_wrap_i64($cm_pair_7_34 >> 32_i64);
-    $sroa_$iter_0_index_88 = "./let_else_loop.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_index_88);
+    $sroa_$iter_0_index_25 = "./let_else_loop.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_index_25);
     builtin::array_copy<u8>(local.tee new_repr_46(builtin::array_new<u8>(sum + 1)), 0, $mv$message_27$repr, 0, sum);
     builtin::array_set<u8>(new_repr_46, sum, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_41, new_repr_46, sum + 1));
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_41);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_index_88);
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_index_25);
     sum = 0;
     b3: block {
         l4: loop {
-            multivalue_bind [$mv$message_27$repr, $sroa_$iter_0_index_88] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./let_else_loop.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"($fused_$inline_at_sroa_return__5: block -> i32 {
+            multivalue_bind [$mv$message_27$repr, $sroa_$iter_0_index_25] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./let_else_loop.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"($fused_$inline_at_sroa_return__5: block -> i32 {
                 if sum < 2 {
                     break $fused_$inline_at_sroa_return__5: sum * 10;
                 }
@@ -130,9 +130,9 @@ fn "./let_else_loop.wado/run"() with Stdout {
             $sroa_$pattern_temp_0_1_14_41 = builtin::i32_wrap_i64(local.tee $cm_pair_7_34("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14_71 = builtin::i32_wrap_i64($cm_pair_7_34 >> 32_i64);
             $sroa_$pattern_temp_0_1_14_41 = "./let_else_loop.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_1_14_41);
-            builtin::array_copy<u8>(local.tee new_repr_46(builtin::array_new<u8>(local.tee $cse_90($sroa_$iter_0_index_88 + 1))), 0, $mv$message_27$repr, 0, $sroa_$iter_0_index_88);
-            builtin::array_set<u8>(new_repr_46, $sroa_$iter_0_index_88, 10);
-            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_14_71, new_repr_46, $cse_90);
+            builtin::array_copy<u8>(local.tee new_repr_46(builtin::array_new<u8>(local.tee $cse_87($sroa_$iter_0_index_25 + 1))), 0, $mv$message_27$repr, 0, $sroa_$iter_0_index_25);
+            builtin::array_set<u8>(new_repr_46, $sroa_$iter_0_index_25, 10);
+            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_14_71, new_repr_46, $cse_87);
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_71);
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_1_14_41);
             sum = sum + 1;
@@ -335,7 +335,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./let_else_
     let q: u64;
     let is_negative_65: bool;
     let $sroa_out_used_442: i32;
-    let start_164: i32;
+    let start_172: i32;
     let tens: i32;
     let $sroa_out_repr_441: ref Array<u8>;
     let $sroa_write_back_445: ref "core:prelude/string.wado//String";
@@ -414,12 +414,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./let_else_
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_445(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_441, used: $sroa_out_used_442 }), is_negative_65);
         $sroa_out_repr_441 = $sroa_write_back_445.repr;
     }
-    start_164 = $sroa_out_used_442;
+    start_172 = $sroa_out_used_442;
     $sroa_out_used_442 = is_negative_65;
-    t = start_164 + t;
+    t = start_172 + t;
     b56: block {
         l57: loop {
-            break_if b56 (t - start_164) < 2;
+            break_if b56 (t - start_172) < 2;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>($sroa_out_repr_441, t - 1, (48 + is_negative_65) - (tens * 10));
             builtin::array_set<u8>($sroa_out_repr_441, t - 2, 48 + tens);
@@ -428,8 +428,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./let_else_
             continue l57;
         };
     };
-    if t > start_164 {
-        builtin::array_set<u8>($sroa_out_repr_441, start_164, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if t > start_172 {
+        builtin::array_set<u8>($sroa_out_repr_441, start_172, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;
@@ -442,7 +442,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./let_else_
     let q: u64;
     let is_negative_65: bool;
     let $sroa_out_used_442: i32;
-    let start_164: i32;
+    let start_172: i32;
     let tens: i32;
     let $sroa_out_repr_441: ref Array<u8>;
     let $sroa_write_back_444: ref "core:prelude/string.wado//String";
@@ -523,12 +523,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./let_else_
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_444(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_441, used: $sroa_out_used_442 }), is_negative_65);
         $sroa_out_repr_441 = $sroa_write_back_444.repr;
     }
-    start_164 = $sroa_out_used_442;
+    start_172 = $sroa_out_used_442;
     $sroa_out_used_442 = is_negative_65;
-    t = start_164 + t;
+    t = start_172 + t;
     b80: block {
         l81: loop {
-            break_if b80 (t - start_164) < 2;
+            break_if b80 (t - start_172) < 2;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>($sroa_out_repr_441, t - 1, (48 + is_negative_65) - (tens * 10));
             builtin::array_set<u8>($sroa_out_repr_441, t - 2, 48 + tens);
@@ -537,8 +537,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./let_else_
             continue l81;
         };
     };
-    if t > start_164 {
-        builtin::array_set<u8>($sroa_out_repr_441, start_164, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if t > start_172 {
+        builtin::array_set<u8>($sroa_out_repr_441, start_172, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;

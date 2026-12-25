@@ -1059,55 +1059,38 @@ declared as `Add` elsewhere shadows the name but does not answer `+`.
 
 The prelude defines traits for index-based access:
 
-### IndexValue - Value Read
+### Index - Element Read
 
 <!-- {"source": "wado-compiler/lib/core/prelude/traits.wado"} -->
 
 ```wado
-pub affine trait IndexValue<IndexType> with () {
-    type Output;
-
-    /// Returns a copy of the element at the given index.
-    fn index_value(&self, index: IndexType) -> Self::Output;
-}
-```
-
-### IndexAssign - Value Write
-
-<!-- {"source": "wado-compiler/lib/core/prelude/traits.wado"} -->
-
-```wado
-pub affine trait IndexAssign<IndexType> with () {
+pub affine trait Index<IndexType> with () {
     affine type Output;
 
+    /// Lends the element at the given index.
+    fn index(&self, index: IndexType) -> &Self::Output;
+}
+```
+
+### IndexMut - Write Into an Element
+
+<!-- {"source": "wado-compiler/lib/core/prelude/traits.wado"} -->
+
+```wado
+pub affine trait IndexMut<IndexType>: Index<IndexType> with () {
+    /// Lends the element at the given index to be written.
+    fn index_mut(&mut self, index: IndexType) -> &mut Self::Output;
+}
+```
+
+### IndexAssign - Whole-Element Assignment
+
+<!-- {"source": "wado-compiler/lib/core/prelude/traits.wado"} -->
+
+```wado
+pub affine trait IndexAssign<IndexType>: Index<IndexType> with () {
     /// Assigns a value to the element at the given index.
     fn index_assign(&mut self, index: IndexType, value: Self::Output);
-}
-```
-
-### IndexRef - Reference Read
-
-<!-- {"source": "wado-compiler/lib/core/prelude/traits.wado"} -->
-
-```wado
-pub affine trait IndexRef<IndexType> with () {
-    affine type Output: Ref;
-
-    /// Returns a reference to the element at the given index.
-    fn index_ref(&self, index: IndexType) -> &Self::Output;
-}
-```
-
-### IndexRefMut - Mutable Reference
-
-<!-- {"source": "wado-compiler/lib/core/prelude/traits.wado"} -->
-
-```wado
-pub affine trait IndexRefMut<IndexType> with () {
-    affine type Output: RefMut;
-
-    /// Returns a mutable reference to the element at the given index.
-    fn index_ref_mut(&mut self, index: IndexType) -> &mut Self::Output;
 }
 ```
 
@@ -1123,55 +1106,48 @@ pub affine trait IndexSwap<IndexType> with () {
 
 ### Dispatch
 
-A use site takes the first trait, in this order, that the container implements
-at the key. A container implementing none of them is a compile error.
+What a use site does with the element decides the trait. A container that does
+not implement it at the key is a compile error.
 
 | The use site                                                                                               | Takes                                                      |
 | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| A bare read `c[i]`, a `self` or `&self` receiver                                                           | `IndexValue`, then `IndexRef` and a dereference            |
-| `&c[i]`                                                                                                    | `IndexRef`, then a copy                                    |
+| A bare read `c[i]`, `&c[i]`, a `self` or `&self` receiver                                                  | `Index`                                                    |
+| A write into the element: `&mut c[i]`, a `&mut self` receiver, `c[i].f = v`, `c[i].f += v`                 | `IndexMut`                                                 |
 | An assignment `c[i] = v`                                                                                   | `IndexAssign`                                              |
-| A write through the element: `&mut c[i]`, a `&mut self` receiver, `c[i].f = v`, `c[i].f += v`              | `IndexRefMut`, then a copy that `IndexAssign` stores back  |
+| A compound assignment `c[i] += v`                                                                          | `Index`, then `IndexAssign`                                |
 | A [destructuring assignment](./spec-expressions.md#destructuring-assignment) `[c[i], c[j]] = [c[j], c[i]]` | `IndexSwap`, as [Element Exchange](#element-exchange) says |
 
+`index` and `index_mut` are [projections](./spec-functions.md#projections), so
+`c[i]` is a place like the call of one: reading it copies, `&` and `&mut` lend
+it on, and a write into it is in the container by the time the use ends,
+whatever the element's type. A write into an element looks its key up once, so
+`map[k].push(x)` does too.
+
 A write assigns into the element rather than over it, so every subscript the
-target passes through is written through: `o[i][j] = v` and `o[i][j].f = v`
-write through `o[i]`. A copy reached by `IndexRef` or `IndexValue` is written,
-and then `IndexAssign` stores it back once the write is done. Without
-`IndexAssign` the write would be lost with the copy, so it is a compile error.
-A `&mut` through such a copy, to the element or to a part of it, is stored back
-when its call returns, so it
-[lasts for a scope](./spec-memory.md#mut-lasts-for-a-scope) whatever its type:
-binding one to a variable is a compile error.
-A write that lands behind a `Shared` cell or a reference stores nothing back,
-since every copy of one names the same object: on a `List<&mut P>`,
-`l[i].f = v` writes into the `P` the element refers to, and
+target passes through is written into: `o[i][j] = v` and `o[i][j].f = v` take
+`IndexMut` on `o`. A write that lands behind a `Shared` cell or a reference
+needs only `Index`, since every copy of one names the same object: on a
+`List<&mut P>`, `l[i].f = v` writes into the `P` the element refers to, and
 `l[i].cell.f = v` writes into the cell a field of the element holds.
 
-Two different keys name two different elements, and an impl that lets them
-reach one element is wrong. A write relies on this: a call lending
-`&mut c[0]` and `&mut c[1]` holds two copies, each stored back at its own key,
-so on such an impl the second store back would overwrite the first.
+`IndexAssign` is apart from `IndexMut` because the container may hold no element
+at the key yet: `map[k] = v` inserts one.
 
-A method call through `c[i]` may read the element or write through it, so a
-literal key there is typed from the keys of all four traits. Where more than
-one key type can take the literal, the call is ambiguous and a compile error,
-as an overloaded call is.
+Two different keys name two different elements, and an impl that lets them reach
+one element is wrong: a call may be lent `&mut c[0]` and `&mut c[1]` at once.
 
-The five traits are independent: a container implements only the ones it
-supports. What it implements at one key names one element type: the `Output` of
-each of `IndexValue`, `IndexAssign`, `IndexRef` and `IndexRefMut` at that key is
-the same type, and an impl whose `Output` differs from another's is a compile
-error. A newtype's own impls and those it inherits from its base serve one
-subscript, so the rule holds across them. A use site may then take whichever trait its access needs, and a method
-call through `c[i]` finds the same method whether it reads the element or
-writes it. A subscript names the prelude's declarations, as an operator does, so
-a user trait spelled `IndexValue` does not answer `c[i]`. On a container whose
-type is a type parameter, a subscript reaches these traits through the
-parameter's bounds, as an operator reaches its trait: under
-`B: IndexValue<i32, Output = u8>`, `b[0]` reads a `u8`, and the bound's index
-type types the key. The table above takes the traits the bounds declare, as it
-takes the ones a concrete container implements.
+`Output` is the element's type, and `Index` alone declares it. `IndexMut` and
+`IndexAssign` have `Index` at the same key for a supertrait, so a container
+names one element type at each key, and one that could be written but not read
+does not exist. A newtype's own impls and those it inherits from its base serve
+one subscript, so an `Index` impl of the newtype's own whose `Output` differs
+from the inherited one at the key is a compile error.
+
+A subscript names the prelude's declarations, as an operator does, so a user
+trait spelled `Index` does not answer `c[i]`. On a container whose type is a
+type parameter, a subscript reaches these traits through the parameter's
+bounds, as an operator reaches its trait: under `B: Index<i32, Output = u8>`,
+`b[0]` reads a `u8`, and the bound's index type types the key.
 
 The traits state no [contract](./spec-assertions.md#contract-checks): what an
 index must satisfy differs by container, so each impl states its own. A
@@ -1214,33 +1190,31 @@ A newtype follows its base. Neither marker asks whether a value holds
 references: a `struct` with `&T` fields is `Ref`, and `i32` is not `Ref`,
 although `&i32` is.
 
-The markers bound the traits' `Output`, and an impl must meet the bound:
-`impl IndexRef<i32> for C { type Output = i32; … }` is a compile error, since a
-scalar cannot back the reference it promises. They do not restrict the `&`
-operator. `&nums[i]` on a `List<i32>` stays legal, and under value semantics it
-is a reference to a copy.
+The markers do not restrict the `&` operator. `&nums[i]` on a `List<i32>` is
+legal, and under value semantics it is a reference to a copy.
 
-The standard containers implement:
+The standard containers implement, for every element type:
 
-| Container       | `IndexValue` | `IndexAssign` | `IndexRef` | `IndexRefMut` | `IndexSwap`           |
-| --------------- | ------------ | ------------- | ---------- | ------------- | --------------------- |
-| `List<T>`       | every `T`    | every `T`     | `T: Ref`   | `T: RefMut`   | every `T`, affine too |
-| `Array<T>`      | every `T`    | every `T`     | `T: Ref`   | `T: RefMut`   | every `T`, affine too |
-| `Slice<T>`      | every `T`    | —             | `T: Ref`   | —             | —                     |
-| `HashMap<K, V>` | every `V`    | every `V`     | `V: Ref`   | `V: RefMut`   | every `V`             |
-| `TreeMap<K, V>` | every `V`    | every `V`     | `V: Ref`   | `V: RefMut`   | every `V`             |
+| Container       | `Index` | `IndexMut` | `IndexAssign` | `IndexSwap` |
+| --------------- | ------- | ---------- | ------------- | ----------- |
+| `List<T>`       | yes     | yes        | yes           | yes         |
+| `Array<T>`      | yes     | yes        | yes           | yes         |
+| `Slice<T>`      | yes     | —          | —             | —           |
+| `HashMap<K, V>` | yes     | yes        | yes           | yes         |
+| `TreeMap<K, V>` | yes     | yes        | yes           | yes         |
 
-`List`, `Array` and `Slice` are indexed by `i32` and by a range, which yields a
-`Slice<T>` (see [The Sequence Family](./spec-types.md#the-sequence-family)); a
-map by `K`. A slice is a shared view, so it has nothing to write through. A
-map's `IndexSwap` exchanges the values of two keys it holds, and leaves the
-keys and their order as they were.
+`List`, `Array` and `Slice` are indexed by `i32`, and read by a range, which
+yields a `Slice<T>` (see [The Sequence Family](./spec-types.md#the-sequence-family));
+a map is indexed by `K`. The element of a `List` or an `Array` may be affine. A
+slice is a shared view, so it has nothing to write through. A map's `IndexSwap`
+exchanges the values of two keys it holds, and leaves the keys and their order
+as they were.
 
 <!-- {"fixture":"spec_traits_index_dispatch.wado"} -->
 
 ```wado
 let mut arr: List<i32> = [1, 2, 3];
-let x = arr[0];    // IndexValue::index_value
+let x = arr[0];    // Index::index
 arr[1] = 100;      // IndexAssign::index_assign
 assert x == 1 && arr == [1, 100, 3];
 ```

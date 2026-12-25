@@ -274,7 +274,7 @@ impl<M: Message + Default> Messages<M> {
 /// offsets from the start of what it reads.
 fn reader_of(input: &LinearBuffer, n: i32) -> Reader<&LinearArray<u8>> {
     let start = input.start();
-    return Reader::new(input.bytes(), start, start + n, input.position() - start as i64);
+    return Reader::new(&input.bytes(), start, start + n, input.position() - start as i64);
 }
 
 /// The varint `input` holds from `at` on, and the offset past it; `None` where
@@ -426,7 +426,7 @@ fn merge_fields<M: Message, B: Input>(message: &mut M, r: &mut Reader<B>, group:
             r.number = number;
             r.wire_type = wire_type;
             r.skip_value()?;
-            r.input.append_between(tag_start, r.pos, message.unknown_fields());
+            r.input.append_between(tag_start, r.pos, &mut message.unknown_fields());
         }
         if !r.stray.is_empty() {
             message.unknown_fields().extend(&r.stray);

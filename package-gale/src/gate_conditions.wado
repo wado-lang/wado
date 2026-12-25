@@ -32,12 +32,12 @@ internal fn alt_meets_gate(
     if !settings.emit_actions {
         return false;
     }
-    let Some(edges) = analysis.left_edges() else {
+    let Some(edges) = &analysis.left_edges() else {
         panic("predicates are tracked to every rule's left edge before any alternative is weighed");
     };
     let mut met: List<MetPredicate> = [];
     let _ = met_at(&alt.elements, &alt.actions, 0, site, analysis, edges, &mut met);
-    return met.iter_ref().any(|m| met_renders(m, settings, analysis.actions()));
+    return met.iter_ref().any(|m| met_renders(m, settings, &analysis.actions()));
 }
 
 /// Every decision's `DecisionPredicates` entry, empty where predicates do not
@@ -48,12 +48,12 @@ internal fn alt_meets_gate(
 /// caller it has, and an edge no caller reaches is never closed. Those exits
 /// grow as the walk finds call sites, so it repeats until none grows.
 internal fn decision_predicates(settings: &GenSettings, analysis: &mut GrammarAnalysis) -> DecisionPredicates {
-    let rules = analysis.parser_rules();
+    let rules = &analysis.parser_rules();
     let out = DecisionPredicates::none(rules.len());
     if !settings.emit_actions {
         return out;
     }
-    let edges = left_edges(analysis);
+    let edges = &left_edges(analysis);
     let mut walk = DecisionWalk { out, exits: List::filled(rules.len(), []), grew: true };
     while walk.grew {
         walk.grew = false;
@@ -226,15 +226,15 @@ internal fn predicates_met_at(
     analysis: &mut GrammarAnalysis,
     out: &mut List<MetPredicate>,
 ) -> bool {
-    return met_at(elements, actions, index, site, analysis, left_edges(analysis), out);
+    return met_at(elements, actions, index, site, analysis, &left_edges(analysis), out);
 }
 
 fn left_edges(analysis: &mut GrammarAnalysis) -> &RuleLeftEdges {
     derive_left_edges(analysis);
-    let Some(edges) = analysis.left_edges() else {
+    let Some(edges) = &analysis.left_edges() else {
         unreachable();
     };
-    return edges;
+    yield edges;
 }
 
 /// What `predicates_met_at` meets, on its own.
@@ -253,10 +253,10 @@ internal fn predicates_met_entering(
 /// Fill `analysis.left_edges`, each table its least fixed point: a rule
 /// empties freely, or meets a predicate, only through a path that ends.
 fn derive_left_edges(analysis: &mut GrammarAnalysis) {
-    if analysis.left_edges() matches { Some(_) } {
+    if &analysis.left_edges() matches { Some(_) } {
         return;
     }
-    let rules = analysis.parser_rules();
+    let rules = &analysis.parser_rules();
     let mut edges = RuleLeftEdges {
         empties_freely: List::filled(rules.len(), false),
         predicates: List::filled(rules.len(), []),
@@ -418,7 +418,7 @@ internal fn alt_scan_checks(
         if a.before_index == 0 || !alt.actions.iter_ref().any(|own| own.source.action_id == a.source.action_id) {
             continue;
         }
-        if let Some(code) = scan_gate_condition_for(a, settings, analysis.actions(), site) {
+        if let Some(code) = scan_gate_condition_for(a, settings, &analysis.actions(), site) {
             out.push([a.before_index, scan_answered_at_edge(settings, &code)]);
         }
     }
@@ -610,7 +610,7 @@ fn alt_empty_paths(
                 let past_action = if analysis.tail_is_nullable_deep(&alt.elements, i) { reach } else { ScanCond::Never };
                 return EmptyPaths { escapes: cond_or(escapes, past_action), free: ScanCond::Never };
             }
-            let holds = match scan_gate_condition_for(a, settings, analysis.actions(), site) {
+            let holds = match scan_gate_condition_for(a, settings, &analysis.actions(), site) {
                 Some(code) => ScanCond::When(code),
                 null => ScanCond::Always,
             };
@@ -697,7 +697,7 @@ fn alt_scan_gate_conjunction(
     }
     let mut conds: List<String> = [];
     for let a of &edge_gates(&alt.actions) {
-        if let Some(code) = scan_gate_condition_for(a, settings, analysis.actions(), site) {
+        if let Some(code) = scan_gate_condition_for(a, settings, &analysis.actions(), site) {
             conds.push(code);
         }
     }

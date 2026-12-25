@@ -1341,8 +1341,7 @@ reported once the walk's errors are fixed.
   their refusals in the walk.
 - [ ] Judge a `for` over `&mut` over TIR, and delete its refusal in the walk.
 - [ ] Decide how a subscript is reached over TIR, and delete
-  `mut_place_subscripts`, `receiver_subscripts` and the landing walks over the
-  AST.
+  `mut_place_subscripts` and the landing walks over the AST.
 - [ ] Decide the rest over TIR, and delete `source_place` with the matches over
   AST place nodes.
 - [ ] Make `Reinterpret` a step of `tir_place::step`. The fixtures that state a
