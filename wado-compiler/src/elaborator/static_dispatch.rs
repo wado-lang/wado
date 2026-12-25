@@ -1058,6 +1058,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &static_call.method,
                 target_type_id,
                 required_args,
+                static_call.args.len(),
             )),
             (None, None) => None,
         };

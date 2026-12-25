@@ -195,27 +195,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .header_fill(blanket, ImplAsk::receiver(receiver_type_id), slots)
     }
 
-    /// The blanket's block parameters `receiver_type_id` settles: by itself,
-    /// or by the one impl it has of a bound reading them (`A` in
-    /// `impl<A, T: Src<A>> Tag<A> for T`, where it is a `Src` once).
-    fn slots_settled_by_receiver(
-        &mut self,
-        blanket: DefId,
-        receiver_type_id: TypeId,
-    ) -> TypeArgMap {
-        let settled = self.blanket_fill(blanket, receiver_type_id);
-        let open = self.mint_trait_arg_slots(blanket, settled.slots());
-        let mut slots = settled.slots().clone();
-        self.settle_open_slots_by_sole_impl(blanket, &settled, &open);
-        for (slot, var) in open {
-            let answer = self.apply_infer_holes(var);
-            if !self.tysys.type_table.borrow().is_infer_var(answer) {
-                slots.insert(slot, answer);
-            }
-        }
-        slots
-    }
-
     /// The blanket's block parameters `receiver_type_id` and the `trait_args` a
     /// spelling writes settle. One a `_` among them stands for is left to the
     /// call, as the spelling that names no trait leaves them all.
@@ -233,36 +212,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 !set_by_trait_args.contains(slot) || !table.contains_infer_var(answer)
             });
         }
-        for (slot, answer) in self.slots_settled_by_receiver(blanket, receiver_type_id) {
+        let at_receiver = self.blanket_fill(blanket, receiver_type_id);
+        for (slot, answer) in self.slots_settled_by_receiver(blanket, &at_receiver) {
             settled.entry(slot).or_insert(answer);
         }
         settled
-    }
-
-    /// What writing `trait_args` on the trait of `blanket`, reached at
-    /// `receiver_type_id`, settles of [`Self::picked_blanket_signature`]: each
-    /// type of its frame with the written one standing for it.
-    fn blanket_settled_by_spelling(
-        &mut self,
-        blanket: DefId,
-        receiver_type_id: TypeId,
-        trait_args: &[TypeId],
-    ) -> Vec<(TypeId, TypeId)> {
-        if trait_args.is_empty() {
-            return Vec::new();
-        }
-        let settled = self.blanket_slots_at(blanket, receiver_type_id, trait_args);
-        let declared = self
-            .tysys
-            .type_table
-            .borrow()
-            .impl_trait_args(blanket)
-            .to_vec();
-        declared
-            .into_iter()
-            .map(|arg| self.substitute_map_in_frame(&settled, arg))
-            .zip(trait_args.iter().copied())
-            .collect()
     }
 
     /// Resolve a `static` trait method reached through a value blanket impl
@@ -585,22 +539,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let blanket = self
             .resolve_static_callee(StaticQuery::of(receiver, method_name))
             .blanket()?;
-        Some(self.picked_blanket_signature(blanket, method_name, receiver_type, &[]))
+        Some(self.picked_blanket_signature(blanket, method_name, receiver_type, &[], 0))
     }
 
     /// [`Self::blanket_static_signature`] of the blanket the resolution picked,
-    /// reached at the `trait_args` a spelling writes.
+    /// reached at the `trait_args` a spelling writes, by a call of `arg_count`
+    /// arguments.
     pub(super) fn picked_blanket_signature(
         &mut self,
         blanket: DefId,
         method_name: &str,
         receiver_type: TypeId,
         trait_args: &[TypeId],
+        arg_count: usize,
     ) -> CalleeSignature {
         // A block parameter only the trait's arguments set, which the
         // receiver leaves open, is the call's to settle beside the method's
         // own: `A` in `impl<A, T: Marked> Put<A> for T`.
         let settled = self.blanket_slots_at(blanket, receiver_type, trait_args);
+        let at_receiver = self.blanket_fill(blanket, receiver_type);
+        let on_trait =
+            self.settled_by_trait_args(blanket, &at_receiver, method_name, trait_args, arg_count);
         let (param_types, return_type) = self.blanket_static_in(blanket, method_name, &settled);
         let sig = self.picked_blanket_sig(blanket, method_name);
         let split = sig.declaring_split();
@@ -635,7 +594,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             trait_frame: (sig.trait_frame.iter())
                 .map(|(&param, &arg)| (param, self.substitute_map_in_frame(&settled, arg)))
                 .collect(),
-            settled: self.blanket_settled_by_spelling(blanket, receiver_type, trait_args),
+            settled: (on_trait.into_iter())
+                .map(|(arg, written)| (self.substitute_map_in_frame(&settled, arg), written))
+                .collect(),
         }
     }
 

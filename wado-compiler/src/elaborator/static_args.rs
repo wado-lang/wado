@@ -653,33 +653,84 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// What writing `link`, the receiver at the link declaring `sig`, and
     /// `trait_args` on its trait settles of `sig`: each type of its frame with
-    /// the written one standing for it. A trait argument the block writes
-    /// without its parameters settles a `_` only where one of the call's
-    /// `arg_count` arguments reads it, and so chose the impl by it: another
-    /// impl may write another.
+    /// the written one standing for it.
     pub(super) fn settled_by_spelling(
-        &self,
+        &mut self,
         sig: &MethodSig,
         link: TypeId,
         method_name: &str,
         trait_args: &[TypeId],
         arg_count: usize,
     ) -> Vec<(TypeId, TypeId)> {
-        let table = self.tysys.type_table.borrow();
         let Some(block) = sig.declaring_impl else {
+            let table = self.tysys.type_table.borrow();
             let args = table.declared_type_args(link).unwrap_or_default();
             let slots = sig.declaring_type_params().iter().map(|&(_, slot)| slot);
             return slots.zip(args).collect();
         };
+        let target = self.tysys.type_table.borrow().impl_target_whole(block);
+        let ask = ImplAsk::receiver(link);
+        let slots = (self.tysys).impl_slots_asked(&self.annotate_ctx, block, ask);
+        let at_receiver = self.tysys.header_fill(block, ask, slots);
+        let on_trait =
+            self.settled_by_trait_args(block, &at_receiver, method_name, trait_args, arg_count);
+        std::iter::once((target, link)).chain(on_trait).collect()
+    }
+
+    /// What writing `trait_args` on the trait of `block`, which the receiver
+    /// binds to `at_receiver`, settles: each argument the block writes with the
+    /// one standing for it. A `_` is the call's to settle, so what the block
+    /// writes answers one only where the call chose it: one of the call's
+    /// `arg_count` arguments reads the position, or a parameter of the block
+    /// the receiver leaves open does.
+    pub(super) fn settled_by_trait_args(
+        &mut self,
+        block: DefId,
+        at_receiver: &HeaderFill,
+        method_name: &str,
+        trait_args: &[TypeId],
+        arg_count: usize,
+    ) -> Vec<(TypeId, TypeId)> {
+        if trait_args.is_empty() {
+            return Vec::new();
+        }
+        let by_receiver = self.slots_settled_by_receiver(block, at_receiver);
         let read = self.trait_args_read(block, method_name, arg_count);
-        let on_trait = (table.impl_trait_args(block).iter().copied())
+        let table = self.tysys.type_table.borrow();
+        let left_to_call = |declared: TypeId| {
+            (table.impl_trait_arg_slots(block).iter()).any(|&slot| {
+                !by_receiver.contains_key(&slot) && table.mentions_param(declared, slot)
+            })
+        };
+        (table.impl_trait_args(block).iter().copied())
             .zip(trait_args.iter().copied())
             .enumerate()
-            .filter(|&(i, (declared, _))| table.contains_type_param(declared) || read.contains(&i))
-            .map(|(_, pair)| pair);
-        std::iter::once((table.impl_target_whole(block), link))
-            .chain(on_trait)
+            .filter(|&(i, (declared, written))| {
+                !table.contains_infer_var(written) || read.contains(&i) || left_to_call(declared)
+            })
+            .map(|(_, pair)| pair)
             .collect()
+    }
+
+    /// The parameters of `block` the receiver settles: by itself, as
+    /// `at_receiver` binds them, or by the one impl it has of a bound reading
+    /// them (`A` in `impl<A, T: Src<A>> Tag<A> for T`, where it is a `Src`
+    /// once).
+    pub(super) fn slots_settled_by_receiver(
+        &mut self,
+        block: DefId,
+        at_receiver: &HeaderFill,
+    ) -> TypeArgMap {
+        let open = self.mint_trait_arg_slots(block, at_receiver.slots());
+        let mut slots = at_receiver.slots().clone();
+        self.settle_open_slots_by_sole_impl(block, at_receiver, &open);
+        for (slot, var) in open {
+            let answer = self.apply_infer_holes(var);
+            if !self.tysys.type_table.borrow().is_infer_var(answer) {
+                slots.insert(slot, answer);
+            }
+        }
+        slots
     }
 
     /// The positions among the arguments of `block`'s trait that the first
