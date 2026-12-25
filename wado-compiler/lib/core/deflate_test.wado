@@ -1016,17 +1016,17 @@ test "InflateStream checks a container longer than its window" {
 }
 
 // What a stream of `format` fails with, given `input` in pieces of `piece`
-// bytes, or `None` where it takes all of it.
+// bytes. It must fail.
 
-fn stream_error(input: &ByteList, format: Format, piece: i32) -> Option<DeflateError> {
+fn stream_error(input: &ByteList, format: Format, piece: i32) -> DeflateError {
     let mut inflate = InflateStream::new(format);
     for let mut at = 0; at < input.len(); at += piece {
         if let Err(e) = inflate.update(input[at..<i32::min(at + piece, input.len())] as ByteSlice) {
             assert inflate.is_failed() && !inflate.is_finished() && !inflate.is_flushed();
-            return Some(e);
+            return e;
         }
     }
-    return null;
+    unreachable();
 }
 
 test "InflateStream refuses the containers decompress does" {
@@ -1087,7 +1087,7 @@ test "InflateStream refuses the containers decompress does" {
     ];
     for let [format, input, error] of cases {
         for let piece of [1, input.len()] as List<i32> {
-            assert stream_error(&input, format, piece) == Some(error);
+            assert stream_error(&input, format, piece) == error;
         }
     }
 }
