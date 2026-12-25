@@ -14,13 +14,13 @@ use {
     checked_element_count,
     conv_grouped,
     extent_mismatch,
+    folded_windows,
     from_end,
     fused,
     fused_rows,
     input_mismatch,
     map,
     matmul_broadcast,
-    max_pool,
     permute,
     reshape,
     sigmoid_f32,
@@ -499,14 +499,17 @@ fn window(kernel: List<i32>, strides: List<i32>, pads: List<i32>, output: List<i
     };
 }
 
-test "max_pool takes each window's largest element, the padding never" {
+test "folded_windows folds each window's elements, the padding never" {
     let x: Tensor<f32, [Batch, Inner, Row, Col]> = tensor([1, 1, 3, 3], [
         1.0, -2.0, 3.0, -4.0, 5.0, -6.0, 7.0, -8.0, 9.0,
     ]);
 
-    let y = max_pool::<Batch, Inner, [Row, Col], [Row, Col]>(&x, &window([2, 2], [2, 2], [1, 1, 1, 1], [2, 2]));
-    assert y.extents == [1, 1, 2, 2] as List<i32>;
-    assert y.data == [1.0, 3.0, 7.0, 9.0] as List<f32>;
+    let corners = &window([2, 2], [2, 2], [1, 1, 1, 1], [2, 2]);
+    let greatest = folded_windows::<Batch, Inner, [Row, Col], [Row, Col]>(&x, corners, _::Max);
+    assert greatest.extents == [1, 1, 2, 2] as List<i32>;
+    assert greatest.data == [1.0, 3.0, 7.0, 9.0] as List<f32>;
+    let sums = folded_windows::<Batch, Inner, [Row, Col], [Row, Col]>(&x, corners, _::Sum);
+    assert sums.data == [1.0, 1.0, 3.0, 0.0] as List<f32>;
 }
 
 test "conv_grouped sums each window against the weight across the input channels" {

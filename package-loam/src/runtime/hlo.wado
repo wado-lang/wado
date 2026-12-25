@@ -17,7 +17,7 @@ use {
     arg_max,
     conv_grouped,
     element_count,
-    max_pool,
+    folded_windows,
     optional,
     permute,
     reshape,
@@ -2114,14 +2114,13 @@ impl Graph for CpuBackend {
         x: &CpuTensor<E, In>,
         fold: Fold,
         window: &WindowReduce,
-    ) -> CpuTensor<E, Out>
-        contract fold matches { _::Max }, "the CPU reduces windows by their greatest alone"
-    {
+    ) -> CpuTensor<E, Out> {
         let x = &self.held(x);
         let pooled = pooled_window(&x.extents, window);
-        let t = max_pool::<Batch, Feature, [Spatial], [Spatial]>(
+        let t = folded_windows::<Batch, Feature, [Spatial], [Spatial]>(
             &Tensor { data: f32s_of(&x.data), extents: x.extents },
             &pooled,
+            fold,
         );
         return CpuTensor::Value(Tensor { data: rounded(&t.data), extents: t.extents });
     }
@@ -2411,7 +2410,7 @@ fn unary_f32(op: Unary, v: f32) -> f32 {
 
 /// StableHLO's float arithmetic: `maximum` and `minimum` are NaN where either
 /// operand is.
-fn binary_f32(op: Binary, a: f32, b: f32) -> f32 {
+internal fn binary_f32(op: Binary, a: f32, b: f32) -> f32 {
     return match op {
         _::Add => a + b,
         _::Divide => a / b,

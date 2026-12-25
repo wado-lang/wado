@@ -26,6 +26,7 @@ mod indexing;
 mod layout;
 mod normalization;
 mod reduction;
+mod window;
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -453,13 +454,6 @@ fn half_gemm(a: f64, b: f64, c: Option<f64>, attrs: &[(&str, Attr)]) -> Spec {
         inputs.push(("C", floats(&[1, 1], &[c])));
     }
     over_halves(Spec::new(&inputs, one("Gemm", &operands, attrs)), &operands)
-}
-
-fn pool(h: i64, w: i64, attrs: &[(&str, Attr)]) -> Spec {
-    Spec::new(
-        &[("A", float(&[1, 2, h, w]))],
-        one("MaxPool", &["A"], attrs),
-    )
 }
 
 /// `halves` puts each lane's greatest at one index, and these move it about.
@@ -1796,83 +1790,6 @@ fn cases() -> Vec<(String, Spec)> {
             vec![node("Split", &["A", "S"], &["P", "Y"], &[("axis", i(-1))])],
         )
         .inits(&[("S", int64(&[2], &[2, 5]))]),
-    );
-
-    add(
-        "MaxPool",
-        pool(
-            4,
-            4,
-            &[("kernel_shape", ints(&[2, 2])), ("strides", ints(&[2, 2]))],
-        ),
-    );
-    add(
-        "MaxPoolPadded",
-        pool(
-            4,
-            4,
-            &[
-                ("kernel_shape", ints(&[3, 3])),
-                ("pads", ints(&[1, 1, 1, 1])),
-            ],
-        ),
-    );
-    add(
-        "MaxPoolCeil",
-        pool(
-            5,
-            5,
-            &[
-                ("kernel_shape", ints(&[2, 2])),
-                ("strides", ints(&[2, 2])),
-                ("ceil_mode", i(1)),
-            ],
-        ),
-    );
-    add(
-        "MaxPoolSameUpper",
-        pool(
-            5,
-            5,
-            &[
-                ("kernel_shape", ints(&[3, 3])),
-                ("strides", ints(&[2, 2])),
-                ("auto_pad", s("SAME_UPPER")),
-            ],
-        ),
-    );
-    add(
-        "MaxPoolSameLower",
-        pool(
-            4,
-            4,
-            &[
-                ("kernel_shape", ints(&[2, 2])),
-                ("auto_pad", s("SAME_LOWER")),
-            ],
-        ),
-    );
-    add(
-        "MaxPoolDilated",
-        pool(
-            5,
-            5,
-            &[
-                ("kernel_shape", ints(&[2, 2])),
-                ("dilations", ints(&[2, 2])),
-            ],
-        ),
-    );
-    add(
-        "MaxPool1D",
-        Spec::new(
-            &[("A", float(&[1, 2, 7]))],
-            one(
-                "MaxPool",
-                &["A"],
-                &[("kernel_shape", ints(&[3])), ("strides", ints(&[2]))],
-            ),
-        ),
     );
 
     add(
@@ -3631,6 +3548,7 @@ fn cases() -> Vec<(String, Spec)> {
     layout::cases(&mut add);
     normalization::cases(&mut add);
     reduction::cases(&mut add);
+    window::cases(&mut add);
 
     cases
 }
