@@ -104,158 +104,6 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-<<<<<<< HEAD
-fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) with WaitableSet {
-    let count_19: i32;
-    let record: i32;
-    let taken: i32;
-    let ptr_13: i32;
-    let packed_31: i32;
-    ptr_13 = builtin::i32_wrap_i64("core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(data, local.tee ptr_13("mem/realloc"(0, 0, 1, 6))); builtin::i64_extend_i32_u(ptr_13) | 25769803776_i64);
-    taken = 0;
-    l0: loop {
-        record = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
-            if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19(6 - taken), 268435455))) != -1 {
-                break $inline_cm_stream_write_once_4: count_19;
-            }
-            "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            packed_31 = builtin::load_i32(record + 4);
-            drop("mem/realloc"(record, 8, 4, 0));
-            "wasi/waitable-join"(handle, 0);
-            if (count_19 == 0) == 0 {
-                "wasi/waitable-set-drop"(count_19);
-            }
-            break $inline_cm_stream_write_once_4: packed_31;
-        }) >>u 4;
-        if (((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
-            0;
-        } else if count_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
-            1;
-        } else if @likely(count_19 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
-            2;
-        } else {
-            "core:rt/unreachable"();
-            unreachable;
-        }) != 0) | (record <= 0)) | (local.tee taken(taken + record) >= 6) {
-            drop("mem/realloc"(ptr_13, 6, 1, 0));
-            return;
-        }
-        continue l0;
-    };
-}
-
-fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
-    let i: i32;
-    i = 0;
-    b7: block {
-        l8: loop {
-            break_if b7 i > -10;
-            builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
-            i = i + 16;
-            continue l8;
-        };
-    };
-    if i <= -2 {
-        builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
-        i = i + 8;
-    }
-    b10: block {
-        l11: loop {
-            break_if b10 (builtin::i64_extend_i32_s(i) + 3_i64) >= 6_i64;
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            continue l11;
-        };
-    };
-    b12: block {
-        l13: loop {
-            break_if b12 i >= 6;
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            continue l13;
-        };
-    };
-}
-
-||||||| 3c61f16231e
-fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) with WaitableSet {
-    let count_19: i32;
-    let record: i32;
-    let taken: i32;
-    let ptr_13: i32;
-    ptr_13 = builtin::i32_wrap_i64("core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(data, local.tee ptr_13("mem/realloc"(0, 0, 1, 6))); builtin::i64_extend_i32_u(ptr_13) | 25769803776_i64);
-    taken = 0;
-    l0: loop {
-        record = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
-            if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19(6 - taken), 268435455))) != -1 {
-                break $inline_cm_stream_write_once_4: count_19;
-            }
-            "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_19 = builtin::load_i32(record + 4);
-            drop("mem/realloc"(record, 8, 4, 0));
-            "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_4: count_19;
-        }) >>u 4;
-        if (((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
-            0;
-        } else if count_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
-            1;
-        } else if @likely(count_19 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
-            2;
-        } else {
-            "core:rt/unreachable"();
-            unreachable;
-        }) != 0) | (record <= 0)) | (local.tee taken(taken + record) >= 6) {
-            drop("mem/realloc"(ptr_13, 6, 1, 0));
-            return;
-        }
-        continue l0;
-    };
-}
-
-fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
-    let i: i32;
-    i = 0;
-    b6: block {
-        l7: loop {
-            break_if b6 i > -10;
-            builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
-            i = i + 16;
-            continue l7;
-        };
-    };
-    if i <= -2 {
-        builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
-        i = i + 8;
-    }
-    b9: block {
-        l10: loop {
-            break_if b9 (builtin::i64_extend_i32_s(i) + 3_i64) >= 6_i64;
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            continue l10;
-        };
-    };
-    b11: block {
-        l12: loop {
-            break_if b11 i >= 6;
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            continue l12;
-        };
-    };
-}
-
-=======
->>>>>>> origin/main
 fn "core:rt/cm_stream_write_raw_all_u8$specialized2$sroa[data.repr]$dae[return]"(handle, data) with WaitableSet {
     let count_19: i32;
     let record: i32;
@@ -264,13 +112,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized2$sroa[data.repr]$dae[return]"
     let packed_31: i32;
     ptr_13 = builtin::i32_wrap_i64("core:rt/gc_array_to_memory$specialized2$specialized0$dae[src_start,len]"(data, local.tee ptr_13("mem/realloc"(0, 0, 1, 8))); builtin::i64_extend_i32_u(ptr_13) | 34359738368_i64);
     taken = 0;
-<<<<<<< HEAD
-    l14: loop {
-||||||| 3c61f16231e
-    l13: loop {
-=======
     l0: loop {
->>>>>>> origin/main
         record = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
             if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19(8 - taken), 268435455))) != -1 {
                 break $inline_cm_stream_write_once_4: count_19;
@@ -298,11 +140,6 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized2$sroa[data.repr]$dae[return]"
             drop("mem/realloc"(ptr_13, 8, 1, 0));
             return;
         }
-<<<<<<< HEAD
-        continue l14;
-||||||| 3c61f16231e
-        continue l13;
-=======
         continue l0;
     };
 }
@@ -312,19 +149,23 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_31: i32;
     ptr_13 = builtin::i32_wrap_i64("core:rt/gc_array_to_memory$specialized0$specialized0$dae[src_start,len]"(data, local.tee ptr_13("mem/realloc"(0, 0, 1, 6))); builtin::i64_extend_i32_u(ptr_13) | 25769803776_i64);
     taken = 0;
-    l6: loop {
+    l7: loop {
         record = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
             if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19(6 - taken), 268435455))) != -1 {
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_19 = builtin::load_i32(record + 4);
+            packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_4: count_19;
+            if (count_19 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_19);
+            }
+            break $inline_cm_stream_write_once_4: packed_31;
         }) >>u 4;
         if (((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -339,8 +180,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
             drop("mem/realloc"(ptr_13, 6, 1, 0));
             return;
         }
-        continue l6;
->>>>>>> origin/main
+        continue l7;
     };
 }
 
@@ -352,13 +192,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"
     let packed_31: i32;
     ptr_13 = builtin::i32_wrap_i64("core:rt/gc_array_to_memory$specialized1$specialized0$dae[src_start,len]"(data, local.tee ptr_13("mem/realloc"(0, 0, 1, 7))); builtin::i64_extend_i32_u(ptr_13) | 30064771072_i64);
     taken = 0;
-<<<<<<< HEAD
-    l21: loop {
-||||||| 3c61f16231e
-    l19: loop {
-=======
-    l12: loop {
->>>>>>> origin/main
+    l14: loop {
         record = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
             if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19(7 - taken), 268435455))) != -1 {
                 break $inline_cm_stream_write_once_4: count_19;
@@ -386,49 +220,43 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"
             drop("mem/realloc"(ptr_13, 7, 1, 0));
             return;
         }
-<<<<<<< HEAD
-        continue l21;
-||||||| 3c61f16231e
-        continue l19;
-=======
-        continue l12;
+        continue l14;
     };
 }
 
 fn "core:rt/gc_array_to_memory$specialized0$specialized0$dae[src_start,len]"(arr, ptr) {
     let i: i32;
     i = 0;
-    b18: block {
-        l19: loop {
-            break_if b18 i > -10;
+    b21: block {
+        l22: loop {
+            break_if b21 i > -10;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
             i = i + 16;
-            continue l19;
+            continue l22;
         };
     };
     if i <= -2 {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
         i = i + 8;
     }
-    b21: block {
-        l22: loop {
-            break_if b21 (builtin::i64_extend_i32_s(i) + 3_i64) >= 6_i64;
+    b24: block {
+        l25: loop {
+            break_if b24 (builtin::i64_extend_i32_s(i) + 3_i64) >= 6_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l22;
+            continue l25;
         };
     };
-    b23: block {
-        l24: loop {
-            break_if b23 i >= 6;
+    b26: block {
+        l27: loop {
+            break_if b26 i >= 6;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l24;
+            continue l27;
         };
->>>>>>> origin/main
     };
 }
 

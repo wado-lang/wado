@@ -367,41 +367,17 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(118)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(119)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(120)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(120)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(121)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(121)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(122)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(122)
 
-<<<<<<< HEAD
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(123)
-||||||| 3c61f16231e
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(123)
-=======
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(123)
->>>>>>> origin/main
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(123)
 
-<<<<<<< HEAD
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(124)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(124)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(125)
-
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(126)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(127)
-
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(128)
-||||||| 3c61f16231e
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(124)
-
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(125)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(126)
-
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(127)
-=======
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(124)
->>>>>>> origin/main
+type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(125)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -559,31 +535,15 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let q: u64;
     digit_count = offset + digit_count;
-<<<<<<< HEAD
-    b28: block {
-        l29: loop {
-            break_if b28 (digit_count - offset) < 2;
-||||||| 3c61f16231e
-    b27: block {
-        l28: loop {
-            break_if b27 (digit_count - offset) < 2;
-=======
-    b22: block {
-        l23: loop {
-            break_if b22 (digit_count - offset) < 2;
->>>>>>> origin/main
+    b23: block {
+        l24: loop {
+            break_if b23 (digit_count - offset) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (local.tee q(val /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-<<<<<<< HEAD
-            continue l29;
-||||||| 3c61f16231e
-            continue l28;
-=======
-            continue l23;
->>>>>>> origin/main
+            continue l24;
         };
     };
     if digit_count > offset {
@@ -668,32 +628,16 @@ fn "core:prelude/numeric.wado/write_u64_base_digits"(arr, offset, val_i64, digit
         builtin::array_set<u8>(arr, offset, 48);
     } else {
         $licm_arith_13 = builtin::i64_extend_i32_s(bits_per_digit);
-<<<<<<< HEAD
-        b52: block {
-            l53: loop {
-                break_if b52 val_i64 == 0_i64;
-||||||| 3c61f16231e
-        b51: block {
-            l52: loop {
-                break_if b51 val_i64 == 0_i64;
-=======
-        b46: block {
-            l47: loop {
-                break_if b46 val_i64 == 0_i64;
->>>>>>> origin/main
+        b47: block {
+            l48: loop {
+                break_if b47 val_i64 == 0_i64;
                 builtin::array_set<u8>(arr, local.tee digit_count(digit_count - 1), (if local.tee offset(builtin::i32_wrap_i64(val_i64 & mask64)) < 10 -> i32 {
                     48 + offset;
                 } else {
                     select i32(upper, (65 + offset) - 10, (97 + offset) - 10);
                 }));
                 val_i64 = val_i64 >>u $licm_arith_13;
-<<<<<<< HEAD
-                continue l53;
-||||||| 3c61f16231e
-                continue l52;
-=======
-                continue l47;
->>>>>>> origin/main
+                continue l48;
             };
         };
     }
@@ -764,28 +708,12 @@ fn "core:prelude/string.wado/utf8_prefix_end"(repr, start, len, char_count) {
     let seen: i32;
     end = 0;
     seen = 0;
-<<<<<<< HEAD
-    b66: block {
-        l67: loop {
-            break_if b66 ((end < len) & (seen < char_count)) == 0;
-||||||| 3c61f16231e
-    b65: block {
-        l66: loop {
-            break_if b65 ((end < len) & (seen < char_count)) == 0;
-=======
-    b60: block {
-        l61: loop {
-            break_if b60 ((end < len) & (seen < char_count)) == 0;
->>>>>>> origin/main
+    b61: block {
+        l62: loop {
+            break_if b61 ((end < len) & (seen < char_count)) == 0;
             end = end + "core:prelude/string.wado/utf8_seq_len"(builtin::array_get_value<u8>(repr, start + end));
             seen = seen + 1;
-<<<<<<< HEAD
-            continue l67;
-||||||| 3c61f16231e
-            continue l66;
-=======
-            continue l61;
->>>>>>> origin/main
+            continue l62;
         };
     };
     if end > len {
@@ -852,83 +780,35 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-<<<<<<< HEAD
-    b83: block {
-        l84: loop {
-            break_if b83 i > $licm_arith_9;
-||||||| 3c61f16231e
-    b82: block {
-        l83: loop {
-            break_if b82 i > $licm_arith_9;
-=======
-    b77: block {
-        l78: loop {
-            break_if b77 i > $licm_arith_9;
->>>>>>> origin/main
+    b78: block {
+        l79: loop {
+            break_if b78 i > $licm_arith_9;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, local.tee at_5(src_start + i))), builtin::array_get_value<u8>(arr, at_5 + 1)), builtin::array_get_value<u8>(arr, at_5 + 2)), builtin::array_get_value<u8>(arr, at_5 + 3)), builtin::array_get_value<u8>(arr, at_5 + 4)), builtin::array_get_value<u8>(arr, at_5 + 5)), builtin::array_get_value<u8>(arr, at_5 + 6)), builtin::array_get_value<u8>(arr, at_5 + 7)), builtin::array_get_value<u8>(arr, at_5 + 8)), builtin::array_get_value<u8>(arr, at_5 + 9)), builtin::array_get_value<u8>(arr, at_5 + 10)), builtin::array_get_value<u8>(arr, at_5 + 11)), builtin::array_get_value<u8>(arr, at_5 + 12)), builtin::array_get_value<u8>(arr, at_5 + 13)), builtin::array_get_value<u8>(arr, at_5 + 14)), builtin::array_get_value<u8>(arr, at_5 + 15)));
             i = i + 16;
-<<<<<<< HEAD
-            continue l84;
-||||||| 3c61f16231e
-            continue l83;
-=======
-            continue l78;
->>>>>>> origin/main
+            continue l79;
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, local.tee $licm_arith_9(src_start + i))) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 7)) << 56_i64));
         i = i + 8;
     }
-<<<<<<< HEAD
-    b86: block {
-        l87: loop {
-            break_if b86 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-||||||| 3c61f16231e
-    b85: block {
-        l86: loop {
-            break_if b85 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-=======
-    b80: block {
-        l81: loop {
-            break_if b80 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
->>>>>>> origin/main
+    b81: block {
+        l82: loop {
+            break_if b81 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-<<<<<<< HEAD
-            continue l87;
-||||||| 3c61f16231e
-            continue l86;
-=======
-            continue l81;
->>>>>>> origin/main
+            continue l82;
         };
     };
-<<<<<<< HEAD
-    b88: block {
-        l89: loop {
-            break_if b88 i >= len;
-||||||| 3c61f16231e
-    b87: block {
-        l88: loop {
-            break_if b87 i >= len;
-=======
-    b82: block {
-        l83: loop {
-            break_if b82 i >= len;
->>>>>>> origin/main
+    b83: block {
+        l84: loop {
+            break_if b83 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-<<<<<<< HEAD
-            continue l89;
-||||||| 3c61f16231e
-            continue l88;
-=======
-            continue l83;
->>>>>>> origin/main
+            continue l84;
         };
     };
 }
@@ -990,25 +870,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     }
     ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
-<<<<<<< HEAD
-    l92: loop {
-||||||| 3c61f16231e
-    l91: loop {
-=======
-    l86: loop {
->>>>>>> origin/main
+    l87: loop {
         delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
         if ((local.tee written("core:prelude/async.wado/copy_result"(written)) != 0) | (delivered_6 <= 0)) | (local.tee taken(taken + delivered_6) >= $mv$data$end) {
             drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
             return written;
         }
-<<<<<<< HEAD
-        continue l92;
-||||||| 3c61f16231e
-        continue l91;
-=======
-        continue l86;
->>>>>>> origin/main
+        continue l87;
     };
 }
 
@@ -1049,27 +917,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     truncated = 0;
     $iter_0 = "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::chars"(text.repr, text.used);
     $licm_arith_51 = $mv$f$precision >= 0;
-<<<<<<< HEAD
-    b98: block {
-        l99: loop {
-||||||| 3c61f16231e
-    b97: block {
-        l98: loop {
-=======
-    b92: block {
-        l93: loop {
->>>>>>> origin/main
+    b93: block {
+        l94: loop {
             multivalue_bind [$mv$$match_8$0, $mv$$match_8$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"($iter_0);
             if $mv$$match_8$0 == 1 {
                 if select i32($licm_arith_51, count >= $mv$f$precision, 0) {
                     truncated = 1;
-<<<<<<< HEAD
-                    break b98;
-||||||| 3c61f16231e
-                    break b97;
-=======
-                    break b92;
->>>>>>> origin/main
+                    break b93;
                 }
                 if $mv$$match_8$1 == 34 {
                     "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"($mv$f$buf, local.tee $mv$$match_8$0("core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"($mv$f$buf, 2)), 92);
@@ -1095,21 +949,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
                 }
                 count = count + 1;
             } else {
-<<<<<<< HEAD
-                break b98;
-||||||| 3c61f16231e
-                break b97;
-=======
-                break b92;
->>>>>>> origin/main
+                break b93;
             }
-<<<<<<< HEAD
-            continue l99;
-||||||| 3c61f16231e
-            continue l98;
-=======
-            continue l93;
->>>>>>> origin/main
+            continue l94;
         };
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"($mv$f$buf, 34);
@@ -1341,35 +1183,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     let $mv$$match_2$0: i32;
     let $mv$$match_2$1: char;
     n = 0;
-<<<<<<< HEAD
-    b127: block {
-        l128: loop {
-||||||| 3c61f16231e
-    b126: block {
-        l127: loop {
-=======
-    b121: block {
-        l122: loop {
->>>>>>> origin/main
+    b122: block {
+        l123: loop {
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-<<<<<<< HEAD
-                break b127;
-||||||| 3c61f16231e
-                break b126;
-=======
-                break b121;
->>>>>>> origin/main
+                break b122;
             }
-<<<<<<< HEAD
-            continue l128;
-||||||| 3c61f16231e
-            continue l127;
-=======
-            continue l122;
->>>>>>> origin/main
+            continue l123;
         };
     };
     return n;
@@ -1862,25 +1684,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_38 = self.repr;
     $licm_arith_39 = c <u 128;
     $hfs_used_41 = self.used;
-<<<<<<< HEAD
-    b160: block {
-        l161: loop {
-||||||| 3c61f16231e
-    b159: block {
-        l160: loop {
-=======
-    b154: block {
-        l155: loop {
->>>>>>> origin/main
+    b155: block {
+        l156: loop {
             if i >= n {
                 self.used = $hfs_used_41;
-<<<<<<< HEAD
-                break b160;
-||||||| 3c61f16231e
-                break b159;
-=======
-                break b154;
->>>>>>> origin/main
+                break b155;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_39 {
@@ -1910,13 +1718,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_41 = $hfs_used_41 + "core:prelude/string.wado/encode_char"($licm_repr_38, $hfs_used_41, c);
             };
             i = i + 1;
-<<<<<<< HEAD
-            continue l161;
-||||||| 3c61f16231e
-            continue l160;
-=======
-            continue l155;
->>>>>>> origin/main
+            continue l156;
         };
     };
 }
@@ -2202,270 +2004,4 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
 }
 
-<<<<<<< HEAD
-fn "./spec_traits_impl_params.wado/core:prelude/list.wado/List<i32>::sort_bywith()$$Closure_0$dae[cmp]$specialized0$sroa[self.repr]"(self) {
-    let i: i32;
-    let j: i32;
-    let k: i32;
-    let b_14: i32;
-    let width: i32;
-    let start: i32;
-    let a_10: i32;
-    let b_11: i32;
-    let mid: i32;
-    let buf: ref Array<i32>;
-    buf = builtin::array_new<i32>(2);
-    width = 1;
-    b205: block {
-        l206: loop {
-            start = 0;
-            b207: block {
-                l208: loop {
-                    break_if b207 width >= (2 - start);
-                    b_14 = local.tee mid(start + width) + select i32(width < b_14, width, local.tee b_14(2 - mid));
-                    i = start;
-                    j = mid;
-                    k = start;
-                    b209: block {
-                        l210: loop {
-                            break_if b209 (builtin::i64_extend_i32_s(k) + 1_i64) >= builtin::i64_extend_i32_s(b_14);
-                            if i < mid {
-                                if j < b_14 {
-                                    a_10 = builtin::array_get_value<i32>(self, i);
-                                    b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline___spec_traits_impl_params_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                        if a_10 < b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 0;
-                                        }
-                                        if a_10 > b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 2;
-                                        }
-                                        break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 1;
-                                    } == 2 {
-                                        builtin::array_copy<i32>(buf, k, self, j, 1);
-                                        j = j + 1;
-                                    } else {
-                                        builtin::array_copy<i32>(buf, k, self, i, 1);
-                                        i = i + 1;
-                                    }
-                                } else {
-                                    builtin::array_copy<i32>(buf, k, self, i, 1);
-                                    i = i + 1;
-                                }
-                            } else {
-                                builtin::array_copy<i32>(buf, k, self, j, 1);
-                                j = j + 1;
-                            }
-                            k = k + 1;
-                            if i < mid {
-                                if j < b_14 {
-                                    a_10 = builtin::array_get_value<i32>(self, i);
-                                    b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline___spec_traits_impl_params_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                        if a_10 < b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 0;
-                                        }
-                                        if a_10 > b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 2;
-                                        }
-                                        break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 1;
-                                    } == 2 {
-                                        builtin::array_copy<i32>(buf, k, self, j, 1);
-                                        j = j + 1;
-                                    } else {
-                                        builtin::array_copy<i32>(buf, k, self, i, 1);
-                                        i = i + 1;
-                                    }
-                                } else {
-                                    builtin::array_copy<i32>(buf, k, self, i, 1);
-                                    i = i + 1;
-                                }
-                            } else {
-                                builtin::array_copy<i32>(buf, k, self, j, 1);
-                                j = j + 1;
-                            }
-                            k = k + 1;
-                            continue l210;
-                        };
-                    };
-                    b221: block {
-                        l222: loop {
-                            break_if b221 k >= b_14;
-                            if i < mid {
-                                if j < b_14 {
-                                    a_10 = builtin::array_get_value<i32>(self, i);
-                                    b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline___spec_traits_impl_params_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                        if a_10 < b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 0;
-                                        }
-                                        if a_10 > b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 2;
-                                        }
-                                        break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 1;
-                                    } == 2 {
-                                        builtin::array_copy<i32>(buf, k, self, j, 1);
-                                        j = j + 1;
-                                    } else {
-                                        builtin::array_copy<i32>(buf, k, self, i, 1);
-                                        i = i + 1;
-                                    }
-                                } else {
-                                    builtin::array_copy<i32>(buf, k, self, i, 1);
-                                    i = i + 1;
-                                }
-                            } else {
-                                builtin::array_copy<i32>(buf, k, self, j, 1);
-                                j = j + 1;
-                            }
-                            k = k + 1;
-                            continue l222;
-                        };
-                    };
-                    builtin::array_copy<i32>(self, start, buf, start, b_14 - start);
-                    start = b_14;
-                    continue l208;
-                };
-            };
-            break_if b205 width >= (2 - width);
-            width = width * 2;
-            continue l206;
-        };
-    };
-}
-
-||||||| 3c61f16231e
-fn "./spec_traits_impl_params.wado/core:prelude/list.wado/List<i32>::sort_bywith()$$Closure_0$dae[cmp]$specialized0$sroa[self.repr]"(self) {
-    let i: i32;
-    let j: i32;
-    let k: i32;
-    let b_14: i32;
-    let width: i32;
-    let start: i32;
-    let a_10: i32;
-    let b_11: i32;
-    let mid: i32;
-    let buf: ref Array<i32>;
-    buf = builtin::array_new<i32>(2);
-    width = 1;
-    b204: block {
-        l205: loop {
-            start = 0;
-            b206: block {
-                l207: loop {
-                    break_if b206 width >= (2 - start);
-                    b_14 = local.tee mid(start + width) + select i32(width < b_14, width, local.tee b_14(2 - mid));
-                    i = start;
-                    j = mid;
-                    k = start;
-                    b208: block {
-                        l209: loop {
-                            break_if b208 (builtin::i64_extend_i32_s(k) + 1_i64) >= builtin::i64_extend_i32_s(b_14);
-                            if i < mid {
-                                if j < b_14 {
-                                    a_10 = builtin::array_get_value<i32>(self, i);
-                                    b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline___spec_traits_impl_params_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                        if a_10 < b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 0;
-                                        }
-                                        if a_10 > b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 2;
-                                        }
-                                        break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 1;
-                                    } == 2 {
-                                        builtin::array_copy<i32>(buf, k, self, j, 1);
-                                        j = j + 1;
-                                    } else {
-                                        builtin::array_copy<i32>(buf, k, self, i, 1);
-                                        i = i + 1;
-                                    }
-                                } else {
-                                    builtin::array_copy<i32>(buf, k, self, i, 1);
-                                    i = i + 1;
-                                }
-                            } else {
-                                builtin::array_copy<i32>(buf, k, self, j, 1);
-                                j = j + 1;
-                            }
-                            k = k + 1;
-                            if i < mid {
-                                if j < b_14 {
-                                    a_10 = builtin::array_get_value<i32>(self, i);
-                                    b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline___spec_traits_impl_params_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                        if a_10 < b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 0;
-                                        }
-                                        if a_10 > b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 2;
-                                        }
-                                        break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 1;
-                                    } == 2 {
-                                        builtin::array_copy<i32>(buf, k, self, j, 1);
-                                        j = j + 1;
-                                    } else {
-                                        builtin::array_copy<i32>(buf, k, self, i, 1);
-                                        i = i + 1;
-                                    }
-                                } else {
-                                    builtin::array_copy<i32>(buf, k, self, i, 1);
-                                    i = i + 1;
-                                }
-                            } else {
-                                builtin::array_copy<i32>(buf, k, self, j, 1);
-                                j = j + 1;
-                            }
-                            k = k + 1;
-                            continue l209;
-                        };
-                    };
-                    b220: block {
-                        l221: loop {
-                            break_if b220 k >= b_14;
-                            if i < mid {
-                                if j < b_14 {
-                                    a_10 = builtin::array_get_value<i32>(self, i);
-                                    b_11 = builtin::array_get_value<i32>(self, j);
-                                    if $inline___spec_traits_impl_params_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                        if a_10 < b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 0;
-                                        }
-                                        if a_10 > b_11 {
-                                            break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 2;
-                                        }
-                                        break $inline___spec_traits_impl_params_wado__Closure_0___call_1: 1;
-                                    } == 2 {
-                                        builtin::array_copy<i32>(buf, k, self, j, 1);
-                                        j = j + 1;
-                                    } else {
-                                        builtin::array_copy<i32>(buf, k, self, i, 1);
-                                        i = i + 1;
-                                    }
-                                } else {
-                                    builtin::array_copy<i32>(buf, k, self, i, 1);
-                                    i = i + 1;
-                                }
-                            } else {
-                                builtin::array_copy<i32>(buf, k, self, j, 1);
-                                j = j + 1;
-                            }
-                            k = k + 1;
-                            continue l221;
-                        };
-                    };
-                    builtin::array_copy<i32>(self, start, buf, start, b_14 - start);
-                    start = b_14;
-                    continue l207;
-                };
-            };
-            break_if b204 width >= (2 - width);
-            width = width * 2;
-            continue l205;
-        };
-    };
-}
-
-=======
->>>>>>> origin/main
 export fn "./spec_traits_impl_params.wado/$cm_export__$test_0" as "$test_0"

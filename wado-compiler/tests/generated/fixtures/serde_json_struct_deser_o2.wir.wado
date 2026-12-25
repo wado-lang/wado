@@ -3115,20 +3115,20 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"($mv$
     $mv$self$end = $mv$self$end - $mv$self$start;
     valid = 1;
     stop = -1;
-    b416: block {
-        l417: loop {
-            break_if b416 from >= $mv$self$end;
+    b417: block {
+        l418: loop {
+            break_if b417 from >= $mv$self$end;
             if (local.tee b_6(builtin::array_get_value<u8>($mv$self$repr, $mv$self$start + from)) - 32) <u 96 {
                 if (b_6 == 34) | (b_6 == 92) {
                     stop = b_6;
-                    break b416;
+                    break b417;
                 }
                 from = from + 1;
-                continue l417;
+                continue l418;
             }
             if b_6 < 32 {
                 stop = b_6;
-                break b416;
+                break b417;
             }
             b_6 = from + 1;
             $cse_81 = from + 2;
@@ -3248,10 +3248,10 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"($mv$
                 cold_path;
                 valid = 0;
                 from = from + 1;
-                continue l417;
+                continue l418;
             }
             from = from + b_6;
-            continue l417;
+            continue l418;
         };
     };
     return from, stop, valid;

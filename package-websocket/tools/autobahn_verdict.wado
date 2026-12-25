@@ -18,19 +18,7 @@ fn passes(verdict: &String) -> bool {
     return *verdict == "OK" || *verdict == "INFORMATIONAL";
 }
 
-<<<<<<< HEAD
-export fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
-||||||| 3c61f16231e
-export fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
-    let path = args().get(0).unwrap_or("build/autobahn/reports/index.json");
-    let text = fs::read_to_string(&path).unwrap();
-    let agents = from_string::<HashMap<String, HashMap<String, Case>>>(&text).unwrap();
-=======
 export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
-    let path = args().get(0).unwrap_or("build/autobahn/reports/index.json");
-    let text = fs::read_to_string(&path).unwrap();
-    let agents = from_string::<HashMap<String, HashMap<String, Case>>>(&text).unwrap();
->>>>>>> origin/main
     let mut cases = 0;
     let mut failed = 0;
     let mut empty = args().len() == 0;
