@@ -853,7 +853,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ReduceL1, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::ReduceL2, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::ReduceLogSum, needed: 1, stretched: [], write: composite_reduction },
-    Function { op: _::GlobalAveragePool, needed: 1, stretched: [], write: global_average_pool },
+    Function { op: _::GlobalAveragePool, needed: 1, stretched: [], write: global_pool },
     Function { op: _::MeanVarianceNormalization, needed: 1, stretched: [], write: mean_variance_normalization },
     Function { op: _::Not, needed: 1, stretched: [], write: negation },
     Function { op: _::BitwiseNot, needed: 1, stretched: [], write: bitwise_not },
@@ -878,7 +878,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Hardmax, needed: 1, stretched: [], write: hardmax },
     Function { op: _::ArgMin, needed: 1, stretched: [], write: arg_min },
     Function { op: _::ReduceLogSumExp, needed: 1, stretched: [], write: reduce_log_sum_exp },
-    Function { op: _::GlobalMaxPool, needed: 1, stretched: [], write: global_max_pool },
+    Function { op: _::GlobalMaxPool, needed: 1, stretched: [], write: global_pool },
     Function { op: _::GlobalLpPool, needed: 1, stretched: [], write: global_lp_pool },
     Function { op: _::LpNormalization, needed: 1, stretched: [], write: lp_normalization },
     Function { op: _::InstanceNormalization, needed: 3, stretched: [], write: instance_normalization },
@@ -1120,13 +1120,7 @@ fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String>
         op: _::Split,
         inputs: [by_head, body.ints([heads, kv_heads, kv_heads])],
         outputs: parts,
-        attrs: [
-            Attr {
-                name: "axis",
-                values: ["2"],
-                is_list: false,
-            },
-        ],
+        attrs: [int_holder("axis", 2)],
     });
     let mut inputs = node.inputs;
     for let [i, part] of parts.into_iter().enumerate() {
@@ -1432,19 +1426,17 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     return Result::Ok(());
 }
 
-/// The mean over every axis past the first two, kept as axes of 1.
-fn global_average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+/// The mean or the greatest element over every axis past the first two, kept as
+/// axes of 1.
+fn global_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
+    let reduction: OnnxOp = match node.op {
+        _::GlobalAveragePool => _::ReduceMean,
+        _::GlobalMaxPool => _::ReduceMax,
+        _ => unreachable(),
+    };
     let x = node.inputs[0];
-    body.output(body.binary(_::ReduceMean, &x, &body.axes_from(2, &x)), &node);
-    return Result::Ok(());
-}
-
-/// The greatest element over every axis past the first two, kept as axes of 1.
-fn global_max_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let x = node.inputs[0];
-    body.output(body.binary(_::ReduceMax, &x, &body.axes_from(2, &x)), &node);
+    body.output(body.binary(reduction, &x, &body.axes_from(2, &x)), &node);
     return Result::Ok(());
 }
 
@@ -1531,24 +1523,11 @@ fn hardmax(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), S
     }
     let first = body.node(_::ArgMax, [x], [int_holder("axis", axis)]);
     let along = body.extents(&x, axis, if axis == -1 { null } else { Option::Some(axis + 1) });
-    let positions = body.node(_::Range, [
-        body.ints([0]),
-        along,
-        body.ints([1]),
-    ], []);
-    // Each axis after the ranked one is an axis of 1 for the positions.
-    let after = if axis < 0 {
-        body.ints([-axis]);
-    } else {
-        body.binary(_::Sub, &body.unary(_::Shape, &body.unary(_::Shape, &x)), &body.ints([axis]));
-    };
-    let trailing = body.node(_::Range, [
-        body.ints([1]),
-        after,
-        body.ints([1]),
-    ], []);
+    // How many axes there are from the ranked one through the last.
+    let from = if axis < 0 { body.ints([-axis]) } else { body.binary(_::Sub, &body.rank(&x), &body.ints([axis])) };
+    let positions = body.followed(&body.counted_to(0, &along), &from);
     let mut y = body.node(_::Where, [
-        body.binary(_::Equal, &first, &body.binary(_::Unsqueeze, &positions, &trailing)),
+        body.binary(_::Equal, &first, &positions),
         body.constant(1.0),
         body.constant(0.0),
     ], []);
@@ -1769,13 +1748,7 @@ fn modulo(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
     };
     let x = body.widened(decomposed, 0);
     let divisor = body.cast(node.inputs[1]);
-    let mut y = body.node(_::Mod, [x, divisor], [
-        Attr {
-            name: "fmod",
-            values: ["1"],
-            is_list: false,
-        },
-    ]);
+    let mut y = body.node(_::Mod, [x, divisor], [int_holder("fmod", 1)]);
     if floored {
         let zero = body.constant(0.0);
         let differs = body.node(_::Where, [
@@ -2065,13 +2038,7 @@ impl FunctionBody {
 
     /// An int64 constant of `values`.
     fn ints(&mut self, values: List<i64>) -> String {
-        return self.node(_::Constant, [], [
-            Attr {
-                name: "value_ints",
-                values: values.into_iter().map(|v| `${v}`).collect(),
-                is_list: true,
-            },
-        ]);
+        return self.node(_::Constant, [], [ints_holder("value_ints", &values)]);
     }
 
     /// `max(0, min(1, alpha * x + beta))`.
@@ -2099,13 +2066,7 @@ impl FunctionBody {
 
     /// The bool `value`, whatever the body computes in.
     fn truth(&mut self, value: bool) -> String {
-        let written = self.node(_::Constant, [], [
-            Attr {
-                name: "value_int",
-                values: [if value { "1" } else { "0" }],
-                is_list: false,
-            },
-        ]);
+        let written = self.node(_::Constant, [], [int_holder("value_int", if value { 1 } else { 0 })]);
         return self.cast_to(written, ElementKind::Bool);
     }
 
@@ -2130,19 +2091,30 @@ impl FunctionBody {
     /// the build folds. `axis` itself is listed first, so the reduction refuses
     /// one outside `x` rather than reducing over none.
     fn axes_from(&mut self, axis: i64, x: &String) -> String {
-        let end = if axis < 0 { self.ints([0]) } else { self.unary(_::Shape, &self.unary(_::Shape, x)) };
-        let rest = self.node(_::Range, [
-            self.ints([axis + 1]),
-            end,
+        let end = if axis < 0 { self.ints([0]) } else { self.rank(x) };
+        return self.joined([
+            self.ints([axis]),
+            self.counted_to(axis + 1, &end),
+        ]);
+    }
+
+    /// The lists `parts` name, one after another.
+    fn joined(&mut self, parts: List<String>) -> String {
+        return self.node(_::Concat, parts, [int_holder("axis", 0)]);
+    }
+
+    /// How many axes `x` has, as a list of one.
+    fn rank(&mut self, x: &String) -> String {
+        return self.unary(_::Shape, &self.unary(_::Shape, x));
+    }
+
+    /// The integers from `start` up to `end`, a list of one.
+    fn counted_to(&mut self, start: i64, end: &String) -> String {
+        return self.node(_::Range, [
+            self.ints([start]),
+            *end,
             self.ints([1]),
         ], []);
-        return self.node(_::Concat, [self.ints([axis]), rest], [
-            Attr {
-                name: "axis",
-                values: ["0"],
-                is_list: false,
-            },
-        ]);
     }
 
     /// The extents of `x` from axis `start` up to `end`, or through its last.
@@ -2157,12 +2129,7 @@ impl FunctionBody {
     /// `x` in the shape `extents` give one after another, each read as written
     /// but for a `-1`: a 0 is an empty axis.
     fn shaped(&mut self, x: &String, extents: List<String>) -> String {
-        let target = if extents.len() == 1 {
-            extents[0];
-        } else {
-            self.node(_::Concat, extents, [int_holder("axis", 0)]);
-        };
-        return self.node(_::Reshape, [*x, target], [int_holder("allowzero", 1)]);
+        return self.node(_::Reshape, [*x, self.joined(extents)], [int_holder("allowzero", 1)]);
     }
 
     /// `given`, one element for each channel of `x`, its axis 1, broadcast along
@@ -2170,13 +2137,14 @@ impl FunctionBody {
     /// of one axis has one channel.
     fn per_channel(&mut self, given: &String, x: &String) -> String {
         let channels = self.shaped(given, [self.extents(x, 1, Option::Some(2))]);
-        let rank = self.unary(_::Shape, &self.unary(_::Shape, x));
-        let after = self.node(_::Range, [
-            self.ints([1]),
-            self.binary(_::Sub, &rank, &self.ints([1])),
-            self.ints([1]),
-        ], []);
-        return self.binary(_::Unsqueeze, &channels, &after);
+        let after = self.binary(_::Sub, &self.rank(x), &self.ints([1]));
+        return self.followed(&channels, &after);
+    }
+
+    /// `list`, one axis, followed by axes of 1 up to the rank `rank`, a list of
+    /// one.
+    fn followed(&mut self, list: &String, rank: &String) -> String {
+        return self.binary(_::Unsqueeze, list, &self.counted_to(1, rank));
     }
 
     /// The mean of `x` over `axes`, `x` less it, and one over the root of the
@@ -2251,13 +2219,7 @@ impl FunctionBody {
 
     /// `given` in `element`.
     fn cast_to(&mut self, given: String, element: ElementKind) -> String {
-        return self.node(_::Cast, [given], [
-            Attr {
-                name: "to",
-                values: [`${element.number()}`],
-                is_list: false,
-            },
-        ]);
+        return self.node(_::Cast, [given], [int_holder("to", element.number())]);
     }
 
     /// Operand `index` in the element the body then computes in: i64 for an

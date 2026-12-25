@@ -214,6 +214,10 @@ fn wgsl_admits(node: &Node) -> Option<f32> {
 /// to 1.5e-6 on either device.
 const ROTARY_BIAS: f32 = 2e-6;
 
+/// WGSL lets a shader reassociate a sum, and `(x - m) - l` taken as
+/// `x - (m + l)` rounds at `m`: an ulp of the 1000 `LogSoftmaxFar` feeds.
+const LOG_SOFTMAX_FAR: f32 = 6.2e-5;
+
 /// `QMoE` sums terms of either sign to values far smaller than the terms, so
 /// the order a device sums them in moves an output by up to 6.1e-6.
 const QMOE: f32 = 1e-5;
@@ -3210,7 +3214,10 @@ fn cases() -> Vec<(String, Spec)> {
         "LogSoftmaxFront",
         reduction("LogSoftmax", 13, float(&[2, 3, 4]), &[("axis", i(0))]),
     );
-    add("LogSoftmaxFar", reduction("LogSoftmax", 13, far(), &[]));
+    add(
+        "LogSoftmaxFar",
+        reduction("LogSoftmax", 13, far(), &[]).summed_within(LOG_SOFTMAX_FAR),
+    );
     // Before opset 13, every axis from `axis` on, 1 by default, is one.
     add(
         "LogSoftmaxFlattened",
