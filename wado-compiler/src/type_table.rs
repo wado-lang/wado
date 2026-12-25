@@ -92,6 +92,9 @@ pub struct TypeTable {
     /// What each parameter's declaration bounds it by, as the declaration's
     /// own frame reads it: what a question asked in no frame knows of it.
     declared_params: IndexMap<TypeParamId, DeclaredParam>,
+    /// The parameters of [`Self::declared_params`] each declaration owns: a
+    /// use names one by its owner and its spelling.
+    declared_by: IndexMap<DefId, Vec<TypeParamId>>,
     /// The same bound as the frame walked last reads it: a trait default's
     /// body is walked once per implementing block, `Self` that block's target.
     fn_bounds: IndexMap<TypeParamId, TypeId>,
@@ -342,6 +345,7 @@ impl TypeTable {
             param_names: IndexMap::default(),
             declared_fn_bounds: IndexMap::default(),
             declared_params: IndexMap::default(),
+            declared_by: IndexMap::default(),
             fn_bounds: IndexMap::default(),
             declared_projections: IndexMap::default(),
             assoc_param_names: IndexMap::default(),
@@ -2453,6 +2457,30 @@ impl TypeTable {
         }
     }
 
+    /// The parameter an equality to `id` answers: `T` itself, or the pack a
+    /// tuple of its elements alone spreads (`[..M]`).
+    #[must_use]
+    pub fn pinned_param(&self, id: TypeId) -> Option<TypeParamId> {
+        let pinned = match self.get(id) {
+            ResolvedType::Tuple(elems) => match elems.as_slice() {
+                &[only]
+                    if matches!(
+                        self.get(only),
+                        ResolvedType::TypePack {
+                            mapped_elem: None,
+                            ..
+                        }
+                    ) =>
+                {
+                    only
+                }
+                _ => return None,
+            },
+            _ => id,
+        };
+        self.type_param_id(pinned)
+    }
+
     /// The slot a substitution fills `id` under: a parameter's or a pack's
     /// own, and a pack element's walk slot, which unrolling its walk fills.
     pub fn substitution_slot(&self, id: TypeId) -> Option<TypeParamId> {
@@ -3592,7 +3620,19 @@ impl TypeTable {
     /// Record what `id`'s declaration bounds it by, read in the frame being
     /// entered. The first frame to record it is the declaration's.
     pub fn declare_param(&mut self, id: TypeParamId, declared: DeclaredParam) {
-        self.declared_params.entry(id).or_insert(declared);
+        if self.declared_params.contains_key(&id) {
+            return;
+        }
+        self.declared_params.insert(id, declared);
+        self.declared_by.entry(id.owner).or_default().push(id);
+    }
+
+    /// The parameter `owner` declares as `name`, once [`Self::declare_param`]
+    /// has recorded it.
+    #[must_use]
+    pub fn declared_param_named(&self, owner: DefId, name: &str) -> Option<TypeParamId> {
+        let declared = self.declared_by.get(&owner)?;
+        (declared.iter().copied()).find(|&id| self.param_name(id) == name)
     }
 
     /// What [`Self::declare_param`] recorded of `id`.
@@ -4083,55 +4123,44 @@ impl TypeTable {
         self.assoc_type_sigs.get(&owning_trait)?.get(assoc_name)
     }
 
-    /// `refs`, written in `sig`'s trait frame, at a site: `Self` standing for
+    /// `bounds`, written in `sig`'s trait frame, at a site: `Self` standing for
     /// `base`, each trait parameter for its argument in `trait_args`, the
     /// associated type's own parameters for `args`. Where the site does not
-    /// know the trait's arguments, a ref that reads one says nothing there and
+    /// know the trait's arguments, a bound that reads one says nothing there and
     /// is left out: kept bare, it would claim the trait's defaults.
-    pub fn instantiate_trait_refs(
+    pub fn instantiate_bounds(
         &mut self,
         sig: &AssocTypeSig,
-        refs: &[TraitRef],
+        bounds: &[DeclaredBound],
         base: TypeId,
         trait_args: Option<&[TypeId]>,
         args: &[TypeId],
-    ) -> Vec<TraitRef> {
+    ) -> Vec<DeclaredBound> {
         let frame = self.frame_slots(&sig.frame, base, trait_args.unwrap_or_default());
-        let said: Vec<&TraitRef> = refs
-            .iter()
-            .filter(|written| self.says_at(sig, written, trait_args.is_some()))
+        let said: Vec<&DeclaredBound> = (bounds.iter())
+            .filter(|written| trait_args.is_some() || !self.reads_trait_params(sig, written))
             .collect();
         said.into_iter()
             .map(|written| {
-                let at_site = written
-                    .args
-                    .iter()
-                    .map(|&arg| {
-                        let in_frame = self.substitute_type_params(arg, &frame);
-                        self.instantiate_family(sig.owning_trait, &sig.assoc_name, in_frame, args)
-                    })
-                    .collect();
-                TraitRef::new(written.decl, at_site)
+                written.map_types(&mut |ty| {
+                    let in_frame = self.substitute_type_params(ty, &frame);
+                    self.instantiate_family(sig.owning_trait, &sig.assoc_name, in_frame, args)
+                })
             })
             .collect()
     }
 
-    /// Whether `written`, one of `sig`'s refs, says anything at a site that
-    /// knows the trait's arguments where `trait_args_known`: one reading them
-    /// says nothing where they are not known. The one rule both readings of a
-    /// projection's bounds apply.
-    pub fn says_at(&self, sig: &AssocTypeSig, written: &TraitRef, trait_args_known: bool) -> bool {
-        trait_args_known || !self.reads_trait_params(sig, written)
-    }
-
-    /// Whether `written`, one of `sig`'s refs, reads a parameter of the trait
+    /// Whether `written`, one of `sig`'s bounds, reads a parameter of the trait
     /// declaring it, and so means nothing where its arguments are unknown.
-    fn reads_trait_params(&self, sig: &AssocTypeSig, written: &TraitRef) -> bool {
+    fn reads_trait_params(&self, sig: &AssocTypeSig, written: &DeclaredBound) -> bool {
         let params: Vec<TypeId> = sig.frame.params.iter().flatten().copied().collect();
-        written
-            .args
-            .iter()
-            .any(|&arg| self.mentions_any(arg, &params))
+        let mut reads = false;
+        let mut note = |ty| {
+            reads |= self.mentions_any(ty, &params);
+            ty
+        };
+        let _ = written.map_types(&mut note);
+        reads
     }
 
     /// The substitution reading `frame` at a reference: `Self` as `base`, each
@@ -4467,6 +4496,18 @@ impl TypeTable {
     /// partially during inference.
     pub fn substitute_type_params(&mut self, type_id: TypeId, substitution: &TypeArgMap) -> TypeId {
         self.substitute_type_params_with(type_id, substitution, &SlotProjections::default())
+    }
+
+    /// [`Self::substitute_type_params`] over `run`, a trait's arguments written
+    /// flat: a pack in it splices what it stands for.
+    pub fn substitute_type_run(&mut self, run: &[TypeId], slots: &TypeArgMap) -> Vec<TypeId> {
+        self.subst_run(
+            run,
+            &Leaves {
+                params: slots,
+                ..Leaves::NONE
+            },
+        )
     }
 
     /// [`Self::substitute_type_params`], additionally answering the
@@ -4848,6 +4889,77 @@ impl TypeTable {
         }
     }
 
+    /// [`Self::subst_rec`] over `run`, a tuple's elements or a trait's
+    /// arguments written flat: a pack in it splices what it stands for.
+    fn subst_run(&mut self, run: &[TypeId], leaves: &Leaves<'_>) -> Vec<TypeId> {
+        let mut out: Vec<TypeId> = Vec::with_capacity(run.len());
+        for &e in run {
+            if let ResolvedType::PackVar { var, mapped_elem } = *self.get(e)
+                && let Some(&answer) = leaves.vars.get(&var)
+            {
+                self.splice_pack_var(var, mapped_elem, answer, leaves, &mut out);
+                continue;
+            }
+            let bound_pack = match self.get(e) {
+                ResolvedType::TypePack {
+                    id, mapped_elem, ..
+                } => leaves
+                    .params
+                    .get(id)
+                    .map(|&pack_type| (*id, *mapped_elem, pack_type)),
+                _ => None,
+            };
+            let Some((pack, mapped_elem, pack_type)) = bound_pack else {
+                out.push(self.subst_rec(e, leaves));
+                continue;
+            };
+            // A use site's variable for the pack: the tuple it is
+            // answered with is spliced then.
+            if self.is_infer_var(pack_type) {
+                let mapped_elem = mapped_elem.map(|elem| {
+                    let mut elem_substitution = leaves.params.clone();
+                    elem_substitution.insert(pack, pack_type);
+                    self.subst_rec(
+                        elem,
+                        &Leaves {
+                            params: &elem_substitution,
+                            ..*leaves
+                        },
+                    )
+                });
+                out.push(self.make_pack_var(pack_type, mapped_elem));
+                continue;
+            }
+            match mapped_elem {
+                // Mapped pack: substitute the element once per source
+                // pack element, binding the pack param to that element
+                // — a constructor map `[..Case<T, P>]` yields
+                // `Case<T, P_k>` at position k; a pack-independent
+                // `..F::method()` repeats its return type `|F|` times.
+                // A pack nothing answered is as unknown mapped as
+                // spliced: no length to repeat.
+                Some(_) if pack_type == Self::UNKNOWN => {
+                    out.push(Self::UNKNOWN);
+                }
+                Some(elem) => {
+                    for pe in self.elem_types_or_self(pack_type) {
+                        let mut elem_substitution = leaves.params.clone();
+                        elem_substitution.insert(pack, pe);
+                        out.push(self.subst_rec(
+                            elem,
+                            &Leaves {
+                                params: &elem_substitution,
+                                ..*leaves
+                            },
+                        ));
+                    }
+                }
+                None => out.extend(self.elem_types_or_self(pack_type)),
+            }
+        }
+        out
+    }
+
     /// The shared traversal behind [`Self::substitute_type_params_with`],
     /// [`Self::substitute_infer_vars`] and [`Self::instantiate_family`].
     fn subst_rec(&mut self, type_id: TypeId, leaves: &Leaves<'_>) -> TypeId {
@@ -4967,73 +5079,8 @@ impl TypeTable {
                     self.make_function(new_params, new_return_type, new_effects)
                 }
             }
-            // A pack among the elements splices what it stands for.
             ResolvedType::Tuple(elems) => {
-                let mut new_elems: Vec<TypeId> = Vec::new();
-                for &e in &elems {
-                    if let ResolvedType::PackVar { var, mapped_elem } = *self.get(e)
-                        && let Some(&answer) = leaves.vars.get(&var)
-                    {
-                        self.splice_pack_var(var, mapped_elem, answer, leaves, &mut new_elems);
-                        continue;
-                    }
-                    let bound_pack = match self.get(e) {
-                        ResolvedType::TypePack {
-                            id, mapped_elem, ..
-                        } => leaves
-                            .params
-                            .get(id)
-                            .map(|&pack_type| (*id, *mapped_elem, pack_type)),
-                        _ => None,
-                    };
-                    let Some((pack, mapped_elem, pack_type)) = bound_pack else {
-                        new_elems.push(self.subst_rec(e, leaves));
-                        continue;
-                    };
-                    // A use site's variable for the pack: the tuple it is
-                    // answered with is spliced then.
-                    if self.is_infer_var(pack_type) {
-                        let mapped_elem = mapped_elem.map(|elem| {
-                            let mut elem_substitution = leaves.params.clone();
-                            elem_substitution.insert(pack, pack_type);
-                            self.subst_rec(
-                                elem,
-                                &Leaves {
-                                    params: &elem_substitution,
-                                    ..*leaves
-                                },
-                            )
-                        });
-                        new_elems.push(self.make_pack_var(pack_type, mapped_elem));
-                        continue;
-                    }
-                    match mapped_elem {
-                        // Mapped pack: substitute the element once per source
-                        // pack element, binding the pack param to that element
-                        // — a constructor map `[..Case<T, P>]` yields
-                        // `Case<T, P_k>` at position k; a pack-independent
-                        // `..F::method()` repeats its return type `|F|` times.
-                        // A pack nothing answered is as unknown mapped as
-                        // spliced: no length to repeat.
-                        Some(_) if pack_type == Self::UNKNOWN => {
-                            new_elems.push(Self::UNKNOWN);
-                        }
-                        Some(elem) => {
-                            for pe in self.elem_types_or_self(pack_type) {
-                                let mut elem_substitution = leaves.params.clone();
-                                elem_substitution.insert(pack, pe);
-                                new_elems.push(self.subst_rec(
-                                    elem,
-                                    &Leaves {
-                                        params: &elem_substitution,
-                                        ..*leaves
-                                    },
-                                ));
-                            }
-                        }
-                        None => new_elems.extend(self.elem_types_or_self(pack_type)),
-                    }
-                }
+                let new_elems = self.subst_run(&elems, leaves);
                 if new_elems == elems {
                     type_id
                 } else {
@@ -5066,10 +5113,7 @@ impl TypeTable {
             } => {
                 let new_args: Vec<TypeId> =
                     args.iter().map(|&a| self.subst_rec(a, leaves)).collect();
-                let new_trait_args: Vec<TypeId> = trait_args
-                    .iter()
-                    .map(|&a| self.subst_rec(a, leaves))
-                    .collect();
+                let new_trait_args = self.subst_run(&trait_args, leaves);
                 // The use site's answer wins: a rebuilt projection cannot
                 // re-derive what `Self::X` means there.
                 if let Some(slot) = self.type_param_id(param_id)
@@ -6914,6 +6958,12 @@ impl TypeTable {
         }
     }
 
+    /// Whether `def` is an impl block whose target is recorded.
+    #[must_use]
+    pub fn is_impl_block(&self, def: DefId) -> bool {
+        self.impl_targets.contains_key(&def)
+    }
+
     /// Impl block `def`'s target as a whole, its reference included.
     pub fn impl_target_whole(&self, def: DefId) -> TypeId {
         self.impl_target(def).whole
@@ -7342,6 +7392,12 @@ impl TypeTable {
                 parts(*base_b, trait_args_b, args_b),
             )
         })
+    }
+
+    /// Whether `a` and `b` are one type once each row reads as it is solved.
+    #[must_use]
+    pub fn same_type(&self, a: TypeId, b: TypeId) -> bool {
+        self.agree(a, b, RowBinders::Neither)
     }
 
     /// Whether two receiver-side types are one.
@@ -7905,12 +7961,150 @@ impl MemberQuestion {
     }
 }
 
-/// A bound as a parameter's declaration writes it: the trait at the arguments
-/// it writes, and the type each associated type is pinned to.
+/// A bound as a declaration writes it: the trait at the arguments it writes,
+/// and what it says of the trait's associated types.
 #[derive(Clone, Debug)]
 pub struct DeclaredBound {
     pub trait_: TraitRef,
-    pub pins: Vec<(String, TypeId)>,
+    /// The trait as the bound spells it, for messages.
+    pub written: String,
+    pub members: Vec<DeclaredMember<TypeId, Self>>,
+}
+
+impl DeclaredBound {
+    /// Whether a type the bound writes names a parameter `slots` fills.
+    #[must_use]
+    pub fn reads(&self, table: &TypeTable, slots: &TypeArgMap) -> bool {
+        let mut reads = false;
+        let _ = self.map_types(&mut |ty| {
+            reads |= table
+                .type_params_in(ty)
+                .iter()
+                .any(|id| slots.contains_key(id));
+            ty
+        });
+        reads
+    }
+
+    /// The same bound saying only what its members at `kept` say.
+    #[must_use]
+    pub fn with_members_at(&self, kept: &IndexSet<usize>) -> Self {
+        let members = (self.members.iter().enumerate())
+            .filter(|(at, _)| kept.contains(at))
+            .map(|(_, member)| member.clone())
+            .collect();
+        Self {
+            trait_: self.trait_.clone(),
+            written: self.written.clone(),
+            members,
+        }
+    }
+
+    /// What the bound pins associated types to, a bound on one included.
+    #[must_use]
+    pub fn pins(&self) -> Vec<TypeId> {
+        (self.members.iter())
+            .flat_map(|member| match &member.asks {
+                &DeclaredAsk::Pin { ty, .. } => vec![ty],
+                DeclaredAsk::Bounds(bounds) => bounds.iter().flat_map(Self::pins).collect(),
+            })
+            .collect()
+    }
+}
+
+impl DeclaredBound {
+    /// Whether `a` and `b` ask the same, in whatever order each is written and
+    /// however often it writes one bound.
+    #[must_use]
+    pub fn all_same(a: &[Self], b: &[Self]) -> bool {
+        same_sets(a, b, Self::is_same)
+    }
+
+    fn is_same(&self, other: &Self) -> bool {
+        (self.trait_.decl, &self.trait_.args) == (other.trait_.decl, &other.trait_.args)
+            && same_sets(&self.members, &other.members, |a, b| {
+                (a.declaring, &a.name) == (b.declaring, &b.name)
+                    && match (&a.asks, &b.asks) {
+                        (DeclaredAsk::Pin { ty: a, .. }, DeclaredAsk::Pin { ty: b, .. }) => a == b,
+                        (DeclaredAsk::Bounds(a), DeclaredAsk::Bounds(b)) => Self::all_same(a, b),
+                        (DeclaredAsk::Pin { .. }, DeclaredAsk::Bounds(_))
+                        | (DeclaredAsk::Bounds(_), DeclaredAsk::Pin { .. }) => false,
+                    }
+            })
+    }
+
+    /// `self` with `each` applied to every type it writes.
+    #[must_use]
+    pub fn map_types(&self, each: &mut dyn FnMut(TypeId) -> TypeId) -> Self {
+        let args = self.trait_.args.iter().map(|&arg| each(arg)).collect();
+        let members = (self.members.iter())
+            .map(|member| {
+                member.read_in(
+                    each,
+                    |each, &ty| each(ty),
+                    |each, bound| Some(bound.map_types(each)),
+                )
+            })
+            .collect();
+        Self {
+            trait_: TraitRef::new(self.trait_.decl, args),
+            written: self.written.clone(),
+            members,
+        }
+    }
+}
+
+/// Whether each of `a` is the same as one of `b`, and each of `b` as one of
+/// `a`.
+fn same_sets<T>(a: &[T], b: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
+    a.iter().all(|a| b.iter().any(|b| same(a, b))) && b.iter().all(|b| a.iter().any(|a| same(a, b)))
+}
+
+/// The `Item = i32` in a bound `Holder<Item = i32>`, or the `Item: Ord` in
+/// `Holder<Item: Ord>`, its types and bounds read as `T` and `B`.
+#[derive(Clone, Debug)]
+pub struct DeclaredMember<T, B> {
+    /// The trait declaring the associated type: the bound's own, or a
+    /// supertrait of it.
+    pub declaring: DefId,
+    pub name: String,
+    pub asks: DeclaredAsk<T, B>,
+}
+
+impl<T, B> DeclaredMember<T, B> {
+    /// The same member with its type read by `pin` and its bounds by `bound`,
+    /// each in `cx`. A bound read as `None` is left out.
+    pub fn read_in<C: ?Sized, U, D>(
+        &self,
+        cx: &mut C,
+        pin: impl Fn(&mut C, &T) -> U,
+        bound: impl Fn(&mut C, &B) -> Option<D>,
+    ) -> DeclaredMember<U, D> {
+        let asks = match &self.asks {
+            DeclaredAsk::Pin { ty, spreads_pack } => DeclaredAsk::Pin {
+                ty: pin(cx, ty),
+                spreads_pack: *spreads_pack,
+            },
+            DeclaredAsk::Bounds(bounds) => {
+                DeclaredAsk::Bounds(bounds.iter().filter_map(|b| bound(cx, b)).collect())
+            }
+        };
+        DeclaredMember {
+            declaring: self.declaring,
+            name: self.name.clone(),
+            asks,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum DeclaredAsk<T, B> {
+    Pin {
+        ty: T,
+        /// [`ast::AssocTypeBound::spreads_pack`].
+        spreads_pack: bool,
+    },
+    Bounds(Vec<B>),
 }
 
 /// What a type parameter's declaration says of it: its trait bounds, and

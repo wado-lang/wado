@@ -572,6 +572,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 vec![(right, right_span)],
                 &resolved,
                 origin,
+                span,
             );
             // Reify rebuilds `!=` and an ordering from `eq` / `cmp`.
             return if call == TypeTable::ERROR || !is_comparison {
@@ -735,6 +736,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         vec![(right, right_span)],
                         &resolved,
                         origin,
+                        span,
                     );
                 }
 
@@ -758,6 +760,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         vec![(right, right_span)],
                         &resolved,
                         origin,
+                        span,
                     );
                     if call == TypeTable::ERROR {
                         return TypeTable::ERROR;
@@ -799,6 +802,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     vec![(right, right_span)],
                     &resolved,
                     origin,
+                    span,
                 );
                 // Reify rebuilds the `!` wrapper for `!=`.
                 if is_eq || call == TypeTable::ERROR {
@@ -886,6 +890,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         found,
                         method_name,
                         origin,
+                        span,
                     );
                 }
             }
@@ -1235,7 +1240,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return Some(call);
         }
         if let Some((resolved, receiver)) = self.resolve_ref_operator(expr_type, item, None) {
-            return Some(self.dispatch_trait_op_method(receiver, vec![], &resolved, Some(id)));
+            return Some(self.dispatch_trait_op_method(
+                receiver,
+                vec![],
+                &resolved,
+                Some(id),
+                span,
+            ));
         }
         if let Some(struct_name) = self.tysys.operator_receiver_name(expr_type) {
             let Some(trait_) = self.tysys.compiler_trait_def(item) else {
@@ -1263,7 +1274,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // method call instead of emitting a bare `Unary` on a
                 // struct (which codegen rejects: `expected i32, found
                 // (ref $T)`). Mirrors the binary-operator path.
-                return Some(self.dispatch_trait_op_method(expr_type, vec![], &resolved, Some(id)));
+                return Some(self.dispatch_trait_op_method(
+                    expr_type,
+                    vec![],
+                    &resolved,
+                    Some(id),
+                    span,
+                ));
             }
         }
 
@@ -2026,7 +2043,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// the reason chain saying why. Under `#![no_prelude]` the trait is absent,
     /// and no chain explains its absence.
     fn operator_not_implemented(
-        &self,
+        &mut self,
         op: BinaryOp,
         left: TypeId,
         right: TypeId,
@@ -2203,7 +2220,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut resolved =
             ResolvedTraitMethod::through_bound(operand.receiver, found_trait, method_name, info);
         resolved.return_type = return_type;
-        Some(self.dispatch_trait_op_method(receiver, rhs.into_iter().collect(), &resolved, origin))
+        let args = rhs.into_iter().collect();
+        Some(self.dispatch_trait_op_method(receiver, args, &resolved, origin, span))
     }
 
     /// A subscript on a bounded container, dispatched through its bounds to
@@ -2267,6 +2285,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             vec![(key, index.index.span())],
             &resolved,
             Some(index.id),
+            index.span,
         );
         if let Some(dispatch) = self.sem.types.operator_dispatch.get_mut(&index.id) {
             dispatch.return_type = self.tysys.lent_element(item, element);
@@ -2385,7 +2404,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// `ty` as an operand its bounds give operators to: a type parameter, or a
     /// projection its trait bounds (`type Item: Eq`). `None` for any other type.
-    fn bounded_operand(&self, ty: TypeId) -> Option<BoundedOperand> {
+    fn bounded_operand(&mut self, ty: TypeId) -> Option<BoundedOperand> {
         let (receiver, spelled) = {
             let tt = self.tysys.type_table.borrow();
             let spelled = match bound_param_name(&tt, ty) {
@@ -2445,9 +2464,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         found: OperatorImpl,
         method_name: &str,
         origin: Option<ast::AstId>,
+        span: Span,
     ) -> TypeId {
         let resolved = ResolvedTraitMethod::of_operator_impl(&self.tysys, found, method_name);
-        self.dispatch_trait_op_method(left, vec![right], &resolved, origin)
+        self.dispatch_trait_op_method(left, vec![right], &resolved, origin, span)
     }
 
     /// Dispatch a unary or binary operator to a trait method: the sole place that
@@ -2458,6 +2478,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         args: Vec<(TypeId, Span)>,
         resolved: &ResolvedTraitMethod,
         origin: Option<ast::AstId>,
+        span: Span,
     ) -> TypeId {
         if args.len() != resolved.param_types.len() {
             assert!(
@@ -2473,6 +2494,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(_) => receiver,
             None => self.tysys.get_base_type(receiver),
         };
+        if let Some(block) = resolved.impl_def {
+            self.require_selected_impl_bounds(block, receiver_head, span);
+        }
         // An impl read on a link below the receiver answers in the receiver's
         // type, as a method call does (WEP 2026-01-29).
         let mut return_type = match resolved.impl_type_id {
@@ -2493,12 +2517,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let instance_args = match (resolved.impl_def, args.first()) {
             (Some(block), Some(&(_, span))) => {
                 let operands: Vec<TypeId> = args.iter().map(|&(arg, _)| arg).collect();
-                let given =
-                    self.tysys
-                        .impl_receiver_slots(&self.annotate_ctx, block, receiver_head);
+                let given = self
+                    .tysys
+                    .impl_receiver_fill(&self.annotate_ctx, block, receiver_head);
                 self.slot_instance_args(
                     block,
-                    given,
+                    &given,
                     &mut referents,
                     &operands,
                     &mut return_type,

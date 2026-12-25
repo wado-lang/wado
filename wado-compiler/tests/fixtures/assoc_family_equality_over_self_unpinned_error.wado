@@ -1,0 +1,33 @@
+// `K::Item<i32>` is whatever `K` binds the family to, so a type whose `Item` is
+// `i32` meets an equality to it for no `K` the bounds describe.
+trait Holder with () {
+    type Item;
+    fn empty() -> Self;
+}
+
+struct Box {
+    v: i32,
+}
+
+impl Holder for Box {
+    type Item = i32;
+    fn empty() -> Box {
+        return Box { v: 3 };
+    }
+}
+
+trait Maker with () {
+    type Item<T>;
+    fn made<T, H: Holder<Item = Self::Item<i32>>>(&self, t: T) -> H;
+}
+
+fn eager<K: Maker>(k: &K) -> Box {
+    return k.made(1);
+}
+
+export fn run() {}
+
+__DATA__
+{
+  "compile_error": ":25:12: analysis error: type 'Box' does not satisfy the associated type 'Holder::Item = K::Item<i32>': it is 'i32'"
+}

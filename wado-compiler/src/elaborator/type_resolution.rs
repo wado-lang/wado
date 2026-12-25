@@ -10,7 +10,7 @@ use crate::tir::{
     positional_substitution,
 };
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredAsk, TypeTable};
 
 use super::Elaborator;
 use super::infer_hole::WrittenHole;
@@ -187,17 +187,61 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The bounds `of` carries in this frame: those the frame puts on it, and
     /// on a projection those its declaration does
-    /// ([`Self::declared_projection_bounds`]). Whatever reads a type's bounds
-    /// reads them here.
-    pub(super) fn frame_bounds(&self, of: BoundsOf) -> Vec<ScopedBound> {
+    /// ([`Self::declared_projection_bounds`]) and those a bound on its base
+    /// asks of it ([`Self::asked_projection_bounds`]). Whatever reads a type's
+    /// bounds reads them here.
+    pub(super) fn frame_bounds(&mut self, of: BoundsOf) -> Vec<ScopedBound> {
         let mut bounds = {
             let table = self.tysys.type_table.borrow();
             self.annotate_ctx.trait_ctx.bounds(&table, of)
         };
         if let BoundsOf::Type(ty) = of {
             bounds.extend(self.declared_projection_bounds(ty));
+            bounds.extend(self.asked_projection_bounds(ty));
         }
         bounds
+    }
+
+    /// The bounds that those on the projection `ty`'s base put on it, empty
+    /// for any other type: `T: Holder<Item: Ord>` puts `Ord` on `T::Item`.
+    fn asked_projection_bounds(&mut self, ty: TypeId) -> Vec<ScopedBound> {
+        let ResolvedType::AssocTypeProjection {
+            param_id: base,
+            assoc_name,
+            owning_trait,
+            trait_args,
+            ..
+        } = self.tysys.type_table.borrow().get(ty).clone()
+        else {
+            return Vec::new();
+        };
+        let trait_env = Arc::clone(&self.tysys.trait_env);
+        let mut asked = Vec::new();
+        for (bound, space) in self.bounds_reached(BoundsOf::Type(base)) {
+            // Reported where it is written.
+            let Some(decl) = self.trait_decl_of(&bound) else {
+                continue;
+            };
+            let mut on_member: Vec<ast::TraitBound> = Vec::new();
+            for member in trait_env.asked_members(&decl, &bound) {
+                if let DeclaredAsk::Bounds(bounds) = member.asks
+                    && (member.declaring, &member.name) == (owning_trait, &assoc_name)
+                {
+                    on_member.extend(bounds.into_iter().cloned());
+                }
+            }
+            if on_member.is_empty()
+                || !self.reaches_at(base, &bound, &space, owning_trait, &trait_args)
+            {
+                continue;
+            }
+            let mut written_in = space;
+            written_in.extend(bound.space.iter().cloned());
+            asked.extend((on_member.into_iter()).map(|on_member| {
+                ScopedBound::new(on_member, bound.self_binding).in_space(written_in.clone())
+            }));
+        }
+        asked
     }
 
     /// Which of the trait bounds `of` names declares `assoc_name`, making
@@ -205,7 +249,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Resolution needs the qualifier: one type may implement two traits that
     /// declare the same associated-type name.
     pub(super) fn bound_declaring_assoc_type(
-        &self,
+        &mut self,
         of: BoundsOf,
         assoc_name: &str,
     ) -> Option<DefId> {
@@ -487,10 +531,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|ty| self.resolve_type(ty))
             .collect();
         let owed = self.param_bounds_at(owner, &namespaced.name, site, &args);
-        for (((param, &arg), written), refs) in
+        for (((param, &arg), written), bounds) in
             params.iter().zip(&args).zip(&namespaced.args).zip(owed)
         {
-            self.enforce_trait_refs(arg, &refs, &param.name, written.span());
+            self.enforce_declared_bounds(arg, bounds, &param.name, written.span());
         }
         Some(args)
     }
@@ -771,7 +815,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         sig.bounds.iter().find_map(|bound| {
             self.tysys
                 .trait_env
-                .trait_declaring_assoc_type(&bound.decl, assoc)
+                .trait_declaring_assoc_type(&bound.trait_.decl, assoc)
         })
     }
 
@@ -1559,15 +1603,44 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// ([`Self::frame_bounds`]). Defaults fill what a bound leaves out. `None`
     /// where nothing in the frame says.
     pub(super) fn trait_args_for(&mut self, of: BoundsOf, owner: DefId) -> Option<Vec<TypeId>> {
-        // A clause the closure inherits may name the type's own projection
-        // (`trait Lift<V>: Wrap<Self::X>`), asking while the closure is built.
-        // The bounds it carries itself still answer: they need no closure.
-        let closure = self.bound_closure_of(of).unwrap_or_else(|| {
+        let closure = self.bounds_reached(of);
+        self.trait_args_in(&closure, of.base(), owner)
+    }
+
+    /// [`Self::bound_closure_of`], or where that is being built, the bounds
+    /// `of` carries itself, which need no closure. A clause it inherits may
+    /// name the type's own projection (`trait Lift<V>: Wrap<Self::X>`), asking
+    /// while the closure is built.
+    fn bounds_reached(&mut self, of: BoundsOf) -> Vec<FrameBound> {
+        self.bound_closure_of(of).unwrap_or_else(|| {
             (self.frame_bounds(of).into_iter())
                 .map(|bound| (bound, ParamSpace::new()))
                 .collect()
-        });
-        self.trait_args_in(&closure, of.base(), owner)
+        })
+    }
+
+    /// Whether `bound` on `base`, written in `space`, reaches `trait_` at
+    /// `trait_args`: it names the trait, or a subtrait inheriting it.
+    fn reaches_at(
+        &mut self,
+        base: TypeId,
+        bound: &ScopedBound,
+        space: &ParamSpace,
+        trait_: DefId,
+        trait_args: &[TypeId],
+    ) -> bool {
+        let Some(decl) = self.trait_decl_of(bound) else {
+            return false;
+        };
+        let reached = if decl == trait_ {
+            (self
+                .bound_trait_args(base, bound, space, trait_)
+                .into_iter())
+            .collect()
+        } else {
+            self.inherited_trait_args(base, bound, space, decl, trait_)
+        };
+        reached.iter().any(|at| at.as_slice() == trait_args)
     }
 
     /// [`Self::trait_args_for`] read off the bounds `closure` holds on `base`.
@@ -1637,8 +1710,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Each argument list `decl`, reached at `args` on `base`, reaches its
-    /// supertrait `trait_` at.
-    fn supertrait_args(
+    /// supertrait `trait_` at, one per path the closure inherits it by.
+    pub(super) fn supertrait_args(
         &mut self,
         base: TypeId,
         decl: DefId,
@@ -1744,35 +1817,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         assoc: &str,
     ) -> Option<TypeId> {
         for (bound, space) in closure {
-            let Some(decl) = self.trait_decl_of(bound) else {
-                continue;
-            };
             // A bound on a subtrait binds what its supertraits declare too
             // (`T: Stacked<Load = Box>` with `Load` from `Base`), at whatever
             // arguments the subtrait reaches them.
-            let inherits = decl != trait_
-                && self
-                    .tysys
-                    .trait_env
-                    .supertrait_decls(&decl)
-                    .any(|inherited| inherited == trait_);
-            if decl != trait_ && !inherits {
+            if !self.trait_decl_of(bound).is_some_and(|decl| {
+                decl == trait_
+                    || (self.tysys.trait_env.supertrait_decls(&decl))
+                        .any(|inherited| inherited == trait_)
+            }) {
                 continue;
             }
             let Some(binding) = bound.assoc_types.iter().find(|b| b.name == assoc).cloned() else {
                 continue;
             };
-            if let Some(wanted) = trait_args {
-                let reached = if inherits {
-                    self.inherited_trait_args(base, bound, space, decl, trait_)
-                } else {
-                    self.bound_trait_args(base, bound, space, trait_)
-                        .into_iter()
-                        .collect()
-                };
-                if !reached.iter().any(|at| at.as_slice() == wanted) {
-                    continue;
-                }
+            if trait_args.is_some_and(|at| !self.reaches_at(base, bound, space, trait_, at)) {
+                continue;
             }
             let resolved = self.in_bound_frame(bound, space, |e| {
                 e.rereading_bound(|e| e.resolve_type(&binding.ty))
@@ -1915,7 +1974,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Whether the associated type `assoc` that `base`'s bounds declare
     /// takes parameters of its own.
-    fn names_family(&self, base: TypeId, assoc: &str) -> bool {
+    fn names_family(&mut self, base: TypeId, assoc: &str) -> bool {
         self.bound_declaring_assoc_type(BoundsOf::Type(base), assoc)
             .and_then(|owner| self.tysys.trait_env.assoc_type_decl(&owner, assoc))
             .is_some_and(|decl| !decl.type_params.is_empty())

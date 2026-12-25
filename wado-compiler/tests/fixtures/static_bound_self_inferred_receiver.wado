@@ -1,0 +1,37 @@
+// `Self` in a bound of a static method is the receiver at the arguments the
+// call infers: `Bx::make(n, 1)` asks for `Conv<Bx<i32>>`, as
+// `Bx::<i32>::make(n, 1)` does.
+
+trait Conv<I> with () { type Out; fn conv(&self, i: I) -> Self::Out; }
+
+struct Num { n: i32 }
+
+struct Bx<A> { a: A }
+
+impl<A> Bx<A> {
+    fn make<T: Conv<Self, Out = P>, P>(t: T, a: A) -> P { return t.conv(Bx { a }); }
+
+    fn late<T: Conv<Self>>(_t: T) -> Option<Bx<A>> { return null; }
+}
+
+type Same<A> = Bx<A>;
+
+impl<A> Same<A> {
+    fn own<T: Conv<Self, Out = i64>>(t: T, a: A) -> i64 { return t.conv(Bx { a } as Same<A>); }
+}
+
+impl Conv<Bx<i32>> for Num { type Out = i32; fn conv(&self, i: Bx<i32>) -> i32 { return self.n + i.a; } }
+
+impl Conv<Same<i32>> for Num { type Out = i64; fn conv(&self, i: Same<i32>) -> i64 { return i.a as i64; } }
+
+test {
+    assert Bx::make(Num { n: 1 }, 2) == 3;
+    assert Bx::<i32>::make(Num { n: 1 }, 2) == 3;
+    assert Same::own(Num { n: 1 }, 5) == 5;
+}
+
+test "an argument a later use settles" {
+    let b = Bx::late(Num { n: 1 });
+    let c: Option<Bx<i32>> = b;
+    assert c matches { null };
+}

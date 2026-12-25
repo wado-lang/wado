@@ -1,0 +1,30 @@
+trait Holder with () {
+    type Item;
+    fn held(&self) -> Self::Item;
+}
+
+struct Num { n: i32 }
+
+impl Holder for Num {
+    type Item = i32;
+    fn held(&self) -> i32 { return self.n; }
+}
+
+fn larger<H: Holder<Item: Ord + Display>>(a: &H, b: &H) -> String {
+    let x = a.held();
+    let y = b.held();
+    return if x < y { `${y}` } else { `${x}` };
+}
+
+trait Ranked: Holder<Item: Ord> with () {}
+
+impl Ranked for Num {}
+
+fn outranks<R: Ranked>(a: &R, b: &R) -> bool {
+    return a.held() > b.held();
+}
+
+test {
+    assert larger(&Num { n: 1 }, &Num { n: 2 }) == "2";
+    assert outranks(&Num { n: 2 }, &Num { n: 1 });
+}

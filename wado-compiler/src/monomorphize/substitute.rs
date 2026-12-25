@@ -80,6 +80,21 @@ impl Monomorphizer {
             .collect()
     }
 
+    /// [`Self::substitute_types`] over `run`, a trait's arguments written flat:
+    /// a pack in it splices what it stands for.
+    pub fn substitute_type_run(
+        &self,
+        run: &[TypeId],
+        substitution: &TypeArgMap,
+        type_table: &mut TypeTable,
+    ) -> Vec<TypeId> {
+        let run = type_table.make_tuple(run.to_vec());
+        let run = self.substitute_type(run, substitution, type_table);
+        type_table
+            .as_tuple(run)
+            .expect("a tuple substitutes to a tuple")
+    }
+
     /// Substitute type parameters in a type with concrete types, delegating the
     /// leaf cases to [`TypeTable::substitute_type_params`] and handling
     /// containers inline. A struct named with no arguments resolves through
