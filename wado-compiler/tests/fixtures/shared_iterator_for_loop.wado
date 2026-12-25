@@ -30,6 +30,16 @@ impl<I: Iterator<Item = i32>> Stepper for Shared<I> {
     }
 }
 
+struct Owner {
+    held: Shared<Countdown>,
+}
+
+impl Owner {
+    fn source(&self) -> Shared<Countdown> {
+        return self.held;
+    }
+}
+
 export fn run() with Stdout {
     let c = Shared::new(Countdown::From(4));
     let same = c;
@@ -51,9 +61,15 @@ export fn run() with Stdout {
         }
     }
     println(`${r.value.next():?} ${r.next():?}`);
+
+    let owner = Owner { held: Shared::new(Countdown::From(4)) };
+    for let _n of owner.source().value {
+        break;
+    }
+    println(`${owner.held.value:?}`);
 }
 
 __DATA__
 {
-    "stdout": "4\n3\nCountdown::From(2)\n2\n1\nOption::Some(2) Option::Some(99)\n"
+    "stdout": "4\n3\nCountdown::From(2)\n2\n1\nOption::Some(2) Option::Some(99)\nCountdown::From(3)\n"
 }

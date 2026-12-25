@@ -3235,9 +3235,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(walk)
     }
 
-    /// Whether `expr` names storage: a variable, what a reference points to,
-    /// and a field or element of either, the reference read implicitly or
-    /// not, or the place a projection lends: `x`, `self.f`, `f().g[i]`.
+    /// Whether `expr` names storage: a variable, what a reference points to or
+    /// a cell holds, and a field or element of any, the reference read
+    /// implicitly or not, or the place a projection lends: `x`, `self.f`,
+    /// `f().g[i]`.
     fn names_storage(&self, expr: &ast::Expr) -> bool {
         let projects_storage = |base: &ast::Expr| {
             self.names_storage(base)
@@ -3246,7 +3247,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .types
                     .expression_types
                     .get(&base.id())
-                    .is_some_and(|&ty| self.tysys.type_table.borrow().is_spelled_reference(ty))
+                    .is_some_and(|&ty| self.tysys.type_table.borrow().names_elsewhere(ty))
         };
         match expr {
             ast::Expr::Ident(_) => true,

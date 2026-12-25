@@ -467,6 +467,8 @@ examples there quote fixtures that compile.
   `yield`, runs those statements before the walk rather than after it. The
   roadmap's step on iterators closes this.
 - A struct pattern on a cell, `let { value } = c`, is an error.
+- `&mut f().value`, where `f` returns a cell of a value replaced on assignment,
+  is an error when lent to a function that replaces it.
 - A cell of a bare `null` inside a generic `struct`, given where the same
   `struct` of an `Option<T>` is expected, panics the compiler.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
