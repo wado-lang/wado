@@ -14,15 +14,19 @@ Run it alone and read the result before going on: chained to a later step, it
 stops nothing.
 
 ```sh
-mise run setup-git   # the merge driver the recorded baselines use
 git fetch origin main &&
-  git merge-tree --write-tree --no-messages --name-only HEAD origin/main
+  git -c merge.regenerated.driver='git merge-file %A %O %B' \
+    merge-tree --write-tree --no-messages --name-only HEAD origin/main
 ```
 
 Exit 0 = no conflict; exit 1 = conflicts, printing the merged tree OID followed
 by one conflicted path per line; anything else = the check itself failed. This
 runs the real (ort) merge in memory and touches neither the worktree nor the
 index.
+
+The `-c` replaces the driver `mise run setup-git` configures with git's own text
+merge. GitHub runs no such driver, so it refuses a conflict in a recorded
+baseline that the driver would hide. The merge below resolves that one itself.
 
 If it conflicts, follow the procedure below.
 
