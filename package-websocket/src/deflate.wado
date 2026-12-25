@@ -147,10 +147,6 @@ fn window_bits(text: &String) -> Option<i32> {
 /// back (§7.2.1, §7.2.2).
 global TAIL: ByteList = b"\x00\x00\xff\xff";
 
-/// How much input `MessageDeflate::inflate` hands its stream first after a
-/// final block.
-global FIRST_PIECE: i32 = 64;
-
 /// Compresses and decompresses the messages of one connection. Each
 /// direction's stream is made at the first message that needs it, and dropped
 /// after a message whose window the next does not take over, so a connection
@@ -227,21 +223,14 @@ impl MessageDeflate {
             unreachable();
         };
         // A message may hold any number of final blocks, each followed by more
-        // (§7.2.1). `update` copies all the input it is handed, so the input
-        // after one starts small and doubles: a message of nothing but final
-        // blocks then costs its size, not its square.
+        // (§7.2.1).
         let mut at = 0;
-        let mut piece = input.len();
         while at < input.len() {
-            piece = i32::min(piece, input.len() - at);
-            let inflated = stream.update(input.slice(at, at + piece) as ByteSlice, max_output - out.len())?;
+            let inflated = stream.update(input.slice(at, input.len()) as ByteSlice, max_output - out.len())?;
             out.extend(&inflated.output);
             at += inflated.consumed;
             if stream.is_finished() {
                 stream.next_stream();
-                piece = FIRST_PIECE;
-            } else {
-                piece += i32::min(piece, input.len() - at);
             }
         }
         return Ok(());
