@@ -16,7 +16,7 @@ use crate::ast::{
 };
 use crate::bail_with;
 use crate::builtin_registry::BuiltinRegistry;
-use crate::compiler_host::{Code, CompilerHost, DiagnosticSpan};
+use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
 use crate::coverage::{CoverageMap, CoverageScope};
@@ -65,9 +65,7 @@ use crate::elaborator::{
 use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_loaded_import;
-use crate::name::{
-    FqTypeName, SHARED_TYPE_NAME, contract_holder_name, namespace_member_alias, namespaced_name,
-};
+use crate::name::{contract_holder_name, namespace_member_alias, namespaced_name};
 use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
@@ -1137,6 +1135,26 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 .borrow_mut()
                                 .mark_hostless_resource(def, resource_decl.droppable());
                         }
+                        match resource_decl.drop_cm_name() {
+                            Ok(Some(cm_name)) => {
+                                type_table.borrow_mut().record_resource_drop(def, cm_name);
+                            }
+                            Ok(None) => {}
+                            Err(unknown) => {
+                                let _ = logger.error_in(
+                                    module_source,
+                                    Diagnostic {
+                                        severity: Severity::Error,
+                                        code: Code::AttrMisuse,
+                                        message: format!(
+                                            "`{}` ends no handle, so `drop` cannot bind it",
+                                            unknown.cm_name
+                                        ),
+                                        span: Some(DiagnosticSpan::from_span(&unknown.span, None)),
+                                    },
+                                );
+                            }
+                        }
                         // A static is not inherited, so it shadows nothing.
                         resource_method_names.insert(
                             def,
@@ -1431,9 +1449,8 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
     /// Reports each operator impl written outside the prelude that gives a
     /// reference an operator: one for `&T` or `&mut T`, since the prelude's
     /// blanket impls are the only operators a reference has, and one taking a
-    /// reference or a `Shared<T>` as its operand, since a reference or a cell
-    /// paired with a value has none. The orphan rule already refuses one for
-    /// `Shared<T>`.
+    /// reference as its operand, since a reference paired with a value has
+    /// none.
     fn report_operator_impls_on_references(&self) {
         let Self {
             type_table,
@@ -1450,7 +1467,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 .filter_map(|item| table.compiler_items().trait_def(item))
                 .collect()
         };
-        let shared = FqTypeName::builtin(SHARED_TYPE_NAME);
         for header in trait_env.impl_headers.values() {
             if header.module.is_prelude() {
                 continue;
@@ -1469,7 +1485,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 written
                     .arg_ids
                     .iter()
-                    .any(|arg| !arg.references().is_empty() || arg.head_only() == shared)
+                    .any(|arg| !arg.references().is_empty())
             }) {
                 TypeError::OperatorImplWithReferenceOperand {
                     trait_ref: written_type_source(&written.ty),

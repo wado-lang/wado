@@ -1145,7 +1145,6 @@ impl HeapEffects<'_> {
                 out.insert(tt.cell_key(ty));
                 self.reach_into(*payload, seen, out);
             }
-            ResolvedType::Shared(_) => unreachable!("erasure makes every cell a `MutRef`"),
             ResolvedType::Newtype { .. } => {
                 unreachable!("strip_handles removes every newtype")
             }
@@ -1291,7 +1290,6 @@ impl HeapEffects<'_> {
             | ResolvedType::Enum { .. }
             | ResolvedType::Resource { .. }
             | ResolvedType::Flags { .. } => {}
-            ResolvedType::Shared(_) => unreachable!("erasure makes every cell a `MutRef`"),
             ResolvedType::Newtype { .. } => unreachable!("peeled above"),
             ResolvedType::InferVar(var) | ResolvedType::PackVar { var, .. } => {
                 panic!("{var} reached heap-effect analysis")

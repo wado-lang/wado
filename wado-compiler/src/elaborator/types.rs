@@ -1307,7 +1307,7 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// An operator impl for a reference or a cell written outside the prelude,
+    /// An operator impl for a reference written outside the prelude,
     /// whose blanket impls are the only operators one has.
     OperatorImplOnReference {
         trait_name: String,
@@ -1315,7 +1315,7 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// An operator impl taking a reference or a cell as its operand: one
+    /// An operator impl taking a reference as its operand: one
     /// paired with a value has no operator (spec-standard-traits.md §
     /// Arithmetic Operator Traits).
     OperatorImplWithReferenceOperand {
@@ -3001,7 +3001,7 @@ impl TypeError {
             TypeError::OperatorImplWithReferenceOperand { trait_ref, span } => (
                 Code::OrphanRule,
                 format!(
-                    "cannot implement `{trait_ref}`: a reference or a cell paired with a value has no operator; take the referent, and the caller writes `*r`"
+                    "cannot implement `{trait_ref}`: a reference paired with a value has no operator; take the referent, and the caller writes `*r`"
                 ),
                 *span,
             ),

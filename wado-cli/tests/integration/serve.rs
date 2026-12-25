@@ -141,17 +141,21 @@ fn start_serve(fixture: &str, extra_args: &[&str]) -> (ServerGuard, u16, Arc<Mut
     }
 }
 
-/// Send a minimal HTTP/1.1 GET and hand back the connection with the
-/// response unread, for a caller that drives the read itself.
-fn send_get(port: u16, path: &str, timeout: Duration) -> TcpStream {
+/// Send `request` as it is and hand back the connection with the response
+/// unread, for a caller that drives the read itself.
+fn send(port: u16, request: &str, timeout: Duration) -> TcpStream {
     let addr = format!("127.0.0.1:{port}");
     let mut stream = TcpStream::connect(&addr).expect("connect");
     stream.set_read_timeout(Some(timeout)).unwrap();
     stream.set_write_timeout(Some(timeout)).unwrap();
-
-    let req = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
-    stream.write_all(req.as_bytes()).unwrap();
+    stream.write_all(request.as_bytes()).unwrap();
     stream
+}
+
+/// Send a minimal HTTP/1.1 GET, the response left unread as [`send`] does.
+fn send_get(port: u16, path: &str, timeout: Duration) -> TcpStream {
+    let request = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    send(port, &request, timeout)
 }
 
 /// Read a response off `stream` to EOF, raw (status line, headers, blank
@@ -267,6 +271,40 @@ fn a_service_has_a_program_name() {
     let program = fixture_path("serve_args.wado");
     let expected = format!("Option::Some({:?}) []", program.to_string_lossy());
     assert_eq!(body, expected);
+}
+
+/// wasmtime keeps `Host` from the guest's headers, so the authority is the only
+/// place a service can read it.
+#[test]
+fn a_service_sees_the_authority_the_client_asked_for() {
+    let (_guard, port, _stderr) = start_serve("serve_target.wado", &[]);
+    let ask = |request: &str| {
+        let request = format!("{request}Connection: close\r\n\r\n");
+        parse_response(&read_response(send(
+            port,
+            &request,
+            Duration::from_secs(10),
+        )))
+    };
+    let target =
+        r#"Option::Some(Scheme::Http) Option::Some("a.example:81") Option::Some("/p?q=1")"#;
+
+    let origin_form = ask("GET /p?q=1 HTTP/1.1\r\nHost: a.example:81\r\n");
+    assert_eq!(origin_form, (200, target.to_owned()));
+    // The target's own authority wins over `Host` (RFC 9112, section 3.2.2).
+    let absolute_form = ask("GET http://a.example:81/p?q=1 HTTP/1.1\r\nHost: b.example\r\n");
+    assert_eq!(absolute_form, (200, target.to_owned()));
+
+    // RFC 9112, section 3.2, answers each of these with a 400.
+    for hosts in [
+        "",
+        "Host: a\r\nHost: b\r\n",
+        "Host: a b\r\n",
+        "Host: a@b\r\n",
+    ] {
+        let (status, body) = ask(&format!("GET / HTTP/1.1\r\n{hosts}"));
+        assert_eq!(status, 400, "{hosts:?}: {body}");
+    }
 }
 
 /// A service reaches the host network, as a `wado run` program does.

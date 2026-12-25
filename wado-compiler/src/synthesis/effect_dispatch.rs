@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use crate::ast::{RestClause, Visibility};
 use crate::call_args::CallArgs;
+use crate::canonical::RESOURCE_DROP;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::cm_payload_function_key;
 use crate::defs::DefId;
@@ -22,7 +23,6 @@ use crate::name::{
     minted_name,
 };
 use crate::package::Package;
-use crate::synthesis::cm_binding::RESOURCE_DROP;
 use crate::synthesis::common::{
     alloc_local, alloc_named_local, assign, expr_stmt, let_mut_stmt, local_ref, mut_ref_expr,
     option_none, option_some, panic_call, ref_expr, synth_span, unreachable_call,
@@ -900,10 +900,13 @@ fn build_dispatch_wrapper_function(
         }
     } else if is_resource
         && let Some(cm_name) = op.cm_name.as_deref().or_else(|| {
-            // A drop of a resource no host implements binds no import, but
+            // The release of a resource no host implements binds no import, but
             // `cm_binding` ends it with the guest value it holds.
-            (op_name == "drop" && type_table.borrow().is_hostless_resource(effect.def()))
-                .then_some(RESOURCE_DROP)
+            (op_name == "drop"
+                && type_table
+                    .borrow()
+                    .is_droppable_hostless_resource(effect.def()))
+            .then_some(RESOURCE_DROP)
         })
     {
         let placeholder_call = build_resource_fallback_call(

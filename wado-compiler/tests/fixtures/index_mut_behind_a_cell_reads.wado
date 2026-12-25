@@ -30,7 +30,7 @@ impl IndexMut<i32> for Pens {
 }
 
 fn through_bound<P: IndexMut<i32, Output = Shared<Pen>>>(pens: &mut P) {
-    pens[0].tally.n += 1;
+    pens[0].value.tally.n += 1;
 }
 
 fn replace(slot: &mut Shared<Pen>) {
@@ -40,17 +40,17 @@ fn replace(slot: &mut Shared<Pen>) {
 test {
     let pen = Shared::new(Pen { tally: Tally { n: 0 } });
     let mut pens = Pens { pen, lent: 0 };
-    let kept = &mut pens[0].tally;
+    let kept = &mut pens[0].value.tally;
     kept.n = 1;
-    pens[0].tally.n += 1;
+    pens[0].value.tally.n += 1;
     through_bound(&mut pens);
-    assert pen.tally.n == 3 && pens.lent == 0;
+    assert pen.value.tally.n == 3 && pens.lent == 0;
 
     let mut list: List<Shared<Pen>> = [pen];
-    let element = &mut list[0].tally;
+    let element = &mut list[0].value.tally;
     element.n = 7;
-    assert pen.tally.n == 7;
+    assert pen.value.tally.n == 7;
 
     replace(&mut pens[0]);
-    assert pens.lent == 1 && pens[0].tally.n == 100 && pen.tally.n == 7;
+    assert pens.lent == 1 && pens[0].value.tally.n == 100 && pen.value.tally.n == 7;
 }

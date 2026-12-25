@@ -1909,10 +1909,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             (head, tt.get(head).clone())
         };
         let within = match resolved {
-            ResolvedType::Ref(t)
-            | ResolvedType::MutRef(t)
-            | ResolvedType::Shared(t)
-            | ResolvedType::BuiltinArray(t) => {
+            ResolvedType::Ref(t) | ResolvedType::MutRef(t) | ResolvedType::BuiltinArray(t) => {
                 vec![t]
             }
             ResolvedType::Variant { type_args, .. } if type_args.is_empty() => {
@@ -2752,7 +2749,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     method
                         .body
                         .as_ref()
-                        .filter(|_| is_resource && !cm_backed && method.name == "drop")
+                        .filter(|_| is_resource && !cm_backed && method.releases_resource())
                         .map(|b| b.span),
                     "cannot carry a default implementation: one on `drop` is not supported yet",
                 ),

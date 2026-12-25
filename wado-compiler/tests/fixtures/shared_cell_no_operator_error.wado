@@ -1,0 +1,24 @@
+// Two cells have no `==` and no order, which could compare the cells or what
+// they hold. A struct holding one derives neither.
+
+struct Holder {
+    c: Shared<i32>,
+}
+
+export fn run() {
+    let a = Shared::new(1);
+    let b = Shared::new(1);
+    let same = a == b;
+    let less = a < b;
+    let holders = Holder { c: a } == Holder { c: b };
+    assert same && less && holders;
+}
+
+__DATA__
+{
+    "compile_error": ":11:16: analysis error: operator `==` cannot be applied to type `Shared<i32>`: type does not implement `Eq`",
+    "compile_errors_contains": [
+        "operator `<` cannot be applied to type `Shared<i32>`",
+        "`Holder` does not implement `Eq` because field `c` of type `Shared<i32>` does not implement `Eq`"
+    ]
+}

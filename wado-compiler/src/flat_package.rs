@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::builtin_registry::BuiltinRegistry;
+use crate::cells;
 use crate::codegen_flags::CodegenFlags;
 use crate::component_model::CmInterfaceRegistry;
 use crate::elaborator::trait_env::TraitEnv;
@@ -149,6 +150,7 @@ impl FlatPackage {
     /// Erase every `Shared<T>` to the `&mut T` it is stored as, as
     /// [`Self::erase_newtypes_and_flags`] rewrites the rest.
     pub fn erase_cells(&mut self) {
+        cells::read_through_references(self);
         let table = Rc::clone(&self.type_table);
         table.borrow_mut().erase_cells();
         self.rewrite_erased(&mut table.borrow_mut());

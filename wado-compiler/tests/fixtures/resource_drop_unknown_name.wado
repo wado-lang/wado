@@ -1,0 +1,20 @@
+// A resource's `drop` binds `resource-drop` or the canonical built-in ending
+// its handle. A name that is neither is an error where it is written, not
+// where a handle leaves its scope.
+
+resource Set {
+    #[cm("waitable-set-dorp")]
+    fn drop(self);
+}
+
+fn takes(set: Set) {
+}
+
+export fn run() {
+}
+
+__DATA__
+{
+    "compile_error": "`waitable-set-dorp` ends no handle",
+    "compile_error_codes": ["ATTR_MISUSE"]
+}

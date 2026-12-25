@@ -1160,11 +1160,6 @@ impl RefCarrying<'_> {
                         || self.walk(pointee, walk, pointees)
                 }
             },
-            // Until erasure makes it a `MutRef`, a cell holds what it was given.
-            ResolvedType::Shared(inner) => {
-                let inner = *inner;
-                self.walk(inner, walk, pointees)
-            }
             // What a type parameter stands for is not known here.
             ResolvedType::TypeParam { .. }
             | ResolvedType::AssocParam { .. }

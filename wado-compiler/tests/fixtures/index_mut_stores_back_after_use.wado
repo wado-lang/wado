@@ -312,16 +312,16 @@ impl Index<u32> for Slots {
 }
 
 fn bump_slot<S: Index<u32, Output = Slot>>(slots: &mut S) {
-    slots[0].cell.bump();
+    slots[0].cell.value.bump();
 }
 
 test "a write past a cell the element holds reads its way there" {
     let cell = Shared::new(Tally { n: 0 });
     let mut slots = Slots { slot: Slot { cell } };
-    slots[0].cell.bump();
-    slots[0].cell.n += 10;
+    slots[0].cell.value.bump();
+    slots[0].cell.value.n += 10;
     bump_slot(&mut slots);
-    assert cell.n == 12;
+    assert cell.value.n == 12;
 }
 
 struct Pen {
@@ -358,16 +358,16 @@ fn swap_in(pens: &mut Pens) -> i32 {
 test "a write behind a cell element, and one replacing it" {
     let pen = Shared::new(Pen { tally: Tally { n: 0 } });
     let mut pens = Pens { pen };
-    let tally = &mut pens[0].tally;
+    let tally = &mut pens[0].value.tally;
     tally.bump();
-    assert pen.tally.n == 1;
+    assert pen.value.tally.n == 1;
     replace(&mut pens[0]);
-    assert pens.pen.tally.n == 5;
-    assert pen.tally.n == 1;
+    assert pens.pen.value.tally.n == 5;
+    assert pen.value.tally.n == 1;
     pens.pen = pen;
-    pens[0].tally.n = swap_in(&mut pens);
-    assert pen.tally.n == 6;
-    assert pens.pen.tally.n == 100;
+    pens[0].value.tally.n = swap_in(&mut pens);
+    assert pen.value.tally.n == 6;
+    assert pens.pen.value.tally.n == 100;
 }
 
 // Through bounds, the impl a subscript dispatches to is the one its key admits.
