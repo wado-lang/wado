@@ -5967,9 +5967,7 @@ impl TypeTable {
         trait_args: &[TypeId],
     ) {
         let awaits = self.receiver_head_awaits_substitution(receiver);
-        info.is_type_param_receiver = awaits;
-        info.receiver_type = awaits.then_some(receiver);
-        info.trait_type_args = trait_args.to_vec();
+        info.mark_receiver(awaits.then_some(receiver), trait_args);
     }
 
     /// Whether a receiver of type `id` names no dispatch head until

@@ -499,11 +499,7 @@ mod tests {
         p.traits.entry(EQ).or_default().on_ref = RefRule::Never;
         let of = |a, b| SolverType::Decl(WRAPPER, vec![a, b]);
         let declarations = [
-            declaration(
-                NODE,
-                1,
-                vec![of(SolverType::Param(0), decl(I32))],
-            ),
+            declaration(NODE, 1, vec![of(SolverType::Param(0), decl(I32))]),
             declaration(
                 WRAPPER,
                 2,
