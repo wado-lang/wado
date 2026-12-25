@@ -33,8 +33,7 @@
 //! - zlib, gzip, and raw DEFLATE wrappers, chosen by `Format`
 //! - `DeflateStream`, which compresses input arriving in pieces, can flush
 //!   after each, and keeps to a window of the size it is given
-//! - `InflateStream`, which decompresses raw DEFLATE arriving in pieces, cut
-//!   anywhere
+//! - `InflateStream`, which decompresses input arriving in pieces, cut anywhere
 //!
 //! Each stream knows where it ends. `decode` reads one and returns the input
 //! after it, for the caller to read on, ignore or refuse; `decompress` asks for
@@ -1432,6 +1431,35 @@ fn decode_at(
     }
 }
 
+// The window a zlib header's two bytes declare (RFC 1950 section 2.2).
+
+fn zlib_window(cmf: u8, flg: u8) -> Result<i32, DeflateError> {
+    // FCHECK: CMF and FLG, viewed as a 16-bit big-endian value, must be a
+    // multiple of 31.
+    if (cmf as i32 * 256 + flg as i32) % 31 != 0 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::InvalidHeader);
+    }
+    // CM (low nibble of CMF) must be 8 = "deflate".
+    if cmf & 0x0F != 8 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::UnsupportedCompressionMethod);
+    }
+    // CINFO is the base-2 logarithm of the window, minus eight; above 7, a
+    // window past 32K, is not allowed.
+    let cinfo = cmf as i32 >> 4;
+    if cinfo > 7 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::InvalidHeader);
+    }
+    // FDICT: a preset dictionary is not supported.
+    if flg & 0x20 != 0 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::PresetDictionaryNotSupported);
+    }
+    return Result::Ok(1 << cinfo + 8);
+}
+
 // A zlib stream (RFC 1950 section 2.2) at `start`, and where it ends.
 
 fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut Output) -> Result<i32, DeflateError> {
@@ -1441,34 +1469,7 @@ fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut 
         return Result::Err(DeflateError::DataTooShort);
     }
 
-    // Check the 2-byte zlib header (RFC 1950 section 2.2).
-    let cmf = input[start];
-    let flg = input[start + 1];
-    // FCHECK: CMF and FLG, viewed as a 16-bit big-endian value, must be a
-    // multiple of 31 (RFC 1950 section 2.2, FCHECK).
-    if (cmf as i32 * 256 + flg as i32) % 31 != 0 {
-        builtin::cold_path();
-        return Result::Err(DeflateError::InvalidHeader);
-    }
-    // CM (low nibble of CMF) must be 8 = "deflate" (RFC 1950 section 2.2, CM).
-    if cmf & 0x0F != 8 {
-        builtin::cold_path();
-        return Result::Err(DeflateError::UnsupportedCompressionMethod);
-    }
-    // CINFO is the base-2 logarithm of the window, minus eight; above 7, a
-    // window past 32K, is not allowed (RFC 1950 section 2.2, CINFO).
-    let cinfo = cmf as i32 >> 4;
-    if cinfo > 7 {
-        builtin::cold_path();
-        return Result::Err(DeflateError::InvalidHeader);
-    }
-    output.window = 1 << cinfo + 8;
-
-    // FDICT (RFC 1950 section 2.2): a preset dictionary is not supported.
-    if flg & 0x20 != 0 {
-        builtin::cold_path();
-        return Result::Err(DeflateError::PresetDictionaryNotSupported);
-    }
+    output.window = zlib_window(input[start], input[start + 1])?;
 
     // ADLER32 follows the DEFLATE data, wherever that ends (RFC 1950 section 2.2).
     let data_start = start + 2;
@@ -2674,6 +2675,28 @@ global GZIP_FNAME: u8 = 8;
 global GZIP_FCOMMENT: u8 = 16;
 global GZIP_FRESERVED: u8 = 0xE0;
 
+// Checks the four bytes a gzip member starts with (RFC 1952 section 2.3.1).
+
+fn check_member_start(id1: u8, id2: u8, method: u8, flags: u8) -> Result<(), DeflateError> {
+    // ID1=0x1f, ID2=0x8b identify the gzip format.
+    if id1 != GZIP_MAGIC1 || id2 != GZIP_MAGIC2 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::InvalidMagicNumber);
+    }
+    // CM=8 is the only defined compression method, "deflate".
+    if method != 8 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::UnsupportedCompressionMethod);
+    }
+    // FLG bits: FTEXT, FHCRC, FEXTRA, FNAME, FCOMMENT. The other three are
+    // reserved, and one set is an error (section 2.3.1.2).
+    if flags & GZIP_FRESERVED != 0 {
+        builtin::cold_path();
+        return Result::Err(DeflateError::InvalidHeader);
+    }
+    return Result::Ok(());
+}
+
 // Parse the gzip member header (RFC 1952 section 2.3) at `start`, and the
 // position just past it.
 
@@ -2684,25 +2707,8 @@ fn gzip_parse_header(input: ByteSlice, start: i32) -> Result<[GzipHeader, i32], 
         return Result::Err(DeflateError::DataTooShort);
     }
 
-    // ID1=0x1f, ID2=0x8b identify the gzip format (RFC 1952 section 2.3.1).
-    if input[start] != GZIP_MAGIC1 || input[start + 1] != GZIP_MAGIC2 {
-        builtin::cold_path();
-        return Result::Err(DeflateError::InvalidMagicNumber);
-    }
-
-    // CM=8 is the only defined compression method, "deflate".
-    if input[start + 2] != 8 {
-        builtin::cold_path();
-        return Result::Err(DeflateError::UnsupportedCompressionMethod);
-    }
-
-    // FLG bits (RFC 1952 section 2.3.1): FTEXT, FHCRC, FEXTRA, FNAME, FCOMMENT.
-    // The other three are reserved, and one set is an error (section 2.3.1.2).
     let flags = input[start + 3];
-    if flags & GZIP_FRESERVED != 0 {
-        builtin::cold_path();
-        return Result::Err(DeflateError::InvalidHeader);
-    }
+    check_member_start(input[start], input[start + 1], input[start + 2], flags)?;
     let mut header = GzipHeader::new();
     header.text = flags & GZIP_FTEXT != 0;
     header.hcrc = flags & GZIP_FHCRC != 0;
@@ -3187,16 +3193,7 @@ impl DeflateStream {
         self.make_room(count);
         let end = self.matcher.len;
         vouched self.matcher.bytes.write_bytes(end, bytes, at, count);
-        match self.format {
-            _::Raw => {
-            },
-            _::Zlib => {
-                self.checksum = vouched adler32(self.checksum, &self.matcher.bytes, end, count);
-            },
-            _::Gzip => {
-                self.checksum = vouched crc32(self.checksum, &self.matcher.bytes, end, count);
-            },
-        }
+        self.checksum = extend_checksum(self.format, self.checksum, &self.matcher.bytes, end, count);
         self.matcher.len = end + count;
         self.total += count as u32;
     }
@@ -3308,6 +3305,20 @@ fn initial_checksum(format: Format) -> u32 {
     };
 }
 
+// `checksum`, the format's own, carried over `bytes[start..<start + len]`.
+
+fn extend_checksum(format: Format, checksum: u32, bytes: &LinearArray<u8>, start: i32, len: i32) -> u32 {
+    return match format {
+        _::Raw => checksum,
+        _::Zlib => vouched adler32(checksum, bytes, start, len),
+        _::Gzip => vouched crc32(checksum, bytes, start, len),
+    };
+}
+
+fn first_part(format: Format) -> Part {
+    return if format == Format::Raw { Part::Body } else { Part::Header };
+}
+
 /// What one `InflateStream::update` decoded, and how much input it took.
 pub struct Inflated {
     pub output: ByteList,
@@ -3319,18 +3330,42 @@ pub struct Inflated {
 /// Decompresses input that arrives in pieces, as one stream of a format.
 ///
 /// `update` takes a piece cut anywhere, and returns all the output it allows.
-/// A match reaches back into earlier output.
+/// A match reaches back into earlier output. A gzip member's header is read
+/// past, not kept, and for `Format::Gzip` the stream is one member.
 pub affine struct InflateStream {
+    format: Format,
+    /// The most a match may reach back, whatever a zlib header declares.
+    window: i32,
     state: InflateState,
     /// The window of history, then what this `update` has decoded.
     output: Output,
-    /// The input from the start of the block header or symbol cut short.
+    /// The input from the start of the field, block header or symbol cut short.
     unread: ByteList,
+    part: Part,
     /// Whether the open block, or the last one closed, is the final one.
     last_block: bool,
     block: OpenBlock,
-    finished: bool,
+    /// Of the output so far, by the format's own checksum.
+    checksum: u32,
+    /// The output's length modulo 2^32.
+    total: u32,
     failed: bool,
+}
+
+// What an `InflateStream` reads next.
+
+variant Part {
+    /// The zlib header, or a gzip header as far as FLG.
+    Header,
+    /// The gzip header's fields that FLG, in these bits, says are still to come.
+    Fields(u8),
+    /// The bytes left of a field no one reads, then those `Fields`.
+    Skipped([i32, u8]),
+    /// The rest of a zero-terminated field, then those `Fields`.
+    Terminated(u8),
+    Body,
+    Trailer,
+    End,
 }
 
 variant OpenBlock {
@@ -3342,20 +3377,25 @@ variant OpenBlock {
 
 impl InflateStream {
     /// A match that reaches further back than 2^`window_bits` bytes is refused,
-    /// and the memory the stream holds between calls scales with that.
+    /// and the memory the stream holds between calls scales with that. So is one
+    /// past the window a zlib header declares, where that is the smaller.
     pub fn new(format: Format, window_bits: i32 = MAX_WINDOW_BITS) -> InflateStream
-        contract format == Format::Raw, "a stream of zlib or gzip is not supported"
         contract 8 <= window_bits <= MAX_WINDOW_BITS
     {
+        let window = 1 << window_bits;
         let mut output = Output::new(0);
-        output.window = 1 << window_bits;
+        output.window = window;
         return InflateStream {
+            format,
+            window,
             state: InflateState::new(0, 0),
             output: move output,
             unread: [],
+            part: first_part(format),
             last_block: false,
             block: OpenBlock::None,
-            finished: false,
+            checksum: initial_checksum(format),
+            total: 0,
             failed: false,
         };
     }
@@ -3378,11 +3418,10 @@ impl InflateStream {
         let start = self.output.len;
         self.output.allow(max_output);
         let mut consumed = bytes.len();
-        match self.decode_blocks(&linear) {
+        match self.decode_parts(&linear) {
             Ok(_) => {
-                self.finished = true;
-                // What was kept was short of a whole header or symbol, so the
-                // stream ends past it.
+                // What was kept was short of a whole field, header or symbol,
+                // so the stream ends past it.
                 consumed = self.state.next - kept;
                 self.unread = [];
             },
@@ -3402,17 +3441,17 @@ impl InflateStream {
     /// Whether the input so far ends where `DeflateStream::flush` ends: at a
     /// byte boundary, between two blocks.
     pub fn is_flushed(&self) -> bool {
-        return self.block matches { _::None }
-            && !self.finished
+        return self.part matches { _::Body }
+            && self.block matches { _::None }
             && !self.failed
             && self.state.bits == 0
             && self.unread.is_empty();
     }
 
-    /// Whether the stream's final block was read. `reset` and `next_stream`
-    /// leave that state.
+    /// Whether the stream's final block and its trailer were read. `reset` and
+    /// `next_stream` leave that state.
     pub fn is_finished(&self) -> bool {
-        return self.finished;
+        return self.part matches { _::End };
     }
 
     /// Whether an `update` returned an error. Only `reset` leaves that state.
@@ -3420,22 +3459,159 @@ impl InflateStream {
         return self.failed;
     }
 
-    /// Starts a stream whose matches may reach into this one's output.
+    /// Starts on the stream that follows this one in the input. With
+    /// `Format::Raw` its matches may reach into this one's output. A zlib stream
+    /// or a gzip member stands alone, so with those this is `reset`.
     pub fn next_stream(&mut self)
         contract self.is_finished()
     {
-        self.finished = false;
+        if self.format == Format::Raw {
+            self.part = Part::Body;
+        } else {
+            self.reset();
+        }
     }
 
     /// Starts a new stream with an empty window.
     pub fn reset(&mut self) {
         self.state.rewind(BitPosition { next: 0, hold: 0, bits: 0 });
+        self.output.window = self.window;
         self.output.len = 0;
         self.output.keep_window();
         self.unread = [];
+        self.part = first_part(self.format);
         self.block = OpenBlock::None;
-        self.finished = false;
+        self.checksum = initial_checksum(self.format);
+        self.total = 0;
         self.failed = false;
+    }
+
+    // Reads up to the end of the stream. `TruncatedDeflateData` where the input
+    // ends first, with `state` where the next input goes on. Outside the body
+    // `state` holds no bits.
+
+    fn decode_parts(&mut self, input: &LinearArray<u8>) -> Result<(), DeflateError> {
+        loop {
+            match self.part {
+                _::Header => {
+                    self.part = self.read_header(input)?;
+                },
+                Fields(flags) => {
+                    self.part = self.open_field(input, flags)?;
+                },
+                Skipped([len, flags]) => {
+                    let here = i32::min(len, self.state.end - self.state.next);
+                    self.state.next += here;
+                    if here < len {
+                        self.part = Part::Skipped([len - here, flags]);
+                        return Err(DeflateError::TruncatedDeflateData);
+                    }
+                    self.part = Part::Fields(flags);
+                },
+                Terminated(flags) => {
+                    loop {
+                        if self.take_field(input, 1)? == 0 {
+                            break;
+                        }
+                    }
+                    self.part = Part::Fields(flags);
+                },
+                _::Body => {
+                    self.decode_body(input)?;
+                    self.part = if self.format == Format::Raw { Part::End } else { Part::Trailer };
+                },
+                _::Trailer => {
+                    self.check_trailer(input)?;
+                    self.part = Part::End;
+                },
+                _::End => {
+                    return Ok(());
+                },
+            }
+        }
+    }
+
+    // The next `len` bytes, least significant first. It takes none where the
+    // input does not hold them all.
+
+    fn take_field(&mut self, input: &LinearArray<u8>, len: i32) -> Result<u64, DeflateError>
+        contract 0 < len <= 8
+    {
+        if self.state.end - self.state.next < len {
+            return Err(DeflateError::TruncatedDeflateData);
+        }
+        let mut value: u64 = 0;
+        for let i of 0..<len {
+            value |= input.at(self.state.next + i) as u64 << 8 * i as u64;
+        }
+        self.state.next += len;
+        return Ok(value);
+    }
+
+    fn read_header(&mut self, input: &LinearArray<u8>) -> Result<Part, DeflateError> {
+        if self.format == Format::Zlib {
+            let header = self.take_field(input, 2)?;
+            let declared = zlib_window(header as u8, (header >> 8) as u8)?;
+            self.output.window = i32::min(declared, self.window);
+            return Ok(Part::Body);
+        }
+        let start = self.take_field(input, 4)?;
+        let flags = (start >> 24) as u8;
+        check_member_start(start as u8, (start >> 8) as u8, (start >> 16) as u8, flags)?;
+        // MTIME, XFL and OS.
+        return Ok(Part::Skipped([6, flags]));
+    }
+
+    // Starts on the first field `flags` names, in the order RFC 1952 section 2.3
+    // gives them, or on the body where none is left.
+
+    fn open_field(&mut self, input: &LinearArray<u8>, flags: u8) -> Result<Part, DeflateError> {
+        if flags & GZIP_FEXTRA != 0 {
+            let xlen = self.take_field(input, 2)? as i32;
+            return Ok(Part::Skipped([xlen, flags & ~GZIP_FEXTRA]));
+        }
+        if flags & GZIP_FNAME != 0 {
+            return Ok(Part::Terminated(flags & ~GZIP_FNAME));
+        }
+        if flags & GZIP_FCOMMENT != 0 {
+            return Ok(Part::Terminated(flags & ~GZIP_FCOMMENT));
+        }
+        if flags & GZIP_FHCRC != 0 {
+            return Ok(Part::Skipped([2, flags & ~GZIP_FHCRC]));
+        }
+        return Ok(Part::Body);
+    }
+
+    // The blocks, with what they decode counted for the trailer.
+
+    fn decode_body(&mut self, input: &LinearArray<u8>) -> Result<(), DeflateError> {
+        let start = self.output.len;
+        let ended = self.decode_blocks(input);
+        let len = self.output.len - start;
+        self.checksum = extend_checksum(self.format, self.checksum, &self.output.bytes, start, len);
+        self.total += len as u32;
+        return ended;
+    }
+
+    fn check_trailer(&mut self, input: &LinearArray<u8>) -> Result<(), DeflateError> {
+        if self.format == Format::Zlib {
+            // ADLER32 is big-endian (RFC 1950 section 2.2).
+            let stored = self.take_field(input, 4)? as u32;
+            let swapped = stored << 24 | (stored & 0xFF00) << 8 | stored >> 8 & 0xFF00 | stored >> 24;
+            if self.checksum != swapped {
+                return Err(DeflateError::Adler32Mismatch);
+            }
+            return Ok(());
+        }
+        // CRC32, then ISIZE (RFC 1952 section 2.3.1).
+        let stored = self.take_field(input, 8)?;
+        if self.checksum != stored as u32 {
+            return Err(DeflateError::Crc32Mismatch);
+        }
+        if self.total != (stored >> 32) as u32 {
+            return Err(DeflateError::IsizeMismatch);
+        }
+        return Ok(());
     }
 
     // Reads up to the end of the final block. `TruncatedDeflateData` where the

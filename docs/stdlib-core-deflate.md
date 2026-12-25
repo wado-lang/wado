@@ -38,8 +38,7 @@ Features:
 - zlib, gzip, and raw DEFLATE wrappers, chosen by `Format`
 - `DeflateStream`, which compresses input arriving in pieces, can flush
   after each, and keeps to a window of the size it is given
-- `InflateStream`, which decompresses raw DEFLATE arriving in pieces, cut
-  anywhere
+- `InflateStream`, which decompresses input arriving in pieces, cut anywhere
 
 Each stream knows where it ends. `decode` reads one and returns the input
 after it, for the caller to read on, ignore or refuse; `decompress` asks for
@@ -361,17 +360,18 @@ ended before the input did.
 Decompresses input that arrives in pieces, as one stream of a format.
 
 `update` takes a piece cut anywhere, and returns all the output it allows.
-A match reaches back into earlier output.
+A match reaches back into earlier output. A gzip member's header is read
+past, not kept, and for `Format::Gzip` the stream is one member.
 
 _Fields are private._
 
 #### `pub fn new(format: Format, window_bits: i32 = MAX_WINDOW_BITS) -> InflateStream`
 
-- `contract format == Format::Raw, "a stream of zlib or gzip is not supported"`
 - `contract 8 <= window_bits <= MAX_WINDOW_BITS`
 
 A match that reaches further back than 2^`window_bits` bytes is refused,
-and the memory the stream holds between calls scales with that.
+and the memory the stream holds between calls scales with that. So is one
+past the window a zlib header declares, where that is the smaller.
 
 #### `pub fn update<B: AsByteSlice>(&mut self, input: B, max_output: i32 = i32::MAX) -> Result<Inflated, DeflateError>`
 
@@ -389,8 +389,8 @@ byte boundary, between two blocks.
 
 #### `pub fn is_finished(&self) -> bool`
 
-Whether the stream's final block was read. `reset` and `next_stream`
-leave that state.
+Whether the stream's final block and its trailer were read. `reset` and
+`next_stream` leave that state.
 
 #### `pub fn is_failed(&self) -> bool`
 
@@ -400,7 +400,9 @@ Whether an `update` returned an error. Only `reset` leaves that state.
 
 - `contract self.is_finished()`
 
-Starts a stream whose matches may reach into this one's output.
+Starts on the stream that follows this one in the input. With
+`Format::Raw` its matches may reach into this one's output. A zlib stream
+or a gzip member stands alone, so with those this is `reset`.
 
 #### `pub fn reset(&mut self)`
 

@@ -752,8 +752,8 @@ test "InflateStream goes on after a final block where the caller asks" {
 // What `input`, fed in pieces of `piece` bytes, decompresses to by its final
 // block, and how much of it that took.
 
-fn inflate_pieces(input: &ByteList, piece: i32) -> [ByteList, i32] {
-    let mut inflate = InflateStream::new(Format::Raw);
+fn inflate_pieces(input: &ByteList, format: Format, piece: i32) -> [ByteList, i32] {
+    let mut inflate = InflateStream::new(format);
     let mut out: ByteList = [];
     let mut taken = 0;
     for let mut at = 0; !inflate.is_finished(); at += piece {
@@ -787,7 +787,7 @@ test "InflateStream gives the same output however its input is split" {
     input.extend(&stream.finish());
     input.push(0xAA);
     for let piece of [1, 2, 7, 300, input.len()] as List<i32> {
-        let [out, taken] = inflate_pieces(&input, piece);
+        let [out, taken] = inflate_pieces(&input, Format::Raw, piece);
         assert out == expected && taken == input.len() - 1;
     }
 }
@@ -919,7 +919,7 @@ test "fixed and dynamic blocks follow each other in any order" {
     assert decompress(&input, Format::Raw).unwrap() == expected;
 
     for let piece of [1, 7] as List<i32> {
-        let [out, taken] = inflate_pieces(&input, piece);
+        let [out, taken] = inflate_pieces(&input, Format::Raw, piece);
         assert out == expected && taken == input.len();
     }
 }
@@ -938,6 +938,247 @@ test "an empty fixed block costs no table" {
     let mut stream = InflateStream::new(Format::Raw);
     assert stream.update(&input) matches { Ok(got) && got.output.is_empty() };
     assert stream.is_finished();
+}
+
+// A gzip header that sets the fields `flags` (RFC 1952 section 2.3.1, FLG)
+// names among FHCRC, FEXTRA, FNAME and FCOMMENT.
+
+fn gzip_header_with(flags: i32) -> GzipHeader {
+    let mut header = GzipHeader::new();
+    header.set_hcrc(flags & 2 != 0);
+    if flags & 4 != 0 {
+        header.set_extra(&[0x41, 0x70, 2, 0, 0, 9]);
+    }
+    if flags & 8 != 0 {
+        header.set_name("data.json");
+    }
+    if flags & 16 != 0 {
+        header.set_comment("fixture");
+    }
+    return header;
+}
+
+test "InflateStream reads each container however its input is split" {
+    let data = make_wordy(120);
+    let mut streams: List<[Format, ByteList]> = [
+        [Format::Zlib, compress(&data, Format::Zlib)],
+    ];
+    for let flags of 0..<32 {
+        if flags & 1 == 0 {
+            let header = gzip_header_with(flags);
+            let member = compress(&data, Format::Gzip, DEFAULT_COMPRESSION, Strategy::Default, &header);
+            assert member[3] == flags as u8;
+            streams.push([Format::Gzip, member]);
+        }
+    }
+    for let [format, stream] of streams {
+        let mut input = stream;
+        input.push(0xAA);
+        for let piece of [1, 2, 3, 7, input.len()] as List<i32> {
+            let [out, taken] = inflate_pieces(&input, format, piece);
+            assert out == data && taken == stream.len();
+        }
+        // Cut in two, at every place.
+        for let cut of 0..=stream.len() {
+            let mut inflate = InflateStream::new(format);
+            let mut out = inflate.update(stream[0..<cut] as ByteSlice).unwrap().output;
+            assert inflate.is_finished() == (cut == stream.len());
+            if !inflate.is_finished() {
+                out.extend(&inflate.update(stream[cut..<stream.len()] as ByteSlice).unwrap().output);
+            }
+            assert out == data && inflate.is_finished();
+        }
+    }
+}
+
+test "InflateStream reads an empty zlib stream and an empty gzip member" {
+    for let format of [Format::Zlib, Format::Gzip] {
+        let stream = compress(&([] as ByteList), format);
+        assert inflate_pieces(&stream, format, 1) matches { [out, taken] && out.is_empty() && taken == stream.len() };
+    }
+}
+
+// The checksum and ISIZE cover output the window no longer holds.
+
+test "InflateStream checks a container longer than its window" {
+    let data = make_wordy(100000);
+    for let format of [Format::Zlib, Format::Gzip] {
+        let mut deflate = DeflateStream::new(format, BEST_SPEED, Strategy::Default, 9);
+        let mut stream = deflate.update(&data);
+        stream.extend(&deflate.finish());
+        let mut inflate = InflateStream::new(format, 9);
+        let mut out: ByteList = [];
+        for let mut at = 0; at < stream.len(); at += 500 {
+            out.extend(&inflate.update(stream[at..<i32::min(at + 500, stream.len())] as ByteSlice).unwrap().output);
+        }
+        assert out == data && inflate.is_finished();
+    }
+}
+
+// What a stream of `format` fails with, given `input` in pieces of `piece`
+// bytes, or `None` where it takes all of it.
+
+fn stream_error(input: &ByteList, format: Format, piece: i32) -> Option<DeflateError> {
+    let mut inflate = InflateStream::new(format);
+    for let mut at = 0; at < input.len(); at += piece {
+        if let Err(e) = inflate.update(input[at..<i32::min(at + piece, input.len())] as ByteSlice) {
+            assert inflate.is_failed() && !inflate.is_finished() && !inflate.is_flushed();
+            return Some(e);
+        }
+    }
+    return null;
+}
+
+test "InflateStream refuses the containers decompress does" {
+    let zlib = compress(&make_wordy(300), Format::Zlib);
+    let gzip = gzip_hello_world();
+    let patched = |stream: &ByteList, at: i32, byte: u8| {
+        let mut out = *stream;
+        out[at] = byte;
+        return out;
+    };
+    let cases: List<[Format, ByteList, DeflateError]> = [
+        // FCHECK, CM, CINFO, FDICT and ADLER32.
+        [
+            Format::Zlib,
+            [0x78, 0x00],
+            DeflateError::InvalidHeader,
+        ],
+        [
+            Format::Zlib,
+            [0x79, 0x18],
+            DeflateError::UnsupportedCompressionMethod,
+        ],
+        [
+            Format::Zlib,
+            [0x88, 0x1C],
+            DeflateError::InvalidHeader,
+        ],
+        [
+            Format::Zlib,
+            [0x78, 0x20],
+            DeflateError::PresetDictionaryNotSupported,
+        ],
+        [Format::Zlib, patched(&zlib, zlib.len() - 1, zlib[zlib.len() - 1] ^ 1), DeflateError::Adler32Mismatch],
+        // ID1, ID2, CM and FLG, each refused before the rest of the header is
+        // in, then CRC32 and ISIZE.
+        [
+            Format::Gzip,
+            [0x1E, 0x8B, 8, 0],
+            DeflateError::InvalidMagicNumber,
+        ],
+        [
+            Format::Gzip,
+            [0x1F, 0x8C, 8, 0],
+            DeflateError::InvalidMagicNumber,
+        ],
+        [
+            Format::Gzip,
+            [0x1F, 0x8B, 7, 0],
+            DeflateError::UnsupportedCompressionMethod,
+        ],
+        [
+            Format::Gzip,
+            [0x1F, 0x8B, 8, 0x20],
+            DeflateError::InvalidHeader,
+        ],
+        [Format::Gzip, patched(&gzip, 23, gzip[23] ^ 0xFF), DeflateError::Crc32Mismatch],
+        [Format::Gzip, patched(&gzip, 27, 12), DeflateError::IsizeMismatch],
+    ];
+    for let [format, input, error] of cases {
+        for let piece of [1, input.len()] as List<i32> {
+            assert stream_error(&input, format, piece) == Some(error);
+        }
+    }
+}
+
+test "InflateStream reads gzip members one after another" {
+    let first = make_wordy(700);
+    let second = make_incompressible(300);
+    let mut input = compress(&first, Format::Gzip);
+    input.extend(&compress(&second, Format::Gzip));
+    let mut inflate = InflateStream::new(Format::Gzip);
+    let one = inflate.update(&input).unwrap();
+    assert inflate.is_finished() && one.output == first;
+    inflate.next_stream();
+    let two = inflate.update(input[one.consumed..<input.len()] as ByteSlice).unwrap();
+    assert inflate.is_finished() && two.output == second;
+    assert one.consumed + two.consumed == input.len();
+}
+
+// A raw stream that copies 3 bytes from 3 back, in a container that says
+// nothing of its output: the match, not the trailer, is what must fail.
+
+test "a match does not reach into the zlib stream or gzip member before" {
+    let mut copy = BitWriter::new();
+    open_fixed_block(&mut copy);
+    huffman(&mut copy, 1, 7);  // length 3
+    huffman(&mut copy, 2, 5);  // distance 3
+    let body = finish(&copy, 8);
+    for let [format, header] of [
+        [
+            Format::Zlib,
+            [0x78, 0x9C],
+        ],
+        [
+            Format::Gzip,
+            [0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 0xFF],
+        ],
+    ] as List<[Format, ByteList]> {
+        let mut inflate = InflateStream::new(format);
+        assert inflate.update(&compress(&(b"abc" as ByteList), format)) matches { Ok(_) };
+        inflate.next_stream();
+        assert inflate.update(&header) matches { Ok(_) };
+        assert inflate.update(&body) matches { Err(_::InvalidDeflateData) };
+    }
+}
+
+// Two windows bound a match: the one the zlib header declares, and the stream's
+// own, which outlives a header that declares less.
+
+test "an InflateStream of zlib keeps to the smaller window" {
+    let noise = make_incompressible(1000);
+    let twice = |declared: i32| {
+        let mut deflate = DeflateStream::new(Format::Zlib, DEFAULT_COMPRESSION, Strategy::Default, declared);
+        let mut stream = flush_pieces(&mut deflate, &noise, 1000);
+        stream.extend(&flush_pieces(&mut deflate, &noise, 1000));
+        stream.extend(&deflate.finish());
+        return stream;
+    };
+    let far = twice(10);
+    let mut inflate = InflateStream::new(Format::Zlib, 10);
+    assert inflate.update(&far) matches { Ok(got) && got.output.len() == 2000 };
+    let mut narrow = InflateStream::new(Format::Zlib, 9);
+    assert narrow.update(&far) matches { Err(_::InvalidDeflateData) };
+
+    // CINFO lowered to 2^9, with an FCHECK to match (RFC 1950 section 2.2).
+    let mut lowered = far;
+    lowered[0] = 0x18;
+    lowered[1] = (31 - 0x1800 % 31) as u8;
+    inflate.reset();
+    assert inflate.update(&lowered) matches { Err(_::InvalidDeflateData) };
+    inflate.reset();
+    assert inflate.update(&far) matches { Ok(got) && got.output.len() == 2000 };
+}
+
+test "InflateStream is flushed only inside the body of a container" {
+    let data = make_wordy(500);
+    for let format of [Format::Zlib, Format::Gzip] {
+        let mut deflate = DeflateStream::new(format);
+        let mut inflate = InflateStream::new(format);
+        assert !inflate.is_flushed();
+        let message = flush_pieces(&mut deflate, &data, data.len());
+        assert inflate.update(&message) matches { Ok(got) && got.output == data };
+        assert inflate.is_flushed();
+        let end = deflate.finish();
+        assert inflate.update(end[0..<end.len() - 1] as ByteSlice) matches { Ok(_) };
+        assert !inflate.is_flushed() && !inflate.is_finished();
+        // `reset` leaves a trailer cut short, and a header cut short.
+        inflate.reset();
+        assert inflate.update(message[0..<1] as ByteSlice) matches { Ok(_) };
+        inflate.reset();
+        assert inflate.update(&message) matches { Ok(got) && got.output == data };
+    }
 }
 
 test "compress_bound values" {

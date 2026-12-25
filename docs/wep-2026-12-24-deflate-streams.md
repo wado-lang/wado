@@ -1,7 +1,6 @@
 # DEFLATE Streams — Compressing and Decompressing a Piece at a Time
 
-Status: the names, `DeflateStream`, and `InflateStream` for `Format::Raw` are
-implemented. `InflateStream` for the other formats is proposed.
+Status: implemented.
 
 ## Context
 
@@ -148,6 +147,8 @@ pub affine struct InflateStream { /* private */ }
 
 impl InflateStream {
     /// A match that reaches further back than 2^`window_bits` bytes is refused.
+    /// So is one past the window a zlib header declares, where that is the
+    /// smaller.
     pub fn new(format: Format, window_bits: i32 = MAX_WINDOW_BITS) -> InflateStream
         contract 8 <= window_bits <= MAX_WINDOW_BITS;
 
@@ -167,7 +168,8 @@ impl InflateStream {
     /// Whether an `update` returned an error. Only `reset` leaves that state.
     pub fn is_failed(&self) -> bool;
 
-    /// Starts a stream whose matches may reach into this one's output.
+    /// Starts on the stream that follows this one in the input. With
+    /// `Format::Raw` its matches may reach into this one's output.
     pub fn next_stream(&mut self)
         contract self.is_finished();
 
@@ -186,7 +188,9 @@ no end. A caller bounds a message by passing what the message has left.
 
 `next_stream` exists for a final block in the middle of a message. RFC 1951 ends
 a stream there, so `update` stops there too, and going on is the caller's
-choice.
+choice. With `Format::Gzip` it goes on to the file's next member. A zlib stream
+or a gzip member stands alone, so a match in it never reaches into the one
+before.
 
 A call that ends without completing a message is not an error. `is_flushed`
 tells a message that ended from one cut short.
@@ -285,18 +289,16 @@ repairs it, since a pull request's CI runs no Lean.
 
 ## Roadmap
 
-1. `InflateStream` for `Format::Zlib` and `Format::Gzip`. Done means: the split
-   test passes for each header field and trailer.
-2. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
+1. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
    flushed streams with kept windows, and the Lean decoder reads them.
-3. The streams are proved. Done means: a theorem states that what
+2. The streams are proved. Done means: a theorem states that what
    `InflateStream` makes of what `DeflateStream` flushed is the input, for any
    sequence of messages.
 
 ## Known gaps
 
-- `InflateStream` takes only `Format::Raw`; a contract of `new` refuses the
-  others.
+- `InflateStream` reads past a gzip member's header, and offers its name, time
+  and other fields nowhere. `decode` returns them.
 - A preset dictionary (RFC 1950, FDICT) is still refused, though a stream's
   window could hold one.
 - `compress` writes one block however long its input is, so its codes do not
