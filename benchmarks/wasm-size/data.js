@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798227798246,
+  "lastUpdate": 1798233064557,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100817,6 +100817,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/505d5a055bd7169aa8e19ca5724af167a5bc6d88"
         },
         "date": 1798227797439,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f51d5962e64e5163ee109683f16beb5c72443e04",
+          "message": "Merge pull request #3255 from wado-lang/loam-scatter-elements\n\nfeat(loam): write into a tensor by index, update a cache, and reverse sequences",
+          "timestamp": "2026-12-26T05:53:22+09:00",
+          "tree_id": "477f1b52b66995147688df3b8945df5ee4e2beed",
+          "url": "https://github.com/wado-lang/wado/commit/f51d5962e64e5163ee109683f16beb5c72443e04"
+        },
+        "date": 1798233063589,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
