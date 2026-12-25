@@ -1,0 +1,58 @@
+// Only a cold path reaches `report` and `summary`, whose own bodies mark
+// nothing cold. A clone of `scaled` or `shifted` for each constant they pass
+// would buy no time, so `param_specialize` mints none. `summary` is spliced
+// into its one caller, and what is left of it has no caller, which does not
+// make it a function the program enters.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn scaled(n: i32, factor: i32) -> i32 {
+    if factor == 0 {
+        return 0;
+    }
+    return n * factor;
+}
+
+#[inline(never)]
+fn report(n: i32) -> i32 {
+    return scaled(n, 0) + scaled(n, 3);
+}
+
+#[inline(never)]
+fn shifted(n: i32, by: i32) -> i32 {
+    if by == 0 {
+        return 0;
+    }
+    return n - by;
+}
+
+#[inline(always)]
+fn summary(n: i32) -> i32 {
+    return shifted(n, 0) + shifted(n, 5);
+}
+
+fn check(n: i32) -> i32 {
+    if n < 0 {
+        builtin::cold_path();
+        return report(n) + summary(n);
+    }
+    return n;
+}
+
+export fn run() with Stdout {
+    println(`${check(builtin::black_box(-7))}`);
+}
+
+__DATA__
+{
+    "stdout": "-33\n",
+    "wir_contrast": {"O2": [
+        {"        builtin::cold_path();\n": ""}
+    ]},
+    "wir_expect:O2": [
+        "param_specialize_cold_function.wado/scaled\"(",
+        "param_specialize_cold_function.wado/shifted\"("
+    ],
+    "wir_not_expect:O2": ["scaled$specialized", "shifted$specialized"]
+}

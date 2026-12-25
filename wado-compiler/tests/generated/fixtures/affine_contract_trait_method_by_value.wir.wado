@@ -66,7 +66,7 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global mut global:./affine_contract_trait_method_by_value.wado::DROPS: i32 = 0;
 global global:./affine_contract_trait_method_by_value.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(51), used: 1 };
-global global:core:prelude/string.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(100, 114, 111, 112, 115, 32);
+global global:core:prelude/string.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(100, 114, 111, 112, 115, 32);
 
 fn "./affine_contract_trait_method_by_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
@@ -211,14 +211,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_co
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
-    let $sroa_out_used_309: i32;
-    let start_174: i32;
+    let $sroa_out_used_308: i32;
+    let start_173: i32;
     let tens: i32;
-    let $sroa_out_repr_308: ref Array<u8>;
-    let $sroa_write_back_312: ref "core:prelude/string.wado//String";
-    $sroa_out_repr_308 = builtin::array_new<u8>(22);
-    $sroa_out_used_309 = 6;
-    builtin::array_copy<u8>($sroa_out_repr_308, 0, global:core:prelude/string.wado::$const_obj_2, 0, 6);
+    let $sroa_out_repr_307: ref Array<u8>;
+    let $sroa_write_back_311: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_307 = builtin::array_new<u8>(22);
+    $sroa_out_used_308 = 6;
+    builtin::array_copy<u8>($sroa_out_repr_307, 0, global:core:prelude/string.wado::$const_obj_1, 0, 6);
     is_negative_65 = t < 0;
     x = select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(t)), x);
     t = $inline_count_digits_u64_0: block -> i32 {
@@ -282,36 +282,36 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_co
         break $inline_count_digits_u64_0: 20;
     };
     if is_negative_65 {
-        $sroa_out_used_309 = 7;
-        builtin::array_set<u8>($sroa_out_repr_308, 6, 45);
+        $sroa_out_used_308 = 7;
+        builtin::array_set<u8>($sroa_out_repr_307, 6, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_65($sroa_out_used_309 + t) > 22) {
+    if @unlikely(local.tee is_negative_65($sroa_out_used_308 + t) > 22) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_312(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_308, used: $sroa_out_used_309 }), is_negative_65);
-        $sroa_out_repr_308 = $sroa_write_back_312.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_311(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_307, used: $sroa_out_used_308 }), is_negative_65);
+        $sroa_out_repr_307 = $sroa_write_back_311.repr;
     }
-    start_174 = $sroa_out_used_309;
-    $sroa_out_used_309 = is_negative_65;
-    t = start_174 + t;
+    start_173 = $sroa_out_used_308;
+    $sroa_out_used_308 = is_negative_65;
+    t = start_173 + t;
     b37: block {
         l38: loop {
-            break_if b37 (t - start_174) < 2;
+            break_if b37 (t - start_173) < 2;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>($sroa_out_repr_308, t - 1, (48 + is_negative_65) - (tens * 10));
-            builtin::array_set<u8>($sroa_out_repr_308, t - 2, 48 + tens);
+            builtin::array_set<u8>($sroa_out_repr_307, t - 1, (48 + is_negative_65) - (tens * 10));
+            builtin::array_set<u8>($sroa_out_repr_307, t - 2, 48 + tens);
             t = t - 2;
             x = q;
             continue l38;
         };
     };
-    if t > start_174 {
-        builtin::array_set<u8>($sroa_out_repr_308, start_174, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if t > start_173 {
+        builtin::array_set<u8>($sroa_out_repr_307, start_173, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;
     };
-    return $sroa_out_repr_308, $sroa_out_used_309;
+    return $sroa_out_repr_307, $sroa_out_used_308;
 }
 
 export fn "./affine_contract_trait_method_by_value.wado/$cm_export__run" as "run"

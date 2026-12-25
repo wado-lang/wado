@@ -67,11 +67,11 @@ type "functype//core:rt/coverage_probe$cold0" = fn(i32, i32);  // TypeId(29)
 
 type "functype//core:rt/coverage_probe$specialized0$dae[id]" = fn();  // TypeId(30)
 
-type "functype//core:rt/coverage_probe$specialized1$dae[id]" = fn();  // TypeId(31)
+type "functype//core:rt/coverage_probe$specialized2$dae[id]" = fn();  // TypeId(31)
 
 type "functype//core:rt/coverage_probe$specialized3$dae[id]" = fn();  // TypeId(32)
 
-type "functype//core:rt/coverage_probe$specialized6$dae[id]" = fn();  // TypeId(33)
+type "functype//core:rt/coverage_probe$specialized4$dae[id]" = fn();  // TypeId(33)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(34)
 
@@ -106,7 +106,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global mut global:core:rt::COVERAGE_COUNTS: ref null Array<i64> = ref.null none;
 global mut global:./coverage_generic.wado::$modules_initialized: bool = 0;
-global global:./coverage_generic.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 101, 103, 97, 116, 105, 118, 101), used: 8 };
+global global:./coverage_generic.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 101, 103, 97, 116, 105, 118, 101), used: 8 };
 
 fn "./coverage_generic.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
     "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
@@ -125,10 +125,10 @@ fn "./coverage_generic.wado/$cm_export__$test_0_generic_and_default"() {
         cold_path;
         "./coverage_generic.wado/$initialize_modules$cold0"();
     };
-    "core:rt/coverage_probe$specialized3$dae[id]"();
-    "core:rt/coverage_probe$specialized3$dae[id]"();
-    "core:rt/coverage_probe$specialized1$dae[id]"();
     "core:rt/coverage_probe$specialized0$dae[id]"();
+    "core:rt/coverage_probe$specialized0$dae[id]"();
+    "core:rt/coverage_probe$specialized2$dae[id]"();
+    "core:rt/coverage_probe$specialized3$dae[id]"();
     len_34 = builtin::array_len(global:core:rt::COVERAGE_COUNTS);
     id = 0;
     b0: block {
@@ -156,8 +156,8 @@ fn "./coverage_generic.wado/$cm_export__$test_trap_1_traps_after_a_region"() {
 
 fn "./coverage_generic.wado/check$cold0$dae[n]"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/coverage_probe$specialized6$dae[id]"();
-    "core:rt/panic"(local.tee $mv_arg_1(global:./coverage_generic.wado::$const_obj_2).repr, $mv_arg_1.used);
+    "core:rt/coverage_probe$specialized4$dae[id]"();
+    "core:rt/panic"(local.tee $mv_arg_1(global:./coverage_generic.wado::$const_obj_0).repr, $mv_arg_1.used);
     unreachable;
 }
 
@@ -316,17 +316,17 @@ fn "core:rt/coverage_probe$cold0"(id, len) {
 fn "core:rt/coverage_probe$specialized0$dae[id]"() {
     let len: i32;
     let count: i64;
-    if 2 < local.tee len(builtin::array_len(global:core:rt::COVERAGE_COUNTS)) {
-        if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, 2)) != 0_i64 {
-            builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 2, count + 1_i64);
+    if 4 < local.tee len(builtin::array_len(global:core:rt::COVERAGE_COUNTS)) {
+        if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, 4)) != 0_i64 {
+            builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 4, count + 1_i64);
             return;
         }
     }
     cold_path;
-    "core:rt/coverage_probe$cold0"(2, len);
+    "core:rt/coverage_probe$cold0"(4, len);
 }
 
-fn "core:rt/coverage_probe$specialized1$dae[id]"() {
+fn "core:rt/coverage_probe$specialized2$dae[id]"() {
     let len: i32;
     let count: i64;
     if 0 < local.tee len(builtin::array_len(global:core:rt::COVERAGE_COUNTS)) {
@@ -342,17 +342,17 @@ fn "core:rt/coverage_probe$specialized1$dae[id]"() {
 fn "core:rt/coverage_probe$specialized3$dae[id]"() {
     let len: i32;
     let count: i64;
-    if 4 < local.tee len(builtin::array_len(global:core:rt::COVERAGE_COUNTS)) {
-        if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, 4)) != 0_i64 {
-            builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 4, count + 1_i64);
+    if 2 < local.tee len(builtin::array_len(global:core:rt::COVERAGE_COUNTS)) {
+        if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, 2)) != 0_i64 {
+            builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 2, count + 1_i64);
             return;
         }
     }
     cold_path;
-    "core:rt/coverage_probe$cold0"(4, len);
+    "core:rt/coverage_probe$cold0"(2, len);
 }
 
-fn "core:rt/coverage_probe$specialized6$dae[id]"() {
+fn "core:rt/coverage_probe$specialized4$dae[id]"() {
     let len: i32;
     let count: i64;
     if 8 < local.tee len(builtin::array_len(global:core:rt::COVERAGE_COUNTS)) {
