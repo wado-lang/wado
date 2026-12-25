@@ -5152,17 +5152,6 @@ impl TraitBound {
                 .any(|bound| bound.names_self(projections))
     }
 
-    /// Take on what `other`, a bound on the same trait at the same arguments,
-    /// says of the trait's associated types. The first pin of one stands.
-    pub fn absorb_members(&mut self, other: &Self) {
-        for pin in &other.assoc_types {
-            if !self.assoc_types.iter().any(|held| held.name == pin.name) {
-                self.assoc_types.push(pin.clone());
-            }
-        }
-        self.assoc_bounds.extend_from_slice(&other.assoc_bounds);
-    }
-
     /// The bounds it puts on its trait's associated types.
     pub fn nested_bounds(&self) -> impl Iterator<Item = &Self> {
         self.assoc_bounds.iter().flat_map(|assoc| &assoc.bounds)

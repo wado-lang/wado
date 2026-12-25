@@ -25,8 +25,8 @@ use super::infer_hole::{
 };
 use super::method_lookup::ImplParamSlots;
 use super::scope::{
-    BinderInScope, BoundSelf, BoundsOf, ElaboratedBound, FamilySite, ParamRef, Scope, ScopedBound,
-    TraitCheckFrame, trait_params_from_impl,
+    BinderInScope, BoundsOf, FamilySite, ParamRef, Scope, ScopedBound, TraitCheckFrame,
+    trait_params_from_impl,
 };
 use super::sem::decls::{Owed, OwedBounds, PendingBounds};
 use super::sig::HeaderFill;
@@ -273,67 +273,27 @@ struct MemberOf<'a> {
     pub(super) ty: TypeId,
 }
 
-/// What a bound's `Self::Assoc` projects off at a call: the receiver, the
-/// trait whose declaration wrote the constraint, and the arguments that trait
-/// stands at, as one interned tuple, where something settles them.
+/// What a bound's `Self::Assoc` projects off at a call: the receiver, and the
+/// trait whose declaration wrote the constraint.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SelfBinding {
     pub(super) type_id: TypeId,
     pub(super) declaring_trait: Option<DefId>,
-    pub(super) trait_args: Option<TypeId>,
 }
 
 impl SelfBinding {
-    /// `target` as written, at arguments nothing settles. A static call's
-    /// target is one: no receiver adjustment reads through it, so an
-    /// `impl … for &A` answers there with `Self = &A`.
+    /// `target` as written. A static call's target is one: no receiver
+    /// adjustment reads through it, so an `impl … for &A` answers there with
+    /// `Self = &A`.
     pub(super) fn of_static(target: TypeId, declaring_trait: Option<DefId>) -> Self {
         Self {
             type_id: target,
             declaring_trait,
-            trait_args: None,
         }
-    }
-
-    /// The arguments `declaring_trait` stands at, one per parameter.
-    pub(super) fn trait_args_in(&self, table: &TypeTable) -> Option<Vec<TypeId>> {
-        table.as_tuple(self.trait_args?)
     }
 }
 
 impl TypeSystem {
-    /// [`SelfBinding`] for a clause `writer` wrote, which `subject` owes with
-    /// `writer`'s parameters standing as `space` says: `Self` is the subject
-    /// as written, `&A` on `impl … for &A`, and `Self::X` what its impl of
-    /// `writer` there binds, wherever it implements `writer` at other
-    /// arguments too.
-    pub(super) fn clause_self_binding(
-        &self,
-        subject: TypeId,
-        writer: DefId,
-        space: &ParamSpace,
-    ) -> SelfBinding {
-        // Flat, as an impl's arguments are keyed: a pack's tuple is its run.
-        let params = self.trait_env.trait_type_params(writer);
-        let mut table = self.type_table.borrow_mut();
-        let args = space
-            .iter()
-            .zip(params.iter())
-            .flat_map(|((_, arg), param)| {
-                if param.is_pack {
-                    table.elem_types_or_self(*arg)
-                } else {
-                    vec![*arg]
-                }
-            })
-            .collect();
-        SelfBinding {
-            type_id: subject,
-            declaring_trait: Some(writer),
-            trait_args: Some(table.make_tuple(args)),
-        }
-    }
-
     /// [`SelfBinding`] for a call on `receiver`, read past its references to
     /// the type an `impl` block targets.
     pub(super) fn base_self_binding(
@@ -924,29 +884,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
         }
     }
-
-    /// `fq` with each argument `pick` marks resolved in this frame rather than
-    /// read as the spelling it was written with. `pick` is by position, since
-    /// deciding it may need the resolutions the walk cannot borrow.
-    pub(super) fn trait_named_with_resolved_args(
-        &mut self,
-        fq: FqTraitName,
-        bound: &ast::TraitBound,
-        pick: &[bool],
-    ) -> FqTraitName {
-        debug_assert_eq!(pick.len(), bound.type_args.len());
-        let resolved: Vec<Option<TypeId>> = bound
-            .type_args
-            .iter()
-            .zip(pick)
-            .map(|(ty, &take)| take.then(|| self.rereading_bound(|e| e.resolve_type(ty))))
-            .collect();
-        if resolved.iter().all(Option::is_none) {
-            return fq;
-        }
-        let table = self.tysys.type_table.borrow();
-        trait_named_by_position(fq, &table, |i| resolved.get(i).copied().flatten())
-    }
 }
 
 impl TypeSystem {
@@ -1069,27 +1006,6 @@ impl TypeSystem {
             });
         }
         errors
-    }
-
-    /// The trait a bound names, with the arguments it writes for that trait's
-    /// own parameters, spelled the way the impl that answers it spells them.
-    pub(super) fn bound_written(&self, bound: &ast::TraitBound) -> Option<FqTraitName> {
-        let decl = self.resolutions.bound_decl(bound)?;
-        let named = FqTraitName::declared(self.resolutions.defs(), decl);
-        if bound.type_args.is_empty() {
-            return Some(named);
-        }
-        Some(self.trait_named_by_bound(named, bound))
-    }
-
-    /// `named` at the arguments `bound` writes for it, each projection among
-    /// them under the trait its declaration's own frame read it by.
-    fn trait_named_by_bound(&self, named: FqTraitName, bound: &ast::TraitBound) -> FqTraitName {
-        let table = self.type_table.borrow();
-        self.trait_env
-            .fq_trait_named_by_bound(named, bound, &self.resolutions, &|site| {
-                Some(table.fq_type_name(table.declared_projection(site)?))
-            })
     }
 
     /// The first of `bounds` that `type_id` does not answer, each at the
@@ -2268,7 +2184,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         assoc_types: &[DeclaredAssocType],
         self_type_id: TypeId,
-        candidate: &BoundCandidate,
+        candidate: &DeclaredBound,
     ) -> Vec<ProjectionAnswer> {
         let mut answers = Vec::with_capacity(assoc_types.len());
         let of = BoundsOf::Type(self_type_id);
@@ -2296,61 +2212,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         answers
     }
 
-    /// What the bound on `bounds` naming `root` writes for `root`'s own
-    /// parameters, resolved here. Empty where none of them names it.
-    fn trait_args_of_bound(&mut self, bounds: &[ScopedBound], root: DefId) -> Vec<TypeId> {
-        let Some(found) = bounds
-            .iter()
-            .find(|bound| self.trait_decl_of(bound) == Some(root))
-            .cloned()
-        else {
-            return Vec::new();
-        };
-        self.bound_args_where_written(&found, &ParamSpace::new())
-    }
-
-    /// The space `elaborated`'s written types are read in: empty for a bound the
-    /// frame wrote itself, and for an inherited one the chain from what `bounds`
-    /// writes down to the trait that declared it, `Self` being `subject`.
-    fn bound_space(
-        &mut self,
-        bounds: &[ScopedBound],
-        elaborated: &ElaboratedBound,
-        subject: TypeId,
-    ) -> ParamSpace {
-        let own = elaborated.space.clone();
-        let Some((root, via)) = elaborated.inherited.clone() else {
-            return own;
-        };
-        let root_args = self.with_type_params_bound(&own, |e| e.trait_args_of_bound(bounds, root));
-        self.inherited_space(root, &root_args, &via, subject)
-    }
-
-    /// [`Self::bound_slots`] read in the space the candidate's bound was written in.
-    fn bound_slots_in_space(
-        &mut self,
-        candidate: &BoundCandidate,
-        self_type_id: TypeId,
-    ) -> TypeArgMap {
-        let BoundCandidate {
-            bound,
-            space,
-            decl,
-            written_self,
-        } = candidate;
-        let (bound, decl, written_self) = (bound.clone(), *decl, *written_self);
-        self.with_type_params_bound(space, |e| {
-            e.bound_slots(&bound, decl, self_type_id, written_self)
-        })
-    }
-
     /// The arguments `candidate` reaches its trait at on `self_type_id`.
     fn candidate_trait_args(
         &mut self,
-        candidate: &BoundCandidate,
+        candidate: &DeclaredBound,
         self_type_id: TypeId,
     ) -> Option<Vec<TypeId>> {
-        self.candidate_args_on(candidate, self_type_id, candidate.decl)
+        self.trait_args_at(candidate.trait_.decl, self_type_id, &candidate.trait_.args)
     }
 
     /// The arguments `candidate` reaches `trait_` at on `self_type_id`: its own
@@ -2358,19 +2226,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// no say, since `candidate`'s methods are declared against this one.
     fn candidate_args_on(
         &mut self,
-        candidate: &BoundCandidate,
+        candidate: &DeclaredBound,
         self_type_id: TypeId,
         trait_: DefId,
     ) -> Option<Vec<TypeId>> {
-        let read_as = ScopedBound::new(
-            candidate.bound.clone(),
-            candidate.written_self.at(self_type_id),
-        );
-        let (space, decl) = (&candidate.space, candidate.decl);
-        if trait_ == decl {
-            return self.bound_trait_args(self_type_id, &read_as, space, decl);
-        }
-        self.inherited_trait_args(self_type_id, &read_as, space, decl, trait_)
+        self.trait_args_reached(self_type_id, &candidate.trait_, trait_)
             .into_iter()
             .next()
     }
@@ -2380,10 +2240,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// another instantiation, whatever else would select it.
     fn reaching_at(
         &mut self,
-        candidates: Vec<BoundCandidate>,
+        candidates: Vec<DeclaredBound>,
         self_type_id: TypeId,
         wanted: &[TypeId],
-    ) -> Vec<BoundCandidate> {
+    ) -> Vec<DeclaredBound> {
         let mut reaching = Vec::with_capacity(candidates.len());
         for candidate in candidates {
             // `Base<<T as Mid>::Item>` reaches `Base<i32>` where the frame
@@ -2394,7 +2254,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.answer_frame_projections_in(&mut at);
                     at
                 });
-            let wanted = self.trait_args_at(candidate.decl, self_type_id, wanted);
+            let wanted = self.trait_args_at(candidate.trait_.decl, self_type_id, wanted);
             if at.is_some() && at == wanted {
                 reaching.push(candidate);
             }
@@ -2406,17 +2266,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// method at several instantiations, which the call's arguments choose.
     fn one_bound_per_trait(
         &mut self,
-        candidates: Vec<BoundCandidate>,
+        candidates: Vec<DeclaredBound>,
         method_name: &str,
         self_type_id: TypeId,
         args: ArgSource<'_, '_>,
         span: Span,
-    ) -> Vec<BoundCandidate> {
-        let mut groups: Vec<Vec<BoundCandidate>> = Vec::new();
+    ) -> Vec<DeclaredBound> {
+        let mut groups: Vec<Vec<DeclaredBound>> = Vec::new();
         for candidate in candidates {
             match groups
                 .iter_mut()
-                .find(|group| group[0].decl == candidate.decl)
+                .find(|group| group[0].trait_.decl == candidate.trait_.decl)
             {
                 Some(group) => group.push(candidate),
                 None => groups.push(vec![candidate]),
@@ -2437,15 +2297,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// them where nothing selects.
     fn select_instantiation(
         &mut self,
-        group: Vec<BoundCandidate>,
+        group: Vec<DeclaredBound>,
         method_name: &str,
         self_type_id: TypeId,
         args: ArgSource<'_, '_>,
         span: Span,
-    ) -> BoundCandidate {
+    ) -> DeclaredBound {
         let group = self.distinct_instantiations(group, self_type_id);
         let written: Vec<usize> = (0..group.len())
-            .filter(|&i| !group[i].bound.type_args.is_empty())
+            .filter(|&i| !group[i].trait_.args.is_empty())
             .collect();
         let mut args = args;
         let expected = args.expected();
@@ -2541,20 +2401,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// argument list, as a bound and a supertrait's can, are one candidate.
     fn distinct_instantiations(
         &mut self,
-        group: Vec<BoundCandidate>,
+        group: Vec<DeclaredBound>,
         self_type_id: TypeId,
-    ) -> Vec<BoundCandidate> {
+    ) -> Vec<DeclaredBound> {
         if group.len() < 2 {
             return group;
         }
         // A written bound outranks a bare one, so the one kept of a pair is
         // the written one wherever either stands.
         let mut seen: Vec<(Vec<TypeId>, usize)> = Vec::with_capacity(group.len());
-        let mut distinct: Vec<BoundCandidate> = Vec::with_capacity(group.len());
+        let mut distinct: Vec<DeclaredBound> = Vec::with_capacity(group.len());
         for candidate in group {
             if let Some(at) = self.candidate_trait_args(&candidate, self_type_id) {
                 if let Some(&(_, kept)) = seen.iter().find(|(args, _)| *args == at) {
-                    if distinct[kept].bound.type_args.is_empty() {
+                    if distinct[kept].trait_.args.is_empty() {
                         distinct[kept] = candidate;
                     }
                     continue;
@@ -2570,7 +2430,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// impls tied on the arguments are.
     fn report_bounds_tied_at_call(
         &mut self,
-        group: &[BoundCandidate],
+        group: &[DeclaredBound],
         admitted: &[usize],
         self_type_id: TypeId,
         method_name: &str,
@@ -2584,11 +2444,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let args = self.candidate_trait_args(candidate, self_type_id)?;
                 let tt = self.tysys.type_table.borrow();
                 let args: Vec<String> = args.iter().map(|&arg| tt.name(arg)).collect();
-                Some(format!(
-                    "{}<{}>",
-                    candidate.bound.written_name(),
-                    args.join(", ")
-                ))
+                Some(format!("{}<{}>", candidate.written, args.join(", ")))
             })
             .collect();
         if traits.len() < admitted.len() {
@@ -2611,13 +2467,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// parameters only, for selection.
     fn bound_sig(
         &mut self,
-        candidate: &BoundCandidate,
+        candidate: &DeclaredBound,
         method_name: &str,
         self_type_id: TypeId,
     ) -> Option<InstantiatedSig> {
-        let decl = candidate.decl;
+        let decl = candidate.trait_.decl;
         let (sig, trait_assoc_types) = self.trait_method_of(&decl, method_name)?;
-        let slots = self.bound_slots_in_space(candidate, self_type_id);
+        let slots = self.bound_slots(&candidate.trait_, self_type_id);
         let answers = self.trait_assoc_answers(&trait_assoc_types, self_type_id, candidate);
         let mut instantiated = sig.decl.instantiate_slots_with(
             &self.tysys.type_table,
@@ -2629,55 +2485,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(instantiated)
     }
 
-    /// Find a method in the trait declarations the bound names give, read in
-    /// elaborated form: `T: Ord` searches `Ord` and its supertraits. `call` is
-    /// the node [`Scope::abstract_selections`] records the selection under,
-    /// and `through_ref` whether its receiver was a reference to `self_type_id`.
+    /// Find a method in the traits the bounds of `self_type_id` name or
+    /// inherit: `T: Ord` searches `Ord` and its supertraits. `call` is the
+    /// node [`Scope::abstract_selections`] records the selection under, and
+    /// `through_ref` whether its receiver was a reference to `self_type_id`.
     pub(super) fn find_method_in_trait_bounds(
         &mut self,
         call: Option<AstId>,
         through_ref: bool,
-        bounds: &[ScopedBound],
         method_name: &str,
         self_type_id: TypeId,
         span: Span,
         required_trait: Option<&RequiredTrait>,
         args: ArgSource<'_, '_>,
     ) -> Option<(FqTraitName, MethodInfo)> {
-        let elaborated = self.elaborate_bounds(bounds);
-        let keyed: Vec<(ElaboratedBound, DefId)> = elaborated
-            .iter()
-            .filter_map(|b| self.trait_decl_of(&b.bound).map(|key| (b.clone(), key)))
-            .collect();
         // Every bound is scanned so an ambiguity is reported. A qualified call
-        // filters after elaboration, so `Base::tag(x)` reaches `T: Derived`'s `Base`.
-        let kept: Vec<(ElaboratedBound, DefId)> = keyed
-            .into_iter()
-            .filter(|(_, key)| {
-                required_trait.is_none_or(|w| match w.decl {
-                    // A binder or an unreached name declares no trait, so it
-                    // competes with none — which is what the fabricated key
-                    // amounted to.
-                    Resolution::Def(def) => def == *key,
-                    _ => false,
-                }) && self
-                    .tysys
-                    .trait_method_header_of(key, method_name)
+        // reaches an inherited one: `Base::tag(x)` finds `T: Derived`'s `Base`.
+        let mut candidates = self.bounds_reached(BoundsOf::Type(self_type_id));
+        candidates.retain(|bound| {
+            let trait_ = bound.trait_.decl;
+            // A binder or an unreached name declares no trait, so it competes
+            // with none.
+            required_trait.is_none_or(|w| w.decl == Resolution::Def(trait_))
+                && (self.tysys)
+                    .trait_method_header_of(&trait_, method_name)
                     .is_some()
-            })
-            .collect();
-        // The space each bound's written types are read in, settled once here:
-        // every reader below resolves in it rather than re-spelling.
-        let mut candidates = Vec::with_capacity(kept.len());
-        for (elaborated, decl) in kept {
-            let space = self.bound_space(bounds, &elaborated, self_type_id);
-            candidates.push(BoundCandidate {
-                bound: elaborated.bound,
-                space,
-                decl,
-                written_self: elaborated.self_type,
-            });
-        }
+        });
         if let Some(wanted) = required_trait.and_then(|w| w.args.as_deref()) {
             candidates = self.reaching_at(candidates, self_type_id, wanted);
         }
@@ -2686,7 +2519,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Two traits declaring the method select neither.
         let selects_one_trait = candidates.len() == 1;
         // A reserved name answers only where no method of its kind does.
-        let header = |c: &BoundCandidate| self.tysys.trait_method_header_of(&c.decl, method_name);
+        let header =
+            |c: &DeclaredBound| (self.tysys).trait_method_header_of(&c.trait_.decl, method_name);
         let answers = |receiver: bool| {
             candidates
                 .iter()
@@ -2697,28 +2531,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             header(c).is_none_or(|m| !m.is_reserved || !answered[usize::from(m.has_receiver)])
         });
         let resolved = candidates.first().and_then(|candidate| {
-            self.trait_method_of(&candidate.decl, method_name)
+            self.trait_method_of(&candidate.trait_.decl, method_name)
                 .map(|found| (candidate.clone(), found))
         });
         if candidates.len() > 1 {
             // Two candidates can share a spelling; reporting both as "Base"
             // names no escape from the collision.
-            let ambiguous_spelling = |c: &BoundCandidate| {
-                candidates.iter().any(|other| {
-                    other.bound.written_name() == c.bound.written_name() && other.decl != c.decl
-                })
+            let ambiguous_spelling = |c: &DeclaredBound| {
+                candidates
+                    .iter()
+                    .any(|other| other.written == c.written && other.trait_.decl != c.trait_.decl)
             };
+            let defs = self.tysys.resolutions.defs();
             let traits = candidates
                 .iter()
                 .map(|c| {
                     if ambiguous_spelling(c) {
-                        format!(
-                            "{}::{}",
-                            self.tysys.resolutions.defs().module(c.decl),
-                            c.bound.name
-                        )
+                        let decl = c.trait_.decl;
+                        format!("{}::{}", defs.module(decl), defs.name(decl))
                     } else {
-                        c.bound.written_name()
+                        c.written.clone()
                     }
                 })
                 .collect();
@@ -2732,36 +2564,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let (candidate, (sig, trait_assoc_types)) = resolved?;
         let answers = self.trait_assoc_answers(&trait_assoc_types, self_type_id, &candidate);
-        let BoundCandidate {
-            bound,
-            space,
-            decl,
-            written_self,
-        } = candidate;
-        let fq_trait_name = FqTraitName::declared(self.tysys.resolutions.defs(), decl);
+        let decl = candidate.trait_.decl;
         // The arguments the bound writes name the trait the way the impl that
         // answers it is named, so `T: Add<String>` reaches `impl Add<String>`.
-        let fq_trait_name = self.tysys.trait_named_by_bound(fq_trait_name, &bound);
-        // An inherited bound wrote its arguments in the declaring trait's
-        // parameter space, so a spelling read here means the wrong binder.
-        let pick = args_to_resolve(&bound);
-        let fq_trait_name = self.with_type_params_bound(&space, |e| {
-            e.trait_named_with_resolved_args(fq_trait_name, &bound, &pick)
-        });
-
-        let slots = self.with_type_params_bound(&space, |e| {
-            e.bound_slots(&bound, decl, self_type_id, written_self)
-        });
-        let trait_args = self.trait_args_at_slots(decl, &slots);
-        let on_own_self = self.is_own_self(decl, &bound);
-        let fq_trait_name = if on_own_self {
-            // The frame's own bound writes no arguments: it holds at the
-            // trait's parameters.
-            let own = TraitRef::new(decl, trait_args.clone());
-            self.tysys.type_table.borrow().trait_ref_name(&own)
-        } else {
-            (self.tysys).trait_named_from_slots(fq_trait_name, &bound, decl, &slots)
+        let fq_trait_name = {
+            let named = (self.tysys.type_table.borrow()).trait_ref_name(&candidate.trait_);
+            self.tysys.trait_env.without_restated_defaults(named)
         };
+        let slots = self.bound_slots(&candidate.trait_, self_type_id);
+        let trait_args = self.trait_args_at_slots(decl, &slots);
+        // A trait holds of its own `Self` by the bound its frame puts there.
+        let on_own_self =
+            (self.trait_frame(decl)).is_some_and(|frame| frame.self_param == self_type_id);
         let instantiated = sig.instantiate_received(
             &self.tysys.type_table,
             &slots,
@@ -3402,7 +3216,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let trait_ = self
                     .trait_decl_of(&bound)
                     .expect("only a bound naming a trait is owed");
-                let written = self.bound_args_where_written(&bound, &ParamSpace::new());
+                let written: Vec<TypeId> = self.under_self_binding(bound.self_binding, |e| {
+                    e.rereading_bound(|e| {
+                        (bound.bound.type_args.iter())
+                            .map(|arg| e.resolve_type(arg))
+                            .collect()
+                    })
+                });
                 self.check_trait_ref_arg_bounds(trait_, &written, subject, span);
             }
             Owed::Bounds {
@@ -3590,56 +3410,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         });
     }
 
-    /// What a bound binds `decl`'s slots to: slot 0 is `Self`, and the trait's
-    /// own parameters what it writes (`T: Add<String>`), else their defaults.
-    /// On the trait's own `Self` they are its own parameters.
-    pub(super) fn bound_slots(
-        &mut self,
-        bound: &ast::TraitBound,
-        decl: DefId,
-        self_type_id: TypeId,
-        written_self: BoundSelf,
-    ) -> TypeArgMap {
-        let mut slots = TypeArgMap::from_iter([(TypeParamId::trait_self(decl), self_type_id)]);
-        let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
-            return slots;
+    /// What a bound on `trait_` binds the trait's slots to on `self_type_id`:
+    /// `Self` the type, and the trait's own parameters what the bound writes
+    /// (`T: Add<String>`), else their defaults.
+    pub(super) fn bound_slots(&mut self, trait_: &TraitRef, self_type_id: TypeId) -> TypeArgMap {
+        let Some(frame) = self.trait_frame(trait_.decl) else {
+            // An interface or a resource declares no parameters to fill.
+            return TypeArgMap::from_iter([(TypeParamId::trait_self(trait_.decl), self_type_id)]);
         };
-        if self.is_own_self(decl, bound) {
-            for (index, param) in self.trait_positions(decl) {
-                if let Some(ty) = param {
-                    slots.insert(TypeParamId { owner: decl, index }, ty);
-                }
-            }
-            return slots;
-        }
-        // Slot 0 is the trait's `Self`. An argument the bound wrote means
-        // whatever wrote it; a defaulted one (`Add<Rhs = Self>`) is written in
-        // the trait's space and means the bounded type.
-        let written: Vec<(u32, ast::Type, BoundSelf)> =
-            trait_params_from_impl(&trait_params, &bound.type_args)
-                .into_iter()
-                .filter_map(|supplied| match supplied.written() {
-                    Some(ty) => Some((supplied.slot, ty.into_owned(), written_self)),
-                    None => supplied.param.default.as_ref().map(|ty| {
-                        (
-                            supplied.slot,
-                            ty.clone(),
-                            BoundSelf::Bounded { writer: decl },
-                        )
-                    }),
-                })
-                .collect();
-        for (slot, ty, scope) in written {
-            let resolved = self.under_self_binding(scope.at(self_type_id), |s| s.resolve_type(&ty));
-            slots.insert(
-                TypeParamId {
-                    owner: decl,
-                    index: slot,
-                },
-                resolved,
-            );
-        }
-        slots
+        // An argument naming no type, and one too many, is reported where it
+        // is written; the rest are still read.
+        let args =
+            (self.trait_args_at(trait_.decl, self_type_id, &trait_.args)).unwrap_or_else(|| {
+                let taken = match frame.pack {
+                    Some(_) => trait_.args.len(),
+                    None => trait_.args.len().min(frame.params.len()),
+                };
+                trait_.args[..taken].to_vec()
+            });
+        (self.tysys.type_table.borrow_mut()).frame_slots(&frame, self_type_id, &args)
     }
 
     /// The arguments `slots` give `decl`, by argument position as a trait
@@ -3663,20 +3452,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         args
-    }
-
-    /// Each of `decl`'s parameters by argument position: the slot it takes,
-    /// and what the trait's own frame binds it to.
-    fn trait_positions(&mut self, decl: DefId) -> Vec<(u32, Option<TypeId>)> {
-        let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
-            return Vec::new();
-        };
-        let frame = (self.trait_frame(decl)).expect("a declared trait has a frame");
-        let declared = trait_params_from_impl::<ast::Type>(&trait_params, &[]);
-        assert_eq!(declared.len(), frame.params.len());
-        (declared.iter().zip(&frame.params))
-            .map(|(supplied, &param)| (supplied.slot, param))
-            .collect()
     }
 
     /// Hold `subject`, which meets `bound`, to what it says of its trait's
@@ -3776,14 +3551,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let declaring = trait_env
             .trait_declaring_assoc_type(&trait_.decl, assoc)
             .expect("a resolved bound names members its trait has");
-        let Some(at) = self.trait_args_at(trait_.decl, subject, &trait_.args) else {
-            return Vec::new();
-        };
-        if declaring == trait_.decl {
-            return vec![TraitRef::new(declaring, at)];
-        }
         let lists: IndexSet<Vec<TypeId>> = self
-            .supertrait_args(subject, trait_.decl, &at, declaring)
+            .trait_args_reached(subject, trait_, declaring)
             .into_iter()
             .collect();
         lists
@@ -4054,86 +3823,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ref_impl_target: None,
         })
     }
-}
-
-impl TypeSystem {
-    /// `fq` with each argument that names no type taken from the slot the bound fills:
-    /// `Make<X::Item>` at `T: Constrained<Feed>` names what `Feed` binds `Item` to.
-    fn trait_named_from_slots(
-        &self,
-        fq: FqTraitName,
-        bound: &ast::TraitBound,
-        decl: DefId,
-        slots: &TypeArgMap,
-    ) -> FqTraitName {
-        if !bound.type_args.iter().any(names_no_type) {
-            return fq;
-        }
-        let table = self.type_table.borrow();
-        trait_named_by_position(fq, &table, |i| {
-            bound
-                .type_args
-                .get(i)
-                .filter(|ty| names_no_type(ty))
-                .and_then(|_| {
-                    let slot = TypeParamId {
-                        owner: decl,
-                        index: 1 + i as u32,
-                    };
-                    slots.get(&slot).copied()
-                })
-        })
-    }
-}
-
-/// A bound a call may dispatch through, with the trait it names and the space
-/// its written types are read in.
-#[derive(Clone)]
-struct BoundCandidate {
-    bound: ast::TraitBound,
-    space: ParamSpace,
-    decl: DefId,
-    /// Whose `Self` the bound's written arguments mean.
-    written_self: BoundSelf,
-}
-
-/// Whether a bound's argument names no type by its spelling, being written
-/// against `Self`.
-fn names_no_type(ty: &ast::Type) -> bool {
-    ty.mentions("Self")
-}
-
-/// Which of `bound`'s arguments the reading frame resolves rather than reads as
-/// the spelling it was written with: every one that names a type.
-///
-/// An argument written against `Self` names none, and `Self` at a reader is the
-/// receiver rather than the declaring trait's own, so it stays for
-/// [`Elaborator::trait_named_from_slots`].
-fn args_to_resolve(bound: &ast::TraitBound) -> Vec<bool> {
-    bound
-        .type_args
-        .iter()
-        .map(|ty| !names_no_type(ty))
-        .collect()
-}
-
-/// `fq` with the argument at each position `named` answers for replaced by the
-/// type it names, the rest left as written.
-fn trait_named_by_position(
-    fq: FqTraitName,
-    table: &TypeTable,
-    named: impl Fn(usize) -> Option<TypeId>,
-) -> FqTraitName {
-    let args: Vec<FqTypeName> = fq
-        .args()
-        .iter()
-        .enumerate()
-        .map(|(i, written)| match named(i) {
-            Some(id) => table.fq_type_name(id),
-            None => written.clone(),
-        })
-        .collect();
-    fq.with_args(args)
 }
 
 /// The bound as the source writes it, so a failure over an argument names the

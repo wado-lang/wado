@@ -1614,15 +1614,16 @@ impl SolverBridge {
         lowering: &mut Lowering,
         program: &mut Program,
     ) {
-        for (&trait_, sig) in &tysys.signatures.trait_sigs {
+        for &trait_ in tysys.signatures.trait_sigs.keys() {
+            let header = (tysys.trait_env.decl_header_of(&trait_))
+                .expect("a trait with a signature has a header");
             let slot = slot_of(trait_);
             // `Self` takes the trait's first slot, and is the bounded type, as
             // `Program::clause_at` reads it.
             let place = |binder| slot(binder).map(|at| at.checked_sub(1).unwrap_or(CLAUSE_SELF));
             let id = lowering.trait_decl(trait_);
-            program.traits.entry(id).or_default().supertraits = sig
-                .supertraits
-                .iter()
+            program.traits.entry(id).or_default().supertraits = (header.supertraits.iter())
+                .filter_map(|clause| table.supertrait_clause(clause.id))
                 .filter_map(|bound| {
                     lowering
                         .declared_bound(bound, &|ty| lowering.type_id(table, ty, &place))
