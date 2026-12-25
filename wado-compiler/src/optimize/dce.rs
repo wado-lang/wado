@@ -166,11 +166,13 @@ pub(super) fn analyze_dce(
 /// The functions the program reaches, by position in `project.functions`.
 pub(super) struct ReachableFunctions {
     pub(super) all: IndexSet<usize>,
-    /// Those no site in a body says the frequency of: an export, one whose calls
-    /// the compiler has yet to write, and a function whose value a body takes. A
-    /// value made once, on a cold path or in a loop, may be called any number of
-    /// times.
+    /// Those something other than a call in a body may run: an export, one whose
+    /// calls the compiler has yet to write, and the `taken`.
     pub(super) entries: IndexSet<usize>,
+    /// The entries whose value a body takes. Where it does says nothing about
+    /// how often they run: a value made once, on a cold path or in a loop, may
+    /// be called any number of times.
+    pub(super) taken: IndexSet<usize>,
 }
 
 /// The `$value_copy$` helper WIR build calls on each element an expression
@@ -268,10 +270,15 @@ pub(super) fn reachable_function_positions(
         .into_iter()
         .map(|id| Target::Stored(id.index()))
         .collect();
-    let (reachable, entries) = compute_function_reachability(project, &mut graph, &roots);
+    let (reachable, mut entries) = compute_function_reachability(project, &mut graph, &roots);
+    let taken: IndexSet<usize> = stored_positions(&reachable)
+        .flat_map(|pos| graph.taken(pos))
+        .collect();
+    entries.extend(&taken);
     ReachableFunctions {
         all: stored_positions(&reachable).collect(),
         entries,
+        taken,
     }
 }
 
@@ -344,7 +351,8 @@ pub(super) fn callee_descriptor(descriptors: &[FunctionRef], func_id: FuncId) ->
 /// is known. `extra_roots` are reached as the exports are, so every phase below
 /// sees what they reach.
 ///
-/// Beside what is reached are the [`ReachableFunctions::entries`].
+/// Beside what is reached are the exports, and the functions whose calls the
+/// compiler has yet to write.
 fn compute_function_reachability(
     project: &NirPackage,
     graph: &mut AnalysisGraph,
@@ -376,9 +384,6 @@ fn compute_function_reachability(
     // must survive the DCE that runs before it, or the rewrite cannot fire.
     extend_reachable_for_optimizer_passes(project, graph, &mut reachable, &mut entries);
 
-    for pos in stored_positions(&reachable) {
-        entries.extend(graph.taken(pos));
-    }
     (reachable, entries)
 }
 

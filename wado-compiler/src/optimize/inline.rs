@@ -2827,8 +2827,11 @@ fn inline_round(
     // functions only that branch called. Their sites would price a callee as
     // called more often than it is, which declines a splice the live program
     // would take.
-    let ReachableFunctions { all, entries } =
-        reachable_function_positions(project, descriptor_cache, reachability, gate.exec(), []);
+    let ReachableFunctions {
+        all,
+        entries,
+        taken,
+    } = reachable_function_positions(project, descriptor_cache, reachability, gate.exec(), []);
     let live: Vec<bool> = (0..project.functions.len())
         .map(|pos| all.contains(&pos))
         .collect();
@@ -2861,7 +2864,16 @@ fn inline_round(
     });
     // A function only loops reach runs once per iteration of one, so each of
     // its sites pays its call edge on every iteration, as a site in a loop does.
-    let looped = unreached_through(project, &entries, |caller| &scans[caller].unlooped_callees);
+    // A function called as well as taken is judged by its calls: a value's
+    // unknown calls are no evidence that it runs outside a loop.
+    let unlooped_entries: IndexSet<usize> = entries
+        .iter()
+        .copied()
+        .filter(|&pos| call_sites[pos] == 0 || !taken.contains(&pos))
+        .collect();
+    let looped = unreached_through(project, &unlooped_entries, |caller| {
+        &scans[caller].unlooped_callees
+    });
     let called_cold = called_cold(scans, &live, &cold_functions);
     let mut called_at = vec![ByHeat::<bool>::default(); scans.len()];
     for (caller, scan) in scans.iter().enumerate() {
