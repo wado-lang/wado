@@ -663,3 +663,41 @@ export fn run() {
         .expect("stmt-position match must record an expression type");
     assert_eq!(sem.types.name(match_ty), "()");
 }
+
+/// `ns::NAME` is one use of the item, spelled by its last segment, however the
+/// item is used; writing it is a write there.
+#[test]
+fn semantics_lists_a_namespaced_use_once() {
+    let source = r#"use ns from "./a.wado";
+export fn run() {
+    ns::COUNT = ns::COUNT + ns::double(1);
+    ns::COUNT += 1;
+    let f: fn(i32) -> i32 = ns::double;
+    let _ = f(1);
+}
+"#;
+    let module = "pub global mut COUNT: i32 = 0;
+pub fn double(n: i32) -> i32 { return n * 2; }
+";
+    let host = in_memory_host(&[("./a.wado", module)]);
+    let sem = block_on(semantics(source, &host, Some("entry.wado")));
+    assert!(sem.is_complete());
+    let entry = sem.interner.borrow_mut().entry_point("entry.wado");
+
+    // Each use as its line, its column, and whether it is a write.
+    let uses = |line: usize, column: usize| -> Vec<(u32, u32, bool)> {
+        let cursor = sem.cursor_at(&entry, line, column).expect("a cursor");
+        let mut uses: Vec<_> = cursor
+            .references_to_def()
+            .into_iter()
+            .map(|id| {
+                let span = sem.span_of_id(id).expect("a use has a span");
+                (span.line, span.column, sem.is_write_target(id))
+            })
+            .collect();
+        uses.sort_unstable();
+        uses
+    };
+    assert_eq!(uses(3, 9), [(3, 9, true), (3, 21, false), (4, 9, true)]);
+    assert_eq!(uses(3, 33), [(3, 33, false), (5, 33, false)]);
+}

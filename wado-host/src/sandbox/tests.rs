@@ -808,7 +808,15 @@ fn a_shell_starts_without_complaint() {
 fn reaches_its_own_streams_through_their_device_paths() {
     assert_available();
     let tree = Tree::new();
-    assert_eq!(sh(&tree.policy(Network::Denied), REOPENS_STREAMS), OK);
+    // The run's own stderr may be a log file, which the script would truncate.
+    let spawned = spawn_sh(
+        &tree.policy(Network::Denied),
+        None,
+        REOPENS_STREAMS,
+        Stdio::Null,
+        Stdio::Piped,
+    );
+    assert_eq!(spawned.child.wait().unwrap(), OK);
 }
 
 const REOPENS_STREAMS: &str =

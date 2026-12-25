@@ -213,7 +213,7 @@ impl Checker<'_> {
     fn place(&self, expr: &Expr) -> Option<Place> {
         match expr {
             Expr::Ident(ident) => Some(Place {
-                root: self.sem.referenced_symbol(ident.id)?,
+                root: self.sem.referenced_symbol(ident.name_id())?,
                 steps: Vec::new(),
                 spelled: ident.name.clone(),
             }),
@@ -268,7 +268,9 @@ impl Checker<'_> {
         impl AstVisitor<'_> for Reads<'_, '_> {
             fn visit_expr(&mut self, expr: &Expr) {
                 match expr {
-                    Expr::Ident(ident) => self.1.extend(self.0.sem.referenced_symbol(ident.id)),
+                    Expr::Ident(ident) => {
+                        self.1.extend(self.0.sem.referenced_symbol(ident.name_id()));
+                    }
                     Expr::Call(_) | Expr::MethodCall(_) | Expr::StaticMethodCall(_) => {
                         self.2 = true;
                     }
@@ -298,7 +300,7 @@ impl Checker<'_> {
     /// reads, that index may name another element from here on.
     fn shift_scopes(&mut self, target: &Expr) {
         if let Expr::Ident(ident) = source_place::root(target)
-            && let Some(var) = self.sem.referenced_symbol(ident.id)
+            && let Some(var) = self.sem.referenced_symbol(ident.name_id())
         {
             for scope in &mut self.scopes {
                 scope.place.shift(var);
