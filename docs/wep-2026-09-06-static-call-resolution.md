@@ -136,10 +136,10 @@ separated: the overload.
 
 A call whose arguments are not typed yet skips step 4 where the parameter lists
 differ, which leaves the overload. Its arguments are then typed against the
-trait's own declaration, the trait's parameters open. A static an impl writes
-and its trait does not declare has none, and its arguments are typed alone. The impls share that
+trait's own declaration, the trait's parameters open. The impls share that
 declaration, so what `make(3)` settles in `P::run(make(3), |y| y + 1)` types
-`y`, and the typed arguments select the impl.
+`y`, and the typed arguments select the impl. Where the trait declares no such
+static, only its impls, each argument is typed on its own.
 
 Steps 3 and 4 are in that order because a written body the argument rejects is
 not an answer. `impl Conv<i32> for M {}` beside
