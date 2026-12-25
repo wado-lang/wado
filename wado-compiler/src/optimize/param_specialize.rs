@@ -27,7 +27,7 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::arena_query::{BodyHeat, MarkerBuiltins, entries_by_heat, unreached_through};
+use super::arena_query::{BodyHeat, MarkerBuiltins, unreached_through};
 use super::body_memo::BodyMemo;
 use super::const_branch_prune::BranchPruneRule;
 use super::const_folding::ConstFoldRule;
@@ -1660,19 +1660,13 @@ pub(super) fn specialize_const_params(
 ) -> bool {
     let cached = state.cached_clones(project);
     let mut reachable =
-        reachable_function_positions(project, descriptors, reachability, gate.exec(), cached);
+        reachable_function_positions(project, descriptors, reachability, gate.exec(), cached).all;
     let markers = MarkerBuiltins::of(project);
     let mut memos = RoundMemos::default();
-    // Taken once: a round that leaves a function no caller does not make it an
-    // entry. A clone kept for a later call has none either, so it is not live.
-    let entries = {
-        let live =
-            reachable_function_positions(project, descriptors, reachability, gate.exec(), []);
-        let heat = memos
-            .heat
-            .refresh(project, gate.exec(), |func| BodyHeat::of(func, markers));
-        entries_by_heat(project, &live, heat)
-    };
+    // Without the cached clones: what only one of them reaches is not entered.
+    // A round adds no entry, since it writes calls alone.
+    let entries =
+        reachable_function_positions(project, descriptors, reachability, gate.exec(), []).entries;
     let changed = until_quiet(|| {
         specialize_round(
             project,
@@ -1710,7 +1704,7 @@ fn specialize_round(
     gate: &mut FunctionGate,
     heap: &mut HeapEffectsCache,
     markers: MarkerBuiltins,
-    entries: &[usize],
+    entries: &IndexSet<usize>,
     memos: &mut RoundMemos,
     reachable: &mut IndexSet<usize>,
 ) -> bool {
@@ -1877,7 +1871,7 @@ fn collect_sites(
     facts: &IndexMap<(FuncId, u32), ParamFacts>,
     constants: &CallConsts,
     markers: MarkerBuiltins,
-    entries: &[usize],
+    entries: &IndexSet<usize>,
     memos: &mut RoundMemos,
     exec: &Executor,
 ) -> Vec<(usize, Vec<Site>)> {
