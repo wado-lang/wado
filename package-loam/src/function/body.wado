@@ -256,13 +256,20 @@ internal struct FunctionBody {
     internal prefix: String,
     /// The function's first operand, whose element its constants take unless
     /// the body computes in another.
-    internal operand: String,
+    operand: String,
     /// The element the body computes in, once `computes_in` sets it.
     element: Option<ElementKind> = null,
     internal nodes: List<Node> = [],
 }
 
 impl FunctionBody {
+    /// The body of `node`, none of it written yet. Its tensors are named under
+    /// the first output the node names, which no other node of the graph does.
+    internal fn of(node: &Node) -> FunctionBody {
+        let named = node.outputs.into_iter().find(|o| o != "");
+        return FunctionBody { prefix: named.unwrap_or(node.op.name()), operand: node.inputs[0] };
+    }
+
     /// A node of the body, and the tensor it computes.
     internal fn node(&mut self, op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> String {
         let out = `${self.prefix}/${op}_${self.nodes.len()}`;

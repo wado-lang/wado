@@ -1,5 +1,6 @@
 //! The operators defined as functions of the core ones, and the body each
-//! stands for. A module under `function/` writes the bodies of one kind.
+//! stands for. `function/body.wado` holds what a body is written with, and each
+//! other module beside it writes the bodies of one kind.
 
 use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
@@ -250,7 +251,7 @@ internal fn function_body(
     if !packed_attention && function matches { null } {
         return Result::Ok(null);
     }
-    // `form_checked` found the form already.
+    // `upgraded`, which every reader calls, refused a node without a form.
     let mut decomposed = Decomposed {
         node: *node,
         since: operator_form(node.op, opset).unwrap().since,
@@ -286,8 +287,7 @@ fn body_written(
     if given < needed {
         return Result::Err(`${node.site()}: ${operands_short(needed, given)}`);
     }
-    let named = node.outputs.into_iter().find(|o| o != "");
-    let mut body = FunctionBody { prefix: named.unwrap_or(node.op.name()), operand: node.inputs[0], nodes: [] };
+    let mut body = FunctionBody::of(&node);
     write(decomposed, &mut body)?;
     return Result::Ok(body.nodes);
 }
@@ -303,7 +303,7 @@ fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String>
     }
     let heads = decomposed.int_attr("num_heads")?;
     let kv_heads = decomposed.int_attr("kv_num_heads")?;
-    let mut body = FunctionBody { prefix: node.outputs[0], operand: node.inputs[0], nodes: [] };
+    let mut body = FunctionBody::of(&node);
     let by_head = body.node(_::Reshape, [node.inputs[0], body.ints([0, 0, heads + 2 * kv_heads, -1])], []);
     let parts: List<String> = (["query", "key", "value"] as List<String>)
         .into_iter()
