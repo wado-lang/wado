@@ -1195,8 +1195,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
+    /// `scoped` as types: what its frame resolved it to, or, asked for while
+    /// the frame is yet to resolve it, a reading of its own. Resolving one
+    /// bound asks for another in `T: Uses<T::Item> + Iterator<Item = i32>`.
+    pub(super) fn resolved_bound(&mut self, scoped: ScopedBound) -> Option<DeclaredBound> {
+        match scoped.resolved {
+            Some(resolved) => Some(resolved),
+            None => self.rereading_bound(|e| e.bound_where_written(&scoped)),
+        }
+    }
+
     /// `scoped` resolved in this frame, under the `Self` it was written with.
-    pub(super) fn bound_where_written(&mut self, scoped: &ScopedBound) -> Option<DeclaredBound> {
+    fn bound_where_written(&mut self, scoped: &ScopedBound) -> Option<DeclaredBound> {
         self.under_self_binding(scoped.self_binding, |e| e.declared_bound(&scoped.bound))
     }
 

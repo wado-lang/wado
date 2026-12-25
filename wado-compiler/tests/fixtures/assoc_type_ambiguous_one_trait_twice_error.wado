@@ -1,0 +1,14 @@
+// Two bounds on one trait are told apart by their arguments, one of which
+// projects the ambiguous name itself, so the report spells that one as the
+// source does.
+
+trait Conv<X> with () {
+    type Out;
+}
+
+fn f<T: Conv<i32> + Conv<List<T::Out>>>(_t: T) -> i32 {
+    return 1;
+}
+
+__DATA__
+{"compile_error": ":9:31: analysis error: ambiguous associated type 'T::Out': declared by 'Conv<i32>' and 'Conv<List<T::Out>>'; pin each to a type parameter of its own"}

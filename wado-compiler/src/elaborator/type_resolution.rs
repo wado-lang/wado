@@ -195,13 +195,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let table = self.tysys.type_table.borrow();
             self.annotate_ctx.trait_ctx.bounds(&table, of)
         };
-        // Resolving one bound may ask for one the frame is yet to resolve:
-        // `T: Uses<T::Item> + Iterator<Item = i32>`.
         let mut bounds: Vec<DeclaredBound> = (written.into_iter())
-            .filter_map(|bound| match bound.resolved {
-                Some(resolved) => Some(resolved),
-                None => self.rereading_bound(|e| e.bound_where_written(&bound)),
-            })
+            .filter_map(|bound| self.resolved_bound(bound))
             .collect();
         if let BoundsOf::Type(ty) = of {
             bounds.extend(self.declared_projection_bounds(ty));

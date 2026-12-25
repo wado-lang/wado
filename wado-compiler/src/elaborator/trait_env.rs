@@ -554,7 +554,7 @@ pub(super) struct TraitDeclHeader {
     /// The trait's own type parameters (e.g. `<T, U>` in `trait Foo<T, U>`).
     pub(super) type_params: Vec<ast::GenericParam>,
     /// Direct supertraits as written (`trait Ord: Eq`). The transitive form
-    /// lives in [`TraitEnv::supertrait_closure`].
+    /// lives in [`TraitEnv::supertrait_decls`].
     pub(super) supertraits: Vec<ast::TraitBound>,
     pub(super) methods: Vec<ImplMethodHeader>,
     /// The trait's `type X: Bounds;` declarations, in order. Here rather than

@@ -3213,17 +3213,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.enforce_type_arg_bounds(&params, &type_args, site, span);
             }
             Owed::BoundArgs { bound, subject } => {
-                let trait_ = self
-                    .trait_decl_of(&bound)
-                    .expect("only a bound naming a trait is owed");
-                let written: Vec<TypeId> = self.under_self_binding(bound.self_binding, |e| {
-                    e.rereading_bound(|e| {
-                        (bound.bound.type_args.iter())
-                            .map(|arg| e.resolve_type(arg))
-                            .collect()
-                    })
-                });
-                self.check_trait_ref_arg_bounds(trait_, &written, subject, span);
+                let TraitRef { decl, args } = self
+                    .resolved_bound(*bound)
+                    .expect("only a bound naming a trait is owed")
+                    .trait_;
+                self.check_trait_ref_arg_bounds(decl, &args, subject, span);
             }
             Owed::Bounds {
                 type_arg,
