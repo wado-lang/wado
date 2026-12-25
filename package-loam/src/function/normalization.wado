@@ -243,10 +243,9 @@ internal fn lrn(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
     body.computes_in(ElementKind::F32);
     let x = body.cast(given);
     let squares = body.resized(&body.binary(_::Mul, &x, &x), 1, [(size - 1) / 2, size / 2], &body.constant(0.0));
-    let channels = body.counted_to(0, &body.extents(&given, 1, Option::Some(2)));
     let windows = body.binary(
         _::Add,
-        &body.followed(&channels, &body.ints([2])),
+        &body.positions_along(&given, 1, 3),
         &body.counted_to(0, &body.ints([size])),
     );
     let regions = body.node(_::Gather, [squares, windows], [int_holder("axis", 1)]);
