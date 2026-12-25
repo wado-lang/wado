@@ -79,7 +79,21 @@ report against a `where` clause.
 The bound adds to `Assoc`'s declared bounds and never removes one. A subtrait
 narrows its supertrait's associated type this way, and does not redeclare it.
 
-### Affinity: a mark where a type is introduced, `Copyable` where it is narrowed
+### A pinned parameter has the associated type's bounds
+
+`H: Holder<Item = A>` says that `A` and `H::Item` are one type, so what holds of
+one holds of the other. `A` has the bounds the trait declares on `Item`, and
+those a bound in scope asks of `Item`, as in `H: Holder<Item = A, Item: Mark>`.
+Without this, pinning a projection would take away methods the projection has.
+
+Rust has half of it. It reads `Item: Mark` in a bound as `A: Mark`, and drops
+the bound the trait declares: under `trait Holder { type Item: Mark; }`, the
+method `h.get().mark()` compiles for `H: Holder` and not for
+`H: Holder<Item = A>`, where the writer repeats `A: Mark`. Taking both halves
+means that removing a bound from an associated type's declaration can break a
+body that pins the type. It can already break one that does not.
+
+### Affinity: a mark where a type is introduced
 
 A type's affinity is said where the type is introduced: on a type parameter, on
 an associated type's declaration, and on a trait for its `Self`. Nothing has
@@ -89,30 +103,18 @@ affine, and `affine` admits an affine type as well.
 An associated type bound introduces nothing. The associated type has its
 affinity from its declaration, and the bound only adds to what the declaration
 asks. It therefore reads no mark and applies no default: `Trait<Assoc: A>` adds
-`A` and leaves `Assoc`'s affinity as declared.
+`A` and leaves `Assoc`'s affinity as declared. `affine` in an associated type
+bound is a compile error: a bound never widens what a declaration asks.
 
-Narrowing an affine associated type to not affine is adding a bound like any
-other, and the bound has a name. `Copyable` becomes `pub`, and
-`Trait<Assoc: Copyable>` requires an `Assoc` that is not affine.
-
-Each place has one spelling, so there is nothing to choose between:
-
-| Place                                                       | Affinity is written as                  | Refused there      |
-| ----------------------------------------------------------- | --------------------------------------- | ------------------ |
-| A type parameter, an associated type's declaration, a trait | the mark: unmarked, or `affine`         | a `Copyable` bound |
-| An associated type bound                                    | `Copyable`, to narrow; nothing, to keep | the `affine` mark  |
-
-A `Copyable` bound where a type is introduced is a compile error: unmarked
-already says it, and beside `affine` it contradicts the mark. `affine` in an
-associated type bound is a compile error: a bound never widens what a
-declaration asks.
-
-Rust's `Sized` has this shape. A declaration implies it and `?Sized` lifts it,
-and elsewhere a bound names `Sized`.
+An affine associated type is narrowed to not affine by a pin to a parameter
+without the mark: `T: Trait<Assoc = A>, A`. The parameter introduces `A`, so its
+mark is the one spelling of it. `Copyable`, the trait the compiler states of
+every type that is not affine, stays internal to the standard library. A public
+`Trait<Assoc: Copyable>` would be a second way to say what the pin says.
 
 ### The indexing traits on one element type
 
-> Superseded, roadmap item 3 with it, by
+> Superseded by
 > [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md).
 
 A trait `Index<I>` names the element type a container holds at key `I`, and
@@ -194,19 +196,13 @@ settle `K`, which a type implementing `Holder` twice leaves to a turbofish.
   and implied in each of the three positions. Done when e2e fixtures state each
   position, an impl that fails the bound, and a body that relies on the implied
   bound. The rule is in `docs/spec-traits.md`.
-- [ ] `Copyable` is `pub`, written in an associated type bound and nowhere else.
-  Done when fixtures state a bound narrowing an affine associated type, a body
-  copying through it, and the two refusals in the table above. The table moves
-  into `docs/spec-affine.md`.
-- [ ] `Index<I>` and the four subtraits in `core:prelude`, with an `Index` impl for
-  each container and key: `List`, `Array`, `Slice`, `HashMap`, `TreeMap`, and
-  `package-loam`'s `Values`. Done when `enforce_index_outputs_agree` is gone,
-  its fixtures report the supertrait obligation instead, and
-  `docs/spec-standard-traits.md` states the traits as above in place of the
-  independence sentence.
+- [ ] A parameter a pin names has the associated type's bounds. Done when e2e
+  fixtures state a body relying on a bound the trait declares and on one a bound
+  asks, through a method call and through a call that owes the bound, and the
+  note in `docs/spec-traits.md` is gone.
 
 ## Known gaps
 
-- A newtype inherits its base's indexing impls. How a newtype's own `IndexRef`
-  meets its `Index` obligation, through its own `Index` impl or through the one
-  it inherits, is not settled.
+- A pin to a type built over a parameter, `H: Holder<Item = List<A>>`, equates
+  the two as well. What the associated type's bounds then say of `List<A>` in
+  the body is not settled.
