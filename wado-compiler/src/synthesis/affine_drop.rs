@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::affine_holding::{Held, HeldTypes, holds_affine};
-use crate::ast::DeclaredDrop;
+use crate::canonical::RESOURCE_DROP;
 use crate::compiler_item::{CompilerItem, SeqField};
 use crate::component_model::CmInterfaceRegistry;
 use crate::defs::DefId;
@@ -24,7 +24,7 @@ use crate::name::{
     DROP_GLUE_PREFIX, Receiver, checked_name, drop_glue_name, is_contract_holder, minted_name,
 };
 use crate::package::Package;
-use crate::synthesis::cm_binding::{RESOURCE_DROP, resource_drop_call};
+use crate::synthesis::cm_binding::resource_drop_call;
 use crate::synthesis::common;
 use crate::synthesis::common::{
     assign, binary, block_arm, builtin_call, case_arm, deref_expr, expr_stmt, if_stmt,
@@ -300,42 +300,9 @@ impl<'a> AffineTypes<'a> {
         let resource = self.tt.borrow().resource_def_of(base);
         if let Some(def) = resource {
             let tt = self.tt.borrow();
-<<<<<<< HEAD
-            if tt.is_stream_or_future_end(def) {
-                return Layout::End;
-            }
-||||||| 9adffe01fc5
-            if tt.is_stream_or_future_end(def) {
-                return Layout::End;
-            }
-            if tt.is_unrestricted_resource(def) || tt.is_undroppable_hostless_resource(def) {
-=======
->>>>>>> origin/main
             if tt.is_unrestricted_resource(def) {
                 return Layout::Opaque;
             }
-<<<<<<< HEAD
-            let hostless = tt.is_hostless_resource(def);
-            let released = match tt.declared_drop(def) {
-                DeclaredDrop::BuiltIn(_) => true,
-                DeclaredDrop::None if hostless => false,
-                // `resource-drop` needs the resource's Component Model name.
-                DeclaredDrop::Resource | DeclaredDrop::None => {
-                    hostless
-                        || self
-                            .reg
-                            .resource_cm_name_of(tt.defs().ast_id(def))
-                            .is_some()
-                }
-            };
-||||||| 9adffe01fc5
-            let named = tt.is_hostless_resource(def)
-                || self
-                    .reg
-                    .resource_cm_name_of(tt.defs().ast_id(def))
-                    .is_some();
-            return if named {
-=======
             // `resource.drop` names the resource it releases, so it binds only
             // a registered one. Another built-in releases by itself.
             let released = tt.is_droppable_hostless_resource(def)
@@ -346,7 +313,6 @@ impl<'a> AffineTypes<'a> {
                     .reg
                     .resource_cm_name_of(tt.defs().ast_id(def))
                     .is_some();
->>>>>>> origin/main
             return if released {
                 Layout::Resource
             } else {

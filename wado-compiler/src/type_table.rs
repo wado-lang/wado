@@ -13,7 +13,7 @@ use sha2::Digest;
 use crate::compiler_item::CompilerItem;
 use crate::hashmap::{IndexMap, IndexSet};
 
-use crate::ast::{AstId, DeclaredDrop, HandleClasses, RangeKind};
+use crate::ast::{AstId, Droppable, HandleClasses, RangeKind};
 use crate::compiler_item::CompilerItems;
 use crate::cut_memo::CutMemo;
 use crate::defs::{DefId, DefKind, DefTable};
@@ -208,22 +208,11 @@ pub struct TypeTable {
     /// classes their handles carry where they declare them.
     unrestricted_resources: IndexMap<DefId, Option<HandleClasses>>,
     /// Resources no host implements: the program's own, whose every handle a
-<<<<<<< HEAD
-    /// guest value backs.
-    hostless_resources: IndexSet<DefId>,
-    /// What releases a handle of each resource.
-    declared_drops: IndexMap<DefId, DeclaredDrop>,
-||||||| 9adffe01fc5
-    /// guest value backs. Each says whether it declares a `drop` operation,
-    /// which is what releases one.
-    hostless_resources: IndexMap<DefId, Droppable>,
-=======
     /// guest value backs. Each says whether it declares its release operation.
     hostless_resources: IndexMap<DefId, Droppable>,
     /// The CM name each resource's release operation binds, where it declares
     /// one a host answers.
     resource_drops: IndexMap<DefId, String>,
->>>>>>> origin/main
     /// Structs and variants declared `affine`.
     affine_decls: IndexSet<DefId>,
     /// `resource Child extends Parent`, child → parent.
@@ -388,15 +377,8 @@ impl TypeTable {
             decl_index: IndexMap::default(),
             cm_decl_index: IndexMap::default(),
             unrestricted_resources: IndexMap::default(),
-<<<<<<< HEAD
-            hostless_resources: IndexSet::default(),
-            declared_drops: IndexMap::default(),
-||||||| 9adffe01fc5
-            hostless_resources: IndexMap::default(),
-=======
             hostless_resources: IndexMap::default(),
             resource_drops: IndexMap::default(),
->>>>>>> origin/main
             affine_decls: IndexSet::default(),
             resource_parents: IndexMap::default(),
             defs: std::sync::Arc::default(),
@@ -761,8 +743,8 @@ impl TypeTable {
         self.unrestricted_resources.contains_key(&def)
     }
 
-    pub fn mark_hostless_resource(&mut self, def: DefId) {
-        self.hostless_resources.insert(def);
+    pub fn mark_hostless_resource(&mut self, def: DefId, droppable: Droppable) {
+        self.hostless_resources.insert(def, droppable);
     }
 
     /// Whether `def` declares a resource no host implements
@@ -770,32 +752,12 @@ impl TypeTable {
     /// backs every handle.
     #[must_use]
     pub fn is_hostless_resource(&self, def: DefId) -> bool {
-        self.hostless_resources.contains(&def)
+        self.hostless_resources.contains_key(&def)
     }
 
-<<<<<<< HEAD
-    pub fn set_declared_drop(&mut self, def: DefId, declared: DeclaredDrop) {
-        self.declared_drops.insert(def, declared);
-    }
-
-    /// What releases a handle of the resource `def`.
-||||||| 9adffe01fc5
-    /// Whether `def` declares a resource no host implements and no `drop`
-    /// operation, so nothing releases a handle of it.
-=======
     /// Whether `def` declares a resource no host implements, with a release
     /// operation. Nothing releases a handle of one without.
->>>>>>> origin/main
     #[must_use]
-<<<<<<< HEAD
-    pub fn declared_drop(&self, def: DefId) -> &DeclaredDrop {
-        self.declared_drops
-            .get(&def)
-            .expect("a resource's declaration states its drop")
-||||||| 9adffe01fc5
-    pub fn is_undroppable_hostless_resource(&self, def: DefId) -> bool {
-        self.hostless_resources.get(&def) == Some(&Droppable::No)
-=======
     pub fn is_droppable_hostless_resource(&self, def: DefId) -> bool {
         self.hostless_resources.get(&def) == Some(&Droppable::Yes)
     }
@@ -809,7 +771,6 @@ impl TypeTable {
     #[must_use]
     pub fn resource_drop_cm_name(&self, def: DefId) -> Option<&str> {
         self.resource_drops.get(&def).map(String::as_str)
->>>>>>> origin/main
     }
 
     pub fn mark_affine_decl(&mut self, def: DefId) {

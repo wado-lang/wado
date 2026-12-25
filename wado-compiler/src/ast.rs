@@ -2480,39 +2480,6 @@ impl ResourceDecl {
         binds_cm(&self.attrs) || self.methods.iter().any(|m| binds_cm(&m.attrs))
     }
 
-<<<<<<< HEAD
-    /// What releases a handle of this resource, by the `drop` operation it
-    /// declares. `Err` where that binds a name ending no handle.
-    pub fn declared_drop(&self) -> Result<DeclaredDrop, UnknownDrop> {
-        let Some(drop) = self.methods.iter().find(|m| m.name == "drop") else {
-            return Ok(DeclaredDrop::None);
-        };
-        let bound = drop.attrs.iter().find_map(|attr| match &attr.cm_boundary {
-            Some(CmBoundary::Name(name)) => Some((name, attr.span)),
-            Some(
-                CmBoundary::Canonical { .. } | CmBoundary::Import(_) | CmBoundary::WorldImport(_),
-            )
-            | None => None,
-        });
-        match bound {
-            Some((name, _)) if CanonicalIntrinsic::names_handle_end(name) => {
-                Ok(DeclaredDrop::BuiltIn(name.clone()))
-            }
-            Some((name, span)) if name != RESOURCE_DROP => Err(UnknownDrop {
-                cm_name: name.clone(),
-                span,
-            }),
-            Some(_) | None => Ok(DeclaredDrop::Resource),
-||||||| 9adffe01fc5
-    /// Whether this resource declares a `drop` operation, which releases a
-    /// handle of it.
-    #[must_use]
-    pub fn droppable(&self) -> Droppable {
-        if self.methods.iter().any(|m| m.name == "drop") {
-            Droppable::Yes
-        } else {
-            Droppable::No
-=======
     /// The operation releasing a handle of this resource, where it declares
     /// one.
     #[must_use]
@@ -2527,51 +2494,43 @@ impl ResourceDecl {
             Droppable::Yes
         } else {
             Droppable::No
->>>>>>> origin/main
         }
     }
 
     /// The CM name this resource's release operation binds. None where it
-    /// declares none, or one no host answers.
-    #[must_use]
-    pub fn drop_cm_name(&self) -> Option<String> {
-        let release = self.release_operation()?;
-        release.attrs.iter().find_map(Attribute::cm_identifier)
+    /// declares none, or one no host answers. `Err` where it binds a name
+    /// ending no handle.
+    pub fn drop_cm_name(&self) -> Result<Option<String>, UnknownDrop> {
+        let Some(release) = self.release_operation() else {
+            return Ok(None);
+        };
+        for attr in &release.attrs {
+            if let Some(CmBoundary::Name(name)) = &attr.cm_boundary
+                && name != RESOURCE_DROP
+                && !CanonicalIntrinsic::names_handle_end(name)
+            {
+                return Err(UnknownDrop {
+                    cm_name: name.clone(),
+                    span: attr.span,
+                });
+            }
+        }
+        Ok(release.attrs.iter().find_map(Attribute::cm_identifier))
     }
 }
 
-<<<<<<< HEAD
-/// What releases a handle of a resource, by the `drop` operation it declares.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DeclaredDrop {
-    /// It declares none.
-    None,
-    /// `resource-drop`, or the release of the guest value where no host
-    /// implements the resource.
-    Resource,
-    /// The canonical built-in of this name, which ends the handles of a
-    /// prelude resource.
-    BuiltIn(String),
-}
-
-/// A `drop` bound to a name that ends no handle.
+/// A release operation bound to a name that ends no handle.
 #[derive(Debug, Clone)]
 pub struct UnknownDrop {
     pub cm_name: String,
     pub span: Span,
-||||||| 9adffe01fc5
-/// Whether a resource declares a `drop` operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Droppable {
-    Yes,
-    No,
-=======
+}
+
 /// Whether a resource declares its release operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Droppable {
     Yes,
     No,
->>>>>>> origin/main
 }
 
 /// World declaration

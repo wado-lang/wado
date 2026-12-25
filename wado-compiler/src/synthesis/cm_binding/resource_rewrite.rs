@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::ast::{AstId, DeclaredDrop, Type};
+use crate::ast::{AstId, Type};
 use crate::call_args::CallArgs;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
@@ -1896,15 +1896,8 @@ fn resource_decl(
 
 /// `resource.drop()` on a resource of type `resource_type`: the call a user
 /// writes, which the dispatch rewrite routes to an installed handler and this
-<<<<<<< HEAD
-/// pass binds otherwise. A scope-exit drop is one (WEP: Affine Types). A
-/// resource declaring no `drop` of its own is released by `resource-drop`.
-||||||| 9adffe01fc5
-/// pass binds otherwise. A scope-exit drop is one (WEP: Affine Types).
-=======
 /// pass binds otherwise, a stream or future end's once its payload is known. A
 /// scope-exit drop is one (WEP: Affine Types).
->>>>>>> origin/main
 pub(crate) fn resource_drop_call(
     resource: TirExpr,
     resource_type: TypeId,
@@ -1913,32 +1906,12 @@ pub(crate) fn resource_drop_call(
     let head = tt.representation_head(resource_type);
     let def = tt.nominal_def(head).expect("a resource is declared");
     let mut info = LocalMethodName::new(tt.fq_base_type_name(head), None, "drop".to_string());
-<<<<<<< HEAD
-    let cm_name = match tt.declared_drop(def) {
-        DeclaredDrop::BuiltIn(cm_name) => cm_name,
-        DeclaredDrop::Resource | DeclaredDrop::None => RESOURCE_DROP,
-    };
-    info.cm_name = Some(cm_name.to_string());
-    drop_call(resource, tt.def_module(def), info)
-}
-
-/// The call of the `drop` that `info` names, declared in `module`.
-fn drop_call(receiver: TirExpr, module: &ModuleSource, info: LocalMethodName) -> TirExpr {
-||||||| 9adffe01fc5
-    info.cm_name = Some(RESOURCE_DROP.to_string());
-    drop_call(resource, tt.def_module(def), info)
-}
-
-/// The call of the `drop` that `info` names, declared in `module`.
-fn drop_call(receiver: TirExpr, module: &ModuleSource, info: LocalMethodName) -> TirExpr {
-=======
     if let Some(type_args) = tt.generic_type_args(head) {
         let type_args: Vec<_> = type_args.iter().map(|arg| tt.fq_type_name(*arg)).collect();
         info = info.with_struct_type_args(&type_args);
     }
     let cm_name = tt.resource_drop_cm_name(def).unwrap_or(RESOURCE_DROP);
     info.cm_name = Some(cm_name.to_string());
->>>>>>> origin/main
     let func = FunctionRef {
         module_source: tt.def_module(def).clone(),
         name: info.to_mangled_name(),
@@ -1953,63 +1926,6 @@ fn drop_call(receiver: TirExpr, module: &ModuleSource, info: LocalMethodName) ->
     )
 }
 
-<<<<<<< HEAD
-/// `end.drop()` on a stream or future end of type `end_type`: the call a user
-/// writes, which this pass binds once the end's payload is known. A scope-exit
-/// drop is one (WEP: Affine Types).
-pub(crate) fn end_drop_call(end: TirExpr, end_type: TypeId, tt: &TypeTable) -> TirExpr {
-    let head = peel_newtypes(tt, end_type);
-    let def = tt.nominal_def(head).expect("an end is a declared resource");
-    let DeclaredDrop::BuiltIn(cm_name) = tt.declared_drop(def) else {
-        unreachable!("a stream or future end declares the built-in that drops it");
-    };
-    let type_args: Vec<_> = tt
-        .generic_type_args(head)
-        .expect("an end names its payload")
-        .iter()
-        .map(|arg| tt.fq_type_name(*arg))
-        .collect();
-    let mut info = LocalMethodName::new(tt.fq_base_type_name(head), None, "drop".to_string())
-        .with_struct_type_args(&type_args);
-    info.cm_name = Some(cm_name.clone());
-    drop_call(end, tt.def_module(def), info)
-}
-
-||||||| 9adffe01fc5
-/// `end.drop()` on a stream or future end of type `end_type`: the call a user
-/// writes, which this pass binds once the end's payload is known. A scope-exit
-/// drop is one (WEP: Affine Types).
-pub(crate) fn end_drop_call(end: TirExpr, end_type: TypeId, tt: &TypeTable) -> TirExpr {
-    let head = peel_newtypes(tt, end_type);
-    let is = |item| tt.is_compiler_item_type(head, item);
-    let cm_name = if is(CompilerItem::Stream) {
-        "stream-drop-readable"
-    } else if is(CompilerItem::StreamWritable) {
-        "stream-drop-writable"
-    } else if is(CompilerItem::Future) {
-        "future-drop-readable"
-    } else {
-        assert!(
-            is(CompilerItem::FutureWritable),
-            "a generic resource is a stream or future end"
-        );
-        "future-drop-writable"
-    };
-    let def = tt.nominal_def(head).expect("an end is a declared resource");
-    let type_args: Vec<_> = tt
-        .generic_type_args(head)
-        .expect("an end names its payload")
-        .iter()
-        .map(|arg| tt.fq_type_name(*arg))
-        .collect();
-    let mut info = LocalMethodName::new(tt.fq_base_type_name(head), None, "drop".to_string())
-        .with_struct_type_args(&type_args);
-    info.cm_name = Some(cm_name.to_string());
-    drop_call(end, tt.def_module(def), info)
-}
-
-=======
->>>>>>> origin/main
 /// Drop and cancel are the canonical import itself, so the parameterized name
 /// is the whole binding. Read and write move a payload and need a generated one.
 fn is_drop_or_cancel(cm_name: &str) -> bool {

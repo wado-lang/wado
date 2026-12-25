@@ -11,13 +11,7 @@ mod import_adapter;
 mod lift;
 mod lower;
 mod resource_rewrite;
-<<<<<<< HEAD
-pub(crate) use resource_rewrite::{end_drop_call, resource_drop_call};
-||||||| 9adffe01fc5
-pub(crate) use resource_rewrite::{RESOURCE_DROP, end_drop_call, resource_drop_call};
-=======
-pub(crate) use resource_rewrite::{RESOURCE_DROP, resource_drop_call};
->>>>>>> origin/main
+pub(crate) use resource_rewrite::resource_drop_call;
 mod task_return;
 mod type_fixup;
 pub(crate) mod types;
