@@ -1,12 +1,13 @@
 // What a copy or call waits through is freed with it, one that settled and one
 // cancelled alike. wasmtime caps a store at 100,000 live handles, so a program
 // that leaks one per wait traps here.
-use { println, Stdout } from "core:cli";
 use { MonotonicClock } from "wasi:clocks";
 
 global WAITS: i32 = 100_001;
 
-fn copies_settled() with (Stream, StreamWritable, WaitableSet) {
+// Unoptimized, this many copies cost more fuel than the default limit allows.
+#[timeout(seconds = 10)]
+test "a settled copy frees its waitable set" {
     let [mut rx, mut tx] = Stream::<u8>::new();
     for let _ of 0..<WAITS {
         let read = (move rx).start_read(4);
@@ -19,18 +20,8 @@ fn copies_settled() with (Stream, StreamWritable, WaitableSet) {
     }
 }
 
-fn calls_cancelled() with MonotonicClock {
+test "a cancelled call frees its subtask and its waitable set" {
     for let _ of 0..<WAITS {
         let _ = MonotonicClock::wait_for(60_000_000_000);
     }
 }
-
-export fn run() with (Stdout, MonotonicClock) {
-    copies_settled();
-    println("copies");
-    calls_cancelled();
-    println("calls");
-}
-
-__DATA__
-{"stdout": "copies\ncalls\n"}
