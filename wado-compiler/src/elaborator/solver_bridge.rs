@@ -21,33 +21,14 @@ use crate::tir::{
 };
 use crate::trait_solver::{
     ArgDefault, Asked, Asking, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
-<<<<<<< HEAD
     Declaration, Env, Fact, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound, MemberRead,
     MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule, Said,
-    Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
-    answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args, candidates,
-    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
-    instance_candidates, mark_rejected, member, members_refuted, names_unanswered, newtype_base,
-    owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison, written_over,
-||||||| 0bbd649b136
-    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
-    MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
-    Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict,
+    Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, TypeList, Var, Verdict,
     WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
     candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
     impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
     newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
     written_over,
-=======
-    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
-    MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
-    Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, TypeList, Var, Verdict,
-    WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
-    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
-    impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
-    newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
-    written_over,
->>>>>>> origin/main
 };
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
@@ -381,26 +362,10 @@ impl Lowering {
     /// arities collide.
     fn fn_type(&self, mut signature: Vec<SolverType>, row: SolverType) -> SolverType {
         signature.push(row);
-<<<<<<< HEAD
         let head = self
             .known_type(&DeclKey::FnShape)
             .expect("`Lowering::new` interns the function head");
-        SolverType::Decl(head, signature)
-||||||| 0bbd649b136
-        SolverType::Decl(self.fn_head(is_mut), signature)
-    }
-
-    fn fn_head(&self, is_mut: bool) -> TypeDeclId {
-        self.known_type(&DeclKey::FnShape { is_mut })
-            .expect("`Lowering::new` interns both function heads")
-=======
-        SolverType::Decl(self.fn_head(is_mut), signature.into())
-    }
-
-    fn fn_head(&self, is_mut: bool) -> TypeDeclId {
-        self.known_type(&DeclKey::FnShape { is_mut })
-            .expect("`Lowering::new` interns both function heads")
->>>>>>> origin/main
+        SolverType::Decl(head, signature.into())
     }
 
     /// A row of named effects as the solver spells it, each variable read as

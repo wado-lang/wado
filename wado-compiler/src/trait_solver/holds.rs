@@ -2997,32 +2997,12 @@ fn fits_fn_bounds(
             unreachable!("a closure bound is a function type")
         };
         match met {
-<<<<<<< HEAD
-            Some(SolverType::Decl(head, mut signature)) if head == *bound_head => {
+            Some(SolverType::Decl(head, signature)) if head == *bound_head => {
+                let mut signature = signature.to_vec();
                 // The row widens: a call through the bound may perform every
                 // effect the bound's row names, so a function performing some
                 // of them fits. A row an effect parameter opens covers any,
                 // the parameter taking the rest.
-||||||| 0bbd649b136
-            Some(SolverType::Decl(head, mut signature)) if fn_bound.admits.contains(&head) => {
-                let SolverType::Decl(bound_head, bound_signature) = &fn_bound.shape else {
-                    unreachable!("a closure bound is a function type")
-                };
-                // The row widens as the head does: a call through the bound
-                // may perform every effect the bound's row names, so a
-                // function performing some of them fits. A row an effect
-                // parameter opens covers any, the parameter taking the rest.
-=======
-            Some(SolverType::Decl(head, signature)) if fn_bound.admits.contains(&head) => {
-                let SolverType::Decl(bound_head, bound_signature) = &fn_bound.shape else {
-                    unreachable!("a closure bound is a function type")
-                };
-                let mut signature = signature.to_vec();
-                // The row widens as the head does: a call through the bound
-                // may perform every effect the bound's row names, so a
-                // function performing some of them fits. A row an effect
-                // parameter opens covers any, the parameter taking the rest.
->>>>>>> origin/main
                 if let (Some(row @ SolverType::Tuple(_)), Some(bound_row)) =
                     (signature.last_mut(), bound_signature.last())
                 {
@@ -3037,16 +3017,8 @@ fn fits_fn_bounds(
                         row.clone_from(bound_row);
                     }
                 }
-<<<<<<< HEAD
-                let fitted = SolverType::Decl(head, signature);
+                let fitted = SolverType::Decl(head, signature.into());
                 if !match_target(fn_bound, &fitted, bindings, deferred, unifier) {
-||||||| 0bbd649b136
-                let fitted = SolverType::Decl(*bound_head, signature);
-                if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
-=======
-                let fitted = SolverType::Decl(*bound_head, signature.into());
-                if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
->>>>>>> origin/main
                     return false;
                 }
             }
