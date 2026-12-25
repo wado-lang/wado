@@ -1344,7 +1344,7 @@ pub fn walk_type<'ast, V: AstVisitor<'ast>>(v: &mut V, ty: &'ast Type) {
     match ty {
         Type::Named(t) => v.visit_id(t.id, t.span),
         Type::Generic(t) => {
-            v.visit_id(t.id, t.span);
+            v.visit_id(t.id, t.name_span);
             for a in &t.args {
                 v.visit_type(a);
             }
@@ -4109,6 +4109,12 @@ impl IdentExpr {
         })
     }
 
+    /// The node spelling what the path names, its last segment or a bare name
+    /// itself: where the path's use→def edge is recorded.
+    pub fn name_id(&self) -> AstId {
+        self.segments.last().map_or(self.id, |segment| segment.id)
+    }
+
     /// The segment naming the path's *owner*: `Color` in `Color::Red` and in
     /// `ns::Color::Red` — the one before the member, so a namespace qualifier
     /// ahead of the owner does not stand in for it. `None` for a bare name,
@@ -4958,6 +4964,8 @@ impl NamedType {
 pub struct GenericType {
     pub id: AstId,
     pub name: String,
+    /// Span of just the name token. `span` covers the whole `Name<T>`.
+    pub name_span: Span,
     pub args: Vec<Type>,
     pub span: Span,
 }
@@ -5076,6 +5084,14 @@ pub struct AssocTraitBounds {
     pub span: Span,
 }
 
+/// An associated type as a trait bound names it: `Item` in `Holder<Item = T>`
+/// and in `Holder<Item: Ord>`.
+pub struct AssocName<'a> {
+    pub id: AstId,
+    pub name: &'a str,
+    pub span: Span,
+}
+
 /// A single trait bound on a generic parameter.
 /// Simple: `Ord`; with the trait's own arguments: `Add<String>`; with
 /// associated type bindings: `Builder<Output = T>`.
@@ -5152,6 +5168,47 @@ impl TraitBound {
                 .any(|bound| bound.names_self(projections))
     }
 
+<<<<<<< HEAD
+||||||| 0bbd649b136
+    /// Take on what `other`, a bound on the same trait at the same arguments,
+    /// says of the trait's associated types. The first pin of one stands.
+    pub fn absorb_members(&mut self, other: &Self) {
+        for pin in &other.assoc_types {
+            if !self.assoc_types.iter().any(|held| held.name == pin.name) {
+                self.assoc_types.push(pin.clone());
+            }
+        }
+        self.assoc_bounds.extend_from_slice(&other.assoc_bounds);
+    }
+
+=======
+    /// Take on what `other`, a bound on the same trait at the same arguments,
+    /// says of the trait's associated types. The first pin of one stands.
+    pub fn absorb_members(&mut self, other: &Self) {
+        for pin in &other.assoc_types {
+            if !self.assoc_types.iter().any(|held| held.name == pin.name) {
+                self.assoc_types.push(pin.clone());
+            }
+        }
+        self.assoc_bounds.extend_from_slice(&other.assoc_bounds);
+    }
+
+    /// Each associated type of its trait the bound names, to pin or to bound.
+    pub fn assoc_names(&self) -> impl Iterator<Item = AssocName<'_>> {
+        let pinned = self.assoc_types.iter().map(|assoc| AssocName {
+            id: assoc.id,
+            name: &assoc.name,
+            span: assoc.span,
+        });
+        let bounded = self.assoc_bounds.iter().map(|assoc| AssocName {
+            id: assoc.id,
+            name: &assoc.name,
+            span: assoc.span,
+        });
+        pinned.chain(bounded)
+    }
+
+>>>>>>> origin/main
     /// The bounds it puts on its trait's associated types.
     pub fn nested_bounds(&self) -> impl Iterator<Item = &Self> {
         self.assoc_bounds.iter().flat_map(|assoc| &assoc.bounds)
@@ -5226,6 +5283,7 @@ pub struct GenericParam {
     pub bounds: Vec<TraitBound>,
     /// Default type (e.g., `T = []` or `Effects = []`)
     pub default: Option<Type>,
+    /// Span of the name with what marks it, `..T` or `effect E`.
     pub span: Span,
 }
 

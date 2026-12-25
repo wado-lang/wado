@@ -15,8 +15,6 @@ mod rename;
 pub mod rpc;
 pub mod transport;
 
-use std::io::BufReader;
-
 use crate::Engine;
 use crate::server::dispatch::Lifecycle;
 use crate::server::rpc::{IncomingMessage, error_codes};
@@ -33,7 +31,7 @@ use crate::server::transport::ReadError;
 pub async fn run_stdio() -> i32 {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    let mut reader = BufReader::new(stdin.lock());
+    let mut reader = stdin.lock();
     let mut writer = stdout.lock();
     let mut engine = Engine::new();
     let mut lifecycle = Lifecycle::default();

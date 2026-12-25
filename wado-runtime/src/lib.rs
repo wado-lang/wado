@@ -44,10 +44,9 @@ fn linked_component(engine: &Engine) -> anyhow::Result<Component> {
     // the process and is never written.
     unsafe {
         let start = (&raw const wado_exe_component).cast_mut();
-        let memory = NonNull::slice_from_raw_parts(
-            NonNull::new(start).expect("a linked symbol is never null"),
-            wado_exe_component_len,
-        );
+        let memory = NonNull::new(start)
+            .expect("a linked symbol is never null")
+            .cast_slice(wado_exe_component_len);
         Ok(Component::deserialize_raw(engine, memory)?)
     }
 }
