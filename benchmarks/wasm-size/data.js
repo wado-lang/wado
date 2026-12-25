@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798213181765,
+  "lastUpdate": 1798214156103,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100641,6 +100641,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/886112a75eb320954af19a5377431415e7fbfefd"
         },
         "date": 1798213180886,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7742117c5deac3c1cff1fcee7a0d21d234d6fd20",
+          "message": "Merge pull request #3245 from wado-lang/loam-composite-operators\n\nfeat(loam): build graphs with batch, group and instance normalization, LogSoftmax and 12 other operators",
+          "timestamp": "2026-12-26T00:22:02+09:00",
+          "tree_id": "5599ff4fea81464f9492ee7edfcdb337e6425dfb",
+          "url": "https://github.com/wado-lang/wado/commit/7742117c5deac3c1cff1fcee7a0d21d234d6fd20"
+        },
+        "date": 1798214155429,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
