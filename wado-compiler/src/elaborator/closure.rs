@@ -295,11 +295,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         reason,
                     });
                 }
-                // A `&mut` is lent too: a copy of one is another owner of it.
-                let has_copy = !is_affine && !table.is_mut_ref(type_id);
                 let mode = if !binding.is_mut {
                     CaptureMode::Unchanging
-                } else if reason == Some(LendReason::Written) || !has_copy {
+                } else if reason == Some(LendReason::Written) || is_affine {
                     CaptureMode::Lent(table.make_mut_ref(type_id))
                 } else {
                     CaptureMode::Copied

@@ -1024,8 +1024,10 @@ assert count == 2;
 ```
 
 A write assigns the variable or a place in it, calls a `&mut self` method on it,
-or takes `&mut` of it. A variable of an [affine type](./spec-affine.md) has no
-copy, so a closure naming one is always lent it.
+or takes `&mut` of it. Handing on what a `&mut` lends is a write too: passing it
+where a `&mut` is expected, binding it by a `let` or a pattern, or looping over
+it. A variable of an [affine type](./spec-affine.md) has no copy, so a closure
+naming one is always lent it.
 
 A closure that is lent a variable cannot be kept. It is called, lent on, or
 bound directly by a `let`. It is an error to store it, return it or pass it by

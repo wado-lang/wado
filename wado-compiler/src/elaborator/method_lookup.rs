@@ -2383,6 +2383,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
+    /// Record what handing out `operand`, of type `ty`, writes. What takes a
+    /// `&mut` may write through it, so handing one on writes its place.
+    pub(super) fn record_handed_out(
+        &self,
+        operand: &ast::Expr,
+        ty: TypeId,
+        ctx: &mut FunctionContext,
+    ) {
+        if self.tysys.type_table.borrow().is_mut_ref(ty) {
+            self.record_write(operand, ctx);
+        }
+    }
+
     /// The immutable binding a place roots at. A reference step ends the walk;
     /// `&T` is [`Self::place_roots_at_immutable_ref`]'s to report.
     pub(super) fn place_roots_at_immutable_binding(

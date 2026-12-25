@@ -699,6 +699,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .get(&ast_id)
             .map_or(type_id, |conversion| conversion.literal_type);
         self.record_expression_type(ast_id, own_type);
+        if expected_type.is_some_and(|t| self.tysys.type_table.borrow().is_mut_ref(t)) {
+            self.record_handed_out(expr, own_type, ctx);
+        }
         if matches!(
             expr,
             Expr::Call(_)
@@ -1246,12 +1249,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let ty = self.apply_infer_holes(ty);
             if let Some(lend) = ctx.binding(&ident.name).and_then(|b| b.lent.clone()) {
                 self.check_lent(ident.id, ident.span, &lend, ctx);
-            }
-            // A `&mut` handed on is written through.
-            if self.tysys.type_table.borrow().is_mut_ref(ty)
-                && expected_type.is_some_and(|t| self.tysys.reference_mutability(t) != Some(false))
-            {
-                ctx.record_written(&ident.name);
             }
             return self.value_without_turbofish(ident, ty);
         }
@@ -3044,7 +3041,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut arm_bodies: Vec<(TypeId, Span)> = match_expr
             .arms
             .iter()
-            .map(|arm| self.resolve_match_arm(arm, scrutinee_type, ctx, expected_type))
+            .map(|arm| {
+                self.resolve_match_arm(arm, &match_expr.expr, scrutinee_type, ctx, expected_type)
+            })
             .collect();
         let expected_type = self.settled_result_expectation(expected_type);
 
@@ -3145,12 +3144,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_match_arm(
         &mut self,
         arm: &MatchArm,
+        scrutinee: &Expr,
         scrutinee_type: TypeId,
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> (TypeId, Span) {
         let ctx = &mut ctx.enter_scope();
-        self.resolve_if_pattern(&arm.pattern, scrutinee_type, ctx, arm.span);
+        self.resolve_if_pattern(&arm.pattern, scrutinee, scrutinee_type, ctx, arm.span);
         if let Some(g) = arm.guard.as_ref() {
             self.resolve_condition_expr(g, ctx);
         }

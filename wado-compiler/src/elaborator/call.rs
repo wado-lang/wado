@@ -47,6 +47,7 @@ use crate::elaborator::types::{RealTypeParams, VariantCaseData, VariantInfo};
 use crate::escape::bytes_value;
 use crate::marker::WRAP_IN_CASE;
 use crate::primitive::PrimitiveType;
+use crate::source_place::{Step, bases_through};
 use crate::syntax::BUILTIN_NAMESPACE;
 use crate::{Span, token};
 
@@ -782,7 +783,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span: ident.span,
                 });
             }
-        } else if !self.tysys.type_table.borrow().crosses_mut_ref(callee_type) {
+        } else if !self.callee_crosses_mut_ref(callee, callee_type) {
             return;
         } else if self.writes_through_shared_ref(callee_type, Some(callee)) {
             let _ = self.emit(TypeError::CannotMutate {
@@ -791,6 +792,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
         }
         self.record_write(callee, ctx);
+    }
+
+    /// Whether calling `callee`, of type `callee_type`, goes through a `&mut`,
+    /// one a written `*` crosses included: `(*f)()` calls what `f()` does.
+    fn callee_crosses_mut_ref(&self, callee: &Expr, callee_type: TypeId) -> bool {
+        let table = self.tysys.type_table.borrow();
+        let types = &self.sem.types.expression_types;
+        bases_through(callee, |step| step == Step::Deref)
+            .filter_map(|base| types.get(&base.id()).copied())
+            .chain([callee_type])
+            .any(|ty| table.crosses_mut_ref(ty))
     }
 
     /// Resolve a call's arguments, each pinning the variables of `inst` it
