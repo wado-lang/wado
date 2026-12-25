@@ -114,12 +114,13 @@ struct Member {
 
 impl Member {
     /// The associated types `fact` binds, at the declaration instance `ty`.
-    fn of_fact(fact: &Fact, ty: &SolverType) -> Vec<(AssocId, Self)> {
+    fn of_fact(program: &Program, fact: &Fact, ty: &SolverType) -> Vec<(AssocId, Self)> {
         let matched = || -> Vec<Option<SolverType>> {
             let SolverType::Decl(_, args) = ty else {
                 unreachable!("only a declaration's fact binds an associated type");
             };
-            args.iter().chain([ty]).cloned().map(Some).collect()
+            let args = args.iter().map(|arg| program.elements_held(arg));
+            args.chain([ty.clone()]).map(Some).collect()
         };
         fact.assoc
             .iter()
@@ -728,7 +729,7 @@ impl<'a> Query<'a> {
                     trait_,
                     structural: false,
                 }],
-                assoc: Member::of_fact(fact, ty),
+                assoc: Member::of_fact(program, fact, ty),
                 inherited: Inherited::Own,
             }));
         }
@@ -3416,6 +3417,25 @@ mod tests {
             })
         );
         assert_eq!(holds(&p, &Env::default(), &decl(I32), EQ), None);
+    }
+
+    /// A template writes a hole its field holds by `&` under a head of its own,
+    /// and `Holes` still names the hole.
+    #[test]
+    fn a_fact_reads_an_element_held_by_reference_as_the_element() {
+        let holes = AssocId(0);
+        let fact = Fact {
+            assoc: vec![(holes, SolverType::Tuple(vec![SolverType::Pack(0)]))],
+        };
+        let mut p = Builder::default().fact(LIST, EQ, fact).build();
+        p.held_by_ref = Some(POINT);
+        let held = SolverType::Decl(POINT, vec![decl(I32)]);
+        let ty = SolverType::Decl(LIST, vec![SolverType::Tuple(vec![held, decl(I32)])]);
+        let answer = holds(&p, &Env::default(), &ty, EQ).expect("the fact answers");
+        assert_eq!(
+            answer.assoc_at(holes, &[]),
+            Some(SolverType::Tuple(vec![decl(I32), decl(I32)]))
+        );
     }
 
     /// A fact is stated of a declaration and answers for every instance:
