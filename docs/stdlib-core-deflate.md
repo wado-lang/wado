@@ -147,7 +147,8 @@ passes `i32::MAX` it returns `i32::MAX`, the most any output can hold.
 Decodes the stream of `format` at the start of `input`, failing with
 `DeflateError::OutputExceedsMax` once the output would pass `max_output`. For
 `Format::Gzip` the stream is one member. What follows the stream is `rest`,
-for the caller to read on, ignore or refuse.
+for the caller to read on, ignore or refuse. A call copies all of `input`, so
+read many streams in a row with `decompress` or `InflateStream`.
 
 ### `pub fn decompress<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<ByteList, DeflateError>`
 
@@ -380,7 +381,8 @@ past the window a zlib header declares, where that is the smaller.
 
 Decodes as far as `input` allows. Output that would pass `max_output` in
 this call fails with `DeflateError::OutputExceedsMax`. An error loses
-what the call decoded.
+what the call decoded. A call's cost does not grow with the input past
+the stream's end, so input holding many streams may be handed on whole.
 
 #### `pub fn is_flushed(&self) -> bool`
 

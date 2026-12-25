@@ -183,6 +183,11 @@ A view an affine value's method returns
 [may refer into that value](./spec-affine.md#references-into-affine-values), so
 the caller could not read `rest` once it called `next_stream`.
 
+A caller may hand `update` all the input it has, though the stream ends early in
+it. The stream copies its input in pieces that start small and double, so a call
+costs in proportion to what the stream took. A gzip file of many short members
+then costs its size, not its square.
+
 `max_output` is per call rather than per stream, since a connection's stream has
 no end. A caller bounds a message by passing what the message has left.
 

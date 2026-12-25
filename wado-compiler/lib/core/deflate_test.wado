@@ -1106,6 +1106,28 @@ test "InflateStream reads gzip members one after another" {
     assert one.consumed + two.consumed == input.len();
 }
 
+// The test's timeout is what fails a cost per stream that grows with the input
+// after it.
+
+test "InflateStream reads many streams at their size, not its square" {
+    let member = compress(&([] as ByteList), Format::Gzip);
+    let count = 50000;
+    let mut input = ByteList::with_capacity(count * member.len());
+    for let _ of 0..<count {
+        input.extend(&member);
+    }
+    let mut inflate = InflateStream::new(Format::Gzip);
+    let mut at = 0;
+    let mut members = 0;
+    while at < input.len() {
+        at += inflate.update(input[at..<input.len()] as ByteSlice).unwrap().consumed;
+        assert inflate.is_finished();
+        inflate.next_stream();
+        members += 1;
+    }
+    assert members == count;
+}
+
 // A raw stream that copies 3 bytes from 3 back, in a container that says
 // nothing of its output: the match, not the trailer, is what must fail.
 

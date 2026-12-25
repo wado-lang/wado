@@ -1371,7 +1371,8 @@ pub struct Decoded {
 /// Decodes the stream of `format` at the start of `input`, failing with
 /// `DeflateError::OutputExceedsMax` once the output would pass `max_output`. For
 /// `Format::Gzip` the stream is one member. What follows the stream is `rest`,
-/// for the caller to read on, ignore or refuse.
+/// for the caller to read on, ignore or refuse. A call copies all of `input`, so
+/// read many streams in a row with `decompress` or `InflateStream`.
 pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, DeflateError> {
     let bytes = input.as_byte_slice();
     let linear = LinearArray::<u8>::of_bytes(bytes, 0, bytes.len());
@@ -3352,6 +3353,11 @@ pub affine struct InflateStream {
     failed: bool,
 }
 
+// How much input `InflateStream::update` copies at first: little beside the cost
+// of a stream however short, and all of most messages.
+
+global FIRST_PIECE: i32 = 1024;
+
 // What an `InflateStream` reads next.
 
 variant Part {
@@ -3402,40 +3408,57 @@ impl InflateStream {
 
     /// Decodes as far as `input` allows. Output that would pass `max_output` in
     /// this call fails with `DeflateError::OutputExceedsMax`. An error loses
-    /// what the call decoded.
+    /// what the call decoded. A call's cost does not grow with the input past
+    /// the stream's end, so input holding many streams may be handed on whole.
     pub fn update<B: AsByteSlice>(&mut self, input: B, max_output: i32 = i32::MAX) -> Result<Inflated, DeflateError>
         contract max_output >= 0
         contract !self.is_finished() && !self.is_failed()
     {
         let bytes = input.as_byte_slice();
-        let kept = self.unread.len();
-        let mut linear = LinearArray::<u8>::unwritten(kept + bytes.len());
-        linear.write_bytes(0, self.unread.as_byte_slice(), 0, kept);
-        linear.write_bytes(kept, bytes, 0, bytes.len());
-        self.state.next = 0;
-        self.state.end = linear.len();
-
         let start = self.output.len;
         self.output.allow(max_output);
-        let mut consumed = bytes.len();
+        // The stream may end anywhere in `input`, and what follows it comes back
+        // in a later call. So each piece is no larger than all before it, and a
+        // call copies in proportion to what the stream takes.
+        let mut consumed = 0;
+        loop {
+            let len = i32::min(i32::max(consumed, FIRST_PIECE), bytes.len() - consumed);
+            consumed += self.decode_piece(bytes, consumed, len)?;
+            if self.is_finished() || consumed == bytes.len() {
+                break;
+            }
+        }
+        let decoded = self.output.bytes.to_list_of::<u8>(start, self.output.len) as ByteList;
+        self.output.keep_window();
+        return Ok(Inflated { output: decoded, consumed });
+    }
+
+    // Decodes `bytes[at..<at + len]`, and returns how many of them the stream
+    // took: all, unless it ended.
+
+    fn decode_piece(&mut self, bytes: ByteSlice, at: i32, len: i32) -> Result<i32, DeflateError> {
+        let kept = self.unread.len();
+        let mut linear = LinearArray::<u8>::unwritten(kept + len);
+        linear.write_bytes(0, self.unread.as_byte_slice(), 0, kept);
+        linear.write_bytes(kept, bytes, at, len);
+        self.state.next = 0;
+        self.state.end = linear.len();
         match self.decode_parts(&linear) {
             Ok(_) => {
                 // What was kept was short of a whole field, header or symbol,
                 // so the stream ends past it.
-                consumed = self.state.next - kept;
                 self.unread = [];
+                return Ok(self.state.next - kept);
             },
             Err(_::TruncatedDeflateData) => {
                 self.unread = linear.to_list_of::<u8>(self.state.next, self.state.end) as ByteList;
+                return Ok(len);
             },
             Err(e) => {
                 self.failed = true;
                 return Err(e);
             },
         }
-        let decoded = self.output.bytes.to_list_of::<u8>(start, self.output.len) as ByteList;
-        self.output.keep_window();
-        return Ok(Inflated { output: decoded, consumed });
     }
 
     /// Whether the input so far ends where `DeflateStream::flush` ends: at a
