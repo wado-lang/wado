@@ -126,6 +126,14 @@ if [ ${#SERVER_KEYS[@]} -eq 0 ]; then
   exit 1
 fi
 
+# `wado serve` applies this profile, which no commit holds.
+case " ${SERVER_KEYS[*]} " in
+  *" wado "*)
+    echo "=== Recording app.wado's profile ==="
+    "$WADO_BIN" test --pgo app.wado
+    ;;
+esac
+
 server_name() {
   case "$1" in
     wado) echo "Wado (wado serve)" ;;

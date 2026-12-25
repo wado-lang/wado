@@ -26,14 +26,11 @@ mise run on-task-started
 
 ## Procedure
 
-1. Record the PGO profiles again first:
-   `tools/dev-bin.sh wado test --pgo benchmark package-gale-highlight-html`,
-   and commit the profiles it rewrites.
-2. Run `mise run benchmark-all` **three times**. Each run appends its records
+1. Run `mise run benchmark-all` **three times**. Each run appends its records
    to a file of its own, `benchmark/results/<time>.jsonl`, and names it on
    stderr. Which benchmarks run, and in what order, is `benchmark/mise.toml`'s
    `all` task.
-3. Run http-routing only when the user names it: its time is in the host, so a
+2. Run http-routing only when the user names it: its time is in the host, so a
    compiler change barely moves it, and its tables keep their last figures
    otherwise. It runs separately (needs `oha` + pinned cores):
    `SLICE=10 ROUNDS=3 SHAPES="1 4" mise run benchmark-http-routing`. It keeps
@@ -41,11 +38,11 @@ mise run on-task-started
    measures one worker shape per entry in `SHAPES`. Add `HEADROOM_CHECK=1` when
    `CONNECTIONS_PER_WORKER`, `OHA_CORE_COUNT` or `SHAPES` changed, to confirm
    `oha` was not the ceiling.
-4. Refresh the README Environment line versions: `mise exec -- node --version`,
+3. Refresh the README Environment line versions: `mise exec -- node --version`,
    `mise -C benchmark exec -- bun --version`, `rustc --version`,
    `cc --version | head -1`. `mise -C benchmark ls` names wasi-sdk, and wasmtime's
    version is the `vendor/wasmtime` workspace version.
-5. Rewrite the tables from the best of the three runs:
+4. Rewrite the tables from the best of the three runs:
    `mise run -C benchmark update-readme results/<run1>.jsonl results/<run2>.jsonl results/<run3>.jsonl`.
    It replaces each table between `<!-- BEGIN GENERATED: <id> -->` and
    `<!-- END GENERATED -->`, and the PGO table, choosing per row the run with
@@ -54,17 +51,18 @@ mise run on-task-started
    tables are written by hand: req/s (higher is better), one table per worker
    shape. An input size in the prose comes from the program's
    output, so compare each one with the run.
-6. wasm-size: `mise run report-wasm-size`, then update `wasm-size/README.md`.
+5. wasm-size: `mise run report-wasm-size`, then update `wasm-size/README.md`.
    `mise -C wasm-size ls` names Zig, and `moon version` names Moonbit.
-7. Compare every Wado row with the README's previous figure, and report the
+6. Compare every Wado row with the README's previous figure, and report the
    ones that moved by 5% or more. Investigate one only when the user asks
    ([PGO](#pgo) says how).
 
 ## PGO
 
 A Wado row in the procedure is a PGO build: `wado run` and `wado compile` apply
-the profile in the benchmark's `pgo/` by default. `benchmark-all` runs each one
-again as its `(no-pgo)` row, which `wado_rows` in `benchmark/wado.sh` records, and
+the profile in the benchmark's `pgo/` by default, and the harness records it
+just before the row, with the compiler that runs the row. `benchmark-all` runs
+each one again as its `(no-pgo)` row, which `wado_rows` in `benchmark/wado.sh` records, and
 the tables list both. http-routing has no such row, and the README says so.
 wasm-size has no profile, so a size change is the compiler's or the program's.
 
@@ -83,14 +81,12 @@ user asks about is attributed by an A/B in one session: the compiler that
 measured the README against this one, with `WADO_BIN` and `ab.wado` (see the
 `wado-performance` skill). If the verdict is `noise`, the A/B cannot tell the
 two apart, and there is nothing to attribute. Otherwise read the verdict on its `(no-pgo)` row. If that moved too, the
-compiler moved it apart from PGO. If not, PGO moved it: either the row's `pgo/`
-file, or how the compiler uses a profile, such as the thresholds in `pgo.rs` or
-the inliner's hot price. `git log` on each shows what changed, and when both
-did, isolate them before naming one. http-routing has no `(no-pgo)` row, so its
+compiler moved it apart from PGO. If not, PGO moved it: either the profile each
+arm recorded, or how the compiler uses one, such as the thresholds in `pgo.rs`
+or the inliner's hot price. No history holds the profiles, so record the row's
+with each arm and diff the two. `git log` shows what changed in the compiler.
+When both did, isolate them before naming one. http-routing has no `(no-pgo)` row, so its
 A/B, which `benchmark/http_routing/README.md` states, ends at the first verdict.
-
-`mise run update-baselines` records the profiles again, so a branch's
-profiles match its code once it goes up for review.
 
 ## Sweeping a compiler knob
 

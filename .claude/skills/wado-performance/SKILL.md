@@ -412,6 +412,8 @@ held back and printed with the failure, which keeps the sweep's own lines
 readable.
 
 ```sh
+set -e  # without the profiles the sweep would compare the wrong build
+scratchpad/wado-head test --pgo benchmark
 for f in benchmark/*/*.wado; do
   case "$f" in *_schema.wado) continue ;; esac
   world=
@@ -424,8 +426,8 @@ for f in benchmark/*/*.wado; do
 done
 ```
 
-The sweep compiles with each benchmark's profile, and `benchmark-all` also times
-the build without one. Run it again with `-f no-pgo` after `-O2` in both
+Both arms compile with the profiles the head arm just recorded, so a difference
+is the compiler's. `benchmark-all` also times the build without one. Run it again with `-f no-pgo` after `-O2` in both
 compiles: identical bytes under the profile say nothing about the build without
 it.
 
@@ -470,8 +472,7 @@ the tree stands.
 
 `mise run benchmark-stdlib-arms` builds one binary per arm, the branch's fork
 point as `benchmark-baseline` builds a baseline and `HEAD` in place, and prints
-the fork. It
-refuses to run over uncommitted edits under `lib/` or to the profiles. Toggling
+the fork. It refuses to run over uncommitted edits under `lib/`. Toggling
 `lib/` under the dev build instead (`git stash`) is no A/B, even for a quick
 reading.
 
@@ -479,32 +480,23 @@ Iterate on the build without a profile: time `wado run -O2 -f no-pgo` on each
 arm back to back, or read the `(no-pgo)` rows of a harness run. Never pass
 `-f no-pgo` through `WADO_BENCH_FLAGS`, which turns the row labelled PGO into a
 second no-pgo build. The PGO and `(no-pgo)` rows both decide, so the A/B that
-settles a change reads both, each arm under the profiles its own commit
-records. A profile keys a function by its body's hash, so a profile recorded for
-the other stdlib misses every function the change touched, and the arm it runs
-is neither build. So record
-`HEAD`'s profiles (`tools/dev-bin.sh wado test --pgo benchmark`), commit them,
-and restore each arm's before its round.
+settles a change reads both, each arm under the profile it records itself. A
+profile keys a function by its body's hash, so one recorded for the other stdlib
+misses every function the change touched, and the arm it runs is neither build.
+The harness records with `WADO_BIN` before each PGO row. Before timing an arm by
+hand, record with that arm (`<arm> test --pgo <program>`).
 
 ```sh
 set -e  # a failed build would leave an earlier A/B's binary as its arm
-fork=$(mise run benchmark-stdlib-arms)
-# The task refused untracked profiles, so any `clean` removes is the fork's.
-profiles_of() {
-  git restore --source="$1" --worktree -- 'benchmark/*.pgo'
-  git clean -fq -- 'benchmark/*.pgo'
-}
-trap 'profiles_of HEAD' EXIT
+mise run benchmark-stdlib-arms
 for r in 1 2 3; do
-  profiles_of "$fork"
   WADO_BIN="$PWD/scratchpad/wado-base" mise run benchmark-json-catalog
-  profiles_of HEAD
   WADO_BIN="$PWD/scratchpad/wado-head" mise run benchmark-json-catalog
 done
 ```
 
-Once the binaries exist, the tree supplies only the harness and the profiles,
-so a round costs what the benchmark costs. Rounds are cheap enough then to run
+Once the binaries exist, the tree supplies only the harness, so a round costs
+what the benchmark and its workload cost. Rounds are cheap enough then to run
 six or ten of them, which is what it takes to resolve a delta near 1% out of
 this row's spread.
 

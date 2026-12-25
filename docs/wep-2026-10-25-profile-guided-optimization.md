@@ -140,10 +140,15 @@ Only the entry's profile is read. A dependency's own `pgo/` is ignored, as Go
 ignores a non-main package's `default.pgo`: the entry's workloads already
 measure the dependency's code as the entry uses it.
 
-Every count moves when the code does, so `.gitattributes` marks a profile
-`linguist-generated -diff`, as it marks the repository's other generated files.
-A routine diff then skips it, and `git diff --text` shows it to a reader who
-wants it.
+Every count moves when the code does, so a package's `.gitattributes` can mark
+its profile `linguist-generated -diff`. A routine diff then skips it, and
+`git diff --text` shows it to a reader who wants it.
+
+This repository's benchmarks do not commit theirs. Nothing ships from a
+benchmark, so its profile has only the measurement to reach, and the tasks that
+measure record it first. Committed, the profiles changed with nearly every edit
+to the stdlib, and no one read the change: `benchmark/fuel.json` already states
+what it did to the programs.
 
 ### A profile names what it measured without machine paths
 
@@ -508,9 +513,9 @@ output at every level. It is a nightly campaign, not a gate.
    `-f no-pgo`, settle their defaults and that of
    `--optimize-predictable-branch-threshold`.
 8. [x] The random-profile differential test, as EMI's profile stage.
-9. [x] The `benchmark/` pilot. Each benchmark gains a workload and a committed
-   profile, `http_routing` a test to carry it first, and a table compares the
-   three builds the flags give.
+9. [x] The `benchmark/` pilot. Each benchmark gains a workload and a profile,
+   `http_routing` a test to carry it first, and a table compares the three
+   builds the flags give.
 10. [ ] The design weighed against LLVM, GCC and Go. Each option below is
     measured on the pilot's table, then adopted, or recorded as a known gap
     with what it lost to. These are options, not the decision.

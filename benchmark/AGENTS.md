@@ -22,12 +22,15 @@ run unguarded.
 Report a change between two measurements with an improvement as `+%` and a
 regression as `-%`, whichever way the raw number moved.
 
-Each benchmark's `#[workload]` test trains the profile in its `pgo/`.
-`mise run update-fuel` records them again before it measures fuel: a profile
-keys each function by its body's hash, so editing one drops its counts until
-then. CI's `tidy` job runs it on every pull request, and in a clone that ran
-`mise run setup-git` a merge takes the other side's copy of both rather than
-conflict. GitHub's own merge uses no such driver.
+Each benchmark's `#[workload]` test trains the profile in its `pgo/`, which git
+ignores. Every task that measures records the profiles first, with the compiler
+it measures. A bare `wado run` or `wado test` records nothing: it applies
+whatever profile an earlier run left, or none. So record first
+(`wado test --pgo benchmark`), or pass `-f no-pgo`.
+
+CI's `tidy` job runs `mise run update-fuel` on every pull request, and in a
+clone that ran `mise run setup-git` a merge takes the other side's copy of
+`fuel.json` rather than conflict. GitHub's own merge uses no such driver.
 
 Read the `wado-performance` skill before measuring a change, and its section
 "A/B-ing a stdlib change" before comparing two versions of `wado-compiler/lib`.

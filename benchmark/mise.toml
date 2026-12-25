@@ -26,10 +26,12 @@
 # the native rows beside them run without a sandbox to guard.
 #
 # Every row runs at the 256 MiB default GC heap. Each benchmark's task times
-# Wado twice, with and without the recorded profile (`wado_rows` in `wado.sh`).
+# Wado twice, with a profile it records first and without one (`wado_rows` in
+# `wado.sh`).
 #
-# `row`, `wado_row` and `wado_rows` name each row and append its records to the
-# run's results file, which `tools/` reads; the README's table names them.
+# `row`, `wado_row`, `pgo_row` and `wado_rows` name each row and append its
+# records to the run's results file, which `tools/` reads; the README's table
+# names them.
 
 [settings]
 lockfile = true
@@ -381,7 +383,7 @@ while IFS='|' read -r f impl; do
         done
         [ -n "$keep" ] || continue
     fi
-    wado_row "$impl" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$f" </dev/null
+    pgo_row "$impl" "$f" </dev/null
 done <<<"$ROWS"
 """
 
@@ -399,6 +401,7 @@ run = """
 rm -f mandelbrot/*.wasm sieve/*.wasm zlib/zlib_c.wasm
 rm -f mandelbrot/mandelbrot_c sieve/sieve_c
 rm -f fts/fts_c fts/fts_rs microgpt/microgpt_rs
+rm -rf */pgo ../package-gale-highlight-html/pgo
 rm -rf zlib/target json_twitter/target json_canada/target json_catalog/target cbor/target syntax_highlight/target
 rm -rf cbor/node_modules cbor/package-lock.json
 rm -rf syntax_highlight/node_modules syntax_highlight/package-lock.json

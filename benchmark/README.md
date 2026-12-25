@@ -475,7 +475,8 @@ HTTP routing needs `oha` and Bun, and is measured separately
 ## Profile-Guided Optimization
 
 A Wado build applies the profile each benchmark's `#[workload]` recorded into
-its `pgo/`. The table below compares that build with `-f no-pgo`, which ignores
+its `pgo/`. No profile is committed: each `mise` task records the ones it needs
+before it measures. The table below compares that build with `-f no-pgo`, which ignores
 the profile and keeps the source's `cold_path()` markers. `+` means the PGO
 build is faster.
 
@@ -484,6 +485,7 @@ The PGO build's fuel at `-O2` is in [`fuel.json`](./fuel.json), which
 run per build settles it, and a flag measures the other:
 
 ```sh
+wado test --pgo benchmark   # record the profiles
 wado test -O2 --allocator freelist --report-fuel --test-name fuel benchmark            # PGO
 wado test -O2 --allocator freelist --report-fuel --test-name fuel -f no-pgo benchmark
 ```

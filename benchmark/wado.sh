@@ -79,14 +79,36 @@ wado_row() {
     recorded "$1" true "${@:2}"
 }
 
-# One benchmark's two Wado rows: `$1` with its recorded profile, and again
-# without one, which is how the C and Rust rows beside it are built.
+# Records the profile a build of `$1` applies. The compiler that runs the row
+# records it, since a profile fits only the stdlib it was recorded with.
+# `wado test --pgo` takes a package whole, and a program in none by its file.
+record_profile() {
+    local target=$1 dir
+    dir=$(dirname "$1")
+    while [ "$dir" != . ] && [ "$dir" != .. ]; do
+        if [ -e "$dir/wado.toml" ]; then
+            target=$dir
+            break
+        fi
+        dir=$(dirname "$dir")
+    done
+    wado test --pgo "$target"
+}
+
+# One row of Wado with its profile, just recorded: `pgo_row <impl> <file>`.
+pgo_row() {
+    record_profile "$2"
+    wado_row "$1" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$2"
+}
+
+# One benchmark's two Wado rows: `$1` with its profile, and again without one,
+# which is how the C and Rust rows beside it are built.
 wado_rows() {
     local plain
     case $1 in
     *\)) plain="${1%)}, no-pgo)" ;;
     *) plain="$1 (no-pgo)" ;;
     esac
-    wado_row "$1" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$2"
+    pgo_row "$1" "$2"
     wado_row "$plain" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS -f no-pgo "$2"
 }

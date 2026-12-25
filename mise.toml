@@ -42,12 +42,13 @@ mise install
 mise run setup-git
 """
 
-# `.gitattributes` names this driver for the files CI's tidy job records again,
-# so a merge takes the other side's copy rather than stopping on a conflict that
-# only recording again resolves. Git keeps a driver in its config, not in the
-# tree, and merges with conflict markers where none is configured.
+# `.gitattributes` names this driver for the fuel baseline, which CI's tidy job
+# records again, so a merge takes the other side's copy rather than stopping on
+# a conflict that only recording again resolves. Git keeps a driver in its
+# config, not in the tree, and merges with conflict markers where none is
+# configured.
 [tasks.setup-git]
-description = "Configure the git merge driver the regenerated baselines use"
+description = "Configure the git merge driver the fuel baseline uses"
 run = "git config merge.regenerated.driver 'cp %B %A'"
 
 [tasks.on-task-done]
@@ -469,11 +470,9 @@ mise run test-stdlib "${1:-O2}" \
 """
 
 # Both baselines move with the compiler and the stdlib, so one task rewrites
-# them, and a branch reaching either commits both. The profiles go first: a
-# profile keys each function by its body's hash, so an edited function's is
-# dropped until recorded again, and the fuel benchmarks compile with them.
+# them, and a branch reaching either commits both.
 [tasks.update-baselines]
-description = "Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks), after recording the benchmarks' profiles again"
+description = "Rewrite the baselines CI holds a pull request to: tools/stdlib-coverage.json (what the stdlib tests leave unrun) and benchmark/fuel.json (the fuel benchmarks)"
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
@@ -482,16 +481,11 @@ cp build/coverage/baseline.json tools/stdlib-coverage.json
 mise run update-fuel
 """
 
-# Split from the coverage baseline, which a change answers for: these only
-# record what the code does, so CI's tidy job runs this on every pull request.
+# Split from the coverage baseline, which a change answers for: this only
+# records what the code does, so CI's tidy job runs this on every pull request.
 [tasks.update-fuel]
-description = "Record the benchmarks' profiles (pgo/*.pgo) again, then rewrite benchmark/fuel.json"
-run = """
-#!/usr/bin/env bash
-set -xe -o pipefail
-tools/dev-bin.sh wado test --pgo benchmark package-gale-highlight-html
-./tools/exclusive.sh test-fuel node benchmark/fuel.ts write
-"""
+description = "Measure the `test \"fuel\"` regions of benchmark/ at -O2, and rewrite benchmark/fuel.json"
+run = "./tools/exclusive.sh test-fuel node benchmark/fuel.ts write"
 
 [tasks.test-log-levels]
 description = "Run the core:log tier tests at one optimization level, each file at the tier-1 level it needs"
@@ -1148,10 +1142,9 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The A/B runs each arm under the profiles its commit records, so HEAD's arm
-# must be HEAD, and restoring those profiles must not discard new ones.
-if [ -n "$(git status --porcelain -- wado-compiler/lib 'benchmark/*.pgo')" ]; then
-    echo "commit wado-compiler/lib and the benchmark profiles first" >&2
+# HEAD's arm embeds `lib/` as the tree holds it, so the tree must be HEAD's.
+if [ -n "$(git status --porcelain -- wado-compiler/lib)" ]; then
+    echo "commit wado-compiler/lib first" >&2
     exit 1
 fi
 git fetch -q origin main
