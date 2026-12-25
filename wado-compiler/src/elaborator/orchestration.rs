@@ -16,7 +16,7 @@ use crate::ast::{
 };
 use crate::bail_with;
 use crate::builtin_registry::BuiltinRegistry;
-use crate::compiler_host::{Code, CompilerHost, DiagnosticSpan};
+use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
 use crate::coverage::{CoverageMap, CoverageScope};
@@ -1137,8 +1137,25 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 .borrow_mut()
                                 .mark_hostless_resource(def, resource_decl.droppable());
                         }
-                        if let Some(cm_name) = resource_decl.drop_cm_name() {
-                            type_table.borrow_mut().record_resource_drop(def, cm_name);
+                        match resource_decl.drop_cm_name() {
+                            Ok(Some(cm_name)) => {
+                                type_table.borrow_mut().record_resource_drop(def, cm_name);
+                            }
+                            Ok(None) => {}
+                            Err(unknown) => {
+                                let _ = logger.error_in(
+                                    module_source,
+                                    Diagnostic {
+                                        severity: Severity::Error,
+                                        code: Code::AttrMisuse,
+                                        message: format!(
+                                            "`{}` ends no handle, so `drop` cannot bind it",
+                                            unknown.cm_name
+                                        ),
+                                        span: Some(DiagnosticSpan::from_span(&unknown.span, None)),
+                                    },
+                                );
+                            }
                         }
                         // A static is not inherited, so it shadows nothing.
                         resource_method_names.insert(

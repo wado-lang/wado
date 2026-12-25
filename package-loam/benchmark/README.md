@@ -90,11 +90,11 @@ wado run-webgpu --dir ../example/gemma3-270m gemma3_270m/profile.wado q4
 
 ## Environment
 
-Wado 2026-11-17 (`-O2`), wasmtime 50.0.1, wgpu-core 29, onnxruntime 1.31.1 on
-CUDA 13.2.2 (cuBLAS 13.4.1.3), onnxruntime-node 1.31.1 on Node 26.13.0,
+Wado 2026-12-24 (`-O2`), wasmtime 52.0.1, wgpu-core 30, onnxruntime 1.31.1 on
+CUDA 13.2.2 (cuBLAS 13.4.1.3), onnxruntime-node 1.31.1 on Node 26.15.1,
 llama.cpp b12464, gcc 15.2.0 (`-O2`), AMD Ryzen 7 5700X (8 cores, 16 threads),
-NVIDIA GeForce RTX 4060 Ti (driver 595.99.02, Vulkan), Linux x86_64. `wado`
-and `wado-run-webgpu` were release builds. Each figure is the best of three
+NVIDIA GeForce RTX 4060 Ti (driver 595.112.07, Vulkan), Linux x86_64. `wado`
+and `wado-run-webgpu` were dev builds. Each figure is the best of three
 runs.
 
 ## GPT-2 (124M)
@@ -113,10 +113,10 @@ writer. I'm a writer. I'm a writer".
 
 | Implementation           |      Throughput |     ms/iter | vs best |
 | ------------------------ | --------------: | ----------: | ------- |
-| onnxruntime CUDA         | 380.94 tokens/s |   84.003 ms | 1.00x   |
-| **Loam** `WebGpuBackend` | 311.19 tokens/s |  102.832 ms | 1.22x   |
-| onnxruntime WebGPU       |  52.07 tokens/s |  614.575 ms | 7.32x   |
-| **Loam** `CpuBackend`    |   7.55 tokens/s | 4237.188 ms | 50.44x  |
+| onnxruntime CUDA         | 377.88 tokens/s |   84.682 ms | 1.00x   |
+| **Loam** `WebGpuBackend` | 292.62 tokens/s |  109.359 ms | 1.29x   |
+| onnxruntime WebGPU       |  48.58 tokens/s |  658.667 ms | 7.78x   |
+| **Loam** `CpuBackend`    |   7.57 tokens/s | 4229.074 ms | 49.94x  |
 
 <!-- END GENERATED -->
 
@@ -147,12 +147,12 @@ picks other tokens from the 19th on.
 
 | Implementation                  |      Throughput |      ms/iter | vs best |
 | ------------------------------- | --------------: | -----------: | ------- |
-| **Loam** `WebGpuBackend` decode | 295.50 tokens/s |   108.291 ms | 1.00x   |
-| llama.cpp Vulkan                | 264.95 tokens/s |   120.778 ms | 1.12x   |
-| **Loam** `WebGpuBackend`        | 259.84 tokens/s |   123.151 ms | 1.14x   |
-| onnxruntime CUDA                | 155.15 tokens/s |   206.249 ms | 1.90x   |
-| onnxruntime WebGPU              | 107.12 tokens/s |   298.743 ms | 2.76x   |
-| **Loam** `CpuBackend`           |   3.04 tokens/s | 10526.001 ms | 97.20x  |
+| **Loam** `WebGpuBackend` decode | 283.96 tokens/s |   112.691 ms | 1.00x   |
+| llama.cpp Vulkan                | 264.23 tokens/s |   121.107 ms | 1.07x   |
+| **Loam** `WebGpuBackend`        | 236.46 tokens/s |   135.331 ms | 1.20x   |
+| onnxruntime CUDA                | 161.87 tokens/s |   197.690 ms | 1.75x   |
+| onnxruntime WebGPU              | 108.33 tokens/s |   295.393 ms | 2.62x   |
+| **Loam** `CpuBackend`           |   3.10 tokens/s | 10309.894 ms | 91.49x  |
 
 <!-- END GENERATED -->
 
@@ -209,12 +209,12 @@ both exports.
 
 | Implementation                          |      Throughput |    ms/iter | vs best |
 | --------------------------------------- | --------------: | ---------: | ------- |
-| **Loam** `WebGpuBackend` decode `q4`    | 487.80 tokens/s |  65.600 ms | 1.00x   |
-| llama.cpp Vulkan `Q4_0`                 | 363.49 tokens/s |  88.035 ms | 1.34x   |
-| llama.cpp Vulkan `Q4_1`                 | 360.62 tokens/s |  88.735 ms | 1.35x   |
-| **Loam** `WebGpuBackend` decode `q4f16` | 338.58 tokens/s |  94.511 ms | 1.44x   |
-| onnxruntime WebGPU `q4`                 | 174.58 tokens/s | 183.299 ms | 2.79x   |
-| onnxruntime WebGPU `q4f16`              | 139.89 tokens/s | 228.754 ms | 3.49x   |
+| **Loam** `WebGpuBackend` decode `q4`    | 464.29 tokens/s |  68.922 ms | 1.00x   |
+| **Loam** `WebGpuBackend` decode `q4f16` | 411.08 tokens/s |  77.845 ms | 1.13x   |
+| llama.cpp Vulkan `Q4_0`                 | 363.89 tokens/s |  87.939 ms | 1.28x   |
+| llama.cpp Vulkan `Q4_1`                 | 358.34 tokens/s |  89.302 ms | 1.30x   |
+| onnxruntime WebGPU `q4`                 | 162.05 tokens/s | 197.476 ms | 2.87x   |
+| onnxruntime WebGPU `q4f16`              | 120.70 tokens/s | 265.122 ms | 3.85x   |
 
 <!-- END GENERATED -->
 
@@ -246,13 +246,9 @@ the first 8 that `example/gpt-oss-20b/generate.json` records.
 
 | Implementation                         |     Throughput |     ms/iter | vs best |
 | -------------------------------------- | -------------: | ----------: | ------- |
-| llama.cpp Vulkan, 10 layers on the CPU | 40.22 tokens/s |  795.604 ms | 1.12x   |
-| llama.cpp Vulkan, 14 layers on the CPU | 33.25 tokens/s |  962.440 ms | 1.35x   |
-| llama.cpp Vulkan, 24 layers on the CPU | 22.43 tokens/s | 1426.408 ms | 2.01x   |
-| **Loam** `WebGpuBackend`               | 44.99 tokens/s |  711.242 ms | 1.00x   |
+| **Loam** `WebGpuBackend`               | 43.90 tokens/s |  728.918 ms | 1.00x   |
+| llama.cpp Vulkan, 10 layers on the CPU | 40.31 tokens/s |  793.843 ms | 1.09x   |
+| llama.cpp Vulkan, 14 layers on the CPU | 33.12 tokens/s |  966.227 ms | 1.33x   |
+| llama.cpp Vulkan, 24 layers on the CPU | 22.20 tokens/s | 1441.538 ms | 1.98x   |
 
 <!-- END GENERATED -->
-
-These figures are the best of three runs of `mise run gpt-oss-20b`:
-llama.cpp's measured on 2026-12-08, and Loam's with the dev builds of `wado`
-and `wado-run-webgpu` it uses, of Wado 2026-12-10.
