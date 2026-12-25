@@ -947,7 +947,7 @@ fn typed_results(
                 element(0),
             ]);
         },
-        Scatter(fold) => {
+        Scatter(by) => {
             index_operand(operation, 1, &scope.elements)?;
             let [data, indices, updates] = [
                 operand(0),
@@ -963,9 +963,9 @@ fn typed_results(
             for let [i, axis] of written.into_iter().enumerate() {
                 agree_at(origin, &axis, &updates.axes[i], &mut scope.owed, &mut scope.axes)?;
             }
-            let held = [operation.operands[0], operation.operands[2]] as List<String>;
-            let computes = if fold matches { Some(_) } { Computes::Numbers } else { Computes::Anything };
-            Result::Ok([data, shared_element(origin, &held, &scope.elements, computes)?]);
+            let combined = [operation.operands[0], operation.operands[2]] as List<String>;
+            let computes = if by matches { Some(_) } { Computes::Numbers } else { Computes::Anything };
+            Result::Ok([data, shared_element(origin, &combined, &scope.elements, computes)?]);
         },
         RunningSum(_) => Result::Ok([
             operand(0),
