@@ -15,7 +15,7 @@ use cranelift_entity::EntityRef;
 use super::value_copy::mutation::{Witness, expr_witnesses};
 use crate::hashmap;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::nir::{FuncId, NirBinaryOp, NirLocal, NirUnaryOp};
+use crate::nir::{FuncId, NirBinaryOp, NirFunction, NirLocal, NirUnaryOp};
 use crate::nir_arena::{
     BlockId, Body, ExprId, ExprKind, ExprNode, NodeRef, Operand, PatId, PatKind, StmtId, StmtKind,
 };
@@ -1146,42 +1146,53 @@ pub(super) fn unreached_through<'a, Callees: IntoIterator<Item = &'a FuncId>>(
     reached.into_iter().map(|reached| !reached).collect()
 }
 
-/// What one body calls.
+/// What one body runs cold, and what it calls.
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct CalleeHeat {
+pub(super) struct BodyHeat {
+    /// Every expression in a cold run.
+    pub(super) cold: IndexSet<ExprId>,
     /// The callee of each call site.
     sites: Vec<FuncId>,
     /// The callees of the sites no cold marker covers.
-    pub(super) hot: IndexSet<FuncId>,
+    pub(super) hot_callees: IndexSet<FuncId>,
 }
 
-impl CalleeHeat {
-    /// What `body` calls, where `cold` is every expression in a cold run.
-    pub(super) fn of(body: &Body, cold: &IndexSet<ExprId>) -> Self {
-        let mut callees = Self::default();
+impl BodyHeat {
+    pub(super) fn of(func: &NirFunction, markers: MarkerBuiltins) -> Self {
+        let Some(body) = func.body.as_ref().filter(|_| !func.is_dead) else {
+            return Self::default();
+        };
+        let cold = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
+        let mut sites = Vec::new();
+        let mut hot_callees = IndexSet::default();
         body.for_each_reachable_node(|node| {
             if let NodeRef::Expr(e) = node
                 && let ExprKind::Call { func_id, .. } = &body.exprs[e].kind
             {
-                callees.sites.push(*func_id);
+                sites.push(*func_id);
                 if !cold.contains(&e) {
-                    callees.hot.insert(*func_id);
+                    hot_callees.insert(*func_id);
                 }
             }
         });
-        callees
+        Self {
+            cold,
+            sites,
+            hot_callees,
+        }
     }
 }
 
-/// [`entry_functions`], with the call sites counted from `callees`.
-pub(super) fn entries_by_heat<'a>(
+/// [`entry_functions`], with the call sites counted from `heat`, which holds
+/// each function's by store position.
+pub(super) fn entries_by_heat(
     project: &NirPackage,
     live: &IndexSet<usize>,
-    callees: impl Fn(usize) -> &'a CalleeHeat,
+    heat: &[BodyHeat],
 ) -> Vec<usize> {
     let mut call_sites = vec![0usize; project.functions.len()];
     for &caller in live {
-        for callee in &callees(caller).sites {
+        for callee in &heat[caller].sites {
             call_sites[callee.index()] += 1;
         }
     }
@@ -1195,19 +1206,13 @@ pub(super) fn cold_functions_of(
     live: &IndexSet<usize>,
     markers: MarkerBuiltins,
 ) -> Vec<bool> {
-    let callees: Vec<CalleeHeat> = project
+    let heat: Vec<_> = project
         .functions
         .iter()
-        .map(|f| {
-            let f = f.borrow();
-            let Some(body) = f.body.as_ref().filter(|_| !f.is_dead) else {
-                return CalleeHeat::default();
-            };
-            CalleeHeat::of(body, &RareRuns::of(body, markers, Rarity::Cold).exprs(body))
-        })
+        .map(|f| BodyHeat::of(&f.borrow(), markers))
         .collect();
-    let entries = entries_by_heat(project, live, |caller| &callees[caller]);
-    unreached_through(project, &entries, |caller| &callees[caller].hot)
+    let entries = entries_by_heat(project, live, &heat);
+    unreached_through(project, &entries, |caller| &heat[caller].hot_callees)
 }
 
 /// [`is_pure_expr`] for an operand: a promoted constant is pure.

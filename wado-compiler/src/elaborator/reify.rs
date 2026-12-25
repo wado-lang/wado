@@ -133,6 +133,44 @@ impl Default for TemplatePieces {
     }
 }
 
+/// An `assert`'s failure report: a text, then slots already rendered, each with
+/// the text after it. One template over every slot would mint a type and its
+/// functions per list of slot types, nearly one per assertion.
+#[derive(Default)]
+struct AssertReport {
+    head: String,
+    slots: Vec<(TirExpr, String)>,
+}
+
+impl AssertReport {
+    fn text(&mut self, text: &str) {
+        self.slots
+            .last_mut()
+            .map_or(&mut self.head, |(_, after)| after)
+            .push_str(text);
+    }
+
+    fn slot(&mut self, rendered: TirExpr) {
+        self.slots.push((rendered, String::new()));
+    }
+
+    /// The report as one string, `core:rt::assert_slot` joining the slots.
+    fn join(self, type_table: &TypeTable, string_type: TypeId, span: Span) -> TirExpr {
+        let literal = |text| TirExpr::new(TirExprKind::StringLiteral(text), string_type, span);
+        self.slots
+            .into_iter()
+            .fold(literal(self.head), |report, (rendered, after)| {
+                rt_call(
+                    type_table,
+                    CompilerItem::AssertSlot,
+                    vec![report, rendered, literal(after)],
+                    string_type,
+                    span,
+                )
+            })
+    }
+}
+
 /// The statements binding the holes a template literal cannot read where it
 /// stands, and the serial naming them.
 struct HoleBindings {
@@ -145,11 +183,6 @@ impl TemplatePieces {
         let [c, r] = self.segments.last_mut().expect("starts with one segment");
         c.push_str(cooked);
         r.push_str(raw);
-    }
-
-    /// Text that no source spelled, so it has no raw form of its own.
-    fn literal(&mut self, text: &str) {
-        self.text(text, text);
     }
 
     fn hole(&mut self, value: TirExpr, spec: Option<String>) {
@@ -3333,20 +3366,14 @@ impl<'a> Reify<'a> {
     /// A conditional slot's failure-message text, chosen in the cold branch so
     /// an unreached slot says so instead of quoting its zero value.
     fn assert_slot_text_let(
-        &mut self,
         render_index: u32,
         render_name: String,
         string_type: TypeId,
         seen_index: u32,
         seen_name: String,
-        value_ref: TirExpr,
-        inspect_spec: Option<String>,
+        rendered: TirExpr,
         span: Span,
-        ctx: &mut FunctionContext,
     ) -> TirStmt {
-        let mut pieces = TemplatePieces::default();
-        pieces.hole(value_ref, inspect_spec);
-        let rendered = self.reify_string_format(pieces, span, ctx);
         let marker = TirExpr::new(
             TirExprKind::StringLiteral(NOT_EVALUATED.to_string()),
             string_type,
@@ -3387,16 +3414,29 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// What a slot's `value` interpolates as, with its format spec: `Inspect`,
-    /// or `<moved>` where a move emptied the place. A variant spends null on a
-    /// case of its own, so only a struct or a resource is told apart.
+    /// `value` as the one hole of a template: its text under `spec`.
+    fn reify_hole(
+        &mut self,
+        value: TirExpr,
+        spec: Option<String>,
+        span: Span,
+        ctx: &mut FunctionContext,
+    ) -> TirExpr {
+        let mut pieces = TemplatePieces::default();
+        pieces.hole(value, spec);
+        self.reify_string_format(pieces, span, ctx)
+    }
+
+    /// The text a slot's `value` reports: its `Inspect`, or `<moved>` where a
+    /// move emptied the place. A variant spends null on a case of its own, so
+    /// only a struct or a resource is told apart.
     fn assert_slot_rendering(
         &mut self,
         value: TirExpr,
         string_type: TypeId,
         span: Span,
         ctx: &mut FunctionContext,
-    ) -> (TirExpr, Option<String>) {
+    ) -> TirExpr {
         let inspect_spec = FormatKind::Inspect.as_char().map(String::from);
         let can_be_moved = self.tysys.carries_affine(value.type_id) && {
             let tt = self.tysys.type_table.borrow();
@@ -3405,14 +3445,12 @@ impl<'a> Reify<'a> {
                 .is_none_or(|def| tt.variant_template_cases(def).is_none())
         };
         if !can_be_moved {
-            return (value, inspect_spec);
+            return self.reify_hole(value, inspect_spec, span, ctx);
         }
         let string = |kind| TirExpr::new(kind, string_type, span);
         let moved = builtin_call("is_moved", vec![value.clone()], TypeTable::BOOL);
-        let mut pieces = TemplatePieces::default();
-        pieces.hole(value, inspect_spec);
-        let inspected = self.reify_string_format(pieces, span, ctx);
-        let choice = string(TirExprKind::If {
+        let inspected = self.reify_hole(value, inspect_spec, span, ctx);
+        string(TirExprKind::If {
             condition: Box::new(moved),
             then_branch: TirBlock::new(
                 vec![TirStmt::new(
@@ -3425,46 +3463,7 @@ impl<'a> Reify<'a> {
                 vec![TirStmt::new(TirStmtKind::Expr(inspected), span)],
                 span,
             ))),
-        });
-        (choice, None)
-    }
-
-    /// The text of `pieces`, each hole rendered by itself and joined by
-    /// `core:rt::assert_slot`. One template over every hole would mint a type
-    /// and its functions per list of hole types, nearly one per assertion.
-    fn reify_assert_report(
-        &mut self,
-        pieces: TemplatePieces,
-        string_type: TypeId,
-        span: Span,
-        ctx: &mut FunctionContext,
-    ) -> TirExpr {
-        let TemplatePieces {
-            segments,
-            holes,
-            quote: _,
-        } = pieces;
-        let literal =
-            |text: String| TirExpr::new(TirExprKind::StringLiteral(text), string_type, span);
-        let mut texts = segments.into_iter().map(|[cooked, _]| cooked);
-        let mut report = literal(
-            texts
-                .next()
-                .expect("a template has one segment more than holes"),
-        );
-        for ((value, spec), after) in holes.into_iter().zip(texts) {
-            let mut slot = TemplatePieces::default();
-            slot.hole(value, spec);
-            let slot = self.reify_string_format(slot, span, ctx);
-            report = rt_call(
-                &self.tysys.type_table.borrow(),
-                CompilerItem::AssertSlot,
-                vec![report, slot, literal(after)],
-                string_type,
-                span,
-            );
-        }
-        report
+        })
     }
 
     /// Reify `assert cond[, msg];` into the power-assert expansion, from the
@@ -3591,7 +3590,7 @@ impl<'a> Reify<'a> {
             .parse_modules()
             .module_of_span(span, &self.current_module_source)
             .to_string();
-        let mut pieces = TemplatePieces::default();
+        let mut report = AssertReport::default();
         if assert_stmt.contract {
             // The call breaking the contract is to blame, so the clause reports
             // where it was called from.
@@ -3601,26 +3600,27 @@ impl<'a> Reify<'a> {
                 span,
             );
             let owner = contract_owner_name(&ctx.function_name);
-            pieces.literal(&format!("Contract of {owner} failed at "));
-            pieces.hole(
-                builtin_call(CONTRACT_SITE_INTRINSIC, vec![clause_site], string_type),
-                None,
-            );
+            report.text(&format!("Contract of {owner} failed at "));
+            report.slot(builtin_call(
+                CONTRACT_SITE_INTRINSIC,
+                vec![clause_site],
+                string_type,
+            ));
         } else {
             let function = &ctx.function_name;
-            pieces.literal(&format!("Assertion failed in {function} at {file}:{line}"));
+            report.text(&format!("Assertion failed in {function} at {file}:{line}"));
         }
         if let Some(msg) = &assert_stmt.message {
-            pieces.literal(": ");
+            report.text(": ");
             let msg_tir = self.reify_expr(msg, ctx, None);
-            pieces.hole(msg_tir, None);
+            report.slot(self.reify_hole(msg_tir, None, span, ctx));
         }
 
         let condition_source = info.as_ref().map_or_else(
             || unparse_expr_source(&assert_stmt.condition),
             |info| info.condition_source.clone(),
         );
-        pieces.literal(&format!("\ncondition: {condition_source}\n"));
+        report.text(&format!("\ncondition: {condition_source}\n"));
 
         let mut text_lets: Vec<TirStmt> = Vec::new();
         for (slot_idx, slot) in actx.slots.iter().enumerate() {
@@ -3630,7 +3630,7 @@ impl<'a> Reify<'a> {
             let Some(type_id) = slot.type_id else {
                 continue;
             };
-            pieces.literal(&format!("{}: ", slot.label));
+            report.text(&format!("{}: ", slot.label));
             let local_ref = match (&slot.place_expr, slot.local_index) {
                 (Some(place), _) => place.clone(),
                 (None, Some(local_index)) => TirExpr::new(
@@ -3644,39 +3644,35 @@ impl<'a> Reify<'a> {
                 (None, None) => continue,
             };
             local_ref.mark(|marks| marks.reported = true);
-            let (local_ref, inspect_spec) =
-                self.assert_slot_rendering(local_ref, string_type, span, ctx);
-            match slot.seen_local_index {
+            let rendered = self.assert_slot_rendering(local_ref, string_type, span, ctx);
+            report.slot(match slot.seen_local_index {
                 Some(seen_index) => {
                     let render_index = render_local_of[&slot_idx];
                     let render_name = assert_text_name(&slot.name);
-                    text_lets.push(self.assert_slot_text_let(
+                    text_lets.push(Self::assert_slot_text_let(
                         render_index,
                         render_name.clone(),
                         string_type,
                         seen_index,
                         assert_seen_name(&slot.name),
-                        local_ref,
-                        inspect_spec,
+                        rendered,
                         span,
-                        ctx,
                     ));
-                    let rendered = TirExpr::new(
+                    TirExpr::new(
                         TirExprKind::Local {
                             index: render_index,
                             name: render_name,
                         },
                         string_type,
                         span,
-                    );
-                    pieces.hole(rendered, None);
+                    )
                 }
-                None => pieces.hole(local_ref, inspect_spec),
-            }
-            pieces.literal("\n");
+                None => rendered,
+            });
+            report.text("\n");
         }
 
-        let report = self.reify_assert_report(pieces, string_type, span, ctx);
+        let report = report.join(&self.tysys.type_table.borrow(), string_type, span);
 
         // Emit `core:rt::assert_failed`, not `panic`: a distinct callee
         // lets `-f bare-asserts` (see `lower::bare_asserts`) replace assertion
