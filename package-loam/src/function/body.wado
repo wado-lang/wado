@@ -803,7 +803,7 @@ impl FunctionBody {
     /// Sets the element the body computes in by operand `index`'s: i64 for an
     /// integer, so its arithmetic stays exact and meets a folded integer, which
     /// is held in i64 whatever its type, and f32 for any other.
-    fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
+    internal fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
         self.computes_in(if decomposed.is_integer_operand(index) { ElementKind::I64 } else { ElementKind::F32 });
     }
 

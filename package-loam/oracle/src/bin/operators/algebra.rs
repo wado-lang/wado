@@ -98,48 +98,26 @@ fn einsums_in_other_elements(add: &mut impl FnMut(&str, Spec)) {
         )
         .out(INT64),
     );
-    let half =
-        |name: &'static str, back: &'static str| node("Cast", &[name], &[back], &[to(FLOAT16)]);
-    add(
-        "EinsumF16",
-        Spec::new(
-            &[("A", float(&[2, 3, 4])), ("B", float(&[2, 4, 5]))],
-            floated(vec![
-                half("A", "AH"),
-                half("B", "BH"),
-                node(
-                    "Einsum",
-                    &["AH", "BH"],
-                    &["M"],
-                    &[("equation", s("bij,bjk->bik"))],
-                ),
-            ]),
-        )
-        .opset(12),
-    );
+    let in_half = |equation: &str, operands: &[(&str, T)]| {
+        let halves: Vec<String> = operands.iter().map(|(n, _)| format!("{n}H")).collect();
+        let names: Vec<&str> = halves.iter().map(String::as_str).collect();
+        let mut nodes: Vec<_> = operands
+            .iter()
+            .zip(&names)
+            .map(|((n, _), half)| node("Cast", &[n], &[half], &[to(FLOAT16)]))
+            .collect();
+        nodes.push(node("Einsum", &names, &["M"], &[("equation", s(equation))]));
+        Spec::new(operands, floated(nodes)).opset(12)
+    };
+    let batches = [("A", float(&[2, 3, 4])), ("B", float(&[2, 4, 5]))];
+    add("EinsumF16", in_half("bij,bjk->bik", &batches));
     // The first two multiply past the largest half.
-    add(
-        "EinsumF16Three",
-        Spec::new(
-            &[
-                ("A", floats(&[2], &[512.0, 1.5])),
-                ("B", floats(&[2], &[256.0, -2.0])),
-                ("C", floats(&[2], &[0.0625, 0.5])),
-            ],
-            floated(vec![
-                half("A", "AH"),
-                half("B", "BH"),
-                half("C", "CH"),
-                node(
-                    "Einsum",
-                    &["AH", "BH", "CH"],
-                    &["M"],
-                    &[("equation", s("i,i,i->i"))],
-                ),
-            ]),
-        )
-        .opset(12),
-    );
+    let past = [
+        ("A", floats(&[2], &[512.0, 1.5])),
+        ("B", floats(&[2], &[256.0, -2.0])),
+        ("C", floats(&[2], &[0.0625, 0.5])),
+    ];
+    add("EinsumF16Three", in_half("i,i,i->i", &past));
 }
 
 fn determinants(add: &mut impl FnMut(&str, Spec)) {

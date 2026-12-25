@@ -19,7 +19,7 @@ struct Equation {
 
 /// `Einsum`, "output[output-term] = reduce-sum( input1[term1] * input2[term2]
 /// )": the operands multiplied two at a time, each axis summed as soon as neither
-/// a later operand nor the output names it. Floats compute in f32, rounded once.
+/// a later operand nor the output names it. The result is rounded once.
 internal fn einsum(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
@@ -31,17 +31,14 @@ internal fn einsum(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let equation = Equation::parsed(&written, &ranks).map_err(|reason| `${site}: ${reason}`)?;
     equation.fitted(decomposed)?;
     let integers = decomposed.is_integer_operand(0);
-    if !integers {
-        body.computes_in(ElementKind::F32);
-    }
+    body.computes_widened(decomposed, 0);
     let mut product: Option<Named> = null;
     for let [i, axes] of equation.operands.into_iter().enumerate() {
         let mut read = equation.output;
         for let later of equation.operands.into_iter().skip(i + 1) {
             read.extend(&later);
         }
-        let tensor = if integers { node.inputs[i] } else { body.cast(node.inputs[i]) };
-        let factor = diagonal(body, Named { tensor, axes });
+        let factor = diagonal(body, Named { tensor: body.cast(node.inputs[i]), axes });
         product = Option::Some(match &product {
             null => factor.summed(body, &read),
             Some(so_far) => {
@@ -52,7 +49,7 @@ internal fn einsum(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
         });
     }
     let y = product.unwrap().ordered(body, &equation.output);
-    body.output(if integers { y } else { body.binary(_::CastLike, &y, &node.inputs[0]) }, &node);
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
 
