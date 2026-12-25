@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798223567134,
+  "lastUpdate": 1798227798246,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -100773,6 +100773,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8385e04faf596742da46c2d0478638e96cccdcae"
         },
         "date": 1798223566411,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "505d5a055bd7169aa8e19ca5724af167a5bc6d88",
+          "message": "Merge pull request #3254 from wado-lang/loam-function-modules\n\nrefactor(loam): give each family of function operators a module of its own",
+          "timestamp": "2026-12-26T04:25:57+09:00",
+          "tree_id": "e56f367809829e5eae152711d805c4452b599db5",
+          "url": "https://github.com/wado-lang/wado/commit/505d5a055bd7169aa8e19ca5724af167a5bc6d88"
+        },
+        "date": 1798227797439,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
