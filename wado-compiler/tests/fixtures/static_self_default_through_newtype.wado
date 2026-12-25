@@ -1,0 +1,29 @@
+// A default of `Self` on a static a newtype inherits is the newtype, whether
+// the call writes the newtype's arguments or infers them.
+trait Named with () { fn id() -> i32; }
+
+struct Bx<A> { a: A }
+
+impl<A> Named for Bx<A> { fn id() -> i32 { return 1; } }
+
+impl<A> Bx<A> {
+    fn probe<U: Named = Self>(_a: A) -> i32 { return U::id(); }
+}
+
+type Same<A> = Bx<A>;
+impl<A> Named for Same<A> { fn id() -> i32 { return 2; } }
+
+type Listed<A> = Bx<List<A>>;
+impl<A> Named for Listed<A> { fn id() -> i32 { return 3; } }
+
+test {
+    assert Bx::<i32>::probe(1) == 1;
+    assert Bx::probe(1) == 1;
+    assert Same::<i32>::probe(1) == 2;
+    assert Same::probe(1) == 2;
+    assert Listed::<i32>::probe([1]) == 3;
+    assert Listed::probe([1 as i32]) == 3;
+}
+
+__DATA__
+{"test": {}}

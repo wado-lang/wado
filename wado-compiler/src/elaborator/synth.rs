@@ -317,7 +317,7 @@ fn condition_binding_names(condition: &ast::Condition) -> Vec<String> {
 /// of `param` already refused answers whatever stands there, as the argument's
 /// typecheck and the solver read it.
 pub(super) fn param_takes(tt: &TypeTable, param: TypeId, arg: TypeId) -> bool {
-    if param == arg {
+    if tt.same_type(param, arg) {
         return true;
     }
     if tt.mentions_error(param) {

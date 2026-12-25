@@ -1,0 +1,42 @@
+// An impl whose header bounds an associated type reaches no receiver whose
+// binding does not meet the bound: neither a type nor a projection.
+
+trait Mark with () { fn mark(&self) -> i32; }
+
+impl Mark for i32 { fn mark(&self) -> i32 { return *self; } }
+
+trait Holder with () {
+    type Item;
+    fn held(&self) -> Self::Item;
+}
+
+struct Good { n: i32 }
+
+impl Holder for Good { type Item = i32; fn held(&self) -> i32 { return self.n; } }
+
+struct Bad { s: String }
+
+impl Holder for Bad { type Item = String; fn held(&self) -> String { return self.s; } }
+
+trait Named with () { fn name(&self) -> i32; }
+
+impl<H: Holder<Item: Mark>> Named for H { fn name(&self) -> i32 { return self.held().mark(); } }
+
+trait Shelf with () {
+    type Slot: Holder;
+    fn slot(&self) -> Self::Slot;
+}
+
+fn through<S: Shelf>(s: &S) -> i32 { return s.slot().name(); }
+
+fn bounded<S: Shelf<Slot: Holder<Item = i32>>>(s: &S) -> i32 { return s.slot().name(); }
+
+export fn run() {
+    Good { n: 1 }.name();
+    Bad { s: "" }.name();
+}
+
+__DATA__
+{
+  "compile_error": ":30:45: analysis error: no method 'name' found on type 'S::Slot'; 36:5: no method 'name' found on type 'Bad'"
+}

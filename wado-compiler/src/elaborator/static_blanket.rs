@@ -14,8 +14,10 @@ use super::method_call::UnappliedStatic;
 use super::method_lookup::MethodInferenceInput;
 use super::method_lookup::settled_args;
 use super::sem::types::StaticMethodDispatch;
+use super::sig::HeaderFill;
 use super::sig::MethodSig;
 use super::sig::Param;
+use super::solver_bridge::ImplAsk;
 use super::static_call::ReceiverId;
 use super::static_call::StaticLookup;
 use super::static_call::StaticQuery;
@@ -88,9 +90,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     })
             })
             .filter(|(blanket, _)| {
-                let slots = self.blanket_block_slots(blanket.def, receiver_type_id, &[]);
+                let fill = self.blanket_fill(blanket.def, receiver_type_id);
                 self.tysys
-                    .unmet_slot_bound(&self.annotate_ctx, blanket.def, &slots, Unsettled::MayHold)
+                    .unmet_slot_bound(&self.annotate_ctx, blanket.def, &fill, Unsettled::MayHold)
                     .is_none()
             })
             .filter_map(|(blanket, sig)| Some((self.blanket_static(blanket)?, sig)))
@@ -187,6 +189,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
+    /// What `receiver_type_id` alone settles the blanket's header to.
+    fn blanket_fill(&self, blanket: DefId, receiver_type_id: TypeId) -> HeaderFill {
+        let slots = self.blanket_block_slots(blanket, receiver_type_id, &[]);
+        self.tysys
+            .header_fill(blanket, ImplAsk::receiver(receiver_type_id), slots)
+    }
+
     /// The blanket's block parameters `receiver_type_id` settles: by itself,
     /// or by the one impl it has of a bound reading them (`A` in
     /// `impl<A, T: Src<A>> Tag<A> for T`, where it is a `Src` once).
@@ -195,16 +204,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         blanket: DefId,
         receiver_type_id: TypeId,
     ) -> TypeArgMap {
-        let mut settled = self.blanket_block_slots(blanket, receiver_type_id, &[]);
-        let open = self.mint_trait_arg_slots(blanket, &settled);
+        let settled = self.blanket_fill(blanket, receiver_type_id);
+        let open = self.mint_trait_arg_slots(blanket, settled.slots());
+        let mut slots = settled.slots().clone();
         self.settle_open_slots_by_sole_impl(blanket, &settled, &open);
         for (slot, var) in open {
             let answer = self.apply_infer_holes(var);
             if !self.tysys.type_table.borrow().is_infer_var(answer) {
-                settled.insert(slot, answer);
+                slots.insert(slot, answer);
             }
         }
-        settled
+        slots
     }
 
     /// [`Self::blanket_static_in`] for the blanket a resolution picked, at
@@ -328,7 +338,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             // One the call typed its arguments without is solved from them
             // now, as the method's own slots are below.
-            let (_, owners) = self.sig_slots(&sig);
+            let owners = self.slot_decls(&sig);
             let (open_slots, open_params): (Vec<TypeId>, Vec<ast::GenericParam>) =
                 sig.decl.type_params[..sig.declaring_split()]
                     .iter()
@@ -379,25 +389,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } else {
             Vec::new()
         };
-        let block_slots = self.blanket_block_slots(blanket_def, receiver_type_id, &trait_args);
+        let from_receiver = self.blanket_fill(blanket_def, receiver_type_id);
+        let fill = from_receiver.with_slots(self.blanket_block_slots(
+            blanket_def,
+            receiver_type_id,
+            &trait_args,
+        ));
         if sets_params {
-            let from_receiver = self.blanket_block_slots(blanket_def, receiver_type_id, &[]);
-            let from_trait_args: TypeArgMap = block_slots
+            let from_trait_args: TypeArgMap = (fill.slots())
                 .iter()
-                .filter(|(slot, _)| !from_receiver.contains_key(*slot))
+                .filter(|(slot, _)| !from_receiver.slots().contains_key(*slot))
                 .map(|(&slot, &arg)| (slot, arg))
                 .collect();
             self.owe_trait_arg_bounds(blanket_def, &from_receiver, &from_trait_args, span);
         }
-        let (param_types, return_type) = self.blanket_static_in(blanket_def, method, &block_slots);
+        let (param_types, return_type) = self.blanket_static_in(blanket_def, method, fill.slots());
         // The template is written against the blanket parameter, which the
         // monomorphizer binds to the receiver. A default and a bound of the
         // method read the block's parameters as the call solved them.
-        let frame = SettledFrame::of_block(
-            &mut self.tysys.type_table.borrow_mut(),
-            blanket_def,
-            &block_slots,
-        );
+        let frame =
+            SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), blanket_def, &fill);
         let impl_args = self.tysys.frame_args(trait_decl, &frame);
 
         let mut written = method_type_args.to_vec();
@@ -439,7 +450,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     {
                         return answer;
                     }
-                    let at_receiver = self.substitute_map_in_frame(&block_slots, slot);
+                    let at_receiver = self.substitute_map_in_frame(fill.slots(), slot);
                     if at_receiver == slot {
                         var
                     } else {
@@ -570,9 +581,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (param_types, return_type) = self.blanket_static_in(blanket, method_name, &settled);
         let sig = self.picked_blanket_sig(blanket, method_name);
         let split = sig.declaring_split();
-        let (names, owners) = self.sig_slots(&sig);
-        assert!(
-            names.len() == sig.decl.type_params.len() && owners.len() == names.len(),
+        let owners = self.slot_decls(&sig);
+        assert_eq!(
+            owners.len(),
+            sig.decl.type_params.len(),
             "a signature's slots and their declarations are parallel"
         );
         let open: Vec<bool> = sig
@@ -593,16 +605,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect(),
             declaring_slot_count: (0..split).filter(kept).count(),
             return_type: Some(return_type),
-            slot_decls: (
-                (0..open.len())
-                    .filter(kept)
-                    .map(|index| names[index].clone())
-                    .collect(),
-                (0..open.len())
-                    .filter(kept)
-                    .map(|index| owners[index].clone())
-                    .collect(),
-            ),
+            slot_decls: (0..open.len())
+                .filter(kept)
+                .map(|index| owners[index].clone())
+                .collect(),
             trait_frame: (sig.trait_frame.iter())
                 .map(|(&param, &arg)| (param, self.substitute_map_in_frame(&settled, arg)))
                 .collect(),
@@ -636,7 +642,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let [(_, sig)] = &admitting[..] else {
             return None;
         };
-        Some(CalleeSignature::of_method(sig, self.sig_slots(sig)))
+        Some(CalleeSignature::of_method(sig, self.slot_decls(sig)))
     }
 
     /// Each value blanket supplying a static `method_name`, with its signature.

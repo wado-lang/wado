@@ -431,7 +431,7 @@ fn is_variadic(target: &SolverType) -> bool {
 #[cfg(test)]
 mod tests {
     use super::super::program::{
-        ArgDefault, AssocId, ImplDef, ImplId, ImplOrigin, ModuleScope, ParamBound, ParamDef, Pin,
+        ArgDefault, Asked, AssocId, ImplDef, ImplId, ImplOrigin, ModuleScope, ParamBound, ParamDef,
         TypeDeclId, TypeDef,
     };
     use super::super::rank::{Selection, rank};
@@ -997,7 +997,6 @@ mod tests {
         let p = program(Builder::default().bounded(TR, SolverType::Param(0), vec![LIMIT]));
         let env = Env {
             param_bounds: vec![vec![ParamBound::bare(LIMIT)]],
-            param_assoc: Vec::new(),
             param_fn_bounds: Vec::new(),
         };
         let found = candidates(
@@ -1020,13 +1019,9 @@ mod tests {
                 .concrete(LIMIT, decl(POINT))
                 .impl_(ImplDef {
                     params: vec![ParamDef {
-                        bounds: vec![ParamBound::bare(LIMIT)],
-                        pins: vec![Pin {
-                            trait_: LIMIT,
-                            args: WrittenArgs::default(),
-                            assoc: AssocId(0),
-                            ty: decl(I32),
-                        }],
+                        bounds: vec![
+                            ParamBound::bare(LIMIT).asking(AssocId(0), Asked::Pin(decl(I32))),
+                        ],
                         ..ParamDef::default()
                     }],
                     ..concrete(TR, SolverType::Param(0))

@@ -19,15 +19,15 @@ pub use candidates::{
 pub use coherence::{CoherenceError, mark_rejected};
 pub use derive::{derive, derive_alongside, pair_comparisons, sourced, written_over};
 pub use holds::{
-    Asking, Holds, ImplBinding, MemberRead, Verdict, args_at_members, assoc_is, comparison_row,
-    holds, holds_with_args, impl_binding, member, names_unanswered, newtype_base, owed,
-    written_comparison,
+    Asking, Holds, ImplBinding, MemberRead, Verdict, args_at_members, comparison_row, holds,
+    holds_with_args, impl_binding, member, members_refuted, names_unanswered, newtype_base, owed,
+    same_type, written_comparison,
 };
 pub use program::{
-    ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Declaration, DerivationRequest, Env, Fact,
-    FnBound, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound,
-    ParamDef, Pin, Program, RefRule, Said, SolverType, Source, TraitDeclId, TraitDef, TypeDeclId,
-    TypeDef, Var, WrittenArgs, args_per_param, param_runs,
+    ArgDefault, Asked, AssocId, CLAUSE_SELF, Declaration, DerivationRequest, Env, Fact, FnBound,
+    ImplDef, ImplId, ImplOrigin, MemberBound, MethodId, ModuleId, ModuleScope, ParamArgs,
+    ParamBound, ParamDef, Program, RefRule, Said, SolverType, Source, TraitDeclId, TraitDef,
+    TypeDeclId, TypeDef, Var, WrittenArgs, args_per_param, param_runs,
 };
 pub use rank::{Candidate, Generality, Selection, rank, rank_open};
 pub use type_list::TypeList;

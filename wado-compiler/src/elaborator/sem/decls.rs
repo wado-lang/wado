@@ -6,7 +6,7 @@
 
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::tir::{TraitRef, TypeId};
+use crate::tir::TypeId;
 use crate::token::Span;
 
 use super::super::scope::{ScopedBound, TraitContext};
@@ -16,7 +16,7 @@ use crate::defs::DefId;
 use crate::elaborator::sig;
 use crate::elaborator::sig::{AssocConstSig, ImplSig, TraitSig};
 use crate::tir::{EffectRef, TirStruct};
-use crate::type_table::AnonStructId;
+use crate::type_table::{AnonStructId, DeclaredBound};
 
 /// A function's canonical signature, resolved once by its module's decl
 /// pass in the declaring perspective, with the function's own type params
@@ -65,9 +65,9 @@ pub(in crate::elaborator) enum Owed {
     },
     /// An argument owing bounds already instantiated, on behalf of
     /// `param_name`.
-    TraitRefs {
+    Bounds {
         type_arg: TypeId,
-        refs: Vec<TraitRef>,
+        bounds: Vec<DeclaredBound>,
         param_name: String,
     },
 }

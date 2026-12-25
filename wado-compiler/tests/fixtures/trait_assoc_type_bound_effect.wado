@@ -1,0 +1,70 @@
+// What a bound says of an associated type reads an effect parameter as the
+// effects the call binds it to, as the trait's own arguments do.
+
+use { println, Stdout } from "core:cli";
+
+trait Uses<F> with () {
+    fn uses(&self) -> i32;
+}
+
+trait Holder with () {
+    type Item;
+    fn held(&self) -> Self::Item;
+}
+
+trait Source<A = i32> with () {
+    type Out;
+}
+
+struct Printer {}
+
+impl Uses<fn() with Stdout> for Printer {
+    fn uses(&self) -> i32 { return 3; }
+}
+
+impl Source for Printer {
+    type Out = fn() with Stdout;
+}
+
+impl Source<fn() with Stdout> for Printer {
+    type Out = String;
+}
+
+struct Case {}
+
+impl Holder for Case {
+    type Item = Printer;
+    fn held(&self) -> Printer { return Printer {}; }
+}
+
+fn nested<H: Holder<Item: Uses<fn() with E>>, effect E>(h: &H, f: fn() with E) -> i32 with E {
+    f();
+    return h.held().uses();
+}
+
+fn pinned<T: Source<Out = fn() with E>, effect E>(_t: &T, f: fn() with E) -> i32 with E {
+    f();
+    return 4;
+}
+
+fn nested_pin<H: Holder<Item: Source<Out = fn() with E>>, effect E>(_h: &H, f: fn() with E) -> i32 with E {
+    f();
+    return 5;
+}
+
+fn argument<T: Source<fn() with E, Out = String>, effect E>(_t: &T, f: fn() with E) -> i32 with E {
+    f();
+    return 6;
+}
+
+fn totals() -> i32 with Stdout {
+    let print = || { println("x"); };
+    return nested(&Case {}, print)
+        + pinned(&Printer {}, print) * 10
+        + nested_pin(&Case {}, print) * 100
+        + argument(&Printer {}, print) * 1000;
+}
+
+test {
+    assert totals() == 6543;
+}

@@ -1,0 +1,96 @@
+// `Self` in an impl header's bound is the impl's target, whichever type's
+// method calls through it while an argument is still open.
+
+trait Rel<R> with () {
+    fn rel(&self) -> i32;
+}
+
+trait Holder with () {
+    type Item;
+}
+
+trait Tag with () {
+    fn tag(&self) -> i32;
+}
+
+struct Held<T> {
+    value: Option<T>,
+}
+
+struct Item {}
+
+impl<T> Holder for Held<T> {
+    type Item = Item;
+}
+
+struct Direct<H> {
+    held: H,
+}
+
+impl<T> Rel<Direct<Held<T>>> for Held<T> {
+    fn rel(&self) -> i32 { return 1; }
+}
+
+impl<H: Rel<Self>> Tag for Direct<H> {
+    fn tag(&self) -> i32 { return self.held.rel(); }
+}
+
+struct Pinned<H> {
+    held: H,
+}
+
+trait Owned with () {
+    type Owner;
+}
+
+impl<T> Owned for Held<T> {
+    type Owner = Pinned<Held<T>>;
+}
+
+impl<H: Owned<Owner = Self>> Tag for Pinned<H> {
+    fn tag(&self) -> i32 { return 2; }
+}
+
+struct Nested<H> {
+    held: H,
+}
+
+impl<T> Rel<Nested<Held<T>>> for Item {
+    fn rel(&self) -> i32 { return 3; }
+}
+
+impl<H: Holder<Item: Rel<Self>>> Tag for Nested<H> {
+    fn tag(&self) -> i32 { return 3; }
+}
+
+struct Desk {}
+
+impl Desk {
+    fn direct(&self) -> i32 {
+        let mut d = Direct { held: Held { value: null } };
+        let tag = d.tag();
+        d.held.value = Some(3);
+        return tag;
+    }
+
+    fn pinned(&self) -> i32 {
+        let mut p = Pinned { held: Held { value: null } };
+        let tag = p.tag();
+        p.held.value = Some(3);
+        return tag;
+    }
+
+    fn nested(&self) -> i32 {
+        let mut n = Nested { held: Held { value: null } };
+        let tag = n.tag();
+        n.held.value = Some(3);
+        return tag;
+    }
+}
+
+test {
+    let desk = Desk {};
+    assert desk.direct() == 1;
+    assert desk.pinned() == 2;
+    assert desk.nested() == 3;
+}

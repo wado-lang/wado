@@ -1,0 +1,67 @@
+// What `T: Trait<Assoc: A>` asks of the answering impl is reported wherever the
+// bound is written and the impl's binding does not implement `A`.
+
+trait Mark with () { fn mark(&self) -> i32; }
+
+impl Mark for i32 { fn mark(&self) -> i32 { return *self; } }
+
+trait Holder with () {
+    type Item;
+    fn held(&self) -> Self::Item;
+}
+
+struct Good { n: i32 }
+
+impl Holder for Good { type Item = i32; fn held(&self) -> i32 { return self.n; } }
+
+struct Bad { s: String }
+
+impl Holder for Bad { type Item = String; fn held(&self) -> String { return self.s; } }
+
+fn direct<H: Holder<Item: Mark>>(h: &H) -> i32 { return h.held().mark(); }
+
+fn each<..H: Holder<Item: Mark>>(_hs: [..H]) {}
+
+struct Nest<H> { h: H }
+
+impl<H: Holder> Holder for Nest<H> { type Item = H; fn held(&self) -> H { return self.h; } }
+
+fn nested<H: Holder<Item: Holder<Item: Mark>>>(_h: &H) {}
+
+fn nested_pin<H: Holder<Item: Holder<Item = i32>>>(_h: &H) {}
+
+struct Case<H: Holder<Item: Mark>> { h: H }
+
+trait Marked: Holder<Item: Mark> with () {}
+
+impl Marked for Good {}
+
+impl Marked for Bad {}
+
+trait Shelf with () { type Slot: Holder<Item: Mark>; }
+
+impl Shelf for Good { type Slot = Good; }
+
+impl Shelf for Bad { type Slot = Bad; }
+
+trait Family with () { type Of<H: Holder<Item: Mark>>; }
+
+impl Family for Good { type Of<H: Holder<Item: Mark>> = H; }
+
+fn member<F: Family>(_f: &F, _of: Option<F::Of<Bad>>) {}
+
+fn typed(_c: Option<Case<Bad>>) {}
+
+export fn run() {
+    direct(&Good { n: 1 });
+    direct(&Bad { s: "" });
+    each([Good { n: 1 }, Bad { s: "" }]);
+    nested(&Nest { h: Good { n: 1 } });
+    nested(&Nest { h: Bad { s: "" } });
+    nested_pin(&Nest { h: Bad { s: "" } });
+}
+
+__DATA__
+{
+  "compile_error": ":51:48: analysis error: type 'String' does not implement trait 'Mark' required by bound on 'Holder::Item'; 53:21: type 'String' does not implement trait 'Mark' required by bound on 'Holder::Item'; 39:1: type 'String' does not implement trait 'Mark' required by bound on 'Holder::Item'; 45:22: type 'String' does not implement trait 'Mark' required by bound on 'Holder::Item'; 57:5: type 'String' does not implement trait 'Mark' required by bound on 'Holder::Item'; 58:5: type 'String' does not implement trait 'Mark' required by bound on 'Holder::Item'; 60:5: type 'String' does not implement trait 'Mark' required by bound on 'Holder::Item'; 61:5: type 'Bad' does not satisfy the associated type 'Holder::Item = i32': it is 'String'"
+}
