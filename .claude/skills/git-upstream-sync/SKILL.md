@@ -24,8 +24,7 @@ by one conflicted path per line; anything else = the check itself failed. This
 runs the real (ort) merge in memory and touches neither the worktree nor the
 index.
 
-If it conflicts, follow the procedure below. If it does not, the check asks for
-no merge.
+If it conflicts, follow the procedure below.
 
 ## Procedure
 
