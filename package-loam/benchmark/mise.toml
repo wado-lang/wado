@@ -72,7 +72,7 @@ c++ -O2 -std=c++17 -I. -I"$llama/include" llama_cpp.cpp \
 """
 
 [tasks.gpt2-124m]
-description = "Run GPT-2 (124M) greedy generation (Loam Cpu and WebGPU vs onnxruntime)"
+description = "Run GPT-2 (124M) greedy generation (Loam CpuBackend and WebGPU vs onnxruntime)"
 depends = ["build", "build-onnxruntime"]
 run = """
 #!/usr/bin/env bash
@@ -94,11 +94,11 @@ fi
 
 wado_row 'Loam `WebGpuBackend`' env WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gpt2_124m/gpt2_124m_webgpu.wado
 
-wado_row 'Loam `Cpu`' "$wado_exe" run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gpt2_124m/gpt2_124m.wado
+wado_row 'Loam `CpuBackend`' "$wado_exe" run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gpt2_124m/gpt2_124m.wado
 """
 
 [tasks.gemma3-270m]
-description = "Run Gemma 3 (270M) greedy generation (Loam Cpu and WebGPU vs onnxruntime and llama.cpp)"
+description = "Run Gemma 3 (270M) greedy generation (Loam CpuBackend and WebGPU vs onnxruntime and llama.cpp)"
 depends = ["build", "build-onnxruntime", "build-llama-cpp"]
 run = """
 #!/usr/bin/env bash
@@ -125,7 +125,7 @@ wado_row 'Loam `WebGpuBackend`' env WADO="$wado_exe" ../../wado-run-webgpu/targe
 wado_row 'Loam `WebGpuBackend` decode' env WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gemma3_270m/gemma3_270m_webgpu.wado decode
 
 # The weights outgrow the copying collector's half of the heap.
-wado_row 'Loam `Cpu`' "$wado_exe" run -O2 --no-spectre-mitigation --collector drc $WADO_BENCH_FLAGS --dir $model gemma3_270m/gemma3_270m.wado
+wado_row 'Loam `CpuBackend`' "$wado_exe" run -O2 --no-spectre-mitigation --collector drc $WADO_BENCH_FLAGS --dir $model gemma3_270m/gemma3_270m.wado
 """
 
 [tasks.gemma3-270m-quantized]

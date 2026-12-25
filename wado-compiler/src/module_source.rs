@@ -2028,7 +2028,7 @@ mod tests {
 
         let mut stdlib_test = ModuleSourceInterner::new();
         stdlib_test.join_core_package();
-        let test_entry = stdlib_test.entry_point("zlib_test.wado");
+        let test_entry = stdlib_test.entry_point("deflate_test.wado");
         let test_local = stdlib_test.local("./helper.wado");
         assert!(test_entry.same_package(&rt), "a stdlib test joins core");
         assert!(test_local.same_package(&test_entry));

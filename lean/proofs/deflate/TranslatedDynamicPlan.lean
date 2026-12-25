@@ -117,11 +117,11 @@ theorem for_bind {σ β : Type} {H : Mem → Prop} (N : Nat) (hN : N < 2 ^ 31) (
 theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int32) (LL DL : Nat → Nat) (SL : Nat)
     (h1 : IntsHold lf vL 286) (h2 : IntsHold df vD 30) (h3 : LensHold ll LL SL) (hSL : 286 ≤ SL)
     (h4 : LensHold dl DL 30) (F : Nat) (hF : 300 < F) (H : Mem → Prop) :
-    ∃ v, Yields F («core:zlib/encoded_data_bits» lf df ll dl) v H := by
-  suffices hs : ∃ v, True ∧ Yields F («core:zlib/encoded_data_bits» lf df ll dl) v H by
+    ∃ v, Yields F («core:deflate/encoded_data_bits» lf df ll dl) v H := by
+  suffices hs : ∃ v, True ∧ Yields F («core:deflate/encoded_data_bits» lf df ll dl) v H by
     obtain ⟨v, _, hy⟩ := hs; exact ⟨v, hy⟩
-  simp only [«core:zlib/encoded_data_bits», «core:zlib/encoded_data_bits$loop_1».eq_unfold,
-    «core:zlib/encoded_data_bits$loop_2».eq_unfold, «core:zlib/encoded_data_bits$loop_3».eq_unfold, i32_lit]
+  simp only [«core:deflate/encoded_data_bits», «core:deflate/encoded_data_bits$loop_1».eq_unfold,
+    «core:deflate/encoded_data_bits$loop_2».eq_unfold, «core:deflate/encoded_data_bits$loop_3».eq_unfold, i32_lit]
   refine for_bind 286 (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
   · intro i s hi _
     simp only [i32_lt i 286 (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
@@ -525,7 +525,7 @@ def symCount (ops : List LenOp) (i x : Nat) : Nat := (ops.take i).countP fun o =
 /-- What `write_dynamic_block` needs of a plan: a header `d` the decoder reads
 back, whose codes are those of the trees `LL`, `DL` and `BL`, and the
 instructions and counts it writes. -/
-abbrev PlanFor (p : «core:zlib/DynamicPlan») (fL fD : Nat → Nat) (d : Dyn) (LL DL BL : Nat → Nat) : Prop :=
+abbrev PlanFor (p : «core:deflate/DynamicPlan») (fL fD : Nat → Nat) (d : Dyn) (LL DL BL : Nat → Nat) : Prop :=
     d.Ok ∧ d.litL = lensArr LL d.hlit ∧ d.distL = lensArr DL d.hdist ∧ d.clL = lensArr BL 19 ∧
     (∀ x, x < 286 → (0 < fL x ↔ 1 ≤ LL x) ∧ LL x ≤ 15) ∧ (∀ x, d.hlit ≤ x → x < 286 → LL x = 0) ∧
     (∀ x, x < 30 → (0 < fD x → 1 ≤ DL x) ∧ DL x ≤ 15) ∧ (∀ x, d.hdist ≤ x → x < 30 → DL x = 0) ∧ d.hdist ≤ 30 ∧
@@ -536,7 +536,7 @@ abbrev PlanFor (p : «core:zlib/DynamicPlan») (fL fD : Nat → Nat) (d : Dyn) (
     d.cl = (List.range d.cl.length).map (fun j => BL codeLengthOrder[j]!)
 
 /-- A plan for some header and trees. -/
-def PlanOk (p : «core:zlib/DynamicPlan») (fL fD : Nat → Nat) : Prop :=
+def PlanOk (p : «core:deflate/DynamicPlan») (fL fD : Nat → Nat) : Prop :=
   ∃ (d : Dyn) (LL DL BL : Nat → Nat), PlanFor p fL fD d LL DL BL
 
 /-- Whether every distance frequency below `i` is zero. -/
@@ -578,19 +578,19 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
     (hl : IntsHold lf (fun x => Int32.ofNat (fL x)) 286) (hd : IntsHold df (fun x => Int32.ofNat (fD x)) 30)
     (hfL : ∀ x, x < 286 → fL x < 2 ^ 30) (hfD : ∀ x, x < 30 → fD x < 2 ^ 30) (h256 : 0 < fL 256)
     (h2 : 2 ≤ (TranslatedHuffmanLengths.usedTo fL 286).length) (F : Nat) (hF : 10 ^ 7 < F) (H : Mem → Prop) :
-    ∃ p df', Yields F («core:zlib/plan_dynamic_block» lf df) (p, df') H ∧ PlanOk p fL fD ∧
+    ∃ p df', Yields F («core:deflate/plan_dynamic_block» lf df) (p, df') H ∧ PlanOk p fL fD ∧
       IntsHold df' (fun x => Int32.ofNat (fD x)) 30 := by
   suffices hs : ∃ r, (PlanOk r.1 fL fD ∧ IntsHold r.2 (fun x => Int32.ofNat (fD x)) 30) ∧
-      Yields F («core:zlib/plan_dynamic_block» lf df) r H by
+      Yields F («core:deflate/plan_dynamic_block» lf df) r H by
     obtain ⟨⟨p, df'⟩, ⟨h1, h2⟩, hy⟩ := hs
     exact ⟨p, df', hy, h1, h2⟩
-  simp (config := { zeta := false }) only [«core:zlib/plan_dynamic_block»,
-    «core:zlib/plan_dynamic_block$loop_1».eq_unfold, «core:zlib/plan_dynamic_block$loop_2».eq_unfold,
-    «core:zlib/plan_dynamic_block$loop_3».eq_unfold, «core:zlib/plan_dynamic_block$loop_4».eq_unfold,
-    «core:zlib/plan_dynamic_block$loop_5».eq_unfold, «core:zlib/plan_dynamic_block$loop_6».eq_unfold,
-    «core:zlib/plan_dynamic_block$loop_7».eq_unfold, «core:zlib/plan_dynamic_block$loop_8».eq_unfold,
-    «core:zlib/plan_dynamic_block$loop_9».eq_unfold, «core:zlib/plan_dynamic_block$loop_10».eq_unfold,
-    «core:zlib/plan_dynamic_block$loop_11».eq_unfold, «core:zlib/plan_dynamic_block$loop_12».eq_unfold, i32_lit]
+  simp (config := { zeta := false }) only [«core:deflate/plan_dynamic_block»,
+    «core:deflate/plan_dynamic_block$loop_1».eq_unfold, «core:deflate/plan_dynamic_block$loop_2».eq_unfold,
+    «core:deflate/plan_dynamic_block$loop_3».eq_unfold, «core:deflate/plan_dynamic_block$loop_4».eq_unfold,
+    «core:deflate/plan_dynamic_block$loop_5».eq_unfold, «core:deflate/plan_dynamic_block$loop_6».eq_unfold,
+    «core:deflate/plan_dynamic_block$loop_7».eq_unfold, «core:deflate/plan_dynamic_block$loop_8».eq_unfold,
+    «core:deflate/plan_dynamic_block$loop_9».eq_unfold, «core:deflate/plan_dynamic_block$loop_10».eq_unfold,
+    «core:deflate/plan_dynamic_block$loop_11».eq_unfold, «core:deflate/plan_dynamic_block$loop_12».eq_unfold, i32_lit]
   refine for_bind 30 (by omega) (fun i b => (b = true ↔ NoDist fD i)) true (by simp [NoDist]) _ F (by omega)
     ?_ ?_ _ _ ?_
   · intro i b hi hb
@@ -720,9 +720,9 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
       have hcl_len : ((List.range T).map C).length = T := by simp
       have hcl_get : ∀ j, j < T → ((List.range T).map C)[j]? = some (C j) := fun j hj => by simp [hj]
       generalize hcl : (List.range T).map C = cl at hcl_len hcl_get
-      have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»
+      have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from»
           #[] = pure ⟨#[], 0⟩ := rfl
-      have he0 : «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»
+      have he0 : «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2518>>::from»
           #[] = pure ⟨#[], 0⟩ := rfl
       rw [hr0, pure_bind, he0, pure_bind]
       refine loop_bind_measure (⟨#[], 0⟩, ⟨#[], 0⟩, Int32.ofNat 0) _ _
@@ -967,7 +967,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
         have hused2 : 2 ≤ (TranslatedHuffmanLengths.usedTo fB 19).length :=
           two_le_length ((TranslatedHuffmanLengths.mem_usedTo _ _ _).mpr ⟨hsym oa hoa, hpos oa hoa⟩)
             ((TranslatedHuffmanLengths.mem_usedTo _ _ _).mpr ⟨hsym ob hob, hpos ob hob⟩) hab
-        rw [show «core:zlib/MAX_BL_BITS» = pure (Int32.ofNat 7) from rfl, pure_bind]
+        rw [show «core:deflate/MAX_BL_BITS» = pure (Int32.ofNat 7) from rfl, pure_bind]
         obtain ⟨bl, BL, eyb, hBL, hfitB, hKB, -⟩ := TranslatedHuffmanLengths.build_huffman_tree_ok fb fB 19 19 7
           hfb (Nat.le_refl _) (fun x _ => by have := hfB_le x; omega) (by omega) (by omega) (by omega)
           (by decide) (by decide) ⟨oa.sym, hsym oa hoa, hpos oa hoa⟩ F (by omega) H
@@ -1017,7 +1017,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             rw [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (by omega)]
           rw [filled_get rle _ hrle i (by rw [symBytes_size]; exact hi), pure_bind, symBytes_get ops i hi, hcast,
             ints_get bt _ 19 hbt _ (by omega), pure_bind]
-          simp only [«core:zlib/enc_len», pure_bind, i32_add]
+          simp only [«core:deflate/enc_len», pure_bind, i32_add]
           repeat' split
           all_goals exact ⟨_, trivial, Yields.pure _ _ _⟩
         · intro s _

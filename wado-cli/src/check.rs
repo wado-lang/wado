@@ -335,7 +335,8 @@ async fn check_package(
         runs.insert(member.clone(), (file.to_string_lossy().into_owned(), run));
     }
     let package = wado_compiler::PackageSources {
-        root: root.to_string_lossy().into_owned(),
+        root: WadoPath::of_host(root)
+            .map_err(|reason| CliExit::error(format!("{}: {reason}", root.display())))?,
         members: read.iter().map(|(_, member, _)| member.clone()).collect(),
         given_worlds,
     };

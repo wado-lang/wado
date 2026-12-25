@@ -187,7 +187,7 @@ pub affine struct LinearArray<T: AnyBits> {
 impl<T: AnyBits> LinearArray<T> {
     /// An array of `len` elements whose bytes the caller writes before any
     /// read.
-    fn unwritten(len: i32) -> LinearArray<T>
+    internal fn unwritten(len: i32) -> LinearArray<T>
         contract 0 <= len <= i32::MAX / builtin::size_of::<T>()
     {
         let bytes = len * builtin::size_of::<T>();
@@ -306,6 +306,14 @@ impl LinearArray<u8> {
         gc_array_to_memory(view.internal_repr(), view.internal_start() + start, array.block.ptr, len);
         builtin::memory_fill(array.block.ptr + len, 0, zeros);
         return move array;
+    }
+
+    /// Copies `bytes[start..<start + len]` to `self[at..<at + len]`.
+    internal fn write_bytes(&mut self, at: i32, bytes: ByteSlice, start: i32, len: i32)
+        contract 0 <= start && 0 <= len <= bytes.len() - start
+        contract 0 <= at <= self.len() - len
+    {
+        gc_array_to_memory(bytes.internal_repr(), bytes.internal_start() + start, self.block.ptr + at, len);
     }
 
     /// The first `len` bytes, copied into a `List`.

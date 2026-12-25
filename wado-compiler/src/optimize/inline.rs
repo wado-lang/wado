@@ -703,7 +703,7 @@ pub(super) fn call_site_size(param_count: usize) -> usize {
 
 /// What splicing a leaf at a [`Site::Cold`] may add to its caller. One
 /// instruction of code that rarely runs is nothing beside the frame the call it
-/// replaces sets up each time it does run: `low_bits` in `core:zlib`, one over
+/// replaces sets up each time it does run: `low_bits` in `core:deflate`, one over
 /// its call, ran zlib's decompress 2.4% faster spliced into its 5% path. A
 /// callee that calls on keeps a call on the cold run, and is what `cold_outline`
 /// moves out of its caller, so it takes no allowance.
@@ -2965,8 +2965,8 @@ fn inline_round(
     // charged to its callers here. Closing that takes a second lookahead level.
     //
     // Every callee is priced this way, so a wrapper reads as the bodies it
-    // splices: priced as calls, `Cpu::held` spliced its two callees' 55 into
-    // each of 400 sites of a Loam program. The thresholds are calibrated on
+    // splices: priced as calls, `CpuBackend::held` spliced its two callees' 55
+    // into each of 400 sites of a Loam program. The thresholds are calibrated on
     // these prices, not on as-written ones.
     let exec = gate.exec().clone();
     let type_table: &TypeTable = &types;

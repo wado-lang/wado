@@ -41,8 +41,8 @@ onnxruntime oracles.
 
 ## Backends
 
-Each semantics is written once per backend: `Cpu`, `WebGpuBackend`, and
-`PjrtBackend`. `Cpu` is the reference the others are held to.
+Each semantics is written once per backend: `CpuBackend`, `WebGpuBackend`, and
+`PjrtBackend`. `CpuBackend` is the reference the others are held to.
 
 ## NaN
 

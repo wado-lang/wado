@@ -1,8 +1,8 @@
 //! Hand-written graphs, each reaching a path of the build or of `compute`
-//! through `Cpu`. They share one file because each file compiles the runtime
+//! through `CpuBackend`. They share one file because each file compiles the runtime
 //! again.
 
-use { Cpu, Holds, Sampling, Tensor } from "wado-lang:loam";
+use { CpuBackend, Holds, Sampling, Tensor } from "wado-lang:loam";
 use { assert_close } from "./oracle.wado";
 use { decoded_tokens, requested_tokens, requests_apart, samplers, stepped_tokens, steps_taken } from "./decoded.wado";
 use folded from "./folded.onnxtext"
@@ -85,7 +85,7 @@ use ranked from "./ranked.onnxtext"
 // A folded output is returned as the literal the build wrote for it.
 
 test "folded scalar outputs holding one value each come back as a rank-0 tensor" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = folded::Model::new(folded::Params::embedded(&mut cpu));
     let out = folded::compute(
         &mut cpu,
@@ -102,7 +102,7 @@ test "folded scalar outputs holding one value each come back as a rank-0 tensor"
 }
 
 test "a division by a folded zero and by a folded negative zero each take their sign" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = signed_zero::Model::new(signed_zero::Params::embedded(&mut cpu));
     let out = signed_zero::compute(
         &mut cpu,
@@ -120,7 +120,7 @@ test "a division by a folded zero and by a folded negative zero each take their 
 // literal tensor.
 
 test "each token's row adds its position's row, and -1 names the last token" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = embedding::Model::new(embedding::Params::embedded(&mut cpu));
     let got: Tensor<f32, [embedding::Ids0, embedding::Ids1, embedding::Y2]> = embedding::compute(
         &mut cpu,
@@ -135,7 +135,7 @@ test "each token's row adds its position's row, and -1 names the last token" {
 }
 
 test "int32 indices gather rows, and an int32 the run computes adds one the build holds" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = indexed32::Model::new(indexed32::Params::embedded(&mut cpu));
     let o = indexed32::compute(
         &mut cpu,
@@ -162,7 +162,7 @@ test "int32 indices gather rows, and an int32 the run computes adds one the buil
 // float.
 
 test "a masked key becomes -f32::MAX and a kept one 0" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = masked::Model::new(masked::Params::embedded(&mut cpu));
     let got: Tensor<f32, [masked::M0, masked::Y1, masked::Y2, masked::M1]> = masked::compute(
         &mut cpu,
@@ -180,7 +180,7 @@ test "a masked key becomes -f32::MAX and a kept one 0" {
 // the output under the one name both take.
 
 test "a folded scalar and a Gemm bias, folded or not, each name the axis of 1 they meet" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = renamed::Model::new(renamed::Params::embedded(&mut cpu));
     let out = renamed::compute(
         &mut cpu,
@@ -220,12 +220,12 @@ fn spelled_odd(data: List<f32>) -> Tensor<f32, [spelled::V0]> {
     };
 }
 
-fn spelled_model(cpu: &mut Cpu) -> spelled::Model<Cpu> {
+fn spelled_model(cpu: &mut CpuBackend) -> spelled::Model<CpuBackend> {
     return spelled::Model::new(spelled::Params::embedded(cpu));
 }
 
 test "a name read back out of the length it spells binds" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = spelled_model(&mut cpu);
     let o = spelled::compute(&mut cpu, &spelled_seq([-1.0, 2.0]), &spelled_odd([1.0, 2.0, 3.0]), &mut m);
     assert o.Y.data == [0.0, 2.0];
@@ -234,14 +234,14 @@ test "a name read back out of the length it spells binds" {
 
 #[expect_trap]
 test "a length the arithmetic cannot spell is refused" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = spelled_model(&mut cpu);
     spelled::compute(&mut cpu, &spelled_seq([1.0]), &spelled_odd([1.0, 2.0]), &mut m);
 }
 
 #[expect_trap]
 test "a length the name would have to be negative to spell is refused" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = spelled_model(&mut cpu);
     spelled::compute(&mut cpu, &spelled_seq([]), &spelled_odd([1.0]), &mut m);
 }
@@ -270,12 +270,12 @@ fn branch_past(data: List<f32>) -> Tensor<f32, [branch::M, branch::X1]> {
     };
 }
 
-fn branch_model(cpu: &mut Cpu) -> branch::Model<Cpu> {
+fn branch_model(cpu: &mut CpuBackend) -> branch::Model<CpuBackend> {
     return branch::Model::new(branch::Params::embedded(cpu));
 }
 
 test "the then branch joins the past to the sequence" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = branch_model(&mut cpu);
     let o = branch::compute(
         &mut cpu,
@@ -291,7 +291,7 @@ test "the then branch joins the past to the sequence" {
 }
 
 test "the else branch reads the sequence alone" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = branch_model(&mut cpu);
     let o = branch::compute(
         &mut cpu,
@@ -307,7 +307,7 @@ test "the else branch reads the sequence alone" {
 }
 
 test "one model runs either branch" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = branch_model(&mut cpu);
     let then = branch::compute(
         &mut cpu,
@@ -330,7 +330,7 @@ test "one model runs either branch" {
 }
 
 test "what one branch owes is not checked where the other runs" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = branch_model(&mut cpu);
     let o = branch::compute(
         &mut cpu,
@@ -345,7 +345,7 @@ test "what one branch owes is not checked where the other runs" {
 
 #[expect_trap]
 test "what a branch owes is checked where it runs" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut m = branch_model(&mut cpu);
     branch::compute(
         &mut cpu,
@@ -369,7 +369,7 @@ test "the new position joins a past at its capacity" {
         data: List::<f32>::filled(16, 0.0),
         extents: [1, 2, 4, 2],
     };
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = joined::Model::new(joined::Params::embedded(&mut cpu));
     let o = joined::compute(
         &mut cpu,
@@ -400,7 +400,7 @@ test "the new position joins a past at its capacity" {
 // A decoder's cache handed from one pass to the next through `compute`.
 
 test "compute hands a state of fixed extents to the next pass" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = state::Model::new(state::Params::embedded(&mut cpu));
     let x = Tensor::<f32, [state::N, state::X1]> {
         data: [1.0, 2.0, 3.0],
@@ -408,7 +408,7 @@ test "compute hands a state of fixed extents to the next pass" {
     };
     let first = state::compute(&mut cpu, &x, &state::Cache::empty(&mut cpu), &mut model);
     assert first.Y.data == [1.0, 2.0, 3.0];
-    let past = state::Cache::<Cpu> {
+    let past = state::Cache::<CpuBackend> {
         past_state: cpu.upload(&Tensor::<f32, [state::X1]> {
             data: [1.0, -2.0, 0.5],
             extents: [3],
@@ -434,7 +434,7 @@ fn grown_mask(data: List<f32>) -> Tensor<f32, [grown::X0, grown::Mask1, grown::T
 }
 
 test "compute hands keys that grow by each pass's positions to the next pass" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = grown::Model::new(grown::Params::embedded(&mut cpu));
     let prompt = grown::compute(
         &mut cpu,
@@ -500,7 +500,7 @@ fn last_rows(batch: i32, seq: i32) -> List<f32> {
 }
 
 fn last_run(batch: i32, seq: i32) -> Tensor<f32, [last::N, last::S, last::W1]> {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = last::Model::new(last::Params::embedded(&mut cpu));
     return last::compute(
         &mut cpu,
@@ -572,7 +572,7 @@ test "the ranked axis keeps the extent the weight fixes" {
 }
 
 test "compute returns the index of each lane's greatest element" {
-    let mut cpu = Cpu {};
+    let mut cpu = CpuBackend {};
     let mut model = ranked::Model::new(ranked::Params::embedded(&mut cpu));
     let got = ranked::compute(
         &mut cpu,
@@ -594,7 +594,7 @@ test "compute returns the index of each lane's greatest element" {
 // a time through `compute`.
 
 test "decode picks each token a pass at a time would" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     for let sampling of samplers() {
         let want = stepped_tokens(cpu, [2, 6, 1], 8, &sampling);
         assert decoded_tokens(cpu, [2, 6, 1], [7], &sampling) == want;
@@ -602,7 +602,7 @@ test "decode picks each token a pass at a time would" {
 }
 
 test "decode picks the same tokens however its steps are split" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     for let sampling of samplers() {
         let want = decoded_tokens(cpu, [3, 4], [7], &sampling);
         assert decoded_tokens(cpu, [3, 4], [3, 4], &sampling) == want;
@@ -611,16 +611,16 @@ test "decode picks the same tokens however its steps are split" {
 }
 
 test "decode reaches the last position the graph's tables hold" {
-    assert steps_taken(&mut Cpu {}, 14) == 14;
+    assert steps_taken(&mut CpuBackend {}, 14) == 14;
 }
 
 #[expect_trap]
 test "decode refuses steps past what the graph's tables reach" {
-    steps_taken(&mut Cpu {}, 15);
+    steps_taken(&mut CpuBackend {}, 15);
 }
 
 test "a row that picks an end token keeps returning the first of the ends" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let tokens = decoded_tokens(cpu, [1, 2], [9], &Sampling { temperature: 1.0, seed: 3 });
     let end = tokens[3];
     let first = tokens.into_iter().position(|t| t == end).unwrap();
@@ -635,7 +635,7 @@ test "a row that picks an end token keeps returning the first of the ends" {
 }
 
 test "a row a call ended stays ended in the next call" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let free = Sampling { temperature: 1.0, seed: 3 };
     let end = decoded_tokens(cpu, [1, 2], [9], &free)[3];
     let sampling = Sampling {
@@ -647,7 +647,7 @@ test "a row a call ended stays ended in the next call" {
 }
 
 test "a first token that ends a row ends it for the program" {
-    let cpu = &mut Cpu {};
+    let cpu = &mut CpuBackend {};
     let free = Sampling { temperature: 1.0, seed: 3 };
     let end = decoded_tokens(cpu, [1, 2], [1], &free)[0];
     let tokens = decoded_tokens(cpu, [1, 2], [5], &Sampling {
@@ -661,20 +661,20 @@ test "a first token that ends a row ends it for the program" {
 test "requests in slots each pick the tokens they pick alone" {
     for let sampling of samplers() {
         for let slots of [1, 2, 4] {
-            assert requests_apart(&mut Cpu {}, slots, &sampling) == 0.0;
+            assert requests_apart(&mut CpuBackend {}, slots, &sampling) == 0.0;
         }
     }
 }
 
 test "a request decodes into the last position of its slot" {
     let prompt = List::<i64>::filled(15, 3);
-    let requested = requested_tokens(&mut Cpu {}, [prompt], 1, 2, 1, &Sampling {});
-    assert requested == [stepped_tokens(&mut Cpu {}, prompt, 2, &Sampling {})] as List<List<i64>>;
+    let requested = requested_tokens(&mut CpuBackend {}, [prompt], 1, 2, 1, &Sampling {});
+    assert requested == [stepped_tokens(&mut CpuBackend {}, prompt, 2, &Sampling {})] as List<List<i64>>;
 }
 
 test "a sampler of the conformance programs ends its row" {
     let sampling = samplers()[4];
-    let tokens = stepped_tokens(&mut Cpu {}, [2, 6, 1], 8, &sampling);
+    let tokens = stepped_tokens(&mut CpuBackend {}, [2, 6, 1], 8, &sampling);
     assert tokens[tokens.len() - 1] == sampling.ends[0];
     assert tokens.into_iter().any(|t| t == sampling.ends[1]);
 }

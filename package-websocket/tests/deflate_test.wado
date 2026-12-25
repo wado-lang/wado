@@ -1,0 +1,335 @@
+//! permessage-deflate (RFC 7692), from the offer to the messages.
+
+use { DeflateStream, Format, InflateStream } from "core:deflate";
+use { Connection, DeflateParams, Event, Frame, Limits, Opcode, Request, RequestReader } from "../src/lib.wado";
+use { bytes, closed_with, receive, sent_frames } from "./support/connection.wado";
+
+/// The request of a client that offers `extensions`.
+fn offer(extensions: String) -> Request {
+    let mut reader = RequestReader::new(8192);
+    reader.push(
+        &bytes(
+            `GET / HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Extensions: ${extensions}\r\n\r\n`,
+        ),
+    );
+    return reader.next().unwrap().unwrap();
+}
+
+/// The `Sec-WebSocket-Extensions` the server answers `extensions` with, under
+/// a bound of `bits`; empty where it accepts none.
+fn answered(extensions: String, bits: i32 = 15) -> String {
+    let request = offer(extensions);
+    let head = String::from_utf8(request.accept(null, request.negotiate_deflate(bits)));
+    for let line of head.split("\r\n") {
+        if let Some(value) = line.strip_prefix("Sec-WebSocket-Extensions: ") {
+            return value.to_string();
+        }
+    }
+    return "";
+}
+
+fn agreed(extensions: String, bits: i32 = 15) -> Option<DeflateParams> {
+    return offer(extensions).negotiate_deflate(bits);
+}
+
+fn open(extensions: String, limits: Limits = Limits {}) -> Connection {
+    return Connection::new(limits, agreed(extensions));
+}
+
+fn from_client(fin: bool, opcode: Opcode, payload: ByteList, rsv1: bool) -> ByteList {
+    return Frame { fin, opcode, payload, compressed: rsv1 }.encode_masked(0x12345678);
+}
+
+/// A whole compressed message as one frame.
+fn message(opcode: Opcode, payload: ByteList) -> ByteList {
+    return from_client(true, opcode, payload, true);
+}
+
+fn is_text(events: &List<Event>, expected: String) -> bool {
+    return events.len() == 1 && events[0] matches { Message(Text(text)) && text == expected };
+}
+
+/// Whether `events` is only the failure of the connection with `code`.
+fn failed_with(events: &List<Event>, code: u16) -> bool {
+    return closed_with(events, code, false);
+}
+
+/// The frames the connection has queued for the client.
+fn sent(connection: &mut Connection) -> List<Frame> {
+    return sent_frames(connection, true);
+}
+
+/// `payload` with the 4 octets back that a sender removes (§7.2.2).
+fn with_tail(payload: &ByteList) -> ByteList {
+    let mut whole = *payload;
+    whole.extend(&b"\x00\x00\xff\xff");
+    return whole;
+}
+
+/// A client's payload for `data`, compressed on `stream` (§7.2.1).
+fn compressed(stream: &mut DeflateStream, data: &ByteList) -> ByteList {
+    let mut payload = stream.update(data);
+    payload.extend(&stream.flush());
+    payload.truncate(payload.len() - 4);
+    return payload;
+}
+
+/// Bytes with no match in them for DEFLATE to find, of a fixed sequence.
+fn noise(len: i32) -> ByteList {
+    let mut state: u32 = 1;
+    let mut out: ByteList = [];
+    for let _ of 0..<len {
+        state = state * 1664525 + 1013904223;
+        out.push((state >> 24) as u8);
+    }
+    return out;
+}
+
+// §7.2.3.1.
+
+global HELLO: ByteList = b"\xf2\x48\xcd\xc9\xc9\x07\x00";
+
+// Negotiation: §7, §7.1.
+
+test "each parameter a client offers is accepted" {
+    assert answered("permessage-deflate") == "permessage-deflate";
+    assert answered("permessage-deflate; server_no_context_takeover") == "permessage-deflate; server_no_context_takeover";
+    assert answered("permessage-deflate; client_no_context_takeover") == "permessage-deflate; client_no_context_takeover";
+    assert answered("permessage-deflate; client_max_window_bits") == "permessage-deflate; client_max_window_bits=15";
+    for let bits of 8..=15 {
+        assert answered(`permessage-deflate; server_max_window_bits=${bits}`) == `permessage-deflate; server_max_window_bits=${bits}`;
+        assert answered(`permessage-deflate; client_max_window_bits="${bits}"`) == `permessage-deflate; client_max_window_bits=${bits}`;
+    }
+}
+
+test "an offer with a parameter that is unknown, invalid or repeated is declined" {
+    for let params of [
+        "x", "x=1", "server_no_context_takeover=1", "client_no_context_takeover=true", "server_max_window_bits",
+        "server_max_window_bits=7", "server_max_window_bits=16", "server_max_window_bits=08",
+        "server_max_window_bits=+9", "client_max_window_bits=7", "client_max_window_bits=16",
+        "client_max_window_bits=010", "client_max_window_bits; client_max_window_bits=10",
+        "server_no_context_takeover; server_no_context_takeover", "server_max_window_bits=9; server_max_window_bits=9",
+    ] as List<String> {
+        assert answered(`permessage-deflate; ${params}`) == "", params;
+    }
+    assert answered("x-webkit-deflate-frame") == "";
+}
+
+test "the first acceptable offer is accepted" {
+    assert answered(
+        "foo; x=10, permessage-deflate; x, permessage-deflate; server_max_window_bits=10, permessage-deflate",
+    ) == "permessage-deflate; server_max_window_bits=10";
+}
+
+test "the server's bound holds each window the client lets it bound" {
+    assert answered("permessage-deflate; client_max_window_bits; server_max_window_bits=14", 12) == "permessage-deflate; server_max_window_bits=12; client_max_window_bits=12";
+    assert answered("permessage-deflate; client_max_window_bits=9; server_max_window_bits=10", 12) == "permessage-deflate; server_max_window_bits=10; client_max_window_bits=9";
+    // Without `client_max_window_bits` in the offer, the answer has none.
+    assert answered("permessage-deflate", 12) == "permessage-deflate; client_no_context_takeover";
+}
+
+#[expect_trap]
+test "accepting parameters the client did not offer breaks the contract" {
+    offer("foo").accept(null, agreed("permessage-deflate"));
+}
+
+// Receiving: §6.2, §7.2.2.
+
+test "the compressed messages of RFC 7692 §7.2.3 are read" {
+    let mut connection = open("permessage-deflate");
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, HELLO)), "Hello");
+    // §7.2.3.2: the second message refers to the first one's window.
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, b"\xf2\x00\x11\x00\x00")), "Hello");
+    // §7.2.3.3: a stored block.
+    let stored = b"\x00\x05\x00\xfa\xff\x48\x65\x6c\x6c\x6f\x00";
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, stored)), "Hello");
+    // §7.2.3.4: a final block.
+    let final = b"\xf3\x48\xcd\xc9\xc9\x07\x00\x00";
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, final)), "Hello");
+    // §7.2.3.5: two blocks.
+    let two = b"\xf2\x48\x05\x00\x00\x00\xff\xff\xca\xc9\xc9\x07\x00";
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, two)), "Hello");
+    // §7.2.3.6: an empty message.
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, b"\x00")), "");
+}
+
+test "a compressed message fragmented anywhere arrives whole" {
+    for let split of 0..=HELLO.len() {
+        let mut connection = open("permessage-deflate");
+        let mut input = from_client(false, Opcode::Text, HELLO.slice(0, split).to_list() as ByteList, true);
+        input.extend(&from_client(true, Opcode::Ping, [], false));
+        input.extend(
+            &from_client(true, Opcode::Continuation, HELLO.slice(split, HELLO.len()).to_list() as ByteList, false),
+        );
+        assert is_text(&receive(&mut connection, &input), "Hello");
+    }
+}
+
+test "an uncompressed message is read as it is, and leaves the window alone" {
+    let mut connection = open("permessage-deflate");
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, HELLO)), "Hello");
+    assert is_text(&receive(&mut connection, &from_client(true, Opcode::Text, bytes("plain"), false)), "plain");
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, b"\xf2\x00\x11\x00\x00")), "Hello");
+}
+
+test "without client context takeover a message may not refer to the last one" {
+    let mut connection = open("permessage-deflate; client_no_context_takeover");
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, HELLO)), "Hello");
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, HELLO)), "Hello");
+    assert failed_with(&receive(&mut connection, &message(Opcode::Text, b"\xf2\x00\x11\x00\x00")), 1007);
+}
+
+test "a client that did not agree to a smaller window may use one of 32 KiB" {
+    let mut connection = Connection::new(Limits {}, agreed("permessage-deflate", 9));
+    let half = noise(30000);
+    let mut data = half;
+    data.extend(&half);
+    let mut client = DeflateStream::new(Format::Raw);
+    let payload = compressed(&mut client, &data);
+    assert payload.len() < 31000;
+    let events = receive(&mut connection, &message(Opcode::Binary, payload));
+    assert events.len() == 1 && events[0] matches { Message(Binary(read)) && read == data };
+}
+
+test "a message past the limit once decompressed fails with 1009" {
+    let mut client = DeflateStream::new(Format::Raw);
+    let mut connection = open("permessage-deflate", Limits { max_message: 1000 });
+    let at_limit = compressed(&mut client, &ByteList::filled(1000, 0));
+    let events = receive(&mut connection, &message(Opcode::Binary, at_limit));
+    assert events.len() == 1 && events[0] matches { Message(Binary(data)) && data.len() == 1000 };
+    let past = compressed(&mut client, &ByteList::filled(1001, 0));
+    assert failed_with(&receive(&mut connection, &message(Opcode::Binary, past)), 1009);
+}
+
+test "the fragments of a message count together, decompressed" {
+    let mut client = DeflateStream::new(Format::Raw);
+    let mut connection = open("permessage-deflate", Limits { max_message: 1000 });
+    let mut first = client.update(&ByteList::filled(600, 0));
+    first.extend(&client.flush());
+    assert receive(&mut connection, &from_client(false, Opcode::Binary, first, true)).is_empty();
+    let second = compressed(&mut client, &ByteList::filled(600, 0));
+    assert failed_with(&receive(&mut connection, &from_client(true, Opcode::Continuation, second, false)), 1009);
+}
+
+test "a message shorter than its compressed payload is held to its own size" {
+    let mut connection = open("permessage-deflate", Limits { max_message: 5 });
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, HELLO)), "Hello");
+}
+
+test "a payload that does not decompress fails with 1007" {
+    // A reserved block type, a message cut inside a block, and one without the
+    // empty block's header.
+    for let payload of [b"\x07", b"\xf2\x48", b"\xf3\x48\xcd\xc9\xc9\x07\x00", b""] as List<ByteList> {
+        let mut connection = open("permessage-deflate");
+        assert failed_with(&receive(&mut connection, &message(Opcode::Text, payload)), 1007), `${payload:?}`;
+    }
+}
+
+test "text is checked as UTF-8 once decompressed" {
+    let mut client = DeflateStream::new(Format::Raw);
+    let mut connection = open("permessage-deflate");
+    let payload = compressed(&mut client, &b"\xff");
+    assert failed_with(&receive(&mut connection, &message(Opcode::Text, payload)), 1007);
+}
+
+test "a code point split across compressed fragments arrives whole" {
+    let mut client = DeflateStream::new(Format::Raw);
+    let mut connection = open("permessage-deflate");
+    let mut first = client.update(&b"\xe3\x81");
+    first.extend(&client.flush());
+    let mut input = from_client(false, Opcode::Text, first, true);
+    input.extend(&from_client(true, Opcode::Continuation, compressed(&mut client, &b"\x82"), false));
+    assert is_text(&receive(&mut connection, &input), "あ");
+}
+
+/// The test's timeout is what fails a cost per final block that grows with the
+/// message.
+test "a message of many final blocks costs its size, not its square" {
+    // A final stored block of no data, 5 octets each.
+    let mut payload: ByteList = [];
+    for let _ of 0..<100000 {
+        payload.extend(&b"\x01\x00\x00\xff\xff");
+    }
+    payload.push(0);
+    let mut connection = open("permessage-deflate");
+    assert is_text(&receive(&mut connection, &message(Opcode::Text, payload)), "");
+}
+
+// Framing: §6.
+
+test "RSV1 is refused where no compressed message may start" {
+    let mut unnegotiated = Connection::new(Limits {});
+    assert failed_with(&receive(&mut unnegotiated, &message(Opcode::Text, HELLO)), 1002);
+    let mut continuation = from_client(false, Opcode::Text, [], true);
+    continuation.extend(&from_client(true, Opcode::Continuation, HELLO, true));
+    for let input of [message(Opcode::Ping, []), continuation] as List<ByteList> {
+        let mut connection = open("permessage-deflate");
+        assert failed_with(&receive(&mut connection, &input), 1002);
+    }
+}
+
+test "RSV2 and RSV3 are refused with permessage-deflate too" {
+    for let bit of [0x20, 0x10] as List<u8> {
+        let mut input = message(Opcode::Text, HELLO);
+        input[0] = input[0] | bit;
+        let mut connection = open("permessage-deflate");
+        assert failed_with(&receive(&mut connection, &input), 1002);
+    }
+}
+
+// Sending: §6.1, §7.2.1.
+
+test "the server's messages are compressed, each with the window of the last" {
+    let mut connection = open("permessage-deflate");
+    let mut client = InflateStream::new(Format::Raw);
+    let mut lens: List<i32> = [];
+    for let text of ["Hello, Hello, WebSocket", "Hello, Hello, WebSocket", ""] as List<String> {
+        connection.send_text(text).unwrap();
+        let frames = sent(&mut connection);
+        assert frames.len() == 1;
+        let frame = frames[0];
+        assert frame.fin && frame.compressed && frame.opcode == Opcode::Text;
+        assert client.update(with_tail(&frame.payload)).unwrap().output == bytes(text);
+        lens.push(frame.payload.len());
+    }
+    assert lens[1] < lens[0] / 2;
+    // §7.2.3.6.
+    assert lens[2] == 1;
+}
+
+test "without server context takeover each message stands alone, and goes as it is where that is shorter" {
+    let mut connection = open("permessage-deflate; server_no_context_takeover");
+    for let _ of 0..<2 {
+        connection.send_text("Hello, Hello, Hello, Hello").unwrap();
+        let frames = sent(&mut connection);
+        assert frames.len() == 1 && frames[0].compressed;
+        let mut client = InflateStream::new(Format::Raw);
+        assert client.update(with_tail(&frames[0].payload)).unwrap().output == bytes("Hello, Hello, Hello, Hello");
+    }
+    connection.send_binary([1, 2, 3]).unwrap();
+    let frames = sent(&mut connection);
+    assert frames.len() == 1 && !frames[0].compressed && frames[0].payload == [1, 2, 3] as ByteList;
+}
+
+test "the server compresses within the window the client asked for" {
+    let mut data = noise(1000);
+    data.extend(&noise(1000));
+    for let bits of [8, 9, 10] as List<i32> {
+        let mut connection = open(`permessage-deflate; server_max_window_bits=${bits}`);
+        connection.send_binary(data).unwrap();
+        let frames = sent(&mut connection);
+        // It refuses a match that reaches past its window.
+        let mut client = InflateStream::new(Format::Raw, bits);
+        assert client.update(with_tail(&frames[0].payload)).unwrap().output == data;
+        // The repeat is 1000 bytes back.
+        assert (frames[0].payload.len() < 1500) == (bits == 10);
+    }
+}
+
+test "control frames are never compressed" {
+    let mut connection = open("permessage-deflate");
+    connection.ping(bytes("aaaaaaaaaaaaaaaa")).unwrap();
+    connection.close(1000, "aaaaaaaaaaaaaaaa").unwrap();
+    let frames = sent(&mut connection);
+    assert frames.len() == 2 && !frames[0].compressed && !frames[1].compressed;
+}

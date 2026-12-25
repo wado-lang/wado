@@ -288,19 +288,19 @@ theorem with_capacity_ok (cap : Nat) (hcap : cap < 2 ^ 30) :
 def opt (b : ByteArray) : Option ByteArray := if b.size = 0 then none else some b
 
 /-- The spec's header for Wado's `w`, whose optional fields hold `e`, `n` and `c`. -/
-def specOf (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray) : GzipHeader :=
+def specOf (w : «core:deflate/GzipHeader») (os : Nat) (e n c : ByteArray) : GzipHeader :=
   { text := w.text, hcrc := w.hcrc, mtime := w.time, os := os, extra := opt e, name := opt n, comment := opt c }
 
-theorem gzip_flags_eq (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray)
+theorem gzip_flags_eq (w : «core:deflate/GzipHeader») (os : Nat) (e n c : ByteArray)
     (he : w.extra.used = Int32.ofNat e.size) (hn : w.name.used = Int32.ofNat n.size)
     (hc : w.comment.used = Int32.ofNat c.size) (he31 : e.size < 2 ^ 31) (hn31 : n.size < 2 ^ 31)
     (hc31 : c.size < 2 ^ 31) :
-    «core:zlib/gzip_flags» w = pure (flagByte (specOf w os e n c)).toUInt8 := by
+    «core:deflate/gzip_flags» w = pure (flagByte (specOf w os e n c)).toUInt8 := by
   obtain ⟨text, time, wos, extra, name, comment, hcrc⟩ := w
   simp only at he hn hc
   by_cases e0 : e.size = 0 <;> by_cases n0 : n.size = 0 <;> by_cases c0 : c.size = 0 <;> cases text <;>
     cases hcrc <;>
-    wado_step [«core:zlib/gzip_flags», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
+    wado_step [«core:deflate/gzip_flags», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
       «core:prelude/string.wado/core:prelude/string.wado/String::len», he, hn, hc, e0, n0, c0, specOf, flagByte, opt,
       Option.isSome_none, Option.isSome_some] <;>
     rfl
@@ -309,12 +309,12 @@ theorem yields_of_eq {F : Nat} {m : M α} {a : α} (e : m = pure a) : Yields F m
 
 theorem push_extra_field_ok (F : Nat) (hF : 2 < F) (l x : Bytes) (d e : ByteArray) (h : Filled l d)
     (hx : HoldsBytes x.repr x.used e) (he : e.size < 65536) (hs : d.size + e.size + 2 < 2 ^ 28) :
-    ∃ l', Yields F («core:zlib/push_extra_field» l x) ((), l') ∧ Filled l' (d ++ extraBytes (opt e)) := by
+    ∃ l', Yields F («core:deflate/push_extra_field» l x) ((), l') ∧ Filled l' (d ++ extraBytes (opt e)) := by
   obtain ⟨hu, hle, hel⟩ := hx
   by_cases h0 : e.size = 0
   · refine ⟨l, yields_of_eq ?_, by
       simp only [opt, h0, ↓reduceIte, extraBytes, append_empty d ByteArray.empty rfl]; exact h⟩
-    wado_step [«core:zlib/push_extra_field», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, h0]
+    wado_step [«core:deflate/push_extra_field», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, h0]
   have hv : (Wado.cast (Int32.ofNat e.size) : UInt16) = UInt16.ofNat e.size := by
     apply UInt16.toNat_inj.mp
     simp [Wado.cast, WInt.toInt, WInt.ofInt, UInt16.ofInt, Int32.toInt_ofNat_of_lt (show e.size < 2 ^ 31 by omega)]
@@ -326,25 +326,25 @@ theorem push_extra_field_ok (F : Nat) (hF : 2 < F) (l x : Bytes) (d e : ByteArra
     (fun k hk => by rw [Nat.zero_add]; exact hel k hk) (by omega) (by rw [ByteArray.size_append, leBytes_size]; omega)
   refine ⟨l2, ?_, by
     simp only [opt, h0, ↓reduceIte, extraBytes, ← leBytes_le16, ← ByteArray.append_assoc]; exact h2⟩
-  rw [«core:zlib/push_extra_field»]
+  rw [«core:deflate/push_extra_field»]
   wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, h0, hv, extend_eq]
   rw [Nat.zero_add] at e2
   exact Yields.bind y1 (yields_of_eq (by simp only [e2, pure_bind]))
 
 theorem push_zero_terminated_ok (l : Bytes) (s : TranslatedUtf8.Str) (d n : ByteArray) (h : Filled l d)
     (hn : HoldsBytes s.repr s.used n) (hs : d.size + n.size + 1 < 2 ^ 28) :
-    ∃ l', «core:zlib/push_zero_terminated» l s = pure ((), l') ∧ Filled l' (d ++ termBytes (opt n)) := by
+    ∃ l', «core:deflate/push_zero_terminated» l s = pure ((), l') ∧ Filled l' (d ++ termBytes (opt n)) := by
   obtain ⟨hu, hle, hel⟩ := hn
   by_cases h0 : n.size = 0
   · refine ⟨l, ?_, by simp only [opt, h0, ↓reduceIte, termBytes, append_empty d ByteArray.empty rfl]; exact h⟩
-    wado_step [«core:zlib/push_zero_terminated», «core:prelude/string.wado/core:prelude/string.wado/String::len», hu,
+    wado_step [«core:deflate/push_zero_terminated», «core:prelude/string.wado/core:prelude/string.wado/String::len», hu,
       h0]
   obtain ⟨l1, e1, h1⟩ := extend_from_slice_ok l d n s.repr 0 h (by omega)
     (fun k hk => by rw [Nat.zero_add]; exact hel k hk) (by omega) (by omega)
   obtain ⟨l2, e2, h2⟩ := push_ok l1 (d ++ n) 0 h1 (by rw [ByteArray.size_append]; omega)
   refine ⟨l2, ?_, by simp only [opt, h0, ↓reduceIte, termBytes, ← ByteArray.append_assoc]; exact h2⟩
   rw [Nat.zero_add] at e1
-  wado_step [«core:zlib/push_zero_terminated», «core:prelude/string.wado/core:prelude/string.wado/String::len»,
+  wado_step [«core:deflate/push_zero_terminated», «core:prelude/string.wado/core:prelude/string.wado/String::len»,
     «core:prelude/string.wado/core:prelude/string.wado/String::as_bytes»,
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_new», hu, h0, e1, e2]
 
@@ -465,13 +465,13 @@ theorem termBytes_size (n : ByteArray) : (termBytes (opt n)).size ≤ n.size + 1
 
 /-- `gzip_header_bytes` writes `headerBytes` of the spec's header for `w`, and
 leaves the heap with the blocks it found. -/
-theorem gzip_header_bytes_ok (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray) (cap : Nat)
+theorem gzip_header_bytes_ok (w : «core:deflate/GzipHeader») (os : Nat) (e n c : ByteArray) (cap : Nat)
     (hos : w.os = Int32.ofNat os) (hos8 : os < 256) (he : HoldsBytes w.extra.repr w.extra.used e)
     (hn : HoldsBytes w.name.repr w.name.used n) (hc : HoldsBytes w.comment.repr w.comment.used c)
     (he16 : e.size < 65536) (hsz : e.size + n.size + c.size < 2 ^ 27) (hcap : cap < 2 ^ 30)
     {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat) (hh : Heap bs bins fr mem)
     (hF : 2 ^ 28 < F) (hroom : fr + wide (fieldsBytes (specOf w os e n c)).size < 2 ^ 32) :
-    ∃ out mem' bs' bins' fr', «core:zlib/gzip_header_bytes» w (Int32.ofNat cap) mem F = .ok (out, mem') ∧
+    ∃ out mem' bs' bins' fr', «core:deflate/gzip_header_bytes» w (Int32.ofNat cap) mem F = .ok (out, mem') ∧
       Filled out (headerBytes (specOf w os e n c)) ∧ Heap bs' bins' fr' mem' ∧ mem'.blocks = mem.blocks ∧
       fr' ≤ fr + wide (fieldsBytes (specOf w os e n c)).size := by
   have hbl := hh.length
@@ -500,8 +500,8 @@ theorem gzip_header_bytes_ok (w : «core:zlib/GzipHeader») (os : Nat) (e n c : 
   have hds : (fieldsBytes (specOf w os e n c)).size =
       10 + (extraBytes (opt e)).size + (termBytes (opt n)).size + (termBytes (opt c)).size :=
     fieldsBytes_size _
-  rw [«core:zlib/gzip_header_bytes»]
-  simp only [e0, e1, e2, e3, e4, hfl, «core:zlib/GZIP_MAGIC1», «core:zlib/GZIP_MAGIC2», pure_bind]
+  rw [«core:deflate/gzip_header_bytes»]
+  simp only [e0, e1, e2, e3, e4, hfl, «core:deflate/GZIP_MAGIC1», «core:deflate/GZIP_MAGIC2», pure_bind]
   have hsh : (specOf w os e n c).hcrc = w.hcrc := rfl
   rw [bind_ok _ _ _ _ _ _ (y5 mem trivial)]
   simp only [e6, hcast, e7, pure_bind]
@@ -527,7 +527,7 @@ theorem gzip_header_bytes_ok (w : «core:zlib/GzipHeader») (os : Nat) (e n c : 
       .None
     obtain ⟨l11, y11, h11⟩ := push_le16_ok F (by omega) l10 D (Wado.cast (crc32 D)) h10 (by omega)
     refine ⟨l11, mem2, bs2, bins2, fr1, ?_, ?_, hh2, ?_, hfr1⟩
-    · simp only [↓reduceIte, «core:zlib/crc32_init», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
+    · simp only [↓reduceIte, «core:deflate/crc32_init», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
         h10.rep.hu, pure_bind]
       rw [bind_ok _ _ _ _ _ _ eL, bind_ok _ _ _ _ _ _ hcrc]
       simp only [Bool.not_false, ↓reduceIte]

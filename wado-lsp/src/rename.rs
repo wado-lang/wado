@@ -192,6 +192,9 @@ pub enum RenameError {
     /// An occurrence lies outside the entry's package, which a rename does not
     /// edit: the standard library, a dependency, generated code.
     OutsidePackage { module: String },
+    /// The declaration is in a `#![generated]` module, whose generator would
+    /// write the old name back.
+    Generated { module: String },
     /// The renamed source does not analyze.
     Breaks { errors: Vec<String> },
     /// In the renamed source, the new name means what the old one did not, or
@@ -223,6 +226,12 @@ impl fmt::Display for RenameError {
                 write!(
                     f,
                     "`{module}` is outside the package, and a rename does not edit it"
+                )
+            }
+            Self::Generated { module } => {
+                write!(
+                    f,
+                    "`{module}` is generated, and its generator names what it declares"
                 )
             }
             Self::Breaks { errors } => {
@@ -408,6 +417,14 @@ pub(crate) fn draft(
     let old_name = old_name(sem, def, &text_of).ok_or(RenameError::NoSymbol)?;
     if old_name == new_name {
         return Err(RenameError::SameName);
+    }
+    let declaring = sem
+        .module_of_id(def)
+        .expect("a declaration with a name is in a loaded module");
+    if sem.modules[declaring].has_generated() {
+        return Err(RenameError::Generated {
+            module: declaring.to_string(),
+        });
     }
     let occurrences = occurrences(sem, &sem.member_family(def));
     let mut texts: IndexMap<ModuleSource, String> = IndexMap::new();
@@ -1359,6 +1376,19 @@ mod tests {
         let a = "struct P {}\nimpl Display for P {\n    fn fmt(&self, f: &mut Formatter) { f.write_str(\"p\"); }\n}\n";
         let err = rename(&[("./a.wado", a)], &at("./a.wado", 3, 8), "show").unwrap_err();
         assert!(matches!(err, RenameError::OutsidePackage { .. }), "{err}");
+    }
+
+    #[test]
+    fn a_generated_declaration_is_refused() {
+        let b = "#![generated(by = \"gen\", sources = [])]\npub fn helper() -> i32 { return 1; }\n";
+        let a = "use { helper } from \"./b.wado\";\nfn f() -> i32 { return helper(); }\n";
+        let err = rename(
+            &[("./a.wado", a), ("./b.wado", b)],
+            &at("./a.wado", 2, 24),
+            "k",
+        )
+        .unwrap_err();
+        assert!(matches!(err, RenameError::Generated { .. }), "{err}");
     }
 
     #[test]

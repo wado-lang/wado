@@ -151,12 +151,12 @@ theorem lengthen_fits (mem : Mem) (F : Nat) (a : Arr) (P B cap len : Nat)
 double the array, capped at `i32::MAX`. -/
 def reserveLen (cap L n : Nat) : Nat := grownSize cap (L + n)
 
-theorem reserve_eq (o : «core:zlib/Output») (cap L n : Nat) (hcap : o.bytes.len = Int32.ofNat cap)
+theorem reserve_eq (o : «core:deflate/Output») (cap L n : Nat) (hcap : o.bytes.len = Int32.ofNat cap)
     (hl : o.len = Int32.ofNat L) (hL : L ≤ cap) (hcap31 : cap < 2 ^ 31) (hn : L + n < 2 ^ 31) (hgrow : cap < L + n) :
-    «core:zlib/core:zlib/Output::reserve» o (Int32.ofNat n) = (do
+    «core:deflate/core:deflate/Output::reserve» o (Int32.ofNat n) = (do
       let r ← «core:linear/core:linear/LinearArray<u8>::lengthen» o.bytes (Int32.ofNat (reserveLen cap L n))
       pure ((), { o with bytes := r.2 })) := by
-  simp (disch := omega) only [«core:zlib/core:zlib/Output::reserve», «core:linear/core:linear/LinearArray<u8>::len»,
+  simp (disch := omega) only [«core:deflate/core:deflate/Output::reserve», «core:linear/core:linear/LinearArray<u8>::len»,
     hcap, hl, pure_bind, i32_sub, i32_lt, show cap - L < n from by omega, decide_true, ↓reduceIte,
     i32_add, TranslatedStep.grown_capacity cap (L + n) hcap31 hn, reserveLen]
 
@@ -165,12 +165,12 @@ past what is needed, within a block of the heap that holds the array's bytes,
 and keeps every other block handed out, apart from that block. Room under
 4 GiB is needed only where the array outgrows its block. -/
 theorem reserve_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
-    (o : «core:zlib/Output») (P B cap L n : Nat) (h : Heap bs bins fr mem)
+    (o : «core:deflate/Output») (P B cap L n : Nat) (h : Heap bs bins fr mem)
     (hb : o.bytes.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B }) (hcap : o.bytes.len = Int32.ofNat cap)
     (hl : o.len = Int32.ofNat L) (hown : Owns mem P B) (hL : L ≤ cap) (hcB : cap ≤ B) (hB31 : B < 2 ^ 31)
     (hn : L + n < 2 ^ 31) (hgrow : cap < L + n) (hF : bs.length + 33 < F)
     (hroom : B < reserveLen cap L n → fr + wide (grownSize B (reserveLen cap L n)) < 2 ^ 32) :
-    ∃ mem' P' B' bs' bins' fr', «core:zlib/core:zlib/Output::reserve» o (Int32.ofNat n) mem F =
+    ∃ mem' P' B' bs' bins' fr', «core:deflate/core:deflate/Output::reserve» o (Int32.ofNat n) mem F =
         .ok (((), { o with bytes := { o.bytes with
           block := { ptr := Int32.ofNat P', bytes := Int32.ofNat B' }
           len := Int32.ofNat (reserveLen cap L n) } }), mem') ∧

@@ -169,3 +169,47 @@ pub fn custom_sections(wasm_path: &Path) -> Vec<(String, Vec<u8>)> {
     }
     out
 }
+
+/// Build a generator package + a consumer that routes a schema through it
+/// via an inline `with { generator }` clause. Returns the consumer dir.
+/// `wado compile` must be run in it to materialize the Kiln artifacts.
+pub fn kiln_consumer_fixture(root: &Path) -> PathBuf {
+    let gen_pkg = root.join("gen");
+    std::fs::create_dir_all(gen_pkg.join("src")).unwrap();
+    std::fs::write(
+        gen_pkg.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"gen\"\nversion = \"0.1.0\"\n\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        gen_pkg.join("src/generator.wado"),
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "greeting.wado",
+            content: `${req.origin().header()}pub fn greeting() -> String { return "hi"; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+    )
+    .unwrap();
+
+    let app = root.join("app");
+    std::fs::create_dir_all(app.join("src")).unwrap();
+    std::fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n[build-dependencies]\n\"lib:gen\" = { path = \"../gen\" }\n",
+    )
+    .unwrap();
+    std::fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    std::fs::write(
+        app.join("src/main.wado"),
+        "use { println, Stdout } from \"core:cli\";\nuse { greeting } from \"./schema.idl\" with {\n    generator: { module: \"lib:gen\" },\n};\n\nexport fn run() with Stdout {\n    println(greeting());\n}\n",
+    )
+    .unwrap();
+    app
+}

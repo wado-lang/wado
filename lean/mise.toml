@@ -9,7 +9,7 @@ lockfile = true
 lean = "4.37.1"
 
 [tasks.translate]
-description = "Translate core:zlib's inflate, deflate and checksums, and the harness loops, traps, globals, cells, match writes, wide-int patterns and a loop nest with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms"
+description = "Translate core:deflate's inflate, deflate and checksums, and the harness loops, traps, globals, cells, match writes, wide-int patterns and a loop nest with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
@@ -20,7 +20,7 @@ mv ../scratchpad/lean_reserved_words.txt ../wado-compiler/src/lean_reserved_word
 rm -rf Translated
 mkdir Translated
 (cd .. && wado lean lean/harness/loops.wado find factor odd_sum even -o lean/Translated/Loops.lean)
-(cd .. && wado lean lean/harness/zlib_entry.wado inflate decode_list deflate combine_adler32 combine_crc32 -o lean/Translated/Deflate.lean)
+(cd .. && wado lean lean/harness/deflate_entry.wado inflate decode_list deflate combine_adler32 combine_crc32 -o lean/Translated/Deflate.lean)
 (cd .. && wado lean lean/harness/traps.wado wrap stop pick unset written free grown moved freed overread scribbled nested missized kept drops -o lean/Translated/Traps.lean)
 (cd .. && wado lean lean/harness/globals.wado write branch -o lean/Translated/Globals.lean)
 (cd .. && wado lean lean/harness/cells.wado counted flagged apart listed viewed -o lean/Translated/Cells.lean)
@@ -59,18 +59,18 @@ if .lake/build/bin/check-axioms 2> /dev/null; then
 fi
 """
 
-[tasks.zlib-check]
-description = "Judge core:zlib against the Lean specification decoder and report both sides' speed; args: [seed] [cases]"
+[tasks.deflate-check]
+description = "Judge core:deflate against the Lean specification decoder and report both sides' speed; args: [seed] [cases]"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 seed="${1:-$(date +%s)}"
 cases="${2:-1000}"
-corpus="../scratchpad/zlib-corpus-$seed.bin"
+corpus="../scratchpad/deflate-corpus-$seed.bin"
 lake build zlib-oracle
 mkdir -p ../scratchpad
 echo "seed $seed, $cases cases"
-(cd .. && wado run -O2 --dir . lean/harness/zlib_corpus.wado -- "$seed" "$cases" "scratchpad/zlib-corpus-$seed.bin")
+(cd .. && wado run -O2 --dir . lean/harness/deflate_corpus.wado -- "$seed" "$cases" "scratchpad/deflate-corpus-$seed.bin")
 .lake/build/bin/zlib-oracle "$corpus"
 rm "$corpus"
 """

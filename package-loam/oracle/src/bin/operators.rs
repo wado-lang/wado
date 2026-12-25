@@ -7,7 +7,7 @@
 //! computed here, writes its output instead.
 //!
 //! It also writes the Wado that runs the cases: operators/cases.wado, which
-//! every backend's tests read, and the tests of each `Device`. `Cpu`'s are
+//! every backend's tests read, and the tests of each `Device`. `CpuBackend`'s are
 //! `operators_test.wado`, written by hand.
 //!
 //!   mise run loam-oracle-operators
@@ -161,7 +161,7 @@ struct Spec {
     budget: Option<&'static str>,
 }
 
-/// A backend whose tests this writes. `Cpu`'s are written by hand, in
+/// A backend whose tests this writes. `CpuBackend`'s are written by hand, in
 /// `operators_test.wado`.
 #[derive(Clone, Copy)]
 enum Device {
@@ -3305,7 +3305,7 @@ fn cases_module(cases: &[(String, Spec)]) -> String {
     let mut out = format!(
         "{GENERATED}//! Each case the oracle wrote, over the module Loam generates from its model.
 
-use {{ Backend, Budget, Cpu, Holds }} from \"wado-lang:loam\";
+use {{ Backend, Budget, CpuBackend, Holds }} from \"wado-lang:loam\";
 use {{ QMOE_LAYERS_EXPERT_BYTES }} from \"../oracle.wado\";
 use {{ Computed, Inputs, OperatorCase }} from \"../operator_case.wado\";
 "
@@ -3345,7 +3345,7 @@ impl OperatorCase for {name}Case {{
         return Computed::{output}({name}Graph::compute(backend, {inputs}&mut model));
     }}
 
-    fn built(cpu: &mut Cpu, inputs: &Inputs) -> Computed with _ {{
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {{
         let params = {name}Graph::Params::embedded(cpu);
         let output = {name}Graph::build(cpu, {uploaded}&params);
         return Computed::{output}(cpu.download(&output));

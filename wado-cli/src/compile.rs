@@ -23,7 +23,7 @@ use wado_lsp::host::{PackageWalk, dependency_key};
 use crate::args::{self, CliExit};
 use crate::build_dep::{GENERATOR_WORLD_FQ, clause_generator, spec_key};
 use crate::cache::BuildOwner;
-use crate::compiler_host::{Binding, FilesystemCompilerHost, bind};
+use crate::compiler_host::{Binding, FilesystemCompilerHost, StaleOutputs, bind};
 use crate::coverage_report::profile_file;
 use crate::dep_component::resolve_afresh;
 use crate::dep_component::{
@@ -1024,6 +1024,7 @@ pub(crate) struct KilnRun {
     pub no_cache: bool,
     /// How many rounds of generation each pipeline of the run may take.
     pub generator_rounds: u32,
+    pub stale_outputs: StaleOutputs,
     /// The generators being compiled, outermost first. A generator whose source
     /// reaches itself has no order to run in, so finding it here is the cycle.
     pub active: Arc<Mutex<Vec<String>>>,
@@ -1055,6 +1056,7 @@ impl KilnRun {
             project,
             no_cache,
             generator_rounds: host.generator_rounds(),
+            stale_outputs: host.stale_outputs(),
             active: Arc::new(Mutex::new(Vec::new())),
             lock,
             tier,
@@ -1126,6 +1128,7 @@ async fn prepare_kiln(
         project,
         no_cache,
         generator_rounds: _,
+        stale_outputs: _,
         active,
         output_root,
         lock,
@@ -1394,7 +1397,9 @@ async fn generate(
         )
         .await?
         else {
-            if let Some(root) = root {
+            if let Some(root) = root
+                && run.stale_outputs == StaleOutputs::Deleted
+            {
                 outcome.reconcile(&root)?;
             }
             return Ok(outcome);

@@ -31,12 +31,13 @@ import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createZstdDecompress } from "node:zlib";
 
 process.env.NODE_USE_ENV_PROXY ??= "1";
 
 const BUCKET = process.env.WADO_CACHE_BUCKET ?? "wado-lang-cache";
-const REGISTRY_OBJECT = process.env.WADO_CACHE_OBJECT ?? "cargo/registry/linux-x86_64.tar.gz";
-const TARGET_OBJECT = process.env.WADO_CACHE_TARGET_OBJECT ?? "cargo/target-deps/linux-x86_64.tar.gz";
+const REGISTRY_OBJECT = process.env.WADO_CACHE_OBJECT ?? "cargo/registry/linux-x86_64.tar.zst";
+const TARGET_OBJECT = process.env.WADO_CACHE_TARGET_OBJECT ?? "cargo/target-deps/linux-x86_64.tar.zst";
 const TARGET_MANIFEST =
   process.env.WADO_CACHE_TARGET_MANIFEST ?? "cargo/target-deps/linux-x86_64.manifest.json";
 const CARGO_HOME = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
@@ -58,7 +59,7 @@ const LOCK_BUSY_EXIT = 42;
 const SCOPE = "https://www.googleapis.com/auth/devstorage.read_only";
 const TIMEOUT_MS = 60_000;
 // `AbortSignal.timeout` covers the streamed body, not just the response
-// headers, so this bounds the whole multi-gigabyte download.
+// headers, so this bounds the whole download.
 const DOWNLOAD_TIMEOUT_MS = 900_000;
 
 type ServiceAccountKey = { client_email: string; private_key: string; token_uri: string };
@@ -126,7 +127,8 @@ async function fetchObject(token: string, object: string, timeout: number): Prom
 
 // Unpack straight from the network into destDir. Staging the tarball first
 // would double the peak draw on the session's fixed disk allowance, which is
-// the resource under pressure here.
+// the resource under pressure here. Node decompresses, because the container
+// has no zstd for tar to call.
 //
 // `lock` is held for the whole extraction, so a cargo that starts meanwhile
 // waits for a complete tree rather than racing a half-written one, and a build
@@ -141,11 +143,15 @@ async function untar(
 ): Promise<"extracted" | "lock-busy"> {
   // `--no-same-owner`: tar restores the archive's uid/gid when it runs as root,
   // which would leave a tree cargo writes into owned by the CI runner's uid.
+  //
+  // `--ignore-zeros`: tar otherwise closes its input at the end-of-archive
+  // blocks, which fails the pipeline if zstd's checksum is still to arrive.
   const tar = [
     "tar",
-    "-xzf",
+    "-xf",
     "-",
     "--no-same-owner",
+    "--ignore-zeros",
     ...(keepExisting ? ["--skip-old-files"] : []),
     "-C",
     destDir,
@@ -160,15 +166,20 @@ async function untar(
     child.on("close", (code) => resolve(code ?? -1));
   });
   // On a lock conflict nothing ever reads stdin, so the write fails with EPIPE.
-  // The exit code is the verdict; hold the write error back until it is known.
+  // Hold the write error back until the exit code tells that case apart.
   let writeError: Error | null = null;
-  const written = pipeline(Readable.fromWeb(body), child.stdin!).catch((e: Error) => {
-    writeError = e;
-  });
+  const written = pipeline(Readable.fromWeb(body), createZstdDecompress(), child.stdin!).catch(
+    (e: Error) => {
+      writeError = e;
+    },
+  );
 
   const [code] = await Promise.all([exited, written]);
   if (code === LOCK_BUSY_EXIT) return "lock-busy";
-  if (code !== 0) throw writeError ?? new Error(`${argv[0]} exited with code ${code}`);
+  // tar exits 0 on a stream cut between two files, so its exit code alone does
+  // not mean the whole archive arrived.
+  if (writeError) throw writeError;
+  if (code !== 0) throw new Error(`${argv[0]} exited with code ${code}`);
   return "extracted";
 }
 
