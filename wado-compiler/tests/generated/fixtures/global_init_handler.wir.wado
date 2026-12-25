@@ -143,15 +143,8 @@ type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = f
 
 type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(53)
 
-<<<<<<< HEAD
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(54)
-||||||| ce392b9d82e
-type "functype//./global_init_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(54)
-=======
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(54)
->>>>>>> origin/main
 
-<<<<<<< HEAD
 type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(55)
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(56)
@@ -160,16 +153,11 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(57)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(58)
 
-type "functype//./global_init_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(59)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(59)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(60)
-||||||| ce392b9d82e
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(55)
-=======
-type "functype//./global_init_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(55)
+type "functype//./global_init_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(60)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(56)
->>>>>>> origin/main
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(61)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -851,25 +839,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-<<<<<<< HEAD
-    b80: block {
-        l81: loop {
-||||||| ce392b9d82e
-    b54: block {
-        l55: loop {
-=======
-    b55: block {
-        l56: loop {
->>>>>>> origin/main
+    b81: block {
+        l82: loop {
             if i >= n {
                 self.used = $hfs_used_35;
-<<<<<<< HEAD
-                break b80;
-||||||| ce392b9d82e
-                break b54;
-=======
-                break b55;
->>>>>>> origin/main
+                break b81;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -893,13 +867,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_35 = $hfs_used_35 + "core:prelude/string.wado/encode_char"($licm_repr_32, $hfs_used_35, c);
             };
             i = i + 1;
-<<<<<<< HEAD
-            continue l81;
-||||||| ce392b9d82e
-            continue l55;
-=======
-            continue l56;
->>>>>>> origin/main
+            continue l82;
         };
     };
 }
@@ -914,31 +882,15 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, builtin::array_new<u8>(0), 0, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
     arr = f.buf.repr;
     self = is_negative + self;
-<<<<<<< HEAD
-    b86: block {
-        l87: loop {
-            break_if b86 (self - is_negative) < 2;
-||||||| ce392b9d82e
-    b60: block {
-        l61: loop {
-            break_if b60 (self - is_negative) < 2;
-=======
-    b61: block {
-        l62: loop {
-            break_if b61 (self - is_negative) < 2;
->>>>>>> origin/main
+    b87: block {
+        l88: loop {
+            break_if b87 (self - is_negative) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, self - 2, 48 + tens);
             self = self - 2;
             x = q;
-<<<<<<< HEAD
-            continue l87;
-||||||| ce392b9d82e
-            continue l61;
-=======
-            continue l62;
->>>>>>> origin/main
+            continue l88;
         };
     };
     if self > is_negative {
