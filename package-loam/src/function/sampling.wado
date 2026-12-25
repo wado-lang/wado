@@ -1,0 +1,123 @@
+//! What a sample between an image's elements reads, and what each element
+//! weighs.
+
+use { ElementKind } from "../runtime/tensor.wado";
+use { OnnxOp } from "../onnx_op.wado";
+use { FunctionBody } from "./body.wado";
+
+/// How a sample between elements weighs the elements around it.
+internal variant Kernel {
+    Linear,
+    /// By the cubic polynomials whose coefficient `a` this is.
+    Cubic(f32),
+}
+
+/// The elements each sample reads along an axis, listed along an axis past the
+/// samples' own: the index of each, which may lie outside, and its weight.
+internal struct Taps {
+    internal at: String,
+    internal weight: String,
+}
+
+/// Each index along an axis of `length`, a list of one, in f32.
+internal fn positions(body: &mut FunctionBody, length: &String) -> String {
+    return body.cast(body.counted_to(0, length));
+}
+
+/// The elements each sample at `x` reads by `kernel`, and what each weighs. A
+/// filter `stretched` below 1 reaches as many times further as its inverse, and
+/// its weights then sum to no 1.
+internal fn taps(body: &mut FunctionBody, x: &String, kernel: &Kernel, stretched: f32) -> Taps {
+    let width: f32 = if kernel matches { Cubic(_) } { 2.0 } else { 1.0 };
+    let reach = f32::ceil(width / stretched) as i64;
+    let base = body.unary(_::Floor, x);
+    let mut listed = |t: String| body.binary(_::Unsqueeze, &t, &body.ints([-1]));
+    let past = listed(body.binary(_::Sub, x, &base));
+    let first = listed(body.cast_to(base, ElementKind::I64));
+    let steps = body.ints((1 - reach..=reach).into_iter().collect());
+    let mut away = body.unary(_::Abs, &body.binary(_::Sub, &body.cast(steps), &past));
+    if stretched < 1.0 {
+        away = body.binary(_::Mul, &away, &body.constant(stretched));
+    }
+    return Taps {
+        at: body.binary(_::Add, &first, &steps),
+        weight: weighed(body, &away, kernel),
+    };
+}
+
+/// The weight of each element `away` from a sample.
+fn weighed(body: &mut FunctionBody, away: &String, kernel: &Kernel) -> String {
+    let one = body.constant(1.0);
+    let Cubic(a) = *kernel else {
+        return body.unary(_::Relu, &body.binary(_::Sub, &one, away));
+    };
+    let near = body.polynomial(away, [1.0, 0.0, -(a + 3.0), a + 2.0]);
+    let far = body.polynomial(away, [-4.0 * a, 8.0 * a, -5.0 * a, a]);
+    let past = body.node(_::Where, [
+        body.binary(_::Less, away, &body.constant(2.0)),
+        far,
+        body.constant(0.0),
+    ], []);
+    return body.node(_::Where, [body.binary(_::Less, away, &one), near, past], []);
+}
+
+/// What each sample reads along an axis of an image: where, whether that is
+/// inside where one outside reads 0, and what it weighs. Samples that weigh
+/// several elements list them along an axis past their own, as `Taps` does.
+internal struct Place {
+    internal at: String,
+    internal inside: Option<String>,
+    internal weight: Option<String>,
+}
+
+impl Place {
+    /// `at` along an axis of `length`, a scalar, 0 read outside it.
+    internal fn or_nothing(body: &mut FunctionBody, at: &String, length: &String, weight: Option<String>) -> Place {
+        let held = body.held_within(at, length);
+        return Place { at: held, inside: Option::Some(body.binary(_::Equal, at, &held)), weight };
+    }
+}
+
+/// `x`, an image whose channels are its last axis, read for samples of `rank`
+/// axes: at `leading`, each of that rank, along its first axes, and by `read`
+/// along the rest, whose places all weigh what they read or none does. `over`
+/// reduces what each sample weighs to the sample, `x`'s channels past the
+/// samples' axes.
+internal fn sampled(
+    body: &mut FunctionBody,
+    x: &String,
+    leading: List<String>,
+    rank: i32,
+    read: List<Place>,
+    over: OnnxOp = OnnxOp::ReduceSum,
+) -> String {
+    let weighs = read[0].weight matches { Some(_) };
+    let listed: List<i64> = (rank as i64..<(rank + if weighs { read.len() } else { 0 }) as i64).into_iter().collect();
+    // `t`, whose own list is the one of axis `own`, against the others' lists.
+    let mut across = |t: &String, own: i32| {
+        let others: List<i64> = listed.into_iter().filter(|a| a != (rank + own) as i64).collect();
+        return if others.is_empty() { *t } else { body.binary(_::Unsqueeze, t, &body.ints(others)) };
+    };
+    let mut channeled = |t: &String| body.binary(_::Unsqueeze, t, &body.ints([-1]));
+    let mut coordinates: List<String> = leading.into_iter().map(|t| across(&t, -1)).collect();
+    let mut inside: List<String> = [];
+    let mut weights: List<String> = [];
+    for let [i, place] of read.into_iter().enumerate() {
+        coordinates.push(across(&place.at, i));
+        if let Some(within) = place.inside {
+            inside.push(across(&within, i));
+        }
+        if let Some(weight) = place.weight {
+            weights.push(across(&weight, i));
+        }
+    }
+    let mut y = body.gathered_at(x, coordinates, []);
+    if !inside.is_empty() {
+        let zero = body.binary(_::CastLike, &body.constant(0.0), x);
+        y = body.node(_::Where, [channeled(&body.folded(_::And, inside)), y, zero], []);
+    }
+    if !weighs {
+        return y;
+    }
+    return body.reduced_away(over, &body.binary(_::Mul, &y, &channeled(&body.folded(_::Mul, weights))), listed);
+}

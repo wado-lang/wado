@@ -72,6 +72,7 @@ fn shaped_exact(_: &Spec, given: &Named) -> Values {
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     pools(add);
     transposed(add);
+    deformed(add);
     images(add);
 }
 
@@ -175,6 +176,57 @@ fn pools(add: &mut impl FnMut(&str, Spec)) {
             pool("LpPool", &[1, 2, 4, 4], &[two.clone(), ("p", i(p))]),
         );
     }
+}
+
+fn deformed(add: &mut impl FnMut(&str, Spec)) {
+    let deformed = |shapes: &[(&'static str, &[i64])], inputs: &[&str], attrs: &[(&str, Attr)]| {
+        let given: Vec<_> = shapes.iter().map(|(n, dims)| (*n, float(dims))).collect();
+        Spec::new(&given, one("DeformConv", inputs, attrs)).opset(19)
+    };
+    add(
+        "DeformConv",
+        deformed(
+            &[
+                ("A", &[1, 1, 4, 4]),
+                ("W", &[1, 1, 2, 2]),
+                ("O", &[1, 8, 3, 3]),
+            ],
+            &["A", "W", "O"],
+            &[],
+        ),
+    );
+    add(
+        "DeformConvMask",
+        deformed(
+            &[
+                ("A", &[2, 2, 4, 4]),
+                ("W", &[3, 2, 2, 2]),
+                ("O", &[2, 8, 3, 3]),
+                ("B", &[3]),
+                ("M", &[2, 4, 3, 3]),
+            ],
+            &["A", "W", "O", "B", "M"],
+            &[],
+        ),
+    );
+    add(
+        "DeformConvGrouped",
+        deformed(
+            &[
+                ("A", &[1, 4, 5, 6]),
+                ("W", &[6, 2, 3, 2]),
+                ("O", &[1, 48, 3, 3]),
+            ],
+            &["A", "W", "O"],
+            &[
+                ("group", i(2)),
+                ("offset_group", i(4)),
+                ("strides", ints(&[2, 1])),
+                ("dilations", ints(&[1, 3])),
+                ("pads", ints(&[1, 0, 1, 0])),
+            ],
+        ),
+    );
 }
 
 fn transposed(add: &mut impl FnMut(&str, Spec)) {

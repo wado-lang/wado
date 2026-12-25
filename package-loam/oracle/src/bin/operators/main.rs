@@ -27,6 +27,7 @@ mod indexing;
 mod layout;
 mod normalization;
 mod reduction;
+mod region;
 mod window;
 
 use std::fmt::Write;
@@ -325,11 +326,11 @@ fn rounds_nothing(node: &Node) -> bool {
         | "Clip" | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout"
         | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
         | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
-        | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "Min" | "Mod" | "Neg" | "Not"
-        | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape" | "ReverseSequence"
-        | "Round" | "Scatter" | "Shape" | "Shrink" | "Sign" | "Size" | "Slice" | "SpaceToDepth"
-        | "Split" | "Squeeze" | "TensorScatter" | "ThresholdedRelu" | "Tile" | "Transpose"
-        | "Unsqueeze" | "Where" | "Xor" => true,
+        | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "MaxRoiPool" | "Min" | "Mod"
+        | "Neg" | "Not" | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape"
+        | "ReverseSequence" | "Round" | "Scatter" | "Shape" | "Shrink" | "Sign" | "Size"
+        | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "TensorScatter" | "ThresholdedRelu"
+        | "Tile" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
         "ScatterElements" | "ScatterND" => node.attr("reduction").is_none(),
         "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
         _ => false,
@@ -3550,6 +3551,7 @@ fn cases() -> Vec<(String, Spec)> {
     layout::cases(&mut add);
     normalization::cases(&mut add);
     reduction::cases(&mut add);
+    region::cases(&mut add);
     window::cases(&mut add);
 
     cases

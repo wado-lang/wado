@@ -1860,8 +1860,36 @@ test "a GridSample refuses a grid of another batch or rank" {
         `g (float[2, 3, 4, 5] X, float[${grid}] G) => (float[?, ?, ?, ?] Y) { Y = GridSample (X, G) }`,
     );
     assert refused("1, 4, 4, 2") == "Y = GridSample: axis 0 of G must be axis 0 of X, and it is not";
-    assert refused("2, 4, 4, 3") == "Y = GridSample: the last axis of G must hold 2 coordinates";
+    assert refused("2, 4, 4, 3") == "Y = GridSample: axis 3 of G must be 2, and it is not";
     assert refused("2, 4, 2") == "Y = GridSample: operand 1 has rank 3 and the operator reads rank 4";
+}
+
+test "a RoiAlign refuses regions the build cannot lay out" {
+    let refused = |rois: String, attrs: String| refused(
+        `g (float[2, 3, H, W] X, float[${rois}] R, int64[5] B) =>(float[?, ?, ?, ?] Y) { Y = RoiAlign <${attrs}> (X, R, B) }`,
+    );
+    assert refused("5, 4", "output_height = 7") == "Y = RoiAlign: sampling_ratio 0 takes as many samples as each region is long, which only the run knows";
+    assert refused("5, 5", "sampling_ratio = 2") == "Y = RoiAlign: axis 1 of R must be 4, and it is not";
+    assert refused("3, 4", "sampling_ratio = 2") == "Y = RoiAlign: axis 0 of B must be axis 0 of R, and it is not";
+    assert refused("5, 4", `sampling_ratio = 2, mode = "min"`) == "Y = RoiAlign: mode min is neither avg nor max";
+}
+
+test "a MaxRoiPool refuses an image whose extents only the run knows" {
+    let refused = |image: String, attrs: String| refused(
+        `g (float[${image}] X, float[N, 5] R) => (float[?, ?, ?, ?] Y) { Y = MaxRoiPool <${attrs}> (X, R) }`,
+    );
+    assert refused("1, 3, H, 8", "pooled_shape = [2, 2]") == "Y = MaxRoiPool: only the run knows H, which sizes the regions' tables";
+    assert refused("1, 3, 8, 8", "pooled_shape = [2]") == "Y = MaxRoiPool: pooled_shape has 1 extents, and a region has a height and a width";
+}
+
+test "a DeformConv refuses offsets that move no element of its kernel" {
+    let refused = |offset: String, attrs: String| refused(
+        `<ir_version: 9, opset_import: ["" : 19]> g (float[1, 4, 5, 5] X, float[6, 4, 2, 2] K, float[${offset}] O) => (float[?, ?, ?, ?] Y) { Y = DeformConv <${attrs}> (X, K, O) }`,
+    );
+    assert refused("1, 8, 5, 4", "group = 1") == "Y = DeformConv: axis 2 of O must be 4, and it is not";
+    assert refused("1, 6, 4, 4", "group = 1") == "Y = DeformConv: axis 1 of O must be 8, and it is not";
+    assert refused("1, 8, 4, 4", "offset_group = 3") == "Y = DeformConv: offset_group 3 does not divide the 4 input channels";
+    assert refused("1, 8, 4, 4", "group = 4") == "Y = DeformConv: group 4 does not divide the 6 output channels";
 }
 
 test "a ConvTranspose refuses what it cannot pad" {

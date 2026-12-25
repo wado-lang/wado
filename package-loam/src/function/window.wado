@@ -3,8 +3,10 @@
 
 use { Attr } from "../graph.wado";
 use { ElementKind } from "../runtime/tensor.wado";
+use { Poly } from "../poly.wado";
 use { ints, pool_kernel } from "../window.wado";
 use { Decomposed, FunctionBody, int_holder, ints_holder } from "./body.wado";
+use { Kernel, Place, sampled, taps } from "./sampling.wado";
 
 /// The attributes that place a pool's window.
 global WINDOW: List<String> = ["auto_pad", "ceil_mode", "dilations", "kernel_shape", "pads", "strides"];
@@ -81,13 +83,7 @@ internal fn conv_transpose(decomposed: &mut Decomposed, body: &mut FunctionBody)
     let node = decomposed.node;
     let site = node.site();
     let spatial = spatial_axes(decomposed)?;
-    decomposed.ranked(1, spatial + 2)?;
-    let mut weight: List<i64> = [];
-    for let extent of decomposed.extents_of(1)? {
-        weight.push(extent.poly().as_constant().ok_or(`${site}: only the run knows the extents of ${node.inputs[1]}`)?);
-    }
-    // Conv reads the kernel's extents off the weight as well.
-    decomposed.attr("kernel_shape");
+    let weight = weight_extents(decomposed, spatial)?;
     let group = decomposed.int_attr("group")?;
     if group <= 0 || weight[0] % group != 0 {
         return Result::Err(`${site}: group ${group} does not divide the ${weight[0]} input channels`);
@@ -215,6 +211,112 @@ fn exchanged(body: &mut FunctionBody, w: &String, weight: &List<i64>, group: i64
     return y;
 }
 
+/// `DeformConv`: a convolution that reads each element its kernel weighs where
+/// `offset` moves it to, by "linear interpolation for fractional offset values".
+/// "Sampling locations outside of the padded input tensor gives zero", as the
+/// padding itself does.
+internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let [given, offset] = [node.inputs[0], node.inputs[2]];
+    let spatial = spatial_axes(decomposed)?;
+    let weight = weight_extents(decomposed, spatial)?;
+    let group = decomposed.int_attr("group")?;
+    if group <= 0 || weight[0] % group != 0 {
+        return Result::Err(`${site}: group ${group} does not divide the ${weight[0]} output channels`);
+    }
+    let channels = group * weight[1];
+    let moved = decomposed.int_attr("offset_group")?;
+    if moved <= 0 || channels % moved != 0 {
+        return Result::Err(`${site}: offset_group ${moved} does not divide the ${channels} input channels`);
+    }
+    let strides = listed(decomposed, "strides", spatial, 1)?;
+    let dilations = listed(decomposed, "dilations", spatial, 1)?;
+    let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+    let kernel = weight[2..<weight.len()].to_list();
+    let count = kernel.into_iter().fold(1 as i64, |count, k| count * k);
+    decomposed.ranked(2, spatial + 2)?;
+    decomposed.fitted([2, 0], [0, 0], _::Equal)?;
+    decomposed.extent_is([0, 1], &Poly::constant(channels))?;
+    decomposed.extent_is([2, 1], &Poly::constant(moved * count * spatial as i64))?;
+    for let i of 0..<spatial {
+        let past = pads[i] + pads[spatial + i] - dilations[i] * (kernel[i] - 1) - 1;
+        let extent = decomposed.extents_of(0)?[i + 2].poly();
+        let span = extent.try_add(&Poly::constant(past)).ok_or(`${site}: ${extent} + ${past} leaves i64`)?;
+        let steps = Poly::floor_div(&span, &Poly::constant(strides[i]), &site);
+        decomposed.extent_is([2, i + 2], &steps.try_add(&Poly::constant(1)).unwrap())?;
+    }
+    body.computes_in(ElementKind::F32);
+
+    // Each sample is `[N, offset_group, kernel, ...]`.
+    let rank = spatial + 3;
+    let batch = body.extents(&offset, 0, Option::Some(1));
+    let output = body.extents(&offset, 2, null);
+    let shifts = body.shaped(&offset, [batch, body.ints([moved, count, spatial as i64]), output]);
+    let mut read: List<Place> = [];
+    let mut within = count;
+    for let i of 0..<spatial {
+        within /= kernel[i];
+        let from: List<i64> = (0..<count).into_iter().map(|k| k / within % kernel[i] * dilations[i] - pads[i]).collect();
+        let start = body.followed(&body.ints(from), &body.ints([spatial as i64 + 1]));
+        let stepped = body.binary(_::Mul, &body.positions_along(&offset, i + 2, spatial + 2), &body.whole(strides[i]));
+        let shift = body.node(_::Gather, [shifts, body.whole(i as i64)], [int_holder("axis", 3)]);
+        let x = body.binary(_::Add, &body.cast(shift), &body.cast(body.binary(_::Add, &start, &stepped)));
+        let tapped = taps(body, &x, &Kernel::Linear, 1.0);
+        read.push(Place::or_nothing(body, &tapped.at, &body.extent(&given, i + 2), Option::Some(tapped.weight)));
+    }
+    let apart = body.shaped(&body.cast(given), [
+        batch,
+        body.ints([moved, channels / moved]),
+        body.extents(&given, 2, null),
+    ]);
+    let mut last: List<i64> = [0, 1];
+    last.extend(&(3..<rank as i64).into_iter().collect::<List<i64>>());
+    last.push(2);
+    let image = body.node(_::Transpose, [apart], [ints_holder("perm", &last)]);
+    let mut after: List<i64> = [0];
+    after.extend(&(2..<rank as i64).into_iter().collect::<List<i64>>());
+    let groups = body.binary(_::Unsqueeze, &body.counted_to(0, &body.ints([moved])), &body.ints(after));
+    let mut values = sampled(body, &image, [body.positions_along(&offset, 0, rank), groups], rank, read);
+    if node.has_operand(4) {
+        decomposed.ranked(4, spatial + 2)?;
+        decomposed.extent_is([4, 1], &Poly::constant(moved * count))?;
+        for let i of 0..=spatial {
+            let axis = if i == 0 { 0 } else { i + 1 };
+            decomposed.fitted([4, axis], [2, axis], _::Equal)?;
+        }
+        let kept = body.shaped(&body.cast(node.inputs[4]), [batch, body.ints([moved, count]), output, body.ints([1])]);
+        values = body.binary(_::Mul, &values, &kept);
+    }
+
+    // Each group's channels at each element of the kernel, one row, against as
+    // many of the weight.
+    let mut order: List<i64> = [0];
+    order.extend(&(3..<rank as i64).into_iter().collect::<List<i64>>());
+    order.extend(&([2, 1, rank as i64] as List<i64>));
+    let turned = body.node(_::Transpose, [values], [ints_holder("perm", &order)]);
+    let rows = body.shaped(&turned, [batch, output, body.ints([count, group, 1, weight[1]])]);
+    let grouped = body.shaped(
+        &body.cast(node.inputs[1]),
+        [body.ints([group, weight[0] / group, weight[1], count])],
+    );
+    let columns = body.node(_::Transpose, [grouped], [ints_holder("perm", &[3, 0, 2, 1])]);
+    let weighed = body.reduced_away(
+        _::ReduceSum,
+        &body.binary(_::MatMul, &rows, &columns),
+        [spatial as i64 + 1],
+    );
+    let mut y = body.shaped(&weighed, [batch, output, body.ints([weight[0]])]);
+    if node.has_operand(3) {
+        y = body.binary(_::Add, &y, &body.cast(node.inputs[3]));
+    }
+    let mut first: List<i64> = [0, spatial as i64 + 1];
+    first.extend(&(1..=spatial as i64).into_iter().collect::<List<i64>>());
+    y = body.node(_::Transpose, [y], [ints_holder("perm", &first)]);
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
+
 /// `Col2Im`, "[N, C * n-ary-product(block_shape), L]" into the image the `L`
 /// blocks were taken from, "enumerated in increasing lexicographic-order of
 /// their indices": where blocks overlap, their elements are summed.
@@ -318,6 +420,22 @@ internal fn max_unpool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     let filled = body.scattered(decomposed, &empty, &at, &flat(&x), "none");
     body.output(body.shaped(&filled, [shape]), &node);
     return Result::Ok(());
+}
+
+/// The extents of a convolution's weight, operand 1, over `spatial` axes, which
+/// the build must know.
+fn weight_extents(decomposed: &mut Decomposed, spatial: i32) -> Result<List<i64>, String> {
+    let node = decomposed.node;
+    decomposed.ranked(1, spatial + 2)?;
+    // The kernel's extents are read off the weight, as `Conv` reads them.
+    decomposed.attr("kernel_shape");
+    let mut extents: List<i64> = [];
+    for let extent of decomposed.extents_of(1)? {
+        extents.push(
+            extent.poly().as_constant().ok_or(`${node.site()}: only the run knows the extents of ${node.inputs[1]}`)?,
+        );
+    }
+    return Result::Ok(extents);
 }
 
 /// How many axes operand 0 has past its first two, which a window slides over.
