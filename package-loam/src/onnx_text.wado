@@ -18,6 +18,7 @@ use {
     Known,
     Node,
     Rank,
+    ReadAtBuild,
     ReadError,
     Stored,
     ValueInfo,
@@ -25,12 +26,12 @@ use {
     check_element_count,
     constant_without_values,
     is_build_time,
-    is_read_at_build,
     is_float_word,
     parameters,
     push_element,
     read_op,
     static_extents,
+    unread_element,
 } from "./graph.wado";
 use { default_opset, upgraded } from "./opset.wado";
 
@@ -97,6 +98,7 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
     if let Some(list) = first_child_of_kind(s, graph, onnx::NodeKind::nodes) {
         nodes = read_nodes(s, toks, list)?;
     }
+    let read_at_build = ReadAtBuild::by(&nodes);
     for let c of children(s, graph) {
         if !s.is_node(c) {
             continue;
@@ -112,7 +114,7 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
                 if static_extents(&info.rank) matches { null } {
                     return Result::Err(`${info.name}: an initializer's extents are integers`);
                 }
-                if is_read_at_build(&info.name, &info.dtype, &nodes) {
+                if read_at_build.holds(&info.name, &info.dtype) {
                     constants[info.name] = read_known(s, toks, vi, &info)?;
                 } else {
                     initializers.push(info);
@@ -223,7 +225,9 @@ fn read_known(s: &onnx::CstStore, toks: &onnx::TokenStream, vi: i32, info: &Valu
     let Some(tokens) = inline_tokens(s, vi, &info.name, &info.rank)? else {
         return Result::Err(constant_without_values(&info.name));
     };
-    return Result::Ok(known_of(toks, &info.name, &info.dtype, static_extents(&info.rank).unwrap(), &tokens)?.unwrap());
+    return known_of(toks, &info.name, &info.dtype, static_extents(&info.rank).unwrap(), &tokens)?.ok_or(
+        unread_element(&info.name, &info.dtype),
+    );
 }
 
 /// Elements written as the literal `tokens`, in the type stage 0 computes

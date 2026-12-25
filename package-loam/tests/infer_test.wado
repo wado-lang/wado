@@ -1834,6 +1834,16 @@ test "a Resize of an image the run sizes scales its extents or takes another's" 
     assert shapes == ["X0=1,C=C,Y2=2 * H,Y3=floor(W / 2)", "X0=1,C=C,Y2=P,Y3=Q", "X0=1,C=C,Y2=2 * H,Y3=floor(W / 2)"], `${shapes:?}`;
 }
 
+test "a Resize inside a branch reads the scales of the graph around it" {
+    let source = `g (bool C, float[1, 1, 4, 4] X) => (float[1, 1, 8, 8] Y) <float[4] S = {1.0, 1.0, 2.0, 2.0}> {
+        Y = If <
+            then_branch = t () => (float[1, 1, 8, 8] A) { A = Resize(X, "", S) },
+            else_branch = e () => (float[1, 1, 8, 8] B) { B = Resize<mode = "linear">(X, "", S) }
+        > (C)
+    }`;
+    assert y_axes(source).unwrap() == "X0=1,X1=1,Y2=8,Y3=8";
+}
+
 test "a Resize refuses what only the run could shape" {
     let late = refused(resizing(`Resize (X, "", Late)`));
     assert late == "Y = Resize: operand Late is computed at run time, and the build reads it";

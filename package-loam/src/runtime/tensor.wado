@@ -483,7 +483,11 @@ pub struct Attention {
 
 /// Each position's fold by `fold` of the values under the kernel `window`
 /// slides, a padded position counting as none.
-pub fn folded_windows<N, C, ..In, ..Out>(x: &Tensor<f32, [N, C, ..In]>, window: &Window, fold: Fold) -> Tensor<f32, [N, C, ..Out]> {
+pub fn folded_windows<N, C, ..In, ..Out>(
+    x: &Tensor<f32, [N, C, ..In]>,
+    window: &Window,
+    fold: Fold,
+) -> Tensor<f32, [N, C, ..Out]> {
     let op = fold.binary();
     let input = spatial_extents(&x.extents);
     let planes = x.extents[0] * x.extents[1];

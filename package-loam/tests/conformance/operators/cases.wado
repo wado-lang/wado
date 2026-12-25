@@ -12476,6 +12476,43 @@ impl OperatorCase for ResizeCropCase {
     }
 }
 
+use ResizeCropWholeGraph from "./ResizeCropWhole.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ResizeCropWholeCase {
+}
+
+impl OperatorCase for ResizeCropWholeCase {
+    fn oracle() -> String {
+        return #include_str("./ResizeCropWhole.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ResizeCropWholeGraph::Model::new(ResizeCropWholeGraph::Params::embedded(backend));
+        return Computed::floats(
+            ResizeCropWholeGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ResizeCropWholeGraph::Params::embedded(cpu);
+        let output = ResizeCropWholeGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ResizeNearestHalfDownGraph from "./ResizeNearestHalfDown.onnx"
     with {
         type: "onnx",
@@ -13198,6 +13235,36 @@ impl OperatorCase for AffineGridAlignedCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = AffineGridAlignedGraph::Params::embedded(cpu);
         let output = AffineGridAlignedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AffineGridAlignedOneGraph from "./AffineGridAlignedOne.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AffineGridAlignedOneCase {
+}
+
+impl OperatorCase for AffineGridAlignedOneCase {
+    fn oracle() -> String {
+        return #include_str("./AffineGridAlignedOne.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AffineGridAlignedOneGraph::Model::new(AffineGridAlignedOneGraph::Params::embedded(backend));
+        return Computed::floats(AffineGridAlignedOneGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AffineGridAlignedOneGraph::Params::embedded(cpu);
+        let output = AffineGridAlignedOneGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

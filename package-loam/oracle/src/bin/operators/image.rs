@@ -4,9 +4,11 @@ use loam_oracle::model::{Attr, FLOAT, INT32, node};
 
 use super::{Spec, T, f, float, floats, i, int64, ints, one, over_halves, s, to};
 
-/// A sample by cubics over an image sums 16 terms of either sign, so the order
-/// it sums them in moves it by up to 1.2e-6.
-const CUBIC: f32 = 3e-6;
+/// What a sample may be off by where it rounds more than once. One by cubics
+/// over an image sums 16 terms of either sign, and the order it sums them in
+/// moves it by up to 1.2e-6. One between elements far apart moves by as many
+/// times its position's rounding.
+const SAMPLED: f32 = 3e-6;
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     placements(add);
@@ -51,26 +53,39 @@ fn placements(add: &mut impl FnMut(&str, Spec)) {
             ),
         );
     }
-    add(
-        "ResizeCrop",
-        Spec::new(
-            &[
-                ("A", float(&[1, 1, 4, 5])),
-                ("R", floats(&[8], &[0.0, 0.0, 0.4, 0.6, 1.0, 1.0, 0.6, 1.2])),
-            ],
-            one(
-                "Resize",
-                &["A", "R", "", "Z"],
-                &[
-                    linear,
-                    ("coordinate_transformation_mode", s("tf_crop_and_resize")),
-                    ("extrapolation_value", f(10.0)),
-                ],
-            ),
-        )
-        .inits(&[("Z", int64(&[4], &[1, 1, 3, 4]))])
-        .opset(19),
-    );
+    // The whole image at 22 rows for its 4 puts a last sample that rounds up
+    // past the last row.
+    for (name, roi, sizes) in [
+        (
+            "ResizeCrop",
+            [0.0, 0.0, 0.4, 0.6, 1.0, 1.0, 0.6, 1.2],
+            [1, 1, 3, 4],
+        ),
+        (
+            "ResizeCropWhole",
+            [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+            [1, 1, 22, 5],
+        ),
+    ] {
+        add(
+            name,
+            Spec::new(
+                &[("A", float(&[1, 1, 4, 5])), ("R", floats(&[8], &roi))],
+                one(
+                    "Resize",
+                    &["A", "R", "", "Z"],
+                    &[
+                        linear.clone(),
+                        ("coordinate_transformation_mode", s("tf_crop_and_resize")),
+                        ("extrapolation_value", f(10.0)),
+                    ],
+                ),
+            )
+            .inits(&[("Z", int64(&[4], &sizes))])
+            .opset(19)
+            .summed_within(SAMPLED),
+        );
+    }
     for rounding in ["round_prefer_floor", "round_prefer_ceil", "floor", "ceil"] {
         add(
             &format!(
@@ -244,6 +259,10 @@ fn grids(add: &mut impl FnMut(&str, Spec)) {
         "AffineGridAligned",
         affine(&[2, 2, 3], &[2, 1, 3, 4], std::slice::from_ref(&aligned)),
     );
+    add(
+        "AffineGridAlignedOne",
+        affine(&[1, 2, 3], &[1, 1, 1, 4], std::slice::from_ref(&aligned)),
+    );
     add("AffineGrid3D", affine(&[1, 3, 4], &[1, 1, 2, 3, 2], &[]));
 
     // Positions inside, on an edge, and past each side.
@@ -282,7 +301,7 @@ fn grids(add: &mut impl FnMut(&str, Spec)) {
                         if corners { "Aligned" } else { "" }
                     ),
                     if mode == "cubic" {
-                        spec.summed_within(CUBIC)
+                        spec.summed_within(SAMPLED)
                     } else {
                         spec
                     },

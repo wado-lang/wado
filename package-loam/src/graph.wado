@@ -582,16 +582,45 @@ pub fn is_build_time(dtype: &String) -> bool {
     return *dtype == "int64" || *dtype == "int32" || *dtype == "bool";
 }
 
-/// Whether initializer `name`, of `dtype`, is read at build time by `nodes`,
-/// the graph's: one of a type that always is, or the floats that shape what an
-/// operator gives. Any other is a weight.
-pub fn is_read_at_build(name: &String, dtype: &String, nodes: &List<Node>) -> bool {
-    return is_build_time(dtype)
-        || nodes
-            .into_iter()
-            .any(
-                |n| shaping_operands(n.op).into_iter().any(|i| i < n.inputs.len() && n.inputs[i] == *name),
-            );
+/// Which of a graph's initializers the build reads. Any other is a weight.
+pub struct ReadAtBuild {
+    /// The operands that shape what an operator gives, of whatever type.
+    shaping: HashSet<String>,
+}
+
+impl ReadAtBuild {
+    /// Those `nodes` read, the graph's own, a branch's inside them included.
+    pub fn by(nodes: &List<Node>) -> ReadAtBuild {
+        let mut read = ReadAtBuild { shaping: HashSet::<String>::new() };
+        read.add(nodes);
+        return read;
+    }
+
+    fn add(&mut self, nodes: &List<Node>) {
+        for let n of nodes {
+            for let i of shaping_operands(n.op) {
+                if n.has_operand(i) {
+                    self.shaping.insert(n.inputs[i]);
+                }
+            }
+            for let a of &n.attrs {
+                if let Some(branch) = &a.graph {
+                    self.add(&branch.nodes);
+                }
+            }
+        }
+    }
+
+    /// Whether initializer `name`, of `dtype`, is one.
+    pub fn holds(&self, name: &String, dtype: &String) -> bool {
+        return is_build_time(dtype) || self.shaping.contains(*name);
+    }
+}
+
+/// Why the build stops at initializer `name`, which it reads, where it reads no
+/// elements of `dtype`.
+pub fn unread_element(name: &String, dtype: &String) -> String {
+    return `${*name}: a ${*dtype} tensor, and the build reads its values`;
 }
 
 /// The float operands of `op` that its output's extents follow from.
