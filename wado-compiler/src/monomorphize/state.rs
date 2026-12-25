@@ -147,11 +147,13 @@ pub(super) struct Monomorphizer {
     /// Template local slots an unrolled copy already holds; shared, since a
     /// nested unroll competes for the same slots. Cleared per instantiation.
     pub unrolled_local_claims: RefCell<IndexSet<u32>>,
-    /// The templates whose instances never end: those the templates' calls
-    /// refuse as written, else the first asked for at type arguments nested
-    /// past [`MAX_INSTANCE_TYPE_DEPTH`] or grown past
-    /// [`MAX_INSTANCE_TYPE_SIZE`], which is left uninstantiated.
-    pub expanding: Vec<ExpandingTemplate>,
+    /// The templates whose instances never end, which the templates' calls
+    /// refuse as written.
+    pub expanding: Vec<RefusedTemplate>,
+    /// The first template asked for at type arguments nested past
+    /// [`MAX_INSTANCE_TYPE_DEPTH`] or grown past [`MAX_INSTANCE_TYPE_SIZE`],
+    /// which is left uninstantiated.
+    pub outgrown: Option<RefusedTemplate>,
     /// The module of the function whose body is being substituted, where a
     /// diagnostic on that body lands.
     pub instantiating_module: Option<ModuleSource>,
@@ -182,11 +184,21 @@ pub(super) const MAX_INSTANCE_TYPE_DEPTH: usize = 64;
 /// largest a benchmark asks for holds 127.
 pub(super) const MAX_INSTANCE_TYPE_SIZE: usize = 4096;
 
-/// A template whose instances never end, as the diagnostic names it.
-pub(super) struct ExpandingTemplate {
+/// A template refused for its instances, as the diagnostic names it.
+pub(super) struct RefusedTemplate {
     pub module_source: ModuleSource,
     pub name: String,
     pub span: Span,
+}
+
+impl RefusedTemplate {
+    pub fn of(func: &TirFunction) -> Self {
+        Self {
+            module_source: func.module_source.clone(),
+            name: func.name.clone(),
+            span: func.span,
+        }
+    }
 }
 
 impl Monomorphizer {
@@ -220,6 +232,7 @@ impl Monomorphizer {
             pack_splice_bindings: RefCell::new(IndexMap::default()),
             unrolled_local_claims: RefCell::new(IndexSet::default()),
             expanding: Vec::new(),
+            outgrown: None,
             instantiating_module: None,
             outranked_calls: RefCell::new(Vec::new()),
         }
@@ -340,19 +353,14 @@ impl Monomorphizer {
         // Named but never queued: the calls still rewrite onto the name, and
         // the pipeline bails before anything reads the missing body.
         if Self::nests_past_bound(&key, type_table) {
-            if self.expanding.is_empty() {
+            self.outgrown.get_or_insert_with(|| {
                 let func = self
                     .functions
                     .templates
                     .get(&template)
-                    .expect("a queued instance's template is registered")
-                    .borrow();
-                self.expanding.push(ExpandingTemplate {
-                    module_source: func.module_source.clone(),
-                    name: func.name.clone(),
-                    span: func.span,
-                });
-            }
+                    .expect("a queued instance's template is registered");
+                RefusedTemplate::of(&func.borrow())
+            });
             return false;
         }
         self.functions.pending.push(key);
