@@ -847,7 +847,7 @@ impl Planner<'_> {
         is_builtin_call(call, "unreachable")
             || (call.args.is_empty()
                 && call.type_args.is_empty()
-                && matches!(&call.callee, Expr::Ident(ident) if self.rt_unreachable_calls.contains(&ident.id)))
+                && matches!(&call.callee, Expr::Ident(ident) if self.rt_unreachable_calls.contains(&ident.name_id())))
     }
 
     /// Whether a run entering `stmts` reaches nothing but an
