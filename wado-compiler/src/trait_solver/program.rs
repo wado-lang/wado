@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use super::coherence::CoherenceError;
 use super::holds::is_opaque;
+use super::type_list::{Contents, TypeList};
 use crate::hashmap::{IndexMap, IndexSet};
 
 /// A type declaration — a struct, variant, enum, flags, newtype, resource, or
@@ -32,7 +33,7 @@ pub struct MethodId(pub u32);
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum SolverType {
     /// A declared type at its type arguments: `Point`, `Box<i32>`.
-    Decl(TypeDeclId, Vec<SolverType>),
+    Decl(TypeDeclId, TypeList),
     /// One of the impl's own type parameters, by position.
     Param(u32),
     /// One of the impl's own variadic type packs, by position — the `[..T]` an
@@ -42,7 +43,7 @@ pub enum SolverType {
         is_mut: bool,
         inner: Box<SolverType>,
     },
-    Tuple(Vec<SolverType>),
+    Tuple(TypeList),
     /// An associated type of a rigid parameter, `X::Item` under `X: Holder`:
     /// a type of its own, satisfying the bounds the trait declares on it
     /// ([`TraitDef::assoc_bounds`]). A projection on a concrete type is
@@ -60,7 +61,7 @@ pub enum SolverType {
         assoc: AssocId,
         /// The associated type's own arguments (`i32` in `S::Buf<i32>`),
         /// empty for one that declares no parameters.
-        args: Vec<SolverType>,
+        args: TypeList,
     },
     /// A function type's row an impl header writes with an effect binder,
     /// beside the effects it names outright, sorted: it stands for any row
@@ -98,7 +99,7 @@ impl SolverType {
         match row {
             Self::Tuple(heads) => written
                 .iter()
-                .all(|&effect| heads.contains(&Self::Decl(effect, Vec::new()))),
+                .all(|&effect| heads.contains(&Self::Decl(effect, TypeList::default()))),
             Self::OpenRow(_) | Self::Var(_) => true,
             Self::Decl(..)
             | Self::Param(_)
@@ -119,10 +120,44 @@ impl SolverType {
         trait_args.iter().flat_map(|at| at.iter()).chain(args)
     }
 
+    /// What `self` holds, read off the lists it is built over. Every walk below
+    /// looking for one of these stops at a type holding none.
+    #[must_use]
+    pub fn contents(&self) -> Contents {
+        match self {
+            Self::Param(_) | Self::Pack(_) => Contents {
+                param: true,
+                ..Contents::default()
+            },
+            Self::Var(_) => Contents {
+                var: true,
+                ..Contents::default()
+            },
+            Self::OpenRow(_) => Contents::default(),
+            Self::Decl(_, inner) | Self::Tuple(inner) => inner.contents(),
+            Self::Ref { inner, .. } => inner.contents(),
+            Self::Projection {
+                base,
+                trait_args,
+                args,
+                ..
+            } => Self::projection_operands(trait_args, args)
+                .map(Self::contents)
+                .fold(base.contents(), Contents::union)
+                .union(Contents {
+                    projection: true,
+                    ..Contents::default()
+                }),
+        }
+    }
+
     /// Whether a [`Param`](Self::Param) or [`Pack`](Self::Pack) in `self`
     /// satisfies `pred`.
     #[must_use]
     pub fn mentions(&self, pred: &dyn Fn(&Self) -> bool) -> bool {
+        if !self.contents().param {
+            return false;
+        }
         match self {
             Self::Param(_) | Self::Pack(_) => pred(self),
             Self::OpenRow(_) | Self::Var(_) => false,
@@ -143,6 +178,9 @@ impl SolverType {
     /// Whether an inference variable in `self` satisfies `pred`.
     #[must_use]
     pub fn mentions_var(&self, pred: &dyn Fn(Var) -> bool) -> bool {
+        if !self.contents().var {
+            return false;
+        }
         match self {
             Self::Var(var) => pred(*var),
             Self::Param(_) | Self::Pack(_) | Self::OpenRow(_) => false,
@@ -163,7 +201,7 @@ impl SolverType {
     /// Whether `self` holds an inference variable.
     #[must_use]
     pub fn is_open(&self) -> bool {
-        self.mentions_var(&|_| true)
+        self.contents().var
     }
 
     /// `self` with each variable replaced by what `var` gives for it; `None`
@@ -172,8 +210,11 @@ impl SolverType {
         fn each(
             inner: &[SolverType],
             var: &mut dyn FnMut(Var) -> Option<SolverType>,
-        ) -> Option<Vec<SolverType>> {
+        ) -> Option<TypeList> {
             inner.iter().map(|t| t.try_map_vars(var)).collect()
+        }
+        if !self.is_open() {
+            return Some(self.clone());
         }
         Some(match self {
             Self::Var(v) => var(*v)?,
@@ -209,6 +250,9 @@ impl SolverType {
         let each = |a: &[Self], b: &[Self], renaming: &mut Vec<(Var, Var)>| {
             a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.alike(b, renaming))
         };
+        if !self.is_open() || !other.is_open() {
+            return self == other;
+        }
         match (self, other) {
             (Self::Var(a), Self::Var(b)) => {
                 if let Some(pair) = renaming.iter().find(|(x, y)| x == a || y == b) {
@@ -277,6 +321,9 @@ impl SolverType {
         let each = |a: &[Self], b: &[Self]| {
             a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.agrees(b))
         };
+        if !self.contents().projection || !other.contents().projection {
+            return self == other;
+        }
         match (self, other) {
             (Self::Decl(a, x), Self::Decl(b, y)) => a == b && each(x, y),
             (Self::Tuple(x), Self::Tuple(y)) => each(x, y),
@@ -327,6 +374,9 @@ impl SolverType {
     /// through another slot (`G` in `G::Of<E>`).
     #[must_use]
     pub fn binds(&self, pred: &dyn Fn(&Self) -> bool) -> bool {
+        if !self.contents().param {
+            return false;
+        }
         match self {
             Self::Param(_) | Self::Pack(_) => pred(self),
             Self::OpenRow(_) | Self::Var(_) | Self::Projection { .. } => false,
@@ -339,20 +389,34 @@ impl SolverType {
     /// satisfying `pred`.
     #[must_use]
     pub fn mentions_decl(&self, pred: &dyn Fn(TypeDeclId) -> bool) -> bool {
+        self.mentions_decl_outside(pred, &mut IndexSet::default())
+    }
+
+    /// [`Self::mentions_decl`] but for the lists `read` holds, by address: a
+    /// list shared between parts is read once.
+    fn mentions_decl_outside(
+        &self,
+        pred: &dyn Fn(TypeDeclId) -> bool,
+        read: &mut IndexSet<*const Self>,
+    ) -> bool {
+        let mut any = |inner: &TypeList| {
+            read.insert(inner.as_ptr()) && inner.iter().any(|t| t.mentions_decl_outside(pred, read))
+        };
         match self {
             Self::Param(_) | Self::Pack(_) | Self::Var(_) => false,
             Self::OpenRow(effects) => effects.iter().any(|&effect| pred(effect)),
-            Self::Decl(id, inner) => pred(*id) || inner.iter().any(|t| t.mentions_decl(pred)),
-            Self::Tuple(inner) => inner.iter().any(|t| t.mentions_decl(pred)),
-            Self::Ref { inner, .. } => inner.mentions_decl(pred),
+            Self::Decl(id, inner) => pred(*id) || any(inner),
+            Self::Tuple(inner) => any(inner),
+            Self::Ref { inner, .. } => inner.mentions_decl_outside(pred, read),
             Self::Projection {
                 base,
                 trait_args,
                 args,
                 ..
             } => {
-                base.mentions_decl(pred)
-                    || Self::projection_operands(trait_args, args).any(|t| t.mentions_decl(pred))
+                base.mentions_decl_outside(pred, read)
+                    || Self::projection_operands(trait_args, args)
+                        .any(|t| t.mentions_decl_outside(pred, read))
             }
         }
     }
@@ -369,12 +433,13 @@ impl SolverType {
     /// `projecting` holds one off whatever its arguments mention.
     #[must_use]
     pub fn projects_param(&self, projecting: &IndexSet<TypeDeclId>) -> bool {
-        let mentions_any = || self.mentions(&|_| true);
+        if !self.contents().param {
+            return false;
+        }
         match self {
-            Self::Projection { .. } => mentions_any(),
+            Self::Projection { .. } => true,
             Self::Decl(head, inner) => {
-                (projecting.contains(head) && mentions_any())
-                    || inner.iter().any(|t| t.projects_param(projecting))
+                projecting.contains(head) || inner.iter().any(|t| t.projects_param(projecting))
             }
             Self::Tuple(inner) => inner.iter().any(|t| t.projects_param(projecting)),
             Self::Ref { inner, .. } => inner.projects_param(projecting),
@@ -386,6 +451,9 @@ impl SolverType {
     /// behind a reference.
     #[must_use]
     pub fn owns_param(&self, index: u32) -> bool {
+        if !self.contents().param {
+            return false;
+        }
         match self {
             Self::Ref { .. } => false,
             Self::Decl(_, inner) | Self::Tuple(inner) => inner.iter().any(|t| t.owns_param(index)),
@@ -397,14 +465,17 @@ impl SolverType {
     /// `None` where `arg` has none for one.
     #[must_use]
     pub fn map_params(&self, arg: &dyn Fn(u32) -> Option<Self>) -> Option<Self> {
-        let each = |inner: &[Self]| -> Option<Vec<Self>> {
+        let each = |inner: &[Self]| -> Option<TypeList> {
             inner.iter().map(|t| t.map_params(arg)).collect()
         };
+        if !self.contents().param {
+            return Some(self.clone());
+        }
         Some(match self {
             Self::Param(index) | Self::Pack(index) => arg(*index)?,
             Self::OpenRow(_) | Self::Var(_) => self.clone(),
             Self::Decl(head, inner) => Self::Decl(*head, each(inner)?),
-            Self::Tuple(inner) => Self::Tuple(Self::mapped_run(inner, arg)?),
+            Self::Tuple(inner) => Self::Tuple(Self::mapped_run(inner, arg)?.into()),
             Self::Ref { is_mut, inner } => Self::Ref {
                 is_mut: *is_mut,
                 inner: Box::new(inner.map_params(arg)?),
@@ -434,7 +505,7 @@ impl SolverType {
         let mut elems = Vec::with_capacity(run.len());
         for elem in run {
             match (elem, elem.map_params(arg)?) {
-                (Self::Pack(_), Self::Tuple(spliced)) => elems.extend(spliced),
+                (Self::Pack(_), Self::Tuple(spliced)) => elems.extend_from_slice(&spliced),
                 (_, mapped) => elems.push(mapped),
             }
         }
@@ -445,9 +516,12 @@ impl SolverType {
     /// it, each keeping its kind; `None` where `at` gives one none.
     #[must_use]
     pub fn renumbered(&self, at: &dyn Fn(u32) -> Option<u32>) -> Option<Self> {
-        let each = |inner: &[Self]| -> Option<Vec<Self>> {
+        let each = |inner: &[Self]| -> Option<TypeList> {
             inner.iter().map(|t| t.renumbered(at)).collect()
         };
+        if !self.contents().param {
+            return Some(self.clone());
+        }
         Some(match self {
             Self::Param(index) => Self::Param(at(*index)?),
             Self::Pack(index) => Self::Pack(at(*index)?),
@@ -483,7 +557,7 @@ impl SolverType {
             return to.clone();
         }
         let each =
-            |inner: &[Self]| -> Vec<Self> { inner.iter().map(|t| t.replaced(from, to)).collect() };
+            |inner: &[Self]| -> TypeList { inner.iter().map(|t| t.replaced(from, to)).collect() };
         match self {
             Self::Param(_) | Self::Pack(_) | Self::OpenRow(_) | Self::Var(_) => self.clone(),
             Self::Decl(head, inner) => Self::Decl(*head, each(inner)),
@@ -513,8 +587,10 @@ impl SolverType {
     /// `self` with each inference variable replaced by `var`'s answer for it.
     #[must_use]
     pub fn map_vars(&self, var: &dyn Fn(Var) -> Self) -> Self {
-        let each =
-            |inner: &[Self]| -> Vec<Self> { inner.iter().map(|t| t.map_vars(var)).collect() };
+        let each = |inner: &[Self]| -> TypeList { inner.iter().map(|t| t.map_vars(var)).collect() };
+        if !self.is_open() {
+            return self.clone();
+        }
         match self {
             Self::Var(v) => var(*v),
             Self::Param(_) | Self::Pack(_) | Self::OpenRow(_) => self.clone(),
@@ -1052,7 +1128,7 @@ impl Declaration {
         let arg = |index: u32| Some(args[index as usize].clone());
         members
             .flat_map(|member| match (member, member.map_params(&arg)) {
-                (SolverType::Pack(_), Some(SolverType::Tuple(elems))) => elems,
+                (SolverType::Pack(_), Some(SolverType::Tuple(elems))) => elems.to_vec(),
                 (_, Some(at)) => vec![at],
                 (_, None) => unreachable!("every parameter is argued"),
             })
@@ -1504,7 +1580,7 @@ impl Program {
         };
         let tuple = |run: Vec<Option<SolverType>>| {
             run.into_iter()
-                .collect::<Option<Vec<_>>>()
+                .collect::<Option<_>>()
                 .map(SolverType::Tuple)
         };
         ParamArgs(
@@ -1536,7 +1612,9 @@ impl Program {
     /// argument is its own parameter's.
     pub(super) fn per_param(&self, trait_: Option<TraitDeclId>, args: &WrittenArgs) -> ParamArgs {
         ParamArgs(match trait_.and_then(|trait_| self.traits.get(&trait_)) {
-            Some(def) => args_per_param(args, def.arg_defaults.len(), def.pack, SolverType::Tuple),
+            Some(def) => args_per_param(args, def.arg_defaults.len(), def.pack, |run| {
+                SolverType::Tuple(run.into())
+            }),
             None => args.iter().cloned().map(Some).collect(),
         })
     }
@@ -1666,7 +1744,7 @@ impl Program {
                     base: Box::new(base.clone()),
                     trait_: member.trait_,
                     assoc: member.assoc,
-                    args: Vec::new(),
+                    args: TypeList::default(),
                 };
                 match &member.asks {
                     Asked::Pin(ty) => pinned.push((projection, ty.clone())),

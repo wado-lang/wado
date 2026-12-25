@@ -9,6 +9,7 @@ use super::program::{
     WrittenArgs,
 };
 use super::rank::{Selection, rank};
+use super::type_list::TypeList;
 use crate::hashmap::{IndexMap, IndexSet};
 use std::cell::{Cell, RefCell};
 use std::mem;
@@ -306,9 +307,12 @@ pub fn member(
 /// variable: normalizing left it standing, so no impl answers it.
 #[must_use]
 pub fn names_unanswered(ty: &SolverType) -> bool {
+    if !ty.contents().projection {
+        return false;
+    }
     match ty {
         SolverType::Projection { base, args, .. } => {
-            !(base.mentions(&|_| true) || base.is_open()) || args.iter().any(names_unanswered)
+            !(base.contents().param || base.is_open()) || args.iter().any(names_unanswered)
         }
         SolverType::Decl(_, inner) | SolverType::Tuple(inner) => inner.iter().any(names_unanswered),
         SolverType::Ref { inner, .. } => names_unanswered(inner),
@@ -1391,7 +1395,7 @@ impl<'a> Query<'a> {
                 trait_,
                 trait_args: program.filled_args(trait_, args, subject),
                 assoc,
-                args: Vec::new(),
+                args: TypeList::default(),
             },
         })
     }
@@ -1707,6 +1711,9 @@ impl<'a> Query<'a> {
     /// instance its base's bounds name cannot pick between
     /// `C: Conv<i32, Out = A> + Conv<String, Out = B>`.
     fn normalized(&mut self, ty: &SolverType) -> SolverType {
+        if !ty.contents().projection {
+            return ty.clone();
+        }
         match ty {
             SolverType::Projection {
                 base,
@@ -1725,7 +1732,7 @@ impl<'a> Query<'a> {
                     return read;
                 }
                 let trait_args = trait_args.as_ref().map(|at| at.map(|a| self.normalized(a)));
-                let args: Vec<SolverType> = args.iter().map(|a| self.normalized(a)).collect();
+                let args: TypeList = args.iter().map(|a| self.normalized(a)).collect();
                 let asked = trait_args.clone().unwrap_or_default();
                 let member = match self.holds(&base, *trait_, &asked) {
                     Verdict::Holds(held) => held.assoc_at(*assoc, &args),
@@ -1819,7 +1826,7 @@ fn never_holds(
     if !peels_to_never(program, asking, ty) {
         return None;
     }
-    let never = SolverType::Decl(program.never?, Vec::new());
+    let never = SolverType::Decl(program.never?, TypeList::default());
     let assoc = program.traits[&trait_]
         .assoc_bounds
         .keys()
@@ -2246,7 +2253,7 @@ impl Binding {
     fn as_type(&self) -> SolverType {
         match self {
             Self::One(ty) => ty.clone(),
-            Self::Pack(elems) => SolverType::Tuple(elems.clone()),
+            Self::Pack(elems) => SolverType::Tuple(elems.clone().into()),
         }
     }
 }
@@ -2553,6 +2560,9 @@ fn projection_parts<'t>(
 
 /// One past the highest parameter or pack index `ty` mentions.
 fn params_past(ty: &SolverType) -> u32 {
+    if !ty.contents().param {
+        return 0;
+    }
     match ty {
         SolverType::Param(index) | SolverType::Pack(index) => index + 1,
         SolverType::OpenRow(_) | SolverType::Var(_) => 0,
@@ -2694,6 +2704,9 @@ impl Unifier {
     /// parameter is rigid there, a caller's, and meets only itself.
     fn unify(&mut self, a: &SolverType, b: &SolverType) -> bool {
         let (a, b) = (self.shallow(a), self.shallow(b));
+        if a == b {
+            return true;
+        }
         match (&a, &b) {
             (SolverType::Var(x), SolverType::Var(y)) if x == y => true,
             // An impl's own variable takes the other, so binding it stays its own.
@@ -2903,7 +2916,7 @@ fn bind_to_target(
     bindings: &mut [Option<Binding>],
     unifier: &mut Unifier,
 ) -> bool {
-    if target.mentions(&|p| matches!(p, SolverType::Pack(_))) || has_projection(target) {
+    if target.mentions(&|p| matches!(p, SolverType::Pack(_))) || target.contents().projection {
         unifier.undecided = true;
         return true;
     }
@@ -2919,19 +2932,6 @@ fn bind_to_target(
         }
     }
     unifier.bind(var, &instance.expect("every parameter maps"))
-}
-
-/// Whether `ty` holds a projection.
-fn has_projection(ty: &SolverType) -> bool {
-    match ty {
-        SolverType::Projection { .. } => true,
-        SolverType::Decl(_, inner) | SolverType::Tuple(inner) => inner.iter().any(has_projection),
-        SolverType::Ref { inner, .. } => has_projection(inner),
-        SolverType::Param(_)
-        | SolverType::Pack(_)
-        | SolverType::OpenRow(_)
-        | SolverType::Var(_) => false,
-    }
 }
 
 /// Whether `def`'s target meets `ty` without a projection left to decide, at
@@ -2997,11 +2997,32 @@ fn fits_fn_bounds(
             unreachable!("a closure bound is a function type")
         };
         match met {
+<<<<<<< HEAD
             Some(SolverType::Decl(head, mut signature)) if head == *bound_head => {
                 // The row widens: a call through the bound may perform every
                 // effect the bound's row names, so a function performing some
                 // of them fits. A row an effect parameter opens covers any,
                 // the parameter taking the rest.
+||||||| 0bbd649b136
+            Some(SolverType::Decl(head, mut signature)) if fn_bound.admits.contains(&head) => {
+                let SolverType::Decl(bound_head, bound_signature) = &fn_bound.shape else {
+                    unreachable!("a closure bound is a function type")
+                };
+                // The row widens as the head does: a call through the bound
+                // may perform every effect the bound's row names, so a
+                // function performing some of them fits. A row an effect
+                // parameter opens covers any, the parameter taking the rest.
+=======
+            Some(SolverType::Decl(head, signature)) if fn_bound.admits.contains(&head) => {
+                let SolverType::Decl(bound_head, bound_signature) = &fn_bound.shape else {
+                    unreachable!("a closure bound is a function type")
+                };
+                let mut signature = signature.to_vec();
+                // The row widens as the head does: a call through the bound
+                // may perform every effect the bound's row names, so a
+                // function performing some of them fits. A row an effect
+                // parameter opens covers any, the parameter taking the rest.
+>>>>>>> origin/main
                 if let (Some(row @ SolverType::Tuple(_)), Some(bound_row)) =
                     (signature.last_mut(), bound_signature.last())
                 {
@@ -3016,8 +3037,16 @@ fn fits_fn_bounds(
                         row.clone_from(bound_row);
                     }
                 }
+<<<<<<< HEAD
                 let fitted = SolverType::Decl(head, signature);
                 if !match_target(fn_bound, &fitted, bindings, deferred, unifier) {
+||||||| 0bbd649b136
+                let fitted = SolverType::Decl(*bound_head, signature);
+                if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
+=======
+                let fitted = SolverType::Decl(*bound_head, signature.into());
+                if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
+>>>>>>> origin/main
                     return false;
                 }
             }
@@ -3060,7 +3089,7 @@ mod tests {
     const I32: TypeDeclId = TypeDeclId(2);
 
     fn list_of(inner: SolverType) -> SolverType {
-        SolverType::Decl(LIST, vec![inner])
+        SolverType::Decl(LIST, vec![inner].into())
     }
 
     fn env(bounds: Vec<Vec<TraitDeclId>>) -> Env {
@@ -3076,7 +3105,7 @@ mod tests {
     const PAIR: TypeDeclId = TypeDeclId(3);
 
     fn pair(a: SolverType, b: SolverType) -> SolverType {
-        SolverType::Decl(PAIR, vec![a, b])
+        SolverType::Decl(PAIR, vec![a, b].into())
     }
 
     fn var(id: u32) -> SolverType {
@@ -3387,11 +3416,11 @@ mod tests {
         let p = Builder::default()
             .bounded(
                 BETA,
-                SolverType::Tuple(vec![SolverType::Pack(0)]),
+                SolverType::Tuple(vec![SolverType::Pack(0)].into()),
                 vec![ALPHA],
             )
             .build();
-        let own = SolverType::Tuple(vec![SolverType::Pack(0)]);
+        let own = SolverType::Tuple(vec![SolverType::Pack(0)].into());
         assert_eq!(
             holds(&p, &env(vec![vec![ALPHA]]), &own, BETA),
             Some(Holds::default())
@@ -3499,7 +3528,7 @@ mod tests {
                 ALPHA,
                 ParamBound::new(
                     SUB,
-                    vec![SolverType::Tuple(vec![SolverType::Pack(0)])].into(),
+                    vec![SolverType::Tuple(vec![SolverType::Pack(0)].into())].into(),
                 ),
             )
             .build();
@@ -3515,9 +3544,9 @@ mod tests {
         };
         let ask =
             |args: &[SolverType]| holds_with_args(&p, &bound, &SolverType::Param(0), SUB, args);
-        let pair = SolverType::Tuple(vec![decl(I32), decl(POINT)]);
+        let pair = SolverType::Tuple(vec![decl(I32), decl(POINT)].into());
         assert_eq!(ask(&[pair]), Some(Holds::default()));
-        assert_eq!(ask(&[SolverType::Tuple(vec![decl(I32)])]), None);
+        assert_eq!(ask(&[SolverType::Tuple(vec![decl(I32)].into())]), None);
     }
 
     /// A pack the bound stops short of absorbs nothing and moves no default:
@@ -3537,7 +3566,7 @@ mod tests {
         let ask =
             |args: &[SolverType]| holds_with_args(&p, &bound, &SolverType::Param(0), SUB, args);
         assert_eq!(ask(&[decl(I32)]), Some(Holds::default()));
-        assert_eq!(ask(&[SolverType::Tuple(Vec::new())]), None);
+        assert_eq!(ask(&[SolverType::Tuple(Vec::new().into())]), None);
     }
 
     /// A clause writing no argument says the supertrait's declared defaults, so
@@ -3734,7 +3763,7 @@ mod tests {
     /// One parameter at two positions must be one type.
     #[test]
     fn a_repeated_parameter_must_match_one_type() {
-        let pair = |a: SolverType, b: SolverType| SolverType::Decl(LIST, vec![a, b]);
+        let pair = |a: SolverType, b: SolverType| SolverType::Decl(LIST, vec![a, b].into());
         let p = Builder::default()
             .bounded(
                 ALPHA,
@@ -3936,7 +3965,7 @@ mod tests {
             holds(
                 &p,
                 &Env::default(),
-                &SolverType::Decl(MY_LIST, vec![decl(I32)]),
+                &SolverType::Decl(MY_LIST, vec![decl(I32)].into()),
                 EQ
             ),
             Some(Holds::default())
@@ -3945,7 +3974,7 @@ mod tests {
             holds(
                 &p,
                 &Env::default(),
-                &SolverType::Decl(MY_LIST, vec![decl(POINT)]),
+                &SolverType::Decl(MY_LIST, vec![decl(POINT)].into()),
                 EQ
             ),
             None
@@ -3989,12 +4018,16 @@ mod tests {
     #[test]
     fn a_pack_target_matches_a_tuple_of_any_arity() {
         let p = Builder::default()
-            .bounded(ALPHA, SolverType::Tuple(vec![SolverType::Pack(0)]), vec![])
+            .bounded(
+                ALPHA,
+                SolverType::Tuple(vec![SolverType::Pack(0)].into()),
+                vec![],
+            )
             .build();
         for tuple in [
-            SolverType::Tuple(vec![]),
-            SolverType::Tuple(vec![decl(I32)]),
-            SolverType::Tuple(vec![decl(I32), decl(POINT)]),
+            SolverType::Tuple(vec![].into()),
+            SolverType::Tuple(vec![decl(I32)].into()),
+            SolverType::Tuple(vec![decl(I32), decl(POINT)].into()),
         ] {
             assert_eq!(
                 holds(&p, &Env::default(), &tuple, ALPHA),
@@ -4014,20 +4047,25 @@ mod tests {
                 params: vec![ParamDef::bounded(vec![BETA]), ParamDef::default()],
                 ..concrete(
                     ALPHA,
-                    SolverType::Tuple(vec![SolverType::Param(0), SolverType::Pack(1)]),
+                    SolverType::Tuple(vec![SolverType::Param(0), SolverType::Pack(1)].into()),
                 )
             })
             .concrete(BETA, decl(I32))
             .build();
         assert_eq!(
-            holds(&p, &Env::default(), &SolverType::Tuple(vec![]), ALPHA),
+            holds(
+                &p,
+                &Env::default(),
+                &SolverType::Tuple(vec![].into()),
+                ALPHA
+            ),
             None
         );
         assert_eq!(
             holds(
                 &p,
                 &Env::default(),
-                &SolverType::Tuple(vec![decl(I32)]),
+                &SolverType::Tuple(vec![decl(I32)].into()),
                 ALPHA
             ),
             Some(Holds::default())
@@ -4036,7 +4074,7 @@ mod tests {
             holds(
                 &p,
                 &Env::default(),
-                &SolverType::Tuple(vec![decl(I32), decl(POINT), decl(POINT)]),
+                &SolverType::Tuple(vec![decl(I32), decl(POINT), decl(POINT)].into()),
                 ALPHA
             ),
             Some(Holds::default())
@@ -4046,7 +4084,7 @@ mod tests {
             holds(
                 &p,
                 &Env::default(),
-                &SolverType::Tuple(vec![decl(POINT)]),
+                &SolverType::Tuple(vec![decl(POINT)].into()),
                 ALPHA
             ),
             None
@@ -4084,13 +4122,13 @@ mod tests {
         let p = Builder::default()
             .bounded(
                 ALPHA,
-                SolverType::Tuple(vec![SolverType::Pack(0), decl(I32)]),
+                SolverType::Tuple(vec![SolverType::Pack(0), decl(I32)].into()),
                 vec![],
             )
             .build();
         for tuple in [
-            SolverType::Tuple(vec![decl(I32)]),
-            SolverType::Tuple(vec![decl(POINT), decl(POINT), decl(I32)]),
+            SolverType::Tuple(vec![decl(I32)].into()),
+            SolverType::Tuple(vec![decl(POINT), decl(POINT), decl(I32)].into()),
         ] {
             assert_eq!(
                 holds(&p, &Env::default(), &tuple, ALPHA),
@@ -4099,8 +4137,8 @@ mod tests {
             );
         }
         for tuple in [
-            SolverType::Tuple(vec![]),
-            SolverType::Tuple(vec![decl(I32), decl(POINT)]),
+            SolverType::Tuple(vec![].into()),
+            SolverType::Tuple(vec![decl(I32), decl(POINT)].into()),
         ] {
             assert_eq!(holds(&p, &Env::default(), &tuple, ALPHA), None, "{tuple:?}");
         }
@@ -4114,13 +4152,14 @@ mod tests {
         let p = Builder::default()
             .bounded(
                 ALPHA,
-                SolverType::Tuple(vec![SolverType::Pack(0)]),
+                SolverType::Tuple(vec![SolverType::Pack(0)].into()),
                 vec![BETA],
             )
             .concrete(BETA, decl(I32))
             .build();
-        let ask =
-            |elems: Vec<SolverType>| holds(&p, &Env::default(), &SolverType::Tuple(elems), ALPHA);
+        let ask = |elems: Vec<SolverType>| {
+            holds(&p, &Env::default(), &SolverType::Tuple(elems.into()), ALPHA)
+        };
         assert_eq!(ask(vec![]), Some(Holds::default()));
         assert_eq!(ask(vec![decl(I32), decl(I32)]), Some(Holds::default()));
         assert_eq!(ask(vec![decl(I32), decl(POINT)]), None);
@@ -4262,7 +4301,7 @@ mod tests {
             trait_: MUL,
             trait_args: None,
             assoc: OUTPUT,
-            args: Vec::new(),
+            args: Vec::new().into(),
         };
         p.assoc_bindings.insert(ImplId(0), vec![(OUTPUT, itself)]);
         let read = member(
@@ -4452,7 +4491,7 @@ mod tests {
                     ParamDef {
                         bounds: vec![ParamBound::bare(ALPHA).asking(
                             FIELDS,
-                            Asked::Pin(SolverType::Tuple(vec![SolverType::Pack(1)])),
+                            Asked::Pin(SolverType::Tuple(vec![SolverType::Pack(1)].into())),
                         )],
                         ..ParamDef::default()
                     },

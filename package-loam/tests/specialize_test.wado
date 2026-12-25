@@ -94,6 +94,16 @@ test "an output kept from a function's drops what only its other outputs read" {
     infer(graph).unwrap();
 }
 
+test "a BatchNormalization that trains is refused with its other outputs dropped" {
+    let mut graph = read(
+        `<ir_version: 7, opset_import: ["" : 9]> g (float[2, 3] X, float[3] S) => (float[2, 3] Y, float[3] M) {
+            Y, M = BatchNormalization(X, S, S, S, S)
+        }`,
+    ).unwrap();
+    keep_outputs(&mut graph, &["Y"]).unwrap();
+    assert `${infer(graph).unwrap_err()}`.contains("trains");
+}
+
 test "no outputs listed keeps the graph whole" {
     let mut graph = two_heads();
     keep_outputs(&mut graph, &[]).unwrap();

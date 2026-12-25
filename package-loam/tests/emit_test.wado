@@ -25,6 +25,16 @@ test "a length the run would compute past i64 for some input stops the build" {
     assert `${e}` == "3 * M * N: the run computes this in i64, and some input carries it past";
 }
 
+test "a GroupNormalization over a symbolic image builds with two channels to a group and no more" {
+    let grouped = |channels: i32| generate(
+        `<ir_version: 7, opset_import: ["" : 21]> g (float[N, ${channels}, H, W] X, float[${channels}] S) => (float[N, ${channels}, H, W] Y) {
+            Y = GroupNormalization <num_groups = 2> (X, S, S)
+        }`,
+    );
+    assert grouped(4) matches { Ok(_) };
+    assert `${grouped(6).unwrap_err()}` == "3 * H * W: the run computes this in i64, and some input carries it past";
+}
+
 test "two folded tensors holding one value under one set of axes are spelled once" {
     let source = `g (float[N] X) => (float[N] Y, float[N] Z) {
         A = Constant <value = float {7.25}> ()

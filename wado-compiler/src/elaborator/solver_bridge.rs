@@ -21,6 +21,7 @@ use crate::tir::{
 };
 use crate::trait_solver::{
     ArgDefault, Asked, Asking, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
+<<<<<<< HEAD
     Declaration, Env, Fact, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound, MemberRead,
     MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule, Said,
     Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
@@ -28,6 +29,25 @@ use crate::trait_solver::{
     cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
     instance_candidates, mark_rejected, member, members_refuted, names_unanswered, newtype_base,
     owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison, written_over,
+||||||| 0bbd649b136
+    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
+    MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
+    Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict,
+    WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
+    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
+    impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
+    newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
+    written_over,
+=======
+    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
+    MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
+    Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, TypeList, Var, Verdict,
+    WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
+    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
+    impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
+    newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
+    written_over,
+>>>>>>> origin/main
 };
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
@@ -361,10 +381,26 @@ impl Lowering {
     /// arities collide.
     fn fn_type(&self, mut signature: Vec<SolverType>, row: SolverType) -> SolverType {
         signature.push(row);
+<<<<<<< HEAD
         let head = self
             .known_type(&DeclKey::FnShape)
             .expect("`Lowering::new` interns the function head");
         SolverType::Decl(head, signature)
+||||||| 0bbd649b136
+        SolverType::Decl(self.fn_head(is_mut), signature)
+    }
+
+    fn fn_head(&self, is_mut: bool) -> TypeDeclId {
+        self.known_type(&DeclKey::FnShape { is_mut })
+            .expect("`Lowering::new` interns both function heads")
+=======
+        SolverType::Decl(self.fn_head(is_mut), signature.into())
+    }
+
+    fn fn_head(&self, is_mut: bool) -> TypeDeclId {
+        self.known_type(&DeclKey::FnShape { is_mut })
+            .expect("`Lowering::new` interns both function heads")
+>>>>>>> origin/main
     }
 
     /// A row of named effects as the solver spells it, each variable read as
@@ -689,7 +725,7 @@ impl Lowering {
         let lower = |a: TypeId| self.lower_noting(table, a, param, variables, noted);
         let decl = |key: DeclKey, args: Vec<SolverType>| {
             self.known_type(&key)
-                .map(|id| SolverType::Decl(id, args))
+                .map(|id| SolverType::Decl(id, args.into()))
                 .ok_or(Unsaid::Unsayable)
         };
         let placed = |id: TypeParamId| param(Binder::Param(id)).ok_or(Unsaid::Open);
@@ -755,7 +791,7 @@ impl Lowering {
                         .collect();
                     return decl(
                         DeclKey::TemplateShape,
-                        vec![SolverType::Tuple(holes), SolverType::Tuple(fields)],
+                        vec![SolverType::Tuple(holes.into()), SolverType::Tuple(fields)],
                     );
                 }
                 if table.anon_struct_is_synthetic(*shape) {
@@ -896,7 +932,7 @@ fn closed_row(heads: Vec<TypeDeclId>) -> SolverType {
     SolverType::Tuple(
         as_set(heads)
             .into_iter()
-            .map(|head| SolverType::Decl(head, Vec::new()))
+            .map(|head| SolverType::Decl(head, TypeList::default()))
             .collect(),
     )
 }
@@ -1521,7 +1557,7 @@ impl SolverBridge {
             .filter_map(|op| Some((op, tysys.compiler_trait_def(op)?)))
             .collect();
         for name in PrimitiveType::all_primitive_names() {
-            let target = SolverType::Decl(lowering.builtin(name), vec![]);
+            let target = SolverType::Decl(lowering.builtin(name), TypeList::default());
             let carried = operators
                 .iter()
                 .filter(|(op, _)| primitive_has_operator(name, *op))
@@ -1756,7 +1792,10 @@ impl SolverBridge {
         lowering: &mut Lowering,
         program: &mut Program,
     ) -> Vec<TypeDeclId> {
-        let u32_ = SolverType::Decl(lowering.builtin(TypeTable::FLAGS_BASE_NAME), vec![]);
+        let u32_ = SolverType::Decl(
+            lowering.builtin(TypeTable::FLAGS_BASE_NAME),
+            TypeList::default(),
+        );
         let mut stated = Vec::new();
         // Each newtype head, and how many type parameters it declares.
         let mut newtypes: Vec<(TypeDeclId, usize)> = Vec::new();
@@ -1966,7 +2005,7 @@ impl SolverBridge {
         };
         let never = SolverType::Decl(
             program.never.expect("`!` is interned before the facts"),
-            Vec::new(),
+            TypeList::default(),
         );
         let bases: IndexMap<TypeDeclId, SolverType> = program
             .types
@@ -2076,7 +2115,7 @@ impl SolverBridge {
         for &(head, kind) in shapes {
             let members = match kind {
                 OnBoundTrait::ReflectTemplate => SolverType::Param(0),
-                _ => SolverType::Tuple(vec![SolverType::Pack(0)]),
+                _ => SolverType::Tuple(vec![SolverType::Pack(0)].into()),
             };
             let inputs = (kind == OnBoundTrait::ReflectStruct)
                 .then(|| (REFLECT_FIELD_INPUTS_ASSOC, members.clone()));
@@ -2097,8 +2136,11 @@ impl SolverBridge {
         // the compiler item's struct at the type the kind is read at.
         let handles = |item: CompilerItem, count: usize| {
             let handle = lowering.declared_type(table.compiler_item_def(item)?);
-            let one = SolverType::Decl(handle, vec![this(0)]);
-            Some((REFLECT_MEMBERS_ASSOC, SolverType::Tuple(vec![one; count])))
+            let one = SolverType::Decl(handle, vec![this(0)].into());
+            Some((
+                REFLECT_MEMBERS_ASSOC,
+                SolverType::Tuple(vec![one; count].into()),
+            ))
         };
         for (&def, info) in &data.enum_cases {
             if eligible(def) {
@@ -2662,7 +2704,7 @@ impl SolverBridge {
             return true;
         };
         // A bound in force answers for a parameter, and is no candidate.
-        q.ty.mentions(&|_| true)
+        q.ty.contents().param
             || !bound_candidates_at_any_args(&self.program, &q.env, &q.ty, q.trait_).is_empty()
     }
 
@@ -4087,7 +4129,7 @@ impl Lowering {
                 while positions.len() < written.len() {
                     positions.push(unknown());
                 }
-                SolverType::Decl(*head, positions)
+                SolverType::Decl(*head, positions.into())
             }
             SolverType::Ref { is_mut, inner } => SolverType::Ref {
                 is_mut: *is_mut,
@@ -4097,11 +4139,11 @@ impl Lowering {
             SolverType::Tuple(written)
                 if written.iter().any(|w| matches!(w, SolverType::Pack(_))) =>
             {
-                SolverType::Tuple(positions)
+                SolverType::Tuple(positions.into())
             }
             SolverType::Tuple(written) => {
                 positions.truncate(written.len());
-                SolverType::Tuple(positions)
+                SolverType::Tuple(positions.into())
             }
             _ => positions.into_iter().next().unwrap_or_else(unknown),
         }
