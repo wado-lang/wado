@@ -2952,55 +2952,6 @@ impl TypeSystem {
         })
     }
 
-<<<<<<< HEAD
-||||||| ba3f9e3be186
-    /// A static-method receiver's key for impl / parameter lookups: newtypes
-    /// follow to the base, arrays to `core:array`.
-    pub(super) fn static_receiver_key(&self, target_type_id: TypeId) -> Option<ImplTargetKey> {
-        let table = self.type_table.borrow();
-        // A reference buckets by its kind, as an `impl … for &A` header does.
-        if let Some(kind) = RefKind::from_resolved(table.get(target_type_id)) {
-            return Some(ImplTargetKey::Ref(kind));
-        }
-        // Keyed on what a newtype wraps, not on itself: its impls are looked up
-        // on its base. A `flags` wraps nothing it inherits from.
-        let head = table.reflect_structure_head(target_type_id);
-        match table.get(head) {
-            ResolvedType::BuiltinArray(_) => {
-                Some(ImplTargetKey::Builtin(ARRAY_TYPE_NAME.to_string()))
-            }
-            ResolvedType::Shared(_) => Some(ImplTargetKey::Builtin(SHARED_TYPE_NAME.to_string())),
-            ResolvedType::Unit => Some(ImplTargetKey::Builtin(UNIT_TYPE_NAME.to_string())),
-            _ => table
-                .nominal_def(head)
-                .map(|def| ImplTargetKey::of_decl(self.resolutions.defs(), def)),
-        }
-    }
-
-=======
-    /// A static-method receiver's key for impl / parameter lookups: newtypes
-    /// follow to the base, arrays to `core:array`.
-    pub(super) fn static_receiver_key(&self, target_type_id: TypeId) -> Option<ImplTargetKey> {
-        let table = self.type_table.borrow();
-        // A reference buckets by its kind, as an `impl … for &A` header does.
-        if let Some(kind) = RefKind::from_resolved(table.get(target_type_id)) {
-            return Some(ImplTargetKey::Ref(kind));
-        }
-        // Keyed on what a newtype wraps, not on itself: its impls are looked up
-        // on its base. A `flags` wraps nothing it inherits from.
-        let head = table.reflect_structure_head(target_type_id);
-        match table.get(head) {
-            ResolvedType::BuiltinArray(_) => {
-                Some(ImplTargetKey::Builtin(ARRAY_TYPE_NAME.to_string()))
-            }
-            ResolvedType::Unit => Some(ImplTargetKey::Builtin(UNIT_TYPE_NAME.to_string())),
-            _ => table
-                .nominal_def(head)
-                .map(|def| ImplTargetKey::of_decl(self.resolutions.defs(), def)),
-        }
-    }
-
->>>>>>> origin/main
     /// The first row of a tuple `zip` whose layout differs from row zero's.
     /// Two distinct packs are never provably equal in length (variadic WEP §6).
     fn zip_row_of_unprovable_arity(&self, tuple: TypeId) -> Option<String> {
