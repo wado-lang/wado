@@ -1,6 +1,7 @@
 # Loam benchmarks, in the format of `benchmark/`: each arm appends its records
 # to the run's results file (`benchmark/wado.sh`), so `benchmark/tools/` reads
-# them and rewrites the README's tables.
+# them and rewrites the README's tables. `gemma3-270m-tpu` runs on another
+# machine and only prints its records, so its table is written by hand.
 #
 # The models are not in the repository: each example's `fetch.sh` downloads the
 # file its weights load from, and the model onnxruntime runs. onnxruntime and
@@ -126,6 +127,30 @@ wado_row 'Loam `WebGpuBackend` decode' env WADO="$wado_exe" ../../wado-run-webgp
 
 # The weights outgrow the copying collector's half of the heap.
 wado_row 'Loam `CpuBackend`' "$wado_exe" run -O2 --no-spectre-mitigation --collector drc $WADO_BENCH_FLAGS --dir $model gemma3_270m/gemma3_270m.wado
+"""
+
+[tasks.gemma3-270m-tpu]
+description = "Run Gemma 3 (270M) on a Cloud TPU VM (Loam vs JAX), which costs money (--rehearse: on the CPU plugin of a cheap VM)"
+run = """
+#!/usr/bin/env bash
+set -e
+model=../example/gemma3-270m
+if [ ! -f $model/build/model.onnx_data ]; then
+    echo "ERROR: run $model/fetch.sh first" >&2
+    exit 1
+fi
+wado=$(../../tools/dev-bin.sh --path wado)
+payload=$(mktemp -d)
+trap 'rm -rf "$payload"' EXIT
+mkdir -p "$payload/model/build"
+ln -s "$(realpath $model/build/model.onnx_data)" "$payload/model/build/"
+cp $model/generate.json "$payload/model/"
+cp gemma3_270m/tpu_job.sh "$payload/job.sh"
+cp gemma3_270m/jax_gemma.py "$payload/"
+component() { "$wado" build --world wasi:cli/command --embed-entry -O2 -o - -- "$1"; }
+component gemma3_270m/gemma3_270m_pjrt.wado > "$payload/bench.wasm"
+(cd $model && component pjrt.wado) > "$payload/example.wasm"
+../tools/tpu.sh "$@" "$payload"
 """
 
 [tasks.gemma3-270m-quantized]

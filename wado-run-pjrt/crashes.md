@@ -93,8 +93,9 @@ errors below, so a plugin upgrade cannot lose one silently. It runs under
 
 The last three stay in bounds, and no test holds them.
 
-Nothing here has run on a TPU: with no device `libtpu.so` has no client, so
-only its compile path and its refusal of an unknown topology were seen.
+None of these inputs has reached a TPU: with no device `libtpu.so` has no
+client, so only its compile path and its refusal of an unknown topology were
+seen. On a TPU only Gemma 3's own programs have run.
 
 An output too large for memory returned an error at execute, but only under
 `ulimit -v`. Without a limit it is untested, since it may reach the OOM killer.
