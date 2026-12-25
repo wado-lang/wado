@@ -1135,6 +1135,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                         } else if !resource_decl.has_host() {
                             type_table.borrow_mut().mark_hostless_resource(def);
                         }
+<<<<<<< HEAD
                         let declared = resource_decl.declared_drop().unwrap_or_else(|unknown| {
                             let _ = logger.error_in(
                                 module_source,
@@ -1151,6 +1152,12 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                             DeclaredDrop::Resource
                         });
                         type_table.borrow_mut().set_declared_drop(def, declared);
+||||||| 9adffe01fc5
+=======
+                        if let Some(cm_name) = resource_decl.drop_cm_name() {
+                            type_table.borrow_mut().record_resource_drop(def, cm_name);
+                        }
+>>>>>>> origin/main
                         // A static is not inherited, so it shadows nothing.
                         resource_method_names.insert(
                             def,

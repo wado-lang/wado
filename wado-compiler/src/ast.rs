@@ -2480,6 +2480,7 @@ impl ResourceDecl {
         binds_cm(&self.attrs) || self.methods.iter().any(|m| binds_cm(&m.attrs))
     }
 
+<<<<<<< HEAD
     /// What releases a handle of this resource, by the `drop` operation it
     /// declares. `Err` where that binds a name ending no handle.
     pub fn declared_drop(&self) -> Result<DeclaredDrop, UnknownDrop> {
@@ -2502,10 +2503,44 @@ impl ResourceDecl {
                 span,
             }),
             Some(_) | None => Ok(DeclaredDrop::Resource),
+||||||| 9adffe01fc5
+    /// Whether this resource declares a `drop` operation, which releases a
+    /// handle of it.
+    #[must_use]
+    pub fn droppable(&self) -> Droppable {
+        if self.methods.iter().any(|m| m.name == "drop") {
+            Droppable::Yes
+        } else {
+            Droppable::No
+=======
+    /// The operation releasing a handle of this resource, where it declares
+    /// one.
+    #[must_use]
+    pub fn release_operation(&self) -> Option<&Function> {
+        self.methods.iter().find(|m| m.releases_resource())
+    }
+
+    /// Whether this resource declares its release operation.
+    #[must_use]
+    pub fn droppable(&self) -> Droppable {
+        if self.release_operation().is_some() {
+            Droppable::Yes
+        } else {
+            Droppable::No
+>>>>>>> origin/main
         }
+    }
+
+    /// The CM name this resource's release operation binds. None where it
+    /// declares none, or one no host answers.
+    #[must_use]
+    pub fn drop_cm_name(&self) -> Option<String> {
+        let release = self.release_operation()?;
+        release.attrs.iter().find_map(Attribute::cm_identifier)
     }
 }
 
+<<<<<<< HEAD
 /// What releases a handle of a resource, by the `drop` operation it declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeclaredDrop {
@@ -2524,6 +2559,19 @@ pub enum DeclaredDrop {
 pub struct UnknownDrop {
     pub cm_name: String,
     pub span: Span,
+||||||| 9adffe01fc5
+/// Whether a resource declares a `drop` operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Droppable {
+    Yes,
+    No,
+=======
+/// Whether a resource declares its release operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Droppable {
+    Yes,
+    No,
+>>>>>>> origin/main
 }
 
 /// World declaration
@@ -3069,6 +3117,18 @@ pub struct ExportTarget {
 }
 
 impl Function {
+    /// Whether this operation of a resource releases its handle: the `drop`
+    /// taking `self` by value. A `drop` that keeps the handle, or takes none,
+    /// is an ordinary operation.
+    #[must_use]
+    pub fn releases_resource(&self) -> bool {
+        self.name == "drop"
+            && self
+                .params
+                .first()
+                .is_some_and(|p| p.self_kind == SelfKind::Value)
+    }
+
     /// The `contract` clauses: the leading statements of the body.
     pub fn contracts(&self) -> impl Iterator<Item = &AssertStmt> {
         self.body
