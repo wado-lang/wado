@@ -20,25 +20,11 @@ use crate::tir::{
     EffectRef, InferVarId, REFLECT_NEWTYPE_BASE, ResolvedType, TypeArgMap, TypeId, TypeParamId,
 };
 use crate::trait_solver::{
-<<<<<<< HEAD
-    ArgDefault, Asking, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
-    Declaration, Env, Fact, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead, MethodId,
-    ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said, Selection,
-    SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
-    answering_link, args_at_members, assoc_is, bound_candidates, bound_candidates_at_any_args,
-||||||| bacc2deddb0
-    ArgDefault, Asking, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
-    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead,
-    MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said,
-    Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
-    answering_link, args_at_members, assoc_is, bound_candidates, bound_candidates_at_any_args,
-=======
     ArgDefault, Asked, Asking, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
-    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
-    MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
-    Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict,
-    WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
->>>>>>> origin/main
+    Declaration, Env, Fact, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound, MemberRead,
+    MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule, Said,
+    Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
+    answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
     candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
     impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
     newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
@@ -986,42 +972,12 @@ fn lower_header(
             copyable: !param.is_affine,
             ..ParamDef::default()
         };
-<<<<<<< HEAD
-        let fn_bound = slots[params.len()]
-            .map(|index| TypeParamId {
-                owner: block,
-                index,
-            })
-            .and_then(|id| table.fn_bound(id));
-        if let Some(signature) = fn_bound {
-            def.fn_bound = Some(lower(signature).ok()?);
-||||||| bacc2deddb0
-        let fn_bound = slots[params.len()]
-            .map(|index| TypeParamId {
-                owner: block,
-                index,
-            })
-            .and_then(|id| table.fn_bound(id));
-        if let Some(signature) = fn_bound {
-            let shape = lower(signature).ok()?;
-            let is_mut = matches!(
-                table.get(signature),
-                ResolvedType::Function { is_mut: true, .. }
-            );
-            def.fn_bound = Some(lowering.fn_bound(shape, is_mut));
-=======
         let id = slots[params.len()].map(|index| TypeParamId {
             owner: block,
             index,
         });
         if let Some(signature) = id.and_then(|id| table.fn_bound(id)) {
-            let shape = lower(signature).ok()?;
-            let is_mut = matches!(
-                table.get(signature),
-                ResolvedType::Function { is_mut: true, .. }
-            );
-            def.fn_bound = Some(lowering.fn_bound(shape, is_mut));
->>>>>>> origin/main
+            def.fn_bound = Some(lower(signature).ok()?);
         }
         let declared = id.and_then(|id| table.param_declaration(id));
         for bound in declared.iter().flat_map(|declared| &declared.bounds) {
@@ -3630,31 +3586,7 @@ impl SolverBridge {
                         }),
                     );
                 }
-<<<<<<< HEAD
-                pins.extend(declared.pins.iter().filter_map(|pin| {
-                    Some(AssocEquality {
-                        trait_: pin.trait_,
-                        args: pin.args.try_map(|a| a.renumbered(&place_at))?,
-                        assoc: pin.assoc,
-                        ty: pin.ty.renumbered(&place_at)?,
-                    })
-                }));
                 let fn_bound = (declared.fn_bound.as_ref()).and_then(|b| b.renumbered(&place_at));
-||||||| bacc2deddb0
-                pins.extend(declared.pins.iter().filter_map(|pin| {
-                    Some(AssocEquality {
-                        trait_: pin.trait_,
-                        args: pin.args.try_map(|a| a.renumbered(&place_at))?,
-                        assoc: pin.assoc,
-                        ty: pin.ty.renumbered(&place_at)?,
-                    })
-                }));
-                let fn_bound =
-                    (declared.fn_bound.as_ref()).and_then(|b| b.shape.renumbered(&place_at));
-=======
-                let fn_bound =
-                    (declared.fn_bound.as_ref()).and_then(|b| b.shape.renumbered(&place_at));
->>>>>>> origin/main
                 env.param_bounds.push(bounds);
                 env.param_fn_bounds.push(fn_bound);
                 continue;

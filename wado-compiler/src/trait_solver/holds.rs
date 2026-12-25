@@ -3044,15 +3044,7 @@ fn fits_fn_bounds(
 
 #[cfg(test)]
 mod tests {
-<<<<<<< HEAD
-    use super::super::program::{ArgDefault, CLAUSE_SELF, Fact, ParamDef, Pin, TraitDef, TypeDef};
-||||||| bacc2deddb0
-    use super::super::program::{
-        ArgDefault, CLAUSE_SELF, Fact, FnBound, ParamDef, Pin, TraitDef, TypeDef,
-    };
-=======
-    use super::super::program::{ArgDefault, CLAUSE_SELF, Fact, FnBound, TraitDef, TypeDef};
->>>>>>> origin/main
+    use super::super::program::{ArgDefault, CLAUSE_SELF, Fact, TraitDef, TypeDef};
     use super::super::testing::{Builder, concrete, decl, generic, holds, holds_with_args, ref_to};
     use super::holds as verdict_of;
     use super::*;

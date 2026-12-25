@@ -1,14 +1,7 @@
 //! The checks that read the program alone — no receiver, no bounds in force.
 
 use super::program::{
-<<<<<<< HEAD
-    ImplDef, ImplId, ImplOrigin, ParamBound, Pin, Program, SolverType, TraitDeclId, WrittenArgs,
-||||||| bacc2deddb0
-    FnBound, ImplDef, ImplId, ImplOrigin, ParamBound, Pin, Program, SolverType, TraitDeclId,
-    WrittenArgs,
-=======
-    FnBound, ImplDef, ImplId, ImplOrigin, ParamBound, Program, SolverType, TraitDeclId, WrittenArgs,
->>>>>>> origin/main
+    ImplDef, ImplId, ImplOrigin, ParamBound, Program, SolverType, TraitDeclId, WrittenArgs,
 };
 use crate::hashmap::IndexMap;
 
@@ -64,13 +57,7 @@ type ImplKey = (
     TraitDeclId,
     WrittenArgs,
     SolverType,
-<<<<<<< HEAD
-    Vec<(Vec<ParamBound>, Vec<Pin>, Option<SolverType>)>,
-||||||| bacc2deddb0
-    Vec<(Vec<ParamBound>, Vec<Pin>, Option<FnBound>)>,
-=======
-    Vec<(Vec<ParamBound>, Option<FnBound>)>,
->>>>>>> origin/main
+    Vec<(Vec<ParamBound>, Option<SolverType>)>,
 );
 
 /// An inherent impl and a marker have no key: several inherent impls spread a

@@ -9,20 +9,10 @@ use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, display_generic_name, unalias_namespace_member};
 use crate::resolve::Resolution;
-<<<<<<< HEAD
-use crate::tir::{EffectRows, FunctionRef, ResolvedType, TypeArgMap, TypeId, TypeParamId};
-use crate::type_table::TypeTable;
-||||||| bacc2deddb0
-use crate::source_place;
-use crate::tir::{EffectRows, FunctionRef, ResolvedType, TypeArgMap, TypeId, TypeParamId};
-use crate::type_table::TypeTable;
-=======
-use crate::source_place;
 use crate::tir::{
     EffectRows, FunctionRef, ResolvedType, TraitRef, TypeArgMap, TypeId, TypeParamId,
 };
 use crate::type_table::{DeclaredAsk, DeclaredBound, TypeTable};
->>>>>>> origin/main
 
 use super::callee::CalleeRef;
 use super::coercion::{Evidence, ExpectedReturn, PendingLiterals, ReturnHints, answers_last};
@@ -31,22 +21,12 @@ use super::infer::unify;
 use super::infer_hole::{BoundRows, BoundSite, uninferable_type_param};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, static_slot_owner};
 use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
-<<<<<<< HEAD
-use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope};
+use super::method_lookup::settled_args;
+use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams};
 use super::sem::types::{
     DefaultSite, IndirectCallee, LendReason, ListViewConversion, StaticMethodDispatch,
 };
-use super::sig::{DeclSig, MethodSig, Param};
-||||||| bacc2deddb0
-use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope};
-use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
-use super::sig::{DeclSig, MethodSig, Param};
-=======
-use super::method_lookup::settled_args;
-use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams};
-use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
 use super::sig::{DeclSig, HeaderFill, MethodSig, Param};
->>>>>>> origin/main
 use super::static_call::ReceiverId;
 use super::trait_env;
 use super::trait_env::ImplTargetKey;

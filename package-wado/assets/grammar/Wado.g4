@@ -451,7 +451,7 @@ assocArg
     ;
 
 fnType
-    : 'fn' 'mut'? '(' (typeRef (',' typeRef)* ','?)? ')' returnType? withClause?
+    : 'fn' '(' (typeRef (',' typeRef)* ','?)? ')' returnType? withClause?
     ;
 
 typeRef
@@ -462,19 +462,9 @@ typeRef
 typeAtom
     : '!'
     | '_'
-<<<<<<< HEAD
-    | '(' (typeRef (',' typeRef)*)? ')'
-    | '[' (typeElement (',' typeElement)*)? ']'
-    | 'fn' '(' (typeRef (',' typeRef)*)? ')' returnType? withClause?
-||||||| bacc2deddb0
-    | '(' (typeRef (',' typeRef)*)? ')'
-    | '[' (typeElement (',' typeElement)*)? ']'
-    | 'fn' 'mut'? '(' (typeRef (',' typeRef)*)? ')' returnType? withClause?
-=======
     | '(' typeRef? ')'
     | '[' (typeElement (',' typeElement)* ','?)? ']'
     | fnType
->>>>>>> origin/main
     | typePath typeArgs?
     ;
 
