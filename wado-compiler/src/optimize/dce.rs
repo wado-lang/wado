@@ -170,9 +170,9 @@ pub(super) struct ReachableFunctions {
     pub(super) entries: IndexSet<usize>,
     /// The entries a body reaches by an expression that is no call of them: a
     /// closure whose value it takes, and the `$value_copy$` helper WIR build
-    /// calls on each element it copies. Where the expression sits does not say
-    /// how often they run: a value made once, on a cold path or in a loop, may
-    /// be called any number of times.
+    /// calls on each element it copies. Neither is ever cold. A value made on a
+    /// cold path may be called from anywhere. A helper runs only where its
+    /// copies do, but is not traced to them.
     pub(super) implicit: IndexSet<usize>,
 }
 
