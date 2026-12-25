@@ -275,6 +275,42 @@ def ZPost (data : ByteArray) (Pi mx base : Nat) (E : List (Nat × Nat)) : ZRes �
   | (.Ok k, o), mem => MemberOk (zlibAt data 0) data Pi mx base E k o mem
   | (.Err e, o), mem => MemberErr (zlibAt data 0) data Pi mx base E e o mem
 
+/-- `zlib_window` answers the window where the header is one the spec reads, and
+an error elsewhere. -/
+theorem zlib_window_eq (c f : UInt8) : ∃ r, «core:deflate/zlib_window» c f = pure r ∧
+    (HdrOk c.toNat f.toNat → r = .Ok (Int32.ofNat (2 ^ (c.toNat / 16 + 8)))) ∧
+    (¬ HdrOk c.toNat f.toNat → ∃ e, r = .Err e) := by
+  have hc := UInt8.toNat_lt c
+  have hf := UInt8.toNat_lt f
+  have hrem : (WDiv.rem ((Wado.cast c : Int32) * (256 : Int32) + (Wado.cast f : Int32)) (31 : Int32) : M Int32) =
+      pure (Int32.ofNat ((c.toNat * 256 + f.toNat) % 31)) := by
+    rw [cast_u8_i32, cast_u8_i32, show (256 : Int32) = Int32.ofNat 256 from rfl, i32_mul, i32_add,
+      show (31 : Int32) = Int32.ofNat 31 from rfl, i32_rem _ _ (by omega) (by omega) (by omega)]
+  have hbad : ∀ x, x < 31 → (Int32.ofNat x != 0) = !decide (x = 0) := fun x hx => by
+    rw [show (0 : Int32) = Int32.ofNat 0 from rfl, TranslatedInflateTableEdge.i32_bne _ _ (by omega) (by omega)]
+    simp
+  have hci : (Wado.cast c : Int32) >>> (4 : Int32) = Int32.ofNat (c.toNat / 16) := by
+    rw [cast_u8_i32, show (4 : Int32) = Int32.ofNat 4 from rfl, i32_shr _ _ (by omega) (by omega)]
+  have hgt : decide (Int32.ofNat (c.toNat / 16) > (7 : Int32)) = decide (c.toNat / 16 > 7) := by
+    simp only [GT.gt, decide_eq_decide]
+    rw [show (7 : Int32) = Int32.ofNat 7 from rfl, i32_lt _ _ (by omega) (by omega)]
+  simp only [«core:deflate/zlib_window», pure_bind, hrem, hbad _ (Nat.mod_lt _ (by omega)), u8_and_15, hci, hgt,
+    u8_and_32]
+  by_cases hh : HdrOk c.toNat f.toNat
+  · obtain ⟨h1, h2, h3, h4⟩ := id hh
+    have hwin : (1 : Int32) <<< (Int32.ofNat (c.toNat / 16) + 8) = Int32.ofNat (2 ^ (c.toNat / 16 + 8)) := by
+      rw [show (8 : Int32) = Int32.ofNat 8 from rfl, i32_add, show (1 : Int32) = Int32.ofNat 1 from rfl,
+        i32_shl _ _ (by omega), Nat.one_mul]
+    simp only [h1, h2, h3, h4, decide_true, decide_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hwin]
+    exact ⟨_, rfl, fun _ => rfl, fun h => absurd hh h⟩
+  · by_cases h1 : c.toNat % 16 = 8 <;> by_cases h2 : c.toNat / 16 > 7 <;>
+      by_cases h3 : (c.toNat * 256 + f.toNat) % 31 = 0 <;> by_cases h4 : f.toNat &&& 32 = 0 <;>
+      first
+        | refine absurd ?_ hh; refine ⟨?_, ?_, ?_, ?_⟩ <;> assumption
+        | simp only [h1, h2, h3, h4, decide_true, decide_false, Bool.not_true, Bool.not_false, Bool.false_eq_true,
+            ↓reduceIte]
+          exact ⟨_, rfl, fun h => absurd h hh, fun _ => ⟨_, rfl⟩⟩
+
 /-- `zlib_at` decodes the zlib stream at the start of the input as `zlibAt`
 does, into a fresh output. -/
 theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (linear : Lin) (Pi mx base F : Nat)
@@ -303,25 +339,13 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
   have hc1 :
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index»
         (sliceOf inp) (0 + 1) = pure data[1]! := sliceOf_at hr 1 (by omega)
-  have hrem : (WDiv.rem ((Wado.cast (data[0]! : UInt8) : Int32) * (256 : Int32) +
-      (Wado.cast (data[1]! : UInt8) : Int32)) (31 : Int32) : M Int32) =
-      pure (Int32.ofNat ((data[0]!.toNat * 256 + data[1]!.toNat) % 31)) := by
-    rw [cast_u8_i32, cast_u8_i32, show (256 : Int32) = Int32.ofNat 256 from rfl, i32_mul, i32_add,
-      show (31 : Int32) = Int32.ofNat 31 from rfl, i32_rem _ _ (by omega) (by omega) (by omega)]
-  have hbad : ∀ x, x < 31 → (Int32.ofNat x != 0) = !decide (x = 0) := fun x hx => by
-    rw [show (0 : Int32) = Int32.ofNat 0 from rfl, TranslatedInflateTableEdge.i32_bne _ _ (by omega) (by omega)]
-    simp
-  have hci : (Wado.cast (data[0]! : UInt8) : Int32) >>> (4 : Int32) = Int32.ofNat (data[0]!.toNat / 16) := by
-    rw [cast_u8_i32, show (4 : Int32) = Int32.ofNat 4 from rfl, i32_shr _ _ (by omega) (by omega)]
-  have hgt : decide (Int32.ofNat (data[0]!.toNat / 16) > (7 : Int32)) = decide (data[0]!.toNat / 16 > 7) := by
-    simp only [GT.gt, decide_eq_decide]
-    rw [show (7 : Int32) = Int32.ofNat 7 from rfl, i32_lt _ _ (by omega) (by omega)]
+  obtain ⟨r, hr1, hok, hbad⟩ := zlib_window_eq data[0]! data[1]!
   simp only [«core:deflate/zlib_at», sliceOf_len hr, pure_bind]
-  simp only [hshort, Bool.false_eq_true, ↓reduceIte, hc0, hc1, pure_bind, hrem, hbad _ (Nat.mod_lt _ (by omega)),
-    u8_and_15, hci, hgt, u8_and_32]
+  simp only [hshort, Bool.false_eq_true, ↓reduceIte, hc0, hc1, pure_bind, hr1]
   have hO' := OutG.mono (show base ≤ base + wide 5800 by omega) hO
   by_cases hh : HdrOk data[0]!.toNat data[1]!.toNat
-  · obtain ⟨h1, h2, h3, h4⟩ := hh
+  · obtain rfl := hok hh
+    obtain ⟨h1, h2, h3, h4⟩ := hh
     have hz := zlibAt_run data (by omega) ⟨h1, h2, h3, h4⟩
     have hzb := zlibAt_blocks data (by omega) ⟨h1, h2, h3, h4⟩
     have hc : TranslatedInflateFast.CapOk (zlibRun data) 0 (peak data) := by
@@ -329,14 +353,9 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
       exact TranslatedInflateFast.CapOk.run _ 0
     unfold zlibRun inflateRun at hz hzb hc
     have hw15 := Nat.pow_le_pow_right (n := 2) (by decide) (show data[0]!.toNat / 16 + 8 ≤ 15 by omega)
-    have hwin : (1 : Int32) <<< (Int32.ofNat (data[0]!.toNat / 16) + 8) =
-        Int32.ofNat (2 ^ (data[0]!.toNat / 16 + 8)) := by
-      rw [show (8 : Int32) = Int32.ofNat 8 from rfl, i32_add, show (1 : Int32) = Int32.ofNat 1 from rfl,
-        i32_shl _ _ (by omega), Nat.one_mul]
     have hlinlen : «core:linear/core:linear/LinearArray<u8>::len» linear = pure (Int32.ofNat data.size) := by
       simp only [«core:linear/core:linear/LinearArray<u8>::len», hll]
-    simp only [h1, h2, h3, h4, decide_true, decide_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hwin,
-      hlinlen, pure_bind, show (0 : Int32) + 2 = Int32.ofNat 2 from rfl]
+    simp only [hlinlen, pure_bind, show (0 : Int32) + 2 = Int32.ofNat 2 from rfl]
     rw [i32_sub _ _ (by omega)]
     generalize hw : 2 ^ (data[0]!.toNat / 16 + 8) = w at hz hzb hw15 hc
     refine (?_ : Reaches F _ (OutG base 0 .empty [(Pi, data.size)] E (Holds Pi data 0 data.size) (newOut mx).bytes .empty) _)
@@ -427,13 +446,8 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
       obtain ⟨hlt, rfl⟩ := hE
       exact ⟨by rw [← heq]; simpa using hlt, rfl⟩
   · have hz := zlibAt_bad data (by omega) hh
-    unfold HdrOk at hh
-    by_cases h1 : data[0]!.toNat % 16 = 8 <;> by_cases h2 : data[0]!.toNat / 16 > 7 <;>
-      by_cases h3 : (data[0]!.toNat * 256 + data[1]!.toNat) % 31 = 0 <;>
-      by_cases h4 : data[1]!.toNat &&& 32 = 0 <;>
-      simp only [h1, h2, h3, h4, decide_true, decide_false, Bool.not_true, Bool.not_false, Bool.false_eq_true,
-        ↓reduceIte, not_true, not_false_eq_true, and_true, and_false] at hh ⊢ <;>
-      exact ⟨_, mem, rfl, fun r h => absurd h (hz r), rfl, _, hO'⟩
+    obtain ⟨e, rfl⟩ := hbad hh
+    exact ⟨_, mem, rfl, fun r h => absurd h (hz r), rfl, _, hO'⟩
 
 theorem zlib_at_short (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (linear : Lin) (o : Output) (mem : Mem)
     (F : Nat) (h6 : data.size < 6) :
