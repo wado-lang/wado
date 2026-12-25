@@ -16,9 +16,7 @@ use crate::nir_package::NirPackage;
 use crate::type_table::TypeTable;
 
 use super::gate::{FunctionGate, GatedPass};
-use super::heap_effect::{
-    Effect, FrameParam, HeapEffects, HeapEffectsCache, HeapFrame, field_path,
-};
+use super::heap_effect::{Effect, FrameParam, HeapEffectsCache, LazyHeapFrame, field_path};
 use super::mod_ref::{Control, ModRef};
 
 /// Elide the overwritten stores in the functions `gate` still holds.
@@ -37,11 +35,9 @@ pub fn elide_overwritten_stores(
         };
         let mut unsafe_roots = func.address_taken_locals.clone();
         body.collect_address_taken_locals(&mut unsafe_roots);
-        let frame = HeapFrame::new(&effects, body, &FrameParam::of(&func.params));
         let overwritten = Scan {
             body,
-            effects: &effects,
-            frame: &frame,
+            heap: LazyHeapFrame::new(&effects, FrameParam::of(&func.params)),
             unsafe_roots: &unsafe_roots,
         }
         .overwritten();
@@ -65,8 +61,7 @@ struct Store {
 
 struct Scan<'a, 'e> {
     body: &'a Body,
-    effects: &'a HeapEffects<'e>,
-    frame: &'a HeapFrame,
+    heap: LazyHeapFrame<'a, 'e>,
     /// Locals a reference may rebind, so a chain over one may name another
     /// place by the second store.
     unsafe_roots: &'a IndexSet<u32>,
@@ -114,7 +109,7 @@ impl Scan<'_, '_> {
             return None;
         };
         let receiver_effects =
-            ModRef::of_expr_typed(self.body, receiver, Some(self.effects.type_table));
+            ModRef::of_expr_typed(self.body, receiver, Some(self.heap.effects.type_table));
         (!self.unsafe_roots.contains(&root)
             && !receiver_effects.may_trap
             && !receiver_effects.calls
@@ -154,10 +149,11 @@ impl Scan<'_, '_> {
     /// field `store` writes, rebind its root, put a new object on its chain,
     /// or leave the block.
     fn observes(&self, store: &Store, between: &IndexSet<NodeRef>, stmts: &[StmtId]) -> bool {
-        let tt: &TypeTable = self.effects.type_table;
+        let effects = self.heap.effects;
+        let tt: &TypeTable = effects.type_table;
         for &s in stmts {
-            let effects = ModRef::of_stmt(self.body, s);
-            if effects.control == Control::NonLocal || effects.local_writes.contains(&store.root) {
+            let ran = ModRef::of_stmt(self.body, s);
+            if ran.control == Control::NonLocal || ran.local_writes.contains(&store.root) {
                 return true;
             }
         }
@@ -167,12 +163,9 @@ impl Scan<'_, '_> {
             .heap_object_key(holder)
             .expect("a field's holder is a heap object");
         let at = |site: NodeRef| between.contains(&site);
-        if self
-            .frame
-            .accessed_besides(false, at, (key, field), store.root, |_| false)
-            || self
-                .frame
-                .place_replaced(self.effects, self.body, store.root, &path[1..], at)
+        let frame = self.heap.get(self.body);
+        if frame.accessed_besides(false, at, (key, field), store.root, |_| false)
+            || frame.place_replaced(effects, self.body, store.root, &path[1..], at)
         {
             return true;
         }
@@ -183,9 +176,7 @@ impl Scan<'_, '_> {
             matches!(
                 self.body.exprs[e].kind,
                 ExprKind::Call { .. } | ExprKind::IndirectCall { .. } | ExprKind::CmRawCall { .. }
-            ) && self
-                .frame
-                .call_may(self.effects, self.body, e, Effect::Read, key, store.root)
+            ) && frame.call_may(effects, self.body, e, Effect::Read, key, store.root)
         })
     }
 }

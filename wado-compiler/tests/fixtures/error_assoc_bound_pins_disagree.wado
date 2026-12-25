@@ -1,0 +1,22 @@
+// Two pins on one parameter that the caller's own parameters answer apart.
+trait Left with () { type Out; }
+trait Right with () { type Out; }
+trait Holder with () { type Item; }
+
+fn flat<T, H: Left<Out = T> + Right<Out = T>>(_h: H) {}
+fn nested<T, H: Holder<Item: Left<Out = T> + Right<Out = T>>>(_h: H) {}
+
+fn calls_flat<A, B, H: Left<Out = A> + Right<Out = B>>(h: H) {
+    flat(h);
+}
+
+fn calls_nested<A, B, X: Left<Out = A> + Right<Out = B>, H: Holder<Item = X>>(h: H) {
+    nested(h);
+}
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": ":10:5: analysis error: type 'H' does not satisfy the associated type 'Right::Out = A': it is 'B'; 14:5: type 'X' does not satisfy the associated type 'Right::Out = A': it is 'B'"
+}

@@ -1,0 +1,284 @@
+// A bound may bound an associated type by traits, `T: Trait<Assoc: A + B>`. The
+// answering impl owes it, and a body under it has it, in each position a bound
+// is written.
+
+trait Holder with () {
+    type Item;
+    fn held(&self) -> Self::Item;
+}
+
+struct Num { n: i32 }
+
+impl Holder for Num {
+    type Item = i32;
+    fn held(&self) -> i32 { return self.n; }
+}
+
+struct Text { s: String }
+
+impl Holder for Text {
+    type Item = String;
+    fn held(&self) -> String { return self.s; }
+}
+
+fn largest<H: Holder<Item: Ord>>(a: &H, b: &H) -> H::Item {
+    let x = a.held();
+    let y = b.held();
+    return if x < y { y } else { x };
+}
+
+fn agreed<H: Holder<Item: Display + Eq>>(a: &H, b: &H) -> String {
+    let [x, y] = [a.held(), b.held()];
+    return if x == y { `${x}` } else { "-" };
+}
+
+test "on a type parameter" {
+    assert largest(&Num { n: 1 }, &Num { n: 2 }) == 2;
+    assert largest(&Text { s: "b" }, &Text { s: "a" }) == "b";
+    assert agreed(&Num { n: 7 }, &Num { n: 7 }) == "7";
+    assert agreed(&Num { n: 7 }, &Num { n: 8 }) == "-";
+}
+
+trait Ranked: Holder<Item: Ord> with () {
+    fn outranks(&self, other: &Self) -> bool {
+        return self.held() > other.held();
+    }
+}
+
+impl Ranked for Num {}
+
+fn top<R: Ranked>(a: &R, b: &R) -> bool {
+    let x: R::Item = a.held();
+    return x > b.held();
+}
+
+test "on a supertrait" {
+    assert Num { n: 2 }.outranks(&Num { n: 1 });
+    assert top(&Num { n: 2 }, &Num { n: 1 });
+}
+
+trait Shelf with () {
+    type Slot: Holder<Item: Display>;
+    fn slot(&self) -> Self::Slot;
+}
+
+struct Box1 { n: i32 }
+
+impl Shelf for Box1 {
+    type Slot = Num;
+    fn slot(&self) -> Num { return Num { n: self.n }; }
+}
+
+fn label<S: Shelf>(s: &S) -> String {
+    return `${s.slot().held()}`;
+}
+
+test "on an associated type" {
+    assert label(&Box1 { n: 3 }) == "3";
+}
+
+trait Pairing<K> with () {
+    type Left;
+    type Right;
+    fn left(&self, k: K) -> Self::Left;
+    fn right(&self, k: K) -> Self::Right;
+}
+
+impl Pairing<bool> for Num {
+    type Left = i32;
+    type Right = String;
+    fn left(&self, _k: bool) -> i32 { return self.n; }
+    fn right(&self, _k: bool) -> String { return "r"; }
+}
+
+fn mixed<P: Pairing<bool, Left = i32, Right: Display>>(p: &P) -> String {
+    return `${p.left(true) + 1}${p.right(false)}`;
+}
+
+test "beside an argument and a pin" {
+    assert mixed(&Num { n: 1 }) == "2r";
+}
+
+trait Named with () { fn name(&self) -> String; }
+
+impl<H: Holder<Item: Display>> Named for H {
+    fn name(&self) -> String { return `<${self.held()}>`; }
+}
+
+test "on an impl's parameter" {
+    assert Num { n: 4 }.name() == "<4>";
+}
+
+struct Counter<H: Holder<Item: Add<Output = i32>>> { by: H }
+
+impl<H: Holder<Item: Add<Output = i32>>> Counter<H> {
+    fn twice(&self) -> i32 { return self.by.held() + self.by.held(); }
+    fn plus<K: Holder<Item: Display>>(&self, k: &K) -> String {
+        return `${self.twice()}${k.held()}`;
+    }
+}
+
+test "on a struct's parameter and a method's" {
+    let c = Counter { by: Num { n: 2 } };
+    assert c.twice() == 4;
+    assert c.plus(&Text { s: "x" }) == "4x";
+}
+
+fn deep<S: Shelf<Slot: Holder<Item: Ord>>>(a: &S, b: &S) -> bool {
+    return a.slot().held() < b.slot().held();
+}
+
+fn deep_pin<S: Shelf<Slot: Holder<Item = i32>>>(s: &S) -> i32 {
+    return s.slot().held() + 1;
+}
+
+test "inside another" {
+    assert deep(&Box1 { n: 1 }, &Box1 { n: 2 });
+    assert deep_pin(&Box1 { n: 1 }) == 2;
+}
+
+fn wrap<H: Holder<Item: Display>>(h: &H) -> String { return shown_only(h); }
+
+fn wrap_pinned<H: Holder<Item = i32>>(h: &H) -> String { return shown_only(h); }
+
+fn wrap_ranked<R: Ranked>(a: &R, b: &R) -> R::Item { return largest(a, b); }
+
+fn shown_only<H: Holder<Item: Display>>(h: &H) -> String { return `${h.held()}`; }
+
+test "forwarded by a generic caller" {
+    assert wrap(&Num { n: 1 }) == "1";
+    assert wrap_pinned(&Num { n: 2 }) == "2";
+    assert wrap_ranked(&Num { n: 3 }, &Num { n: 2 }) == 3;
+}
+
+trait Scale<X> with () { fn scale(&self, by: X) -> X; }
+
+impl Scale<i64> for i32 { fn scale(&self, by: i64) -> i64 { return by * (*self as i64); } }
+
+fn scaled<X, H: Holder<Item: Scale<X>>>(h: &H, by: X) -> X { return h.held().scale(by); }
+
+test "settling what its arguments leave open from the one impl" {
+    let by: i64 = 6;
+    assert scaled(&Num { n: 7 }, 6) == scaled(&Num { n: 7 }, by);
+}
+
+trait Reads with () {
+    fn exact<H: Holder<Item = i32>>(&self, h: &H) -> String;
+}
+
+impl Reads for bool {
+    fn exact<H: Holder<Item: Display>>(&self, h: &H) -> String { return `${h.held()}`; }
+}
+
+test "asked of a method whose trait pins the type" {
+    assert true.exact(&Num { n: 8 }) == "8";
+}
+
+trait Stock with () {
+    type Of<H: Holder<Item: Display>>: Holder<Item: Display>;
+    fn stock<H: Holder<Item: Display>>(&self, h: H) -> Self::Of<H>;
+}
+
+impl Stock for bool {
+    type Of<H: Holder<Item: Display>> = H;
+    fn stock<H: Holder<Item: Display>>(&self, h: H) -> H { return h; }
+}
+
+fn stocked<S: Stock>(s: &S) -> String {
+    return `${s.stock(Num { n: 9 }).held()}`;
+}
+
+test "on a family and its parameter" {
+    assert stocked(&true) == "9";
+}
+
+fn settled<S: Shelf<Slot: Holder<Item = X>>, X: Default>(_s: &S) -> X { return X::default(); }
+
+fn settled_through<S: Shelf<Slot: Holder<Item = Y>>, Y: Default>(s: &S) -> Y { return settled(s); }
+
+struct Point { x: i32, y: String }
+
+struct AtPoint {}
+
+impl Holder for AtPoint {
+    type Item = Point;
+    fn held(&self) -> Point { return Point { x: 3, y: "p" }; }
+}
+
+fn fields<H: Holder<Item: ReflectStruct<FieldTypes = [..F]>>, ..F: Display>(h: &H) -> String {
+    return joined(&h.held());
+}
+
+fn joined<P: ReflectStruct<FieldTypes = [..F]>, ..F: Display>(p: &P) -> String {
+    let mut out = "";
+    for let f of ReflectStruct::<P>::members() { out.push_str(`${f.get(p)};`); }
+    return out;
+}
+
+trait Taken with () { fn taken(&self) -> String; }
+
+impl<A: Display, S: Shelf<Slot: Holder<Item = A>>> Taken for S {
+    fn taken(&self) -> String {
+        let item: A = self.slot().held();
+        return `${item}`;
+    }
+}
+
+struct Around<S> { s: S }
+
+impl<A: Display, S: Shelf<Slot: Holder<Item = A>>> Around<S> {
+    fn taken_inside(&self) -> String {
+        let item: A = self.s.slot().held();
+        return `${item}`;
+    }
+}
+
+test "a pin inside a bound settles a parameter" {
+    let zero: i32 = settled(&Box1 { n: 1 });
+    assert zero == 0;
+    assert settled_through(&Box1 { n: 1 }) == 0;
+    assert fields(&AtPoint {}) == "3;p;";
+    assert Box1 { n: 4 }.taken() == Around { s: Box1 { n: 4 } }.taken_inside();
+}
+
+struct Pair<T> { a: T, b: T }
+
+impl<T: Holder<Item: Eq>> Pair<T> {
+    fn same(&self) -> bool { return self.a.held() == self.b.held(); }
+}
+
+impl<T: Holder<Item: Eq>> Eq for Pair<T> {
+    fn eq(&self, other: &Self) -> bool { return self.a.held() == other.a.held(); }
+}
+
+fn paired<T: Holder<Item: Eq>>(a: T, b: T) -> bool { return Pair { a, b }.same(); }
+
+test "on the receiver of a method and an operator" {
+    let p = Pair { a: Num { n: 1 }, b: Num { n: 1 } };
+    assert p.same();
+    assert p == Pair { a: Num { n: 1 }, b: Num { n: 2 } };
+    assert !paired(Num { n: 1 }, Num { n: 2 });
+}
+
+trait Rated: Holder<Item: Scale<Self::By>> with () { type By; }
+
+impl Rated for Num { type By = i64; }
+
+fn rated<R: Rated>(r: &R, by: R::By) -> R::By { return r.held().scale(by); }
+
+trait Grow<X> with () { fn grow(&self, by: X) -> X; }
+
+trait Weighed: Holder<Item: Grow<Self>> with () {}
+
+impl Grow<Num> for i32 { fn grow(&self, by: Num) -> Num { return Num { n: by.n * *self }; } }
+
+impl Weighed for Num {}
+
+struct Desk {}
+
+impl Desk { fn weigh<W: Weighed>(&self, w: &W, by: W) -> W { return w.held().grow(by); } }
+
+test "on a supertrait, read at the implementing type" {
+    assert rated(&Num { n: 7 }, 6) == 42;
+    assert Desk {}.weigh(&Num { n: 7 }, Num { n: 2 }).n == 14;
+}

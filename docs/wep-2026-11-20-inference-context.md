@@ -244,6 +244,9 @@ Each step keeps every fixture passing and deletes what it replaces.
   - the rest of the statement, as in `same({ a: none() }.a, x)`;
   - a numeric literal's default, as in `{ b: x.unwrap_or(0) }` where `x` is
     an open `Option<T>`;
+  - a numeric literal field, which takes its default where the literal ends, as
+    in `Pair { a: { v: 1 }, b: { v: 2 as i64 } }`, whose fields share one
+    parameter;
   - a field of an enclosing literal written after a nested one, as in
     `{ a: { b: x }, c: takes_i32(x) }`.
 

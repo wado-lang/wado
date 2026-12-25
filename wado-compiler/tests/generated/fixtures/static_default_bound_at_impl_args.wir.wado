@@ -25,7 +25,7 @@ type "functype//./static_default_bound_at_impl_args.wado/$cm_export__$test_4_wri
 
 type "functype//./static_default_bound_at_impl_args.wado/$cm_export__$test_5_a_bound_projecting_off__self_" = fn();  // TypeId(9)
 
-type "functype//core:prelude/array.wado/grown_capacity$specialized0$dae[needed]" = fn(i32) -> i32;  // TypeId(10)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(10)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<./static_default_bound_at_impl_args.wado/Plus>::grow" = fn(ref "core:prelude/list.wado//List<./static_default_bound_at_impl_args.wado/Plus>");  // TypeId(11)
 
@@ -66,15 +66,16 @@ fn "./static_default_bound_at_impl_args.wado/$cm_export__$test_5_a_bound_project
     "wasi/task-return"(0);
 }
 
-fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
+fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
     let $contract_arg_0: i64;
-    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), local.tee $contract_arg_1(builtin::i64_extend_i32_s(needed)))), 2147483647_i64));
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<./static_default_bound_at_impl_args.wado/Plus>::grow"(self) {
     let new_repr: ref "Array<./static_default_bound_at_impl_args.wado/Plus>";
     let $load_5: ref "Array<./static_default_bound_at_impl_args.wado/Plus>";
-    builtin::array_copy<ref "./static_default_bound_at_impl_args.wado//Plus">(local.tee new_repr(builtin::array_new<ref "./static_default_bound_at_impl_args.wado//Plus">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
+    builtin::array_copy<ref "./static_default_bound_at_impl_args.wado//Plus">(local.tee new_repr(builtin::array_new<ref "./static_default_bound_at_impl_args.wado//Plus">("core:prelude/array.wado/grown_capacity"(builtin::array_len(local.tee $load_5(self.repr)), 4))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

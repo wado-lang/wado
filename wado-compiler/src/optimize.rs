@@ -1265,7 +1265,10 @@ fn settle_after_loop(
     // `wir_optimize::const_global`; the final `run_dce` reclaims the dead
     // binding locals.
     run_pass("nir/const_object_globalization", project, profiler, |p| {
-        globalize_const_objects(p, exec)
+        let mut reachability = ReachabilityCache::default();
+        let live =
+            dce::reachable_function_positions(p, descriptor_cache, &mut reachability, exec, []);
+        globalize_const_objects(p, &live, exec)
     });
     // Clean up after globalization: fold the `global:X.used` length reads it
     // exposes (recovered via `const_folding`'s `GlobalFieldEnv`) and prune the
