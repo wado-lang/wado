@@ -262,7 +262,7 @@ impl Gen {
         if !self.decls.is_empty() {
             self.decls.blank();
         }
-        return &mut self.decls;
+        yield &mut self.decls;
     }
 
     /// Declares `name` as the type `s` describes: a struct, enum, variant or
@@ -285,7 +285,7 @@ impl Gen {
         if let Some(d) = doc {
             spec.set_doc(d);
         }
-        spec.emit(self.next_decl());
+        spec.emit(&mut self.next_decl());
         return Result::Ok(());
     }
 
@@ -548,7 +548,7 @@ impl Gen {
             }
             spec.add_field(field);
         }
-        spec.emit(self.next_decl());
+        spec.emit(&mut self.next_decl());
         return Result::Ok(());
     }
 
@@ -570,7 +570,7 @@ impl Gen {
             };
             spec.add_member({ name: pair.0, attrs });
         }
-        spec.emit(self.next_decl());
+        spec.emit(&mut self.next_decl());
         return Result::Ok(());
     }
 
@@ -606,7 +606,7 @@ impl Gen {
         for let pair of &pairs {
             spec.add_member({ name: pair.0 });
         }
-        spec.emit(self.next_decl());
+        spec.emit(&mut self.next_decl());
         return true;
     }
 
@@ -664,7 +664,7 @@ impl Gen {
             }
             spec.add_case(case);
         }
-        spec.emit(self.next_decl());
+        spec.emit(&mut self.next_decl());
         return Result::Ok(());
     }
 

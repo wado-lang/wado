@@ -544,6 +544,27 @@ fn test_format_resume_statement_roundtrips() {
     );
 }
 
+/// `yield place;` prints as `resume value;` does.
+#[test]
+fn test_format_yield_statement_roundtrips() {
+    let source = concat!(
+        "impl Pair {\n",
+        "    fn pick(&self, n: i32) -> &i32 {\n",
+        "        match n {\n",
+        "            0 => yield &self.a,\n",
+        "            _ => { yield &self.b }\n",
+        "        }\n",
+        "    }\n",
+        "}\n"
+    );
+    assert_format_preserves_ast(source);
+    let formatted = wado_compiler::format(source).expect("format failed");
+    assert!(
+        formatted.contains("0 => {\n                yield &self.a;\n            },"),
+        "a yield arm should print braced, got:\n{formatted}"
+    );
+}
+
 /// A tuple comprehension `[for let v of t { expr }]` must round-trip: the
 /// `.enumerate()` suffix stays part of the iterable, so the formatter reprints
 /// what was written instead of reconstructing it.
@@ -866,12 +887,12 @@ fn test_format_drops_explicit_unit_return_type() {
 /// exclude the from-clause (issue #1234).
 #[test]
 fn test_format_use_wraps_when_from_clause_overflows() {
-    let source = "use { Ordering, Eq, Ord, IndexValue, IndexAssign, Iterator, IntoIterator, FromIterator, Display } from \"core:prelude/traits.wado\";\n";
+    let source = "use { Ordering, Eq, Ord, Index, IndexAssign, Iterator, IntoIterator, FromIterator, Display } from \"core:prelude/traits.wado\";\n";
     let expected = r#"use {
     Ordering,
     Eq,
     Ord,
-    IndexValue,
+    Index,
     IndexAssign,
     Iterator,
     IntoIterator,

@@ -91,7 +91,7 @@ fn "./const_object_globalization_value_arg_call.wado/byte_total"($mv$s$repr, $mv
 fn "./const_object_globalization_value_arg_call.wado/run"() with Stdout {
     let acc: i32;
     let $sroa_$iter_0_next_118: i32;
-    let start_202: i32;
+    let start_209: i32;
     let tens: i32;
     let x: i64;
     let q: u64;
@@ -181,22 +181,22 @@ fn "./const_object_globalization_value_arg_call.wado/run"() with Stdout {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv_arg_3, $sroa_$iter_0_next_118);
         }
-        start_202 = $mv_arg_3.used;
+        start_209 = $mv_arg_3.used;
         $mv_arg_3.used = $sroa_$iter_0_next_118;
-        builtin::array_set<u8>($mv_arg_3.repr, start_202, 45);
+        builtin::array_set<u8>($mv_arg_3.repr, start_209, 45);
     } else {
     }
     if @unlikely(local.tee $sroa_$iter_0_next_118($mv_arg_3.used + acc) > builtin::array_len($mv_arg_3.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv_arg_3, $sroa_$iter_0_next_118);
     }
-    start_202 = $mv_arg_3.used;
+    start_209 = $mv_arg_3.used;
     $mv_arg_3.used = $sroa_$iter_0_next_118;
     $mv_repr_1 = $mv_arg_3.repr;
-    acc = start_202 + acc;
+    acc = start_209 + acc;
     b27: block {
         l28: loop {
-            break_if b27 (acc - start_202) < 2;
+            break_if b27 (acc - start_209) < 2;
             tens = local.tee $sroa_$iter_0_next_118(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>($mv_repr_1, acc - 1, (48 + $sroa_$iter_0_next_118) - (tens * 10));
             builtin::array_set<u8>($mv_repr_1, acc - 2, 48 + tens);
@@ -205,8 +205,8 @@ fn "./const_object_globalization_value_arg_call.wado/run"() with Stdout {
             continue l28;
         };
     };
-    if acc > start_202 {
-        builtin::array_set<u8>($mv_repr_1, start_202, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if acc > start_209 {
+        builtin::array_set<u8>($mv_repr_1, start_209, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_45: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_45;
@@ -214,9 +214,9 @@ fn "./const_object_globalization_value_arg_call.wado/run"() with Stdout {
     acc = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     $sroa_$iter_0_next_118 = builtin::i32_wrap_i64(x >> 32_i64);
     acc = "./const_object_globalization_value_arg_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(acc);
-    builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(local.tee start_202($mv_arg_3.used) + 1)), 0, $mv_arg_3.repr, 0, start_202);
-    builtin::array_set<u8>($mv_repr_1, start_202, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$iter_0_next_118, $mv_repr_1, start_202 + 1));
+    builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(local.tee start_209($mv_arg_3.used) + 1)), 0, $mv_arg_3.repr, 0, start_209);
+    builtin::array_set<u8>($mv_repr_1, start_209, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$iter_0_next_118, $mv_repr_1, start_209 + 1));
     "wasi/stream-drop-writable"($sroa_$iter_0_next_118);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(acc);
 }

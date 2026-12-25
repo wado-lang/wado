@@ -25,11 +25,11 @@ theorem rows_len (l : Rows) (vs : List Row) (h : RowsHold l vs) :
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>::len», h.used]
 
 theorem rows_get (l : Rows) (vs : List Row) (h : RowsHold l vs) (k : Nat) (hk : k < vs.length) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/Index<i32>::index»
       l (Int32.ofNat k) = pure vs[k] := by
   have hs := h.small
-  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/Index<i32>::index»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
     rows_len l vs h, Builtin.array_get_value, Int32.toInt_ofNat_of_lt (show k < 2 ^ 31 by omega), Int.toNat_natCast,
     h.get k hk, i32_lit, i32_le 0 k (by omega) (by omega), i32_lt k vs.length (by omega) (by omega), Nat.zero_le, hk,
     decide_true, Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind,

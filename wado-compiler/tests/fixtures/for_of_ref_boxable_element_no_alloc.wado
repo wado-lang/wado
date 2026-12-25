@@ -1,8 +1,7 @@
 // A by-reference `for` over a `List` of a boxable element allocates nothing
 // per iteration.
 //
-// `&variant` lowers to a cell, and the cell reads the very index the next
-// statement bumps — adjacency cannot move its initializer to the use.
+// `&variant` lowers to a cell, which SROA splits into the element it holds.
 struct Inner { name: String, ids: List<i32> }
 variant Node { Leaf(Inner), Pair([Inner, Inner]) }
 
@@ -26,7 +25,7 @@ export fn run() {
 __DATA__
 {
     "stdout": "",
-    "wir_pass": {"O2": ["wir/unwrap_box_locals"]},
+    "wir_pass": {"O2": ["nir/sroa"]},
     "wir_scope": "for_of_ref_boxable_element_no_alloc.wado/count",
     "wir_not_expect:O2": ["struct.new"]
 }

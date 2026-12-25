@@ -15,17 +15,17 @@ fn make(n: i32) -> Tok {
 }
 
 fn id(t: &Tok) -> &Tok {
-    return t;
+    yield t;
 }
 
 test {
     let a = make(1);
     let mut r = &a;
-    for let mut i = 0; i < 2; r = id(&make(i)) {
+    for let mut i = 0; i < 2; r = &id(&make(i)) {
         assert r.n >= 0;
         i += 1;
     }
 }
 
 __DATA__
-{"test": {}, "compile_error": ":25:16: analysis error: `r` refers into the temporary at 24:39, which dropped as its statement ended"}
+{"test": {}, "compile_error": ":25:16: analysis error: `r` refers into the temporary at 24:40, which dropped as its statement ended"}

@@ -1,4 +1,4 @@
-// A subscript reaches an `IndexValue<I>` impl whose `I` only the trait
+// A subscript reaches an `Index<I>` impl whose `I` only the trait
 // reference names, binding it to the index's type at each use.
 trait Show with () {
     fn show(&self) -> String;
@@ -18,11 +18,11 @@ impl Show for String {
 
 struct Table {}
 
-impl<I: Show> IndexValue<I> for Table {
+impl<I: Show> Index<I> for Table {
     type Output = String;
 
-    fn index_value(&self, index: I) -> String {
-        return index.show();
+    fn index(&self, index: I) -> &String {
+        yield &index.show();
     }
 }
 

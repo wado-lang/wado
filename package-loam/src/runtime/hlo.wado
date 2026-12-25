@@ -1,10 +1,10 @@
 //! The graph a pass is built as. Its operations take their meaning from the
 //! StableHLO specification, so a compiler of the graph lowers each one to one
-//! operation, and `Cpu` computes each as its `Graph` method is called.
+//! operation, and `CpuBackend` computes each as its `Graph` method is called.
 
 use {
     Attention,
-    Cpu,
+    CpuBackend,
     CpuTensor,
     Element,
     ElementKind,
@@ -1505,35 +1505,45 @@ fn attention_mask<affine G: Graph, B, N, S, T>(
     return g.broadcast_in_dim(&hidden, *extents, [0, 2, 3]);
 }
 
-/// What `Cpu` runs of a pass: the recording, each node computed as `Cpu`'s
+/// What `CpuBackend` runs of a pass: the recording, each node computed as `CpuBackend`'s
 /// `Graph` computes it, and the nodes that read no argument, computed once.
 pub struct CpuProgram {
     recorded: Recorded,
-    constants: HashMap<i32, Any<Cpu>>,
+    constants: HashMap<i32, Any<CpuBackend>>,
 }
 
-/// `Cpu` runs the pass it recorded node by node: the reference a device's
+/// `CpuBackend` runs the pass it recorded node by node: the reference a device's
 /// program is held to.
-impl Backend for Cpu {
+impl Backend for CpuBackend {
     type Program = CpuProgram;
 
-    fn compiled(&mut self, recorded: Recorded, weights: &List<Any<Cpu>>, earlier: &List<&CpuProgram>) -> CpuProgram {
+    fn compiled(
+        &mut self,
+        recorded: Recorded,
+        weights: &List<Any<CpuBackend>>,
+        earlier: &List<&CpuProgram>,
+    ) -> CpuProgram {
         return CpuProgram { constants: constants(self, &recorded), recorded };
     }
 
-    fn executed(&mut self, program: &CpuProgram, arguments: &List<Any<Cpu>>, weights: &List<Any<Cpu>>) -> List<Any<Cpu>> {
-        return Run::<Cpu>::new(&program.recorded, arguments, weights, &program.constants).region(
+    fn executed(
+        &mut self,
+        program: &CpuProgram,
+        arguments: &List<Any<CpuBackend>>,
+        weights: &List<Any<CpuBackend>>,
+    ) -> List<Any<CpuBackend>> {
+        return Run::<CpuBackend>::new(&program.recorded, arguments, weights, &program.constants).region(
             self,
             &program.recorded,
             &program.recorded.body,
         );
     }
 
-    fn pool(&mut self, kind: ElementKind, extents: List<i32>) -> Any<Cpu> {
+    fn pool(&mut self, kind: ElementKind, extents: List<i32>) -> Any<CpuBackend> {
         return kept_any_of(kind, self.kept_weight(HostWeight::zeroed(kind, extents)));
     }
 
-    fn written(&mut self, pool: &mut Any<Cpu>, slot: i32, row: HostWeight) {
+    fn written(&mut self, pool: &mut Any<CpuBackend>, slot: i32, row: HostWeight) {
         self.kept_mut(&kept_in(pool)).written_at(slot, &row);
     }
 
@@ -1544,8 +1554,8 @@ impl Backend for Cpu {
         first: i32,
         count: i32,
         load: fn(i32) -> Result<HostWeight, Er> with _,
-    ) -> Result<List<Any<Cpu>>, Er> with _ {
-        let mut kept: List<Any<Cpu>> = [];
+    ) -> Result<List<Any<CpuBackend>>, Er> with _ {
+        let mut kept: List<Any<CpuBackend>> = [];
         for let at of 0..<count {
             let w = load(at)?;
             let kind = w.kind;
@@ -1556,7 +1566,7 @@ impl Backend for Cpu {
 }
 
 /// The weight `k` names, of `kind`, as `Any` holds it.
-fn kept_any_of(kind: ElementKind, k: KeptWeight) -> Any<Cpu> {
+fn kept_any_of(kind: ElementKind, k: KeptWeight) -> Any<CpuBackend> {
     return match kind {
         _::F32 => Any::F32(CpuTensor::Kept(k)),
         _::F16 => Any::F16(CpuTensor::Kept(k)),
@@ -1569,7 +1579,7 @@ fn kept_any_of(kind: ElementKind, k: KeptWeight) -> Any<Cpu> {
 }
 
 /// The kept weight `a` holds.
-fn kept_in(a: &Any<Cpu>) -> KeptWeight {
+fn kept_in(a: &Any<CpuBackend>) -> KeptWeight {
     return match a {
         F32(t) => kept_of(t),
         F16(t) => kept_of(t),
@@ -1588,7 +1598,7 @@ fn kept_of<E, Axes>(t: &CpuTensor<E, Axes>) -> KeptWeight {
     return *k;
 }
 
-impl Graph for Cpu {
+impl Graph for CpuBackend {
     fn relabeled<E: Element, In, Out>(&self, t: &CpuTensor<E, In>) -> CpuTensor<E, Out> {
         return match t {
             Value(v) => CpuTensor::Value(Tensor { data: v.data, extents: v.extents }),
@@ -1611,7 +1621,7 @@ impl Graph for Cpu {
     }
 
     fn unary<E: Float, Axes>(&mut self, op: Unary, x: &CpuTensor<E, Axes>) -> CpuTensor<E, Axes> {
-        let x = self.held(x);
+        let x = &self.held(x);
         let mut data = List::<E>::with_capacity(x.data.len());
         for let v of x.data {
             data.push(E::from_f32(unary_f32(op, v.cast_to::<f32>())));
@@ -1620,7 +1630,7 @@ impl Graph for Cpu {
     }
 
     fn arg_max<E: Float, Axes>(&mut self, x: &CpuTensor<E, Axes>, axis: i32) -> CpuTensor<i64, Axes> {
-        return CpuTensor::Value(arg_max(self.held(x), axis));
+        return CpuTensor::Value(arg_max(&self.held(x), axis));
     }
 
     fn binary<E: Element, Axes>(
@@ -1630,8 +1640,8 @@ impl Graph for Cpu {
         b: &CpuTensor<E, Axes>,
     ) -> CpuTensor<E, Axes> {
         let [a, b] = [
-            self.held(a),
-            self.held(b),
+            &self.held(a),
+            &self.held(b),
         ];
         let extents = elementwise_extents([a.extents, b.extents]);
         let mut data = List::<E>::with_capacity(a.data.len());
@@ -1654,8 +1664,8 @@ impl Graph for Cpu {
         b: &CpuTensor<E, Axes>,
     ) -> CpuTensor<bool, Axes> {
         let [a, b] = [
-            self.held(a),
-            self.held(b),
+            &self.held(a),
+            &self.held(b),
         ];
         let extents = elementwise_extents([a.extents, b.extents]);
         let mut data = List::<bool>::with_capacity(a.data.len());
@@ -1676,9 +1686,9 @@ impl Graph for Cpu {
         on_false: &CpuTensor<E, Axes>,
     ) -> CpuTensor<E, Axes> {
         let [pred, on_true, on_false] = [
-            self.held(pred),
-            self.held(on_true),
-            self.held(on_false),
+            &self.held(pred),
+            &self.held(on_true),
+            &self.held(on_false),
         ];
         let extents = elementwise_extents([pred.extents, on_true.extents, on_false.extents]);
         let mut data = List::<E>::with_capacity(pred.data.len());
@@ -1694,7 +1704,7 @@ impl Graph for Cpu {
         extents: List<i32>,
         dims: List<i32>,
     ) -> CpuTensor<E, Out> {
-        let x = self.held(x);
+        let x = &self.held(x);
         let extents = broadcast_in_dim_extents(&x.extents, extents, &dims);
         let own = row_major_strides(&x.extents);
         let mut strides = List::<i32>::filled(extents.len(), 0);
@@ -1714,7 +1724,7 @@ impl Graph for Cpu {
     }
 
     fn transpose<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, perm: List<i32>) -> CpuTensor<E, Out> {
-        return CpuTensor::Value(transposed(self.held(x), perm));
+        return CpuTensor::Value(transposed(&self.held(x), perm));
     }
 
     fn slice<E: Element, In, Out>(
@@ -1724,7 +1734,7 @@ impl Graph for Cpu {
         limit: List<i32>,
         strides: List<i32>,
     ) -> CpuTensor<E, Out> {
-        let x = self.held(x);
+        let x = &self.held(x);
         let own = row_major_strides(&x.extents);
         let mut base = 0;
         let mut steps: List<i32> = [];
@@ -1743,8 +1753,8 @@ impl Graph for Cpu {
         dimension: i32,
     ) -> CpuTensor<E, Out> {
         let [a, b] = [
-            self.held(a),
-            self.held(b),
+            &self.held(a),
+            &self.held(b),
         ];
         let extents = joined_extents(&a.extents, &b.extents, dimension);
         let outer = element_count(&a.extents[0..<dimension].to_list());
@@ -1762,7 +1772,7 @@ impl Graph for Cpu {
 
     fn reduce<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, fold: Fold, dims: List<i32>) -> CpuTensor<E, Out> {
         let op = fold.binary();
-        let x = self.held(x);
+        let x = &self.held(x);
         let kept = kept_axes(x.extents.len(), &dims);
         let mut perm = kept;
         perm.extend(&(0..<x.extents.len()).into_iter().filter(|i| dims.contains(&i)).collect());
@@ -1800,8 +1810,8 @@ impl Graph for Cpu {
         dims: &DotDims,
     ) -> CpuTensor<E, Out> {
         let [lhs, rhs] = [
-            self.held(lhs),
-            self.held(rhs),
+            &self.held(lhs),
+            &self.held(rhs),
         ];
         let extents = dot_extents(&lhs.extents, &rhs.extents, dims);
         let lhs_free = free_axes(lhs.extents.len(), &dims.lhs_batch, &dims.lhs_contracting);
@@ -1823,13 +1833,13 @@ impl Graph for Cpu {
         by_rows.extend(&rhs_free);
         by_rows.extend(&dims.rhs_contracting);
         if is_identity(&by_rows) {
-            return CpuTensor::Value(Tensor { data: product_by_rows(a.of(lhs), &rhs.data, batch, m, k, n), extents });
+            return CpuTensor::Value(Tensor { data: product_by_rows(&a.of(lhs), &rhs.data, batch, m, k, n), extents });
         }
         let mut by_columns = dims.rhs_batch;
         by_columns.extend(&dims.rhs_contracting);
         by_columns.extend(&rhs_free);
         let b = laid_out(rhs, &by_columns);
-        return CpuTensor::Value(Tensor { data: product_by_columns(a.of(lhs), b.of(rhs), batch, m, k, n), extents });
+        return CpuTensor::Value(Tensor { data: product_by_columns(&a.of(lhs), &b.of(rhs), batch, m, k, n), extents });
     }
 
     /// Reads only the elements it gathers, so a few rows of a kept table are
@@ -1840,7 +1850,7 @@ impl Graph for Cpu {
         indices: &CpuTensor<i64, I>,
         dims: &GatherDims,
     ) -> CpuTensor<E, Out> {
-        let indices = self.held(indices);
+        let indices = &self.held(indices);
         let table_extents = self.extents_of(table);
         let rank = table_extents.len();
         let implicit = dims.index_vector_dim == indices.extents.len();
@@ -1910,9 +1920,9 @@ impl Graph for Cpu {
         dims: &ScatterDims,
     ) -> CpuTensor<E, D> {
         let [operand, indices, updates] = [
-            self.held(operand),
-            self.held(indices),
-            self.held(updates),
+            &self.held(operand),
+            &self.held(indices),
+            &self.held(updates),
         ];
         let rank = operand.extents.len();
         let window_axes: List<i32> = (0..<rank)
@@ -1969,8 +1979,8 @@ impl Graph for Cpu {
         conv: &Convolution,
     ) -> CpuTensor<E, Out> {
         let [x, kernel] = [
-            self.held(x),
-            self.held(kernel),
+            &self.held(x),
+            &self.held(kernel),
         ];
         let window = conv_window(&x.extents, &kernel.extents, conv);
         let t = conv_grouped::<Batch, Feature, Feature, Feature, [Spatial], [Spatial], [Spatial]>(
@@ -1991,7 +2001,7 @@ impl Graph for Cpu {
     ) -> CpuTensor<E, Out>
         contract fold matches { _::Max }, "the CPU reduces windows by their greatest alone"
     {
-        let x = self.held(x);
+        let x = &self.held(x);
         let pooled = pooled_window(&x.extents, window);
         let t = max_pool::<Batch, Feature, [Spatial], [Spatial]>(
             &Tensor { data: f32s_of(&x.data), extents: x.extents },
@@ -2001,7 +2011,7 @@ impl Graph for Cpu {
     }
 
     fn reverse<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, dims: List<i32>) -> CpuTensor<E, Axes> {
-        let x = self.held(x);
+        let x = &self.held(x);
         let mut strides = row_major_strides(&x.extents);
         let mut base = 0;
         for let d of dims {
@@ -2017,7 +2027,7 @@ impl Graph for Cpu {
         then: fn() -> T with _,
         otherwise: fn() -> T with _,
     ) -> T with _ {
-        let pred = self.held(pred);
+        let pred = &self.held(pred);
         assert pred.data.len() == 1, "a condition is one element";
         return if pred.data[0] { then() } else { otherwise() };
     }
@@ -2027,15 +2037,15 @@ impl Graph for Cpu {
     fn quantized_product<E: Float, In, N, Blocks, Blob, Z, Out>(
         &mut self,
         a: &CpuTensor<E, In>,
-        weight: &QuantizedWeight<Cpu, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
+        weight: &QuantizedWeight<CpuBackend, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
         let [a, packed, scales] = [
-            self.held(a),
-            self.held(weight.packed),
-            self.held(weight.scales),
+            &self.held(a),
+            &self.held(weight.packed),
+            &self.held(weight.scales),
         ];
-        let zero_points = weight.zero_points.map(|z| self.held(z));
+        let zero_points = weight.zero_points.map(|z| &self.held(z));
         let mut extents = a.extents;
         let last = extents.len() - 1;
         let k = extents[last];
@@ -2066,16 +2076,16 @@ impl Graph for Cpu {
     /// table.
     fn quantized_gather<E: Float, R, P, I, Blocks, Z, Out>(
         &mut self,
-        table: &QuantizedWeight<Cpu, E, [R, P], [R, Blocks], [R, Z]>,
+        table: &QuantizedWeight<CpuBackend, E, [R, P], [R, Blocks], [R, Z]>,
         indices: &CpuTensor<i64, I>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
         let [packed, indices, scales] = [
-            self.held(table.packed),
-            self.held(indices),
-            self.held(table.scales),
+            &self.held(table.packed),
+            &self.held(indices),
+            &self.held(table.scales),
         ];
-        let zero_points = table.zero_points.map(|z| self.held(z));
+        let zero_points = table.zero_points.map(|z| &self.held(z));
         let [rows, bytes] = [packed.extents[0], packed.extents[1]];
         let width = bytes * (8 / quantized.bits);
         let mut values = List::<f32>::filled(width, 0.0);
@@ -2375,7 +2385,7 @@ struct Laid<E: Float> {
 impl<E: Float> Laid<E> {
     /// The elements in the order asked for, read from `x` where they are its own.
     fn of<Axes>(&self, x: &Tensor<E, Axes>) -> &List<E> {
-        return match &self.data {
+        yield match &self.data {
             Some(laid) => laid,
             null => &x.data,
         };

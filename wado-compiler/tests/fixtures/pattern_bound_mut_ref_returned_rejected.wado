@@ -1,4 +1,5 @@
-// A `&mut` a pattern binds lasts for its arm, so a function cannot return one.
+// A `&mut` a pattern binds lasts for its arm, so a projection cannot lend one
+// past it.
 
 variant Shape {
     Circle(i32),
@@ -6,20 +7,19 @@ variant Shape {
 }
 
 fn payload(held: &mut Option<Shape>) -> &mut Shape {
-    return match held {
+    yield match held {
         Some(shape) => shape,
         _ => panic("empty"),
     };
 }
 
-test "a write through a binding a match returns" {
+test "a write through a binding a match lends" {
     let mut held: Option<Shape> = Option::Some(Shape::Circle(1));
-    let shape = payload(&mut held);
-    *shape = Shape::Dot;
+    payload(&mut held) = Shape::Dot;
 }
 
 __DATA__
 {
     "test": {},
-    "compile_error": "a returned value cannot hold a `&mut Shape`"
+    "compile_error": ":11:24: analysis error: a mutable reference to a field or element of a replace-on-assign type is a detached copy"
 }

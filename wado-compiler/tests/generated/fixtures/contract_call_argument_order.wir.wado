@@ -191,10 +191,10 @@ fn "./contract_call_argument_order.wado/run"() with Stdout {
     let $sroa_$pattern_temp_0_0_13_109: i32;
     let $sroa_$pattern_temp_0_1_14_110: i32;
     let is_negative_236: bool;
-    let start_383: i32;
+    let start_391: i32;
     let tens: i32;
     let new_repr_115: ref Array<u8>;
-    let new_repr_274: ref Array<u8>;
+    let new_repr_280: ref Array<u8>;
     let $cm_pair_7_103: i64;
     let q: u64;
     let elements_53: ref "Array<./contract_call_argument_order.wado/Cell>";
@@ -240,12 +240,12 @@ fn "./contract_call_argument_order.wado/run"() with Stdout {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_544(struct.new "core:prelude/string.wado//String" { repr: new_repr_115, used: $sroa_$pattern_temp_0_1_14_110 }), is_negative_236);
         new_repr_115 = $sroa_write_back_544.repr;
     }
-    start_383 = $sroa_$pattern_temp_0_1_14_110;
+    start_391 = $sroa_$pattern_temp_0_1_14_110;
     $sroa_$pattern_temp_0_1_14_110 = is_negative_236;
-    $sroa_$pattern_temp_0_0_13_109 = start_383 + $sroa_$pattern_temp_0_0_13_109;
+    $sroa_$pattern_temp_0_0_13_109 = start_391 + $sroa_$pattern_temp_0_0_13_109;
     b3: block {
         l4: loop {
-            break_if b3 ($sroa_$pattern_temp_0_0_13_109 - start_383) < 2;
+            break_if b3 ($sroa_$pattern_temp_0_0_13_109 - start_391) < 2;
             tens = local.tee is_negative_236(builtin::i32_wrap_i64($cm_pair_7_103 - (local.tee q($cm_pair_7_103 /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(new_repr_115, $sroa_$pattern_temp_0_0_13_109 - 1, (48 + is_negative_236) - (tens * 10));
             builtin::array_set<u8>(new_repr_115, $sroa_$pattern_temp_0_0_13_109 - 2, 48 + tens);
@@ -254,8 +254,8 @@ fn "./contract_call_argument_order.wado/run"() with Stdout {
             continue l4;
         };
     };
-    if $sroa_$pattern_temp_0_0_13_109 > start_383 {
-        builtin::array_set<u8>(new_repr_115, start_383, 48 + builtin::i32_wrap_i64($cm_pair_7_103 %u 10_i64));
+    if $sroa_$pattern_temp_0_0_13_109 > start_391 {
+        builtin::array_set<u8>(new_repr_115, start_391, 48 + builtin::i32_wrap_i64($cm_pair_7_103 %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__format___contract_call_argument_order_wado__tmpl_fb51c04d54491732__i32___specialized2_8__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__format___contract_call_argument_order_wado__tmpl_fb51c04d54491732__i32___specialized2_8__$inline_core_prelude_string_wado_String__internal_push_view_39;
@@ -263,9 +263,9 @@ fn "./contract_call_argument_order.wado/run"() with Stdout {
     $sroa_$pattern_temp_0_0_13_109 = builtin::i32_wrap_i64(local.tee $cm_pair_7_103("wasi/stream-new"()));
     is_negative_236 = builtin::i32_wrap_i64($cm_pair_7_103 >> 32_i64);
     $sroa_$pattern_temp_0_0_13_109 = "./contract_call_argument_order.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_109);
-    builtin::array_copy<u8>(local.tee new_repr_274(builtin::array_new<u8>($sroa_$pattern_temp_0_1_14_110 + 1)), 0, new_repr_115, 0, $sroa_$pattern_temp_0_1_14_110);
-    builtin::array_set<u8>(new_repr_274, $sroa_$pattern_temp_0_1_14_110, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"(is_negative_236, new_repr_274, $sroa_$pattern_temp_0_1_14_110 + 1));
+    builtin::array_copy<u8>(local.tee new_repr_280(builtin::array_new<u8>($sroa_$pattern_temp_0_1_14_110 + 1)), 0, new_repr_115, 0, $sroa_$pattern_temp_0_1_14_110);
+    builtin::array_set<u8>(new_repr_280, $sroa_$pattern_temp_0_1_14_110, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"(is_negative_236, new_repr_280, $sroa_$pattern_temp_0_1_14_110 + 1));
     "wasi/stream-drop-writable"(is_negative_236);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_109);
     $sroa_$pattern_temp_0_0_13_109 = builtin::i32_wrap_i64(local.tee $cm_pair_7_103("wasi/stream-new"()));

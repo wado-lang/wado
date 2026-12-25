@@ -1,0 +1,36 @@
+// Each path of a projection yields once or diverges, in a statement of its own.
+
+struct Pair { a: List<i32>, b: List<i32> }
+
+impl Pair {
+    fn returns(&self) -> &List<i32> {
+        return &self.a;
+    }
+
+    fn forgets(&self, second: bool) -> &List<i32> {
+        if second {
+            yield &self.b;
+        }
+    }
+
+    fn repeats(&self) -> &List<i32> {
+        yield &self.a;
+        yield &self.b;
+    }
+
+    fn loops(&self) -> &List<i32> {
+        loop {
+            yield &self.a;
+        }
+    }
+
+    fn value(&self) -> i32 {
+        yield 1;
+    }
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "yield"
+}

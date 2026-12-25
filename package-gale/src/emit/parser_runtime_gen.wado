@@ -45,7 +45,7 @@ internal fn compute_fragment_entries(lowered: &LoweredGrammar, ctx: &mut EmitCon
             );
             continue;
         };
-        let header = rule_header(rule);
+        let header = &rule_header(rule);
         let call = if entry_emits_vals(ctx, &header.name) {
             `let _ = _parse_${header.name}(p);`;
         } else {
@@ -170,7 +170,7 @@ internal fn gen_parse_entry(w: &mut CodeWriter, lowered: &LoweredGrammar, ctx: &
     // `parse` is the start (first) rule. Per-rule `parse_<rule>` entries let a
     // caller parse from any rule (ANTLR4 lets you pick a start rule; the
     // ANTLR4-compat descriptors name one), mirroring the typed parser.
-    let start = rule_header(&lowered.parser_rules[0]);
+    let start = &rule_header(&lowered.parser_rules[0]);
     parse_entry_spec("parse", Vis::Pub, ctx).add_param(max_errors_param()).emit(w, |w| {
         w.line(`return parse_${start.name}(input, max_errors);`);
     });
@@ -258,7 +258,7 @@ fn gen_run_parse_entry(w: &mut CodeWriter, ctx: &EmitContext) {
 /// what follows the rule where the parse starts at it; an LR entry's defaulted
 /// `min_prec` fills in.
 fn gen_parse_rule_entry(w: &mut CodeWriter, rule: &Rule, rule_index: i32, ctx: &EmitContext) {
-    let header = rule_header(rule);
+    let header = &rule_header(rule);
     parse_entry_spec(`parse_${header.name}`, Vis::Pub, ctx).add_param(max_errors_param()).emit(w, |w| {
         let follow = if let Some(site) = ctx.plan.entry_follow_site(rule_index) {
             let name = follow_site_name(site);

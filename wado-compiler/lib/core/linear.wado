@@ -103,13 +103,13 @@ impl<T: AnyBits> Drop for ListView<T> {
     }
 }
 
-impl<T: AnyBits> IndexValue<i32> for ListView<T> {
+impl<T: AnyBits> Index<i32> for ListView<T> {
     type Output = T;
 
-    fn index_value(&self, index: i32) -> Self::Output
+    fn index(&self, index: i32) -> &T
         contract 0 <= index < self.len
     {
-        return vouched self.at(index);
+        yield &vouched self.at(index);
     }
 }
 
@@ -149,7 +149,7 @@ impl ListArg<u8> for Slice<u8> {
     /// The slice's bytes alone, copied eight to a store.
     fn lowered(&self) -> ListView<u8> {
         let len = self.len();
-        let ptr = cm_lower_list_u8(self.internal_repr(), self.internal_start(), len) as i32;
+        let ptr = cm_lower_list_u8(&self.internal_repr(), self.internal_start(), len) as i32;
         return view_of(ptr, len, len, null);
     }
 }
@@ -303,7 +303,7 @@ impl LinearArray<u8> {
     {
         let view = bytes.as_byte_slice();
         let array = vouched LinearArray::<u8>::unwritten(len + zeros);
-        gc_array_to_memory(view.internal_repr(), view.internal_start() + start, array.block.ptr, len);
+        gc_array_to_memory(&view.internal_repr(), view.internal_start() + start, array.block.ptr, len);
         builtin::memory_fill(array.block.ptr + len, 0, zeros);
         return move array;
     }
@@ -313,7 +313,7 @@ impl LinearArray<u8> {
         contract 0 <= start && 0 <= len <= bytes.len() - start
         contract 0 <= at <= self.len() - len
     {
-        gc_array_to_memory(bytes.internal_repr(), bytes.internal_start() + start, self.block.ptr + at, len);
+        gc_array_to_memory(&bytes.internal_repr(), bytes.internal_start() + start, self.block.ptr + at, len);
     }
 
     /// The first `len` bytes, copied into a `List`.
@@ -414,7 +414,7 @@ impl LinearArray<u8> {
             } else if !settling.items.is_empty() {
                 // A handler's items, held to the room the copy asked for.
                 let count = i32::min(settling.items.len(), array.block.bytes - array.len);
-                gc_array_to_memory(settling.items.internal_raw_data_ref(), 0, array.block.ptr + array.len, count);
+                gc_array_to_memory(&settling.items.internal_raw_data_ref(), 0, array.block.ptr + array.len, count);
                 array.len += count;
             }
             if array.len < lens[at] && copy_result(packed) == CopyResult::Completed {
@@ -448,7 +448,7 @@ impl LinearArray<u8> {
             if count > self.block.bytes - self.len {
                 self.block = grown(&self.block, self.len, count);
             }
-            gc_array_to_memory(items.internal_raw_data_ref(), 0, self.block.ptr + self.len, count);
+            gc_array_to_memory(&items.internal_raw_data_ref(), 0, self.block.ptr + self.len, count);
             self.len += count;
         }
         return copy_result(packed);
@@ -722,7 +722,7 @@ impl LinearBuffer {
 
     /// What was read, from `start()` on not yet consumed.
     pub fn bytes(&self) -> &LinearArray<u8> {
-        return &self.bytes;
+        yield &self.bytes;
     }
 
     /// Where in `bytes()` the part not yet consumed begins.
@@ -778,19 +778,27 @@ impl LinearBuffer {
     }
 }
 
-impl<T: AnyBits> IndexValue<i32> for LinearArray<T> {
+impl<T: AnyBits> Index<i32> for LinearArray<T> {
     type Output = T;
 
-    fn index_value(&self, index: i32) -> Self::Output
+    fn index(&self, index: i32) -> &T
         contract 0 <= index < self.len()
     {
-        return vouched self.at(index);
+        yield &vouched self.at(index);
+    }
+}
+
+impl<T: AnyBits> IndexMut<i32> for LinearArray<T> {
+    fn index_mut(&mut self, index: i32) -> &mut T
+        contract 0 <= index < self.len()
+    {
+        let mut value = vouched self.at(index);
+        yield &mut value;
+        vouched self.set(index, value);
     }
 }
 
 impl<T: AnyBits> IndexAssign<i32> for LinearArray<T> {
-    type Output = T;
-
     fn index_assign(&mut self, index: i32, value: Self::Output)
         contract 0 <= index < self.len()
     {

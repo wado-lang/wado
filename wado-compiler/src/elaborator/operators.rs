@@ -42,7 +42,7 @@ use crate::name::FqTraitName;
 use crate::source_place::{self, Write, landing_subscripts, reachable_subscripts};
 
 /// The indexing traits that write an element `xs[i] = v` assigns.
-const ELEMENT_WRITES: &[CompilerItem] = &[CompilerItem::IndexAssign, CompilerItem::IndexRefMut];
+const ELEMENT_WRITES: &[CompilerItem] = &[CompilerItem::IndexAssign, CompilerItem::IndexMut];
 
 /// An operand whose operators come from its bounds.
 struct BoundedOperand {
@@ -1095,15 +1095,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let marked = &mut ctx.marking_mut_places(&written);
         let ctx = &mut **marked;
-        // `&mut xs[i]` is the one position that reaches an element mutably, so the
-        // subscript resolves through `IndexRefMut` and carries the mutability in
-        // the accessor's signature rather than upgrading a `&` reference.
         let expr_type = match (&unary.op, &unary.expr) {
             (UnaryOp::MutRef, ast::Expr::Index(index)) => {
-                self.resolve_index_access(index, ctx, IndexAccess::Mutable)
-            }
-            (UnaryOp::Ref, ast::Expr::Index(index)) => {
-                self.resolve_index_access(index, ctx, IndexAccess::Shared)
+                self.resolve_index_access(index, ctx, IndexAccess::Lent)
             }
             _ => match negated_int_literal(unary) {
                 // Not resolved on its own: reading `NUM` alone would judge it
@@ -1123,7 +1117,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         if unary.op == UnaryOp::MutRef {
             self.refuse_lost_writes(Write::Lend(&unary.expr));
-            self.refuse_unscoped_elements(&unary.expr, ctx);
             self.record_mut_ref(&unary.expr, ctx);
         }
 
@@ -1481,7 +1474,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self_kind: info.self_kind,
                 arg_ref_wraps: vec![false, false],
                 return_type: TypeTable::UNIT,
-                needs_deref: false,
             },
         );
         Ok(())
@@ -1590,46 +1582,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// Refuse each subscript `write` lands in whose write
-    /// [`Self::settle_store_back`] found lost.
+    /// Refuse each subscript `write` lands in whose container lends the
+    /// element to read alone.
     pub(super) fn refuse_lost_writes(&self, write: Write<'_>) {
         for index in self.landing_subscripts_of(write) {
-            if !self.lost_writes.contains(&index.id) {
+            if !self.subscript_lends_to_read(index.id) {
                 continue;
             }
             let container = self.sem.types.expression_types[&index.expr.id()];
             let _ = self.emit(TypeError::CannotMutate {
                 message: format!(
-                    "cannot write through an element of '{}': it has no IndexRefMut, and no IndexAssign to store the copy back",
-                    self.tysys.type_id_to_string(self.tysys.through_ref(container))
+                    "cannot write through an element of '{}': it has no IndexMut",
+                    self.tysys
+                        .type_id_to_string(self.tysys.through_ref(container))
                 ),
                 span: index.span,
             });
-        }
-    }
-
-    /// Settle what a write through the subscript `id`, which `access`
-    /// dispatched to `route`, writes: the container's own element where
-    /// `IndexRefMut` hands it out, and otherwise what `IndexRef` or
-    /// `IndexValue` handed out, which `store_back` records the `IndexAssign`
-    /// dispatch storing back, answering whether one serves. Where none does,
-    /// a write that lands in the element is lost. [`landing_subscripts`]
-    /// judges where each write lands: [`Self::refuse_lost_writes`] refuses a
-    /// lost one there, and reify stores back only there.
-    pub(super) fn settle_store_back(
-        &mut self,
-        id: AstId,
-        access: IndexAccess,
-        route: CompilerItem,
-        store_back: impl FnOnce(&mut Self) -> bool,
-    ) {
-        let lost = access == IndexAccess::Mutable
-            && route != CompilerItem::IndexRefMut
-            && !store_back(self);
-        if lost {
-            self.lost_writes.insert(id);
-        } else {
-            self.lost_writes.swap_remove(&id);
         }
     }
 
@@ -1690,8 +1658,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The write `index = v` makes through `IndexAssign`, its container of type
-    /// `indexed` resolved. `None` where `IndexRefMut` writes through instead,
-    /// or the container takes no subscript.
+    /// `indexed` resolved. `None` where the container takes no subscript.
     fn assign_element(
         &mut self,
         index: &ast::IndexExpr,
@@ -1739,18 +1706,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_index_assign(index.id, index.span, &trait_info);
             return Some(Ok(WritePlace::IndexAssign { output_type }));
         }
-        // Where no `IndexRefMut` writes through instead, an `IndexAssign` impl
-        // missing only its bound says why, and one at another key says the key
-        // is the mismatch.
-        let lookup = self.tysys.newtype_base_lookup(base);
-        let writes_through = self
-            .index_lookup_or_newtype_base(base, lookup, |s, t| {
-                s.find_index_mut_trait_impl_as_ref(t, Some(key))
-            })
-            .is_some();
-        if writes_through {
-            return None;
-        }
+        // An `IndexAssign` impl missing only its bound says why, and one at
+        // another key says the key is the mismatch.
         if self.report_unmet_trait_impl_bound(
             base,
             &[CompilerItem::IndexAssign],
@@ -1776,7 +1733,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             return Some(Err(()));
         }
-        None
+        // A container that lends the element to be read or written into has
+        // nothing that replaces it.
+        let lookup = self.tysys.newtype_base_lookup(base);
+        self.index_lookup_or_newtype_base(base, lookup, |s, t| {
+            s.find_index_trait_impl(t, Some(key))
+        })?;
+        let _ = self.emit(TypeError::MissingTraitImpl {
+            type_name: self.tysys.type_id_to_string(base),
+            trait_name: "IndexAssign".to_string(),
+            span: index.span,
+        });
+        Some(Err(()))
     }
 
     /// The `IndexAssign` impl `base` answers at `key` with, or at any key
@@ -1794,8 +1762,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Record the `IndexAssign` dispatch of the subscript `id`, so reify
-    /// replays `arr.index_assign(idx, value)` for `arr[i] = v`, `arr[i] OP= v`,
-    /// and the store back of a scoped `&mut arr[i]`.
+    /// replays `arr.index_assign(idx, value)` for `arr[i] = v` and
+    /// `arr[i] OP= v`.
     pub(super) fn record_index_assign(
         &mut self,
         id: ast::AstId,
@@ -1811,7 +1779,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self_kind: trait_info.self_kind,
                 arg_ref_wraps: vec![false, false],
                 return_type: TypeTable::UNIT,
-                needs_deref: false,
             },
         );
     }
@@ -2013,7 +1980,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(trait_) = self.tysys.trait_env.trait_def_of_fq(found_trait) else {
             return operand_type_id;
         };
-        if !self.tysys.trait_env.declares_assoc_type(&trait_, "Output") {
+        let output_owner = self
+            .tysys
+            .trait_env
+            .trait_declaring_assoc_type(&trait_, "Output");
+        if output_owner.is_none() {
             return operand_type_id;
         }
         // `Output = Self::Size` names the operand's own projection again,
@@ -2223,8 +2194,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let operand = self.bounded_operand(container)?;
         let key_class = self.synthesize_arg_class(&index.index, ctx);
         if matches!(key_class, ArgClass::IntLit | ArgClass::FloatLit) {
-            let candidates = access
-                .keyed()
+            let candidates = KeyedAccess::Read
                 .serving()
                 .iter()
                 .filter_map(|&(item, method)| {
@@ -2244,7 +2214,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .iter()
             .filter_map(|&item| {
                 let resolved = self.bound_index_method(&operand, index, container, item, ctx)?;
-                Some((item, resolved))
+                access
+                    .takes(item, resolved.return_type, &self.tysys.type_table.borrow())
+                    .then_some((item, resolved))
             })
             .collect();
         if declared.is_empty() {
@@ -2265,36 +2237,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (item, resolved) = declared.swap_remove(at);
         let key_type = resolved.param_types.first().copied();
         let key = self.resolve_expr(&index.index, ctx, key_type);
-        let output = self.dispatch_trait_op_method(
+        let element = self.dispatch_trait_op_method(
             container,
             vec![(key, index.index.span())],
             &resolved,
             Some(index.id),
         );
-        let element = if item == CompilerItem::IndexValue {
-            output
-        } else {
-            self.tysys.through_ref(output)
-        };
-        // The copy is stored back at the key it was read at, so only an
-        // `IndexAssign` bound at that key serves.
-        self.settle_store_back(index.id, access, item, |this| {
-            let Some(assign) = this
-                .bound_index_method(&operand, index, container, CompilerItem::IndexAssign, ctx)
-                .filter(|assign| assign.param_types.first().copied() == key_type)
-            else {
-                return false;
-            };
-            this.record_bound_index_assign(index.id, container, &assign);
-            true
-        });
-        if item != CompilerItem::IndexValue {
-            self.sem
-                .types
-                .operator_dispatch
-                .get_mut(&index.id)
-                .expect("dispatch_trait_op_method records the subscript it is given")
-                .needs_deref = true;
+        if let Some(dispatch) = self.sem.types.operator_dispatch.get_mut(&index.id) {
+            dispatch.return_type = self.tysys.lent_element(item, element);
         }
         Some(element)
     }
@@ -2352,7 +2302,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self_kind: resolved.self_kind,
                 arg_ref_wraps: vec![false, false],
                 return_type: TypeTable::UNIT,
-                needs_deref: false,
             },
         );
     }
@@ -2599,7 +2548,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self_kind: resolved.self_kind,
                     arg_ref_wraps: wrap_flags,
                     return_type,
-                    needs_deref: false,
                 },
             );
         }
@@ -2761,12 +2709,6 @@ pub(super) fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
         .into_iter()
         .map(|index| index.id)
         .collect()
-}
-
-/// The subscripts a method call's receiver `place` passes through, `place`
-/// itself among them: a method that writes its receiver writes through each.
-pub(super) fn receiver_subscripts_of(place: &ast::Expr) -> Vec<&ast::IndexExpr> {
-    reachable_subscripts(Write::Receiver(place))
 }
 
 /// Whether a compound-assign target sub-piece may be resolved with the read

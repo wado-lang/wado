@@ -1088,14 +1088,25 @@ impl RefCarrying<'_> {
     /// of that points at the `target`.
     #[must_use]
     pub fn holds_a_reference_into(&self, type_id: TypeId, target: TypeId) -> bool {
+        self.holds_one_into(type_id, target, Elements::Apart)
+    }
+
+    /// [`Self::holds_a_reference_into`], where an element of an array `target`
+    /// holds is a part of it too.
+    #[must_use]
+    pub fn holds_a_borrow_of(&self, type_id: TypeId, target: TypeId) -> bool {
+        self.holds_one_into(type_id, target, Elements::Parts)
+    }
+
+    fn holds_one_into(&self, type_id: TypeId, target: TypeId, elements: Elements) -> bool {
         let mut parts = IndexSet::default();
-        self.storage_parts(target, &mut parts);
+        self.storage_parts(target, elements, &mut parts);
         self.walk(type_id, &mut CutWalk::new(false), Pointees::Into(&parts))
     }
 
     /// `type_id` and every type its storage holds in place, each by its
     /// representation head.
-    fn storage_parts(&self, type_id: TypeId, parts: &mut IndexSet<TypeId>) {
+    fn storage_parts(&self, type_id: TypeId, elements: Elements, parts: &mut IndexSet<TypeId>) {
         let type_id = self.type_table.representation_head(type_id);
         if !parts.insert(type_id) {
             return;
@@ -1109,10 +1120,14 @@ impl RefCarrying<'_> {
             ResolvedType::Variant { def, type_args } => {
                 self.type_table.variant_instance_payloads(*def, type_args)
             }
+            ResolvedType::BuiltinArray(element) => match elements {
+                Elements::Parts => Some(vec![*element]),
+                Elements::Apart => None,
+            },
             _ => None,
         };
         for part in held.unwrap_or_default() {
-            self.storage_parts(part, parts);
+            self.storage_parts(part, elements, parts);
         }
     }
 
@@ -1145,7 +1160,11 @@ impl RefCarrying<'_> {
                         || self.walk(pointee, walk, pointees)
                 }
             },
-            ResolvedType::Shared(_) => unreachable!("erasure makes every cell a `MutRef`"),
+            // Until erasure makes it a `MutRef`, a cell holds what it was given.
+            ResolvedType::Shared(inner) => {
+                let inner = *inner;
+                self.walk(inner, walk, pointees)
+            }
             // What a type parameter stands for is not known here.
             ResolvedType::TypeParam { .. }
             | ResolvedType::AssocParam { .. }
@@ -1256,6 +1275,13 @@ impl SlotTypes for RefCarrying<'_> {
 }
 
 type Walk = CutWalk<TypeId>;
+
+/// Whether the elements of an array count among the parts of what holds it.
+#[derive(Clone, Copy)]
+enum Elements {
+    Parts,
+    Apart,
+}
 
 /// Which references a [`RefCarrying`] walk is looking for.
 #[derive(Clone, Copy)]

@@ -429,7 +429,7 @@ impl u128 {
         let top_digits = count_digits_u64(top);
         let digit_count = top_digits + (chunks - 1) * 19;
         let offset = f.prepare_int_write(is_neg, "", digit_count);
-        let arr = f.buf.internal_raw_bytes_mut();
+        let arr = &mut f.buf.internal_raw_bytes_mut();
 
         let end = offset + digit_count;
         if chunks == 3 {
@@ -463,7 +463,7 @@ impl u128 {
         };
 
         let offset = f.prepare_int_write(false, alt_prefix, digit_count);
-        let arr = f.buf.internal_raw_bytes_mut();
+        let arr = &mut f.buf.internal_raw_bytes_mut();
 
         if is_zero {
             builtin::array_set(arr, offset, b'0');

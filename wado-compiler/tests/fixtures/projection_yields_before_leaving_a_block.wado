@@ -1,0 +1,50 @@
+// A branch that yields and leaves a block binds nothing for the `yield` after
+// the branch.
+
+struct Pair { a: i32, b: i32, finished: i32 }
+
+impl Pair {
+    fn pick(&mut self, first: bool) -> &mut i32 {
+        picked: {
+            if first {
+                yield &mut self.a;
+                break picked;
+            }
+            yield &mut self.b;
+        }
+        self.finished += 1;
+    }
+
+    fn counted(&mut self, first: bool) -> &mut i32 {
+        picked: {
+            if first {
+                yield &mut self.a;
+                if self.a > 0 {
+                    break picked;
+                } else {
+                    break picked;
+                }
+            }
+            yield &mut self.b;
+        }
+        self.finished += 1;
+    }
+}
+
+test "where both branches past the yield leave" {
+    let mut p = Pair { a: 1, b: 2, finished: 0 };
+    p.counted(true) += 10;
+    p.counted(false) += 10;
+    assert p.a == 11;
+    assert p.b == 12;
+    assert p.finished == 2;
+}
+
+test {
+    let mut p = Pair { a: 1, b: 2, finished: 0 };
+    p.pick(true) += 10;
+    p.pick(false) += 10;
+    assert p.a == 11;
+    assert p.b == 12;
+    assert p.finished == 2;
+}

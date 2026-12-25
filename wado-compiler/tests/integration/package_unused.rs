@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use crate::common::{in_memory_host, runtime};
 use wado_compiler::{Code, Diagnostic, Severity};
 use wado_compiler::{CompilerOptions, Lints, OptLevel, PackageSources};
+use wado_path_pattern::WadoPath;
 
 /// The unused diagnostics of a package made of `files`, the first of which is
 /// its one entry, as `(code, message)` pairs.
@@ -41,7 +42,7 @@ fn compile_package_given(files: &[(&str, &str)], world: &str, lints: Lints) -> V
     let rooted: Vec<(&str, &str)> = rooted.iter().map(|(p, s)| (p.as_str(), *s)).collect();
     let host = in_memory_host(&rooted);
     let package = PackageSources {
-        root: ".".to_string(),
+        root: WadoPath::parse(".").unwrap(),
         members: rooted.iter().map(|(path, _)| (*path).to_string()).collect(),
         given_worlds: BTreeMap::from([(rooted[0].0.to_string(), vec![world.to_string()])]),
     };

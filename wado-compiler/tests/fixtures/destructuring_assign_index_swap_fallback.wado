@@ -11,21 +11,21 @@ impl Drop for Tok {
     fn drop(self) {}
 }
 
-// Reads by reference and writes by value, but exchanges nothing.
+// Lends an element to be read and replaces one, but exchanges nothing: it
+// implements `Index` and `IndexAssign`, and leaves `IndexSwap` out.
 affine struct Bin {
     toks: List<Tok>,
 }
 
-impl IndexRef<i32> for Bin {
+impl Index<i32> for Bin {
     type Output = Tok;
 
-    fn index_ref(&self, index: i32) -> &Tok {
-        return &self.toks[index];
+    fn index(&self, index: i32) -> &Tok {
+        yield &self.toks[index];
     }
 }
 
 impl IndexAssign<i32> for Bin {
-    type Output = Tok;
 
     fn index_assign(&mut self, index: i32, value: Tok) {
         self.toks[index] = move value;

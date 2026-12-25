@@ -127,19 +127,19 @@ fn "./param_specialize_cold_call_binds_field.wado/special"(style) {
 
 fn "./param_specialize_cold_call_binds_field.wado/run"() with Stdout {
     let item: i32;
-    let $sroa_$iter_0_index_71: i32;
+    let $sroa_$iter_0_index_47: i32;
     let new_used: i32;
     let start_28: i32;
     let out_0: ref "core:prelude/string.wado//String";
     let $mv$other_18$repr: ref Array<u8>;
     let $cm_pair_7: i64;
     out_0 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-    $sroa_$iter_0_index_71 = 0;
+    $sroa_$iter_0_index_47 = 0;
     b4: block {
         l5: loop {
-            break_if b4 $sroa_$iter_0_index_71 >= 3;
-            item = builtin::array_get_value<i32>(global:./param_specialize_cold_call_binds_field.wado::$const_obj_0, $sroa_$iter_0_index_71);
-            $sroa_$iter_0_index_71 = $sroa_$iter_0_index_71 + 1;
+            break_if b4 $sroa_$iter_0_index_47 >= 3;
+            item = builtin::array_get_value<i32>(global:./param_specialize_cold_call_binds_field.wado::$const_obj_0, $sroa_$iter_0_index_47);
+            $sroa_$iter_0_index_47 = $sroa_$iter_0_index_47 + 1;
             item = black_box(item);
             $inline_write_6: block {
                 if @unlikely(item < 0) {
@@ -162,14 +162,14 @@ fn "./param_specialize_cold_call_binds_field.wado/run"() with Stdout {
             continue l5;
         };
     };
-    $sroa_$iter_0_index_71 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$iter_0_index_47 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     item = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$iter_0_index_71 = "./param_specialize_cold_call_binds_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_index_71);
+    $sroa_$iter_0_index_47 = "./param_specialize_cold_call_binds_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_index_47);
     builtin::array_copy<u8>(local.tee $mv$other_18$repr(builtin::array_new<u8>(local.tee new_used(out_0.used) + 1)), 0, out_0.repr, 0, new_used);
     builtin::array_set<u8>($mv$other_18$repr, new_used, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(item, $mv$other_18$repr, new_used + 1));
     "wasi/stream-drop-writable"(item);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_index_71);
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_index_47);
 }
 
 fn "./param_specialize_cold_call_binds_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
@@ -372,7 +372,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./param_spe
     let q: u64;
     let is_negative_65: bool;
     let $sroa_out_used_486: i32;
-    let start_208: i32;
+    let start_216: i32;
     let tens: i32;
     let $sroa_out_repr_485: ref Array<u8>;
     let $sroa_write_back_488: ref "core:prelude/string.wado//String";
@@ -453,12 +453,24 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./param_spe
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_488(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_485, used: $sroa_out_used_486 }), is_negative_65);
         $sroa_out_repr_485 = $sroa_write_back_488.repr;
     }
-    start_208 = $sroa_out_used_486;
+    start_216 = $sroa_out_used_486;
     $sroa_out_used_486 = is_negative_65;
+<<<<<<< HEAD
     t = start_208 + t;
     b55: block {
         l56: loop {
             break_if b55 (t - start_208) < 2;
+||||||| 3c61f16231e
+    t = start_208 + t;
+    b54: block {
+        l55: loop {
+            break_if b54 (t - start_208) < 2;
+=======
+    t = start_216 + t;
+    b54: block {
+        l55: loop {
+            break_if b54 (t - start_216) < 2;
+>>>>>>> origin/main
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>($sroa_out_repr_485, t - 1, (48 + is_negative_65) - (tens * 10));
             builtin::array_set<u8>($sroa_out_repr_485, t - 2, 48 + tens);
@@ -467,8 +479,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./param_spe
             continue l56;
         };
     };
-    if t > start_208 {
-        builtin::array_set<u8>($sroa_out_repr_485, start_208, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if t > start_216 {
+        builtin::array_set<u8>($sroa_out_repr_485, start_216, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;

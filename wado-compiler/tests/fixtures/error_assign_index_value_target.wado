@@ -1,19 +1,35 @@
-// A subscript whose type offers only `IndexValue` hands out a copy, so it is
-// no place to assign, `let mut` or not.
+// `c[i] = v` is `IndexAssign`'s alone: a container that lends its element, to
+// be read or to be written into, offers nothing that replaces it.
 
 struct W {}
 
-impl IndexValue<i32> for W {
+impl Index<i32> for W {
     type Output = i32;
-    fn index_value(&self, i: i32) -> i32 { return i; }
+    fn index(&self, i: i32) -> &i32 { yield &i; }
+}
+
+struct P { n: i32 }
+struct H { p: P }
+
+impl Index<i32> for H {
+    type Output = P;
+    fn index(&self, _i: i32) -> &P { yield &self.p; }
+}
+
+impl IndexMut<i32> for H {
+    fn index_mut(&mut self, _i: i32) -> &mut P { yield &mut self.p; }
 }
 
 export fn run() {
     let mut w = W {};
     w[0] = 5;
+    w[0] += 5;
+    let mut h = H { p: P { n: 1 } };
+    h[0].n = 2;
+    h[0] = P { n: 3 };
 }
 
 __DATA__
 {
-    "compile_error": ":13:5: analysis error: cannot assign to an expression that is not a place"
+    "compile_error": ":25:5: analysis error: type 'W' does not implement IndexAssign; 26:5: type 'W' does not implement IndexAssign; 29:5: type 'H' does not implement IndexAssign"
 }

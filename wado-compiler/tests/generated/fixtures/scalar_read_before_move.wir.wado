@@ -259,11 +259,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slic
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(71)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(72)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(72)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(73)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/Index<i32>::index$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(73)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(74)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(74)
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(75)
 
@@ -396,42 +396,42 @@ global global:core:prelude/numeric.wado::$const_obj_4: ref "core:prelude/string.
 fn "./scalar_read_before_move.wado/$test_0_a_scalar_read_before_a_move_leaves_the_source_untouched"() {
     let $sroa_out_used_91: i32;
     let $sroa_tags_used_89: i32;
-    let $sroa_$iter_0_index_99: i32;
+    let $sroa_$iter_0_index_93: i32;
     let $load_1: i32;
-    let $load_104: i32;
+    let $load_101: i32;
     let $sroa_tags_repr_88: ref Array<i32>;
     let $array_clone_src_1: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
-    let v_102: ref "core:prelude/list.wado//List<i32>";
+    let v_99: ref "core:prelude/list.wado//List<i32>";
     let $sroa_out_repr_90: ref "Array<./scalar_read_before_move.wado/S>";
-    let v_101: ref "./scalar_read_before_move.wado//S";
-    let $sroa_write_back_93: ref "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>";
+    let v_98: ref "./scalar_read_before_move.wado//S";
+    let $sroa_write_back_96: ref "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>";
     $sroa_tags_repr_88 = array.new_fixed<i32>();
     $sroa_tags_used_89 = 0;
     $sroa_out_repr_90 = array.new_fixed<ref "./scalar_read_before_move.wado//S">();
     $sroa_out_used_91 = 0;
-    $sroa_$iter_0_index_99 = 0;
+    $sroa_$iter_0_index_93 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_index_99 >= 1;
-            $load_104 = local.tee v_101(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">(global:./scalar_read_before_move.wado::$const_obj_0, $sroa_$iter_0_index_99)).tag;
-            v_101 = struct.new "./scalar_read_before_move.wado//S" { items: $load_1 = local.tee v_102(v_101.items).used; struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = v_102.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 }, tag: $load_104 };
-            $sroa_$iter_0_index_99 = $sroa_$iter_0_index_99 + 1;
-            if $load_104 == -1 {
+            break_if b0 $sroa_$iter_0_index_93 >= 1;
+            $load_101 = local.tee v_98(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">(global:./scalar_read_before_move.wado::$const_obj_0, $sroa_$iter_0_index_93)).tag;
+            v_98 = struct.new "./scalar_read_before_move.wado//S" { items: $load_1 = local.tee v_99(v_98.items).used; struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = v_99.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 }, tag: $load_101 };
+            $sroa_$iter_0_index_93 = $sroa_$iter_0_index_93 + 1;
+            if $load_101 == -1 {
                 if @unlikely($sroa_tags_used_89 >= builtin::array_len($sroa_tags_repr_88)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee v_102(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_tags_repr_88, used: $sroa_tags_used_89 }));
-                    $sroa_tags_repr_88 = v_102.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee v_99(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_tags_repr_88, used: $sroa_tags_used_89 }));
+                    $sroa_tags_repr_88 = v_99.repr;
                 }
-                builtin::array_set<i32>($sroa_tags_repr_88, $sroa_tags_used_89, $load_104);
+                builtin::array_set<i32>($sroa_tags_repr_88, $sroa_tags_used_89, $load_101);
                 $sroa_tags_used_89 = $sroa_tags_used_89 + 1;
             } else {
                 if @unlikely($sroa_out_used_91 >= builtin::array_len($sroa_out_repr_90)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>::grow"(local.tee $sroa_write_back_93(struct.new "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>" { repr: $sroa_out_repr_90, used: $sroa_out_used_91 }));
-                    $sroa_out_repr_90 = $sroa_write_back_93.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>::grow"(local.tee $sroa_write_back_96(struct.new "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>" { repr: $sroa_out_repr_90, used: $sroa_out_used_91 }));
+                    $sroa_out_repr_90 = $sroa_write_back_96.repr;
                 }
-                builtin::array_set<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_90, $sroa_out_used_91, v_101);
+                builtin::array_set<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_90, $sroa_out_used_91, v_98);
                 $sroa_out_used_91 = $sroa_out_used_91 + 1;
             }
             continue l1;
@@ -439,15 +439,15 @@ fn "./scalar_read_before_move.wado/$test_0_a_scalar_read_before_a_move_leaves_th
     };
     if @unlikely(0 >= $sroa_out_used_91) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0"(0, $sroa_out_used_91, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:24"), used: 33 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, $sroa_out_used_91, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:24"), used: 33 });
         unreachable;
     }
-    if @unlikely(local.tee $sroa_out_used_91(local.tee v_102(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_90, 0).items).used) >= builtin::array_len(v_102.repr)) {
+    if @unlikely(local.tee $sroa_out_used_91(local.tee v_99(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_90, 0).items).used) >= builtin::array_len(v_99.repr)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v_102);
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v_99);
     }
-    builtin::array_set<i32>(v_102.repr, $sroa_out_used_91, 2);
-    v_102.used = $sroa_out_used_91 + 1;
+    builtin::array_set<i32>(v_99.repr, $sroa_out_used_91, 2);
+    v_99.used = $sroa_out_used_91 + 1;
     if @unlikely(local.tee $sroa_out_used_91(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_90, 0).items.used) != 2) {
         cold_path;
         "./scalar_read_before_move.wado/$test_0_a_scalar_read_before_a_move_leaves_the_source_untouched$cold1"($sroa_out_used_91);
@@ -463,40 +463,40 @@ fn "./scalar_read_before_move.wado/$test_0_a_scalar_read_before_a_move_leaves_th
 fn "./scalar_read_before_move.wado/$test_1_a_binding_read_whole_twice_gives_each_reader_its_own_copy"() {
     let $sroa_a_used_68: i32;
     let $sroa_b_used_70: i32;
-    let $sroa_$iter_0_index_79: i32;
+    let $sroa_$iter_0_index_74: i32;
     let $load_1: i32;
-    let $load_84: i32;
+    let $load_81: i32;
     let $sroa_a_repr_67: ref "Array<./scalar_read_before_move.wado/S>";
     let $sroa_b_repr_69: ref "Array<./scalar_read_before_move.wado/S>";
-    let v_82: ref "core:prelude/list.wado//List<i32>";
+    let v_79: ref "core:prelude/list.wado//List<i32>";
     let item: ref "./scalar_read_before_move.wado//S";
     let value_32: ref "./scalar_read_before_move.wado//S";
-    let $sroa_write_back_73: ref "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>";
+    let $sroa_write_back_76: ref "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>";
     let $array_clone_src_1: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
     $sroa_a_repr_67 = array.new_fixed<ref "./scalar_read_before_move.wado//S">();
     $sroa_a_used_68 = 0;
     $sroa_b_repr_69 = array.new_fixed<ref "./scalar_read_before_move.wado//S">();
     $sroa_b_used_70 = 0;
-    $sroa_$iter_0_index_79 = 0;
+    $sroa_$iter_0_index_74 = 0;
     b9: block {
         l10: loop {
-            break_if b9 $sroa_$iter_0_index_79 >= 1;
-            item = builtin::array_get_value<ref "./scalar_read_before_move.wado//S">(global:./scalar_read_before_move.wado::$const_obj_0, $sroa_$iter_0_index_79);
-            $sroa_$iter_0_index_79 = $sroa_$iter_0_index_79 + 1;
-            if local.tee $load_84(item.tag) == 0 {
-                value_32 = struct.new "./scalar_read_before_move.wado//S" { items: $load_1 = local.tee v_82(item.items).used; struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = v_82.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 }, tag: $load_84 };
+            break_if b9 $sroa_$iter_0_index_74 >= 1;
+            item = builtin::array_get_value<ref "./scalar_read_before_move.wado//S">(global:./scalar_read_before_move.wado::$const_obj_0, $sroa_$iter_0_index_74);
+            $sroa_$iter_0_index_74 = $sroa_$iter_0_index_74 + 1;
+            if local.tee $load_81(item.tag) == 0 {
+                value_32 = struct.new "./scalar_read_before_move.wado//S" { items: $load_1 = local.tee v_79(item.items).used; struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = v_79.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 }, tag: $load_81 };
                 if @unlikely($sroa_a_used_68 >= builtin::array_len($sroa_a_repr_67)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>::grow"(local.tee $sroa_write_back_73(struct.new "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>" { repr: $sroa_a_repr_67, used: $sroa_a_used_68 }));
-                    $sroa_a_repr_67 = $sroa_write_back_73.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>::grow"(local.tee $sroa_write_back_76(struct.new "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>" { repr: $sroa_a_repr_67, used: $sroa_a_used_68 }));
+                    $sroa_a_repr_67 = $sroa_write_back_76.repr;
                 }
                 builtin::array_set<ref "./scalar_read_before_move.wado//S">($sroa_a_repr_67, $sroa_a_used_68, value_32);
                 $sroa_a_used_68 = $sroa_a_used_68 + 1;
                 if @unlikely($sroa_b_used_70 >= builtin::array_len($sroa_b_repr_69)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>::grow"(local.tee $sroa_write_back_73(struct.new "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>" { repr: $sroa_b_repr_69, used: $sroa_b_used_70 }));
-                    $sroa_b_repr_69 = $sroa_write_back_73.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>::grow"(local.tee $sroa_write_back_76(struct.new "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>" { repr: $sroa_b_repr_69, used: $sroa_b_used_70 }));
+                    $sroa_b_repr_69 = $sroa_write_back_76.repr;
                 }
                 builtin::array_set<ref "./scalar_read_before_move.wado//S">($sroa_b_repr_69, $sroa_b_used_70, item);
                 $sroa_b_used_70 = $sroa_b_used_70 + 1;
@@ -506,18 +506,18 @@ fn "./scalar_read_before_move.wado/$test_1_a_binding_read_whole_twice_gives_each
     };
     if @unlikely(0 >= $sroa_a_used_68) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0"(0, $sroa_a_used_68, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:39"), used: 33 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, $sroa_a_used_68, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:39"), used: 33 });
         unreachable;
     }
-    if @unlikely(local.tee $sroa_a_used_68(local.tee v_82(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_a_repr_67, 0).items).used) >= builtin::array_len(v_82.repr)) {
+    if @unlikely(local.tee $sroa_a_used_68(local.tee v_79(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_a_repr_67, 0).items).used) >= builtin::array_len(v_79.repr)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v_82);
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v_79);
     }
-    builtin::array_set<i32>(v_82.repr, $sroa_a_used_68, 2);
-    v_82.used = $sroa_a_used_68 + 1;
+    builtin::array_set<i32>(v_79.repr, $sroa_a_used_68, 2);
+    v_79.used = $sroa_a_used_68 + 1;
     if @unlikely(0 >= $sroa_b_used_70) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $sroa_b_used_70, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:40"), used: 33 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(0, $sroa_b_used_70, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:40"), used: 33 });
         unreachable;
     }
     if @unlikely(local.tee $sroa_a_used_68(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_b_repr_69, 0).items.used) != 1) {
@@ -530,29 +530,29 @@ fn "./scalar_read_before_move.wado/$test_1_a_binding_read_whole_twice_gives_each
 fn "./scalar_read_before_move.wado/$test_2_a_scalar_read_after_the_whole_read_still_reads_the_binding"() {
     let $sroa_out_used_63: i32;
     let total: i32;
-    let $sroa_$iter_0_index_69: i32;
+    let $sroa_$iter_0_index_65: i32;
     let $load_1: i32;
-    let v_72: ref "core:prelude/list.wado//List<i32>";
+    let v_69: ref "core:prelude/list.wado//List<i32>";
     let item: ref "./scalar_read_before_move.wado//S";
     let value_32: ref "./scalar_read_before_move.wado//S";
     let $sroa_out_repr_62: ref "Array<./scalar_read_before_move.wado/S>";
     let $array_clone_src_1: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
-    let $sroa_write_back_64: ref "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>";
+    let $sroa_write_back_67: ref "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>";
     $sroa_out_repr_62 = array.new_fixed<ref "./scalar_read_before_move.wado//S">();
     $sroa_out_used_63 = 0;
     total = 0;
-    $sroa_$iter_0_index_69 = 0;
+    $sroa_$iter_0_index_65 = 0;
     b18: block {
         l19: loop {
-            break_if b18 $sroa_$iter_0_index_69 >= 1;
-            item = builtin::array_get_value<ref "./scalar_read_before_move.wado//S">(global:./scalar_read_before_move.wado::$const_obj_0, $sroa_$iter_0_index_69);
-            $sroa_$iter_0_index_69 = $sroa_$iter_0_index_69 + 1;
-            value_32 = struct.new "./scalar_read_before_move.wado//S" { items: $load_1 = local.tee v_72(item.items).used; struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = v_72.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 }, tag: item.tag };
+            break_if b18 $sroa_$iter_0_index_65 >= 1;
+            item = builtin::array_get_value<ref "./scalar_read_before_move.wado//S">(global:./scalar_read_before_move.wado::$const_obj_0, $sroa_$iter_0_index_65);
+            $sroa_$iter_0_index_65 = $sroa_$iter_0_index_65 + 1;
+            value_32 = struct.new "./scalar_read_before_move.wado//S" { items: $load_1 = local.tee v_69(item.items).used; struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = v_69.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 }, tag: item.tag };
             if @unlikely($sroa_out_used_63 >= builtin::array_len($sroa_out_repr_62)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>::grow"(local.tee $sroa_write_back_64(struct.new "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>" { repr: $sroa_out_repr_62, used: $sroa_out_used_63 }));
-                $sroa_out_repr_62 = $sroa_write_back_64.repr;
+                "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>::grow"(local.tee $sroa_write_back_67(struct.new "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>" { repr: $sroa_out_repr_62, used: $sroa_out_used_63 }));
+                $sroa_out_repr_62 = $sroa_write_back_67.repr;
             }
             builtin::array_set<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_62, $sroa_out_used_63, value_32);
             $sroa_out_used_63 = $sroa_out_used_63 + 1;
@@ -562,15 +562,15 @@ fn "./scalar_read_before_move.wado/$test_2_a_scalar_read_after_the_whole_read_st
     };
     if @unlikely(0 >= $sroa_out_used_63) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0"(0, $sroa_out_used_63, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:51"), used: 33 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, $sroa_out_used_63, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:51"), used: 33 });
         unreachable;
     }
-    if @unlikely(local.tee $sroa_out_used_63(local.tee v_72(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_62, 0).items).used) >= builtin::array_len(v_72.repr)) {
+    if @unlikely(local.tee $sroa_out_used_63(local.tee v_69(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_62, 0).items).used) >= builtin::array_len(v_69.repr)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v_72);
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v_69);
     }
-    builtin::array_set<i32>(v_72.repr, $sroa_out_used_63, 2);
-    v_72.used = $sroa_out_used_63 + 1;
+    builtin::array_set<i32>(v_69.repr, $sroa_out_used_63, 2);
+    v_69.used = $sroa_out_used_63 + 1;
     if @unlikely((total == 0) == 0) {
         cold_path;
         "./scalar_read_before_move.wado/$test_2_a_scalar_read_after_the_whole_read_still_reads_the_binding$cold0"(total);
@@ -581,33 +581,33 @@ fn "./scalar_read_before_move.wado/$test_2_a_scalar_read_after_the_whole_read_st
 fn "./scalar_read_before_move.wado/$test_4_a_scalar_element_read_before_a_move"() {
     let $sroa_out_used_88: i32;
     let $load_1: i32;
-    let $sroa_$iter_0_index_94: i32;
-    let v_98: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_$iter_0_index_90: i32;
+    let v_95: ref "core:prelude/list.wado//List<i32>";
     let $sroa_out_repr_87: ref "Array<./scalar_read_before_move.wado/S>";
-    let v_97: ref "./scalar_read_before_move.wado//S";
+    let v_94: ref "./scalar_read_before_move.wado//S";
     let $array_clone_src_1: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
-    let $sroa_write_back_89: ref "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>";
+    let $sroa_write_back_92: ref "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>";
     $sroa_out_repr_87 = array.new_fixed<ref "./scalar_read_before_move.wado//S">();
     $sroa_out_used_88 = 0;
-    $sroa_$iter_0_index_94 = 0;
+    $sroa_$iter_0_index_90 = 0;
     b24: block {
         l25: loop {
-            break_if b24 $sroa_$iter_0_index_94 >= 1;
-            v_97 = struct.new "./scalar_read_before_move.wado//S" { items: $load_1 = local.tee v_98(local.tee v_97(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">(global:./scalar_read_before_move.wado::$const_obj_0, $sroa_$iter_0_index_94)).items).used; struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = v_98.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 }, tag: v_97.tag };
-            $sroa_$iter_0_index_94 = $sroa_$iter_0_index_94 + 1;
-            if @unlikely(0 >= local.tee $load_1(local.tee v_98(v_97.items).used)) {
+            break_if b24 $sroa_$iter_0_index_90 >= 1;
+            v_94 = struct.new "./scalar_read_before_move.wado//S" { items: $load_1 = local.tee v_95(local.tee v_94(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">(global:./scalar_read_before_move.wado::$const_obj_0, $sroa_$iter_0_index_90)).items).used; struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = v_95.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 }, tag: v_94.tag };
+            $sroa_$iter_0_index_90 = $sroa_$iter_0_index_90 + 1;
+            if @unlikely(0 >= local.tee $load_1(local.tee v_95(v_94.items).used)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $load_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:70"), used: 33 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(0, $load_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:70"), used: 33 });
                 unreachable;
             }
-            if builtin::array_get_value<i32>(v_98.repr, 0) == 1 {
+            if builtin::array_get_value<i32>(v_95.repr, 0) == 1 {
                 if @unlikely($sroa_out_used_88 >= builtin::array_len($sroa_out_repr_87)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>::grow"(local.tee $sroa_write_back_89(struct.new "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>" { repr: $sroa_out_repr_87, used: $sroa_out_used_88 }));
-                    $sroa_out_repr_87 = $sroa_write_back_89.repr;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>::grow"(local.tee $sroa_write_back_92(struct.new "core:prelude/list.wado//List<./scalar_read_before_move.wado/S>" { repr: $sroa_out_repr_87, used: $sroa_out_used_88 }));
+                    $sroa_out_repr_87 = $sroa_write_back_92.repr;
                 }
-                builtin::array_set<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_87, $sroa_out_used_88, v_97);
+                builtin::array_set<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_87, $sroa_out_used_88, v_94);
                 $sroa_out_used_88 = $sroa_out_used_88 + 1;
             }
             continue l25;
@@ -615,15 +615,15 @@ fn "./scalar_read_before_move.wado/$test_4_a_scalar_element_read_before_a_move"(
     };
     if @unlikely(0 >= $sroa_out_used_88) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0"(0, $sroa_out_used_88, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:74"), used: 33 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, $sroa_out_used_88, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./scalar_read_before_move.wado:74"), used: 33 });
         unreachable;
     }
-    if @unlikely(local.tee $sroa_out_used_88(local.tee v_98(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_87, 0).items).used) >= builtin::array_len(v_98.repr)) {
+    if @unlikely(local.tee $sroa_out_used_88(local.tee v_95(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_87, 0).items).used) >= builtin::array_len(v_95.repr)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v_98);
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v_95);
     }
-    builtin::array_set<i32>(v_98.repr, $sroa_out_used_88, 2);
-    v_98.used = $sroa_out_used_88 + 1;
+    builtin::array_set<i32>(v_95.repr, $sroa_out_used_88, 2);
+    v_95.used = $sroa_out_used_88 + 1;
     if @unlikely(local.tee $sroa_out_used_88(builtin::array_get_value<ref "./scalar_read_before_move.wado//S">($sroa_out_repr_87, 0).items.used) != 2) {
         cold_path;
         "./scalar_read_before_move.wado/$test_4_a_scalar_element_read_before_a_move$cold0"($sroa_out_used_88);
@@ -1225,8 +1225,8 @@ self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { 
     unreachable;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index, $v_1, $site) {
-    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(index, $v_1, $site) {
+    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index failed at "), used: 34 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index failed at "), used: 34 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
@@ -1236,8 +1236,8 @@ self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { 
     unreachable;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index, $v_1, $site) {
-    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+fn "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(index, $v_1, $site) {
+    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index failed at "), used: 34 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index failed at "), used: 34 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
@@ -1247,8 +1247,8 @@ self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { 
     unreachable;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0"(index, $v_1, $site) {
-    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_ref_mut failed at "), used: 42 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_ref_mut failed at "), used: 42 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+fn "core:prelude/list.wado/core:prelude/list.wado/List<./scalar_read_before_move.wado/S>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(index, $v_1, $site) {
+    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_mut failed at "), used: 38 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_mut failed at "), used: 38 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()

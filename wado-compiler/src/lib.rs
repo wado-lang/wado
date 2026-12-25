@@ -73,6 +73,7 @@ pub mod path;
 pub mod pgo;
 mod prelower_reach;
 pub mod primitive;
+mod projection;
 pub mod rarity;
 pub mod reach;
 pub mod reach_report;
@@ -254,6 +255,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::iter::once;
 use std::rc::Rc;
+
+use wado_path_pattern::WadoPath;
 
 use crate::hashmap::{IndexMap, IndexSet};
 
@@ -749,7 +752,7 @@ pub fn use_declaration(binding: &str, specifier: &str) -> String {
 /// folded path relative to `root`, which is also its `use` specifier.
 #[derive(Debug, Clone)]
 pub struct PackageSources {
-    pub root: String,
+    pub root: WadoPath,
     pub members: Vec<String>,
     /// The worlds the package gives a member: the manifest's, to the `lib`
     /// entry and each world's, and `core:kiln/generator` to a generator a
@@ -760,7 +763,7 @@ pub struct PackageSources {
 impl PackageSources {
     /// The name of the module that imports every member.
     fn entry_name(&self) -> String {
-        name::synthesized_module_path(&self.root, "package")
+        name::synthesized_module_path(self.root.as_str(), "package")
     }
 
     fn entry_source(&self) -> String {
@@ -814,7 +817,7 @@ impl PackageSources {
 
     /// The identity the package's load gives `member`.
     pub fn member_identity(&self, member: &str) -> String {
-        module_path::resolve_local_identity(&self.root, None, member)
+        module_path::resolve_local_identity(self.root.as_str(), None, member)
             .expect("the package's load reported a member it cannot name")
     }
 
@@ -835,8 +838,12 @@ impl PackageSources {
             let decl = if decl == run_name {
                 member_identity.clone()
             } else {
-                module_path::resolve_local_identity(&self.root, Some(&member_identity), decl)
-                    .expect("a pipeline run names modules its load named")
+                module_path::resolve_local_identity(
+                    self.root.as_str(),
+                    Some(&member_identity),
+                    decl,
+                )
+                .expect("a pipeline run names modules its load named")
             };
             into.insert(&decl, from, uri);
         }
@@ -2701,6 +2708,7 @@ fn build_after_load<H: CompilerHost>(
     // After monomorphize (which needs distinct Newtype/Flags types for trait dispatch)
     // and before lower/optimize/codegen (which expect Newtypes → base type; Flags → u32).
     flat.erase_newtypes_and_flags();
+    projection::expand_projections(&mut flat, logger)?;
     // A cell is still a `Shared<T>` here, which Lean translates apart from a
     // `&mut`; every later phase holds it as the `&mut T` it is stored as.
     if let Some(views) = views.as_deref_mut()

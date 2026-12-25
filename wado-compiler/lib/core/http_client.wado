@@ -446,7 +446,7 @@ fn text_view(bytes: &ByteSlice) -> Result<StrSlice, Utf8Error> {
         return Err(String::utf8_error_at(bytes, prefix));
     }
     let start = bytes.internal_start();
-    return Ok(StrSlice::internal_new(bytes.internal_repr(), start, start + bytes.len()));
+    return Ok(StrSlice::internal_new(&bytes.internal_repr(), start, start + bytes.len()));
 }
 
 /// A response whose headers have arrived. Reading the body in any of its
@@ -484,7 +484,7 @@ impl HttpResponse {
     }
 
     pub fn headers(&self) -> &HttpFields {
-        return &self.headers;
+        yield &self.headers;
     }
 
     /// The trailers that followed the body, empty where none did.
@@ -494,7 +494,7 @@ impl HttpResponse {
         let Some(trailers) = &self.trailers else {
             unreachable();
         };
-        return trailers;
+        yield trailers;
     }
 
     /// The whole body.
@@ -643,7 +643,7 @@ impl BodyChunks {
     /// The response the chunks are read from, its trailers in place once they
     /// end.
     pub fn response(&self) -> &HttpResponse {
-        return &self.response;
+        yield &self.response;
     }
 }
 
@@ -680,7 +680,7 @@ impl EventStream {
     /// The response the events are read from, its trailers in place once they
     /// end.
     pub fn response(&self) -> &HttpResponse {
-        return &self.response;
+        yield &self.response;
     }
 
     /// The reconnection time in milliseconds the stream last set.

@@ -63,11 +63,11 @@ affine struct Cursor {
 }
 
 fn identity(it: &mut Steps) -> &mut Steps {
-    return it;
+    yield it;
 }
 
 fn hold(h: &mut Holder) -> &mut Holder {
-    return h;
+    yield h;
 }
 
 export fn run() with Stdout {
@@ -91,7 +91,7 @@ export fn run() with Stdout {
     }
     println(`through deref ${it.n}`);
 
-    for let _x of *identity(&mut it) {
+    for let _x of identity(&mut it) {
         break;
     }
     println(`through call ${it.n}`);

@@ -22,13 +22,13 @@ affine struct Holder {
 
 fn holder_of(h: &mut Holder) -> &mut Holder {
     CALLS += 1;
-    return h;
+    yield h;
 }
 
 export fn run() with Stdout {
     let mut h = Holder { tok: Tok { id: 1 } };
     holder_of(&mut h).tok = Tok { id: 2 };
-    (*holder_of(&mut h)).tok = Tok { id: 3 };
+    holder_of(&mut h).tok = Tok { id: 3 };
     println(`calls ${CALLS}, dropped ${DROPS:?}, holds ${h.tok.id}`);
 }
 

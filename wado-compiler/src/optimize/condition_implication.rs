@@ -1338,7 +1338,7 @@ fn structural_loop_guard(
         return false;
     };
     // Walk the statements after the guard in order, eliminating dominated checks
-    // nested anywhere inside each — an inlined `index_value` check is an `If`
+    // nested anywhere inside each — an inlined `index` check is an `If`
     // within the statement's expression block — and stopping at the first
     // statement that modifies `var` / `bound`. A `<` guard refutes only the same
     // wrapping index; a `<=` guard also refutes an offset bound; a constant

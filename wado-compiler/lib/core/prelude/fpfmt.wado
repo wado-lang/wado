@@ -601,7 +601,7 @@ fn zeros_at(buf: &mut String, offset: i32, n: i32) {
     if n <= 0 {
         return;
     }
-    let raw = buf.internal_raw_bytes_mut();
+    let raw = &mut buf.internal_raw_bytes_mut();
     builtin::array_fill(raw, offset, b'0', n);
 }
 
@@ -637,7 +637,7 @@ pub fn write_decimal(buf: &mut String, d: u64, p: i32, nd: i32) {
         let start = reserve_uninit(buf, nd + 1);
         write_digits_at(buf, start, d, nd);
         // Shift fractional part right by 1 and insert '.'
-        let raw = buf.internal_raw_bytes_mut();
+        let raw = &mut buf.internal_raw_bytes_mut();
         builtin::array_copy(raw, start + decimal_pos + 1, raw, start + decimal_pos, nd - decimal_pos);
         buf.internal_set_byte_unchecked(start + decimal_pos, b'.');
     }
@@ -668,7 +668,7 @@ pub fn write_exp(buf: &mut String, d: u64, p: i32, nd: i32, upper: bool) {
     if nd > 1 {
         let start = reserve_uninit(buf, nd + 1);
         write_digits_at(buf, start, d, nd);
-        let raw = buf.internal_raw_bytes_mut();
+        let raw = &mut buf.internal_raw_bytes_mut();
         builtin::array_copy(raw, start + 2, raw, start + 1, nd - 1);
         buf.internal_set_byte_unchecked(start + 1, b'.');
     } else {
@@ -762,7 +762,7 @@ pub fn write_decimal_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: 
             }
             let start = reserve_uninit(buf, output_nd + 1);
             write_digits_at(buf, start, trim_d, output_nd);
-            let raw = buf.internal_raw_bytes_mut();
+            let raw = &mut buf.internal_raw_bytes_mut();
             builtin::array_copy(raw, start + decimal_pos + 1, raw, start + decimal_pos, output_nd - decimal_pos);
             buf.internal_set_byte_unchecked(start + decimal_pos, b'.');
             return;
@@ -770,7 +770,7 @@ pub fn write_decimal_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: 
         let trailing = precision - after_decimal;
         let start = reserve_uninit(buf, nd + 1 + trailing);
         write_digits_at(buf, start, d, nd);
-        let raw = buf.internal_raw_bytes_mut();
+        let raw = &mut buf.internal_raw_bytes_mut();
         builtin::array_copy(raw, start + decimal_pos + 1, raw, start + decimal_pos, nd - decimal_pos);
         buf.internal_set_byte_unchecked(start + decimal_pos, b'.');
         zeros_at(buf, start + nd + 1, trailing);
@@ -806,7 +806,7 @@ pub fn write_exp_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: i32,
             skip -= 1;
         }
         write_digits_at(buf, start, trim_d, digit_count);
-        let raw = buf.internal_raw_bytes_mut();
+        let raw = &mut buf.internal_raw_bytes_mut();
         builtin::array_copy(raw, start + 2, raw, start + 1, digit_count - 1);
         buf.internal_set_byte_unchecked(start + 1, b'.');
         zeros_at(buf, start + digit_count + 1, trailing);

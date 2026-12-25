@@ -1,0 +1,93 @@
+// A write through the place a projection lends is in it once the use ends,
+// whatever the type.
+
+variant Shape { Dot, Circle(i32) }
+
+struct Cell { n: i32, name: String, shape: Shape, held: Option<i32>, reads: i32 }
+
+impl Cell {
+    fn new() -> Cell {
+        return Cell { n: 1, name: "a", shape: Dot, held: null, reads: 0 };
+    }
+
+    fn count(&mut self) -> &mut i32 {
+        yield &mut self.n;
+    }
+
+    fn label(&mut self) -> &mut String {
+        yield &mut self.name;
+    }
+
+    fn form(&mut self) -> &mut Shape {
+        yield &mut self.shape;
+    }
+
+    fn slot(&mut self) -> &mut Option<i32> {
+        yield &mut self.held;
+    }
+
+    /// Computes the value it lends, and takes it back.
+    fn doubled(&mut self) -> &mut i32 {
+        let mut twice = self.n * 2;
+        yield &mut twice;
+        self.n = twice / 2;
+        self.reads += 1;
+    }
+}
+
+struct Grid { cells: List<Cell> }
+
+impl Grid {
+    fn at(&mut self, i: i32) -> &mut i32 {
+        yield &mut self.cells[i].count();
+    }
+}
+
+fn add(n: &mut i32, by: i32) {
+    *n += by;
+}
+
+fn field<T>(value: &mut T, next: T) {
+    *value = next;
+}
+
+test "a scalar" {
+    let mut c = Cell::new();
+    c.count() += 2;
+    assert c.n == 3;
+    c.count() = 10;
+    assert c.n == 10;
+    add(&mut c.count(), 5);
+    assert c.n == 15;
+    assert c.count() == 15;
+}
+
+test "a string, a variant and an option" {
+    let mut c = Cell::new();
+    c.label().push_str("b");
+    field(&mut c.label(), `${c.name}c`);
+    assert c.name == "abc";
+    c.form() = Shape::Circle(4);
+    assert c.shape matches { Circle(4) };
+    field(&mut c.form(), Shape::Dot);
+    assert c.shape matches { _::Dot };
+    c.slot() = Some(3);
+    assert c.slot().take() == Some(3);
+    assert c.held == null;
+}
+
+test "a value it computed" {
+    let mut c = Cell::new();
+    c.doubled() += 6;
+    assert c.n == 4;
+    add(&mut c.doubled(), 2);
+    assert c.n == 5;
+    assert c.reads == 2;
+}
+
+test "through another projection" {
+    let mut g = Grid { cells: [Cell::new(), Cell::new()] };
+    g.at(1) += 41;
+    assert g.cells[1].n == 42;
+    assert g.cells[0].n == 1;
+}

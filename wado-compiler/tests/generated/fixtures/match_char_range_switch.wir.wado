@@ -68,10 +68,10 @@ global global:./match_char_range_switch.wado::$const_obj_0: ref Array<u8> = arra
 
 fn "./match_char_range_switch.wado/run"() with Stdout {
     let $sroa_$iter_0_byte_index_125: i32;
-    let $cse_195: i32;
+    let $cse_212: i32;
     let sum: i32;
     let b0: u32;
-    let $cse_196: i32;
+    let $cse_213: i32;
     let x: i64;
     let q: u64;
     let out_25: ref "core:prelude/string.wado//String";
@@ -81,28 +81,28 @@ fn "./match_char_range_switch.wado/run"() with Stdout {
     b0: block {
         l1: loop {
             break_if b0 $sroa_$iter_0_byte_index_125 >= 5;
-            $cse_195 = $sroa_$iter_0_byte_index_125 + 1;
-            $cse_196 = $sroa_$iter_0_byte_index_125 + 2;
+            $cse_212 = $sroa_$iter_0_byte_index_125 + 1;
+            $cse_213 = $sroa_$iter_0_byte_index_125 + 2;
             $inline_decode_char_at_1: block {
                 if local.tee b0(builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $sroa_$iter_0_byte_index_125)) <u 128 {
-                    $cse_195 = 1;
+                    $cse_212 = 1;
                     break $inline_decode_char_at_1;
                 }
                 if b0 <u 224 {
-                    b0 = ((b0 & 31) << 6) | (builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $cse_195) & 63);
-                    $cse_195 = 2;
+                    b0 = ((b0 & 31) << 6) | (builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $cse_212) & 63);
+                    $cse_212 = 2;
                     break $inline_decode_char_at_1;
                 }
                 if b0 <u 240 {
-                    b0 = (((b0 & 15) << 12) | ((builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $cse_195) & 63) << 6)) | (builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $cse_196) & 63);
-                    $cse_195 = 3;
+                    b0 = (((b0 & 15) << 12) | ((builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $cse_212) & 63) << 6)) | (builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $cse_213) & 63);
+                    $cse_212 = 3;
                     break $inline_decode_char_at_1;
                 }
-                b0 = ((((b0 & 7) << 18) | ((builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $cse_195) & 63) << 12)) | ((builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $cse_196) & 63) << 6)) | (builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $sroa_$iter_0_byte_index_125 + 3) & 63);
-                $cse_195 = 4;
+                b0 = ((((b0 & 7) << 18) | ((builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $cse_212) & 63) << 12)) | ((builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $cse_213) & 63) << 6)) | (builtin::array_get_value<u8>(global:./match_char_range_switch.wado::$const_obj_0, $sroa_$iter_0_byte_index_125 + 3) & 63);
+                $cse_212 = 4;
                 break $inline_decode_char_at_1;
             };
-            $sroa_$iter_0_byte_index_125 = $sroa_$iter_0_byte_index_125 + $cse_195;
+            $sroa_$iter_0_byte_index_125 = $sroa_$iter_0_byte_index_125 + $cse_212;
             sum = sum + b5: block -> i32 {
                 b6: block {
                     b7: block {
@@ -199,32 +199,32 @@ fn "./match_char_range_switch.wado/run"() with Stdout {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_25, $sroa_$iter_0_byte_index_125);
         }
-        $cse_195 = out_25.used;
+        $cse_212 = out_25.used;
         out_25.used = $sroa_$iter_0_byte_index_125;
-        builtin::array_set<u8>(out_25.repr, $cse_195, 45);
+        builtin::array_set<u8>(out_25.repr, $cse_212, 45);
     } else {
     }
     if @unlikely(local.tee $sroa_$iter_0_byte_index_125(out_25.used + sum) > builtin::array_len(out_25.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_25, $sroa_$iter_0_byte_index_125);
     }
-    $cse_195 = out_25.used;
+    $cse_212 = out_25.used;
     out_25.used = $sroa_$iter_0_byte_index_125;
     arr = out_25.repr;
-    sum = $cse_195 + sum;
+    sum = $cse_212 + sum;
     b33: block {
         l34: loop {
-            break_if b33 (sum - $cse_195) < 2;
-            $cse_196 = local.tee $sroa_$iter_0_byte_index_125(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>(arr, sum - 1, (48 + $sroa_$iter_0_byte_index_125) - ($cse_196 * 10));
-            builtin::array_set<u8>(arr, sum - 2, 48 + $cse_196);
+            break_if b33 (sum - $cse_212) < 2;
+            $cse_213 = local.tee $sroa_$iter_0_byte_index_125(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
+            builtin::array_set<u8>(arr, sum - 1, (48 + $sroa_$iter_0_byte_index_125) - ($cse_213 * 10));
+            builtin::array_set<u8>(arr, sum - 2, 48 + $cse_213);
             sum = sum - 2;
             x = q;
             continue l34;
         };
     };
-    if sum > $cse_195 {
-        builtin::array_set<u8>(arr, $cse_195, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if sum > $cse_212 {
+        builtin::array_set<u8>(arr, $cse_212, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_46: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_46;
@@ -232,9 +232,9 @@ fn "./match_char_range_switch.wado/run"() with Stdout {
     sum = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     $sroa_$iter_0_byte_index_125 = builtin::i32_wrap_i64(x >> 32_i64);
     sum = "./match_char_range_switch.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $cse_195(out_25.used) + 1)), 0, out_25.repr, 0, $cse_195);
-    builtin::array_set<u8>(arr, $cse_195, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$iter_0_byte_index_125, arr, $cse_195 + 1));
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $cse_212(out_25.used) + 1)), 0, out_25.repr, 0, $cse_212);
+    builtin::array_set<u8>(arr, $cse_212, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$iter_0_byte_index_125, arr, $cse_212 + 1));
     "wasi/stream-drop-writable"($sroa_$iter_0_byte_index_125);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(sum);
 }

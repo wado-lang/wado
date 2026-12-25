@@ -70,7 +70,7 @@ The recorder records a decode step's form, fewer picks than experts, as one
 node, `Operation::ExpertMixture`, unless it decomposes. A prompt's form is
 recorded as its operations, which fuse: run as one node, its decomposition ran
 each operation alone, and a prompt of 13 tokens ran the device out of memory.
-`Cpu` and `PjrtBackend` run the decomposition. `WebGpuBackend` runs the node
+`CpuBackend` and `PjrtBackend` run the decomposition. `WebGpuBackend` runs the node
 as two quantized products a pick, each reading the expert's weight, scales and
 bias where its pool holds them:
 

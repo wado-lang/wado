@@ -10,7 +10,7 @@ struct Pair {
 }
 
 fn inner(p: &Pair) -> &mut Inner {
-    return &mut p.inner;   // Error: `p.inner` is reached through `&Pair`
+    yield &mut p.inner;   // Error: `p.inner` is reached through `&Pair`
 }
 
 export fn run() {
@@ -19,4 +19,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error": ":13:12: analysis error: cannot take &mut through immutable reference"}
+{"compile_error": ":13:11: analysis error: cannot take &mut through immutable reference"}

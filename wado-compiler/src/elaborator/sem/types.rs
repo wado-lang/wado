@@ -263,8 +263,8 @@ macro_rules! with_body_facts {
             /// `IndexAssign` dispatch for `arr[i] = v` and `arr[i] OP= v`,
             /// keyed by the *inner* [`crate::ast::IndexExpr`]'s [`AstId`] and
             /// recorded in `assign_to_target` so both shapes feed one map. The
-            /// read-side `IndexValue` / `Index` dispatch cohabits under the
-            /// same key in `operator_dispatch`, via different traits.
+            /// read-side `Index` / `IndexMut` dispatch cohabits under the same
+            /// key in `operator_dispatch`.
             ann_index_assign_dispatch => index_assign_dispatch: $crate::elaborator::sem::types::OperatorDispatch,
             /// `IndexSwap` dispatch for a transposition within one container,
             /// keyed by the destructuring assignment's [`AstId`].
@@ -576,7 +576,7 @@ impl BodyFacts {
                     .map(move |def| (*id, def))
             })
             .chain(self.for_of_index_walks.iter().flat_map(|(id, walk)| {
-                [walk.len.def, walk.read.method_def, walk.write.method_def]
+                [walk.len.def, walk.lend.method_def]
                     .into_iter()
                     .flatten()
                     .map(move |def| (*id, def))
@@ -1280,18 +1280,9 @@ pub(crate) struct OperatorDispatch {
     /// for `IndexExpr`).
     pub(crate) arg_ref_wraps: Vec<bool>,
     /// Return type the elaborator resolved for the method call. Pinned
-    /// here so reify reads it without re-running impl-table lookups.
+    /// here so reify reads it without re-running impl-table lookups. A
+    /// subscript's is the reference to the element that `expr[i]` reads.
     pub(crate) return_type: TypeId,
-    /// `true` when reify must wrap the method call in an outer
-    /// `Unary { Deref }` — the `Index` trait returns `&Output`, so
-    /// `expr[i]` lowers to `*expr.index(i)`. `IndexValue` and the
-    /// arithmetic/comparison operator dispatches return the value
-    /// directly and set this `false`. Recorded explicitly because the
-    /// return-type shape alone is ambiguous: an `IndexValue` whose
-    /// `Output` is itself a reference (`List<&i32>::index_value` →
-    /// `&i32`) would otherwise be mistaken for the `Index` shape and
-    /// double-dereferenced.
-    pub(crate) needs_deref: bool,
 }
 
 impl OperatorDispatch {
@@ -1423,14 +1414,13 @@ pub(crate) struct ForOfIteratorInfo {
     pub(crate) iter_type: TypeId,
 }
 
-/// A `for let v of &mut xs` that walks `xs` by index, its element read into a
-/// temp each turn and assigned back when the turn ends (WEP: Writable
-/// References).
+/// A `for let v of &mut xs` that walks `xs` by index, its element lent for one
+/// turn.
 #[derive(Clone)]
 pub(crate) struct ForOfIndexWalk {
     pub(crate) len: ForOfStart,
-    pub(crate) read: OperatorDispatch,
-    pub(crate) write: OperatorDispatch,
+    /// The `IndexMut` dispatch lending each element.
+    pub(crate) lend: OperatorDispatch,
     /// What the loop variable binds: `&mut` of the element.
     pub(crate) item_type: TypeId,
 }
