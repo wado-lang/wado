@@ -324,8 +324,8 @@ pub fn monomorphize(
     }
     drop(type_table);
     session.run(flat);
-    // Refused as written where a reached template's calls expand, before the
-    // one the run's instances showed to.
+    // The templates refused as written, where there are any, stand in for the
+    // one the run's instances showed to recurse.
     let refused = session.monomorphizer.expanding_templates(
         &session.monomorphizer.functions.templates,
         &mut flat.type_table.borrow_mut(),
@@ -447,27 +447,25 @@ impl Monomorphization {
             outgrown,
             ..
         } = &self.monomorphizer;
-        if expanding.is_empty() {
-            return (outgrown.iter())
-                .map(|template| {
-                    let error = TypeError::InstanceTypeLimit {
-                        name: template.name.clone(),
-                        max_depth: MAX_INSTANCE_TYPE_DEPTH,
-                        max_size: MAX_INSTANCE_TYPE_SIZE,
-                        span: template.span,
-                    };
-                    (template.module_source.clone(), error.into())
-                })
-                .collect();
-        }
-        (expanding.iter())
-            .map(|template| {
-                let error = TypeError::ExpandingRecursion {
-                    name: template.name.clone(),
-                    span: template.span,
-                };
-                (template.module_source.clone(), error.into())
-            })
+        let recursive = (expanding.iter()).map(|template| {
+            let error = TypeError::ExpandingRecursion {
+                name: template.name.clone(),
+                span: template.span,
+            };
+            (template, error)
+        });
+        let past_limit = outgrown.iter().filter(|_| expanding.is_empty());
+        let past_limit = past_limit.map(|template| {
+            let error = TypeError::InstanceTypeLimit {
+                name: template.name.clone(),
+                max_depth: MAX_INSTANCE_TYPE_DEPTH,
+                max_size: MAX_INSTANCE_TYPE_SIZE,
+                span: template.span,
+            };
+            (template, error)
+        });
+        (recursive.chain(past_limit))
+            .map(|(template, error)| (template.module_source.clone(), error.into()))
             .collect()
     }
 
