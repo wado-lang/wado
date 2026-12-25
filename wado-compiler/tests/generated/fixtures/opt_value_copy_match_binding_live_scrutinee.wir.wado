@@ -99,7 +99,19 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(34)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(35)
 
+<<<<<<< HEAD
 type "functype//./opt_value_copy_match_binding_live_scrutinee.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(36)
+||||||| ce392b9d82e
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(36)
+
+type "functype//./opt_value_copy_match_binding_live_scrutinee.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(37)
+=======
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(36)
+
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(37)
+
+type "functype//./opt_value_copy_match_binding_live_scrutinee.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(38)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -112,6 +124,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./opt_value_copy_match_binding_live_scrutinee.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(99, 32);
 global global:./opt_value_copy_match_binding_live_scrutinee.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(104, 32);
@@ -391,6 +404,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_32: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -403,10 +417,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -459,12 +476,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[s
     $licm_arith_127 = limit >= 0;
     $licm_repr_128 = self_7.repr;
     $hfs_used_137 = self_7.used;
-    b43: block {
-        l44: loop {
-            break_if b43 i >= end;
+    b44: block {
+        l45: loop {
+            break_if b44 i >= end;
             if select i32($licm_arith_127, new_used_17 >= limit, 0) {
                 start_18 = 1;
-                break b43;
+                break b44;
             }
             if new_used_17 > 0 {
                 if @unlikely(local.tee new_used_46($hfs_used_137 + 2) > builtin::array_len($licm_repr_128)) {
@@ -543,15 +560,15 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[s
             $hfs_used_137 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized1$dae[alt_prefix]"(f, start_47, new_used_46);
             $licm_repr_128 = self_7.repr;
             new_used_46 = $hfs_used_137 + new_used_46;
-            b67: block {
-                l68: loop {
-                    break_if b67 (new_used_46 - $hfs_used_137) < 2;
+            b68: block {
+                l69: loop {
+                    break_if b68 (new_used_46 - $hfs_used_137) < 2;
                     tens = local.tee start_47(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
                     builtin::array_set<u8>($licm_repr_128, new_used_46 - 1, (48 + start_47) - (tens * 10));
                     builtin::array_set<u8>($licm_repr_128, new_used_46 - 2, 48 + tens);
                     new_used_46 = new_used_46 - 2;
                     x = q;
-                    continue l68;
+                    continue l69;
                 };
             };
             if new_used_46 > $hfs_used_137 {
@@ -560,7 +577,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[s
             new_used_17 = new_used_17 + 1;
             i = i + 1;
             $hfs_used_137 = self_7.used;
-            continue l44;
+            continue l45;
         };
     };
     if start_18 {
@@ -634,12 +651,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$d
     $licm_arith_266 = limit >= 0;
     $licm_repr_267 = self_7.repr;
     $hfs_used_284 = self_7.used;
-    b78: block {
-        l79: loop {
-            break_if b78 i_6 >= end;
+    b79: block {
+        l80: loop {
+            break_if b79 i_6 >= end;
             if select i32($licm_arith_266, start_37 >= limit, 0) {
                 truncated = 1;
-                break b78;
+                break b79;
             }
             if @unlikely(local.tee new_used_50($hfs_used_284 + 1) > builtin::array_len($licm_repr_267)) {
                 cold_path;
@@ -655,11 +672,11 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$d
             new_used_50 = 0;
             start_51 = $hfs_used_284;
             self_7.used = $hfs_used_284;
-            b82: block {
-                l83: loop {
+            b83: block {
+                l84: loop {
                     if new_used_50 >= new_used_36 {
                         self_7.used = start_51;
-                        break b82;
+                        break b83;
                     } else {
                     }
                     if @unlikely(local.tee new_used_81(start_51 + 2) > builtin::array_len($licm_repr_267)) {
@@ -673,7 +690,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$d
                     builtin::array_copy<u8>($licm_repr_267, start_82, global:core:prelude/array.wado::$const_obj_7, 0, 2);
                     new_used_50 = new_used_50 + 1;
                     self_7.used = $hfs_used_284;
-                    continue l83;
+                    continue l84;
                 };
             };
             new_used_50 = local.tee $hfs_used_284(builtin::array_get_value<i32>(repr, i_6)) < 0;
@@ -740,15 +757,15 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$d
             }));
             $licm_repr_267 = self_7.repr;
             $hfs_used_284 = new_used_50 + $hfs_used_284;
-            b105: block {
-                l106: loop {
-                    break_if b105 ($hfs_used_284 - new_used_50) < 2;
+            b106: block {
+                l107: loop {
+                    break_if b106 ($hfs_used_284 - new_used_50) < 2;
                     new_used_81 = local.tee start_51(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
                     builtin::array_set<u8>($licm_repr_267, $hfs_used_284 - 1, (48 + start_51) - (new_used_81 * 10));
                     builtin::array_set<u8>($licm_repr_267, $hfs_used_284 - 2, 48 + new_used_81);
                     $hfs_used_284 = $hfs_used_284 - 2;
                     x = q;
-                    continue l106;
+                    continue l107;
                 };
             };
             if $hfs_used_284 > new_used_50 {
@@ -768,7 +785,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$d
             start_37 = start_37 + 1;
             i_6 = i_6 + 1;
             self_7.used = $hfs_used_284;
-            continue l79;
+            continue l80;
         };
     };
     if truncated {
@@ -786,11 +803,11 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$d
         limit = f.indent;
         $licm_repr_267 = local.tee self_7(f.buf).repr;
         new_used_36 = self_7.used;
-        b111: block {
-            l112: loop {
+        b112: block {
+            l113: loop {
                 if end >= limit {
                     self_7.used = new_used_36;
-                    break b111;
+                    break b112;
                 }
                 if @unlikely(local.tee start_37(new_used_36 + 2) > builtin::array_len($licm_repr_267)) {
                     cold_path;
@@ -802,7 +819,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$d
                 new_used_36 = start_37;
                 builtin::array_copy<u8>($licm_repr_267, truncated, global:core:prelude/array.wado::$const_obj_7, 0, 2);
                 end = end + 1;
-                continue l112;
+                continue l113;
             };
         };
         if @unlikely(local.tee end(local.tee self_7(f.buf).used + 3) > builtin::array_len(self_7.repr)) {
@@ -828,11 +845,11 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$d
     limit = f.indent;
     $licm_repr_267 = local.tee self_7(f.buf).repr;
     new_used_36 = self_7.used;
-    b117: block {
-        l118: loop {
+    b118: block {
+        l119: loop {
             if end >= limit {
                 self_7.used = new_used_36;
-                break b117;
+                break b118;
             }
             if @unlikely(local.tee start_37(new_used_36 + 2) > builtin::array_len($licm_repr_267)) {
                 cold_path;
@@ -844,7 +861,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$d
             new_used_36 = start_37;
             builtin::array_copy<u8>($licm_repr_267, truncated, global:core:prelude/array.wado::$const_obj_7, 0, 2);
             end = end + 1;
-            continue l118;
+            continue l119;
         };
     };
     if @unlikely(local.tee end(local.tee self_7(f.buf).used + 1) > builtin::array_len(self_7.repr)) {
@@ -904,11 +921,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_arith_76 = 240 | (c >>u 18);
     $licm_arith_77 = 128 | ((c >>u 12) & 63);
     $hfs_used_78 = self.used;
-    b123: block {
-        l124: loop {
+    b124: block {
+        l125: loop {
             if i >= n {
                 self.used = $hfs_used_78;
-                break b123;
+                break b124;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -953,7 +970,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 };
             };
             i = i + 1;
-            continue l124;
+            continue l125;
         };
     };
 }
@@ -1189,9 +1206,9 @@ fn "core:prelude/traits.wado/./opt_value_copy_match_binding_live_scrutinee.wado/
                 new_used_23 = 0;
                 start_24 = f.indent;
                 $licm_repr_536 = local.tee self_11(f.buf).repr;
-                b174: block {
-                    l175: loop {
-                        break_if b174 new_used_23 >= start_24;
+                b175: block {
+                    l176: loop {
+                        break_if b175 new_used_23 >= start_24;
                         if @unlikely(local.tee new_used_125(self_11.used + 2) > builtin::array_len($licm_repr_536)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_11, new_used_125);
@@ -1201,7 +1218,7 @@ fn "core:prelude/traits.wado/./opt_value_copy_match_binding_live_scrutinee.wado/
                         self_11.used = new_used_125;
                         builtin::array_copy<u8>($licm_repr_536, start_126, global:core:prelude/array.wado::$const_obj_7, 0, 2);
                         new_used_23 = new_used_23 + 1;
-                        continue l175;
+                        continue l176;
                     };
                 };
                 "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[start,marker]"(payload_60.repr, payload_60.used, f, $inline_core_prelude_format_wado_Formatter__resolved_seq_limit_sroa_self_precision__54: block -> i32 {
@@ -1231,9 +1248,9 @@ fn "core:prelude/traits.wado/./opt_value_copy_match_binding_live_scrutinee.wado/
                 new_used_23 = 0;
                 start_24 = f.indent;
                 $licm_repr_536 = local.tee self_11(f.buf).repr;
-                b180: block {
-                    l181: loop {
-                        break_if b180 new_used_23 >= start_24;
+                b181: block {
+                    l182: loop {
+                        break_if b181 new_used_23 >= start_24;
                         if @unlikely(local.tee new_used_125(self_11.used + 2) > builtin::array_len($licm_repr_536)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_11, new_used_125);
@@ -1243,7 +1260,7 @@ fn "core:prelude/traits.wado/./opt_value_copy_match_binding_live_scrutinee.wado/
                         self_11.used = new_used_125;
                         builtin::array_copy<u8>($licm_repr_536, start_126, global:core:prelude/array.wado::$const_obj_7, 0, 2);
                         new_used_23 = new_used_23 + 1;
-                        continue l181;
+                        continue l182;
                     };
                 };
                 if @unlikely(local.tee new_used_23(local.tee self_11(f.buf).used + 1) > builtin::array_len(self_11.repr)) {
@@ -1326,9 +1343,9 @@ fn "core:prelude/traits.wado/./opt_value_copy_match_binding_live_scrutinee.wado/
                 start_24 = 0;
                 new_used_125 = f.indent;
                 $licm_repr_536 = local.tee self_11(f.buf).repr;
-                b195: block {
-                    l196: loop {
-                        break_if b195 start_24 >= new_used_125;
+                b196: block {
+                    l197: loop {
+                        break_if b196 start_24 >= new_used_125;
                         if @unlikely(local.tee start_126(self_11.used + 2) > builtin::array_len($licm_repr_536)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_11, start_126);
@@ -1338,7 +1355,7 @@ fn "core:prelude/traits.wado/./opt_value_copy_match_binding_live_scrutinee.wado/
                         self_11.used = start_126;
                         builtin::array_copy<u8>($licm_repr_536, start_361, global:core:prelude/array.wado::$const_obj_7, 0, 2);
                         start_24 = start_24 + 1;
-                        continue l196;
+                        continue l197;
                     };
                 };
                 start_24 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized1$dae[alt_prefix]"(f, new_used_23 < 0, local.tee new_used_23("core:prelude/numeric.wado/count_digits_u64"(local.tee x_373(select i64(x_373 < 0_i64, 0_i64 - local.tee x_373(builtin::i64_extend_i32_s(new_used_23)), x_373)))));
@@ -1364,9 +1381,9 @@ fn "core:prelude/traits.wado/./opt_value_copy_match_binding_live_scrutinee.wado/
                 new_used_23 = 0;
                 start_24 = f.indent;
                 $licm_repr_536 = local.tee self_11(f.buf).repr;
-                b200: block {
-                    l201: loop {
-                        break_if b200 new_used_23 >= start_24;
+                b201: block {
+                    l202: loop {
+                        break_if b201 new_used_23 >= start_24;
                         if @unlikely(local.tee new_used_125(self_11.used + 2) > builtin::array_len($licm_repr_536)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_11, new_used_125);
@@ -1376,7 +1393,7 @@ fn "core:prelude/traits.wado/./opt_value_copy_match_binding_live_scrutinee.wado/
                         self_11.used = new_used_125;
                         builtin::array_copy<u8>($licm_repr_536, start_126, global:core:prelude/array.wado::$const_obj_7, 0, 2);
                         new_used_23 = new_used_23 + 1;
-                        continue l201;
+                        continue l202;
                     };
                 };
                 if @unlikely(local.tee new_used_23(local.tee self_11(f.buf).used + 1) > builtin::array_len(self_11.repr)) {

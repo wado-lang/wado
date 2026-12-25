@@ -39,7 +39,7 @@ export fn run() with (Environment, Stdout, Preopens, Responder, Webgpu, Gpu, Gpu
     };
     let ids = Tokenizer::encode(&PROMPT);
     if args().contains_str("q4") {
-        let mut model = Q4Model::load(gpu).unwrap();
+        let mut model = Q4Model::load(move gpu).unwrap();
         model.continued(&ids, STEPS);
         if !model.backend_mut().profile() {
             println("no timestamp-query");
@@ -48,7 +48,7 @@ export fn run() with (Environment, Stdout, Preopens, Responder, Webgpu, Gpu, Gpu
         model.continued(&ids, STEPS);
         report(&model.backend_mut().profiled());
     } else {
-        let mut model = Model::load(gpu, &FileSource { dir: "build" }).unwrap();
+        let mut model = Model::load(move gpu, &FileSource { dir: "build" }).unwrap();
         model.next_tokens(&ids, STEPS, &Sampling {});
         model.forget();
         if !model.backend_mut().profile() {

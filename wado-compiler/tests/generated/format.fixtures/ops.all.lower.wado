@@ -1243,7 +1243,15 @@ fn copy_result(packed: i32) -> core:prelude/async.wado/CopyResult {
 }
 
 fn cm_await_copy(handle: i32) -> i32 with WaitableSet {
-    return cm_raw_call waitable-set-new()."core:prelude/async.wado/WaitableSet::wait_copy"(ResourceId { handle: handle });
+    let mut $temp_1: core:prelude/async.wado/WaitableSet = null;
+    let $drop_spill_2: i32 = $block_0: {
+        $temp_1 = cm_raw_call waitable-set-new();
+        $temp_1;
+    }."core:prelude/async.wado/WaitableSet::wait_copy"(ResourceId { handle: handle });
+    if !"core:builtin::is_moved"($temp_1) {
+        cm_raw_call waitable-set-drop($temp_1);
+    }
+    return $drop_spill_2;
 }
 
 fn cm_packed_upper(packed: i32) -> i32 {

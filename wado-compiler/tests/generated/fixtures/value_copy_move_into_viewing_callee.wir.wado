@@ -173,7 +173,43 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(68)
 
 type "functype//./value_copy_move_into_viewing_callee.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(69)
 
+<<<<<<< HEAD
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(70)
+||||||| ce392b9d82e
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$specialized0$dae[index]" = fn(ref Array<u8>, i32) -> u8;  // TypeId(70)
+
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(71)
+
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(72)
+
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(73)
+
+type "functype//wasi/task-return" = fn(i32);  // TypeId(74)
+
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(75)
+
+type "functype//./value_copy_move_into_viewing_callee.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(76)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(77)
+=======
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$specialized0$dae[index]" = fn(ref Array<u8>, i32) -> u8;  // TypeId(70)
+
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(71)
+
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(72)
+
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(73)
+
+type "functype//wasi/task-return" = fn(i32);  // TypeId(74)
+
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(75)
+
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(76)
+
+type "functype//./value_copy_move_into_viewing_callee.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(77)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(78)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -187,6 +223,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 fn "./value_copy_move_into_viewing_callee.wado/half"($mv$path$repr, $mv$path$used) {
     return "./value_copy_move_into_viewing_callee.wado/./value_copy_move_into_viewing_callee.wado/first_half<core:prelude/string.wado/String>"($mv$path$repr, $mv$path$used);
@@ -485,6 +522,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_31: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -497,10 +535,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_19 = builtin::load_i32(record + 4);
+            packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_4: count_19;
+            if (count_19 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_19);
+            }
+            break $inline_cm_stream_write_once_4: packed_31;
         }) >>u 4;
         if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -624,15 +665,35 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     let $mv$$match_2$0: i32;
     let $mv$$match_2$1: char;
     n = 0;
+<<<<<<< HEAD
     b65: block {
         l66: loop {
+||||||| ce392b9d82e
+    b73: block {
+        l74: loop {
+=======
+    b74: block {
+        l75: loop {
+>>>>>>> origin/main
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
+<<<<<<< HEAD
                 break b65;
+||||||| ce392b9d82e
+                break b73;
+=======
+                break b74;
+>>>>>>> origin/main
             }
+<<<<<<< HEAD
             continue l66;
+||||||| ce392b9d82e
+            continue l74;
+=======
+            continue l75;
+>>>>>>> origin/main
         };
     };
     return n;
@@ -864,12 +925,28 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
+<<<<<<< HEAD
     b91: block {
         l92: loop {
             break_if b91 i >= n;
+||||||| ce392b9d82e
+    b104: block {
+        l105: loop {
+            break_if b104 i >= n;
+=======
+    b105: block {
+        l106: loop {
+            break_if b105 i >= n;
+>>>>>>> origin/main
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
+<<<<<<< HEAD
             continue l92;
+||||||| ce392b9d82e
+            continue l105;
+=======
+            continue l106;
+>>>>>>> origin/main
         };
     };
 }

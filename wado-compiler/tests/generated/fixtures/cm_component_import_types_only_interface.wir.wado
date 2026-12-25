@@ -51,9 +51,11 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(22)
 
-type "functype//./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get" = fn() -> i32;  // TypeId(23)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(23)
 
-type "functype//./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#value" = fn(i32) -> u32;  // TypeId(24)
+type "functype//./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get" = fn() -> i32;  // TypeId(24)
+
+type "functype//./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#value" = fn(i32) -> u32;  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -69,6 +71,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/resource-drop:./sub/wasm_import_cm_types_only.wat#Types::Thing from "wasi/resource-drop:./sub/wasm_import_cm_types_only.wat#Types::Thing";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 fn "./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get"() with Api {
     return "wasi/$a:x-dependencyb0a997bb23294a43/api@0.1.0#get"();
@@ -216,6 +219,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_32: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -228,10 +232,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;

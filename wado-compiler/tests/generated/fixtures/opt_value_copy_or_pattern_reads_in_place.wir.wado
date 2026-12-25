@@ -91,7 +91,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(30)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(31)
 
-type "functype//./opt_value_copy_or_pattern_reads_in_place.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(32)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(32)
+
+type "functype//./opt_value_copy_or_pattern_reads_in_place.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -104,6 +106,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./opt_value_copy_or_pattern_reads_in_place.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 global global:./opt_value_copy_or_pattern_reads_in_place.wado::$const_obj_1: ref "Array<./opt_value_copy_or_pattern_reads_in_place.wado/Node>" = array.new_fixed<ref "./opt_value_copy_or_pattern_reads_in_place.wado//Node">(struct.new "./opt_value_copy_or_pattern_reads_in_place.wado//Node" { op: struct.new "./opt_value_copy_or_pattern_reads_in_place.wado//Op::Leaf" { discriminant: 0, payload_0: 1 }, operands: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 } }, struct.new "./opt_value_copy_or_pattern_reads_in_place.wado//Node" { op: struct.new "./opt_value_copy_or_pattern_reads_in_place.wado//Op::Dims" { discriminant: 1, payload_0: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 } }, operands: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(0), used: 1 } }, struct.new "./opt_value_copy_or_pattern_reads_in_place.wado//Node" { op: struct.new "./opt_value_copy_or_pattern_reads_in_place.wado//Op::Pair" { discriminant: 2, payload_0: struct.new "tuple//[core:prelude/list.wado/List<i32>, i32]" { 0: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(4, 5), used: 2 }, 1: 6 } }, operands: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 } });
@@ -346,6 +349,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_32: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -358,10 +362,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_20 = builtin::load_i32(record + 4);
+            packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_5: count_20;
+            if (count_20 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_20);
+            }
+            break $inline_cm_stream_write_once_5: packed_32;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;

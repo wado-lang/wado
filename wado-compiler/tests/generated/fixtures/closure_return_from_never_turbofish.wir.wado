@@ -305,11 +305,39 @@ type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(117)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(118)
 
+<<<<<<< HEAD
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(119)
+||||||| ce392b9d82e
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(122)
+=======
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(122)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(120)
+||||||| ce392b9d82e
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(123)
+=======
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(123)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(121)
+||||||| ce392b9d82e
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(124)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(125)
+
+type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(126)
+=======
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(124)
+
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(125)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(126)
+
+type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(127)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -319,6 +347,7 @@ import fn wasi/$wasi:cli/stderr@0.3.0#write-via-stream from "wasi/$wasi:cli/stde
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
@@ -460,7 +489,12 @@ fn "core:prelude/async.wado/copy_result"(packed) {
 }
 
 fn "core:prelude/async.wado/cm_await_copy"(handle) with WaitableSet {
-    return "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
+    let $temp_1: i32;
+    handle = "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(local.tee $temp_1("wasi/waitable-set-new"()), handle);
+    if ($temp_1 == 0) == 0 {
+        "wasi/waitable-set-drop"($temp_1);
+    }
+    return handle;
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
@@ -468,15 +502,31 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let q: u64;
     digit_count = offset + digit_count;
+<<<<<<< HEAD
     b23: block {
         l24: loop {
             break_if b23 (digit_count - offset) < 2;
+||||||| ce392b9d82e
+    b20: block {
+        l21: loop {
+            break_if b20 (digit_count - offset) < 2;
+=======
+    b21: block {
+        l22: loop {
+            break_if b21 (digit_count - offset) < 2;
+>>>>>>> origin/main
             tens = local.tee pair(builtin::i32_wrap_i64(val - (local.tee q(val /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
+<<<<<<< HEAD
             continue l24;
+||||||| ce392b9d82e
+            continue l21;
+=======
+            continue l22;
+>>>>>>> origin/main
         };
     };
     if digit_count > offset {
@@ -614,12 +664,28 @@ fn "core:prelude/string.wado/utf8_prefix_end"(repr, start, len, char_count) {
     let seen: i32;
     end = 0;
     seen = 0;
+<<<<<<< HEAD
     b58: block {
         l59: loop {
             break_if b58 ((end < len) & (seen < char_count)) == 0;
+||||||| ce392b9d82e
+    b53: block {
+        l54: loop {
+            break_if b53 ((end < len) & (seen < char_count)) == 0;
+=======
+    b54: block {
+        l55: loop {
+            break_if b54 ((end < len) & (seen < char_count)) == 0;
+>>>>>>> origin/main
             end = end + "core:prelude/string.wado/utf8_seq_len"(builtin::array_get_value<u8>(repr, start + end));
             seen = seen + 1;
+<<<<<<< HEAD
             continue l59;
+||||||| ce392b9d82e
+            continue l54;
+=======
+            continue l55;
+>>>>>>> origin/main
         };
     };
     if end > len {
@@ -1057,12 +1123,30 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"($mv
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"($mv$self$indent, $mv$self$buf) {
     let i: i32;
     i = 0;
+<<<<<<< HEAD
     b117: block {
         l118: loop {
             break_if b117 i >= $mv$self$indent;
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"($mv$self$buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 32), used: 2 });
+||||||| ce392b9d82e
+    b108: block {
+        l109: loop {
+            break_if b108 i >= $mv$self$indent;
+            "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$self$buf, global:core:prelude/format.wado::$const_obj_1);
+=======
+    b109: block {
+        l110: loop {
+            break_if b109 i >= $mv$self$indent;
+            "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$self$buf, global:core:prelude/format.wado::$const_obj_1);
+>>>>>>> origin/main
             i = i + 1;
+<<<<<<< HEAD
             continue l118;
+||||||| ce392b9d82e
+            continue l109;
+=======
+            continue l110;
+>>>>>>> origin/main
         };
     };
 }
@@ -1106,15 +1190,35 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     let $mv$$match_2$0: i32;
     let $mv$$match_2$1: char;
     n = 0;
+<<<<<<< HEAD
     b122: block {
         l123: loop {
+||||||| ce392b9d82e
+    b113: block {
+        l114: loop {
+=======
+    b114: block {
+        l115: loop {
+>>>>>>> origin/main
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
+<<<<<<< HEAD
                 break b122;
+||||||| ce392b9d82e
+                break b113;
+=======
+                break b114;
+>>>>>>> origin/main
             }
+<<<<<<< HEAD
             continue l123;
+||||||| ce392b9d82e
+            continue l114;
+=======
+            continue l115;
+>>>>>>> origin/main
         };
     };
     return n;
@@ -1531,12 +1635,28 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
+<<<<<<< HEAD
     b166: block {
         l167: loop {
             break_if b166 i >= n;
+||||||| ce392b9d82e
+    b155: block {
+        l156: loop {
+            break_if b155 i >= n;
+=======
+    b156: block {
+        l157: loop {
+            break_if b156 i >= n;
+>>>>>>> origin/main
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
+<<<<<<< HEAD
             continue l167;
+||||||| ce392b9d82e
+            continue l156;
+=======
+            continue l157;
+>>>>>>> origin/main
         };
     };
 }

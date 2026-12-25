@@ -7,6 +7,19 @@ lockfile = true
 [tools]
 uv = "0.14.0"
 
+[tasks.check-programs]
+description = "Check that every example and benchmark compiles, those `wado test` skips for the model they download included"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+wado=$(../tools/dev-bin.sh --path wado)
+failed=0
+for program in $(git ls-files 'example/*.wado' 'benchmark/*.wado'); do
+    "$wado" check --warn "$program" || { echo "ERROR: $program" >&2; failed=1; }
+done
+exit $failed
+"""
+
 [tasks.onnx-node]
 description = "Write ONNX's backend node tests into build/onnx, each answered by onnxruntime"
 run = """

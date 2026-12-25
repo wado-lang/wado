@@ -174,7 +174,13 @@ type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<./resou
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(66)
 
+<<<<<<< HEAD
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(67)
+||||||| ce392b9d82e
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(67)
+=======
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(67)
+>>>>>>> origin/main
 
 type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(68)
 
@@ -194,6 +200,7 @@ import fn wasi/$wasi:cli/stderr@0.3.0#write-via-stream from "wasi/$wasi:cli/stde
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
@@ -571,7 +578,12 @@ fn "core:prelude/async.wado/copy_result"(packed) {
 }
 
 fn "core:prelude/async.wado/cm_await_copy"(handle) with WaitableSet {
-    return "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
+    let $temp_1: i32;
+    handle = "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(local.tee $temp_1("wasi/waitable-set-new"()), handle);
+    if ($temp_1 == 0) == 0 {
+        "wasi/waitable-set-drop"($temp_1);
+    }
+    return handle;
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
@@ -818,12 +830,50 @@ fn "./resource_eq_through_option.wado/./resource_eq_through_option.wado/$tmpl$6b
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"($mv$self$indent, $mv$self$buf) {
     let i: i32;
     i = 0;
+<<<<<<< HEAD
     b94: block {
         l95: loop {
             break_if b94 i >= $mv$self$indent;
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"($mv$self$buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 32), used: 2 });
+||||||| ce392b9d82e
+    $licm_arith_44 = limit >= 0;
+    b79: block {
+        l80: loop {
+            break_if b79 i >= end;
+            if select i32($licm_arith_44, shown >= limit, 0) {
+                truncated = 1;
+                break b79;
+            }
+            if shown > 0 {
+                "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(f, global:core:prelude/array.wado::$const_obj_55);
+            }
+            drop(builtin::array_get_value<ref extern>(repr, i));
+            "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f, global:./resource_eq_through_option.wado::$const_obj_21);
+            shown = shown + 1;
+=======
+    $licm_arith_44 = limit >= 0;
+    b80: block {
+        l81: loop {
+            break_if b80 i >= end;
+            if select i32($licm_arith_44, shown >= limit, 0) {
+                truncated = 1;
+                break b80;
+            }
+            if shown > 0 {
+                "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(f, global:core:prelude/array.wado::$const_obj_55);
+            }
+            drop(builtin::array_get_value<ref extern>(repr, i));
+            "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f, global:./resource_eq_through_option.wado::$const_obj_21);
+            shown = shown + 1;
+>>>>>>> origin/main
             i = i + 1;
+<<<<<<< HEAD
             continue l95;
+||||||| ce392b9d82e
+            continue l80;
+=======
+            continue l81;
+>>>>>>> origin/main
         };
     };
 }
