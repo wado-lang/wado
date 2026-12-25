@@ -457,8 +457,10 @@ that one benchmark back to back and check the ranking holds pair by pair.
 
 ```sh
 for i in 1 2 3 4 5; do
-  scratchpad/wado-main run -O2 benchmark/sieve/sieve.wado
-  scratchpad/wado-head run -O2 benchmark/sieve/sieve.wado
+  for arm in main head; do
+    WADO_BIN="$PWD/scratchpad/wado-$arm" tools/record-profile.sh benchmark/sieve/sieve.wado
+    "scratchpad/wado-$arm" run -O2 benchmark/sieve/sieve.wado
+  done
 done
 ```
 
@@ -484,7 +486,7 @@ settles a change reads both, each arm under the profile it records itself. A
 profile keys a function by its body's hash, so one recorded for the other stdlib
 misses every function the change touched, and the arm it runs is neither build.
 The harness records with `WADO_BIN` before each PGO row. Before timing an arm by
-hand, record with that arm (`<arm> test --pgo <program>`).
+hand, record with that arm (`WADO_BIN=<arm> tools/record-profile.sh <program>`).
 
 ```sh
 set -e  # a failed build would leave an earlier A/B's binary as its arm

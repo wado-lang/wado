@@ -79,27 +79,9 @@ wado_row() {
     recorded "$1" true "${@:2}"
 }
 
-# Records the profile a build of `$1` applies. The compiler that runs the row
-# records it, since a profile fits only the stdlib it was recorded with.
-# `wado test --pgo` takes a package whole, and a program in none by its file.
-# `package-gale-highlight-html` commits its profile, so another compiler's
-# (`WADO_BIN`) shows there as a change to restore.
-record_profile() {
-    local target=$1 dir
-    dir=$(dirname "$1")
-    while [ "$dir" != . ] && [ "$dir" != .. ]; do
-        if [ -e "$dir/wado.toml" ]; then
-            target=$dir
-            break
-        fi
-        dir=$(dirname "$dir")
-    done
-    wado test --pgo "$target"
-}
-
 # One row of Wado with its profile, just recorded: `pgo_row <impl> <file>`.
 pgo_row() {
-    record_profile "$2"
+    ../tools/record-profile.sh "$2"
     wado_row "$1" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$2"
 }
 

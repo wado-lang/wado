@@ -65,9 +65,6 @@ run = """
 set -e
 source ./wado.sh
 
-echo "=== Compiling Wado benchmark ==="
-wado compile -O2 $WADO_BENCH_FLAGS -o mandelbrot/mandelbrot.wasm mandelbrot/mandelbrot.wado
-
 echo "=== Compiling C benchmark ==="
 cc -O3 -ffp-contract=off -o mandelbrot/mandelbrot_c mandelbrot/mandelbrot.c
 
@@ -83,9 +80,6 @@ run = """
 #!/usr/bin/env bash
 set -e
 source ./wado.sh
-
-echo "=== Compiling Wado benchmark ==="
-wado compile -O2 $WADO_BENCH_FLAGS -o sieve/sieve.wasm sieve/sieve.wado
 
 echo "=== Compiling C benchmark ==="
 cc -O3 -o sieve/sieve_c sieve/sieve.c
@@ -288,6 +282,13 @@ npm install --prefix $dir --silent --no-audit --no-fund
 row "tree-sitter (Rust native)" $dir/target/release/tree_sitter_html_bench
 row "JavaScript highlighters (Node.js)" node $dir/highlighters.js
 
+# The package is released, so its profile is committed, and the one `WADO_BIN`
+# records must not replace it.
+profile=../package-gale-highlight-html/pgo/default.pgo
+committed=$(mktemp)
+cp $profile "$committed"
+trap 'cp "$committed" $profile; rm "$committed"' EXIT
+
 wado_rows "Gale (Wado)" $dir/gale_html.wado
 """
 
@@ -398,7 +399,7 @@ wado run tools/update_readme.wado -- "$@"
 [tasks.clean]
 description = "Clean benchmark artifacts"
 run = """
-rm -f mandelbrot/*.wasm sieve/*.wasm zlib/zlib_c.wasm
+rm -f zlib/zlib_c.wasm
 rm -f mandelbrot/mandelbrot_c sieve/sieve_c
 rm -f fts/fts_c fts/fts_rs microgpt/microgpt_rs
 rm -rf */pgo

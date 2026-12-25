@@ -1358,6 +1358,7 @@ PREOPEN=$(realpath "${JCO_PREOPEN:-.}")
 WORK=$(mktemp -d)
 # V8 has no wide-arithmetic; -f no-wide-arithmetic keeps float formatting (and
 # any i128 math) off the native ops so the component runs under Node.
+env -u WADO_BIN tools/record-profile.sh "$WADO"
 tools/dev-bin.sh wado compile -O2 -f no-wide-arithmetic -o "$WORK/$NAME.wasm" "$WADO"
 node tools/jco/transpile-released.mjs "$WORK/$NAME.wasm" "$WORK/jco" >/dev/null
 echo "# $NAME on Node (jco, self-timed, best of $RUNS, preopen $PREOPEN):"

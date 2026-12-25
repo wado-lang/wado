@@ -26,7 +26,7 @@ Each benchmark's `#[workload]` test trains the profile in its `pgo/`, which git
 ignores. Every task that measures records the profiles first, with the compiler
 it measures. A bare `wado run` or `wado test` records nothing: it applies
 whatever profile an earlier run left, or none. So record first
-(`wado test --pgo benchmark`), or pass `-f no-pgo`.
+(`tools/record-profile.sh <program>`), or pass `-f no-pgo`.
 
 CI's `tidy` job runs `mise run update-fuel` on every pull request, and in a
 clone that ran `mise run setup-git` a merge takes the other side's copy of
