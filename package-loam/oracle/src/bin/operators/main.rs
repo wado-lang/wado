@@ -1549,29 +1549,21 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .inits(&[("R", floats(&[], &[0.5])), ("T", integers(BOOL, &[], &[0]))]),
     );
-    add(
-        "DropoutMask",
-        Spec::new(
-            &[("A", float(&[2, 3]))],
-            vec![
-                node("Dropout", &["A"], &["D", "M"], &[]),
-                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-            ],
-        ),
-    );
     // Before opset 12 the specification leaves the mask's elements open, and
     // before opset 10 it is of the data's type.
-    add(
-        "DropoutMaskBefore12",
-        Spec::new(
-            &[("A", float(&[2, 3]))],
-            vec![
-                node("Dropout", &["A"], &["D", "M"], &[]),
-                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-            ],
-        )
-        .opset(10),
-    );
+    for (name, opset) in [("DropoutMask", 13), ("DropoutMaskBefore12", 10)] {
+        add(
+            name,
+            Spec::new(
+                &[("A", float(&[2, 3]))],
+                vec![
+                    node("Dropout", &["A"], &["D", "M"], &[]),
+                    node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+                ],
+            )
+            .opset(opset),
+        );
+    }
     add(
         "DropoutMaskBefore10",
         Spec::new(
