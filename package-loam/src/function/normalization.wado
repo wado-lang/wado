@@ -3,7 +3,7 @@
 use { kind_of_number } from "../element.wado";
 use { Node } from "../graph.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody } from "./body.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 
 internal fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
@@ -225,5 +225,35 @@ internal fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut 
         _ => unreachable(),
     };
     body.output(body.binary(_::CastLike, &body.binary(_::Div, &centered, &deviation), &given), &node);
+    return Result::Ok(());
+}
+
+/// `LRN`: "Y[n, c, d1, ..., dk] = X[n, c, d1, ..., dk] / (bias + alpha / size *
+/// square_sum[n, c, d1, ..., dk] ) ^ beta", in f32 rounded once. The channels
+/// `square_sum` adds up, from "c - floor((size - 1) / 2)" through "c +
+/// ceil((size - 1) / 2)", are gathered onto an axis of their own from the
+/// squares with a 0 for each channel past either end.
+internal fn lrn(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let size = decomposed.int_attr("size")?;
+    if size <= 0 {
+        return Result::Err(`${node.site()}: size ${size} is not positive`);
+    }
+    let given = node.inputs[0];
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(given);
+    let squares = body.resized(&body.binary(_::Mul, &x, &x), 1, [(size - 1) / 2, size / 2], &body.constant(0.0));
+    let channels = body.counted_to(0, &body.extents(&given, 1, Option::Some(2)));
+    let windows = body.binary(
+        _::Add,
+        &body.followed(&channels, &body.ints([2])),
+        &body.counted_to(0, &body.ints([size])),
+    );
+    let regions = body.node(_::Gather, [squares, windows], [int_holder("axis", 1)]);
+    let sum = body.node(_::ReduceSum, [regions, body.ints([2])], [int_holder("keepdims", 0)]);
+    let scale = body.constant(decomposed.float_attr("alpha")? / size as f32);
+    let base = body.binary(_::Add, &body.constant(decomposed.float_attr("bias")?), &body.binary(_::Mul, &scale, &sum));
+    let divisor = body.binary(_::Pow, &base, &body.constant(decomposed.float_attr("beta")?));
+    body.output(body.binary(_::CastLike, &body.binary(_::Div, &x, &divisor), &given), &node);
     return Result::Ok(());
 }

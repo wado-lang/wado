@@ -1,8 +1,11 @@
 //! The functions of a tensor's shape: those that rearrange, pad and repeat its
-//! elements, and `Size`.
+//! elements, those that fill one by position, and `Size`.
 
+use { kind_of_number } from "../element.wado";
 use { axis_indices } from "../fold.wado";
+use { OnnxOp } from "../onnx_op.wado";
 use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder, ints_holder } from "./body.wado";
 
 /// `DepthToSpace`, the reshape, transpose and reshape its specification writes.
@@ -181,5 +184,101 @@ internal fn size(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     let node = decomposed.node;
     let flat = body.binary(_::Reshape, &node.inputs[0], &body.ints([-1]));
     body.output(body.binary(_::Reshape, &body.unary(_::Shape, &flat), &body.ints([])), &node);
+    return Result::Ok(());
+}
+
+/// `CenterCropPad`, one axis at a time: "a centered cropping window" whose
+/// start "is rounded down", or padding "equally on both sides", where "an
+/// additional pixel will be added to the right side".
+internal fn center_crop_pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let extents = decomposed.extents_of(0)?;
+    let axes = if decomposed.attr("axes") matches { Some(_) } {
+        axis_indices(&decomposed.ints_attr("axes")?, extents.len()).map_err(|reason| `${site}: ${reason}`)?;
+    } else {
+        (0..<extents.len()).into_iter().collect::<List<i32>>();
+    };
+    let targets = decomposed.polys_of(1)?;
+    if targets.len() != axes.len() {
+        return Result::Err(`${site}: ${targets.len()} extents are given for ${axes.len()} axes`);
+    }
+    let zero = body.constant(0.0);
+    let mut y = node.inputs[0];
+    for let [k, axis] of axes.into_iter().enumerate() {
+        let given = extents[axis].poly();
+        let change = targets[k].try_sub(&given).ok_or(`${site}: ${targets[k]} - ${given} leaves i64`)?;
+        let Some(added) = change.as_constant() else {
+            return Result::Err(`${site}: only the run knows whether ${given} is cropped or padded to ${targets[k]}`);
+        };
+        // Toward zero, so a crop starts rounded down as a pad does.
+        let before = added / 2;
+        y = body.resized(&y, axis, [before, added - before], &zero);
+    }
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// `OneHot`: "The locations represented by the index values in the 'indices'
+/// input tensor will have 'on_value' and the other locations will have
+/// 'off_value'", an index counted from the end where negative, from opset 11
+/// on.
+internal fn one_hot(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = decomposed.extents_of(0)?.len() + 1;
+    let axis = decomposed.axis_attr("axis", given)?;
+    let depth = body.binary(_::Reshape, &body.cast_to(node.inputs[1], ElementKind::I64), &body.ints([1]));
+    let indices = body.binary(
+        _::Unsqueeze,
+        &body.cast_to(node.inputs[0], ElementKind::I64),
+        &body.ints([axis as i64]),
+    );
+    let hot = if decomposed.since < 11 { indices } else { body.from_start(&indices, &depth) };
+    let classes = body.followed(&body.counted_to(0, &depth), &body.ints([(given - axis) as i64]));
+    let y = body.node(_::Where, [
+        body.binary(_::Equal, &hot, &classes),
+        body.element(&node.inputs[2], 1),
+        body.element(&node.inputs[2], 0),
+    ], []);
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// `Trilu`: "The upper triangular part consists of the elements on and above the
+/// given diagonal (k). The lower triangular part consists of elements on and
+/// below the diagonal. All other elements in the matrix are set to zero."
+internal fn trilu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    let rank = decomposed.extents_of(0)?.len();
+    if rank < 2 {
+        return Result::Err(`${node.site()}: ${x} has rank ${rank}, which holds no matrix`);
+    }
+    let k = if node.has_operand(1) { body.binary(_::Reshape, &node.inputs[1], &body.ints([])) } else { body.whole(0) };
+    let kept: OnnxOp = if decomposed.int_attr("upper")? != 0 { _::GreaterOrEqual } else { _::LessOrEqual };
+    let y = body.node(_::Where, [
+        body.binary(kept, &body.diagonals(&x, rank), &k),
+        x,
+        body.constant(0.0),
+    ], []);
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// `EyeLike`: "if T2 is the output, this op sets T2[i, i+k] = 1", and every
+/// other element is 0.
+internal fn eye_like(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    decomposed.ranked(0, 2)?;
+    let on = body.binary(_::Equal, &body.diagonals(&x, 2), &body.whole(decomposed.int_attr("k")?));
+    let y = if decomposed.attr("dtype") matches { Some(_) } {
+        let dtype = decomposed.int_attr("dtype")?;
+        let element = kind_of_number(dtype).ok_or(`${node.site()}: dtype ${dtype} is not an element type Loam holds`)?;
+        body.cast_to(on, element);
+    } else {
+        body.binary(_::CastLike, &on, &x);
+    };
+    body.output(y, &node);
     return Result::Ok(());
 }

@@ -28,13 +28,24 @@ use {
     scatter_nd,
     tensor_scatter,
 } from "./function/indexing.wado";
-use { depth_to_space, pad, size, space_to_depth, tile } from "./function/layout.wado";
+use {
+    center_crop_pad,
+    depth_to_space,
+    eye_like,
+    one_hot,
+    pad,
+    size,
+    space_to_depth,
+    tile,
+    trilu,
+} from "./function/layout.wado";
 use {
     batch_normalization,
     group_normalization,
     instance_normalization,
     layer_normalization,
     lp_normalization,
+    lrn,
     mean_variance_normalization,
     rms_normalization,
     skip_rms_normalization,
@@ -180,6 +191,11 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Scatter, needed: 3, stretched: [], write: scatter_elements },
     Function { op: _::TensorScatter, needed: 2, stretched: [], write: tensor_scatter },
     Function { op: _::ReverseSequence, needed: 2, stretched: [], write: reverse_sequence },
+    Function { op: _::CenterCropPad, needed: 2, stretched: [], write: center_crop_pad },
+    Function { op: _::OneHot, needed: 3, stretched: [], write: one_hot },
+    Function { op: _::Trilu, needed: 1, stretched: [], write: trilu },
+    Function { op: _::EyeLike, needed: 1, stretched: [], write: eye_like },
+    Function { op: _::LRN, needed: 1, stretched: [], write: lrn },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
