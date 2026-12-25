@@ -1073,10 +1073,14 @@ test "a Pad, a Tile or a gather its operands do not fit stops the build" {
 }
 
 test "a gather owes that its indices fit the axes they do not index" {
-    let owed = |node: String| owed_by(`<ir_version: 8, opset_import: ["" : 19]> g (float[B, S] X, int64[K, S] I, int64[K, 3, 1] J) => (float[?, ?] Y) {
+    let owed = |node: String| owed_by(
+        `<ir_version: 8, opset_import: ["" : 19]> g (float[B, S] X, int64[K, S] I, int64[K, 3, 1] J) => (float[?, ?] Y) {
         Y = ${node}
-    }`);
-    assert owed("GatherElements <axis = 1> (X, I)") == ["Y = GatherElements: axis 0 of I must be at most X's (B - K >= 0)"] as List<String>;
+    }`,
+    );
+    assert owed("GatherElements <axis = 1> (X, I)") == [
+        "Y = GatherElements: axis 0 of I must be at most X's (B - K >= 0)",
+    ] as List<String>;
     assert owed("GatherElements(X, I)").is_empty();
     assert owed("GatherND <batch_dims = 1> (X, J)").len() == 2;
 }

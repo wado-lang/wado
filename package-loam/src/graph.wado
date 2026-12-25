@@ -1083,7 +1083,10 @@ impl Decomposed {
     /// data's as `fit` says.
     fn own_positions(&mut self, body: &mut FunctionBody, axis: i32, rank: i32, fit: Fit) -> Result<String, String> {
         let site = self.node.site();
-        let [data, indices] = [self.extents_of(0)?[axis].poly(), self.extents_of(1)?[axis].poly()];
+        let [data, indices] = [
+            self.extents_of(0)?[axis].poly(),
+            self.extents_of(1)?[axis].poly(),
+        ];
         let [x, i] = [self.node.inputs[0], self.node.inputs[1]];
         let held = match fit {
             _::Equal => owe_equal(&mut self.owed, &site, &data, &indices, `axis ${axis} of ${i} must be ${x}'s`),
@@ -1747,7 +1750,10 @@ fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Strin
         } else {
             body.element(&pads, sides[side][0]);
         };
-        let [before, after] = [added(0), added(1)];
+        let [before, after] = [
+            added(0),
+            added(1),
+        ];
         let positions = body.node(_::Range, [
             body.binary(_::Sub, &body.whole(0), &before),
             body.binary(_::Add, &extent, &after),

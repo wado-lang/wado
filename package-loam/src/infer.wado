@@ -683,7 +683,9 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
         Some(b) => stretched_operands(node, &b.nodes),
         null => [] as List<i32>,
     };
-    let { nodes, owed: mut owed } = body.unwrap_or(WrittenBody { nodes: [*node] });
+    let { nodes, owed: mut owed } = body.unwrap_or(WrittenBody {
+        nodes: [*node],
+    });
     let mut core: List<CoreNode<CoreOp>> = [];
     // A body is written in core operators, so its nodes are not expanded
     // again.
