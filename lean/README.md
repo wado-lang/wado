@@ -374,7 +374,7 @@ toolchain that the libraries the task builds import, those included.
   the root bits `inflate_table` builds for it.
 - `TranslatedInflateDynamic.fixed_reaches`: from a table area of 1450 entries
   whose writes keep its frame (`Framed`), the translated `load_fixed_tables`
-  leaves complete codes of the lengths it stores (`FixPost`): the
+  leaves complete codes of the lengths it stores (`FixedTabs`): the
   literal/length table at the area's start and the distance table after it.
   `litLa_lens` and `distLa_lens` state that those lengths are section
   3.2.6's, `fixedLitLengths` and `fixedDistLengths`.

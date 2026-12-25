@@ -78,7 +78,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(27)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(28)
 
-type "functype//./newtype_array_sort.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(29)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(29)
+
+type "functype//./newtype_array_sort.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(30)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -91,6 +93,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./newtype_array_sort.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(44, 32);
 global global:./newtype_array_sort.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(115, 111, 114, 116, 101, 100, 58, 32);
@@ -357,6 +360,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
+    let packed_31: i32;
     if $mv$data$end == 0 {
         return 0;
     }
@@ -369,10 +373,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
             drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            count_19 = builtin::load_i32(record + 4);
+            packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            break $inline_cm_stream_write_once_4: count_19;
+            if (count_19 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_19);
+            }
+            break $inline_cm_stream_write_once_4: packed_31;
         }) >>u 4;
         if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -580,19 +587,19 @@ fn "./newtype_array_sort.wado/core:prelude/list.wado/List<./newtype_array_sort.w
     let buf: ref Array<i32>;
     buf = builtin::array_new<i32>(3);
     width = 1;
-    b64: block {
-        l65: loop {
+    b65: block {
+        l66: loop {
             start = 0;
-            b66: block {
-                l67: loop {
-                    break_if b66 width >= (3 - start);
+            b67: block {
+                l68: loop {
+                    break_if b67 width >= (3 - start);
                     b_14 = local.tee mid(start + width) + select i32(width < b_14, width, local.tee b_14(3 - mid));
                     i = start;
                     j = mid;
                     k = start;
-                    b68: block {
-                        l69: loop {
-                            break_if b68 (builtin::i64_extend_i32_s(k) + 1_i64) >= builtin::i64_extend_i32_s(b_14);
+                    b69: block {
+                        l70: loop {
+                            break_if b69 (builtin::i64_extend_i32_s(k) + 1_i64) >= builtin::i64_extend_i32_s(b_14);
                             if i < mid {
                                 if j < b_14 {
                                     $sroa_a_value_21 = builtin::array_get_value<i32>(self, i);
@@ -649,12 +656,12 @@ fn "./newtype_array_sort.wado/core:prelude/list.wado/List<./newtype_array_sort.w
                                 j = j + 1;
                             }
                             k = k + 1;
-                            continue l69;
+                            continue l70;
                         };
                     };
-                    b80: block {
-                        l81: loop {
-                            break_if b80 k >= b_14;
+                    b81: block {
+                        l82: loop {
+                            break_if b81 k >= b_14;
                             if i < mid {
                                 if j < b_14 {
                                     $sroa_a_value_21 = builtin::array_get_value<i32>(self, i);
@@ -683,17 +690,17 @@ fn "./newtype_array_sort.wado/core:prelude/list.wado/List<./newtype_array_sort.w
                                 j = j + 1;
                             }
                             k = k + 1;
-                            continue l81;
+                            continue l82;
                         };
                     };
                     builtin::array_copy<i32>(self, start, buf, start, b_14 - start);
                     start = b_14;
-                    continue l67;
+                    continue l68;
                 };
             };
-            break_if b64 width >= (3 - width);
+            break_if b65 width >= (3 - width);
             width = width * 2;
-            continue l65;
+            continue l66;
         };
     };
 }
@@ -711,19 +718,19 @@ fn "./newtype_array_sort.wado/core:prelude/list.wado/List<./newtype_array_sort.w
     let buf: ref Array<i32>;
     buf = builtin::array_new<i32>(4);
     width = 1;
-    b87: block {
-        l88: loop {
+    b88: block {
+        l89: loop {
             start = 0;
-            b89: block {
-                l90: loop {
-                    break_if b89 width >= (4 - start);
+            b90: block {
+                l91: loop {
+                    break_if b90 width >= (4 - start);
                     b_14 = local.tee mid(start + width) + select i32(width < b_14, width, local.tee b_14(4 - mid));
                     i = start;
                     j = mid;
                     k = start;
-                    b91: block {
-                        l92: loop {
-                            break_if b91 (builtin::i64_extend_i32_s(k) + 1_i64) >= builtin::i64_extend_i32_s(b_14);
+                    b92: block {
+                        l93: loop {
+                            break_if b92 (builtin::i64_extend_i32_s(k) + 1_i64) >= builtin::i64_extend_i32_s(b_14);
                             if i < mid {
                                 if j < b_14 {
                                     $sroa_a_value_21 = builtin::array_get_value<i32>(self, i);
@@ -780,12 +787,12 @@ fn "./newtype_array_sort.wado/core:prelude/list.wado/List<./newtype_array_sort.w
                                 j = j + 1;
                             }
                             k = k + 1;
-                            continue l92;
+                            continue l93;
                         };
                     };
-                    b103: block {
-                        l104: loop {
-                            break_if b103 k >= b_14;
+                    b104: block {
+                        l105: loop {
+                            break_if b104 k >= b_14;
                             if i < mid {
                                 if j < b_14 {
                                     $sroa_a_value_21 = builtin::array_get_value<i32>(self, i);
@@ -814,17 +821,17 @@ fn "./newtype_array_sort.wado/core:prelude/list.wado/List<./newtype_array_sort.w
                                 j = j + 1;
                             }
                             k = k + 1;
-                            continue l104;
+                            continue l105;
                         };
                     };
                     builtin::array_copy<i32>(self, start, buf, start, b_14 - start);
                     start = b_14;
-                    continue l90;
+                    continue l91;
                 };
             };
-            break_if b87 width >= (4 - width);
+            break_if b88 width >= (4 - width);
             width = width * 2;
-            continue l88;
+            continue l89;
         };
     };
 }

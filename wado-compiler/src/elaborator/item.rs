@@ -2774,7 +2774,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     method
                         .body
                         .as_ref()
-                        .filter(|_| is_resource && !cm_backed && method.name == "drop")
+                        .filter(|_| is_resource && !cm_backed && method.releases_resource())
                         .map(|b| b.span),
                     "cannot carry a default implementation: one on `drop` is not supported yet",
                 ),

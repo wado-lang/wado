@@ -23,7 +23,7 @@ use crate::name::{
     DROP_GLUE_PREFIX, Receiver, checked_name, drop_glue_name, is_contract_holder, minted_name,
 };
 use crate::package::Package;
-use crate::synthesis::cm_binding::{end_drop_call, resource_drop_call};
+use crate::synthesis::cm_binding::{RESOURCE_DROP, resource_drop_call};
 use crate::synthesis::common;
 use crate::synthesis::common::{
     assign, binary, block_arm, builtin_call, case_arm, deref_expr, expr_stmt, if_stmt,
@@ -212,11 +212,9 @@ impl Cx<'_> {
 
 /// What a type holds that this pass drops, one level down.
 enum Layout<'a> {
-    /// A resource released by its `drop`: the host's, or one no host
-    /// implements that declares one.
+    /// A resource released by its `drop`: the host's, a stream or future end
+    /// among them, or one no host implements that declares one.
     Resource,
-    /// A stream or future end, released by its own canonical drop.
-    End,
     /// A `List` of `elem`, whose backing array of type `slots` its drop glue
     /// walks.
     List {
@@ -301,18 +299,20 @@ impl<'a> AffineTypes<'a> {
         let resource = self.tt.borrow().resource_def_of(base);
         if let Some(def) = resource {
             let tt = self.tt.borrow();
-            if tt.is_stream_or_future_end(def) {
-                return Layout::End;
-            }
-            if tt.is_unrestricted_resource(def) || tt.is_undroppable_hostless_resource(def) {
+            if tt.is_unrestricted_resource(def) {
                 return Layout::Opaque;
             }
-            let named = tt.is_hostless_resource(def)
+            // `resource.drop` names the resource it releases, so it binds only
+            // a registered one. Another built-in releases by itself.
+            let released = tt.is_droppable_hostless_resource(def)
+                || tt
+                    .resource_drop_cm_name(def)
+                    .is_some_and(|name| name != RESOURCE_DROP)
                 || self
                     .reg
                     .resource_cm_name_of(tt.defs().ast_id(def))
                     .is_some();
-            return if named {
+            return if released {
                 Layout::Resource
             } else {
                 Layout::Opaque
@@ -413,7 +413,7 @@ impl<'a> AffineTypes<'a> {
     /// into: a resource's box or a struct.
     fn is_object(&self, type_id: TypeId) -> bool {
         match self.layout(type_id) {
-            Layout::Resource | Layout::End | Layout::List { .. } => true,
+            Layout::Resource | Layout::List { .. } => true,
             Layout::Holder {
                 parts: Parts::Fields(_),
                 ..
@@ -438,7 +438,6 @@ impl HeldTypes for AffineTypes<'_> {
     fn held(&self, type_id: TypeId) -> Held {
         match self.layout(type_id) {
             Layout::Resource
-            | Layout::End
             | Layout::Holder {
                 drop_impl: Some(_), ..
             } => Held::Affine,
@@ -1016,13 +1015,10 @@ fn drop_discarded(value: TirExpr, cx: &mut Cx) -> Vec<TirStmt> {
 /// emptied is skipped.
 fn drop_value(scrutinee: TirExpr, type_id: TypeId, cx: &mut Cx) -> Vec<TirStmt> {
     match cx.affine_types.layout(type_id) {
+        Layout::Resource if is_future_writable(type_id, cx) => {
+            vec![unwritten_future_trap(type_id, cx)]
+        }
         Layout::Resource => vec![expr_stmt(resource_drop_call(
-            scrutinee,
-            type_id,
-            &cx.affine_types.tt.borrow(),
-        ))],
-        Layout::End if is_future_writable(type_id, cx) => vec![unwritten_future_trap(type_id, cx)],
-        Layout::End => vec![expr_stmt(end_drop_call(
             scrutinee,
             type_id,
             &cx.affine_types.tt.borrow(),
@@ -2226,7 +2222,7 @@ fn replace_through(
         Layout::Opaque
     };
     match layout {
-        Layout::Resource | Layout::End => {
+        Layout::Resource => {
             stmts.push(expr_stmt(builtin_call(
                 "swap_handles",
                 vec![place, value.clone()],
@@ -2705,7 +2701,7 @@ fn refuse_self_store(place: TirExpr, stored: TirExpr, cx: &Cx) -> TirStmt {
 /// becomes 0 and a struct's affine fields null.
 fn zero_object(value: TirExpr, cx: &Cx) -> Vec<TirStmt> {
     match cx.affine_types.layout(value.type_id) {
-        Layout::Resource | Layout::End => vec![expr_stmt(builtin_call(
+        Layout::Resource => vec![expr_stmt(builtin_call(
             "zero_handle",
             vec![value],
             TypeTable::UNIT,
@@ -2913,11 +2909,7 @@ fn drop_unbound(pattern: &TirPattern, place: TirExpr, cx: &mut Cx) -> Vec<TirStm
         Layout::Holder { .. } => {
             matches!(place.kind, TirExprKind::Local { index, .. } if cx.drop_self == Some(index))
         }
-        Layout::Resource
-        | Layout::End
-        | Layout::List { .. }
-        | Layout::Array { .. }
-        | Layout::Opaque => false,
+        Layout::Resource | Layout::List { .. } | Layout::Array { .. } | Layout::Opaque => false,
     };
     match pattern {
         TirPattern::Binding { .. } | TirPattern::Narrow { name: Some(_), .. } => Vec::new(),

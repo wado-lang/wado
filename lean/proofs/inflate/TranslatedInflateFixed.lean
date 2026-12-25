@@ -164,20 +164,23 @@ theorem distLa_lens (la0 : Array UInt16) (hla : la0.size = 320) : lensOf (distLa
   rw [distLa_get la0 hla s hs, Nat.zero_add, distA, getElem!_pos (Array.replicate 32 (5 : UInt16)) s (by simp; omega)]
   simp
 
-/-- What `load_fixed_tables` leaves: section 3.2.6's lengths, the
-literal/length table complete at 0 and the distance table after it, under the
-frame `Fr`. -/
-def FixPost (st : State) (la0 wa0 : Array UInt16) (Q : Nat) (Fr : Mem → Prop) : Unit × State → Mem → Prop
-  | (_, st'), mem => ∃ wr : Array UInt16, wr.size = 288 ∧
-      st' = { withArrs st (distLa la0) wr with
-        lencode_off := Int32.ofNat 0, lenbits := Int32.ofNat (rootOf 9 (cntOf (litLa la0) 0 288)),
-        distcode_off := Int32.ofNat (litEnd (litLa la0) wa0 288),
-        distbits := Int32.ofNat (rootOf 5 (cntOf (distLa la0) 0 32)) } ∧
-      Complete 1 9 (litLa la0) 0 288 wa0 ∧
-      Complete 2 5 (distLa la0) 0 32 (workArr (litLa la0) 0 (cntOf (litLa la0) 0 288) wa0 288) ∧
-      Words Q (tabOf 1 9 0 (litLa la0) 0 288 wa0) mem ∧
-      Tbl Q 1450 (tabOf 2 5 (litEnd (litLa la0) wa0 288) (distLa la0) 0 32
-        (workArr (litLa la0) 0 (cntOf (litLa la0) 0 288) wa0 288)) Fr mem
+/-- The state once a block's tables are built: the lengths `la` and the work
+array `wr`, the tables' offsets and root bits. -/
+def setTabs (st : State) (la wr : Array UInt16) (lb dO db : Int32) : State :=
+  { withArrs st la wr with lencode_off := Int32.ofNat 0, lenbits := lb, distcode_off := dO, distbits := db }
+
+/-- `st'` is `st` with the fixed tables in it, which the block at `Q` holds:
+section 3.2.6's lengths, the literal/length table complete at 0 and the
+distance table after it. -/
+def FixedTabs (st st' : State) (Q : Nat) (mem : Mem) : Prop :=
+  ∃ la0 wa0 wr : Array UInt16, la0.size = 320 ∧ wr.size = 288 ∧
+    st' = setTabs st (distLa la0) wr (Int32.ofNat (rootOf 9 (cntOf (litLa la0) 0 288)))
+      (Int32.ofNat (litEnd (litLa la0) wa0 288)) (Int32.ofNat (rootOf 5 (cntOf (distLa la0) 0 32))) ∧
+    Complete 1 9 (litLa la0) 0 288 wa0 ∧
+    Complete 2 5 (distLa la0) 0 32 (workArr (litLa la0) 0 (cntOf (litLa la0) 0 288) wa0 288) ∧
+    Words Q (tabOf 1 9 0 (litLa la0) 0 288 wa0) mem ∧
+    Words Q (tabOf 2 5 (litEnd (litLa la0) wa0 288) (distLa la0) 0 32
+      (workArr (litLa la0) 0 (cntOf (litLa la0) 0 288) wa0 288)) mem
 
 theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Mem → Prop)
     (hl : st.lens = { repr := la0, used := Int32.ofNat 320 }) (hla : la0.size = 320)
@@ -185,7 +188,7 @@ theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Me
     (hq : st.codes.block.ptr = Int32.ofNat Q) (hql : st.codes.len = Int32.ofNat 1450)
     (hFr : Framed Q 0 1450 Fr) (hF : 2 ^ 16 < F) :
     Reaches F («core:deflate/core:deflate/InflateState::load_fixed_tables» st) (Tbl Q 1450 (fun _ => none) Fr)
-      (FixPost st la0 wa0 Q Fr) := by
+      (fun r mem => FixedTabs st r.2 Q mem ∧ Fr mem) := by
   rw [fixed_eq]
   refine Reaches.bind_yields (fill_yields st la0 hl hla 0 144 8 _ rfl (by omega) F (by omega) _) (fun _ _ => trivial) ?_
   refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillL_size, hla]) 144 112 9 _ rfl (by omega) F (by omega) _)
@@ -249,8 +252,8 @@ theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Me
   · omega
   · omega
   · exact absurd ⟨hok2, .inl hz2⟩ hbad
-  exact ⟨_, mem', rfl, workArr (distLa la0) 0 (cntOf (distLa la0) 0 32)
-    (workArr (litLa la0) 0 (cntOf (litLa la0) 0 288) wa0 288) 32, by rw [workArr_size, workArr_size, hwa],
-    by unfold withArrs; rfl, hC, hCd, hmd.2.2.2.2.2, hmd.1, hmd.2.1, hmd.2.2.1, hmd.2.2.2.1, hmd.2.2.2.2.1⟩
+  exact ⟨_, mem', rfl, ⟨la0, wa0, workArr (distLa la0) 0 (cntOf (distLa la0) 0 32)
+    (workArr (litLa la0) 0 (cntOf (litLa la0) 0 288) wa0 288) 32, hla, by rw [workArr_size, workArr_size, hwa],
+    by unfold setTabs withArrs; rfl, hC, hCd, hmd.2.2.2.2.2, hmd.2.2.2.1⟩, hmd.2.2.2.2.1⟩
 
 end TranslatedInflateDynamic

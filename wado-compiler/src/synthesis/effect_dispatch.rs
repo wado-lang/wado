@@ -900,10 +900,13 @@ fn build_dispatch_wrapper_function(
         }
     } else if is_resource
         && let Some(cm_name) = op.cm_name.as_deref().or_else(|| {
-            // A drop of a resource no host implements binds no import, but
+            // The release of a resource no host implements binds no import, but
             // `cm_binding` ends it with the guest value it holds.
-            (op_name == "drop" && type_table.borrow().is_hostless_resource(effect.def()))
-                .then_some(RESOURCE_DROP)
+            (op_name == "drop"
+                && type_table
+                    .borrow()
+                    .is_droppable_hostless_resource(effect.def()))
+            .then_some(RESOURCE_DROP)
         })
     {
         let placeholder_call = build_resource_fallback_call(
