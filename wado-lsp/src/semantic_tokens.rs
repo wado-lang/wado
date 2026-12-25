@@ -745,6 +745,7 @@ fn classify_ident(tokens: &[Token], index: usize, ast_spans: &AstSpans) -> (u32,
             | TokenKind::Enum
             | TokenKind::Variant
             | TokenKind::Trait
+            | TokenKind::Interface
             | TokenKind::Type
             | TokenKind::Flags
             | TokenKind::Resource
@@ -1159,6 +1160,15 @@ mod tests {
         let src = "fn run() {\n    let b = ns::Opt::<i32>::None;\n}\n";
         let tokens = compute(src, None);
         assert_eq!(kind_of(&tokens, src, 1, "Opt"), token_type::TYPE);
+    }
+
+    /// Without the semantics a declaration's keyword says what its name is.
+    #[test]
+    fn an_interface_declares_a_type() {
+        let src = "interface Log {}\ninterface from {}\n";
+        let tokens = compute(src, None);
+        assert_eq!(kind_of(&tokens, src, 0, "Log"), token_type::TYPE);
+        assert_eq!(kind_of(&tokens, src, 1, "from"), token_type::TYPE);
     }
 
     /// `Output` names an associated type in `Builder<Output = T>` and in
