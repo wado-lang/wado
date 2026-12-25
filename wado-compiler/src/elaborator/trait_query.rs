@@ -3714,67 +3714,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             met: true,
             open: IndexSet::default(),
         };
-<<<<<<< HEAD
-        // The bound's own arguments pick its impl: `Mix<String, Out = B>` is
-        // checked against `impl Mix<String>`, not whichever the trait's impls
-        // agree on, which is nothing when they differ.
-        let trait_args = self.bound_args_on(bound, trait_, type_arg, self_binding);
-        for constraint in &bound.assoc_types {
-            let registered = self.tysys.type_table.borrow_mut().answer_projection(
-                type_arg,
-                &trait_,
-                trait_args.as_deref(),
-                &constraint.name,
-                &[],
-            );
-            let Some(expected) = self.equality_requirement(&constraint.ty, self_binding) else {
-                continue;
-            };
-            let undecided = self.tysys.type_table.borrow().contains_undecided(expected);
-            let instance = registered
-                .or_else(|| self.concrete_reflect_assoc_type(type_arg, trait_, &constraint.name));
-            let (expected_name, actual) = match instance {
-                // A variable the requirement spells settles later, and the
-                // requirement is held to the answer then.
-                Some(_) if undecided => {
-                    let written =
-                        self.under_self_binding(self_binding, |e| e.written_bound_args(bound));
-                    self.infer_holes
-                        .require(Obligation::Projection(ProjectionLink {
-                            owner: type_arg,
-                            each_element: false,
-                            target: expected,
-||||||| 4d0464ba83c
-        // The bound's own arguments pick its impl: `Mix<String, Out = B>` is
-        // checked against `impl Mix<String>`, not whichever the trait's impls
-        // agree on, which is nothing when they differ.
-        let trait_args = self.bound_args_on(bound, trait_, type_arg, self_binding);
-        for constraint in &bound.assoc_types {
-            let registered = self.tysys.type_table.borrow_mut().answer_projection(
-                type_arg,
-                &trait_,
-                trait_args.as_deref(),
-                &constraint.name,
-                &[],
-            );
-            let Some(expected) = self.equality_requirement(&constraint.ty, self_binding) else {
-                continue;
-            };
-            let undecided = self.tysys.type_table.borrow().contains_undecided(expected);
-            let instance = registered
-                .or_else(|| self.concrete_reflect_assoc_type(type_arg, trait_, &constraint.name));
-            let actual = match instance {
-                // A variable the requirement spells settles later, and the
-                // requirement is held to the answer then.
-                Some(_) if undecided => {
-                    let written =
-                        self.under_self_binding(self_binding, |e| e.written_bound_args(bound));
-                    self.infer_holes
-                        .require(Obligation::Projection(ProjectionLink {
-                            owner: type_arg,
-                            each_element: false,
-                            target: expected,
-=======
         for (at, member) in bound.members.iter().enumerate() {
             let name = &member.name;
             let instances = self.declaring_instances(subject, &bound.trait_, name);
@@ -3803,7 +3742,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         }
                         let member = MemberOf {
                             subject,
->>>>>>> origin/main
                             trait_,
                             trait_name: &bound.written,
                             assoc: name,
@@ -3818,63 +3756,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         }
                     }
                 }
-<<<<<<< HEAD
-                // A reference is not its referent: `from_iter` pushes the
-                // items it is handed.
-                Some(actual) if expected == actual || !self.decides_equality(expected, actual) => {
-                    continue;
-                }
-                Some(actual) => self
-                    .tysys
-                    .type_table
-                    .borrow()
-                    .names_for_mismatch(expected, actual),
-                None if undecided => continue,
-                // No instance answers: a parameter's member is what the bounds
-                // in force say, and no other type where they say none.
-                None => match self.assoc_in_force(type_arg, bound, &constraint.name, expected) {
-                    Some(actual) => (self.tysys.type_table.borrow().name(expected), actual),
-                    None => continue,
-                },
-            };
-            let type_name = self.tysys.type_table.borrow().name(type_arg);
-            let _ = self.emit(TypeError::AssocTypeBoundNotSatisfied {
-                type_name,
-                trait_name: bound.written_name(),
-                assoc_name: constraint.name.clone(),
-                expected: expected_name,
-                actual,
-                span,
-            });
-||||||| 4d0464ba83c
-                // A reference is not its referent: `from_iter` pushes the
-                // items it is handed.
-                Some(actual) if expected == actual || !self.decides_equality(expected, actual) => {
-                    continue;
-                }
-                Some(actual) => self.tysys.type_table.borrow().name(actual),
-                None if undecided => continue,
-                // No instance answers: a parameter's member is what the bounds
-                // in force say, and no other type where they say none.
-                None => match self.assoc_in_force(type_arg, bound, &constraint.name, expected) {
-                    Some(actual) => actual,
-                    None => continue,
-                },
-            };
-            let tt = self.tysys.type_table.borrow();
-            let (type_name, expected_name) = (tt.name(type_arg), tt.name(expected));
-            drop(tt);
-            let _ = self.emit(TypeError::AssocTypeBoundNotSatisfied {
-                type_name,
-                trait_name: bound.written_name(),
-                assoc_name: constraint.name.clone(),
-                expected: expected_name,
-                actual,
-                span,
-            });
-=======
             }
->>>>>>> origin/main
         }
         held
     }
@@ -3928,7 +3810,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return true;
         }
         let tt = self.tysys.type_table.borrow();
-        let (type_name, expected, actual) = (tt.name(subject), tt.name(expected), tt.name(actual));
+        let type_name = tt.name(subject);
+        let (expected, actual) = tt.names_for_mismatch(expected, actual);
         drop(tt);
         let _ = self.emit(TypeError::AssocTypeBoundNotSatisfied {
             type_name,

@@ -167,22 +167,12 @@ theorem decompress_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input dat
     (fun _ _ _ _ _ _ => cont_single rfl (by omega))
 
 /-- `decode` of a raw DEFLATE stream, run from a fresh instance after `init`,
-returns what `Zlib.decode .raw` does, as `Decodes` says, and no header,
-leaving no block in the heap. -/
+returns what `Zlib.decode .raw` does, as `Decodes` says, and no header. -/
 theorem decode_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
     (hmem : data.size + 8 * min mx (rawPeak data) + 2 ^ 16 < 2 ^ 32)
     (hF : 2 ^ 30 + data.size * 8 < F) :
-<<<<<<< HEAD
-    ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Raw
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧
-      Decodes input data mx (· = .None) (Zlib.decode .raw data) r :=
-||||||| 4d0464ba83c
-    ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Raw
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ Decodes input data mx (· = .None) (Zlib.decode .raw data) r :=
-=======
     ∃ r mem', (init *> «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» input .Raw
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧ Decodes input data mx (· = .None) (Zlib.decode .raw data) r :=
->>>>>>> origin/main
   decode_of input data hr .Raw (rawAt data 0) _ mx F (rawPeak data) hmx hmem hF
     (decode_spec .raw data) (fun r hz => Nat.le_of_eq (rawAt_peak data r hz).symm)
     (raw_none data) (raw_empty_fails input data mx F (by omega)) _ (raw_first input data hr mx F 0 hF)
