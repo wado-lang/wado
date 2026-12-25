@@ -172,22 +172,9 @@ fn get_header(headers: &Headers, name: FieldName) -> Option<String> with Fields 
     return Option::Some(String::from_utf8_lossy(values[0]));
 }
 
-/// wasmtime v43 typically leaves the authority unset for incoming HTTP/1.1
-/// requests since the host travels in the Host header. Fall back to it.
-fn resolve_authority(request: &Request) -> String with Request {
-    if let Some(a) = request.get_authority() && !a.is_empty() {
-        return a;
-    }
-    let h = request.get_headers();
-    return match get_header(&h, "host") {
-        Some(host) => host,
-        null => "",
-    };
-}
-
 fn parse_url(request: &Request) -> Url with Request {
     let scheme = scheme_name(request.get_scheme());
-    let authority = resolve_authority(request);
+    let authority = request.get_authority().unwrap_or("");
     return Url::from_parts(scheme, authority, request.get_path_with_query(), null);
 }
 

@@ -13,6 +13,9 @@ use futures::Stream;
 use futures::StreamExt as _;
 use futures::future::{Either, poll_fn, select};
 use futures::stream::FuturesUnordered;
+use http::Version;
+use http::header::HOST;
+use http::uri::{Authority, Scheme};
 use http_body::{Body as _, Frame};
 use http_body_util::BodyExt as _;
 use http_body_util::Full;
@@ -663,6 +666,29 @@ async fn before_deadline<F: Future>(
     Some(fut.await)
 }
 
+/// The authority a request names: its target's own, or else its `Host`. The
+/// error is why the request must be answered with a 400 (RFC 9112, section 3.2).
+/// `None` is an HTTP/1.0 or HTTP/2 request that names neither.
+fn target_authority(parts: &http::request::Parts) -> Result<Option<Authority>, &'static str> {
+    let mut hosts = parts.headers.get_all(HOST).iter();
+    let host = hosts
+        .next()
+        .map(|host| {
+            Authority::try_from(host.as_bytes())
+                .ok()
+                .filter(|host| !host.as_str().contains('@'))
+                .ok_or("invalid Host header")
+        })
+        .transpose()?;
+    if hosts.next().is_some() {
+        return Err("more than one Host header");
+    }
+    if host.is_none() && parts.version == Version::HTTP_11 {
+        return Err("missing Host header");
+    }
+    Ok(parts.uri.authority().cloned().or(host))
+}
+
 /// Convert a hyper request into a job, run it on a worker, and render the
 /// outcome. One deadline covers the whole path to the response head, and
 /// leaving here drops `resp_rx`, which ends a handler still producing it.
@@ -672,11 +698,18 @@ async fn dispatch_request(
     req: HyperRequest<hyper::body::Incoming>,
 ) -> Result<HyperResponse<StreamingBody>> {
     let (parts, body) = req.into_parts();
+    let authority = match target_authority(&parts) {
+        Ok(authority) => authority,
+        Err(reason) => return Ok(error_response(400, reason.to_string())),
+    };
     let body = body.map_err(HttpError::from);
     let http_req = http::Request::from_parts(parts, body);
     // The hooks decide header policy only, and the Wado hooks change nothing
     // but outgoing requests, so the defaults give the same answer here.
-    let (wasi_req, io) = WasiRequest::from_http(wasmtime_wasi_http::default_hooks(), http_req);
+    let (mut wasi_req, io) = WasiRequest::from_http(wasmtime_wasi_http::default_hooks(), http_req);
+    wasi_req.authority = authority;
+    // The listener serves cleartext only.
+    wasi_req.scheme.get_or_insert(Scheme::HTTP);
 
     let (resp_tx, resp_rx) = oneshot::channel::<HandlerOutcome>();
     let job = RequestJob {
