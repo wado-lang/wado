@@ -28,6 +28,7 @@ mod layout;
 mod normalization;
 mod reduction;
 mod region;
+mod signal;
 mod window;
 
 use std::fmt::Write;
@@ -3552,6 +3553,7 @@ fn cases() -> Vec<(String, Spec)> {
     normalization::cases(&mut add);
     reduction::cases(&mut add);
     region::cases(&mut add);
+    signal::cases(&mut add);
     window::cases(&mut add);
 
     cases

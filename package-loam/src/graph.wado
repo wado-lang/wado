@@ -623,9 +623,11 @@ pub fn unread_element(name: &String, dtype: &String) -> String {
     return `${*name}: a ${*dtype} tensor, and the build reads its values`;
 }
 
-/// The float operands of `op` that its output's extents follow from.
+/// The float operands of `op` that its output's extents, or which elements it
+/// reads, follow from.
 fn shaping_operands(op: OnnxOp) -> List<i32> {
     return match op {
+        _::MelWeightMatrix => [3, 4],
         _::Resize => [1, 2],
         _::Upsample => [1],
         _ => [],
