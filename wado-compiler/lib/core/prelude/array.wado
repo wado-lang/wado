@@ -9,13 +9,10 @@ use {
     Default,
     Eq,
     Ord,
-    Ref,
-    RefMut,
-    IndexValue,
+    Index,
+    IndexMut,
     IndexAssign,
     IndexSwap,
-    IndexRef,
-    IndexRefMut,
     Display,
     Inspect,
     Copyable,
@@ -140,17 +137,21 @@ impl<affine T> IntoIterator for &Array<T> {
     }
 }
 
-impl<T> IndexValue<i32> for Array<T> {
+impl<affine T> Index<i32> for Array<T> {
     type Output = T;
 
-    fn index_value(&self, index: i32) -> Self::Output {
-        return builtin::array_get_value(self, index);
+    fn index(&self, index: i32) -> &T {
+        yield builtin::array_get_ref(self, index);
+    }
+}
+
+impl<affine T> IndexMut<i32> for Array<T> {
+    fn index_mut(&mut self, index: i32) -> &mut T {
+        yield builtin::array_get_ref_mut(self, index);
     }
 }
 
 impl<affine T> IndexAssign<i32> for Array<T> {
-    type Output = T;
-
     fn index_assign(&mut self, index: i32, value: Self::Output) {
         builtin::array_set(self, index, move value);
     }
@@ -165,35 +166,19 @@ impl<affine T> IndexSwap<i32> for Array<T> {
     }
 }
 
-impl<affine T: Ref> IndexRef<i32> for Array<T> {
-    type Output = T;
-
-    fn index_ref(&self, index: i32) -> &T {
-        return builtin::array_get_ref(self, index);
-    }
-}
-
-impl<affine T: RefMut> IndexRefMut<i32> for Array<T> {
-    type Output = T;
-
-    fn index_ref_mut(&mut self, index: i32) -> &mut T {
-        return builtin::array_get_ref_mut(self, index);
-    }
-}
-
-impl<T> IndexValue<RangeExclusive<i32>> for Array<T> {
+impl<T> Index<RangeExclusive<i32>> for Array<T> {
     type Output = Slice<T>;
 
-    fn index_value(&self, range: RangeExclusive<i32>) -> Slice<T> {
-        return self.slice(range.start, range.end);
+    fn index(&self, range: RangeExclusive<i32>) -> &Slice<T> {
+        yield &self.slice(range.start, range.end);
     }
 }
 
-impl<T> IndexValue<RangeInclusive<i32>> for Array<T> {
+impl<T> Index<RangeInclusive<i32>> for Array<T> {
     type Output = Slice<T>;
 
-    fn index_value(&self, range: RangeInclusive<i32>) -> Slice<T> {
-        return self.slice(range.start, range.end + 1);
+    fn index(&self, range: RangeInclusive<i32>) -> &Slice<T> {
+        yield &self.slice(range.start, range.end + 1);
     }
 }
 

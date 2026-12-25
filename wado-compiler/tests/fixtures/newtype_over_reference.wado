@@ -95,15 +95,14 @@ test "a newtype over a reference to a list is indexed and walked as the list" {
 type Offset = &List<i32>;
 type Appender = &mut List<i32>;
 
-impl IndexValue<i32> for Offset {
+impl Index<i32> for Offset {
     type Output = i32;
-    fn index_value(&self, index: i32) -> i32 {
-        return 100 + index;
+    fn index(&self, index: i32) -> &i32 {
+        yield &(100 + index);
     }
 }
 
 impl IndexAssign<i32> for Appender {
-    type Output = i32;
     fn index_assign(&mut self, index: i32, value: i32) {
         self.push(index + value);
     }

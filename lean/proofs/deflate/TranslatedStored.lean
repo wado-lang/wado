@@ -153,7 +153,7 @@ theorem chunk_write {β : Type} (out : Bytes) (A : List UInt8) (hA : Filled out 
         (Wado.cast (Int32.ofNat len)) >>= fun y =>
       «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u16>» y.snd
         (Wado.cast (Int32.ofNat len ^^^ Int32.ofNat 65535)) >>= fun y =>
-      «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<core:prelude/range.wado/RangeExclusive<i32>>::index_value»
+      «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<core:prelude/range.wado/RangeExclusive<i32>>::index»
         input { start := Int32.ofNat p, «end» := Int32.ofNat (p + len) } >>= fun s =>
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>::extend_from_slice» y.snd s >>= k) b H := by
   have hxs : (bytesOf x).size = x.length := bytesOf_size x

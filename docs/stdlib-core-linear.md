@@ -80,9 +80,9 @@ The `U` whose bytes start at `offset`, little-endian, at any alignment.
 
 ##### `fn drop(self)`
 
-#### `impl IndexValue<i32> for ListView<T>`
+#### `impl Index<i32> for ListView<T>`
 
-##### `fn index_value(&self, index: i32) -> Self::Output`
+##### `fn index(&self, index: i32) -> &T`
 
 ### `pub affine struct LinearArray<T: AnyBits>`
 
@@ -225,9 +225,13 @@ so the host fills them side by side rather than one after another.
 Copies `source[from..<from + count]`, bytes of the memory64 memory, to
 `self[at..<at + count]`.
 
-#### `impl IndexValue<i32> for LinearArray<T>`
+#### `impl Index<i32> for LinearArray<T>`
 
-##### `fn index_value(&self, index: i32) -> Self::Output`
+##### `fn index(&self, index: i32) -> &T`
+
+#### `impl IndexMut<i32> for LinearArray<T>`
+
+##### `fn index_mut(&mut self, index: i32) -> &mut T`
 
 #### `impl IndexAssign<i32> for LinearArray<T>`
 

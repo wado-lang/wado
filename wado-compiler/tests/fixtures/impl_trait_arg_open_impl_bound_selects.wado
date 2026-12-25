@@ -44,19 +44,19 @@ impl<T: B> Put<T> for X {
     }
 }
 
-impl<I: A> IndexValue<I> for X {
+impl<I: A> Index<I> for X {
     type Output = String;
 
-    fn index_value(&self, index: I) -> String {
-        return `[${index.a()}]`;
+    fn index(&self, index: I) -> &String {
+        yield &`[${index.a()}]`;
     }
 }
 
-impl<J: B> IndexValue<J> for X {
+impl<J: B> Index<J> for X {
     type Output = String;
 
-    fn index_value(&self, index: J) -> String {
-        return `[${index.b()}]`;
+    fn index(&self, index: J) -> &String {
+        yield &`[${index.b()}]`;
     }
 }
 

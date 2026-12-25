@@ -1,8 +1,7 @@
 // `for let r of &xs` binds `let repr = &xs.repr` for the iterator. Once SROA
 // splits `xs`, that is `let repr = &$sroa_xs_repr`, a reference to a local the
 // `push` loop reassigns. Nothing reassigns it between the binding and its one
-// read, so copy_prop forwards it as it forwards `&xs.repr`, and the iterator is
-// split into locals rather than allocated.
+// read, so the iterator is split into locals rather than allocated.
 
 fn crosses(n: i32) -> bool {
     let mut evens: List<i32> = [];
@@ -33,6 +32,6 @@ test {
 __DATA__
 {
     "test": {},
-    "wir_pass": {"O2": ["nir/copy_prop"]},
+    "wir_pass": {"O2": ["nir/let_block_flatten", "nir/sroa"]},
     "wir_not_expect:O2": ["SliceRefIter"]
 }

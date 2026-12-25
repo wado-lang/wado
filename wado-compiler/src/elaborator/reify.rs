@@ -69,7 +69,7 @@ use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
 };
 use crate::elaborator::trait_query::trait_sig_of_with;
-use crate::elaborator::types::{VarRef, newtype_member_owner, scoped_writes};
+use crate::elaborator::types::{VarRef, newtype_member_owner};
 use crate::elaborator::util::{
     BoundValue, bound_value, constant_pattern_site, float_limit_pattern, literal_pattern,
     lower_instance_pattern, parse_i128_literal, parse_u128_literal, range_bound, range_pattern,
@@ -90,7 +90,6 @@ use crate::name::{
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
-use crate::source_place::{Write, landing_subscripts};
 use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
@@ -234,57 +233,6 @@ impl WritePlace {
             Self::Place(target) => tir::assign(target, value, span),
         }
     }
-}
-
-/// An element a write reaches through a copy, read into `temp` ahead of the
-/// write and stored back after it (WEP: Writable References).
-pub(crate) struct ScopedElement {
-    temp: u32,
-    /// The element whose temp holds this one's container, as `$held.items` in
-    /// `k[0].items[1]`.
-    within: Option<u32>,
-    /// Binds the container's subscripts, the key and `temp`.
-    prefix: Vec<TirStmt>,
-    /// `container[key] = temp`.
-    store: TirStmt,
-}
-
-/// Move onto `stmts` the prefix of the element held in `temp`, after those of
-/// the elements it is held within. Whether `temp` holds one of `elements`.
-fn take_held_prefix(elements: &mut [ScopedElement], temp: u32, stmts: &mut Vec<TirStmt>) -> bool {
-    let Some(at) = elements.iter().position(|e| e.temp == temp) else {
-        return false;
-    };
-    if let Some(outer) = elements[at].within {
-        take_held_prefix(elements, outer, stmts);
-    }
-    stmts.append(&mut elements[at].prefix);
-    true
-}
-
-/// The stores of `elements`, each after those of the elements held within it,
-/// which write into its temp.
-fn stores_inner_first(elements: Vec<ScopedElement>) -> Vec<TirStmt> {
-    fn visit(elements: &[ScopedElement], at: usize, order: &mut Vec<usize>) {
-        let temp = elements[at].temp;
-        for (inner, element) in elements.iter().enumerate().skip(at + 1) {
-            if element.within == Some(temp) {
-                visit(elements, inner, order);
-            }
-        }
-        order.push(at);
-    }
-    let mut order = Vec::with_capacity(elements.len());
-    for (at, element) in elements.iter().enumerate() {
-        if element.within.is_none() {
-            visit(&elements, at, &mut order);
-        }
-    }
-    let mut stores: Vec<Option<TirStmt>> = elements.into_iter().map(|e| Some(e.store)).collect();
-    order
-        .into_iter()
-        .map(|at| stores[at].take().expect("each element is stored once"))
-        .collect()
 }
 
 /// One step from a value into the part of it a sub-pattern matches.
@@ -524,12 +472,6 @@ pub(crate) struct Reify<'a> {
     /// once per impl and once in the trait's frame, so the counter starts over
     /// with each walk. See [`Self::reify_tuple_for_of`].
     pub(crate) tuple_overlay_visits: IndexMap<AstId, usize>,
-    /// The subscripts the call being reified takes as a scoped `&mut`: an
-    /// argument `&mut xs[i]` or a `&mut self` receiver `xs[i]` whose element
-    /// the container hands out only as a copy.
-    pub(crate) scoped_subscripts: IndexSet<AstId>,
-    /// What [`Self::scoped_subscripts`] read so far, for the call to store back.
-    pub(crate) scoped_elements: Vec<ScopedElement>,
     /// The steps from the scrutinee to the sub-pattern being reified, each
     /// with whether it was taken through a `&mut`.
     pub(crate) pattern_path: Vec<(PathStep, bool)>,
@@ -672,8 +614,6 @@ impl<'a> Reify<'a> {
 
             tuple_overlay_stack: Vec::new(),
             tuple_overlay_visits: IndexMap::default(),
-            scoped_subscripts: IndexSet::default(),
-            scoped_elements: Vec::new(),
             pattern_path: Vec::new(),
             in_arm_pattern: false,
             arm_through_mut: false,
@@ -2488,7 +2428,11 @@ impl<'a> Reify<'a> {
                     .value
                     .as_ref()
                     .map(|e| self.reify_expr(e, ctx, Some(ctx.return_type)));
-                TirStmt::new(TirStmtKind::Return { value }, ret_stmt.span)
+                let kind = match (ret_stmt.keyword, value) {
+                    (ast::ReturnKeyword::Yield, Some(value)) => TirStmtKind::Yield { value },
+                    (_, value) => TirStmtKind::Return { value },
+                };
+                TirStmt::new(kind, ret_stmt.span)
             }
             ast::Stmt::TaskReturn(tr_stmt) => {
                 let expected = ctx.task_return_type;
@@ -3038,29 +2982,20 @@ impl<'a> Reify<'a> {
                     span,
                 )
             }
-            ast::Expr::MethodCall(method_call) => self.storing_back(
-                Some(&method_call.receiver),
-                &method_call.args,
-                ctx,
-                |this, ctx| this.reify_method_call(method_call, ctx, recorded_type),
-            ),
+            ast::Expr::MethodCall(method_call) => {
+                self.lending_place(expr, recorded_type, |this, call_type| {
+                    this.reify_method_call(method_call, ctx, call_type)
+                })
+            }
             ast::Expr::Binary(binary) => self.reify_binary(binary, ctx, recorded_type),
             // The profile measured the author's `cold_path()` and marks its
             // region by what it found.
             ast::Expr::Call(call) if self.overridden(call.id) => {
                 TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, call.span)
             }
-            ast::Expr::Call(call) => {
-                // A case holds its payload past the expression, so no point is
-                // late enough to store one back.
-                let constructs_case = self.ann_wrapped_case(call.id).is_some()
-                    || matches!(&call.callee, ast::Expr::Ident(ident)
-                        if self.ann_case_owner(ident.id).is_some());
-                let args: &[ast::Expr] = if constructs_case { &[] } else { &call.args };
-                self.storing_back(None, args, ctx, |this, ctx| {
-                    this.reify_call(call, ctx, recorded_type)
-                })
-            }
+            ast::Expr::Call(call) => self.lending_place(expr, recorded_type, |this, call_type| {
+                this.reify_call(call, ctx, call_type)
+            }),
             ast::Expr::Match(match_expr) => self.reify_match_expr(
                 match_expr,
                 ctx,
@@ -3088,8 +3023,8 @@ impl<'a> Reify<'a> {
             }
             ast::Expr::ComparisonChain(chain) => self.reify_comparison_chain(chain, ctx),
             ast::Expr::StaticMethodCall(static_call) => {
-                self.storing_back(None, &static_call.args, ctx, |this, ctx| {
-                    this.reify_static_method_call(static_call, ctx, recorded_type)
+                self.lending_place(expr, recorded_type, |this, call_type| {
+                    this.reify_static_method_call(static_call, ctx, call_type)
                 })
             }
             ast::Expr::LabeledBlock(lb) => {
@@ -3963,13 +3898,11 @@ impl<'a> Reify<'a> {
     /// ```text
     /// $for_of: { let $c = &mut c; let mut $i = 0;
     ///     loop { if !($i < $c.len()) break;
-    ///         let mut $t = $c[$i];
-    ///         $turn: { match &mut $t { v => body } }
-    ///         $c[$i] = $t; $i += 1; } }
+    ///         $turn: { let v = &mut $c[$i]; body }
+    ///         $i += 1; } }
     /// ```
     ///
-    /// `continue` breaks `$turn`, and every other jump out of the body
-    /// assigns `$t` back before it leaves.
+    /// `continue` breaks `$turn`, which the element is lent to.
     fn reify_index_walk(
         &mut self,
         for_of: &ast::ForOfStmt,
@@ -4000,15 +3933,14 @@ impl<'a> Reify<'a> {
         let in_range = binary(TirBinaryOp::Lt, index.clone(), len, TypeTable::BOOL);
         let mut turn = vec![break_unless(in_range, span, span)];
 
-        let (_, held, store) = self.hold_element(
-            container,
-            index.clone(),
-            &walk.read,
-            walk.write,
-            walk.read.return_type,
+        let receiver = self.adjust_operator_receiver(container, &walk.lend, ctx);
+        let lent = build_tir_method_call(
+            receiver,
+            walk.lend.function_ref,
+            vec![],
+            vec![CallArg::new(index.clone(), false)],
+            walk.item_type,
             span,
-            ctx,
-            &mut turn,
         );
 
         let turn_label = for_body_label(ctx.fresh_serial());
@@ -4025,12 +3957,8 @@ impl<'a> Reify<'a> {
             );
             (pattern, self.reify_block(&for_of.body, &mut scope, None))
         };
-        let lent = mut_ref_expr(held, walk.item_type, span);
         let body_type = body.tail_expr().map_or(TypeTable::UNIT, |e| e.type_id);
         let body = TirExpr::new(TirExprKind::Block(body), body_type, span);
-        // A `let` rather than a match arm binds the loop variable: the
-        // write-back pass refuses a pattern binding that holds a copied
-        // element past the reference, which the turn's store covers here.
         let bound = match pattern {
             TirPattern::Binding {
                 name,
@@ -4068,21 +3996,13 @@ impl<'a> Reify<'a> {
                 span,
             )],
         };
-        let mut turn_block = TirBlock::new(bound, span);
-        store_at_exits(
-            &mut turn_block,
-            Some(&turn_label),
-            std::slice::from_ref(&store),
-            ctx,
-        );
         turn.push(TirStmt::new(
             TirStmtKind::LabeledBlock {
                 label: turn_label,
-                block: turn_block,
+                block: TirBlock::new(bound, span),
             },
             span,
         ));
-        turn.push(store);
         turn.push(TirStmt::new(
             TirStmtKind::Expr(assign(
                 index.clone(),
@@ -4647,7 +4567,7 @@ impl<'a> Reify<'a> {
                 expr,
                 span: elem_span,
             } => {
-                let (scrutinee, elements) = self.reify_scrutinee(expr, ctx);
+                let scrutinee = self.reify_expr(expr, ctx, None);
                 let scrutinee = self.probe_expr(ProbeSite::Around, expr.id(), scrutinee);
                 let scrutinee_type = scrutinee.type_id;
                 let (tir_pattern, held) =
@@ -4700,8 +4620,7 @@ impl<'a> Reify<'a> {
                         Vec::new(),
                     ),
                 ];
-                let matched =
-                    self.match_storing_back(scrutinee, elements, arms, match_type, span, ctx);
+                let matched = self.match_storing_back(scrutinee, arms, match_type, span, ctx);
                 TirStmt::new(TirStmtKind::Expr(matched), span)
             }
             ast::ConditionElement::Expr(expr) => {
@@ -5704,28 +5623,16 @@ impl<'a> Reify<'a> {
         hoist_block(literal, base_binding)
     }
 
-    /// `write` in a `Block` that reads the `elements` it writes through, then
-    /// runs `prelude`, what the rest of its place reads once, and stores the
-    /// elements back after it. With neither the flat write is returned
-    /// unchanged, so pure targets (`x += 1`, `g += 1`) keep their WIR shape.
-    fn wrap_write(
-        mut prelude: Vec<TirStmt>,
-        mut elements: Vec<ScopedElement>,
-        write: TirExpr,
-        span: Span,
-    ) -> TirExpr {
-        if prelude.is_empty() && elements.is_empty() {
+    /// `write` in a `Block` that first runs `prelude`, what its place reads
+    /// once. With none the flat write is returned unchanged, so pure targets
+    /// (`x += 1`, `g += 1`) keep their WIR shape.
+    fn wrap_write(mut prelude: Vec<TirStmt>, write: TirExpr, span: Span) -> TirExpr {
+        if prelude.is_empty() {
             return write;
         }
-        let mut stmts = Vec::new();
-        for element in &mut elements {
-            stmts.append(&mut element.prefix);
-        }
-        stmts.append(&mut prelude);
-        stmts.push(TirStmt::new(TirStmtKind::Expr(write), span));
-        stmts.extend(stores_inner_first(elements));
+        prelude.push(TirStmt::new(TirStmtKind::Expr(write), span));
         TirExpr::new(
-            TirExprKind::Block(TirBlock::new(stmts, span)),
+            TirExprKind::Block(TirBlock::new(prelude, span)),
             TypeTable::UNIT,
             span,
         )
@@ -5773,8 +5680,7 @@ impl<'a> Reify<'a> {
         ctx: &mut FunctionContext,
     ) -> TirExpr {
         let Some(dispatch) = self.index_read_dispatch(index_expr) else {
-            // Write-only `IndexAssign` type — annotate diagnosed the missing
-            // read; match its recovery shape.
+            // Annotate diagnosed the missing `Index`; match its recovery shape.
             return TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, span);
         };
         // Deref result type: the index expr's recorded type, peeling
@@ -5795,10 +5701,9 @@ impl<'a> Reify<'a> {
         span: Span,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        let (place, elements) =
-            self.holding_target(target, ctx, |this, ctx| this.reify_write_place(target, ctx));
+        let place = self.reify_write_place(target, ctx);
         let value = self.reify_expr(value, ctx, place.value_type());
-        Self::wrap_write(Vec::new(), elements, place.write(value, span), span)
+        place.write(value, span)
     }
 
     /// The place `target` names. An `IndexAssign` target replays the
@@ -5834,11 +5739,9 @@ impl<'a> Reify<'a> {
             let transposition = Transposition::of(assign).expect("annotate read a transposition");
             return self.reify_index_swap(&transposition, dispatch, span, ctx);
         }
-        let places: Vec<(WritePlace, Vec<ScopedElement>)> = targets
+        let places: Vec<WritePlace> = targets
             .iter()
-            .map(|target| {
-                self.holding_target(target, ctx, |this, ctx| this.reify_write_place(target, ctx))
-            })
+            .map(|target| self.reify_write_place(target, ctx))
             .collect();
         let value = self.reify_expr(&assign.value, ctx, None);
         let element_types = self
@@ -5875,7 +5778,7 @@ impl<'a> Reify<'a> {
             },
             span,
         )];
-        for ((place, elements), (name, index, type_id)) in places.into_iter().zip(bindings) {
+        for (place, (name, index, type_id)) in places.into_iter().zip(bindings) {
             let element = handed_on(TirExpr::new(
                 TirExprKind::Local { index, name },
                 type_id,
@@ -5884,8 +5787,10 @@ impl<'a> Reify<'a> {
             // Each target's write spans the target, which a diagnostic of it
             // points at.
             let at = place.span();
-            let write = Self::wrap_write(Vec::new(), elements, place.write(element, at), span);
-            stmts.push(TirStmt::new(TirStmtKind::Expr(write), span));
+            stmts.push(TirStmt::new(
+                TirStmtKind::Expr(place.write(element, at)),
+                span,
+            ));
         }
         TirExpr::new(
             TirExprKind::Block(TirBlock::new(stmts, span)),
@@ -6046,33 +5951,15 @@ impl<'a> Reify<'a> {
         };
         let span = compound.span;
 
-        // The elements an enclosing call holds are not this target's.
-        let outer_elements = std::mem::take(&mut self.scoped_elements);
         let ctx = &mut ctx.enter_scope();
-        let write = self.reify_compound_assign_body(compound, ctx, op, span);
-        self.scoped_elements = outer_elements;
-        write
-    }
-
-    /// Build the read + write of a compound assign.
-    fn reify_compound_assign_body(
-        &mut self,
-        compound: &ast::CompoundAssignExpr,
-        ctx: &mut FunctionContext,
-        op: TirBinaryOp,
-        span: Span,
-    ) -> TirExpr {
         // `recv[idx] OP= v` on an `IndexAssign` type: the read
         // (`*recv.index(idx)`) and the write (`recv.index_assign(idx, …)`) are
         // different methods built from the same reified receiver / subscript.
         if let ast::Expr::Index(index_expr) = &compound.target
             && let Some(dispatch) = self.ann_index_assign_dispatch(index_expr.id)
         {
-            let ((recv, index), elements) =
-                self.holding_target(&compound.target, ctx, |this, ctx| {
-                    let recv = this.reify_expr(&index_expr.expr, ctx, None);
-                    (recv, this.reify_expr(&index_expr.index, ctx, None))
-                });
+            let recv = self.reify_expr(&index_expr.expr, ctx, None);
+            let index = self.reify_expr(&index_expr.index, ctx, None);
             let mut prelude = Vec::new();
             let recv = self.lay_out_base(ctx, recv, "ca", &mut prelude);
             let index = self.hoist_once(ctx, index, "ca", &mut prelude);
@@ -6087,20 +5974,18 @@ impl<'a> Reify<'a> {
                 index: Box::new(index),
                 dispatch: Box::new(dispatch),
             };
-            return Self::wrap_write(prelude, elements, place.write(combined, span), span);
+            return Self::wrap_write(prelude, place.write(combined, span), span);
         }
 
         // Any other place is spelled twice, read and written, so what it
         // reads once is bound ahead and both spellings read the binding.
-        let (mut place, elements) = self.holding_target(&compound.target, ctx, |this, ctx| {
-            this.reify_expr(&compound.target, ctx, None)
-        });
+        let mut place = self.reify_expr(&compound.target, ctx, None);
         let mut prelude = Vec::new();
         self.lay_out(ctx, &mut place, hoist_place, "ca", &mut prelude);
         let rhs = self.reify_expr(&compound.value, ctx, Some(place.type_id));
         let combined = self.build_compound_combined(place.clone(), rhs, op, compound);
         let write = WritePlace::Place(place).write(combined, span);
-        Self::wrap_write(prelude, elements, write, span)
+        Self::wrap_write(prelude, write, span)
     }
 
     /// Reify the `?` postfix operator into the `Match` its operand type calls
@@ -6460,11 +6345,9 @@ impl<'a> Reify<'a> {
         bind_to_local(ctx, name, value, LetStorage::Planned, stmts)
     }
 
-    /// Reify an `expr[idx]` index expression into one of three shapes: a tuple
-    /// constant index becomes a `FieldAccess`, an `Index` dispatch becomes
-    /// `*receiver.index(idx)` (the record's `Ref(Output)` return type is what
-    /// signals the `Deref` wrap), and an `IndexValue` dispatch becomes
-    /// `receiver.index_value(idx)` with no wrap.
+    /// Reify an `expr[idx]` index expression: a tuple constant index becomes a
+    /// `FieldAccess`, and a dispatched one `*receiver.index(idx)` or
+    /// `*receiver.index_mut(idx)`.
     fn reify_index(
         &mut self,
         index: &ast::IndexExpr,
@@ -6532,22 +6415,9 @@ impl<'a> Reify<'a> {
         }
 
         // Operator-dispatch path: `operator_dispatch[index.id]` carries the
-        // resolved Index / IndexValue method and `needs_deref`. Shared with the
-        // compound-assign read via `build_index_read_from_dispatch`.
+        // resolved Index / IndexMut method. Shared with the compound-assign
+        // read via `build_index_read_from_dispatch`.
         if let Some(dispatch) = self.index_read_dispatch(index) {
-            if self.scoped_subscripts.contains(&index.id)
-                && let Some(assign) = self.ann_index_assign_dispatch(index.id)
-                && !self.is_affine_type(recorded_type)
-            {
-                return self.reify_scoped_element(
-                    index,
-                    receiver,
-                    dispatch,
-                    assign,
-                    recorded_type,
-                    ctx,
-                );
-            }
             let idx_expr = self.reify_expr(&index.index, ctx, None);
             let deref_type = self.tysys.index_deref_type(Some(recorded_type), &dispatch);
             let receiver = self.adjust_operator_receiver(receiver, &dispatch, ctx);
@@ -6563,177 +6433,34 @@ impl<'a> Reify<'a> {
         TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, index.span)
     }
 
-    /// Reify a call with `receiver` and `args`, storing back every element it
-    /// takes as a scoped `&mut`.
-    fn storing_back(
+    /// Reify the call `expr`, of type `recorded_type`, through `reify`, which
+    /// takes the type the callee hands over. A projection hands over a
+    /// reference to the place its call is.
+    fn lending_place(
         &mut self,
-        receiver: Option<&ast::Expr>,
-        args: &[ast::Expr],
-        ctx: &mut FunctionContext,
-        reify: impl FnOnce(&mut Self, &mut FunctionContext) -> TirExpr,
+        expr: &ast::Expr,
+        recorded_type: TypeId,
+        reify: impl FnOnce(&mut Self, TypeId) -> TirExpr,
     ) -> TirExpr {
-        let (call, elements) = self.holding_elements(receiver, args, ctx, reify);
-        if elements.is_empty() {
-            return call;
-        }
-        self.store_back_after(call, elements, ctx)
-    }
-
-    /// `reify`, with each element `receiver` and `args` take as a scoped
-    /// `&mut` held in a temp, for the caller to store back.
-    fn holding_elements(
-        &mut self,
-        receiver: Option<&ast::Expr>,
-        args: &[ast::Expr],
-        ctx: &mut FunctionContext,
-        reify: impl FnOnce(&mut Self, &mut FunctionContext) -> TirExpr,
-    ) -> (TirExpr, Vec<ScopedElement>) {
-        let subscripts = self.landing(scoped_writes(receiver, args));
-        self.holding(subscripts, ctx, reify)
-    }
-
-    /// `reify`, with each element the assignment target `target` projects
-    /// through held in a temp, for the caller to store back.
-    fn holding_target<T>(
-        &mut self,
-        target: &ast::Expr,
-        ctx: &mut FunctionContext,
-        reify: impl FnOnce(&mut Self, &mut FunctionContext) -> T,
-    ) -> (T, Vec<ScopedElement>) {
-        let subscripts = self.landing([Write::Assign(target)]);
-        self.holding(subscripts, ctx, reify)
-    }
-
-    /// The subscripts `writes` land in: a write behind a reference or a cell
-    /// an element holds lands in what it names, so no copy of the element is
-    /// held for it.
-    fn landing<'e>(&self, writes: impl IntoIterator<Item = Write<'e>>) -> Vec<&'e ast::IndexExpr> {
-        writes
-            .into_iter()
-            .flat_map(|write| {
-                landing_subscripts(write, &self.tysys.type_table.borrow(), |id| {
-                    self.ann_expression_types(id)
-                })
-            })
-            .collect()
-    }
-
-    /// `reify`, with each element of `subscripts` a write reaches through a
-    /// copy held in a temp, for the caller to store back.
-    fn holding<'e, T>(
-        &mut self,
-        subscripts: impl IntoIterator<Item = &'e ast::IndexExpr>,
-        ctx: &mut FunctionContext,
-        reify: impl FnOnce(&mut Self, &mut FunctionContext) -> T,
-    ) -> (T, Vec<ScopedElement>) {
-        let scoped: IndexSet<AstId> = subscripts
-            .into_iter()
-            .filter(|index| self.ann_index_assign_dispatch(index.id).is_some())
-            .map(|index| index.id)
-            .collect();
-        if scoped.is_empty() {
-            return (reify(self, ctx), Vec::new());
-        }
-        let outer_subscripts = std::mem::replace(&mut self.scoped_subscripts, scoped);
-        let outer_elements = std::mem::take(&mut self.scoped_elements);
-        let reified = reify(self, ctx);
-        self.scoped_subscripts = outer_subscripts;
-        let elements = std::mem::replace(&mut self.scoped_elements, outer_elements);
-        (reified, elements)
-    }
-
-    /// A pattern's scrutinee, with the element a `&mut xs[i]` holds.
-    fn reify_scrutinee(
-        &mut self,
-        scrutinee: &ast::Expr,
-        ctx: &mut FunctionContext,
-    ) -> (TirExpr, Vec<ScopedElement>) {
-        self.holding_elements(None, std::slice::from_ref(scrutinee), ctx, |r, ctx| {
-            r.reify_expr(scrutinee, ctx, None)
-        })
-    }
-
-    /// `&mut container[index]` as a temp holding the element, which
-    /// [`Self::store_back_after`] stores back once the call returns.
-    fn reify_scoped_element(
-        &mut self,
-        index: &ast::IndexExpr,
-        container: TirExpr,
-        read: OperatorDispatch,
-        assign: OperatorDispatch,
-        element_type: TypeId,
-        ctx: &mut FunctionContext,
-    ) -> TirExpr {
-        let span = index.span;
-        let within = self
-            .tysys
-            .scoped_temp(&container)
-            .filter(|&temp| self.scoped_elements.iter().any(|e| e.temp == temp));
-        // The element is read from the container and stored back into it, so
-        // the container is laid out once for both to spell.
-        let mut prefix = Vec::new();
-        let container = self.lay_out_base(ctx, container, "scoped_container", &mut prefix);
-        let key = self.reify_expr(&index.index, ctx, None);
-        let key = self.hoist_once(ctx, key, "scoped_key", &mut prefix);
-        let (temp, held, store) = self.hold_element(
-            container,
-            key,
-            &read,
-            assign,
-            element_type,
-            span,
-            ctx,
-            &mut prefix,
+        let lends = self.tysys.call_lends(
+            expr,
+            |id| self.ann_method_dispatch(id)?.method_def,
+            |id| self.ann_static_method_dispatch(id)?.method_def,
         );
-        self.scoped_elements.push(ScopedElement {
-            temp,
-            within,
-            prefix,
-            store,
-        });
-        held
-    }
-
-    /// `let mut $t = container[key]`, which a `&mut` is taken of, and the
-    /// `container[key] = $t` that stores it back.
-    #[allow(clippy::too_many_arguments)]
-    fn hold_element(
-        &self,
-        container: TirExpr,
-        key: TirExpr,
-        read: &OperatorDispatch,
-        assign: OperatorDispatch,
-        element_type: TypeId,
-        span: Span,
-        ctx: &mut FunctionContext,
-        stmts: &mut Vec<TirStmt>,
-    ) -> (u32, TirExpr, TirStmt) {
-        let deref_type = self.tysys.index_deref_type(Some(element_type), read);
-        let read_receiver = self.adjust_operator_receiver(container.clone(), read, ctx);
-        let element = self.tysys.build_index_read_from_dispatch(
-            read_receiver,
-            key.clone(),
-            read.clone(),
-            deref_type,
-            span,
-        );
-        let (temp, held) = bind_mut(ctx, "held", element, LetStorage::Aliased, stmts);
-        ctx.address_taken_locals.insert(temp);
-        let store_receiver = self.adjust_operator_receiver(container, &assign, ctx);
-        let store = WritePlace::IndexAssign {
-            receiver: store_receiver,
-            index: Box::new(key),
-            dispatch: Box::new(assign),
-        }
-        .write(held.clone(), span);
-        // `index_value` hands out a value of its own, which only the store
-        // brings back, whatever instance the type parameter takes.
-        let store = if read.needs_deref {
-            self.store_if_replaced(held.type_id, store, span)
-        } else {
-            store
+        let Some(kind) = lends else {
+            return reify(self, recorded_type);
         };
-        (temp, held, TirStmt::new(TirStmtKind::Expr(store), span))
+        let reference = (self.tysys.type_table.borrow_mut()).make_ref_of(kind, recorded_type);
+        let call = reify(self, reference);
+        let span = call.span;
+        TirExpr::new(
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: Box::new(call),
+            },
+            recorded_type,
+            span,
+        )
     }
 
     /// `store`, writing back a held value of `held_type` read from the place
@@ -6764,83 +6491,6 @@ impl<'a> Reify<'a> {
             TypeTable::UNIT,
             span,
         )
-    }
-
-    /// `{ ..; let r = call; stores; r }`: the arguments up to the last scoped
-    /// element bound in order ahead of the call, each element read where its
-    /// argument stands, and each stored back once the call returns.
-    fn store_back_after(
-        &self,
-        mut expr: TirExpr,
-        mut elements: Vec<ScopedElement>,
-        ctx: &mut FunctionContext,
-    ) -> TirExpr {
-        let call = innermost_call(&mut expr);
-        let mut prefix = Vec::new();
-        let (callee, args, has_receiver): (Option<&mut TirExpr>, Vec<&mut TirExpr>, bool) =
-            match &mut call.kind {
-                TirExprKind::Call { args, .. } => {
-                    let has_receiver = args.receiver().is_some();
-                    (
-                        None,
-                        args.iter_mut().map(|arg| &mut arg.expr).collect(),
-                        has_receiver,
-                    )
-                }
-                TirExprKind::IndirectCall { callee, args } => {
-                    (Some(callee), args.iter_mut().collect(), false)
-                }
-                _ => unreachable!("only a call takes a scoped `&mut`"),
-            };
-        if let Some(callee) = callee {
-            let value = callee.take();
-            *callee = self.hoist_once(ctx, value, "scoped_callee", &mut prefix);
-        }
-        // An element a default read ahead of the call is in order already, and
-        // its argument may have been bound away from the place it holds.
-        let unread = |temp: u32| {
-            elements
-                .iter()
-                .any(|e| e.temp == temp && !e.prefix.is_empty())
-        };
-        let bound_ahead = args
-            .iter()
-            .rposition(|arg| self.tysys.scoped_temp(arg).is_some_and(unread))
-            .map_or(0, |last| last + 1);
-        for (position, arg) in args.into_iter().enumerate().take(bound_ahead) {
-            if let Some(temp) = self.tysys.scoped_temp(arg)
-                && take_held_prefix(&mut elements, temp, &mut prefix)
-            {
-                // What the argument projects past the held copy is read here
-                // too, ahead of the arguments after it.
-                let value = arg.take();
-                *arg = self.lay_out_base(ctx, value, "scoped_arg", &mut prefix);
-                continue;
-            }
-            let value = arg.take();
-            let is_receiver = has_receiver && position == 0;
-            *arg = self.bind_arg_ahead(ctx, value, is_receiver, "scoped_arg", &mut prefix);
-        }
-        assert!(
-            elements.iter().all(|e| e.prefix.is_empty()),
-            "every scoped element is an argument at or before the last"
-        );
-        let (span, type_id) = (call.span, call.type_id);
-        let returned = call.take();
-        let mut stmts = prefix;
-        if self.tysys.type_table.borrow().is_never(type_id) {
-            stmts.push(TirStmt::new(TirStmtKind::Expr(returned), span));
-        } else {
-            let result = bind_fresh(ctx, "scoped_result", returned, &mut stmts);
-            stmts.extend(stores_inner_first(elements));
-            stmts.push(TirStmt::new(TirStmtKind::Expr(handed_on(result)), span));
-        }
-        *call = TirExpr::new(
-            TirExprKind::Block(TirBlock::new(stmts, span)),
-            type_id,
-            span,
-        );
-        expr
     }
 
     /// Reify a closure expression from the capture analysis in
@@ -6960,10 +6610,6 @@ impl<'a> Reify<'a> {
         // `(ref $Option)` slot another arm's `return Option::Some(..)` fixes.
         closure_ctx.return_type = body_expected.unwrap_or(cap_info.return_type);
 
-        // The body numbers locals of its own, so the elements an enclosing
-        // call holds, named by the enclosing frame's locals, are not its.
-        let outer_subscripts = std::mem::take(&mut self.scoped_subscripts);
-        let outer_elements = std::mem::take(&mut self.scoped_elements);
         // A block body is a function body, its last statement a statement.
         let body = match &closure.body {
             Expr::Block(block) => {
@@ -6973,8 +6619,6 @@ impl<'a> Reify<'a> {
             }
             body => self.reify_expr(body, &mut closure_ctx, body_expected),
         };
-        self.scoped_subscripts = outer_subscripts;
-        self.scoped_elements = outer_elements;
 
         // Step 5: assemble the capture list, making this frame capture whatever
         // the closure only reached through it, as `resolve_closure` also did.
@@ -7480,7 +7124,7 @@ impl<'a> Reify<'a> {
     /// annotate time) into a two-arm match: pattern → true, wildcard
     /// → false. Mirror `Elaborator::desugar_matches_expr`.
     fn reify_matches(&mut self, m: &ast::MatchesExpr, ctx: &mut FunctionContext) -> TirExpr {
-        let (scrutinee, elements) = self.reify_scrutinee(&m.expr, ctx);
+        let scrutinee = self.reify_expr(&m.expr, ctx, None);
         let scrutinee_type = scrutinee.type_id;
 
         let ctx = &mut ctx.enter_scope();
@@ -7516,7 +7160,7 @@ impl<'a> Reify<'a> {
                 Vec::new(),
             ),
         ];
-        self.match_storing_back(scrutinee, elements, arms, TypeTable::BOOL, m.span, ctx)
+        self.match_storing_back(scrutinee, arms, TypeTable::BOOL, m.span, ctx)
     }
 
     /// Reify an anonymous struct literal `{ x: 1, y: 2 }` as the struct annotate
@@ -7703,7 +7347,7 @@ impl<'a> Reify<'a> {
     /// apart from `args`. The receiver leads the list as it leads the
     /// declaration, so a default can name it and it is read ahead of the rest.
     fn reify_apply_receiver_defaults(
-        &mut self,
+        &self,
         receiver: TirExpr,
         args: &mut Vec<CallArg>,
         params: &[(String, Option<ast::Expr>)],
@@ -7721,15 +7365,6 @@ impl<'a> Reify<'a> {
         args.insert(0, CallArg::new(receiver, false));
         let prelude = self.reify_apply_param_defaults(args, &with_receiver, site, call_span, ctx);
         (args.remove(0).expr, prelude)
-    }
-
-    /// The key and element a `&mut xs[i]` held for a call reads, moved onto
-    /// `stmts` where `value` takes that element, so they are read in call
-    /// order rather than after the defaults.
-    fn read_held_element_ahead(&mut self, value: &TirExpr, stmts: &mut Vec<TirStmt>) {
-        if let Some(temp) = self.tysys.scoped_temp(value) {
-            take_held_prefix(&mut self.scoped_elements, temp, stmts);
-        }
     }
 
     /// `place`, read through by what follows it, with what it reads once
@@ -7802,7 +7437,7 @@ impl<'a> Reify<'a> {
         expected_type: Option<TypeId>,
         recorded_type: TypeId,
     ) -> TirExpr {
-        let (scrutinee, elements) = self.reify_scrutinee(&match_expr.expr, ctx);
+        let scrutinee = self.reify_expr(&match_expr.expr, ctx, None);
         let scrutinee_type = scrutinee.type_id;
 
         let arms = match_expr
@@ -7828,14 +7463,7 @@ impl<'a> Reify<'a> {
                 (arm, held)
             })
             .collect();
-        self.match_storing_back(
-            scrutinee,
-            elements,
-            arms,
-            recorded_type,
-            match_expr.span,
-            ctx,
-        )
+        self.match_storing_back(scrutinee, arms, recorded_type, match_expr.span, ctx)
     }
 
     /// `Type::from(x)` with no impl behind it, as annotate recorded it at
@@ -7987,7 +7615,7 @@ impl<'a> Reify<'a> {
     /// dispatch names: a free function's parameter list, or a static method's
     /// own. Neither answers for the other, so both are asked.
     fn reify_pad_dispatch_defaults(
-        &mut self,
+        &self,
         callee: &ast::Expr,
         args: &mut Vec<CallArg>,
         dispatch: &StaticMethodDispatch,
@@ -8014,7 +7642,7 @@ impl<'a> Reify<'a> {
     }
 
     fn reify_pad_args_with_defaults(
-        &mut self,
+        &self,
         callee: &ast::Expr,
         args: &mut Vec<CallArg>,
         callee_module: &ModuleSource,
@@ -8038,7 +7666,7 @@ impl<'a> Reify<'a> {
     /// and answer the `let`s that must run ahead of it, for
     /// [`hoist_block`].
     fn reify_apply_param_defaults(
-        &mut self,
+        &self,
         args: &mut Vec<CallArg>,
         func_params: &[(String, Option<ast::Expr>)],
         site: AstId,
@@ -8077,7 +7705,6 @@ impl<'a> Reify<'a> {
             for (arg, (name, _)) in args.iter_mut().zip(func_params) {
                 let unbound = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, arg.expr.span);
                 let value = std::mem::replace(&mut arg.expr, unbound);
-                self.read_held_element_ahead(&value, &mut prelude);
                 arg.expr = self.bind_arg_ahead(ctx, value, name == RECEIVER, name, &mut prelude);
             }
         }
@@ -8807,7 +8434,10 @@ impl<'a> Reify<'a> {
 
         // The per-`AstId` type can be wrong at a call site, making a unit call
         // look value-producing and emitting a `drop` of nothing.
-        let result_type = if dispatch.return_type == TypeTable::UNKNOWN {
+        let lends = dispatch
+            .method_def
+            .is_some_and(|def| self.tysys.callee_lends(def).is_some());
+        let result_type = if lends || dispatch.return_type == TypeTable::UNKNOWN {
             recorded_type
         } else {
             dispatch.return_type
@@ -10484,19 +10114,16 @@ impl<'a> Reify<'a> {
     /// pattern holds. An arm holding any binds `&mut` of each temp for its
     /// guard and body, and stores each back at every exit of the body. An `|`
     /// whose alternatives hold splits into an arm per alternative, each storing
-    /// back along its own path. The element a `&mut xs[i]` scrutinee holds is
-    /// stored back at every exit of the match.
+    /// back along its own path.
     fn match_storing_back(
         &self,
         scrutinee: TirExpr,
-        elements: Vec<ScopedElement>,
         arms: Vec<(TirMatchArm, Vec<HeldBinding>)>,
         match_type: TypeId,
         span: Span,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        let mut prefix: Vec<TirStmt> = elements.iter().flat_map(|e| e.prefix.clone()).collect();
-        let stores = stores_inner_first(elements);
+        let mut prefix = Vec::new();
         let (scrutinee, place) = if arms.iter().all(|(_, held)| held.is_empty()) {
             (scrutinee, None)
         } else {
@@ -10518,10 +10145,7 @@ impl<'a> Reify<'a> {
             match_type,
             span,
         );
-        if prefix.is_empty() {
-            return matched;
-        }
-        store_back_at_exits(matched, prefix, &stores, ctx)
+        hoist_block(matched, prefix)
     }
 
     /// The scrutinee to match, and the place a store back writes. A `&mut` of
@@ -10956,18 +10580,11 @@ impl TypeSystem {
     fn index_deref_type(&self, recorded: Option<TypeId>, dispatch: &OperatorDispatch) -> TypeId {
         recorded
             .filter(|t| !matches!(self.type_table.borrow().get(*t), ResolvedType::Unknown))
-            .unwrap_or_else(|| {
-                if dispatch.needs_deref {
-                    self.through_ref(dispatch.return_type)
-                } else {
-                    dispatch.return_type
-                }
-            })
+            .unwrap_or_else(|| self.through_ref(dispatch.return_type))
     }
 
-    /// The trait read `*recv.index(idx)` (or `recv.index_value(idx)`) `dispatch`
-    /// records, on a receiver already adjusted to its `self_kind`; `deref_type`
-    /// types the read, the `*…` or the by-value call.
+    /// The trait read `*recv.index(idx)` `dispatch` records, on a receiver
+    /// already adjusted to its `self_kind`; `deref_type` types the read.
     fn build_index_read_from_dispatch(
         &self,
         adjusted: TirExpr,
@@ -10984,31 +10601,21 @@ impl TypeSystem {
             dispatch.return_type,
             span,
         );
-        // `Index` returns `&Output` (wrap in `*`); `IndexValue` returns
-        // `Output` by copy.
-        if dispatch.needs_deref {
-            TirExpr::new(
-                TirExprKind::Unary {
-                    op: TirUnaryOp::Deref,
-                    expr: Box::new(method_call),
-                },
-                deref_type,
-                span,
-            )
-        } else {
-            let mut method_call = method_call;
-            method_call.type_id = deref_type;
-            method_call
-        }
+        TirExpr::new(
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: Box::new(method_call),
+            },
+            deref_type,
+            span,
+        )
     }
 
     fn is_source_place(&self, expr: &TirExpr) -> bool {
         is_source_place(expr, self.type_table.borrow().compiler_items())
     }
 
-    /// The local an argument or a container is rooted at, past the casts
-    /// `scoped_subscripts` looks past and the subscripts a held copy lends in
-    /// place: a held element's temp, where it reaches one.
+    /// The local a held binding is rooted at, past its casts.
     fn scoped_temp(&self, arg: &TirExpr) -> Option<u32> {
         local_index(source_root(
             strip_casts(arg),
@@ -11332,29 +10939,6 @@ fn bind_mut(
 
 fn unit_placeholder(span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
-}
-
-/// The call `expr` ends in, under the blocks that bind its defaults ahead.
-fn innermost_call(expr: &mut TirExpr) -> &mut TirExpr {
-    let ends_in_value = matches!(
-        &expr.kind,
-        TirExprKind::Block(block)
-            if matches!(block.stmts.last().map(|s| &s.kind), Some(TirStmtKind::Expr(_)))
-    );
-    if !ends_in_value {
-        return expr;
-    }
-    let TirExprKind::Block(block) = &mut expr.kind else {
-        unreachable!()
-    };
-    let Some(TirStmt {
-        kind: TirStmtKind::Expr(tail),
-        ..
-    }) = block.stmts.last_mut()
-    else {
-        unreachable!()
-    };
-    innermost_call(tail)
 }
 
 /// `if $contract_clause() { check }`: one `contract` clause, marked for
@@ -11869,7 +11453,7 @@ fn store_back_at_exits(
         Some(handed_on(bind_fresh(ctx, "arm_value", body, &mut stmts)))
     };
     let mut block = TirBlock::new(stmts, span);
-    store_at_exits(&mut block, None, stores, ctx);
+    store_at_exits(&mut block, stores, ctx);
     if type_id != TypeTable::NEVER {
         block.stmts.extend(stores.iter().cloned());
     }
@@ -11900,26 +11484,17 @@ fn construct_case(
     )
 }
 
-/// Put `stores` ahead of every jump out of `block`, the body of the labeled
-/// block `label` if any: a `return`, and a `break` / `continue` past every
-/// loop and label entered inside it. A value the jump carries is bound first,
-/// so it is read before the stores run, and [`handed_on`], since the jump
-/// takes it. A closure's jumps are its own.
-fn store_at_exits(
-    block: &mut TirBlock,
-    label: Option<&str>,
-    stores: &[TirStmt],
-    ctx: &mut FunctionContext,
-) {
-    let mut walker = ExitStores {
+/// Put `stores` ahead of every jump out of `block`: a `return`, and a
+/// `break` / `continue` past every loop and label entered inside it. A value
+/// the jump carries is bound first, so it is read before the stores run, and
+/// [`handed_on`], since the jump takes it. A closure's jumps are its own.
+fn store_at_exits(block: &mut TirBlock, stores: &[TirStmt], ctx: &mut FunctionContext) {
+    ExitStores {
         scope: ExitScope::default(),
         stores,
         ctx,
-    };
-    if let Some(label) = label {
-        walker.scope.enter_label(label);
     }
-    walker.visit_block(block);
+    .visit_block(block);
 }
 
 struct ExitStores<'s, 'c> {
@@ -11967,6 +11542,7 @@ impl TirMutVisitor for ExitStores<'_, '_> {
             TirStmtKind::Let { .. }
             | TirStmtKind::Expr(_)
             | TirStmtKind::Return { .. }
+            | TirStmtKind::Yield { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Break { .. }
@@ -12020,6 +11596,7 @@ impl TirRefVisitor for ExitFinder {
             TirStmtKind::Let { .. }
             | TirStmtKind::Expr(_)
             | TirStmtKind::Return { .. }
+            | TirStmtKind::Yield { .. }
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Break { .. }

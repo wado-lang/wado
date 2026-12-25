@@ -6,7 +6,7 @@
 //! initialization admits. A `&mut` of a temporary is no write anyone reads, so
 //! it is never refused.
 //!
-//! A lend is a `&mut`, or a call of `IndexRefMut` lending an element of its
+//! A lend is a `&mut`, or a call of `IndexMut` lending an element of its
 //! container. One a `&mut self` method takes as its receiver is judged at the
 //! call, and every other one where it is evaluated. A write's walk toward its
 //! storage stops at a lend on the way, which that lend's judgment covers; only

@@ -169,37 +169,30 @@ fixed-width integers, the floats, `v128`, and a newtype or `flags` type over
 one. `builtin::load` reads one from any bytes. Sealed and compiler-stated;
 user impls are rejected. See WEP: Linear Arrays.
 
-### `pub affine trait IndexRef<IndexType> with ()`
+### `pub affine trait Index<IndexType> with ()`
 
-Immutable reference indexing: `&container[i]` reads through this.
-`Output: Ref` — only a reference element can be handed out by reference; a
-value element is read through `IndexValue`.
-
-#### `affine type Output: Ref`
-
-#### `fn index_ref(&self, index: IndexType) -> &Self::Output`
-
-Returns a reference to the element at the given index.
-
-### `pub affine trait IndexRefMut<IndexType> with ()`
-
-Mutable reference indexing: `container[i].mutating_method()`.
-`Output: RefMut` — the element must be mutated in place, so a replace-on-assign
-element (`variant`, `fn`) cannot be handed out mutably by reference.
-
-#### `affine type Output: RefMut`
-
-#### `fn index_ref_mut(&mut self, index: IndexType) -> &mut Self::Output`
-
-Returns a mutable reference to the element at the given index.
-
-### `pub affine trait IndexAssign<IndexType> with ()`
-
-Value-assignment indexing: `container[i] = value`.
-Separate from `IndexRefMut`: a scalar element has no addressable cell, so
-writing it by value is a distinct operation from handing out a `&mut`.
+Element read: `container[i]` and `&container[i]`.
 
 #### `affine type Output`
+
+#### `fn index(&self, index: IndexType) -> &Self::Output`
+
+Lends the element at the given index.
+
+### `pub affine trait IndexMut<IndexType>: Index<IndexType> with ()`
+
+Write into an element: `container[i].field = v`, `&mut container[i]`, and a
+method on `container[i]` that takes `&mut self`.
+
+#### `fn index_mut(&mut self, index: IndexType) -> &mut Self::Output`
+
+Lends the element at the given index to be written.
+
+### `pub affine trait IndexAssign<IndexType>: Index<IndexType> with ()`
+
+Whole-element assignment: `container[i] = value`. It is separate from
+`IndexMut`, since the container may hold no element at the index yet: a map
+inserts one.
 
 #### `fn index_assign(&mut self, index: IndexType, value: Self::Output)`
 
@@ -213,19 +206,6 @@ affine element too. Like that assignment it checks `b` before `a`, and
 `a == b` leaves the container as it was.
 
 #### `fn index_swap(&mut self, a: IndexType, b: IndexType)`
-
-### `pub affine trait IndexValue<IndexType> with ()`
-
-Value-copy indexing: `container[i]` yields a copy of the element.
-The value-semantics counterpart to `IndexRef` for elements that cannot be
-aliased by reference (scalars, resources). An affine container hands out
-copyable elements by value too (`LinearArray`).
-
-#### `type Output`
-
-#### `fn index_value(&self, index: IndexType) -> Self::Output`
-
-Returns a copy of the element at the given index.
 
 ### `pub trait Add<Rhs = Self> with ()`
 
@@ -1484,9 +1464,13 @@ starting at `dst`, as if through a buffer, so `src` may be `self`.
 
 ##### `fn into_iter(&self) -> Self::Iter`
 
-#### `impl IndexValue<i32> for Array<T>`
+#### `impl Index<i32> for Array<T>`
 
-##### `fn index_value(&self, index: i32) -> Self::Output`
+##### `fn index(&self, index: i32) -> &T`
+
+#### `impl IndexMut<i32> for Array<T>`
+
+##### `fn index_mut(&mut self, index: i32) -> &mut T`
 
 #### `impl IndexAssign<i32> for Array<T>`
 
@@ -1496,21 +1480,13 @@ starting at `dst`, as if through a buffer, so `src` may be `self`.
 
 ##### `fn index_swap(&mut self, a: i32, b: i32)`
 
-#### `impl IndexRef<i32> for Array<T>`
+#### `impl Index<RangeExclusive<i32>> for Array<T>`
 
-##### `fn index_ref(&self, index: i32) -> &T`
+##### `fn index(&self, range: RangeExclusive<i32>) -> &Slice<T>`
 
-#### `impl IndexRefMut<i32> for Array<T>`
+#### `impl Index<RangeInclusive<i32>> for Array<T>`
 
-##### `fn index_ref_mut(&mut self, index: i32) -> &mut T`
-
-#### `impl IndexValue<RangeExclusive<i32>> for Array<T>`
-
-##### `fn index_value(&self, range: RangeExclusive<i32>) -> Slice<T>`
-
-#### `impl IndexValue<RangeInclusive<i32>> for Array<T>`
-
-##### `fn index_value(&self, range: RangeInclusive<i32>) -> Slice<T>`
+##### `fn index(&self, range: RangeInclusive<i32>) -> &Slice<T>`
 
 #### `impl Eq for Array<T>`
 
@@ -5679,26 +5655,22 @@ shorter.
 
 ##### `fn as_slice(&self) -> Slice<T>`
 
-#### `impl IndexValue<i32> for Slice<T>`
+#### `impl Index<i32> for Slice<T>`
 
-##### `fn index_value(&self, index: i32) -> Self::Output`
+##### `fn index(&self, index: i32) -> &T`
 
-`#[compiler_item("byte_slice_index_value")]`
+`#[compiler_item("byte_slice_index")]`
 
 Also the byte-read anchor for the synthesised `FieldSchema::lookup`
 (on `Slice<u8>`), as `len` is for byte length.
 
-#### `impl IndexRef<i32> for Slice<T>`
+#### `impl Index<RangeExclusive<i32>> for Slice<T>`
 
-##### `fn index_ref(&self, index: i32) -> &T`
+##### `fn index(&self, range: RangeExclusive<i32>) -> &Slice<T>`
 
-#### `impl IndexValue<RangeExclusive<i32>> for Slice<T>`
+#### `impl Index<RangeInclusive<i32>> for Slice<T>`
 
-##### `fn index_value(&self, range: RangeExclusive<i32>) -> Slice<T>`
-
-#### `impl IndexValue<RangeInclusive<i32>> for Slice<T>`
-
-##### `fn index_value(&self, range: RangeInclusive<i32>) -> Slice<T>`
+##### `fn index(&self, range: RangeInclusive<i32>) -> &Slice<T>`
 
 #### `impl Eq for Slice<T>`
 
@@ -5961,11 +5933,15 @@ place, a scalar as a read-only snapshot.
 
 Joins elements into a string with the given separator.
 
-#### `impl IndexValue<i32> for List<T>`
+#### `impl Index<i32> for List<T>`
 
-##### `fn index_value(&self, index: i32) -> Self::Output`
+##### `fn index(&self, index: i32) -> &T`
 
-`#[compiler_item("list_index_value")]` `#[optimizer_callee]`
+`#[compiler_item("list_index")]` `#[optimizer_callee]`
+
+#### `impl IndexMut<i32> for List<T>`
+
+##### `fn index_mut(&mut self, index: i32) -> &mut T`
 
 #### `impl IndexAssign<i32> for List<T>`
 
@@ -5976,14 +5952,6 @@ Joins elements into a string with the given separator.
 #### `impl IndexSwap<i32> for List<T>`
 
 ##### `fn index_swap(&mut self, a: i32, b: i32)`
-
-#### `impl IndexRef<i32> for List<T>`
-
-##### `fn index_ref(&self, index: i32) -> &T`
-
-#### `impl IndexRefMut<i32> for List<T>`
-
-##### `fn index_ref_mut(&mut self, index: i32) -> &mut T`
 
 #### `impl Sequence for List<T>`
 
@@ -6011,13 +5979,13 @@ Joins elements into a string with the given separator.
 
 ##### `pub fn cmp(&self, other: &Self) -> Ordering`
 
-#### `impl IndexValue<RangeExclusive<i32>> for List<T>`
+#### `impl Index<RangeExclusive<i32>> for List<T>`
 
-##### `fn index_value(&self, range: RangeExclusive<i32>) -> Slice<T>`
+##### `fn index(&self, range: RangeExclusive<i32>) -> &Slice<T>`
 
-#### `impl IndexValue<RangeInclusive<i32>> for List<T>`
+#### `impl Index<RangeInclusive<i32>> for List<T>`
 
-##### `fn index_value(&self, range: RangeInclusive<i32>) -> Slice<T>`
+##### `fn index(&self, range: RangeInclusive<i32>) -> &Slice<T>`
 
 #### `impl ForOf for List<T>`
 

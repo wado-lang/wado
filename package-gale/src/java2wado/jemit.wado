@@ -420,7 +420,7 @@ fn value_presence(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Option<String> {
-    let presence = match without_parens(e) {
+    let presence = match &without_parens(e) {
         Name(n) && *n == "null" => Option::Some("false"),
         Name(n) && env.nullable_locals.contains(n) => Option::Some(present_local(n)),
         _ => text_presence_of(rule, rules, e, bindings),
@@ -440,7 +440,7 @@ fn string_value(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Result<String, String> {
-    if name_is(without_parens(e), "null") {
+    if name_is(&without_parens(e), "null") {
         return Result::Ok("\"null\"");
     }
     return emit_expr(rule, rules, e, vals_in_scope, bindings, env);
@@ -905,14 +905,14 @@ fn token_presence_test(
         return null;
     }
     let negated = b.op == "!=";
-    let operand = if name_is(without_parens(&b.rhs), "null") {
+    let operand = if name_is(&without_parens(&b.rhs), "null") {
         &b.lhs;
-    } else if name_is(without_parens(&b.lhs), "null") {
+    } else if name_is(&without_parens(&b.lhs), "null") {
         &b.rhs;
     } else {
         return null;
     };
-    let reference = match without_parens(operand) {
+    let reference = match &without_parens(operand) {
         Attr(text) => {
             if let Some(p) = text_presence(rule, rules, text, bindings) {
                 return Option::Some(if negated { p } else { `!(${p})` });
@@ -959,7 +959,7 @@ fn ctx_token_accessor(callee: &JExpr) -> Option<String> {
 /// The condition under which the label text `e` reads is there
 /// (`text_presence`), or `null` where `e` reads none.
 fn text_presence_of(rule: &RuleAttrs, rules: &List<RuleAttrs>, e: &JExpr, bindings: &List<AltBinding>) -> Option<String> {
-    return match without_parens(e) {
+    return match &without_parens(e) {
         Attr(text) => text_presence(rule, rules, text, bindings),
         _ => null,
     };
@@ -1000,8 +1000,8 @@ fn has_call(e: &JExpr) -> bool {
 }
 
 fn without_parens(e: &JExpr) -> &JExpr {
-    return match e {
-        Paren(p) => without_parens(&p.inner),
+    yield match e {
+        Paren(p) => &without_parens(&p.inner),
         _ => e,
     };
 }

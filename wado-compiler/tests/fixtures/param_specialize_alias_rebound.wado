@@ -24,7 +24,7 @@ fn describe(cfg: &Config, n: i32) -> i32 {
 
 #[inline(never)]
 fn pick(a: &mut Config) -> &mut Config {
-    return a;
+    yield a;
 }
 
 fn rebound(n: i32) -> i32 {
@@ -42,7 +42,7 @@ fn escaped(n: i32) -> i32 {
     let mut other = Config { verbose: true, level: 3 };
     let mut r = &mut cfg;
     r.level = 9;
-    r = pick(&mut other);
+    r = &mut pick(&mut other);
     r.level = 3;
     return describe(&cfg, n);
 }

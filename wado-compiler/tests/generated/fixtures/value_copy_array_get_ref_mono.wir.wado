@@ -241,7 +241,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slic
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(64)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(65)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(65)
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(66)
 
@@ -372,23 +372,23 @@ global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.
 
 fn "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies"() {
     let $sroa_collected_used_106: i32;
-    let $sroa_$iter_0_index_112: i32;
+    let $sroa_$iter_0_index_108: i32;
     let $sroa_collected_repr_105: ref "Array<./value_copy_array_get_ref_mono.wado/Cell>";
     let ref_val: ref "./value_copy_array_get_ref_mono.wado//Cell";
-    let $sroa_write_back_107: ref "core:prelude/list.wado//List<./value_copy_array_get_ref_mono.wado/Cell>";
+    let $sroa_write_back_110: ref "core:prelude/list.wado//List<./value_copy_array_get_ref_mono.wado/Cell>";
     $sroa_collected_repr_105 = array.new_fixed<ref "./value_copy_array_get_ref_mono.wado//Cell">();
     $sroa_collected_used_106 = 0;
-    $sroa_$iter_0_index_112 = 0;
+    $sroa_$iter_0_index_108 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_index_112 >= 2;
-            ref_val = builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">(global:./value_copy_array_get_ref_mono.wado::$const_obj_0, $sroa_$iter_0_index_112);
-            $sroa_$iter_0_index_112 = $sroa_$iter_0_index_112 + 1;
+            break_if b0 $sroa_$iter_0_index_108 >= 2;
+            ref_val = builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">(global:./value_copy_array_get_ref_mono.wado::$const_obj_0, $sroa_$iter_0_index_108);
+            $sroa_$iter_0_index_108 = $sroa_$iter_0_index_108 + 1;
             ref_val = struct.new "./value_copy_array_get_ref_mono.wado//Cell" { v: ref_val.v };
             if @unlikely($sroa_collected_used_106 >= builtin::array_len($sroa_collected_repr_105)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>::grow"(local.tee $sroa_write_back_107(struct.new "core:prelude/list.wado//List<./value_copy_array_get_ref_mono.wado/Cell>" { repr: $sroa_collected_repr_105, used: $sroa_collected_used_106 }));
-                $sroa_collected_repr_105 = $sroa_write_back_107.repr;
+                "core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>::grow"(local.tee $sroa_write_back_110(struct.new "core:prelude/list.wado//List<./value_copy_array_get_ref_mono.wado/Cell>" { repr: $sroa_collected_repr_105, used: $sroa_collected_used_106 }));
+                $sroa_collected_repr_105 = $sroa_write_back_110.repr;
             }
             builtin::array_set<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_105, $sroa_collected_used_106, ref_val);
             $sroa_collected_used_106 = $sroa_collected_used_106 + 1;
@@ -397,7 +397,7 @@ fn "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_in
     };
     if @unlikely(1 >= $sroa_collected_used_106) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0"(0, $sroa_collected_used_106, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./value_copy_array_get_ref_mono.wado:21"), used: 39 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, $sroa_collected_used_106, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./value_copy_array_get_ref_mono.wado:21"), used: 39 });
         unreachable;
     }; builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_105, 0).v = 88;
     builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_105, 1).v = 99;
@@ -445,15 +445,15 @@ fn "./value_copy_array_get_ref_mono.wado/$cm_export__$test_2_deref_of_array_get_
 
 fn "./value_copy_array_get_ref_mono.wado/$cm_export__$test_3_for_of_by_ref_read_only_sums_without_aliasing"() {
     let total: i32;
-    let $sroa_$iter_0_index_49: i32;
+    let $sroa_$iter_0_index_46: i32;
     let ref_val: ref "./value_copy_array_get_ref_mono.wado//Cell";
     total = 0;
-    $sroa_$iter_0_index_49 = 0;
+    $sroa_$iter_0_index_46 = 0;
     b8: block {
         l9: loop {
-            break_if b8 $sroa_$iter_0_index_49 >= 2;
-            ref_val = builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">(global:./value_copy_array_get_ref_mono.wado::$const_obj_1, $sroa_$iter_0_index_49);
-            $sroa_$iter_0_index_49 = $sroa_$iter_0_index_49 + 1;
+            break_if b8 $sroa_$iter_0_index_46 >= 2;
+            ref_val = builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">(global:./value_copy_array_get_ref_mono.wado::$const_obj_1, $sroa_$iter_0_index_46);
+            $sroa_$iter_0_index_46 = $sroa_$iter_0_index_46 + 1;
             total = total + ref_val.v;
             continue l9;
         };
@@ -1009,8 +1009,8 @@ self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { 
     unreachable;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>^core:prelude/traits.wado/IndexRefMut<i32>::index_ref_mut$contract_report0"(index, $v_1, $site) {
-    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_ref_mut failed at "), used: 42 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_ref_mut failed at "), used: 42 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+fn "core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(index, $v_1, $site) {
+    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_mut failed at "), used: 38 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_mut failed at "), used: 38 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()

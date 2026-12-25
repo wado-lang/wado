@@ -27,19 +27,19 @@ impl Mark for bool {
 }
 struct Table {}
 
-impl<I: Show> IndexValue<I> for Table {
+impl<I: Show> Index<I> for Table {
     type Output = String;
 
-    fn index_value(&self, index: I) -> String {
-        return index.show();
+    fn index(&self, index: I) -> &String {
+        yield &index.show();
     }
 }
 
-impl IndexValue<String> for Table {
+impl Index<String> for Table {
     type Output = String;
 
-    fn index_value(&self, index: String) -> String {
-        return `written ${index}`;
+    fn index(&self, index: String) -> &String {
+        yield &`written ${index}`;
     }
 }
 
@@ -47,5 +47,5 @@ test {
     let t = Table {};
     assert t["s"] == "written s";
     let s = "s";
-    assert t.index_value(s) == "written s";
+    assert t.index(s) == "written s";
 }

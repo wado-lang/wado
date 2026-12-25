@@ -1,0 +1,83 @@
+// A statement that ignores a lent place takes nothing out of it, wherever the
+// statement stands: the place may hold an affine value, and it drops once,
+// with its owner.
+
+global mut drops: i32 = 0;
+
+affine struct Tok { n: i32 }
+
+impl Drop for Tok {
+    fn drop(self) {
+        drops += 1;
+    }
+}
+
+affine struct Builder { tok: Tok, added: i32 }
+
+impl Builder {
+    fn add(&mut self, n: i32) -> &mut Builder {
+        self.added += n;
+        yield self;
+    }
+}
+
+interface Counter {
+    fn next() -> i32;
+}
+
+struct Ones {}
+
+impl Counter for Ones {
+    fn next(&mut self) -> i32 {
+        resume 1
+    }
+}
+
+fn plain(b: &mut Builder) {
+    b.add(1);
+}
+
+fn branch(b: &mut Builder, first: bool) {
+    if first {
+        b.add(10);
+    } else {
+        b.add(20);
+    }
+}
+
+fn arms(b: &mut Builder, n: i32) {
+    match n {
+        0 => b.add(100),
+        _ => {
+            b.add(200);
+        }
+    }
+}
+
+fn labeled(b: &mut Builder) {
+    l: {
+        b.add(1000);
+    }
+}
+
+fn handled(b: &mut Builder) {
+    let mut ones = Ones {};
+    with Counter => &mut ones do {
+        b.add(10000 * Counter::next());
+    }
+}
+
+test {
+    let mut b = Builder { tok: Tok { n: 1 }, added: 0 };
+    plain(&mut b);
+    branch(&mut b, true);
+    branch(&mut b, false);
+    arms(&mut b, 0);
+    arms(&mut b, 1);
+    labeled(&mut b);
+    handled(&mut b);
+    assert b.added == 11331;
+    assert drops == 0;
+    builtin::drop(move b);
+    assert drops == 1;
+}

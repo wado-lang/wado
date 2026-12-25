@@ -16,7 +16,7 @@ fn make(n: i32) -> Tok {
 }
 
 fn id(t: &Tok) -> &Tok {
-    return t;
+    yield t;
 }
 
 fn read(t: &Tok) -> i32 {
@@ -24,11 +24,11 @@ fn read(t: &Tok) -> i32 {
 }
 
 fn bare_arm(c: i32) -> i32 {
-    return read(match c { _ => id(&make(1)) });
+    return read(match c { _ => &id(&make(1)) });
 }
 
 fn braced_arm(c: i32) -> i32 {
-    return read(match c { _ => { id(&make(2)) } });
+    return read(match c { _ => { &id(&make(2)) } });
 }
 
 test {
@@ -36,4 +36,4 @@ test {
 }
 
 __DATA__
-{"test": {}, "compile_error": ":31:17: analysis error: the value of this `match` refers into the temporary at 31:38, which dropped as its statement ended"}
+{"test": {}, "compile_error": ":31:17: analysis error: the value of this `match` refers into the temporary at 31:39, which dropped as its statement ended"}

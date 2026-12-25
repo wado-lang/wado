@@ -601,7 +601,7 @@ pub(super) fn list_len(list: TirExpr, ctx: &LowerContext<'_>) -> TirExpr {
     )
 }
 
-/// `(&list).index_value(index)`, the element a lowering loop reads.
+/// `*(&list).index(index)`, the element a lowering loop reads.
 pub(super) fn list_element(
     list: TirExpr,
     index: TirExpr,
@@ -613,28 +613,30 @@ pub(super) fn list_element(
         names.array_fq.clone(),
         Some(
             names
-                .index_value
+                .index
                 .clone()
                 .with_args(vec![FqTypeName::builtin("i32")]),
         ),
-        "index_value".to_string(),
+        "index".to_string(),
     );
-    TirExpr::new(
+    let lent_type = ctx.type_table.borrow_mut().make_ref(elem_type_id);
+    let lent = TirExpr::new(
         TirExprKind::method_call(
             borrow_list(list, ctx),
             FunctionRef {
                 module_source: ModuleSource::list(),
                 name: info.to_mangled_name(),
-                template: Some(names.list_index_value.clone()),
+                template: Some(names.list_index.clone()),
                 monomorph_info: None,
                 method_info: Some(info),
             },
             vec![],
             vec![CallArg::new(index, false)],
         ),
-        elem_type_id,
+        lent_type,
         synth_span(),
-    )
+    );
+    deref_expr(lent, elem_type_id, synth_span())
 }
 
 /// The `&list` a `List` method taking `&self` receives, as reify builds a
@@ -678,7 +680,7 @@ pub(super) fn synthesize_lower_list_to_buffer(
 
     let mut stmts = Vec::new();
 
-    // Materialize the list so we can call len/index_value on it repeatedly.
+    // Materialize the list so we can call len/index on it repeatedly.
     let list_local = alloc_local(next_local, locals, list_type_id);
     stmts.push(let_stmt("$list_val", list_local, list_type_id, value));
     let list = || local_ref(list_local, "$list_val", list_type_id);

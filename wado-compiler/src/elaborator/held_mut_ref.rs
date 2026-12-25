@@ -19,6 +19,8 @@ pub(super) enum Holder {
     /// A parameter, of a function or of a function type: a `&mut` at its top
     /// is the scoped one a caller lends.
     Param,
+    /// What a projection lends, for the caller's use of it.
+    Lent,
     /// Anything that keeps the value: a variable, a field, a payload, an
     /// element, a returned value.
     Held(&'static str),
@@ -28,6 +30,7 @@ impl Holder {
     fn what(self) -> &'static str {
         match self {
             Holder::Param => "a parameter",
+            Holder::Lent => "a lent value",
             Holder::Held(what) => what,
         }
     }
@@ -87,7 +90,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .or_else(|| self.held_mut_ref(return_type, Holder::Held("a returned value"))),
             _ => {
                 let holder = match holder {
-                    Holder::Param => Holder::Held(Holder::Param.what()),
+                    Holder::Param | Holder::Lent => Holder::Held(holder.what()),
                     Holder::Held(_) => holder,
                 };
                 // Collected first: the bound query below writes the table.

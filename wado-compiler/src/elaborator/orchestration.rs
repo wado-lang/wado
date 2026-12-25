@@ -2092,7 +2092,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             transpositions: Rc::clone(&state.transpositions),
             effect_decls: state.effect_decls.clone(),
             body_faults: BodyFaults::default(),
-            lost_writes: IndexSet::default(),
         }
     }
 

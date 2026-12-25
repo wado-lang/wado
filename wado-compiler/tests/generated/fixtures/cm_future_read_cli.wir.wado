@@ -111,12 +111,12 @@ fn "./cm_future_read_cli.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_8: i32;
     let $sroa_out_used_567: i32;
     let is_negative_90: bool;
-    let start_282: i32;
+    let start_290: i32;
     let tens: i32;
     let $cm_pair_6: i64;
     let q: u64;
     let $sroa_out_repr_566: ref Array<u8>;
-    let new_repr_128: ref Array<u8>;
+    let new_repr_134: ref Array<u8>;
     let result: ref "core:prelude/option.wado//Option<i32>";
     let $sroa_write_back_569: ref "core:prelude/string.wado//String";
     $sroa_$pattern_temp_0_0_8 = builtin::i32_wrap_i64(local.tee $cm_pair_6("wasi/future-new:s32"()));
@@ -200,12 +200,12 @@ fn "./cm_future_read_cli.wado/$cm_export__run"() {
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_569(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_566, used: $sroa_out_used_567 }), is_negative_90);
             $sroa_out_repr_566 = $sroa_write_back_569.repr;
         }
-        start_282 = $sroa_out_used_567;
+        start_290 = $sroa_out_used_567;
         $sroa_out_used_567 = is_negative_90;
-        $sroa_$pattern_temp_0_0_8 = start_282 + $sroa_$pattern_temp_0_0_8;
+        $sroa_$pattern_temp_0_0_8 = start_290 + $sroa_$pattern_temp_0_0_8;
         b22: block {
             l23: loop {
-                break_if b22 ($sroa_$pattern_temp_0_0_8 - start_282) < 2;
+                break_if b22 ($sroa_$pattern_temp_0_0_8 - start_290) < 2;
                 tens = local.tee is_negative_90(builtin::i32_wrap_i64($cm_pair_6 - (local.tee q($cm_pair_6 /u 100_i64) * 100_i64))) / 10;
                 builtin::array_set<u8>($sroa_out_repr_566, $sroa_$pattern_temp_0_0_8 - 1, (48 + is_negative_90) - (tens * 10));
                 builtin::array_set<u8>($sroa_out_repr_566, $sroa_$pattern_temp_0_0_8 - 2, 48 + tens);
@@ -214,8 +214,8 @@ fn "./cm_future_read_cli.wado/$cm_export__run"() {
                 continue l23;
             };
         };
-        if $sroa_$pattern_temp_0_0_8 > start_282 {
-            builtin::array_set<u8>($sroa_out_repr_566, start_282, 48 + builtin::i32_wrap_i64($cm_pair_6 %u 10_i64));
+        if $sroa_$pattern_temp_0_0_8 > start_290 {
+            builtin::array_set<u8>($sroa_out_repr_566, start_290, 48 + builtin::i32_wrap_i64($cm_pair_6 %u 10_i64));
         }
         $inline_core_prelude_string_wado_String__format___cm_future_read_cli_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
             break $inline_core_prelude_string_wado_String__format___cm_future_read_cli_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
@@ -223,9 +223,9 @@ fn "./cm_future_read_cli.wado/$cm_export__run"() {
         $sroa_$pattern_temp_0_0_8 = builtin::i32_wrap_i64(local.tee $cm_pair_6("wasi/stream-new"()));
         is_negative_90 = builtin::i32_wrap_i64($cm_pair_6 >> 32_i64);
         $sroa_$pattern_temp_0_0_8 = "./cm_future_read_cli.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_8);
-        builtin::array_copy<u8>(local.tee new_repr_128(builtin::array_new<u8>($sroa_out_used_567 + 1)), 0, $sroa_out_repr_566, 0, $sroa_out_used_567);
-        builtin::array_set<u8>(new_repr_128, $sroa_out_used_567, 10);
-        drop("core:rt/cm_stream_write_raw_all_u8"(is_negative_90, new_repr_128, $sroa_out_used_567 + 1));
+        builtin::array_copy<u8>(local.tee new_repr_134(builtin::array_new<u8>($sroa_out_used_567 + 1)), 0, $sroa_out_repr_566, 0, $sroa_out_used_567);
+        builtin::array_set<u8>(new_repr_134, $sroa_out_used_567, 10);
+        drop("core:rt/cm_stream_write_raw_all_u8"(is_negative_90, new_repr_134, $sroa_out_used_567 + 1));
         "wasi/stream-drop-writable"(is_negative_90);
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_8);
     } else {

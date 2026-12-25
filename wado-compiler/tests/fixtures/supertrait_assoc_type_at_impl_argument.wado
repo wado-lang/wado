@@ -1,0 +1,47 @@
+// `Self::Out` in an impl of a subtrait is the supertrait's `Out` at the
+// argument the impl reaches it at, whatever other arguments the type
+// implements the supertrait at.
+
+trait Slot<I> with () {
+    type Out;
+    fn slot(&self, at: I) -> Self::Out;
+}
+
+trait Fill<I>: Slot<I> with () {
+    fn fill(&mut self, at: I, value: Self::Out);
+}
+
+struct Holder<T> {
+    held: T,
+    name: String,
+}
+
+impl<T> Slot<i32> for Holder<T> {
+    type Out = T;
+    fn slot(&self, at: i32) -> Self::Out { return self.held; }
+}
+
+impl<T> Slot<bool> for Holder<T> {
+    type Out = String;
+    fn slot(&self, at: bool) -> Self::Out { return self.name; }
+}
+
+impl<T> Fill<i32> for Holder<T> {
+    fn fill(&mut self, at: i32, value: Self::Out) { self.held = value; }
+}
+
+impl<T> Fill<bool> for Holder<T> {
+    fn fill(&mut self, at: bool, value: Self::Out) { self.name = value; }
+}
+
+fn put<C: Fill<i32, Out = i64>>(c: &mut C) {
+    c.fill(0, 40);
+}
+
+test "each impl reads the `Out` of its own argument" {
+    let mut h = Holder::<i64> { held: 1, name: "a" };
+    put(&mut h);
+    h.fill(true, "b");
+    assert h.slot(0) == 40;
+    assert h.slot(true) == "b";
+}

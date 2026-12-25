@@ -4,9 +4,15 @@ struct Sink {
     last: i64,
 }
 
-impl IndexAssign<i64> for Sink {
+impl Index<i64> for Sink {
     type Output = i64;
 
+    fn index(&self, _i: i64) -> &i64 {
+        yield &self.last;
+    }
+}
+
+impl IndexAssign<i64> for Sink {
     fn index_assign(&mut self, i: i64, v: i64) {
         self.last = i + v;
     }
@@ -21,4 +27,4 @@ test {
 }
 
 __DATA__
-{"compile_error": ":18:11: analysis error: type 'Sink' does not implement IndexAssign<!>"}
+{"compile_error": ":24:11: analysis error: type 'Sink' does not implement IndexAssign<!>"}

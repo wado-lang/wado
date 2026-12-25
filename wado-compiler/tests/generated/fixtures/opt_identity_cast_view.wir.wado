@@ -205,16 +205,16 @@ fn "./opt_identity_cast_view.wado/$cm_export__run"() {
     let i: i32;
     let n: i32;
     let end: i32;
-    let $sroa_view_repr_24: ref Array<u8>;
+    let $sroa_view_repr_20: ref Array<u8>;
     let text: ref "core:prelude/string.wado//String";
     end = local.tee text(black_box(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("banana"), used: 6 })).used;
-    $sroa_view_repr_24 = text.repr;
+    $sroa_view_repr_20 = text.repr;
     n = 0;
     i = 0;
     b2: block {
         l3: loop {
             break_if b2 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(end);
-            n = (((n + (builtin::array_get_value<u8>($sroa_view_repr_24, i) == 97)) + (builtin::array_get_value<u8>($sroa_view_repr_24, local.tee i(i + 1)) == 97)) + (builtin::array_get_value<u8>($sroa_view_repr_24, local.tee i(i + 1)) == 97)) + (builtin::array_get_value<u8>($sroa_view_repr_24, local.tee i(i + 1)) == 97);
+            n = (((n + (builtin::array_get_value<u8>($sroa_view_repr_20, i) == 97)) + (builtin::array_get_value<u8>($sroa_view_repr_20, local.tee i(i + 1)) == 97)) + (builtin::array_get_value<u8>($sroa_view_repr_20, local.tee i(i + 1)) == 97)) + (builtin::array_get_value<u8>($sroa_view_repr_20, local.tee i(i + 1)) == 97);
             i = i + 1;
             continue l3;
         };
@@ -222,7 +222,7 @@ fn "./opt_identity_cast_view.wado/$cm_export__run"() {
     b4: block {
         l5: loop {
             break_if b4 i >= end;
-            n = n + (builtin::array_get_value<u8>($sroa_view_repr_24, i) == 97);
+            n = n + (builtin::array_get_value<u8>($sroa_view_repr_20, i) == 97);
             i = i + 1;
             continue l5;
         };

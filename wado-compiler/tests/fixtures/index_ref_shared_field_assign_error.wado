@@ -1,6 +1,6 @@
-// A container offering only `IndexRef` and no `IndexAssign` has nothing to
-// store a written element back with, so a write through it (`h[0].n = v`) is
-// refused.
+// A container offering only `Index` lends its element to be read, so a write
+// through it (`h[0].n = v`) is refused, though nothing past the subscript is
+// lent.
 
 struct Cell {
     n: i32,
@@ -10,11 +10,11 @@ struct Holder {
     cell: Cell,
 }
 
-impl IndexRef<i32> for Holder {
+impl Index<i32> for Holder {
     type Output = Cell;
 
-    fn index_ref(&self, _idx: i32) -> &Self::Output {
-        return &self.cell;
+    fn index(&self, _idx: i32) -> &Self::Output {
+        yield &self.cell;
     }
 }
 
@@ -25,5 +25,5 @@ export fn run() {
 
 __DATA__
 {
-    "compile_error": ":23:5: analysis error: cannot write through an element of 'Holder': it has no IndexRefMut, and no IndexAssign to store the copy back"
+    "compile_error": ":23:5: analysis error: cannot write through an element of 'Holder': it has no IndexMut"
 }

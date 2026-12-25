@@ -359,8 +359,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:./literal_from_scalar.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(120);
 global global:core:prelude/format.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(46, 46, 46), used: 3 };
 global global:core:prelude/format.wado::$const_obj_16: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117, 123), used: 3 };
-global global:core:prelude/numeric.wado::$const_obj_35: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/numeric.wado::$const_obj_47: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
+global global:core:prelude/numeric.wado::$const_obj_41: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:core:prelude/numeric.wado::$const_obj_51: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 
 fn "./literal_from_scalar.wado/$cm_export__$test_0_a_string_literal_converts_at_a_binding__an_argument__a_return_and_a_field"() {
     "wasi/task-return"(0);
@@ -380,25 +380,25 @@ fn "./literal_from_scalar.wado/$cm_export__$test_3_a_literal_operand_of_a_compar
 
 fn "./literal_from_scalar.wado/$cm_export__$test_4_a_literal_argument_of_a_method_converts_to_the_parameter_s_type"() {
     let i: i32;
-    let $licm_repr_36: ref Array<u8>;
+    let $licm_repr_39: ref Array<u8>;
     let $v_0: ref "core:prelude/string.wado//String";
     $v_0 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 };
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: block -> bool {
         i = 0;
-        $licm_repr_36 = $v_0.repr;
+        $licm_repr_39 = $v_0.repr;
         b1: block {
             l2: loop {
                 break_if b1 (builtin::i64_extend_i32_s(i) + 3_i64) >= 1_i64;
-                if builtin::array_get_value<u8>($licm_repr_36, i) != builtin::array_get_value<u8>(global:./literal_from_scalar.wado::$const_obj_0, i) {
+                if builtin::array_get_value<u8>($licm_repr_39, i) != builtin::array_get_value<u8>(global:./literal_from_scalar.wado::$const_obj_0, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_36, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./literal_from_scalar.wado::$const_obj_0, i) {
+                if builtin::array_get_value<u8>($licm_repr_39, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./literal_from_scalar.wado::$const_obj_0, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_36, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./literal_from_scalar.wado::$const_obj_0, i) {
+                if builtin::array_get_value<u8>($licm_repr_39, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./literal_from_scalar.wado::$const_obj_0, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_36, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./literal_from_scalar.wado::$const_obj_0, i) {
+                if builtin::array_get_value<u8>($licm_repr_39, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./literal_from_scalar.wado::$const_obj_0, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                 }
                 i = i + 1;
@@ -408,7 +408,7 @@ fn "./literal_from_scalar.wado/$cm_export__$test_4_a_literal_argument_of_a_metho
         b7: block {
             l8: loop {
                 break_if b7 i >= 1;
-                if builtin::array_get_value<u8>($licm_repr_36, i) != builtin::array_get_value<u8>(global:./literal_from_scalar.wado::$const_obj_0, i) {
+                if builtin::array_get_value<u8>($licm_repr_39, i) != builtin::array_get_value<u8>(global:./literal_from_scalar.wado::$const_obj_0, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                 }
                 i = i + 1;
@@ -1590,7 +1590,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let is_negative: bool;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_35, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_41, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
@@ -1598,7 +1598,7 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     let value: u64;
     let offset: i32;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)));
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_35, self);
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_41, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 
@@ -1617,7 +1617,7 @@ fn "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(self, f, base, upp
 }
 
 fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]"(self, f) {
-    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_47);
+    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_51);
 }
 
 fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {

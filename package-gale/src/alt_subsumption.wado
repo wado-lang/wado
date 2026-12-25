@@ -97,7 +97,7 @@ fn seq_contains(
 }
 
 fn skippable(e: &Element) -> bool {
-    return peel(e) matches { Repeat(r) && r.kind matches { _::Star | _::Optional } };
+    return &peel(e) matches { Repeat(r) && r.kind matches { _::Star | _::Optional } };
 }
 
 fn peel(e: &Element) -> &Element {
@@ -105,7 +105,7 @@ fn peel(e: &Element) -> &Element {
     while let Label(l) = cur {
         cur = &l.element;
     }
-    return cur;
+    yield cur;
 }
 
 /// Whether `a` repeats at least as often as `b` can: `?` within `?` or `*`,
@@ -125,8 +125,8 @@ fn elem_contains(
     assumed: &mut List<[String, String]>,
     depth: i32,
 ) -> bool {
-    let a = peel(a);
-    let b = peel(b);
+    let a = &peel(a);
+    let b = &peel(b);
     if let Repeat(ra) = a {
         if let Repeat(rb) = b {
             return count_within(rb.kind, ra.kind) && elem_contains(&ra.element, &rb.element, analysis, assumed, depth);

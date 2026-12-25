@@ -133,6 +133,8 @@ pub enum Code {
     /// A `with ... do` whose handler does not implement the effect, or a
     /// handler method body that breaks a rule of `resume`
     EffectHandlerInvalid,
+    /// A body that breaks a rule of `yield`
+    ProjectionInvalid,
     /// A call or a handler install demanding an effect the position does not hold
     MissingEffect,
     /// An impl method declaring an effect its trait method leaves out
@@ -390,6 +392,7 @@ impl std::fmt::Display for Code {
             Code::ClosureInvalid => "CLOSURE_INVALID",
             Code::CmBoundaryType => "CM_BOUNDARY_TYPE",
             Code::EffectHandlerInvalid => "EFFECT_HANDLER_INVALID",
+            Code::ProjectionInvalid => "PROJECTION_INVALID",
             Code::MissingEffect => "MISSING_EFFECT",
             Code::EffectNotInTrait => "EFFECT_NOT_IN_TRAIT",
             Code::EffectNotAllowed => "EFFECT_NOT_ALLOWED",

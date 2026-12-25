@@ -1,7 +1,6 @@
-// A `&mut self` receiver reached through a subscript takes `IndexRefMut`, so
-// the method writes the element in place rather than a copy `IndexValue`
-// hands out. The indexing traits a container implements at one key share one
-// `Output`, so the method is the same either way.
+// A `&mut self` receiver reached through a subscript takes `IndexMut`, so the
+// method writes the element in place, and a `&self` one takes `Index`. A bound
+// of `IndexMut` alone offers both, `Index` being its supertrait.
 
 struct Tally {
     n: i32,
@@ -16,75 +15,76 @@ impl Tally {
         self.n += 100;
         return self.n;
     }
+
+    fn peek(&self) -> i32 {
+        return self.n;
+    }
 }
 
 struct Store {
     kept: Kept,
+    reads: Shared<i32>,
 }
 
-impl IndexValue<i32> for Store {
+impl Index<i32> for Store {
     type Output = Kept;
 
-    fn index_value(&self, _index: i32) -> Kept {
-        return self.kept;
+    fn index(&self, _index: i32) -> &Kept {
+        *self.reads += 1;
+        yield &self.kept;
     }
 }
 
-impl IndexRefMut<i32> for Store {
-    type Output = Kept;
-
-    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
-        return &mut self.kept;
+impl IndexMut<i32> for Store {
+    fn index_mut(&mut self, _index: i32) -> &mut Kept {
+        yield &mut self.kept;
     }
 }
 
 test "a field of the element is written in place" {
-    let mut s = Store { kept: Kept { child: Tally { n: 0 } } };
+    let mut s = Store { kept: Kept { child: Tally { n: 0 } }, reads: Shared::new(0) };
     assert s[0].child.bump() == 100;
     assert s.kept.child.n == 100;
+    assert *s.reads == 0;
+    assert s[0].child.peek() == 100;
+    assert *s.reads == 1;
 }
 
-struct Vault {
-    kept: Kept,
-}
-
-impl IndexRefMut<i32> for Vault {
-    type Output = Kept;
-
-    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
-        return &mut self.kept;
-    }
-}
-
-test "a container with only IndexRefMut serves a written receiver" {
-    let mut v = Vault { kept: Kept { child: Tally { n: 0 } } };
-    assert v[0].child.bump() == 100;
-    assert v.kept.child.n == 100;
-}
-
-fn bump_through<C: IndexRefMut<i32, Output = Kept>>(c: &mut C) -> i32 {
+fn bump_through<C: IndexMut<i32, Output = Kept>>(c: &mut C) -> i32 {
     return c[0].child.bump();
 }
 
-test "a bound declaring only IndexRefMut serves a written receiver" {
-    let mut v = Vault { kept: Kept { child: Tally { n: 0 } } };
-    assert bump_through(&mut v) == 100;
-    assert v.kept.child.n == 100;
+fn peek_through<C: IndexMut<i32, Output = Kept>>(c: &C) -> i32 {
+    return c[0].child.peek();
+}
+
+test "a bound declaring only IndexMut serves a written receiver and a read one" {
+    let mut s = Store { kept: Kept { child: Tally { n: 0 } }, reads: Shared::new(0) };
+    assert bump_through(&mut s) == 100;
+    assert *s.reads == 0;
+    assert peek_through(&s) == 100;
+    assert *s.reads == 1;
 }
 
 struct Ledger {
     tally: Tally,
 }
 
-impl IndexRefMut<i64> for Ledger {
+impl Index<i64> for Ledger {
     type Output = Tally;
 
-    fn index_ref_mut(&mut self, _index: i64) -> &mut Tally {
-        return &mut self.tally;
+    fn index(&self, _index: i64) -> &Tally {
+        yield &self.tally;
     }
 }
 
-test "a literal key takes the type IndexRefMut's key has" {
+impl IndexMut<i64> for Ledger {
+    fn index_mut(&mut self, _index: i64) -> &mut Tally {
+        yield &mut self.tally;
+    }
+}
+
+test "a literal key takes the type IndexMut's key has" {
     let mut l = Ledger { tally: Tally { n: 0 } };
     assert l[0].bump() == 100;
     assert l.tally.n == 100;

@@ -3,15 +3,20 @@
 
 struct Bx<T> { v: T }
 
+impl<T> Index<i32> for Bx<T> {
+    type Output = T;
+    fn index(&self, _i: i32) -> &T {
+        yield &self.v;
+    }
+}
+
 impl IndexAssign<i32> for Bx<u64> {
-    type Output = u64;
     fn index_assign(&mut self, _i: i32, x: u64) {
         self.v = x + 1;
     }
 }
 
 impl IndexAssign<i32> for Bx<i64> {
-    type Output = i64;
     fn index_assign(&mut self, _i: i32, x: i64) {
         self.v = x - 1;
     }

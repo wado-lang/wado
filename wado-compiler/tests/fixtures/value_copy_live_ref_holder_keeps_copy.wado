@@ -11,7 +11,7 @@
 use { println, Stdout } from "core:cli";
 
 fn id(x: &List<i32>) -> &List<i32> {
-    return x;
+    yield x;
 }
 
 fn ref_local() -> i32 {
@@ -39,7 +39,7 @@ fn call_result() -> i32 {
     let a: List<i32> = [1];
     let mut b: List<i32> = [];
     let r = &a;
-    let q = id(r);
+    let q = &id(r);
     let s = a;
     b = s;
     b.push(9);
@@ -105,7 +105,7 @@ struct H {
     p: P,
 }
 
-// `&hs[0].p` reaches `p` through `index_value`, whose result is a projection of
+// `&hs[0].p` reaches `p` through `index`, whose result is a projection of
 // `hs` rather than a value of its own.
 fn element_field_ref() -> i32 {
     let hs: List<H> = [H { p: P { a: 1, b: 1 } }];
