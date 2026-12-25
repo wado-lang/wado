@@ -1329,6 +1329,7 @@ impl Parser {
             Type::Generic(GenericType {
                 id: self.alloc_ast_id(),
                 name: first_name,
+                name_span: start_span,
                 args,
                 span: start_span,
             })
@@ -5092,6 +5093,7 @@ impl Parser {
             None => Type::Generic(GenericType {
                 id: self.alloc_ast_id(),
                 name: head.name.clone(),
+                name_span: head.name_span,
                 args,
                 span: head.span,
             }),
@@ -6118,6 +6120,7 @@ impl Parser {
             Ok(Type::Generic(GenericType {
                 id: self.alloc_ast_id(),
                 name,
+                name_span: start_span,
                 args,
                 span: start_span.merge(&end_span),
             }))
@@ -6293,7 +6296,7 @@ impl Parser {
                 is_pack,
                 bounds,
                 default,
-                span: start_span,
+                span: start_span.merge(&name_span),
             });
             self.bound_generic_params(&params, start_span)?;
 
@@ -7091,6 +7094,7 @@ impl Parser {
         Ok(Type::Generic(GenericType {
             id: self.alloc_ast_id(),
             name,
+            name_span: start_span,
             args,
             span: start_span.merge(&end_span),
         }))
