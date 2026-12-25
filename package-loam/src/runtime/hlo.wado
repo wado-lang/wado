@@ -1810,37 +1810,9 @@ impl Graph for CpuBackend {
         rhs: &CpuTensor<E, B>,
         dims: &DotDims,
     ) -> CpuTensor<E, Out> {
-<<<<<<< HEAD
         let [lhs_extents, rhs_extents] = [
             self.extents_of(lhs),
             self.extents_of(rhs),
-||||||| 383e3ca49ea
-        let [lhs, rhs] = [
-            self.held(lhs),
-            self.held(rhs),
-        ];
-        let extents = dot_extents(&lhs.extents, &rhs.extents, dims);
-        let lhs_free = free_axes(lhs.extents.len(), &dims.lhs_batch, &dims.lhs_contracting);
-        let rhs_free = free_axes(rhs.extents.len(), &dims.rhs_batch, &dims.rhs_contracting);
-        let batch = element_count(&picked(&lhs.extents, &dims.lhs_batch));
-        let [m, k, n] = [
-            element_count(&picked(&lhs.extents, &lhs_free)),
-            element_count(&picked(&lhs.extents, &dims.lhs_contracting)),
-            element_count(&picked(&rhs.extents, &rhs_free)),
-=======
-        let [lhs, rhs] = [
-            &self.held(lhs),
-            &self.held(rhs),
-        ];
-        let extents = dot_extents(&lhs.extents, &rhs.extents, dims);
-        let lhs_free = free_axes(lhs.extents.len(), &dims.lhs_batch, &dims.lhs_contracting);
-        let rhs_free = free_axes(rhs.extents.len(), &dims.rhs_batch, &dims.rhs_contracting);
-        let batch = element_count(&picked(&lhs.extents, &dims.lhs_batch));
-        let [m, k, n] = [
-            element_count(&picked(&lhs.extents, &lhs_free)),
-            element_count(&picked(&lhs.extents, &dims.lhs_contracting)),
-            element_count(&picked(&rhs.extents, &rhs_free)),
->>>>>>> origin/main
         ];
         let extents = dot_extents(&lhs_extents, &rhs_extents, dims);
         let lhs_free = free_axes(lhs_extents.len(), &dims.lhs_batch, &dims.lhs_contracting);
@@ -1854,20 +1826,9 @@ impl Graph for CpuBackend {
         let mut by_rows = dims.rhs_batch;
         by_rows.extend(&rhs_free);
         by_rows.extend(&dims.rhs_contracting);
-<<<<<<< HEAD
-||||||| 383e3ca49ea
-        if is_identity(&by_rows) {
-            return CpuTensor::Value(Tensor { data: product_by_rows(a.of(lhs), &rhs.data, batch, m, k, n), extents });
-        }
-=======
-        if is_identity(&by_rows) {
-            return CpuTensor::Value(Tensor { data: product_by_rows(&a.of(lhs), &rhs.data, batch, m, k, n), extents });
-        }
->>>>>>> origin/main
         let mut by_columns = dims.rhs_batch;
         by_columns.extend(&dims.rhs_contracting);
         by_columns.extend(&rhs_free);
-<<<<<<< HEAD
         let rows = is_identity(&by_rows);
         let product = Product {
             batch: element_count(&picked(&lhs_extents, &dims.lhs_batch)),
@@ -1880,17 +1841,10 @@ impl Graph for CpuBackend {
         let data = if let Some(a) = stored_in(self, lhs, &lhs_order) {
             times_right(self, &product, &a, rhs, &rhs_order);
         } else {
-            let lhs = self.held(lhs);
-            times_right(self, &product, laid_out(lhs, &lhs_order).of(lhs), rhs, &rhs_order);
+            let lhs = &self.held(lhs);
+            times_right(self, &product, &laid_out(lhs, &lhs_order).of(lhs), rhs, &rhs_order);
         };
         return CpuTensor::Value(Tensor { data, extents });
-||||||| 383e3ca49ea
-        let b = laid_out(rhs, &by_columns);
-        return CpuTensor::Value(Tensor { data: product_by_columns(a.of(lhs), b.of(rhs), batch, m, k, n), extents });
-=======
-        let b = laid_out(rhs, &by_columns);
-        return CpuTensor::Value(Tensor { data: product_by_columns(&a.of(lhs), &b.of(rhs), batch, m, k, n), extents });
->>>>>>> origin/main
     }
 
     /// Reads only the elements it gathers, so a few rows of a kept table are
@@ -2662,7 +2616,7 @@ impl<E: Float> Factors for StoredFloats<E> {
 /// axes are already in `order`: a product neither copies nor decodes one.
 fn stored_in<E: Float, Axes>(cpu: &CpuBackend, t: &CpuTensor<E, Axes>, order: &List<i32>) -> Option<StoredFloats<E>> {
     if is_identity(order) && let Kept(weight) = t {
-        return Option::Some(StoredFloats { bytes: cpu.weight(weight).bytes() });
+        return Option::Some(StoredFloats { bytes: &cpu.weight(weight).bytes() });
     }
     return null;
 }
@@ -2705,8 +2659,8 @@ fn times_right<E: Float, A: Factors, Axes>(
     if let Some(b) = stored_in(cpu, rhs, order) {
         return product.of(a, &b);
     }
-    let rhs = cpu.held(rhs);
-    return product.of(a, laid_out(rhs, order).of(rhs));
+    let rhs = &cpu.held(rhs);
+    return product.of(a, &laid_out(rhs, order).of(rhs));
 }
 
 /// `batch` products of an `[m, k]` matrix by a `[k, n]` one. Each run of 16

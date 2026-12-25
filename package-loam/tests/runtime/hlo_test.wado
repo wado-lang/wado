@@ -608,7 +608,7 @@ fn assert_kept_product<E: Float + Eq>(extents: List<i32>, contracting: i32) {
     };
     let decoding = &mut CpuBackend {};
     let expected: CpuTensor<E, [A, D]> = decoding.dot_general(&lhs, &cpu(weight), &dims);
-    let left = CpuTensor::<E, [A, B]>::Kept(g.kept_weight(HostWeight::of(lhs.value())));
+    let left = CpuTensor::<E, [A, B]>::Kept(g.kept_weight(HostWeight::of(&lhs.value())));
     for let a of [lhs, left] as List<CpuTensor<E, [A, B]>> {
         let y: CpuTensor<E, [A, D]> = g.dot_general(&a, &kept, &dims);
         assert y.value().extents == expected.value().extents;
