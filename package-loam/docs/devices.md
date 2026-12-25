@@ -309,6 +309,10 @@ each symbolic axis whether it can promise that, at build time:
 - A `Concat` along a padded axis would put padding between the parts, so it
   becomes a `scatter` that writes the second part at the first part's valid
   length.
+- A running sum from an axis's start adds up valid elements before any padding.
+  One from its end sets the padding to 0 first.
+- A graph's `ScatterND` writes at every index it is given, the padding's among
+  them, so the generator refuses a length its indices run along.
 - A merge of a padded axis with an axis after it keeps the valid elements a
   prefix.
 - A merge of a padded axis behind an axis before it, as GPT-2's projections
@@ -342,8 +346,9 @@ and a gather by it keep them there, and an elementwise operation whose output
 has the batch axis folds them into it. A `Slice` from a valid length gathers
 each row's window from that row's start. Where a node takes one length for
 every row, as a `ReduceMean`'s divisor does, reads how many rows the batch
-holds, or reads such a value any other way, the rows share their lengths, and
-`loam dump` says which node made them.
+holds, combines the rows while another axis is a valid length, or reads such a
+value any other way, the rows share their lengths, and `loam dump` says which
+node made them.
 
 The generated module takes them so:
 
@@ -712,9 +717,10 @@ chip: the plugin asks 34.74 GB of temporaries for that program, past its
   with another input a step changes, such as `position_ids`.
 - A loop has no early exit, so a row that ends keeps running to the last step of
   its call, on every backend.
-- `Graph` has no running sum, so each filter of a drawn step takes `BISECTIONS`
-  and one sums over the vocabulary, and the draw one for each bit of the
-  vocabulary's size. A greedy step takes none.
+- A drawn step computes no running sum, which WebGPU would compute on the host.
+  So each of its filters takes `BISECTIONS` and one sums over the vocabulary,
+  and the draw one for each bit of the vocabulary's size. A greedy step takes
+  none.
 - Backends add up a row's probabilities in their own order, so a draw landing
   within rounding of a token's edge can pick apart on two of them. Greedy cannot.
 - On WebGPU a device-held `i64` is an index `arg_max` ranked, as the f32 it

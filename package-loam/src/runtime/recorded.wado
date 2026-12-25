@@ -19,6 +19,7 @@ use {
     runs_by_picks,
 } from "./experts.wado";
 use {
+    Accumulation,
     AttentionInputs,
     Binary,
     Comparison,
@@ -167,7 +168,9 @@ pub variant Operation {
     Reduce([Fold, List<i32>]),
     DotGeneral(DotDims),
     Gather(GatherDims),
-    Scatter(ScatterDims),
+    Scatter([Option<Fold>, ScatterDims]),
+    /// `Graph::running_sum`, over at least one element.
+    RunningSum(Accumulation),
     Convolution(Convolution),
     ReduceWindow([Fold, WindowReduce]),
     Reverse(List<i32>),
@@ -481,10 +484,19 @@ impl Graph for Recorder {
         operand: &Value<E, D>,
         indices: &Value<i64, I>,
         updates: &Value<E, U>,
+        fold: Option<Fold>,
         dims: &ScatterDims,
     ) -> Value<E, D> {
         let extents = self.extents(operand.id);
-        return self.value(Operation::Scatter(*dims), [operand.id, indices.id, updates.id], E::kind(), extents);
+        return self.value(Operation::Scatter([fold, *dims]), [operand.id, indices.id, updates.id], E::kind(), extents);
+    }
+
+    fn running_sum<E: Element, Axes>(&mut self, x: &Value<E, Axes>, along: &Accumulation) -> Value<E, Axes> {
+        let extents = self.extents(x.id);
+        if element_count(&extents) == 0 {
+            return *x;
+        }
+        return self.value(Operation::RunningSum(*along), [x.id], E::kind(), extents);
     }
 
     fn convolution<E: Float, In, K, Out>(
@@ -1907,12 +1919,14 @@ impl<affine G: Graph> Run<G> {
                 &i64s(&self.operand(node, 1)),
                 dims,
             )),
-            Scatter(dims) => E::any::<G>(g.scatter::<E, Untyped, Untyped, Untyped>(
+            Scatter([fold, dims]) => E::any::<G>(g.scatter::<E, Untyped, Untyped, Untyped>(
                 &self.of::<E>(node, 0),
                 &i64s(&self.operand(node, 1)),
                 &self.of::<E>(node, 2),
+                *fold,
                 dims,
             )),
+            RunningSum(along) => E::any::<G>(g.running_sum::<E, Untyped>(&self.of::<E>(node, 0), along)),
             _ => unreachable(),
         };
     }

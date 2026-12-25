@@ -458,8 +458,8 @@ test "a node given fewer operands than its form takes stops the read" {
 }
 
 test "an operator Loam does not lower is read with whatever attributes it carries" {
-    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = CumSum <axis = 0, gamma = 3> (X) }`).unwrap();
-    assert g.nodes[0].op == OnnxOp::CumSum;
+    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = Det <axis = 0, gamma = 3> (X) }`).unwrap();
+    assert g.nodes[0].op == OnnxOp::Det;
 }
 
 test "a negative dimension names the tensor, as the protobuf reader does" {

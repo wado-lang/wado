@@ -5,6 +5,7 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
+use { OnnxOp } from "./onnx_op.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 
 global KINDS: List<ElementKind> = [
@@ -44,9 +45,13 @@ pub trait Named with () {
     fn stored(&self) -> String;
 }
 
-/// Whether a gather's indices may be of `kind`, as ONNX's `Tind` admits.
-pub fn is_index(kind: ElementKind) -> bool {
-    return kind matches { _::I64 | _::I32 };
+/// Holds `operand`, which `op` indexes with, to an element that indexes, as
+/// ONNX's `Tind` admits, where the build knows it.
+pub fn index_checked(operand: &String, kind: Option<ElementKind>, op: OnnxOp) -> Result<(), String> {
+    if let Some(k) = kind && !k matches { _::I64 | _::I32 } {
+        return Result::Err(`operand ${*operand} is ${k}, and ${op} indexes with i64 or i32`);
+    }
+    return Result::Ok(());
 }
 
 impl Named for ElementKind {

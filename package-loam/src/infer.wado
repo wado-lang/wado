@@ -19,6 +19,7 @@ use {
     ValueInfo,
     absent,
     dims_of,
+    WrittenBody,
     function_body,
     stretched_operands,
     operands_short,
@@ -47,8 +48,8 @@ use {
     Quantization,
     expert_operands,
 } from "./core.wado";
-use { admitted, attr_read, decomposed } from "./decompose.wado";
-use { is_index, kind_of_dtype } from "./element.wado";
+use { admitted, attr_read, decomposed, extents_in } from "./decompose.wado";
+use { index_checked, kind_of_dtype } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
@@ -273,6 +274,8 @@ pub struct Checked {
     pub elements: HashMap<String, ElementKind>,
     pub known: HashMap<String, Known>,
     pub owed: List<Condition>,
+    /// How many elements each graph input holds, which a list can hold.
+    pub counts: List<Poly> = [],
     /// Each `If`'s two branches, keyed by its first output, then before else:
     /// the branch's scope, the one around it included, and what it owes where
     /// it runs.
@@ -606,6 +609,9 @@ fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
         declare_dims(vi, &scope.shapes[vi.name], &mut scope.owed, &mut scope.axes)?;
     }
     unspell_unbound(graph, &mut scope.shapes);
+    for let vi of &graph.inputs {
+        scope.counts.push(count_of(&scope.shapes[vi.name].extents()).expect("`declared_shape` bounded the count"));
+    }
     return Result::Ok(());
 }
 
@@ -664,15 +670,26 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// `node`'s core operations, each checked as it is written: its function's
 /// body where its operator is a function, and its own otherwise.
 fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode<CoreOp>>, InferError> {
-    let body = function_body(node, opset, &scope.elements, &scope.known).map_err(|e| InferError::Decomposition(e))?;
+    let mut extents: HashMap<String, List<Extent>> = HashMap::new();
+    for let input of node.inputs {
+        if scope.shapes.contains_key(input) || scope.known.contains_key(input) {
+            extents[input] = extents_in(scope, &input);
+        }
+    }
+    let body = function_body(node, opset, &scope.elements, &scope.known, &extents).map_err(
+        |e| InferError::Decomposition(e),
+    )?;
     let stretched = match &body {
-        Some(written) => stretched_operands(node, written),
+        Some(b) => stretched_operands(node, &b.nodes),
         null => [] as List<i32>,
     };
+    let { nodes, owed: mut owed } = body.unwrap_or(WrittenBody {
+        nodes: [*node],
+    });
     let mut core: List<CoreNode<CoreOp>> = [];
     // A body is written in core operators, so its nodes are not expanded
     // again.
-    for let written of body.unwrap_or([*node]) {
+    for let written of nodes {
         admitted(&written, scope)?;
         if written.op == OnnxOp::If {
             core.push(branched(&written, scope)?);
@@ -690,11 +707,12 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
     if !stretched.is_empty() {
         materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
         let target = scope.shapes[node.inputs[0]];
-        let mut owed: List<Condition> = [];
         for let index of stretched {
             materialize(&node.inputs[index], &scope.known, &mut scope.shapes, &mut scope.axes)?;
             unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, &mut owed, &mut scope.axes)?;
         }
+    }
+    if !owed.is_empty() {
         scope.owed.extend(&owed);
         let last = core.len() - 1;
         core[last].owed.extend(&owed);
@@ -743,7 +761,7 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
             hold_known(operation, shape_of(&operation.operands[0], span, &scope.known, &scope.shapes), scope);
         },
         Computed(op) => {
-            if let Some(k) = fold(operation, op, &scope.known).map_err(|reason| refusal(&site, reason))? {
+            if let Some(k) = fold(operation, op, &scope.known, &scope.counts).map_err(|reason| refusal(&site, reason))? {
                 hold_known(operation, k, scope);
                 return Result::Ok(());
             }
@@ -933,12 +951,7 @@ fn typed_results(
             Result::Ok([joined(operation, axis, scope)?, e]);
         },
         Gather(axis) => {
-            if let Some(p) = element(1) && !is_index(p) {
-                return Result::Err(refusal(
-                    origin,
-                    `operand ${operation.operands[1]} is ${p}, and Gather indexes with i64 or i32`,
-                ));
-            }
+            index_operand(operation, 1, &scope.elements)?;
             let data = operand(0);
             let mut axes = data.axes[0..<axis].to_list();
             axes.extend(&operand(1).axes);
@@ -948,6 +961,30 @@ fn typed_results(
                 element(0),
             ]);
         },
+        Scatter(by) => {
+            index_operand(operation, 1, &scope.elements)?;
+            let [data, indices, updates] = [
+                operand(0),
+                operand(1),
+                operand(2),
+            ];
+            // The indices' last axis is the one each names a slice along.
+            let mut written = indices.axes[0..<indices.rank() - 1].to_list();
+            written.extend(&data.axes[1..<data.rank()].to_list());
+            if updates.rank() != written.len() {
+                return Result::Err(operand_rank(origin, 2, updates.rank(), written.len()));
+            }
+            for let [i, axis] of written.into_iter().enumerate() {
+                agree_at(origin, &axis, &updates.axes[i], &mut scope.owed, &mut scope.axes)?;
+            }
+            let combined = [operation.operands[0], operation.operands[2]] as List<String>;
+            let computes = if by matches { Some(_) } { Computes::Numbers } else { Computes::Anything };
+            Result::Ok([data, shared_element(origin, &combined, &scope.elements, computes)?]);
+        },
+        RunningSum(_) => Result::Ok([
+            operand(0),
+            computed_in(_::Numbers)?,
+        ]),
         Slice(cuts) => Result::Ok([
             sliced(operation, &operand(0), &cuts, scope),
             element(0),
@@ -1305,6 +1342,18 @@ fn distinct(owed: List<Condition>) -> List<Condition> {
     return kept;
 }
 
+/// `index_checked` for operand `index` of `operation`.
+fn index_operand(
+    operation: &CoreNode<CoreOp>,
+    index: i32,
+    elements: &HashMap<String, ElementKind>,
+) -> Result<(), InferError> {
+    let input = operation.operands[index];
+    return index_checked(&input, elements.get(input), operation.origin.op).map_err(
+        |reason| refusal(operation, reason),
+    );
+}
+
 /// A packed operation's element, the first of its `weights`' scales': each
 /// packed weight and its zero points are `u8`, a gather's indices `i64` or
 /// `i32`, and every other operand that float.
@@ -1326,9 +1375,7 @@ fn packed_element(
         } else if weights.into_iter().any(|w| w.zero_points == index) {
             [ElementKind::U8, "zero points are packed in"];
         } else if gathers && index == GATHERED_INDICES {
-            if !is_index(p) {
-                return Result::Err(refusal(operation, `operand ${input} is ${p}, and ${op} indexes with i64 or i32`));
-            }
+            index_operand(operation, index, elements)?;
             continue;
         } else if let Some(e) = element {
             [e, `${scales} is ${e}, and ${op} computes in`];

@@ -130,21 +130,43 @@ test "the symbols a polynomial reads are listed once each" {
 }
 
 test "a polynomial fits i64 where no input carries it, or a step on the way, past i64" {
+    let fits = |p: Poly| p.fits_i64(&[]);
     // At N = i32::MAX, 4e9 * N is 8.6e18 and 5e9 * N is 1.07e19.
-    assert times(s("N"), c(4_000_000_000)).fits_i64();
-    assert !times(s("N"), c(5_000_000_000)).fits_i64();
+    assert fits(times(s("N"), c(4_000_000_000)));
+    assert !fits(times(s("N"), c(5_000_000_000)));
     // Each term fits, and their sum does not at N = M = i32::MAX.
-    assert !plus(times(s("N"), c(4_000_000_000)), times(s("M"), c(4_000_000_000))).fits_i64();
-    assert !plus(s("N"), c(i64::MAX)).fits_i64();
+    assert !fits(plus(times(s("N"), c(4_000_000_000)), times(s("M"), c(4_000_000_000))));
+    assert !fits(plus(s("N"), c(i64::MAX)));
     let square = times(s("N"), s("N"));
-    assert times(square, c(2)).fits_i64();
-    assert !times(square, c(3)).fits_i64();
-    assert !times(square, square).fits_i64();
+    assert fits(times(square, c(2)));
+    assert !fits(times(square, c(3)));
+    assert !fits(times(square, square));
     // The negative terms answer to i64::MIN and the positive ones to i64::MAX, apart.
-    assert c(i64::MIN).fits_i64();
-    assert plus(s("N"), c(i64::MIN)).fits_i64();
-    assert !minus(c(i64::MIN), s("N")).fits_i64();
-    assert plus(times(s("N"), c(4_000_000_000)), c(-i64::MAX)).fits_i64();
+    assert fits(c(i64::MIN));
+    assert fits(plus(s("N"), c(i64::MIN)));
+    assert !fits(minus(c(i64::MIN), s("N")));
+    assert fits(plus(times(s("N"), c(4_000_000_000)), c(-i64::MAX)));
+}
+
+test "a polynomial fits i64 where an input's count bounds the lengths it multiplies" {
+    let [n, m] = [
+        s("N"),
+        s("M"),
+    ];
+    let square = times(n, m);
+    // N * M is at most i32::MAX / 2, so 8e9 * N * M is 8.6e18 and 9e9 * N * M is 9.7e18.
+    let counts: List<Poly> = [times(square, c(2))];
+    assert times(square, c(8_000_000_000)).fits_i64(&counts);
+    assert !times(square, c(9_000_000_000)).fits_i64(&counts);
+    assert times(square, c(-8_000_000_000)).fits_i64(&counts);
+    // The rest of a term takes its own bound.
+    assert times(square, times(n, c(4))).fits_i64(&counts);
+    assert !times(square, times(n, c(5))).fits_i64(&counts);
+    // N alone is not bounded by it, since M may be 0.
+    assert !times(n, c(5_000_000_000)).fits_i64(&counts);
+    // A count of several terms bounds each, unless one is negative.
+    assert times(square, c(4_000_000_000)).fits_i64(&[plus(square, n)]);
+    assert !times(square, c(4_000_000_000)).fits_i64(&[minus(square, n)]);
 }
 
 test "a polynomial ending in i64::MIN spells a literal i64 holds" {

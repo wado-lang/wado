@@ -18,11 +18,21 @@ fn generate(source: String) -> Result<String, EmitError> {
 }
 
 test "a length the run would compute past i64 for some input stops the build" {
-    let source = `g (float[N, M, 3] X) => (float[?] Y) <int64[1] Flat = {-1}> {
-        Y = Reshape(X, Flat)
+    // No one input bounds any two of the lengths together.
+    let source = `g (float[N, 1, 1] X, float[M, 1] Z, float[K] W) => (float[?] Y) <int64[1] Flat = {-1}> {
+        S = Add(X, Z)
+        T = Add(S, W)
+        Y = Reshape(T, Flat)
     }`;
     let e = generate(source).unwrap_err();
-    assert `${e}` == "3 * M * N: the run computes this in i64, and some input carries it past";
+    assert `${e}` == "K * M * N: the run computes this in i64, and some input carries it past";
+}
+
+test "a length no larger than an input's count is computed in i64" {
+    let source = `g (float[N, M, K, 3] X) => (float[?] Y) <int64[1] Flat = {-1}> {
+        Y = Reshape(X, Flat)
+    }`;
+    assert generate(source) matches { Ok(_) };
 }
 
 test "a GroupNormalization over a symbolic image builds with two channels to a group and no more" {
@@ -114,6 +124,23 @@ test "the rows share their lengths where a node takes one length for every row" 
     assert shared_rows(source) == "refused at Y = ReduceMean: it averages over a valid length, which takes one for every row";
 }
 
+test "the rows share their lengths where a node combines them while another axis is a length" {
+    let combining = |node: String| shared_rows(
+        `<ir_version: 7, opset_import: ["" : 16]> g (float[B, N] X, int64[B, 1] I) => (float[?, ?] Y) <int64 First = {0}, int64 Last = {1}> {
+            E = Exp(X)
+            Y = ${node}
+        }`,
+    );
+    for let node of [
+        "CumSum(E, First)", "CumSum <reverse = 1> (E, First)", "ScatterND(E, I, X)", "ReduceSum(E, First)",
+        "Softmax <axis = 0> (E)",
+    ] {
+        assert combining(node).contains("combines the rows of B, each valid to a length of its own")
+            || combining(node).contains("how many rows B holds"), `${node}: ${combining(node)}`;
+    }
+    assert combining("CumSum(E, Last)") == "";
+}
+
 /// How `build` writes each node `scope` and its branches plan.
 fn every_lowering(scope: &RowScope) -> List<RowLowering> {
     let mut lowered: List<RowLowering> = scope.lowered.values().map(|l| *l).collect();
@@ -172,6 +199,14 @@ test "the rows share their lengths where a node gathers along one" {
         Y = Gather<axis = 1>(X, I)
     }`;
     assert shared_rows(source) == "refused at Y = Gather: it gathers along a valid length, which takes one for every row";
+}
+
+test "the rows share their lengths where a node scatters along one" {
+    let source = `g (float[N, 2] X, int64[1, 1] I, float[1, 2] U, float[B, N] Z) => (float[N, 2] Y, float[B, N] W) {
+        Y = ScatterND(X, I, U)
+        W = Relu(Z)
+    }`;
+    assert shared_rows(source) == "refused at Y = ScatterND: it writes along a valid length, which takes one for every row";
 }
 
 test "the rows share their lengths where a node reads a valid length over no axis of the rows" {

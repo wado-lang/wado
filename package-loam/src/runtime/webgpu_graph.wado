@@ -18,6 +18,7 @@ use {
     GpuComputePassEncoder,
 } from "wasi:webgpu";
 use {
+    Accumulation,
     AttentionInputs,
     Backend,
     Binary,
@@ -688,17 +689,44 @@ impl Graph for WebGpuBackend {
     }
 
     /// A copy of the operand, then each update window copied over it, cut to
-    /// the operand where it reaches past it.
+    /// the operand where it reaches past it. One that writes whole slices along
+    /// the first axis gathers each slice from the operand's and the updates',
+    /// so it takes one dispatch rather than one for each slice. One that folds
+    /// runs on the host.
     fn scatter<E: Element, D, I, U>(
         &mut self,
         base: &Placed<E, D>,
         indices: &Placed<i64, I>,
         updates: &Placed<E, U>,
+        fold: Option<Fold>,
         dims: &ScatterDims,
     ) -> Placed<E, D> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let index = self.host(indices);
-        if !held_as_f32(base, updates) {
-            return hosted(self.cpu.scatter(&self.on_cpu(base), &CpuTensor::Value(index), &self.on_cpu(updates), dims));
+        if fold matches { Some(_) } || !held_as_f32(base, updates) {
+            return hosted(
+                self.cpu.scatter(&self.on_cpu(base), &CpuTensor::Value(index), &self.on_cpu(updates), fold, dims),
+            );
+        }
+        let extents = self.extents_of(base);
+        if let Some(sources) = slice_sources(extents[0], &index, dims) {
+            let slice = extents[1..<extents.len()].to_list();
+            let mut listed = slice;
+            listed.insert(0, index.data.len());
+            let written: Placed<E, Untyped> = self.reshape(updates, listed);
+            let both: Placed<E, Untyped> = self.concatenate(base, &written, 0);
+            let mut slice_sizes = slice;
+            slice_sizes.insert(0, 1);
+            return self.gather(
+                &both,
+                &Placed::<i64, [Slots]>::Host(sources),
+                &GatherDims {
+                    offset_dims: (1..<extents.len()).into_iter().collect(),
+                    collapsed_slice_dims: [0],
+                    start_index_map: [0],
+                    index_vector_dim: 1,
+                    slice_sizes,
+                },
+            );
         }
         let source = self.device_view(base);
         let update = self.device_view(updates);
@@ -726,6 +754,14 @@ impl Graph for WebGpuBackend {
         window: &WindowReduce,
     ) -> Placed<E, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         return hosted(self.cpu.reduce_window(&self.on_cpu(x), fold, window));
+    }
+
+    fn running_sum<E: Element, Axes>(
+        &mut self,
+        x: &Placed<E, Axes>,
+        run: &Accumulation,
+    ) -> Placed<E, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        return hosted(self.cpu.running_sum(&self.on_cpu(x), run));
     }
 
     /// A view: each reversed axis read from its last element back.
@@ -2483,6 +2519,37 @@ struct TakenAxes {
     first: i32,
     count: i32,
     batch: i32,
+}
+
+/// Where a scatter writes whole slices along an operand's first axis of
+/// `count`, the slice each ends as: one of the operand's, or, counted on past
+/// them, the last update an index names it for. None where it writes anything
+/// else, or nothing.
+fn slice_sources<I>(count: i32, index: &Tensor<i64, I>, dims: &ScatterDims) -> Option<Tensor<i64, [Slots]>> {
+    // The updates' axes past the index's, in order, are the operand's past its
+    // first.
+    let positions = if dims.index_vector_dim == index.extents.len() {
+        index.extents.len();
+    } else {
+        index.extents.len() - 1;
+    };
+    let whole = dims.update_window_dims
+        .into_iter()
+        .enumerate()
+        .all(|w| w.0 + positions == w.1);
+    if index.data.is_empty() || !whole || dims.inserted_window_dims != [0] || dims.scatter_dims_to_operand_dims != [0] {
+        return null;
+    }
+    let mut sources: List<i64> = (0..<count as i64).into_iter().collect();
+    for let [update, slice] of index.data.into_iter().enumerate() {
+        if 0 <= slice < count as i64 {
+            sources[slice as i32] = (count + update) as i64;
+        }
+    }
+    return Option::Some(Tensor {
+        data: sources,
+        extents: [count],
+    });
 }
 
 /// Each update window a scatter writes: the part of `update` at each index,

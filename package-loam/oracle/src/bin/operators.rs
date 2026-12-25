@@ -3532,6 +3532,251 @@ fn cases() -> Vec<(String, Spec)> {
         .exact(space_to_depth_exact),
     );
 
+    // `A` padded by the operand `P`, and by what `inits` adds.
+    let padded = |opset: i64, a: T, pads: &[i64], attrs: &[(&str, Attr)], more: &[(&str, T)]| {
+        let mut inits = vec![("P", int64(&[pads.len() as i64], pads))];
+        inits.extend_from_slice(more);
+        let names: Vec<&str> = ["A", "P", "V", "X"]
+            .into_iter()
+            .map(|n| {
+                if n == "A" || inits.iter().any(|(given, _)| *given == n) {
+                    n
+                } else {
+                    ""
+                }
+            })
+            .collect();
+        let last = names.iter().rposition(|n| !n.is_empty()).unwrap();
+        Spec::new(&[("A", a)], one("Pad", &names[..=last], attrs))
+            .inits(&inits)
+            .opset(opset)
+    };
+    let mode = |name: &str| ("mode", s(name));
+    add(
+        "PadByAttributes",
+        reduction(
+            "Pad",
+            2,
+            float(&[2, 3]),
+            &[("pads", ints(&[0, 2, 1, 1])), ("value", f(1.5))],
+        ),
+    );
+    add(
+        "PadZeros",
+        padded(13, float(&[2, 3, 2]), &[1, 0, 2, 0, 0, 1], &[], &[]),
+    );
+    add(
+        "PadValueOnOneAxis",
+        padded(
+            18,
+            float(&[2, 3, 2]),
+            &[2, 1],
+            &[],
+            &[("V", floats(&[], &[1.5])), ("X", int64(&[1], &[-2]))],
+        ),
+    );
+    // A negative pad removes elements.
+    add(
+        "PadCrops",
+        padded(13, float(&[3, 4]), &[-1, 2, 1, -2], &[], &[]),
+    );
+    add(
+        "PadInt64",
+        padded(
+            13,
+            int64(&[2, 2], &[1, -2, 3, 4]),
+            &[1, 0, 0, 1],
+            &[],
+            &[("V", int64(&[], &[-7]))],
+        )
+        .out(INT64),
+    );
+    add(
+        "PadReflect",
+        padded(13, float(&[3, 4]), &[2, 1, 1, 3], &[mode("reflect")], &[]),
+    );
+    add(
+        "PadEdge",
+        padded(13, float(&[3, 4]), &[2, 1, 1, 3], &[mode("edge")], &[]),
+    );
+    // More on each side than the axis holds.
+    add(
+        "PadWrap",
+        padded(19, float(&[2, 3]), &[1, 4, 3, 5], &[mode("wrap")], &[]),
+    );
+
+    // Elements removed on one side and added on the other.
+    add(
+        "PadWrapCrops",
+        padded(19, float(&[2, 5]), &[0, -1, 0, 2], &[mode("wrap")], &[]),
+    );
+
+    let tiled = |a: T, repeats: &[i64]| {
+        Spec::new(&[("A", a)], one("Tile", &["A", "R"], &[]))
+            .inits(&[("R", int64(&[repeats.len() as i64], repeats))])
+    };
+    add("Tile", tiled(float(&[2, 3]), &[2, 3]));
+    add("TileMiddle", tiled(float(&[2, 3, 2]), &[1, 2, 1]));
+    add("TileOnce", tiled(float(&[2, 3]), &[1, 1]));
+
+    // `A` indexed by the operand `I`, which the run alone knows.
+    let indexed = |op: &str, a: T, indices: T, attrs: &[(&str, Attr)]| {
+        Spec::new(&[("A", a), ("I", indices)], one(op, &["A", "I"], attrs))
+    };
+    // The indices cover less of the axes beside theirs than the data holds.
+    add(
+        "GatherElements",
+        indexed(
+            "GatherElements",
+            float(&[3, 4, 3]),
+            int64(&[2, 3, 2], &[0, 2, 1, 1, 2, 0, 0, -1, -3, 1, 2, 2]),
+            &[],
+        ),
+    );
+    add(
+        "GatherElementsLast",
+        indexed(
+            "GatherElements",
+            float(&[2, 4]),
+            int64(&[2, 3], &[3, 0, -1, 1, 1, 2]),
+            &[("axis", i(-1))],
+        ),
+    );
+    add(
+        "GatherElementsVector",
+        indexed("GatherElements", float(&[5]), int64(&[3], &[4, 0, -2]), &[]),
+    );
+    add(
+        "GatherNDElements",
+        indexed(
+            "GatherND",
+            float(&[2, 3, 4]),
+            int64(&[2, 3], &[0, 2, 3, 1, -1, 0]),
+            &[],
+        ),
+    );
+    add(
+        "GatherNDSlices",
+        indexed(
+            "GatherND",
+            float(&[2, 3, 4]),
+            int64(&[2, 1, 2], &[1, 0, 0, -2]),
+            &[],
+        ),
+    );
+    add(
+        "GatherNDRows",
+        indexed("GatherND", float(&[3, 4]), int64(&[2, 1], &[2, -3]), &[]),
+    );
+    add(
+        "GatherNDOneTuple",
+        indexed("GatherND", float(&[3, 4]), int64(&[2], &[1, 2]), &[]),
+    );
+    add(
+        "GatherNDBatched",
+        indexed(
+            "GatherND",
+            float(&[2, 3, 4]),
+            int64(&[2, 2, 1], &[0, 2, 1, -1]),
+            &[("batch_dims", i(1))],
+        ),
+    );
+
+    // `A` written over by the operand `U` at the operand `I`.
+    let scattered = |a: T, indices: T, updates: T| {
+        Spec::new(
+            &[("A", a), ("I", indices), ("U", updates)],
+            one("ScatterND", &["A", "I", "U"], &[]),
+        )
+    };
+    add(
+        "ScatterNDElements",
+        scattered(
+            float(&[2, 3, 4]),
+            int64(&[2, 3], &[0, 2, 3, 1, -1, 0]),
+            floats(&[2], &[10.5, -20.0]),
+        ),
+    );
+    add(
+        "ScatterNDSlices",
+        scattered(
+            float(&[2, 3, 4]),
+            int64(&[2, 1, 2], &[1, 0, 0, -2]),
+            float(&[2, 1, 4]),
+        ),
+    );
+    add(
+        "ScatterNDRows",
+        scattered(
+            float(&[4, 3]),
+            int64(&[2, 1], &[3, -3]),
+            floats(&[2, 3], &[10.0, 11.0, 12.0, 13.0, 14.0, 15.0]),
+        ),
+    );
+    add(
+        "ScatterNDOneTuple",
+        scattered(float(&[3, 4]), int64(&[2], &[1, 2]), floats(&[], &[9.0])),
+    );
+    add(
+        "ScatterNDInt64",
+        scattered(
+            int64(&[4], &[1, 2, 3, 1 << 40]),
+            int64(&[2, 1], &[2, 0]),
+            int64(&[2], &[-(1 << 41), 5]),
+        )
+        .out(INT64),
+    );
+    // Two updates reach one row, which folds with both.
+    let folded = |reduction: &str, a: T, updates: T| {
+        Spec::new(
+            &[("A", a), ("I", int64(&[3, 1], &[1, 2, 1])), ("U", updates)],
+            one(
+                "ScatterND",
+                &["A", "I", "U"],
+                &[("reduction", s(reduction))],
+            ),
+        )
+        .opset(18)
+    };
+    let rows = || floats(&[3, 2], &[1.5, -2.0, 0.5, 4.0, -3.0, 2.5]);
+    add("ScatterNDAdd", folded("add", float(&[3, 2]), rows()));
+    add("ScatterNDMul", folded("mul", float(&[3, 2]), rows()));
+    add("ScatterNDMax", folded("max", float(&[3, 2]), rows()));
+    add("ScatterNDMin", folded("min", float(&[3, 2]), rows()));
+    add(
+        "ScatterNDAddInt64",
+        folded(
+            "add",
+            int64(&[3], &[1, 1 << 40, 3]),
+            int64(&[3], &[10, -7, 1 << 41]),
+        )
+        .out(INT64),
+    );
+
+    let accumulated = |a: T, axis: i64, attrs: &[(&str, Attr)]| {
+        Spec::new(&[("A", a)], one("CumSum", &["A", "X"], attrs))
+            .inits(&[("X", int64(&[], &[axis]))])
+    };
+    let [exclusive, reverse] = [("exclusive", i(1)), ("reverse", i(1))];
+    add("CumSum", accumulated(float(&[3, 4]), 0, &[]));
+    add("CumSumLast", accumulated(float(&[2, 3, 4]), -1, &[]));
+    add(
+        "CumSumExclusive",
+        accumulated(float(&[2, 3, 4]), 1, std::slice::from_ref(&exclusive)),
+    );
+    add(
+        "CumSumReverse",
+        accumulated(float(&[3, 4]), 1, std::slice::from_ref(&reverse)),
+    );
+    add(
+        "CumSumExclusiveReverse",
+        accumulated(float(&[3, 4]), 0, &[exclusive, reverse]),
+    );
+    add(
+        "CumSumInt64",
+        accumulated(int64(&[2, 3], &[1, 1, 0, 1 << 40, 1, 1]), 1, &[]).out(INT64),
+    );
+
     cases
 }
 

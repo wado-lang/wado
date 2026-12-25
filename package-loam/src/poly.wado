@@ -730,16 +730,17 @@ impl Poly {
     /// derived symbol's operands. Stage 0's own algebra is exact however large
     /// it grows; this is what a value the run computes in `i64` needs. A
     /// partial sum lies between the negative terms' sum and the positive terms'.
-    pub fn fits_i64(&self) -> bool {
+    /// `counts` holds how many elements each input holds, which a list can hold.
+    pub fn fits_i64(&self, counts: &List<Poly>) -> bool {
         let [mut low, mut high] = [0 as i128, 0 as i128];
         for let t of &self.terms {
-            let [l, h] = t.range();
+            let [l, h] = t.range_within(counts);
             low += i128::min(l, 0);
             high += i128::max(h, 0);
             for let s of &t.symbols {
                 if let Some(d) = s.derivation {
                     for let o of &d.operands {
-                        if !o.fits_i64() {
+                        if !o.fits_i64(counts) {
                             return false;
                         }
                     }
@@ -788,6 +789,34 @@ impl Term {
             ]);
         }
         return range;
+    }
+
+    /// `range`, narrowed by every one of `counts`, each at most `i32::MAX`, that
+    /// has a term dividing this one.
+    fn range_within(&self, counts: &List<Poly>) -> [i128, i128] {
+        let [mut low, mut high] = self.range();
+        if self.symbols.into_iter().any(|s| s.range[0] < 0) {
+            return [low, high];
+        }
+        for let count of *counts {
+            // A term is at most the whole only where no other is negative.
+            if !count.terms.into_iter().all(|t| t.range()[0] >= 0) {
+                continue;
+            }
+            for let t of count.terms {
+                let Some(rest) = without(&self.symbols, &t.symbols) else {
+                    continue;
+                };
+                let most = Term { coefficient: 1, symbols: rest }.range()[1];
+                let reach = product(product(self.coefficient as i128, i32::MAX as i128 / t.coefficient as i128), most);
+                if self.coefficient < 0 {
+                    low = i128::max(low, reach);
+                } else {
+                    high = i128::min(high, reach);
+                }
+            }
+        }
+        return [low, high];
     }
 }
 

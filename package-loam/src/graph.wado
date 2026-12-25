@@ -8,8 +8,10 @@ use onnx from "./onnx.proto"
         generator: { module: "wado-lang:grog" },
     };
 use { CORE } from "./decompose.wado";
-use { Named, kind_of_dtype, kind_of_number } from "./element.wado";
-use { Poly } from "./poly.wado";
+use { Named, index_checked, kind_of_dtype, kind_of_number } from "./element.wado";
+use { Extent } from "./extent.wado";
+use { axis_indices, known_at_run_time, polys_of } from "./fold.wado";
+use { Condition, Poly, owe, owe_equal } from "./poly.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { AttributeForm } from "./operator_form.wado";
 use { onnx_op, operator_form } from "./schema.wado";
@@ -723,12 +725,13 @@ internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>
         ..*node,
         outputs: node.outputs.into_iter().map(|o| if kept.contains(o) { o } else { "" }).collect(),
     };
-    // Which operands a body reads depends on neither their elements nor their
-    // values. A body that needs a value refuses without one, and stays uncut.
-    let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new(), &HashMap::new()) else {
+    // Which operands a body reads depends on neither their elements, their
+    // values nor their shapes. A body that needs one refuses without it, and
+    // stays uncut.
+    let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new(), &HashMap::new(), &HashMap::new()) else {
         return null;
     };
-    return Option::Some([cut, undefined_reads(&body, &mut HashSet::new())]);
+    return Option::Some([cut, undefined_reads(&body.nodes, &mut HashSet::new())]);
 }
 
 /// The version a model imports the default domain at, from `(domain, version)`
@@ -886,6 +889,11 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::BatchNormalization, needed: 5, stretched: [], write: batch_normalization },
     Function { op: _::DepthToSpace, needed: 1, stretched: [], write: depth_to_space },
     Function { op: _::SpaceToDepth, needed: 1, stretched: [], write: space_to_depth },
+    Function { op: _::Pad, needed: 1, stretched: [], write: pad },
+    Function { op: _::Tile, needed: 2, stretched: [], write: tile },
+    Function { op: _::GatherElements, needed: 2, stretched: [], write: gather_elements },
+    Function { op: _::GatherND, needed: 2, stretched: [], write: gather_nd },
+    Function { op: _::ScatterND, needed: 3, stretched: [], write: scatter_nd },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
@@ -963,8 +971,9 @@ fn counted(n: i32, noun: String) -> String {
 /// becomes is fused as written ones are, so an operator gains no kernel of its
 /// own by being one. The body's tensors are named after the node's output.
 /// `elements` holds the element of each operand stage 0 has read, since a
-/// definition may compute in another than its operand's, and `known` the value
-/// of each the build folded, since one may choose what the body is.
+/// definition may compute in another than its operand's, `known` the value of
+/// each the build folded, since one may choose what the body is, and `extents`
+/// the shape of each, whose rank may.
 ///
 /// - `Gelu` is ONNX's function (opset 20): `0.5 x (1 + erf(x / √2))`, or with
 ///   `approximate = "tanh"`, `0.5 x (1 + tanh(√(2/π) (x + 0.044715 x³)))`.
@@ -983,7 +992,8 @@ internal fn function_body(
     opset: Option<i64>,
     elements: &HashMap<String, ElementKind>,
     known: &HashMap<String, Known>,
-) -> Result<Option<List<Node>>, String> {
+    extents: &HashMap<String, List<Extent>>,
+) -> Result<Option<WrittenBody>, String> {
     let packed_attention = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
     let function = function_of(node.op);
     if !packed_attention && function matches { null } {
@@ -995,13 +1005,27 @@ internal fn function_body(
         since: operator_form(node.op, opset).unwrap().since,
         elements: node.inputs.into_iter().map(|i| elements.get(i)).collect(),
         known: node.inputs.into_iter().map(|i| known.get(i)).collect(),
+        extents: node.inputs.into_iter().map(|i| extents.get(i)).collect(),
     };
     let nodes = match function {
         Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
         null => unpacked_attention(&mut decomposed)?,
     };
     decomposed.unread_checked()?;
-    return Result::Ok(Option::Some(nodes));
+    return Result::Ok(Option::Some(WrittenBody { nodes, owed: decomposed.owed }));
+}
+
+/// How long an axis of the indices is beside the data's, where the body reads
+/// both at one position.
+enum Fit {
+    Equal,
+    AtMost,
+}
+
+/// A function's body, and what it relies on its operands for.
+internal struct WrittenBody {
+    internal nodes: List<Node>,
+    internal owed: List<Condition> = [],
 }
 
 fn function_of(op: OnnxOp) -> Option<Function> {
@@ -1019,6 +1043,10 @@ internal struct Decomposed {
     elements: List<Option<ElementKind>> = [],
     /// Each operand's value, where the build folded it.
     known: List<Option<Known>> = [],
+    /// Each operand's extents, where stage 0 has read them.
+    extents: List<Option<List<Extent>>> = [],
+    /// What the body relies on its operands for, where no node of it checks it.
+    owed: List<Condition> = [],
     read: List<String> = [],
 }
 
@@ -1031,6 +1059,79 @@ impl Decomposed {
     /// itself where a float may be computed in f32.
     fn is_integer_operand(&self, index: i32) -> bool {
         return self.elements[index] matches { Some(e) && !e.is_float() };
+    }
+
+    /// The extents of operand `index`, which the body must be written for.
+    fn extents_of(&self, index: i32) -> Result<List<Extent>, String> {
+        let input = self.node.inputs[index];
+        return self.extents[index].ok_or(`${self.node.site()}: operand ${input} has no shape the build knows`);
+    }
+
+    /// The integers operand `index` holds, which the build must know, symbolic
+    /// or not.
+    fn polys_of(&self, index: i32) -> Result<List<Poly>, String> {
+        let input = self.node.inputs[index];
+        let Some(k) = self.known[index] else {
+            return Result::Err(`${self.node.site()}: ${known_at_run_time(&input)}`);
+        };
+        return polys_of(&k).map_err(|reason| `${self.node.site()}: ${reason}`);
+    }
+
+    /// Each position along axis `axis` of the indices, operand 1, broadcast
+    /// along it against a tensor of `rank`: where the body reads the data,
+    /// operand 0, along the same axis. Owes that the indices' axis fits the
+    /// data's as `fit` says.
+    fn own_positions(&mut self, body: &mut FunctionBody, axis: i32, rank: i32, fit: Fit) -> Result<String, String> {
+        let site = self.node.site();
+        let [data, indices] = [
+            self.extents_of(0)?[axis].poly(),
+            self.extents_of(1)?[axis].poly(),
+        ];
+        let [x, i] = [self.node.inputs[0], self.node.inputs[1]];
+        let held = match fit {
+            _::Equal => owe_equal(&mut self.owed, &site, &data, &indices, `axis ${axis} of ${i} must be ${x}'s`),
+            _::AtMost => {
+                let slack = data.try_sub(&indices).ok_or(`${site}: ${data} - ${indices} leaves i64`)?;
+                owe(&mut self.owed, &site, &slack, `axis ${axis} of ${i} must be at most ${x}'s`);
+            },
+        };
+        held.map_err(|reason| `${site}: ${reason}`)?;
+        let along = body.counted_to(0, &body.extents(&i, axis as i64, Option::Some(axis as i64 + 1)));
+        return Result::Ok(body.followed(&along, &body.ints([(rank - axis) as i64])));
+    }
+
+    /// The indices, operand 1, in i64, which a position is computed in.
+    fn indices(&self, body: &mut FunctionBody) -> Result<String, String> {
+        let given = self.node.inputs[1];
+        index_checked(&given, self.elements[1], self.node.op).map_err(|reason| `${self.node.site()}: ${reason}`)?;
+        return Result::Ok(body.cast_to(given, ElementKind::I64));
+    }
+
+    /// How many axes each tuple of operand 1, along its last axis, indexes, of
+    /// `most`.
+    fn tuple_length(&self, most: i32) -> Result<i32, String> {
+        let site = self.node.site();
+        let indices = self.node.inputs[1];
+        let given = self.extents_of(1)?;
+        if given.is_empty() {
+            return Result::Err(`${site}: ${indices} is a scalar, which holds no tuple`);
+        }
+        let Static(count) = given[given.len() - 1] else {
+            return Result::Err(`${site}: only the run knows how many axes a tuple of ${indices} indexes`);
+        };
+        if !(1 <= count <= most) {
+            return Result::Err(`${site}: a tuple indexes ${count} axes, and ${most} are there to index`);
+        }
+        return Result::Ok(count);
+    }
+
+    /// `polys_of` where the build must know each as a number.
+    fn numbers_of(&self, index: i32) -> Result<List<i64>, String> {
+        let mut numbers: List<i64> = [];
+        for let p of self.polys_of(index)? {
+            numbers.push(p.as_constant().ok_or(`${self.node.site()}: only the run knows ${p}, and the build reads it`)?);
+        }
+        return Result::Ok(numbers);
     }
 
     fn attr(&mut self, name: String) -> Option<Attr> {
@@ -1597,6 +1698,201 @@ fn blocks_read(decomposed: &mut Decomposed) -> Result<[i64, bool], String> {
     };
 }
 
+/// `Pad`, one axis at a time. A negative count removes elements. Before opset 11
+/// the counts and the value are attributes.
+fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let rank = decomposed.extents_of(0)?.len();
+    let mode = decomposed.string_attr("mode")?;
+    let mut value = if node.has_operand(2) { node.inputs[2] } else { "" };
+    let [pads, counts] = if decomposed.since < 11 {
+        let given = decomposed.ints_attr(if decomposed.since < 2 { "paddings" } else { "pads" })?;
+        value = body.constant(decomposed.float_attr("value")?);
+        [
+            body.ints(given),
+            given.into_iter().map(|n| Poly::constant(n)).collect(),
+        ] as [String, List<Poly>];
+    } else {
+        [node.inputs[1], decomposed.polys_of(1)?];
+    };
+    let axes = if node.has_operand(3) {
+        axis_indices(&decomposed.numbers_of(3)?, rank).map_err(|reason| `${site}: ${reason}`)?;
+    } else {
+        (0..<rank).into_iter().collect::<List<i32>>();
+    };
+    if counts.len() != 2 * axes.len() {
+        return Result::Err(`${site}: ${counts.len()} pads are given for ${axes.len()} axes`);
+    }
+    for let count of &counts {
+        // A crop is written only where the build knows its count.
+        if count.as_constant() matches { null } {
+            owe(&mut decomposed.owed, &site, count, `the count of pads ${*count} must not be negative`).map_err(
+                |reason| `${site}: ${reason}`,
+            )?;
+        }
+    }
+    if mode == "constant" && value == "" {
+        value = body.constant(0.0);
+    }
+    let mut y = node.inputs[0];
+    for let [k, axis] of axes.into_iter().enumerate() {
+        let sides = [
+            [k, counts[k].as_constant()],
+            [
+                axes.len() + k,
+                counts[axes.len() + k].as_constant(),
+            ],
+        ] as List<[i32, Option<i64>]>;
+        y = body.cropped(&y, axis, &sides);
+        if sides.into_iter().all(|side| side[1] matches { Some(n) && n <= 0 }) {
+            continue;
+        }
+        if mode == "constant" {
+            y = body.filled_around(&y, axis, &pads, &sides, &value);
+            continue;
+        }
+        let extent = body.extent(&y, axis);
+        let mut added = |side: i32| if sides[side][1] matches { Some(n) && n <= 0 } {
+            body.whole(0);
+        } else {
+            body.element(&pads, sides[side][0]);
+        };
+        let [before, after] = [
+            added(0),
+            added(1),
+        ];
+        let positions = body.node(_::Range, [
+            body.binary(_::Sub, &body.whole(0), &before),
+            body.binary(_::Add, &extent, &after),
+            body.whole(1),
+        ], []);
+        let read = match mode {
+            "edge" => body.held_within(&positions, &extent),
+            "reflect" => body.reflected(&positions, &extent),
+            "wrap" => body.wrapped(&positions, &extent),
+            other => {
+                return Result::Err(`${site}: mode ${other} is none of constant, reflect, edge and wrap`);
+            },
+        };
+        y = body.node(_::Gather, [y, read], [int_holder("axis", axis as i64)]);
+    }
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// `Tile`: each repeated axis is given an axis of 1 before it, which stretches
+/// to the count, and the two are merged.
+fn tile(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    if decomposed.since < 6 {
+        return Result::Err(`${node.site()}: repeats one axis, as before opset 6, which is not supported`);
+    }
+    let [x, repeats] = [node.inputs[0], node.inputs[1]];
+    let rank = decomposed.extents_of(0)?.len();
+    let counts = decomposed.polys_of(1)?;
+    if counts.len() != rank {
+        return Result::Err(`${node.site()}: ${counts.len()} repeats are given for rank ${rank}`);
+    }
+    let mut inserted: List<i64> = [];
+    let mut stretched: List<String> = [];
+    let mut merged: List<String> = [];
+    for let [axis, count] of counts.into_iter().enumerate() {
+        let extent = body.extents(&x, axis as i64, Option::Some(axis as i64 + 1));
+        if count == Poly::constant(1) {
+            stretched.push(extent);
+            merged.push(extent);
+            continue;
+        }
+        let repeat = body.binary(_::Gather, &repeats, &body.ints([axis as i64]));
+        inserted.push(stretched.len() as i64);
+        stretched.push(repeat);
+        stretched.push(extent);
+        merged.push(body.binary(_::Mul, &repeat, &extent));
+    }
+    if inserted.is_empty() {
+        body.output(x, &node);
+        return Result::Ok(());
+    }
+    let apart = body.binary(_::Unsqueeze, &x, &body.ints(inserted));
+    let repeated = body.binary(_::Expand, &apart, &body.joined(stretched));
+    body.output(body.shaped(&repeated, merged), &node);
+    return Result::Ok(());
+}
+
+/// `GatherElements`, "out[i][j][k] = input[i][index[i][j][k]][k] if axis = 1":
+/// each element's position in the data flattened, gathered from it.
+fn gather_elements(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let [rank, given] = [
+        decomposed.extents_of(0)?.len(),
+        decomposed.extents_of(1)?.len(),
+    ];
+    if rank != given {
+        return Result::Err(`${node.site()}: the data has rank ${rank} and the indices ${given}`);
+    }
+    let axis = axis_indices(&[decomposed.int_attr("axis")?], rank).map_err(|reason| `${node.site()}: ${reason}`)?[0];
+    let mut coordinates: List<String> = [];
+    for let a of 0..<rank {
+        coordinates.push(if a == axis {
+            decomposed.indices(body)?;
+        } else {
+            decomposed.own_positions(body, a, rank, _::AtMost)?;
+        });
+    }
+    body.output(body.gathered_at(&node.inputs[0], coordinates, [axis]), &node);
+    return Result::Ok(());
+}
+
+/// `GatherND`, "output[p] = data[p[:b] + tuple(indices[p])]" for `b` the
+/// `batch_dims`: each tuple's position in the data with the axes it indexes
+/// flattened, gathered from it.
+fn gather_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let rank = decomposed.extents_of(0)?.len();
+    let given = decomposed.extents_of(1)?;
+    // Only from opset 12 on.
+    let batch = if decomposed.since < 12 { 0 as i64 } else { decomposed.int_attr("batch_dims")? };
+    if !(0 <= batch < i32::min(rank, given.len()) as i64) {
+        return Result::Err(`${site}: batch_dims ${batch} is not below both ranks, ${rank} and ${given.len()}`);
+    }
+    let first = batch as i32;
+    let last = given.len() - 1;
+    let count = decomposed.tuple_length(rank - first)?;
+    let mut coordinates: List<String> = [];
+    for let a of 0..<first {
+        coordinates.push(decomposed.own_positions(body, a, last, _::Equal)?);
+    }
+    coordinates.extend(&body.tuple_coordinates(&decomposed.indices(body)?, count, last));
+    let signed: List<i32> = (first..<first + count).into_iter().collect();
+    body.output(body.gathered_at(&node.inputs[0], coordinates, signed), &node);
+    return Result::Ok(());
+}
+
+/// `ScatterND`, whose output is the data with "updates[i] ... scattered to
+/// output[tuple(indices[i])]": written along the axes a tuple indexes
+/// flattened into one, then in the data's shape again.
+fn scatter_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let [x, indices, updates] = [node.inputs[0], node.inputs[1], node.inputs[2]];
+    let count = decomposed.tuple_length(decomposed.extents_of(0)?.len())?;
+    let last = decomposed.extents_of(1)?.len() - 1;
+    // Only from opset 16 on.
+    let reduction = if decomposed.since < 16 { "none" } else { decomposed.string_attr("reduction")? };
+    let attrs = [string_holder("reduction", reduction)] as List<Attr>;
+    if count == 1 {
+        body.output(body.node(_::ScatterND, [x, indices, updates], attrs), &node);
+        return Result::Ok(());
+    }
+    let coordinates = body.tuple_coordinates(&decomposed.indices(body)?, count, last);
+    let flat = body.flattened_at(&x, coordinates, (0..<count).into_iter().collect());
+    let position = body.binary(_::Unsqueeze, &flat.position, &body.ints([last as i64]));
+    let written = body.node(_::ScatterND, [flat.data, position, updates], attrs);
+    body.output(body.shaped(&written, [body.unary(_::Shape, &x)]), &node);
+    return Result::Ok(());
+}
+
 /// `X` less its mean over `axes`, over its deviation there, computed in f32 and
 /// rounded once. Each version defines the deviation its own way: from opset 9
 /// the root of the mean squared difference; from 13 the root of the mean square
@@ -1912,14 +2208,7 @@ fn bit_shift(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(),
         &y,
         &body.constant(bits as f32),
     ));
-    let direction_attr = |value: String| [
-        Attr {
-            name: "direction",
-            values: [value],
-            is_list: false,
-            is_string: true,
-        },
-    ] as List<Attr>;
+    let direction_attr = |value: String| [string_holder("direction", value)] as List<Attr>;
     let z = match direction {
         "LEFT" => body.node(_::Where, [
             outside,
@@ -1983,6 +2272,12 @@ fn is_inf(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
     return Result::Ok(());
 }
 
+/// What `FunctionBody::flattened_at` computes.
+struct Flattened {
+    data: String,
+    position: String,
+}
+
 /// What `FunctionBody::moments` computes.
 struct Moments {
     mean: String,
@@ -1995,6 +2290,15 @@ fn int_holder(name: String, value: i64) -> Attr {
         name,
         values: [`${value}`],
         is_list: false,
+    };
+}
+
+fn string_holder(name: String, value: String) -> Attr {
+    return Attr {
+        name,
+        values: [value],
+        is_list: false,
+        is_string: true,
     };
 }
 
@@ -2138,6 +2442,143 @@ impl FunctionBody {
     /// may pass 64 bits and stop the build.
     fn shaped(&mut self, x: &String, extents: List<String>) -> String {
         return self.node(_::Reshape, [*x, self.joined(extents)], [int_holder("allowzero", 1)]);
+    }
+
+    /// The int64 scalar `value`.
+    fn whole(&mut self, value: i64) -> String {
+        return self.node(_::Constant, [], [int_holder("value_int", value)]);
+    }
+
+    /// Element `at` of `list`, a scalar.
+    fn element(&mut self, list: &String, at: i32) -> String {
+        return self.binary(_::Gather, list, &self.whole(at as i64));
+    }
+
+    /// The extent of `x`'s axis `axis`, a scalar.
+    fn extent(&mut self, x: &String, axis: i32) -> String {
+        return self.element(&self.unary(_::Shape, x), axis);
+    }
+
+    /// `y` without the elements a negative count of `sides`, as `filled_around`
+    /// takes them, removes along `axis`.
+    fn cropped(&mut self, y: &String, axis: i32, sides: &List<[i32, Option<i64>]>) -> String {
+        let [before, after] = [
+            sides[0][1].unwrap_or(0),
+            sides[1][1].unwrap_or(0),
+        ];
+        if before >= 0 && after >= 0 {
+            return *y;
+        }
+        return self.node(_::Slice, [
+            *y,
+            self.ints([i64::max(-before, 0)]),
+            self.ints([if after < 0 { after } else { i64::MAX }]),
+            self.ints([axis as i64]),
+        ], []);
+    }
+
+    /// `y` with `value` around it along `axis`. Each of `sides`, the one before
+    /// and the one after, is where `pads` holds its count, and the count where
+    /// the build knows it: one not above 0 adds nothing.
+    fn filled_around(
+        &mut self,
+        y: &String,
+        axis: i32,
+        pads: &String,
+        sides: &List<[i32, Option<i64>]>,
+        value: &String,
+    ) -> String {
+        let mut parts: List<String> = [];
+        for let [i, [at, count]] of sides.into_iter().enumerate() {
+            if i == 1 {
+                parts.push(*y);
+            }
+            if count matches { Some(n) && *n <= 0 } {
+                continue;
+            }
+            let shape = self.joined([
+                self.extents(y, 0, Option::Some(axis as i64)),
+                self.binary(_::Gather, pads, &self.ints([at as i64])),
+                self.extents(y, axis as i64 + 1, null),
+            ]);
+            parts.push(self.binary(_::Expand, value, &shape));
+        }
+        return self.node(_::Concat, parts, [int_holder("axis", axis as i64)]);
+    }
+
+    /// `positions`, each negative one counted from the end of an axis of
+    /// `extent`.
+    fn from_start(&mut self, positions: &String, extent: &String) -> String {
+        let negative = self.binary(_::Less, positions, &self.whole(0));
+        return self.node(_::Where, [negative, self.binary(_::Add, positions, extent), *positions], []);
+    }
+
+    /// `positions`, each past an end of an axis of `extent` held at that end.
+    fn held_within(&mut self, positions: &String, extent: &String) -> String {
+        let zero = self.whole(0);
+        let last = self.binary(_::Sub, extent, &self.whole(1));
+        let above = self.node(_::Where, [self.binary(_::Less, positions, &zero), zero, *positions], []);
+        return self.node(_::Where, [self.binary(_::Less, &last, &above), last, above], []);
+    }
+
+    /// `positions`, an axis of `extent` repeating in both directions.
+    fn wrapped(&mut self, positions: &String, extent: &String) -> String {
+        return self.from_start(&self.node(_::Mod, [*positions, *extent], [int_holder("fmod", 1)]), extent);
+    }
+
+    /// `positions`, an axis of `extent` mirrored on its first and last elements
+    /// in both directions, neither repeated. An axis of 1 is all one element.
+    fn reflected(&mut self, positions: &String, extent: &String) -> String {
+        let one = self.whole(1);
+        let last = self.binary(_::Sub, extent, &one);
+        let twice = self.binary(_::Add, &last, &last);
+        let period = self.node(_::Where, [self.binary(_::Less, &twice, &one), one, twice], []);
+        let within = self.wrapped(positions, &period);
+        let mirrored = self.binary(_::Sub, &period, &within);
+        return self.node(_::Where, [self.binary(_::Less, &last, &within), mirrored, within], []);
+    }
+
+    /// The elements of `x` at `coordinates` along its first axes, one for each,
+    /// the axes past them kept whole. A coordinate along one of the axes
+    /// `signed` may count from the end.
+    fn gathered_at(&mut self, x: &String, coordinates: List<String>, signed: List<i32>) -> String {
+        // `Gather` itself counts a negative index from the end.
+        if coordinates.len() == 1 {
+            return self.binary(_::Gather, x, &coordinates[0]);
+        }
+        let flat = self.flattened_at(x, coordinates, signed);
+        return self.binary(_::Gather, &flat.data, &flat.position);
+    }
+
+    /// Each of the `count` indices that `tuples` holds along its last axis,
+    /// `last`.
+    fn tuple_coordinates(&mut self, tuples: &String, count: i32, last: i32) -> List<String> {
+        let mut coordinates: List<String> = [];
+        for let i of 0..<count {
+            coordinates.push(self.node(_::Gather, [*tuples, self.whole(i as i64)], [int_holder("axis", last as i64)]));
+        }
+        return coordinates;
+    }
+
+    /// `x` with the axes `coordinates` are along merged into one, and where on
+    /// it they lie, each read as `gathered_at` reads it.
+    fn flattened_at(&mut self, x: &String, coordinates: List<String>, signed: List<i32>) -> Flattened {
+        let mut position = "";
+        let mut merged = "";
+        for let [axis, c] of coordinates.into_iter().enumerate() {
+            let extent = self.extent(x, axis);
+            let length = self.extents(x, axis as i64, Option::Some(axis as i64 + 1));
+            let coordinate = if signed.contains(&axis) { self.from_start(&c, &extent) } else { c };
+            if axis == 0 {
+                position = coordinate;
+                merged = length;
+            } else {
+                position = self.binary(_::Add, &self.binary(_::Mul, &position, &extent), &coordinate);
+                merged = self.binary(_::Mul, &merged, &length);
+            }
+        }
+        let data = self.shaped(x, [merged, self.extents(x, coordinates.len() as i64, null)]);
+        return Flattened { data, position };
     }
 
     /// `given`, one element for each channel of `x`, its axis 1, broadcast along

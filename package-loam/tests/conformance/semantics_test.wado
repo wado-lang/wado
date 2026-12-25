@@ -308,6 +308,14 @@ test "Gather of -1 along N takes the last of the N" {
     assert_agrees(#include_bytes("./semantics/GatherLast.onnx"), #include_str("./semantics/GatherLast.txt"));
 }
 
+test "ScatterND at -1 along N writes the last of the N" {
+    assert_agrees(#include_bytes("./semantics/ScatterLast.onnx"), #include_str("./semantics/ScatterLast.txt"));
+}
+
+test "CumSum from the end of N starts at the last of the N" {
+    assert_agrees(#include_bytes("./semantics/CumSumFromEnd.onnx"), #include_str("./semantics/CumSumFromEnd.txt"));
+}
+
 test "Reshape reads a leading -1 as what the rest leaves" {
     assert_agrees(
         #include_bytes("./semantics/ReshapeRestFirst.onnx"),
