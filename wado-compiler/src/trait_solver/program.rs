@@ -1753,7 +1753,7 @@ impl Program {
                     base: Box::new(base.clone()),
                     trait_: member.trait_,
                     assoc: member.assoc,
-                    args: Vec::new(),
+                    args: TypeList::default(),
                 };
                 match &member.asks {
                     Asked::Pin(ty) => pinned.push((projection, ty.clone())),

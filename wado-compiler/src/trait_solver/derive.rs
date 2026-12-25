@@ -383,23 +383,7 @@ mod tests {
                 (inputs, input),
             ],
         };
-<<<<<<< HEAD
-        let pin = |assoc| Pin {
-            trait_: KIND,
-            args: WrittenArgs::default(),
-            assoc,
-            ty: SolverType::Tuple(vec![SolverType::Pack(1)].into()),
-        };
-||||||| e47d91f2152
-        let pin = |assoc| Pin {
-            trait_: KIND,
-            args: WrittenArgs::default(),
-            assoc,
-            ty: SolverType::Tuple(vec![SolverType::Pack(1)]),
-        };
-=======
-        let pinned = || Asked::Pin(SolverType::Tuple(vec![SolverType::Pack(1)]));
->>>>>>> origin/main
+        let pinned = || Asked::Pin(SolverType::Tuple(vec![SolverType::Pack(1)].into()));
         let mut p = Builder::default()
             .concrete(EQ, decl(I32))
             .fact(POINT, KIND, fact(SolverType::Tuple(vec![decl(I32)].into())))

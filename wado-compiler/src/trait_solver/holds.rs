@@ -1490,26 +1490,6 @@ impl<'a> Query<'a> {
                     if self.at_bindings(&ty, bindings, unifier).is_some() {
                         continue;
                     }
-<<<<<<< HEAD
-                    let base = SolverType::Param(index as u32);
-                    let projection = SolverType::Projection {
-                        trait_args: self.program.filled_args(pin.trait_, &pin.args, &base),
-                        base: Box::new(base),
-                        trait_: pin.trait_,
-                        assoc: pin.assoc,
-                        args: TypeList::default(),
-                    };
-||||||| e47d91f2152
-                    let base = SolverType::Param(index as u32);
-                    let projection = SolverType::Projection {
-                        trait_args: self.program.filled_args(pin.trait_, &pin.args, &base),
-                        base: Box::new(base),
-                        trait_: pin.trait_,
-                        assoc: pin.assoc,
-                        args: Vec::new(),
-                    };
-=======
->>>>>>> origin/main
                     let Some(member) = self.at_bindings(&projection, bindings, unifier) else {
                         continue;
                     };
@@ -3519,22 +3499,10 @@ mod tests {
         let mut p = Builder::default()
             .supertrait_args(
                 ALPHA,
-<<<<<<< HEAD
-                ParamBound {
-                    trait_: SUB,
-                    args: vec![SolverType::Tuple(vec![SolverType::Pack(0)].into())].into(),
-                },
-||||||| e47d91f2152
-                ParamBound {
-                    trait_: SUB,
-                    args: vec![SolverType::Tuple(vec![SolverType::Pack(0)])].into(),
-                },
-=======
                 ParamBound::new(
                     SUB,
-                    vec![SolverType::Tuple(vec![SolverType::Pack(0)])].into(),
+                    vec![SolverType::Tuple(vec![SolverType::Pack(0)].into())].into(),
                 ),
->>>>>>> origin/main
             )
             .build();
         let alpha = p.traits.entry(ALPHA).or_default();
@@ -4497,28 +4465,10 @@ mod tests {
             .impl_(ImplDef {
                 params: vec![
                     ParamDef {
-<<<<<<< HEAD
-                        bounds: vec![ParamBound::bare(ALPHA)],
-                        pins: vec![Pin {
-                            trait_: ALPHA,
-                            args: WrittenArgs::default(),
-                            assoc: FIELDS,
-                            ty: SolverType::Tuple(vec![SolverType::Pack(1)].into()),
-                        }],
-||||||| e47d91f2152
-                        bounds: vec![ParamBound::bare(ALPHA)],
-                        pins: vec![Pin {
-                            trait_: ALPHA,
-                            args: WrittenArgs::default(),
-                            assoc: FIELDS,
-                            ty: SolverType::Tuple(vec![SolverType::Pack(1)]),
-                        }],
-=======
                         bounds: vec![ParamBound::bare(ALPHA).asking(
                             FIELDS,
-                            Asked::Pin(SolverType::Tuple(vec![SolverType::Pack(1)])),
+                            Asked::Pin(SolverType::Tuple(vec![SolverType::Pack(1)].into())),
                         )],
->>>>>>> origin/main
                         ..ParamDef::default()
                     },
                     ParamDef::bounded(vec![ARBITRARY]),

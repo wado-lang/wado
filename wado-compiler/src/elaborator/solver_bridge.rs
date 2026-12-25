@@ -20,36 +20,15 @@ use crate::tir::{
     EffectRef, InferVarId, REFLECT_NEWTYPE_BASE, ResolvedType, TypeArgMap, TypeId, TypeParamId,
 };
 use crate::trait_solver::{
-<<<<<<< HEAD
-    ArgDefault, Asking, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
-    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead,
-    MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said,
-    Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, TypeList, Var, Verdict,
-    WrittenArgs, answering_link, args_at_members, assoc_is, bound_candidates,
-    bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row, derive,
-    derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected, member,
-    names_unanswered, newtype_base, owed, pair_comparisons, rank, rank_open, sourced,
-    written_comparison, written_over,
-||||||| e47d91f2152
-    ArgDefault, Asking, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
-    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead,
-    MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said,
-    Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
-    answering_link, args_at_members, assoc_is, bound_candidates, bound_candidates_at_any_args,
-    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
-    impl_binding, instance_candidates, mark_rejected, member, names_unanswered, newtype_base, owed,
-    pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
-=======
     ArgDefault, Asked, Asking, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
     Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
     MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
-    Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict,
+    Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, TypeList, Var, Verdict,
     WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
     candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
     impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
     newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
     written_over,
->>>>>>> origin/main
 };
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
