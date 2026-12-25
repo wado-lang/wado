@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798240705664,
+  "lastUpdate": 1798243000073,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101037,6 +101037,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/da04ccfd6ed380f5284f5a6f69d30fdbf4fe1b5c"
         },
         "date": 1798240705241,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "88652a58b709ae6ed9e31c9e6c6792be08589afe",
+          "message": "Merge pull request #3258 from wado-lang/gfx/fervent-cerf-50mkw1\n\nfix(optimizer): a closure passed as a value is optimized as code that runs",
+          "timestamp": "2026-12-26T08:36:15+09:00",
+          "tree_id": "44f00bdee8ddac384f1f83b5e3a4b26187e95189",
+          "url": "https://github.com/wado-lang/wado/commit/88652a58b709ae6ed9e31c9e6c6792be08589afe"
+        },
+        "date": 1798242998934,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
