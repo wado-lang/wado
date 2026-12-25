@@ -50,7 +50,7 @@ use crate::compiler_trace;
 use crate::nir::FuncId;
 use crate::niri::is_ctfe_eligible;
 use crate::optimize::dce::{
-    DescriptorCache, IndirectCallee, IndirectCallees, ReachabilityCache, ReachableFunctions,
+    DescriptorCache, ElementCopies, ReachabilityCache, ReachableFunctions,
     reachable_function_positions,
 };
 use crate::optimize::mod_ref::SummaryCache;
@@ -1029,11 +1029,11 @@ struct BodyScan {
     calls_out: bool,
     /// The callees called from at least one site a cold marker covers.
     cold_callees: IndexSet<FuncId>,
-    /// The callees reached from at least one site outside every loop, a closure
-    /// whose value one takes included. Copying an array loops over its elements.
+    /// The callees called from at least one site outside every loop.
     unlooped_callees: IndexSet<FuncId>,
-    /// The functions a site no cold marker covers reaches indirectly.
-    warm_indirect: IndexSet<FuncId>,
+    /// The helpers a site no cold marker covers copies elements with, each run
+    /// in the loop over them.
+    warm_copy_helpers: IndexSet<FuncId>,
     /// The callees called from at least one site no cold marker covers, with
     /// where those sites sit, by the heat the profile set on the site.
     warm_sites: IndexMap<FuncId, ByHeat<Spots>>,
@@ -1140,7 +1140,7 @@ fn scan_body(
     markers: MarkerBuiltins,
     heat_map: &HeatMap,
     type_table: &TypeTable,
-    indirect: &IndirectCallees,
+    element_copies: &ElementCopies,
 ) -> BodyScan {
     // A site's arguments are keyed by position and the callee's writes by
     // local index.
@@ -1173,68 +1173,57 @@ fn scan_body(
             }
             _ => {}
         },
-        NodeRef::Expr(e) => {
-            if let Some(callee) = indirect.at(body, e) {
-                if !cold.contains(&e) {
-                    scan.warm_indirect.insert(callee.func_id());
-                }
-                match callee {
-                    IndirectCallee::Taken(call) if !looped.contains(&e) => {
-                        scan.unlooped_callees.insert(call);
-                    }
-                    IndirectCallee::Taken(_) | IndirectCallee::PerElement(_) => {}
+        NodeRef::Expr(e) => match &body.exprs[e].kind {
+            ExprKind::Assign { target, value } => {
+                scan.written.extend(place_root_local(body, *target));
+                if let ExprKind::Local { index, .. } = &body.exprs[*target].kind {
+                    copies.push((*index, *value));
                 }
             }
-            match &body.exprs[e].kind {
-                ExprKind::Assign { target, value } => {
-                    scan.written.extend(place_root_local(body, *target));
-                    if let ExprKind::Local { index, .. } = &body.exprs[*target].kind {
-                        copies.push((*index, *value));
-                    }
-                }
-                ExprKind::Unary {
-                    op: NirUnaryOp::MutRef,
-                    expr: inner,
-                } => {
+            ExprKind::Unary {
+                op: NirUnaryOp::MutRef,
+                expr: inner,
+            } => {
+                scan.written
+                    .extend(inner.as_expr().and_then(|x| place_root_local(body, x)));
+            }
+            // A `&mut` argument is the callee's write. A `&mut` parameter passed
+            // on wears no `MutRef` of its own — it is already a reference, so it
+            // reaches the next call as a bare place and only `is_mut` says so.
+            // `args[0]` carries a method's `&mut self` the same way.
+            ExprKind::Call { func_id, args, .. } => {
+                for arg in args.iter().filter(|a| a.is_mut) {
                     scan.written
-                        .extend(inner.as_expr().and_then(|x| place_root_local(body, x)));
+                        .extend(arg.expr.as_expr().and_then(|x| place_root_local(body, x)));
                 }
-                // A `&mut` argument is the callee's write. A `&mut` parameter passed
-                // on wears no `MutRef` of its own — it is already a reference, so it
-                // reaches the next call as a bare place and only `is_mut` says so.
-                // `args[0]` carries a method's `&mut self` the same way.
-                ExprKind::Call { func_id, args, .. } => {
-                    for arg in args.iter().filter(|a| a.is_mut) {
-                        scan.written
-                            .extend(arg.expr.as_expr().and_then(|x| place_root_local(body, x)));
-                    }
-                    let by_value = args
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, a)| !a.is_mut)
-                        .map(|(pos, a)| (pos as u32, a.expr))
-                        .collect();
-                    scan.calls.push((*func_id, by_value));
-                    if cold.contains(&e) {
-                        scan.cold_callees.insert(*func_id);
+                let by_value = args
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| !a.is_mut)
+                    .map(|(pos, a)| (pos as u32, a.expr))
+                    .collect();
+                scan.calls.push((*func_id, by_value));
+                if cold.contains(&e) {
+                    scan.cold_callees.insert(*func_id);
+                } else {
+                    scan.warm_copy_helpers
+                        .extend(element_copies.helper(body, *func_id, args));
+                    let heat =
+                        call_heat(heat_map, &body.exprs[e]).plain_where(unlikely.contains(&e));
+                    let spots = scan.warm_sites.entry(*func_id).or_default().at_mut(heat);
+                    if looped.contains(&e) {
+                        spots.in_loop = true;
                     } else {
-                        let heat =
-                            call_heat(heat_map, &body.exprs[e]).plain_where(unlikely.contains(&e));
-                        let spots = scan.warm_sites.entry(*func_id).or_default().at_mut(heat);
-                        if looped.contains(&e) {
-                            spots.in_loop = true;
-                        } else {
-                            spots.outside_loops = true;
-                        }
-                    }
-                    if !looped.contains(&e) {
-                        scan.unlooped_callees.insert(*func_id);
+                        spots.outside_loops = true;
                     }
                 }
-                ExprKind::IndirectCall { .. } | ExprKind::CmRawCall { .. } => scan.calls_out = true,
-                _ => {}
+                if !looped.contains(&e) {
+                    scan.unlooped_callees.insert(*func_id);
+                }
             }
-        }
+            ExprKind::IndirectCall { .. } | ExprKind::CmRawCall { .. } => scan.calls_out = true,
+            _ => {}
+        },
         NodeRef::Block(_) | NodeRef::Pat(_) => {}
     });
     // A handle copied out of a place shares the place's object, so a write
@@ -2857,9 +2846,9 @@ fn inline_round(
     let heat_map = &project.heat_map;
     let scans = {
         let type_table = &*project.type_table.borrow();
-        let indirect = IndirectCallees::of(project, type_table);
+        let element_copies = ElementCopies::of(project, type_table);
         bodies.refresh(project, gate.exec(), |f| {
-            scan_body(f, markers, heat_map, type_table, &indirect)
+            scan_body(f, markers, heat_map, type_table, &element_copies)
         })
     };
     let sites = argument_sites(scans, &live);
@@ -2868,7 +2857,7 @@ fn inline_round(
     let call_sites = call_site_counts(&sites);
     let cold_functions = unreached_through(project, &entries, |caller| {
         let scan = &scans[caller];
-        scan.warm_sites.keys().chain(&scan.warm_indirect)
+        scan.warm_sites.keys().chain(&scan.warm_copy_helpers)
     });
     // A function only loops reach runs once per iteration of one, so each of
     // its sites pays its call edge on every iteration, as a site in a loop does.

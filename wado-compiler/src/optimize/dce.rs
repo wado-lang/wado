@@ -70,6 +70,8 @@ struct FunctionAnalysis {
     callees: IndexSet<FunctionId>,
     /// The CM functions this calls, by `CmFunctionInfo::cm_identifier`
     effect_calls: IndexSet<String>,
+    /// The closures' `$call`s this takes the value of.
+    taken: IndexSet<FuncId>,
     /// Pending `$Closure_N^Inspect::inspect` edges, added to the graph by
     /// `apply_inspect_edges` once the inspectable-signature set is known.
     pending_inspects: Vec<PendingInspectEdge>,
@@ -164,39 +166,23 @@ pub(super) fn analyze_dce(
 /// The functions the program reaches, by position in `project.functions`.
 pub(super) struct ReachableFunctions {
     pub(super) all: IndexSet<usize>,
-    /// Those no site in a body reaches: an export, a closure's `^Inspect` impl,
-    /// and one whose calls the compiler has yet to write. A site reaches the
-    /// callee it names, and its [`IndirectCallees`].
+    /// Those no site in a body says the frequency of: an export, one whose calls
+    /// the compiler has yet to write, and a function whose value a body takes. A
+    /// value made once, on a cold path or in a loop, may be called any number of
+    /// times.
     pub(super) entries: IndexSet<usize>,
 }
 
-/// The functions an expression reaches without naming them in a call.
-pub(super) struct IndirectCallees<'a> {
-    functors: FunctorMethods,
+/// The `$value_copy$` helper WIR build calls on each element an expression
+/// copies, which no call names.
+pub(super) struct ElementCopies<'a> {
     /// The builtins [`copies_array_elements`] holds of.
     copying: IndexSet<FuncId>,
     helpers: &'a ValueCopyHelpers<FuncId>,
     type_table: &'a TypeTable,
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum IndirectCallee {
-    /// The `$call` of a closure whose value the expression takes.
-    Taken(FuncId),
-    /// The helper WIR build calls on each element of an array the expression
-    /// copies.
-    PerElement(FuncId),
-}
-
-impl IndirectCallee {
-    pub(super) fn func_id(self) -> FuncId {
-        match self {
-            Self::Taken(id) | Self::PerElement(id) => id,
-        }
-    }
-}
-
-impl<'a> IndirectCallees<'a> {
+impl<'a> ElementCopies<'a> {
     pub(super) fn of(project: &'a NirPackage, type_table: &'a TypeTable) -> Self {
         let copying = project
             .functions
@@ -208,30 +194,24 @@ impl<'a> IndirectCallees<'a> {
             })
             .collect();
         Self {
-            functors: functor_methods(project),
             copying,
             helpers: &project.value_copy_helpers,
             type_table,
         }
     }
 
-    pub(super) fn at(&self, body: &Body, e: ExprId) -> Option<IndirectCallee> {
-        match &body.exprs[e].kind {
-            ExprKind::ClosureToCanonical {
-                functor_id,
-                closure_module,
-                ..
-            } => {
-                let (call, _) = &self.functors[&(closure_module.clone(), *functor_id)];
-                Some(IndirectCallee::Taken(call.id))
-            }
-            ExprKind::Call { func_id, args, .. } if self.copying.contains(func_id) => {
-                let elem = copied_element(self.type_table, body, args)?;
-                element_copy_helper(self.helpers, self.type_table, elem)
-                    .map(IndirectCallee::PerElement)
-            }
-            _ => None,
+    /// The helper a call of `func_id` with `args` runs on each element.
+    pub(super) fn helper(
+        &self,
+        body: &Body,
+        func_id: FuncId,
+        args: &CallArgs<ArenaCallArg>,
+    ) -> Option<FuncId> {
+        if !self.copying.contains(&func_id) {
+            return None;
         }
+        let elem = copied_element(self.type_table, body, args)?;
+        element_copy_helper(self.helpers, self.type_table, elem)
     }
 }
 
@@ -397,8 +377,7 @@ fn compute_function_reachability(
     extend_reachable_for_optimizer_passes(project, graph, &mut reachable, &mut entries);
 
     for pos in stored_positions(&reachable) {
-        let inspects = graph.inspect_edges.get(&pos).into_iter().flatten();
-        entries.extend(inspects.map(|name| graph.func_positions[name]));
+        entries.extend(graph.taken(pos));
     }
     (reachable, entries)
 }
@@ -739,6 +718,14 @@ impl AnalysisGraph<'_> {
                 .flatten()
                 .map(|name| self.locate(name)),
         )
+    }
+
+    /// The positions of the functions the one at `pos` takes the value of: a
+    /// closure's `$call`, and its `^Inspect` impl where a call may reach that.
+    fn taken(&self, pos: usize) -> impl Iterator<Item = usize> {
+        let calls = self.analyses[pos].taken.iter().map(|id| id.index());
+        let inspects = self.inspect_edges.get(&pos).into_iter().flatten();
+        calls.chain(inspects.map(|name| self.func_positions[name]))
     }
 
     /// The position of the function `name` names, or `name` where none does.
@@ -1343,6 +1330,7 @@ impl<'a> DceWalker<'a> {
                 "a functor whose closure a live body converts reaches its `$call`, so DCE keeps it",
             );
         self.analysis.callees.insert(call.name.clone());
+        self.analysis.taken.insert(call.id);
         self.analysis.named.extend([call.id, inspect.id]);
 
         // A per-functor `$Closure_N^Inspect` impl only needs to stay alive
