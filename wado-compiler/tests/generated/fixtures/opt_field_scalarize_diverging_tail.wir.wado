@@ -171,15 +171,15 @@ condition: arr.iter_value().filter(|x: i32| x > 2).sum() matches { Some(v) && v 
 
 fn "./opt_field_scalarize_diverging_tail.wado/run$cold1"() with Stdout {
     "core:rt/panic"(array.new_data<u8>("Assertion failed in run at ./opt_field_scalarize_diverging_tail.wado:10
-condition: arr.iter_value().filter(|x: i32| x > 10).reduce(|a: i32, b: i32| a * b) matches { null }
-"), 172);
+condition: arr.iter_value().filter(|x: i32| x > 10).reduce(&|a: i32, b: i32| a * b) matches { null }
+"), 173);
     unreachable;
 }
 
 fn "./opt_field_scalarize_diverging_tail.wado/run$cold2"() with Stdout {
     "core:rt/panic"(array.new_data<u8>("Assertion failed in run at ./opt_field_scalarize_diverging_tail.wado:8
-condition: arr.iter_value().filter(|x: i32| x > 2).reduce(|a: i32, b: i32| a * b) matches { Some(v) && v == 12 }
-"), 184);
+condition: arr.iter_value().filter(|x: i32| x > 2).reduce(&|a: i32, b: i32| a * b) matches { Some(v) && v == 12 }
+"), 185);
     unreachable;
 }
 

@@ -73,14 +73,14 @@ fn at<E: Display>(path: &String, e: &E) -> String {
 
 /// `bytes` as UTF-8, or why the file at `path` is not.
 fn text_of(path: &String, bytes: ByteList) -> Result<String, String> {
-    return String::try_from_utf8(bytes).map_err(|e| `loam: '${*path}' is not UTF-8: ${e}`);
+    return String::try_from_utf8(bytes).map_err(&|e| `loam: '${*path}' is not UTF-8: ${e}`);
 }
 
 fn read_graph(path: &String, spelling: Spelling, bytes: ByteList) -> Result<Graph<Node>, String> {
     if spelling matches { _::Proto } {
-        return onnx_proto::read(bytes).map_err(|e| at(path, &e));
+        return onnx_proto::read(bytes).map_err(&|e| at(path, &e));
     }
-    return onnx_text::read(&text_of(path, bytes)?).map_err(|e| at(path, &e));
+    return onnx_text::read(&text_of(path, bytes)?).map_err(&|e| at(path, &e));
 }
 
 /// A graph in the operations the run computes, and what checking it proved.
@@ -95,19 +95,19 @@ pub struct Model {
 /// The graph at `path`, specialized by `options` and checked.
 pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Options) -> Result<Model, String> {
     let mut read = read_graph(path, spelling, bytes)?;
-    bind_dims(&mut read, &options.dims).map_err(|e| at(path, &e))?;
-    keep_outputs(&mut read, &options.outputs).map_err(|e| at(path, &e))?;
+    bind_dims(&mut read, &options.dims).map_err(&|e| at(path, &e))?;
+    keep_outputs(&mut read, &options.outputs).map_err(&|e| at(path, &e))?;
     // An extent the algebra cannot discharge stops the build here. The one
     // tier below this is `compute`, which checks only an inequality over the
     // input symbols.
-    let mut core = infer(read).map_err(|e| at(path, &e))?;
+    let mut core = infer(read).map_err(&|e| at(path, &e))?;
     // Where a cut can move depends on each operand's rank and on which axes
     // broadcast, which only a check of the graph as it stands knows.
     for let [output, axis] of options.last.entries() {
-        core = rewritten(core, path, |g, c| keep_last(g, c, output, *axis).map(|_| true))?;
+        core = rewritten(core, path, |g, c| keep_last(g, c, output, *axis).map(&|_| true))?;
     }
     for let [output, axis] of options.arg_max.entries() {
-        core = rewritten(core, path, |g, c| take_arg_max(g, c, output, *axis).map(|_| true))?;
+        core = rewritten(core, path, |g, c| take_arg_max(g, c, output, *axis).map(&|_| true))?;
     }
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(spell_attentions(g, c)))?;
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(read_weights_as_stored(g, c)))?;
@@ -128,10 +128,10 @@ fn rewritten<E: Display>(
     pass: fn(&mut Graph<CoreNode>, &Checked) -> Result<bool, E>,
 ) -> Result<CheckedGraph, String> {
     let mut graph = core.graph;
-    if !pass(&mut graph, &core.checked).map_err(|e| at(path, &e))? {
+    if !pass(&mut graph, &core.checked).map_err(&|e| at(path, &e))? {
         return Result::Ok(core);
     }
-    return reinfer(graph).map_err(|e| at(path, &e));
+    return reinfer(graph).map_err(&|e| at(path, &e));
 }
 
 /// The graph read off `content` with its weights' payloads left in the file at
@@ -152,7 +152,7 @@ pub fn check_in_place(
             ),
         );
     }
-    let slim = leave_weights(move content).map_err(|e| at(path, &e))?;
+    let slim = leave_weights(move content).map_err(&|e| at(path, &e))?;
     let model = check(path, spelling, slim.model, options)?;
     if slim.ranges.is_empty() {
         return Result::Ok(model);
@@ -224,7 +224,7 @@ pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &
         model.decode,
         model.cache,
     ).map_err(
-        |e| at(path, &e),
+        &|e| at(path, &e),
     );
     if let Some(in_place) = graph.in_place {
         if !weights matches { _::Unchecked } {
@@ -234,7 +234,7 @@ pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &
         }
         for let vi of &graph.initializers {
             if vi.data matches { null } {
-                check_left_in_place(vi, &in_place).map_err(|e| at(path, &e))?;
+                check_left_in_place(vi, &in_place).map_err(&|e| at(path, &e))?;
             }
         }
         return emit_with(Placement::InPlace(in_place));
@@ -243,17 +243,17 @@ pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &
         _::Unchecked => emit_with(Placement::Unplaced),
         File(file) => {
             let generated = emit_with(Placement::File(file_name_of(&file.path)))?;
-            let checkpoint = header_of(file.header).map_err(|e| at(&file.path, &e))?;
-            check_checkpoint(graph, shapes, &checkpoint).map_err(|e| at(&file.path, &e))?;
+            let checkpoint = header_of(file.header).map_err(&|e| at(&file.path, &e))?;
+            check_checkpoint(graph, shapes, &checkpoint).map_err(&|e| at(&file.path, &e))?;
             Result::Ok(generated);
         },
         Shards(sharded) => {
             let index_path = sharded.index_path;
-            let index = read_index(&text_of(&index_path, sharded.index)?).map_err(|e| at(&index_path, &e))?;
-            let placed = placement(graph, &index).map_err(|e| at(&index_path, &e))?;
+            let index = read_index(&text_of(&index_path, sharded.index)?).map_err(&|e| at(&index_path, &e))?;
+            let placed = placement(graph, &index).map_err(&|e| at(&index_path, &e))?;
             let generated = emit_with(Placement::Shards(placed))?;
             check_shards(graph, shapes, &index_path, &index, &placed, sharded.shards).map_err(
-                |r| at(&r.path, &r.reason),
+                &|r| at(&r.path, &r.reason),
             )?;
             Result::Ok(generated);
         },
@@ -277,7 +277,7 @@ fn check_left_in_place(vi: &ValueInfo, in_place: &InPlace) -> Result<(), String>
 
 /// The `Tokenizer` the `tokenizer.json` at `path` describes.
 pub fn generate_tokenizer(path: &String, bytes: ByteList, runtime: &String) -> Result<String, String> {
-    let bpe = read_tokenizer(&text_of(path, bytes)?).map_err(|e| at(path, &e))?;
+    let bpe = read_tokenizer(&text_of(path, bytes)?).map_err(&|e| at(path, &e))?;
     return Result::Ok(emit_tokenizer(&bpe, path, runtime));
 }
 

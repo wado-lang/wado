@@ -130,7 +130,7 @@ fn swallow_trailing_call(src: &StrSlice, end: i32) -> i32 {
 /// The actual local a `$ref` binds to: the post-dedup binding (so `e_2` resolves
 /// correctly), falling back to `base` when the reference is not in the map.
 fn binding_for<S: AsStrSlice>(bindings: &List<AltBinding>, is_token: bool, base: S) -> AltBinding {
-    return match bindings.iter_ref().find(|b: &AltBinding| b.binds(is_token, &base)) {
+    return match bindings.iter_ref().find(&|b: &AltBinding| b.binds(is_token, &base)) {
         Some(b) => *b,
         null => AltBinding {
             is_token,
@@ -224,7 +224,7 @@ internal fn rule_binding_for<S: AsStrSlice>(bindings: &List<AltBinding>, name: S
 /// `$start`, `$stop`), so codegen must capture the rule's start token before the
 /// body.
 internal fn rule_uses_rule_span(rule: &RuleAttrs, rules: &List<RuleAttrs>) -> bool {
-    return rule.action_bodies.iter_ref().any(|b: &String| body_uses_rule_span(b, rule, rules));
+    return rule.action_bodies.iter_ref().any(&|b: &String| body_uses_rule_span(b, rule, rules));
 }
 
 /// The binding bases `rule`'s actions read, or `null` where that cannot be
@@ -729,7 +729,7 @@ fn rule_member_expr<S: AsStrSlice>(
         });
     }
     let binding = rule_value(&b);
-    let target = match rules.iter_ref().find(|c| c.name == r.rule_name) {
+    let target = match rules.iter_ref().find(&|c| c.name == r.rule_name) {
         Some(t) => t,
         null => {
             builtin::cold_path();
@@ -773,14 +773,14 @@ fn field_type<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> String {
 }
 
 fn find_field<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> Option<&AttrDecl> {
-    if let Some(d) = rule.returns_decls.iter_ref().find(|d| name.eq_str(&d.name)) {
+    if let Some(d) = rule.returns_decls.iter_ref().find(&|d| name.eq_str(&d.name)) {
         return Option::Some(d);
     }
-    return rule.locals_decls.iter_ref().find(|d| name.eq_str(&d.name));
+    return rule.locals_decls.iter_ref().find(&|d| name.eq_str(&d.name));
 }
 
 fn is_arg<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> bool {
-    return rule.args.iter_ref().any(|d| name.eq_str(&d.name));
+    return rule.args.iter_ref().any(&|d| name.eq_str(&d.name));
 }
 
 /// Whether a rule exposes a value channel to callers (a defaultable
@@ -789,8 +789,8 @@ fn is_arg<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> bool {
 /// read the channel — a caller might. A field whose type has no Wado default is
 /// left out on its own, so one does not disable the whole channel.
 internal fn rule_returns_vals(rule: &RuleAttrs) -> bool {
-    return rule.returns_decls.iter_ref().any(|d| field_in_vals(d))
-        || rule.locals_decls.iter_ref().any(|d| field_in_vals(d))
+    return rule.returns_decls.iter_ref().any(&|d| field_in_vals(d))
+        || rule.locals_decls.iter_ref().any(&|d| field_in_vals(d))
         || rule_threads_args(rule);
 }
 

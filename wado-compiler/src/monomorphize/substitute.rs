@@ -119,15 +119,13 @@ impl Monomorphizer {
                 type_table.make_mut_ref(new_inner)
             }
             ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 effects,
             } => {
                 let new_params = self.substitute_types(&params, substitution, type_table);
                 let new_return_type = self.substitute_type(return_type, substitution, type_table);
-                let function =
-                    type_table.make_function_with_mut(is_mut, new_params, new_return_type, effects);
+                let function = type_table.make_function(new_params, new_return_type, effects);
                 type_table.substitute_effect_rows(function, &self.current_effect_rows)
             }
             // The head stays the declaration and its arguments stay its own:

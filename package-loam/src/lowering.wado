@@ -59,7 +59,7 @@ pub fn read_weights_as_stored(graph: &mut Graph<CoreNode>, checked: &Checked) ->
         let transpose = &graph.nodes[t];
         let weight = transpose.operands[0];
         if transpose.op matches { Computed(Transpose(perm)) && perm == [1, 0] as List<i32> }
-            && graph.initializers.into_iter().any(|vi| vi.name == weight)
+            && graph.initializers.into_iter().any(&|vi| vi.name == weight)
             && uses.sole(&transpose.results[0]) == Option::Some(at) {
             let mut product = operation;
             product.op = RunOp::Computed(ComputedOp::MatMul(RightMatrix::Transposed));
@@ -238,7 +238,7 @@ impl Walk {
             null;
         };
         let operands = AttentionOperands { query, key, value, past, bias }.listed();
-        if operands.into_iter().any(|t| self.uses.maker(&t) matches { Some(at) && self.taken.contains(&at) }) {
+        if operands.into_iter().any(&|t| self.uses.maker(&t) matches { Some(at) && self.taken.contains(&at) }) {
             return null;
         }
         let mut owed: List<Condition> = [];
@@ -450,11 +450,11 @@ impl Walk {
         for let at of &self.taken {
             for let output of self.operation(*at).results {
                 if kept.contains(&output) {
-                    if self.uses.readers(&output).into_iter().any(|r| !self.taken.contains(&r) && r < ending) {
+                    if self.uses.readers(&output).into_iter().any(&|r| !self.taken.contains(&r) && r < ending) {
                         return false;
                     }
                 } else if self.uses.returns(&output)
-                    || self.uses.readers(&output).into_iter().any(|r| !self.taken.contains(&r)) {
+                    || self.uses.readers(&output).into_iter().any(&|r| !self.taken.contains(&r)) {
                     return false;
                 }
             }

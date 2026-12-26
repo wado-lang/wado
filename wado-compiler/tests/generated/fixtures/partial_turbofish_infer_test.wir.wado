@@ -912,7 +912,7 @@ fn "core:cbor/write_head"(buf, major, arg) {
     let used_6: i32;
     let $contract_arg_0_52: u8;
     let $v_1_54: i32;
-    let $licm_repr_26_73: ref Array<u8>;
+    let $load_137: ref Array<u8>;
     let mt: u64;
     mt = builtin::i64_extend_i32_u(major) << 5_i64;
     if arg <u 24_i64 {
@@ -929,10 +929,10 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
-        builtin::array_set<u8>(buf.repr, used_6, major);
+        builtin::array_set<u8>(local.tee $load_137(buf.repr), used_6, major);
         buf.used = local.tee major(used_6 + 1);
         used_6 = builtin::i32_wrap_i64(arg);
-        if @unlikely(major >= builtin::array_len(buf.repr)) {
+        if @unlikely(major >= builtin::array_len($load_137)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
@@ -944,14 +944,14 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
-        builtin::array_set<u8>(buf.repr, used_6, major);
+        builtin::array_set<u8>(local.tee $load_137(buf.repr), used_6, major);
         buf.used = local.tee major(used_6 + 1);
-        if @unlikely(local.tee major(major + 2) > builtin::array_len(buf.repr)) {
+        if @unlikely(local.tee major(major + 2) > builtin::array_len($load_137)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, major);
         }
         major = 0;
-        $licm_repr_26_73 = buf.repr;
+        $load_137 = buf.repr;
         used_6 = buf.used;
         b23: block {
             l24: loop {
@@ -960,13 +960,13 @@ fn "core:cbor/write_head"(buf, major, arg) {
                     break b23;
                 }
                 $contract_arg_0_52 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((1 - major) * 8));
-                if @unlikely(used_6 >= local.tee $v_1_54(builtin::array_len($licm_repr_26_73))) {
+                if @unlikely(used_6 >= local.tee $v_1_54(builtin::array_len($load_137))) {
                     cold_path;
                     buf.used = used_6;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$contract_report0"(used_6, $v_1_54, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/bytes.wado:84"), used: 26 });
                     unreachable;
                 }
-                builtin::array_set<u8>($licm_repr_26_73, used_6, $contract_arg_0_52);
+                builtin::array_set<u8>($load_137, used_6, $contract_arg_0_52);
                 used_6 = used_6 + 1;
                 major = major + 1;
                 continue l24;
@@ -978,14 +978,14 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
-        builtin::array_set<u8>(buf.repr, used_6, major);
+        builtin::array_set<u8>(local.tee $load_137(buf.repr), used_6, major);
         buf.used = local.tee major(used_6 + 1);
-        if @unlikely(local.tee major(major + 4) > builtin::array_len(buf.repr)) {
+        if @unlikely(local.tee major(major + 4) > builtin::array_len($load_137)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, major);
         }
         major = 0;
-        $licm_repr_26_73 = buf.repr;
+        $load_137 = buf.repr;
         used_6 = buf.used;
         b30: block {
             l31: loop {
@@ -994,13 +994,13 @@ fn "core:cbor/write_head"(buf, major, arg) {
                     break b30;
                 }
                 $contract_arg_0_52 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((3 - major) * 8));
-                if @unlikely(used_6 >= local.tee $v_1_54(builtin::array_len($licm_repr_26_73))) {
+                if @unlikely(used_6 >= local.tee $v_1_54(builtin::array_len($load_137))) {
                     cold_path;
                     buf.used = used_6;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$contract_report0"(used_6, $v_1_54, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/bytes.wado:84"), used: 26 });
                     unreachable;
                 }
-                builtin::array_set<u8>($licm_repr_26_73, used_6, $contract_arg_0_52);
+                builtin::array_set<u8>($load_137, used_6, $contract_arg_0_52);
                 used_6 = used_6 + 1;
                 major = major + 1;
                 continue l31;
@@ -1012,14 +1012,14 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
-        builtin::array_set<u8>(buf.repr, used_6, major);
+        builtin::array_set<u8>(local.tee $load_137(buf.repr), used_6, major);
         buf.used = local.tee major(used_6 + 1);
-        if @unlikely(local.tee major(major + 8) > builtin::array_len(buf.repr)) {
+        if @unlikely(local.tee major(major + 8) > builtin::array_len($load_137)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, major);
         }
         major = 0;
-        $licm_repr_26_73 = buf.repr;
+        $load_137 = buf.repr;
         used_6 = buf.used;
         b36: block {
             l37: loop {
@@ -1028,13 +1028,13 @@ fn "core:cbor/write_head"(buf, major, arg) {
                     break b36;
                 }
                 $contract_arg_0_52 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((7 - major) * 8));
-                if @unlikely(used_6 >= local.tee $v_1_54(builtin::array_len($licm_repr_26_73))) {
+                if @unlikely(used_6 >= local.tee $v_1_54(builtin::array_len($load_137))) {
                     cold_path;
                     buf.used = used_6;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$contract_report0"(used_6, $v_1_54, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/bytes.wado:84"), used: 26 });
                     unreachable;
                 }
-                builtin::array_set<u8>($licm_repr_26_73, used_6, $contract_arg_0_52);
+                builtin::array_set<u8>($load_137, used_6, $contract_arg_0_52);
                 used_6 = used_6 + 1;
                 major = major + 1;
                 continue l37;

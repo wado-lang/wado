@@ -46,7 +46,7 @@ fn onnx_node(op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> Node {
 fn slice(inputs: List<String>, k: &HashMap<String, Known>) -> Result<CoreNode<ComputedOp>, String> {
     let n = onnx_node(_::Slice, inputs, []);
     let bounds = slice_bounds(&n, k)?;
-    let cuts = slice_cuts(&n, &bounds, &extents_of(k, &inputs[0])).map_err(|e| `${e}`)?;
+    let cuts = slice_cuts(&n, &bounds, &extents_of(k, &inputs[0])).map_err(&|e| `${e}`)?;
     return Result::Ok(typed(ComputedOp::Slice(cuts), _::Slice, [inputs[0]]));
 }
 

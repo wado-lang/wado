@@ -24,11 +24,11 @@ use crate::name::{
 };
 use crate::symbol::SymbolTable;
 use crate::tir::{
-    self as tir, CallArg, GlobalInit, GlobalRole, InstancePattern, LetStorage, LocalFrame,
-    ResolvedType, TirBinaryOp, TirBlock, TirEnum, TirEnumCase, TirExpr, TirExprKind, TirFlags,
-    TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype, TirPattern, TirStmt,
-    TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId, assign_stmt, hoist_block,
-    reinterpreted_value, transpose_tuple_expr,
+    self as tir, CallArg, CaptureSource, GlobalInit, GlobalRole, InstancePattern, LetStorage,
+    LocalFrame, ResolvedType, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase, TirExpr,
+    TirExprKind, TirFlags, TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype,
+    TirPattern, TirStmt, TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId,
+    assign_stmt, hoist_block, reinterpreted_value, transpose_tuple_expr,
 };
 use crate::tir_ownership::{self, OwnershipFacts, Root};
 use crate::type_table::TypeTable;
@@ -54,16 +54,16 @@ use crate::coverage::{CoverageMap, ProbeSite};
 use crate::defs::DefId;
 use crate::elaborator::assert::{MOVED, NOT_EVALUATED};
 use crate::elaborator::call::{ARRAY_NEW_DATA, RECEIVER, omits_a_default};
-use crate::elaborator::closure::relink_recorded_captures;
 use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields};
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
-    BodyFacts, CoercionKind, DeclaredAttrs, DefaultHolderSig, DefaultSite, DesugarKind,
-    ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee,
-    KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralConversion, LiteralFromCall,
-    MethodDispatch, MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch,
-    dispatched_on_newtype, impl_self_layers, site_params, with_body_facts,
+    BodyFacts, CaptureEntry, CaptureMode, CoercionKind, DeclaredAttrs, DefaultHolderSig,
+    DefaultSite, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts,
+    InPlaceWalk, IndirectCallee, KeyValueCoercionFacts, ListViewConversion, LiteralCallee,
+    LiteralConversion, LiteralFromCall, MethodDispatch, MethodNames, OperatorDispatch,
+    SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_newtype, impl_self_layers,
+    site_params, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -84,9 +84,10 @@ use crate::hashmap;
 use crate::lexer::defaults_to_float;
 use crate::name::{
     DeclaredHead, LocalMethodName, MethodName, assert_capture_name, assert_seen_name,
-    assert_text_name, constant_pattern_local_name, deref_capture_name, display_function_name,
-    effect_default_impl_name, for_body_label, mangle_local_item_name, minted_name, minted_what,
-    range_local_name, template_block_label, template_hole_local, test_function_name,
+    assert_text_name, capture_copy_name, capture_ref_name, constant_pattern_local_name,
+    deref_capture_name, display_function_name, effect_default_impl_name, for_body_label,
+    mangle_local_item_name, minted_name, minted_what, range_local_name, template_block_label,
+    template_hole_local, test_function_name,
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
@@ -825,12 +826,10 @@ impl<'a> Reify<'a> {
                 let effects = self.reify_effects(ft);
                 let rebuilt = match self.tysys.type_table.borrow().get(resolved) {
                     ResolvedType::Function {
-                        is_mut,
                         params,
                         return_type,
                         ..
                     } => ResolvedType::Function {
-                        is_mut: *is_mut,
                         params: params.clone(),
                         return_type: *return_type,
                         effects,
@@ -6512,10 +6511,7 @@ impl<'a> Reify<'a> {
     }
 
     /// Reify a closure expression from the capture analysis in
-    /// `sem.types.closure_captures[closure.id]`: `mut_captures` materialise as
-    /// `let $ref_v = &mut v;` ahead of the body in declaration order, `captures`
-    /// is the final capture list, and `is_mutating` picks `fn mut(…)`. Follows
-    /// `resolve_closure` step by step.
+    /// `sem.types.closure_captures[closure.id]`.
     fn reify_closure(
         &mut self,
         closure: &ast::ClosureExpr,
@@ -6528,77 +6524,32 @@ impl<'a> Reify<'a> {
             .ann_closure_captures(closure.id)
             .expect("resolve_closure records the capture info for every closure reify emits");
 
-        // Step 1 (replay): materialise outer-scope `$ref_v` locals
-        // for each mut-capture in the recorded order; emit the
-        // matching `let $ref_v = &mut v;` TIR; register
-        // `deref_overrides` so the closure body's references to
-        // captured mut-locals dereference the proxy.
-        let mut ref_stmts: Vec<TirStmt> = Vec::new();
-        let mut deref_overrides: hashmap::IndexMap<String, (String, TypeId)> =
-            hashmap::IndexMap::default();
-        for mc in &cap_info.mut_captures {
-            let Some(outer) = ctx.lookup(&mc.var_name) else {
-                unreachable!(
-                    "in {}: annotate mut-captured `{}`, which this frame does not bind",
-                    ctx.function_name, mc.var_name
-                )
+        let (captures, preamble) = self.reify_captures(&cap_info.captures, ctx, span);
+
+        // The environment annotate settled on, whose slots the body walk reads.
+        let mut closure_ctx = FunctionContext::new_closure(TypeTable::UNKNOWN, ctx);
+        closure_ctx.seed_captures(cap_info.captures.iter().map(|entry| {
+            let boxed = match entry.mode {
+                CaptureMode::Unchanging | CaptureMode::Copied => None,
+                CaptureMode::Lent(ref_type) => Some(ref_type),
             };
-            let outer_index = outer.index;
-            let ref_index = ctx.add_local(mc.ref_name.clone(), mc.ref_type, false, None);
-            ctx.address_taken_locals.insert(outer_index);
-            ctx.mut_captured_locals.insert(outer_index);
-            let capture_box = TirExpr::new(
-                TirExprKind::Unary {
-                    op: TirUnaryOp::MutRef,
-                    expr: Box::new(TirExpr::new(
-                        TirExprKind::Local {
-                            index: outer_index,
-                            name: mc.var_name.clone(),
-                        },
-                        mc.inner_type,
-                        span,
-                    )),
-                },
-                mc.ref_type,
-                span,
-            );
-            capture_box.mark(|marks| marks.capture_box = true);
-            ref_stmts.push(TirStmt::new(
-                TirStmtKind::Let {
-                    name: mc.ref_name.clone(),
-                    local_index: ref_index,
-                    is_mut: false,
-                    type_id: mc.ref_type,
-                    value: Some(capture_box),
-                    storage: LetStorage::Planned,
-                },
-                span,
-            ));
-            deref_overrides.insert(mc.var_name.clone(), (mc.ref_name.clone(), mc.inner_type));
-        }
+            (entry.name.as_str(), boxed)
+        }));
 
-        // Step 2: open the closure context with the deref overrides and the
-        // environment annotate settled on, whose slots the body walk reads.
-        let mut closure_ctx =
-            FunctionContext::new_closure(TypeTable::UNKNOWN, ctx, &self.tysys.type_table);
-        closure_ctx.deref_overrides = deref_overrides;
-        closure_ctx.seed_captures(cap_info.captures.iter().map(|c| c.name.as_str()));
-
-        // Step 3: add closure parameters. Their types come from `local_types`,
-        // which `resolve_closure` populated per param `AstId` — reify is a pure
-        // read here. The expected fn type, peeled through newtypes so a closure
-        // coerced to `type Reducer = fn(..)` sees the underlying signature,
-        // feeds the return type only (Step 4).
+        // The parameter types come from `local_types`, which `resolve_closure`
+        // populated per param `AstId` — reify is a pure read here. The expected
+        // fn type, peeled so a closure coerced to `type Reducer = fn(..)` or
+        // lent as `&fn(..)` sees the underlying signature, feeds the return
+        // type only.
         let expected_fn_type = expected_type.map(|t| {
             let table = self.tysys.type_table.borrow();
-            table.object_kind(t)
+            table.object_kind(table.peel_refs(t))
         });
         for p in &closure.params {
             let type_id = self.ann_local_type(p.id).unwrap_or(TypeTable::UNKNOWN);
             closure_ctx.add_local_at(p.name.clone(), type_id, p.is_mut, Some(p.id), p.name_span);
         }
 
-        // Step 4: reify the body in the closure scope.
         // An explicit `|params| -> Type ...` annotation is the authoritative
         // return type; otherwise use the expected fn type's return. The
         // annotation was resolved by `resolve_closure` in the scope it was
@@ -6638,15 +6589,6 @@ impl<'a> Reify<'a> {
             body => self.reify_expr(body, &mut closure_ctx, body_expected),
         };
 
-        // Step 5: assemble the capture list, making this frame capture whatever
-        // the closure only reached through it, as `resolve_closure` also did.
-        let captures = relink_recorded_captures(
-            &cap_info.captures,
-            &closure_ctx,
-            ctx,
-            &self.tysys.type_table.borrow(),
-        );
-
         let body = self.probe_expr(ProbeSite::Around, closure.body.id(), body);
 
         let mut params = closure_ctx.locals;
@@ -6657,12 +6599,7 @@ impl<'a> Reify<'a> {
         // shape from every other's.
         let mut table = self.tysys.type_table.borrow_mut();
         let effects = table.peek_effect_row(&cap_info.effects);
-        let func_type = table.make_function_with_mut(
-            cap_info.is_mutating,
-            param_types,
-            cap_info.return_type,
-            effects,
-        );
+        let func_type = table.make_function(param_types, cap_info.return_type, effects);
         drop(table);
         let address_taken_locals = closure_ctx.address_taken_locals;
 
@@ -6679,9 +6616,89 @@ impl<'a> Reify<'a> {
             span,
         );
 
-        // Step 7: wrap in a Block when ref_stmts materialised any
-        // outer-scope `$ref_v` bindings.
-        hoist_block(closure_tir, ref_stmts)
+        hoist_block(closure_tir, preamble)
+    }
+
+    /// The environment of a closure made in `ctx`, whose slots are `entries`,
+    /// and what binds it ahead of the closure: `let $ref_x = &mut x;` for a
+    /// variable it is lent, `let $copy_x = x;` for one it copies. A frame
+    /// holding the variable so already hands its own slot on.
+    fn reify_captures(
+        &self,
+        entries: &[CaptureEntry],
+        ctx: &mut FunctionContext,
+        span: Span,
+    ) -> (Vec<TirCapture>, Vec<TirStmt>) {
+        let capture = |name: &String, source, type_id| TirCapture {
+            name: name.clone(),
+            source,
+            type_id,
+            through_ref: false,
+        };
+        let mut preamble = Vec::new();
+        let captures = entries
+            .iter()
+            .map(|entry| {
+                let name = &entry.name;
+                let Some(held) = ctx.lookup_or_capture(name) else {
+                    unreachable!(
+                        "in {}: annotate captured `{name}`, which this frame cannot reach",
+                        ctx.function_name
+                    )
+                };
+                let type_id = match entry.mode {
+                    CaptureMode::Unchanging | CaptureMode::Copied => entry.type_id,
+                    CaptureMode::Lent(ref_type) => ref_type,
+                };
+                let (bound, value) = match (entry.mode, held) {
+                    (CaptureMode::Unchanging, VarRef::Local { index, .. }) => {
+                        return capture(name, CaptureSource::Local(index), type_id);
+                    }
+                    (
+                        CaptureMode::Unchanging | CaptureMode::Copied,
+                        VarRef::Capture { index, .. },
+                    )
+                    | (CaptureMode::Lent(_), VarRef::DerefCapture { index, .. }) => {
+                        return capture(name, CaptureSource::Capture(index), type_id);
+                    }
+                    (CaptureMode::Copied, VarRef::Local { .. } | VarRef::DerefCapture { .. }) => {
+                        (capture_copy_name(name), var_ref_expr(held, name, span))
+                    }
+                    (CaptureMode::Lent(_), VarRef::Local { index, .. }) => {
+                        ctx.address_taken_locals.insert(index);
+                        let lent = TirExpr::new(
+                            TirExprKind::Unary {
+                                op: TirUnaryOp::MutRef,
+                                expr: Box::new(var_ref_expr(held, name, span)),
+                            },
+                            type_id,
+                            span,
+                        );
+                        lent.mark(|marks| marks.capture_box = true);
+                        (capture_ref_name(name), lent)
+                    }
+                    (CaptureMode::Unchanging, VarRef::DerefCapture { .. })
+                    | (CaptureMode::Lent(_), VarRef::Capture { .. }) => unreachable!(
+                        "in {}: a closure is lent `{name}` where every closure around it is",
+                        ctx.function_name
+                    ),
+                };
+                let local_index = ctx.add_local(bound.clone(), type_id, false, None);
+                preamble.push(TirStmt::new(
+                    TirStmtKind::Let {
+                        name: bound,
+                        local_index,
+                        is_mut: false,
+                        type_id,
+                        value: Some(value),
+                        storage: LetStorage::Planned,
+                    },
+                    span,
+                ));
+                capture(name, CaptureSource::Local(local_index), type_id)
+            })
+            .collect();
+        (captures, preamble)
     }
 
     /// Reify a tuple literal, spreads included. Its type is built bottom-up so a nested

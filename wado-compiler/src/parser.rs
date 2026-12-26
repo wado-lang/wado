@@ -5952,7 +5952,7 @@ impl Parser {
             }));
         }
 
-        // Function type: fn(T1, T2) -> R   or   fn mut(T1, T2) -> R
+        // Function type: fn(T1, T2) -> R
         if self.check(&TokenKind::Fn) {
             return Ok(Type::Function(self.parse_fn_type(start_span)?));
         }
@@ -6237,10 +6237,7 @@ impl Parser {
     /// Parse a single trait bound:
     /// - `Ord` — simple
     /// - `Builder<Output = T, Error = E>` — with associated-type bindings
-    /// - `fn(...) -> R` / `fn mut(...) -> R [with E | with (E1, E2)]` —
-    ///   closure-type bound. In bound position `with` consumes a single
-    ///   identifier by default; multiple effects require explicit
-    ///   parens because comma already separates trait bounds.
+    /// - `fn(...) -> R [with E | with (E1, E2)]` — closure-type bound
     fn parse_trait_bound(&mut self) -> ParseResult<TraitBound> {
         self.nested(Self::parse_trait_bound_at_depth)
     }
@@ -6248,14 +6245,13 @@ impl Parser {
     fn parse_trait_bound_at_depth(&mut self) -> ParseResult<TraitBound> {
         let span = self.peek().span;
 
-        // Closure-type bound: `fn(...)` or `fn mut(...)`.
+        // Closure-type bound: `fn(...)`.
         if self.check(&TokenKind::Fn) {
             let fn_signature = self.parse_fn_type(span)?;
-            let bound_name = if fn_signature.is_mut { "FnMut" } else { "Fn" };
             return Ok(TraitBound {
                 id: self.alloc_ast_id(),
                 namespace: None,
-                name: bound_name.to_string(),
+                name: "Fn".to_string(),
                 name_span: span,
                 type_args: Vec::new(),
                 assoc_types: Vec::new(),
@@ -6333,15 +6329,16 @@ impl Parser {
         })
     }
 
-    /// Parse a `fn(...) -> R with E` / `fn mut(...)` type; `-> R` defaults to `()`.
+    /// Parse a `fn(...) -> R with E` type; `-> R` defaults to `()`.
     fn parse_fn_type(&mut self, start_span: Span) -> ParseResult<Box<FunctionType>> {
         self.expect(&TokenKind::Fn)?;
-        let is_mut = if self.check(&TokenKind::Mut) {
-            self.advance();
-            true
-        } else {
-            false
-        };
+        if self.check(&TokenKind::Mut) {
+            let written = self.advance().span;
+            self.errors.push(self.restriction_at_span(
+                written,
+                "there is no `fn mut` type: take a closure that writes a variable as `&mut fn(…)`",
+            ));
+        }
         self.expect(&TokenKind::LParen)?;
         let params = self.parse_comma_separated_recovering(
             &TokenKind::RParen,
@@ -6360,7 +6357,6 @@ impl Parser {
         let (effects, _) = self.parse_effect_row()?;
 
         Ok(Box::new(FunctionType {
-            is_mut,
             params,
             return_type,
             effects,
@@ -9553,15 +9549,12 @@ line 2
         // The formatter emits exactly this shape when it folds a signature.
         for (source, params) in [
             ("fn f(x: i32, y: i32,) {}", 2),
-            ("fn f(x: i32, mut g: fn mut() -> i32,) {}", 2),
-            (
-                "fn f<effect E>(x: i32, mut g: fn mut() with E,) with E {}",
-                2,
-            ),
+            ("fn f(x: i32, g: &mut fn() -> i32,) {}", 2),
+            ("fn f<effect E>(x: i32, g: &mut fn() with E,) with E {}", 2),
             // A parenthesized row ends before the comma, so nothing has to
             // look past it.
             (
-                "fn f<effect E>(mut g: fn mut() with (E, Stdout),) with (E, Stdout) {}",
+                "fn f<effect E>(g: &mut fn() with (E, Stdout),) with (E, Stdout) {}",
                 1,
             ),
         ] {
@@ -9575,7 +9568,7 @@ line 2
 
     #[test]
     fn test_param_list_effect_list_still_takes_several_effects() {
-        let module = parse("fn f(mut g: fn mut() with (Stdout, Stderr)) {}").unwrap();
+        let module = parse("fn f(g: fn() with (Stdout, Stderr)) {}").unwrap();
         let Item::Function(func) = &module.items[0] else {
             panic!("expected a function");
         };
@@ -9586,7 +9579,7 @@ line 2
     /// `Stderr` has no type.
     #[test]
     fn test_param_list_bare_row_ends_at_the_comma() {
-        assert!(parse("fn f(mut g: fn mut() with Stdout, Stderr) {}").is_err());
+        assert!(parse("fn f(g: fn() with Stdout, Stderr) {}").is_err());
     }
 
     #[test]

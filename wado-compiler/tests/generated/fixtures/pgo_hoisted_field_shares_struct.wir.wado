@@ -925,6 +925,82 @@ fn "core:digest/core:digest/Sha256::absorb_pad"(self, byte) {
     }
 }
 
+<<<<<<< HEAD
+||||||| f5e8fb898d0
+fn "core:digest/core:digest/Sha256::absorb"(self, $mv$data$repr, $mv$data$start, $mv$data$end) {
+    let i: i32;
+    let value_9: u8;
+    let used: i32;
+    let $licm_buffer_28: ref "core:prelude/list.wado//List<u8>";
+    let $hfs_total_len_33: u64;
+    let $licm_repr_31: ref Array<u8>;
+    i = 0;
+    $licm_repr_31 = local.tee $licm_buffer_28(self.buffer).repr;
+    $hfs_total_len_33 = self.total_len;
+    b99: block {
+        l100: loop {
+            if i >= 3 {
+                self.total_len = $hfs_total_len_33;
+                break b99;
+            }
+            value_9 = builtin::array_get_value<u8>($mv$data$repr, i);
+            if @unlikely(local.tee used($licm_buffer_28.used) >= builtin::array_len($licm_repr_31)) {
+                cold_path;
+                "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"($licm_buffer_28);
+                $licm_repr_31 = $licm_buffer_28.repr;
+            }
+            builtin::array_set<u8>($licm_repr_31, used, value_9);
+            $licm_buffer_28.used = local.tee value_9(used + 1);
+            $hfs_total_len_33 = $hfs_total_len_33 + 1_i64;
+            if value_9 == 64 {
+                self.total_len = $hfs_total_len_33;
+                "core:digest/core:digest/Sha256::process"(self.h, self.buffer);
+                $licm_buffer_28.used = 0;
+            }
+            i = i + 1;
+            continue l100;
+        };
+    };
+}
+
+=======
+fn "core:digest/core:digest/Sha256::absorb"(self, $mv$data$repr, $mv$data$start, $mv$data$end) {
+    let i: i32;
+    let value_9: u8;
+    let used: i32;
+    let $licm_buffer_28: ref "core:prelude/list.wado//List<u8>";
+    let $hfs_total_len_33: u64;
+    let $licm_repr_32: ref Array<u8>;
+    i = 0;
+    $licm_repr_32 = local.tee $licm_buffer_28(self.buffer).repr;
+    $hfs_total_len_33 = self.total_len;
+    b99: block {
+        l100: loop {
+            if i >= 3 {
+                self.total_len = $hfs_total_len_33;
+                break b99;
+            }
+            value_9 = builtin::array_get_value<u8>($mv$data$repr, i);
+            if @unlikely(local.tee used($licm_buffer_28.used) >= builtin::array_len($licm_repr_32)) {
+                cold_path;
+                "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"($licm_buffer_28);
+                $licm_repr_32 = $licm_buffer_28.repr;
+            }
+            builtin::array_set<u8>($licm_repr_32, used, value_9);
+            $licm_buffer_28.used = local.tee value_9(used + 1);
+            $hfs_total_len_33 = $hfs_total_len_33 + 1_i64;
+            if value_9 == 64 {
+                self.total_len = $hfs_total_len_33;
+                "core:digest/core:digest/Sha256::process"(self.h, self.buffer);
+                $licm_buffer_28.used = 0;
+            }
+            i = i + 1;
+            continue l100;
+        };
+    };
+}
+
+>>>>>>> origin/main
 fn "core:digest/core:digest/Sha256::process"($mv$self$h, $mv$self$buffer) {
     let t_2: i32;
     let j: i32;
@@ -1977,5 +2053,153 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     return $sroa_out_repr_479, $sroa_out_used_480;
 }
 
+<<<<<<< HEAD
+||||||| f5e8fb898d0
+fn "core:digest/core:digest/Sha256::absorb$specialized1$sroa[data.repr]"(self, data) {
+    let i: i32;
+    let value_9: u8;
+    let used: i32;
+    let $licm_buffer_28: ref "core:prelude/list.wado//List<u8>";
+    let $hfs_total_len_33: u64;
+    let $licm_repr_31: ref Array<u8>;
+    i = 0;
+    $licm_repr_31 = local.tee $licm_buffer_28(self.buffer).repr;
+    $hfs_total_len_33 = self.total_len;
+    b214: block {
+        l215: loop {
+            if i >= 3 {
+                self.total_len = $hfs_total_len_33;
+                break b214;
+            }
+            value_9 = builtin::array_get_value<u8>(data, i);
+            if @unlikely(local.tee used($licm_buffer_28.used) >= builtin::array_len($licm_repr_31)) {
+                cold_path;
+                "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"($licm_buffer_28);
+                $licm_repr_31 = $licm_buffer_28.repr;
+            }
+            builtin::array_set<u8>($licm_repr_31, used, value_9);
+            $licm_buffer_28.used = local.tee value_9(used + 1);
+            $hfs_total_len_33 = $hfs_total_len_33 + 1_i64;
+            if value_9 == 64 {
+                self.total_len = $hfs_total_len_33;
+                "core:digest/core:digest/Sha256::process"(self.h, self.buffer);
+                $licm_buffer_28.used = 0;
+            }
+            i = i + 1;
+            continue l215;
+        };
+    };
+}
+
+fn "core:digest/core:digest/Sha256::absorb$specialized0$sroa[data.repr]"(self, data) {
+    let i: i32;
+    let value_9: u8;
+    let used: i32;
+    let $licm_buffer_28: ref "core:prelude/list.wado//List<u8>";
+    let $hfs_total_len_34: u64;
+    let $licm_repr_31: ref Array<u8>;
+    i = 0;
+    $licm_repr_31 = local.tee $licm_buffer_28(self.buffer).repr;
+    $hfs_total_len_34 = self.total_len;
+    b219: block {
+        l220: loop {
+            if i >= 0 {
+                self.total_len = $hfs_total_len_34;
+                break b219;
+            }
+            value_9 = builtin::array_get_value<u8>(data, i);
+            if @unlikely(local.tee used($licm_buffer_28.used) >= builtin::array_len($licm_repr_31)) {
+                cold_path;
+                "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"($licm_buffer_28);
+                $licm_repr_31 = $licm_buffer_28.repr;
+            }
+            builtin::array_set<u8>($licm_repr_31, used, value_9);
+            $licm_buffer_28.used = local.tee value_9(used + 1);
+            $hfs_total_len_34 = $hfs_total_len_34 + 1_i64;
+            if value_9 == 64 {
+                self.total_len = $hfs_total_len_34;
+                "core:digest/core:digest/Sha256::process"(self.h, self.buffer);
+                $licm_buffer_28.used = 0;
+            }
+            i = i + 1;
+            continue l220;
+        };
+    };
+}
+
+=======
+fn "core:digest/core:digest/Sha256::absorb$specialized1$sroa[data.repr]"(self, data) {
+    let i: i32;
+    let value_9: u8;
+    let used: i32;
+    let $licm_buffer_28: ref "core:prelude/list.wado//List<u8>";
+    let $hfs_total_len_33: u64;
+    let $licm_repr_32: ref Array<u8>;
+    i = 0;
+    $licm_repr_32 = local.tee $licm_buffer_28(self.buffer).repr;
+    $hfs_total_len_33 = self.total_len;
+    b214: block {
+        l215: loop {
+            if i >= 3 {
+                self.total_len = $hfs_total_len_33;
+                break b214;
+            }
+            value_9 = builtin::array_get_value<u8>(data, i);
+            if @unlikely(local.tee used($licm_buffer_28.used) >= builtin::array_len($licm_repr_32)) {
+                cold_path;
+                "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"($licm_buffer_28);
+                $licm_repr_32 = $licm_buffer_28.repr;
+            }
+            builtin::array_set<u8>($licm_repr_32, used, value_9);
+            $licm_buffer_28.used = local.tee value_9(used + 1);
+            $hfs_total_len_33 = $hfs_total_len_33 + 1_i64;
+            if value_9 == 64 {
+                self.total_len = $hfs_total_len_33;
+                "core:digest/core:digest/Sha256::process"(self.h, self.buffer);
+                $licm_buffer_28.used = 0;
+            }
+            i = i + 1;
+            continue l215;
+        };
+    };
+}
+
+fn "core:digest/core:digest/Sha256::absorb$specialized0$sroa[data.repr]"(self, data) {
+    let i: i32;
+    let value_9: u8;
+    let used: i32;
+    let $licm_buffer_28: ref "core:prelude/list.wado//List<u8>";
+    let $hfs_total_len_34: u64;
+    let $licm_repr_32: ref Array<u8>;
+    i = 0;
+    $licm_repr_32 = local.tee $licm_buffer_28(self.buffer).repr;
+    $hfs_total_len_34 = self.total_len;
+    b219: block {
+        l220: loop {
+            if i >= 0 {
+                self.total_len = $hfs_total_len_34;
+                break b219;
+            }
+            value_9 = builtin::array_get_value<u8>(data, i);
+            if @unlikely(local.tee used($licm_buffer_28.used) >= builtin::array_len($licm_repr_32)) {
+                cold_path;
+                "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"($licm_buffer_28);
+                $licm_repr_32 = $licm_buffer_28.repr;
+            }
+            builtin::array_set<u8>($licm_repr_32, used, value_9);
+            $licm_buffer_28.used = local.tee value_9(used + 1);
+            $hfs_total_len_34 = $hfs_total_len_34 + 1_i64;
+            if value_9 == 64 {
+                self.total_len = $hfs_total_len_34;
+                "core:digest/core:digest/Sha256::process"(self.h, self.buffer);
+                $licm_buffer_28.used = 0;
+            }
+            i = i + 1;
+            continue l220;
+        };
+    };
+}
+
+>>>>>>> origin/main
 export fn "./pgo_hoisted_field_shares_struct.wado/$cm_export__$test_0_an_empty_input" as "$test_0_an_empty_input"
 export fn "./pgo_hoisted_field_shares_struct.wado/$cm_export__$test_1_a_digest_folded_at_compile_time" as "$test_1_a_digest_folded_at_compile_time"

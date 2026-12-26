@@ -77,7 +77,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit)
 /// run reports the same way twice.
 fn list_dir<S: AsStrSlice>(path: S) -> Result<List<fs::DirEntry>, fs::FsError> with Preopens {
     let mut entries = fs::read_dir(path)?;
-    entries.sort_by(|a: &fs::DirEntry, b: &fs::DirEntry| a.name.cmp(&b.name));
+    entries.sort_by(&|a: &fs::DirEntry, b: &fs::DirEntry| a.name.cmp(&b.name));
     return Result::Ok(entries);
 }
 

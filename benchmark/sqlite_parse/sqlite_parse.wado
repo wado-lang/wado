@@ -30,7 +30,7 @@ test "workload" {
 
 test "fuel" {
     let sql = #include_str("./queries.sql");
-    let result = measure("gale/sqlite/parse", || sqlite::parse(&sql));
+    let result = measure("gale/sqlite/parse", &mut || sqlite::parse(&sql));
     assert result.ok();
 }
 
@@ -41,7 +41,7 @@ export fn run() with (Stdout, MonotonicClock, Preopens) {
         input_size: Option::Some(sql.len()),
     };
 
-    b.run("", || {
+    b.run("", &mut || {
         let result = sqlite::parse(&sql);
         if !result.ok() {
             panic(`sqlite::parse failed: ${result.diagnostics[0].message}`);
