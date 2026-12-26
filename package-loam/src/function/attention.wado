@@ -21,8 +21,10 @@ internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let site = node.site();
     let given = node.inputs[0];
     let rank = decomposed.extents_of(0)?.len();
-    decomposed.ranked(1, rank)?;
-    decomposed.ranked(2, rank)?;
+    for let index of [1, 2] as List<i32> {
+        decomposed.ranked(index, rank)?;
+        decomposed.fitted([index, 0], [0, 0], _::Equal)?;
+    }
     let q = by_head(decomposed, body, 0, "q_num_heads")?;
     let mut k = by_head(decomposed, body, 1, "kv_num_heads")?;
     let mut v = by_head(decomposed, body, 2, "kv_num_heads")?;
@@ -193,6 +195,7 @@ fn masked(
     if node.has_operand(6) {
         // "A padding mask can be derived from this."
         decomposed.ranked(6, 1)?;
+        decomposed.fitted([6, 0], [0, 0], _::Equal)?;
         let valid = body.binary(_::Unsqueeze, &node.inputs[6], &body.ints([1, 2, 3]));
         attended.push(body.binary(_::Less, &body.positions_along(&k.tensor, 2, 3), &valid));
         lengths = Option::Some(valid);
@@ -284,10 +287,20 @@ internal fn rotary_embedding(decomposed: &mut Decomposed, body: &mut FunctionBod
     }
     let interleaved = decomposed.int_attr("interleaved")? != 0;
     let half = turned / 2;
-    let table_rank = if node.has_operand(3) { 2 } else { 3 };
+    let placed = node.has_operand(3);
+    let table_rank = if placed { 2 } else { 3 };
     for let table of [1, 2] as List<i32> {
         decomposed.ranked(table, table_rank)?;
         decomposed.extent_is([table, table_rank - 1], &Poly::constant(half))?;
+    }
+    if placed {
+        decomposed.ranked(3, 2)?;
+    }
+    // The positions, or else the tables, have a row for each token.
+    let by_token: List<i32> = if placed { [3] } else { [1, 2] };
+    for let index of by_token {
+        decomposed.fitted([index, 0], [0, 0], _::Equal)?;
+        decomposed.fitted([index, 1], [0, rank - 2], _::Equal)?;
     }
 
     body.computes_in(ElementKind::F32);
