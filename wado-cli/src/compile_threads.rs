@@ -163,17 +163,17 @@ impl Drop for PanicFlag {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
     use std::thread::{ThreadId, current};
 
     use super::*;
+    use wado_compiler::hashmap::IndexSet;
     use wado_host::sync::current_thread_runtime;
 
     #[test]
     fn a_job_takes_a_thread_an_earlier_one_left() {
         let threads = CompileThreads::default();
-        let ran_on: HashSet<ThreadId> = current_thread_runtime().block_on(async {
-            let mut ran_on = HashSet::new();
+        let ran_on: IndexSet<ThreadId> = current_thread_runtime().block_on(async {
+            let mut ran_on = IndexSet::default();
             for _ in 0..8 {
                 ran_on.insert(threads.run(|| current().id()).await);
             }
@@ -190,7 +190,7 @@ mod tests {
             threads
                 .run_on_each(3, move || seen.send(current().id()).expect("a listener"))
                 .await;
-            let warmed: HashSet<ThreadId> = warmed.iter().collect();
+            let warmed: IndexSet<ThreadId> = warmed.iter().collect();
             assert_eq!(warmed.len(), 3);
             assert!(warmed.contains(&threads.run(|| current().id()).await));
         });
