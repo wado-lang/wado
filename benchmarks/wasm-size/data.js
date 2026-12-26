@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798297020740,
+  "lastUpdate": 1798300463178,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101961,6 +101961,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/961a66156a0f35f42a9130f4eaff328003d33e91"
         },
         "date": 1798297019695,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fa122e51234c16e43dfe354b4c06048e3cb14834",
+          "message": "Merge pull request #3284 from wado-lang/loam-fused\n\nfeat(loam): compile the products and convolutions onnxruntime fuses",
+          "timestamp": "2026-12-27T00:37:57+09:00",
+          "tree_id": "b6936fda4aab7ed598621b411a6fbc6be07186d0",
+          "url": "https://github.com/wado-lang/wado/commit/fa122e51234c16e43dfe354b4c06048e3cb14834"
+        },
+        "date": 1798300462491,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
