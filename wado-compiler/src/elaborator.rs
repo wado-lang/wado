@@ -131,16 +131,28 @@ impl<H: CompilerHost> AstVisitor<'_> for ForwardDefaults<'_, '_, H> {
     fn visit_block(&mut self, _: &ast::Block) {}
 }
 
-/// Records the use→def edge of every type, bound and effect an item writes,
-/// as the resolver answered its site.
+/// Records the use→def edge of every type, bound, effect and world an item
+/// writes, and of each qualifier ahead of one, as the resolver answered its
+/// site.
 struct TypeReferences<'e, 'a, H: CompilerHost>(&'e mut Elaborator<'a, H>);
+
+impl<H: CompilerHost> TypeReferences<'_, '_, H> {
+    fn record_all<'p>(&mut self, segments: impl IntoIterator<Item = &'p ast::Ident>) {
+        for segment in segments {
+            self.0.record_type_name_reference(segment.id);
+        }
+    }
+}
 
 impl<H: CompilerHost> AstVisitor<'_> for TypeReferences<'_, '_, H> {
     fn visit_type(&mut self, ty: &ast::Type) {
         let site = match ty {
             ast::Type::Named(t) | ast::Type::TypePackSpread(t) => Some(t.id),
             ast::Type::Generic(t) => Some(t.id),
-            ast::Type::NamespacedGeneric(t) => Some(t.id),
+            ast::Type::NamespacedGeneric(t) => {
+                self.record_all(&t.qualifier);
+                Some(t.id)
+            }
             ast::Type::Function(_)
             | ast::Type::Tuple(_)
             | ast::Type::Reference(_)
@@ -156,6 +168,7 @@ impl<H: CompilerHost> AstVisitor<'_> for TypeReferences<'_, '_, H> {
 
     fn visit_trait_bounds(&mut self, bounds: &[ast::TraitBound]) {
         for bound in bounds {
+            self.record_all(&bound.namespace);
             self.0.record_type_name_reference(bound.id);
             let Some(trait_) = self.0.tysys.resolutions.bound_decl(bound) else {
                 continue;
@@ -169,6 +182,44 @@ impl<H: CompilerHost> AstVisitor<'_> for TypeReferences<'_, '_, H> {
 
     fn visit_effect_name(&mut self, effect: &ast::EffectName) {
         self.0.record_type_name_reference(effect.id);
+    }
+
+    fn visit_attributed(&mut self, attrs: &[ast::Attribute], body: impl FnOnce(&mut Self)) {
+        self.record_all(ast::ambient_names(attrs));
+        body(self);
+    }
+
+    fn visit_item(&mut self, item: &Item) {
+        if let Item::World(world) = item {
+            self.record_all(world.interfaces());
+        }
+        ast::walk_item(self, item);
+    }
+
+    fn visit_function(&mut self, func: &ast::Function) {
+        for target in &func.export_targets {
+            self.record_all(target.namespace.iter().chain([&target.world]));
+        }
+        ast::walk_function(self, func);
+    }
+
+    fn visit_expr(&mut self, expr: &ast::Expr) {
+        if let ast::Expr::StructLiteral(lit) = expr
+            && let Some(path) = &lit.path
+        {
+            self.record_all(&path.segments);
+        }
+        ast::walk_expr(self, expr);
+    }
+
+    fn visit_pattern(&mut self, pattern: &ast::Pattern) {
+        if let ast::Pattern::Struct {
+            path: Some(path), ..
+        } = pattern
+        {
+            self.record_all(&path.segments);
+        }
+        ast::walk_pattern(self, pattern);
     }
 }
 
@@ -1673,14 +1724,24 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         clippy::disallowed_methods,
         reason = "a `use` names its member in the module it imports from"
     )]
-    fn record_use_reference(&mut self, source: &ModuleSource, site: AstId, name: &str) {
+    fn record_use_reference(
+        &mut self,
+        source: &ModuleSource,
+        site: AstId,
+        alias: Option<&ast::Ident>,
+        name: &str,
+    ) {
         if let Some(sym) = self.symbols.lookup_in_module(source, name) {
             self.record_reference_to_def(site, sym.defined_at);
+            if let Some(alias) = alias {
+                self.record_reference_to_def(alias.id, sym.defined_at);
+            }
         }
     }
 
-    /// Record use→def edges for each imported name in `use { a, b as c } from "..."`
-    /// declarations, so the cursor on one jumps to its definition.
+    /// Record use→def edges for each name in `use { a, b as c } from "..."`
+    /// declarations, an alias included, so the cursor on one jumps to the
+    /// definition.
     fn record_use_specifier_references(&mut self, module: &Module) {
         for use_decl in module.use_decls() {
             let source = resolve_loaded_import(
@@ -1693,11 +1754,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             for use_item in &use_decl.items {
                 match use_item {
                     ast::UseItem::Simple {
-                        id, name, spelling, ..
+                        id,
+                        name,
+                        spelling,
+                        alias,
+                        ..
                     } => {
                         if let Some(member) = self.symbols.use_item_member(&source, name, spelling)
                         {
-                            self.record_use_reference(&source, *id, &member);
+                            self.record_use_reference(&source, *id, alias.as_ref(), &member);
                         }
                     }
                     ast::UseItem::InterfaceFunctions {
@@ -1706,13 +1771,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         functions,
                         ..
                     } => {
-                        self.record_use_reference(&source, *id, interface_name);
+                        self.record_use_reference(&source, *id, None, interface_name);
                         for function in functions {
                             let member = name::mangle_local_method(interface_name, &function.name);
-                            self.record_use_reference(&source, function.id, &member);
+                            self.record_use_reference(
+                                &source,
+                                function.id,
+                                function.alias.as_ref(),
+                                &member,
+                            );
                         }
                     }
-                    ast::UseItem::Wildcard | ast::UseItem::Namespace { .. } => {}
+                    ast::UseItem::Wildcard | ast::UseItem::Namespace(_) => {}
                 }
             }
         }

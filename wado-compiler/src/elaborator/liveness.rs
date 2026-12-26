@@ -323,7 +323,7 @@ pub(crate) fn compute(
                         UseItem::InterfaceFunctions { id, functions, .. } => std::iter::once(*id)
                             .chain(functions.iter().map(|f| f.id))
                             .collect(),
-                        UseItem::Wildcard | UseItem::Namespace { .. } => Vec::new(),
+                        UseItem::Wildcard | UseItem::Namespace(_) => Vec::new(),
                     });
                     for site in sites {
                         if let Some(def) = references.direct.get(&site) {

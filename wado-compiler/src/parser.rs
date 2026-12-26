@@ -10,19 +10,19 @@ use crate::ast::{
     Condition, ConditionElement, ContinueStmt, EFFECT_HOLE, EXTERNREF_REPR, EffectHandlerBinding,
     EffectName, EffectsSource, EnumCase, EnumDecl, ErrorExpr, ErrorItem, ErrorStmt, ExportTarget,
     Expr, ExprStmt, FieldAccessExpr, FlagsDecl, FlagsVariant, ForOfStmt, ForStmt, FormatSpec,
-    Function, FunctionType, GenericParam, GenericType, GlobalDecl, HandleClasses, IdentExpr,
+    Function, FunctionType, GenericParam, GenericType, GlobalDecl, HandleClasses, Ident, IdentExpr,
     IfExpr, ImplBlock, ImportAttributes, IndexExpr, InnerAttribute, InterfaceDecl, Item,
     LabeledBlockExpr, LabeledBlockStmt, LetStmt, Literal, LiteralExpr, LoopStmt,
     MAX_GENERIC_PARAMS, MatchArm, MatchExpr, MatchesExpr, MethodCallExpr, Module, NamedType,
-    NamespacedGenericType, Newtype, Param, PathScope, PathScopes, PathSegment, Pattern, RangeExpr,
-    RangeKind, ResourceDecl, RestClause, RestClauseDecl, ReturnKeyword, ReturnStmt, ScopePath,
-    SelfKind, StaticMethodCallExpr, Stmt, StrLit, StructDecl, StructField, StructLiteralExpr,
+    NamespacedGenericType, Newtype, Param, PathScope, PathScopes, Pattern, RangeExpr, RangeKind,
+    ResourceDecl, RestClause, RestClauseDecl, ReturnKeyword, ReturnStmt, ScopePath, SelfKind,
+    StaticMethodCallExpr, Stmt, StrLit, StructDecl, StructField, StructLiteralExpr,
     StructLiteralField, StructLiteralSpread, StructPatternField, TaggedTemplateExpr,
     TaskReturnStmt, TemplatePart, TemplateStringExpr, TestDecl, TraitBound, TraitDecl, TraitHead,
-    TryOpExpr, TupleComprehensionExpr, TupleLiteralExpr, TupleTypeDecl, Type, UnaryExpr, UnaryOp,
-    UseDecl, UseItem, UseItemSimple, UseNameSpelling, VariantCase, VariantDecl, Visibility,
-    WhileStmt, WithHandlerExpr, WorldDecl, WorldExport, WorldExportFn, WorldExportInterface,
-    WorldImport, repeat_outside_signature,
+    TryOpExpr, TupleComprehensionExpr, TupleLiteralExpr, TupleTypeDecl, Type, TypePath, UnaryExpr,
+    UnaryOp, UseDecl, UseItem, UseItemSimple, UseNameSpelling, VariantCase, VariantDecl,
+    Visibility, WhileStmt, WithHandlerExpr, WorldDecl, WorldExport, WorldExportFn,
+    WorldExportInterface, WorldImport, joined_segments, repeat_outside_signature,
 };
 use crate::attribute::{CANONICAL, CM, GENERATED, INTERNAL, TODO};
 use crate::comment::{Comment, TriviaMap, doc_block};
@@ -32,7 +32,7 @@ use crate::lexer::{
     LexResult, MAX_NESTING, WILDCARD, defaults_to_float, is_binding_name, is_decimal_integer,
     lex_interpolation,
 };
-use crate::name::{contract_holder_name, namespaced_name, repeat_pack_name};
+use crate::name::{contract_holder_name, repeat_pack_name};
 use crate::syntax::{is_statement_keyword, statement_keyword_name_message};
 use crate::token::{Position, Quote, Span, TemplateTokenPart, Token, TokenKind, TokenKind as T};
 use crate::{ast, format_spec, hashmap};
@@ -234,9 +234,7 @@ struct ParserCheckpoint {
 /// The path prefix a turbofish pins, in `Wrapper::<T>` or `geo::Wrapper::<T>`.
 /// A namespace is as much qualification as a type spells, so no third segment.
 struct TurbofishHead {
-    namespace: Option<(String, Span)>,
-    name: String,
-    name_span: Span,
+    path: TypePath,
     /// The whole prefix, so a diagnostic points at `geo::Wrapper` and not `Wrapper`.
     span: Span,
 }
@@ -413,8 +411,7 @@ impl Parser {
     /// the returned id: DFS parse order means the outermost node at a source
     /// position allocates first, so the comment lands where it belongs.
     fn alloc_ast_id(&mut self) -> AstId {
-        let id = AstId::new(self.ast_id_space, self.next_ast_id);
-        self.next_ast_id += 1;
+        let id = self.alloc_name_id();
         // Comment-stream lockstep: pure tokenisations skip the Vec
         // allocation entirely. Most AST nodes have no preceding
         // comments, so the empty-cursor check happens on the parser
@@ -436,6 +433,14 @@ impl Parser {
                 self.trivia.attach_leading(id, leading);
             }
         }
+        id
+    }
+
+    /// [`Self::alloc_ast_id`] for a name already consumed, which leaves the
+    /// comments around it to the node it belongs to.
+    fn alloc_name_id(&mut self) -> AstId {
+        let id = AstId::new(self.ast_id_space, self.next_ast_id);
+        self.next_ast_id += 1;
         id
     }
 
@@ -1362,20 +1367,15 @@ impl Parser {
             (Some((case_name, case_span)), Type::Named(t))
                 if rest.is_empty() || second_args.is_empty() =>
             {
-                let mut namespace = t.name;
-                let (mut name, mut name_span) = (second_name, second_span);
-                for (segment, span) in rest {
-                    namespace = namespaced_name(&namespace, &name);
-                    (name, name_span) = (segment, span);
+                let mut segments = vec![Ident {
+                    id: t.id,
+                    name: t.name,
+                    span: t.span,
+                }];
+                for (name, span) in std::iter::once((second_name, second_span)).chain(rest) {
+                    segments.push(self.ident(name, span));
                 }
-                let qualifier = Type::NamespacedGeneric(Box::new(NamespacedGenericType {
-                    id: self.alloc_ast_id(),
-                    namespace,
-                    name,
-                    name_span,
-                    args: second_args,
-                    span: start_span,
-                }));
+                let qualifier = path_type(TypePath::new(segments), second_args, start_span);
                 (qualifier, case_name, case_span)
             }
             (Some(_), _) => {
@@ -1386,17 +1386,11 @@ impl Parser {
         if self.check(&TokenKind::LBrace) {
             // `ns::Type { ... }` struct destructuring pattern: a qualified path
             // followed by struct-pattern braces. The qualified path is the
-            // struct type name; the elaborator strips a namespace prefix when
-            // matching (`Pattern::Struct` → `strip_ns_prefix`). Mirrors the
-            // `ns::Type { ... }` struct *literal* path in the expression parser.
-            let prefix = match &qualifier {
-                Type::Named(t) => t.name.clone(),
-                Type::Generic(g) => g.name.clone(),
-                Type::NamespacedGeneric(n) => namespaced_name(&n.namespace, &n.name),
-                _ => unreachable!("qualifier is always a named/generic path"),
-            };
-            let type_name = format!("{prefix}::{case_name}");
-            return self.parse_struct_pattern_fields(Some(type_name));
+            // struct type name. Mirrors the `ns::Type { ... }` struct *literal*
+            // path in the expression parser.
+            let mut segments = type_segments(qualifier);
+            segments.push(self.ident(case_name, case_span));
+            return self.parse_struct_pattern_fields(Some(TypePath::new(segments)));
         }
         let case_id = self.alloc_ast_id();
         if self.check(&TokenKind::LParen) {
@@ -1442,6 +1436,21 @@ impl Parser {
             } if bindings.is_empty() => Ok((operand, name_span)),
             _ => Err(self.error_at_span(start_span, "`==` takes the path of a constant")),
         }
+    }
+
+    /// `name`, already consumed at `span`, as a node of its own.
+    fn ident(&mut self, name: String, span: Span) -> Ident {
+        Ident {
+            id: self.alloc_name_id(),
+            name,
+            span,
+        }
+    }
+
+    /// The next token as a name that is a node of its own.
+    fn parse_ident(&mut self) -> ParseResult<Ident> {
+        let (name, span) = self.consume_ident_with_span()?;
+        Ok(self.ident(name, span))
     }
 
     fn consume_ident(&mut self) -> ParseResult<String> {
@@ -1947,6 +1956,7 @@ impl Parser {
             let arg = match (key, self.peek_kind().clone()) {
                 (_, TokenKind::StringLit { .. }) => AttrArg::Str(self.take_string()?),
                 (Some(value), _) => {
+                    let span = self.peek().span;
                     self.mark_keyword_name();
                     self.advance();
                     // Check if this identifier is followed by '=' making it a key=value pair
@@ -2030,7 +2040,7 @@ impl Parser {
                             }
                         }
                     } else {
-                        AttrArg::Ident(value)
+                        AttrArg::Ident(self.ident(value, span))
                     }
                 }
                 (None, TokenKind::NumberLit(value)) => {
@@ -2039,8 +2049,8 @@ impl Parser {
                 }
                 // `#[ambient(_)]`: every effect, as `with _` is every row.
                 (None, TokenKind::Underscore) => {
-                    self.advance();
-                    AttrArg::Ident("_".to_string())
+                    let span = self.advance().span;
+                    AttrArg::Ident(self.ident(WILDCARD.to_string(), span))
                 }
                 (None, _) => break,
             };
@@ -2201,7 +2211,7 @@ impl Parser {
                     ),
                 ));
             }
-            vec![UseItem::Namespace { name, name_span }]
+            vec![UseItem::Namespace(self.ident(name, name_span))]
         } else {
             // Parse items: `{...}`
             let lbrace_span = self.peek().span;
@@ -2290,8 +2300,7 @@ impl Parser {
                 ),
             ));
         };
-        let (alias, local_span) = self.parse_use_alias(name_span)?;
-        let Some(alias) = alias else {
+        let Some(alias) = self.parse_use_alias()? else {
             return Err(self.error_at_span(
                 name_span,
                 &format!(
@@ -2305,7 +2314,6 @@ impl Parser {
             spelling: UseNameSpelling::InterfaceName(interface, written),
             name_span,
             alias: Some(alias),
-            local_span,
         })
     }
 
@@ -2329,25 +2337,23 @@ impl Parser {
                 functions,
             });
         }
-        let (alias, local_span) = self.parse_use_alias(name_span)?;
+        let alias = self.parse_use_alias()?;
         Ok(UseItem::Simple {
             id: self.alloc_ast_id(),
             name,
             spelling: UseNameSpelling::Ident,
             name_span,
             alias,
-            local_span,
         })
     }
 
-    /// An optional `as alias`, with the span of the name the import binds.
-    fn parse_use_alias(&mut self, name_span: Span) -> ParseResult<(Option<String>, Span)> {
+    /// An optional `as alias`.
+    fn parse_use_alias(&mut self) -> ParseResult<Option<Ident>> {
         if !self.check(&TokenKind::As) {
-            return Ok((None, name_span));
+            return Ok(None);
         }
         self.advance();
-        let alias_span = self.peek().span;
-        Ok((Some(self.consume_ident()?), alias_span))
+        self.parse_ident().map(Some)
     }
 
     /// Parse simple use items (name or name as alias) for use inside `Effect::`{...}
@@ -2361,13 +2367,12 @@ impl Parser {
         loop {
             let name_span = self.peek().span;
             let name = self.consume_ident()?;
-            let (alias, local_span) = self.parse_use_alias(name_span)?;
+            let alias = self.parse_use_alias()?;
             items.push(UseItemSimple {
                 id: self.alloc_ast_id(),
                 name,
                 name_span,
                 alias,
-                local_span,
             });
 
             if !self.eat_comma() {
@@ -2799,10 +2804,10 @@ impl Parser {
         self.expect(&TokenKind::LParen)?;
         let targets = self.parse_comma_separated(&TokenKind::RParen, |p| {
             let start = p.peek().span;
-            let mut segments = vec![p.consume_ident()?];
+            let mut segments = vec![p.parse_ident()?];
             while p.check(&TokenKind::ColonColon) {
                 p.advance();
-                segments.push(p.consume_ident()?);
+                segments.push(p.parse_ident()?);
             }
             let span = start.merge(&p.previous().span);
             if !(2..=3).contains(&segments.len()) {
@@ -2815,7 +2820,6 @@ impl Parser {
             let world = segments.pop().expect("two segments at least");
             let namespace = segments.pop();
             Ok(ExportTarget {
-                id: p.alloc_ast_id(),
                 namespace,
                 world,
                 name,
@@ -3287,13 +3291,7 @@ impl Parser {
         let start_span = self.peek().span;
         let id = self.alloc_ast_id();
 
-        self.mark_keyword_name();
-        let label = self
-            .advance()
-            .kind
-            .as_ident_name()
-            .expect("parse_labeled_block_stmt called without identifier")
-            .to_string();
+        let label = self.parse_ident()?;
 
         // Consume the colon
         self.expect(&TokenKind::Colon)?;
@@ -3803,18 +3801,17 @@ impl Parser {
         // Check for an optional label, over the same names a labeled block
         // accepts. `tail_span` is the last token this break owns, so a `break`
         // ending a block without `;` does not stretch its span into the `}`.
-        let (label, tail_span, value) = if let Some(name) = self.peek_kind().as_ident_name() {
-            let name = name.to_string();
-            self.mark_keyword_name();
-            let label_tok_span = self.advance().span;
+        let (label, tail_span, value) = if self.peek_kind().as_ident_name().is_some() {
+            let label = self.parse_ident()?;
+            let label_span = label.span;
             // Check for colon followed by expression (break with value)
             if self.check(&TokenKind::Colon) {
                 self.advance(); // consume ':'
                 let expr = self.parse_expr()?;
-                (Some(name), Some(label_tok_span), Some(Box::new(expr)))
+                (Some(label), Some(label_span), Some(Box::new(expr)))
             } else {
                 // Just a label, no value
-                (Some(name), Some(label_tok_span), None)
+                (Some(label), Some(label_span), None)
             }
         } else if self.check(&TokenKind::LParen)
             && matches!(self.peek_nth(1).kind, TokenKind::RParen)
@@ -3936,14 +3933,12 @@ impl Parser {
 
     fn parse_pattern_atom_at_depth(&mut self) -> ParseResult<Pattern> {
         if self.check(&TokenKind::Mut) {
-            let mut_span = self.peek().span;
             self.advance();
-            let ident_span = self.peek().span;
-            let name = self.consume_ident()?;
+            let (name, span) = self.consume_ident_with_span()?;
             return Ok(Pattern::MutIdent {
                 id: self.alloc_ast_id(),
                 name,
-                span: mut_span.merge(&ident_span),
+                span,
             });
         }
         if self.check(&TokenKind::LParen) {
@@ -4029,7 +4024,8 @@ impl Parser {
                 self.parse_variant_pattern(name, None, start_span, name_id, start_span)
             } else if self.check(&TokenKind::LBrace) {
                 // Named struct pattern: Point { x, y }
-                self.parse_struct_pattern_fields(Some(name))
+                let path = TypePath::new(vec![self.ident(name, start_span)]);
+                self.parse_struct_pattern_fields(Some(path))
             } else {
                 Ok(Pattern::Ident {
                     id: self.alloc_ast_id(),
@@ -4094,8 +4090,7 @@ impl Parser {
 
     /// Parse `{ field, field: pattern, .. }` for struct destructuring.
     /// The `{` token must be the current token.
-    fn parse_struct_pattern_fields(&mut self, type_name: Option<String>) -> ParseResult<Pattern> {
-        let type_name_id = type_name.as_ref().map(|_| self.alloc_ast_id());
+    fn parse_struct_pattern_fields(&mut self, path: Option<TypePath>) -> ParseResult<Pattern> {
         let start_span = self.peek().span;
         self.expect(&TokenKind::LBrace)?;
 
@@ -4146,8 +4141,7 @@ impl Parser {
         self.expect(&TokenKind::RBrace)?;
 
         Ok(Pattern::Struct {
-            type_name,
-            type_name_id,
+            path,
             fields,
             has_rest,
             span: start_span.merge(&end_span),
@@ -4702,7 +4696,16 @@ impl Parser {
                             // `Box::<i32> { value: 1 }`. The primary parser
                             // leaves the `::<…>` to this loop for a bare `Name`
                             // and a `ns::Name` path alike, so both arrive here.
-                            let head = (ident.name.clone(), type_args);
+                            let segments = if ident.segments.is_empty() {
+                                vec![Ident {
+                                    id: ident.id,
+                                    name: ident.name.clone(),
+                                    span: ident.span,
+                                }]
+                            } else {
+                                ident.segments.clone()
+                            };
+                            let head = (TypePath::new(segments), type_args);
                             expr = self.parse_struct_literal(Some(head), callee_span)?;
                         } else if let Expr::Ident(ident) = &mut expr {
                             // Bare turbofish on an identifier: `foo::<T>` as a value.
@@ -4915,9 +4918,7 @@ impl Parser {
         cp: ParserCheckpoint,
     ) -> ParseResult<Expr> {
         let head = TurbofishHead {
-            namespace: None,
-            name: name.clone(),
-            name_span: start_span,
+            path: TypePath::new(vec![self.ident(name.clone(), start_span)]),
             span: start_span,
         };
         if let Some(expr) = self.parse_turbofish_path_tail(head, cp)? {
@@ -5012,10 +5013,7 @@ impl Parser {
         // `Head::Case` produces, with the type args pinned on it. Only a call
         // takes a second turbofish, the static method's own.
         if !method_type_args.is_empty() && !self.check(&TokenKind::LParen) {
-            let owner = match &head.namespace {
-                Some((namespace, _)) => format!("{namespace}::{}", head.name),
-                None => head.name.clone(),
-            };
+            let owner = &head.path.name;
             return Err(self.error_at_span(
                 head.span.merge(&method_span),
                 &format!(
@@ -5028,36 +5026,15 @@ impl Parser {
         {
             return Err(self.error_at_span(
                 *span,
-                &format!("`{}::<Self = …>::{method}` needs a call", head.name),
+                &format!("`{}::<Self = …>::{method}` needs a call", head.path.name),
             ));
         }
         if !self.check(&TokenKind::LParen) {
-            let mut segments = Vec::new();
-            if let Some((namespace, namespace_span)) = &head.namespace {
-                segments.push(PathSegment {
-                    id: self.alloc_ast_id(),
-                    name: namespace.clone(),
-                    span: *namespace_span,
-                });
-            }
-            segments.push(PathSegment {
-                id: self.alloc_ast_id(),
-                name: head.name.clone(),
-                span: head.name_span,
-            });
-            segments.push(PathSegment {
-                id: self.alloc_ast_id(),
-                name: method,
-                span: method_span,
-            });
-            let name = segments
-                .iter()
-                .map(|segment| segment.name.as_str())
-                .collect::<Vec<_>>()
-                .join("::");
+            let mut segments = head.path.segments;
+            segments.push(self.ident(method, method_span));
             return Ok(Some(Expr::Ident(IdentExpr {
                 id: self.alloc_ast_id(),
-                name,
+                name: joined_segments(&segments),
                 span: head.span.merge(&method_span),
                 segments,
                 type_args,
@@ -5065,7 +5042,9 @@ impl Parser {
             })));
         }
 
-        let target_type = self.turbofish_head_type(&head, type_args);
+        // The type the equivalent annotation spells: `Wrapper<T>` bare,
+        // `geo::Wrapper<T>` namespaced.
+        let target_type = path_type(head.path, type_args, head.span);
         self.expect(&TokenKind::LParen)?;
         let (args, has_trailing_comma) = self.parse_arg_list()?;
         let end_span = self.expect(&TokenKind::RParen)?.span;
@@ -5086,64 +5065,27 @@ impl Parser {
         ))))
     }
 
-    /// The type a turbofish head denotes, which is the one the equivalent
-    /// annotation spells: `Wrapper<T>` bare, `geo::Wrapper<T>` namespaced.
-    fn turbofish_head_type(&mut self, head: &TurbofishHead, args: Vec<Type>) -> Type {
-        match &head.namespace {
-            None => Type::Generic(GenericType {
-                id: self.alloc_ast_id(),
-                name: head.name.clone(),
-                name_span: head.name_span,
-                args,
-                span: head.span,
-            }),
-            Some((namespace, _)) => Type::NamespacedGeneric(Box::new(NamespacedGenericType {
-                id: self.alloc_ast_id(),
-                namespace: namespace.clone(),
-                name: head.name.clone(),
-                name_span: head.name_span,
-                args,
-                span: head.span,
-            })),
-        }
-    }
-
     /// Read a member name as the next segment of `segments`.
-    fn consume_path_segment(
-        &mut self,
-        segments: &mut Vec<PathSegment>,
-    ) -> ParseResult<(String, Span)> {
+    fn consume_path_segment(&mut self, segments: &mut Vec<Ident>) -> ParseResult<Span> {
         let (name, span) = self.consume_member_name_with_span("identifier")?;
-        segments.push(PathSegment {
-            id: self.alloc_ast_id(),
-            name: name.clone(),
-            span,
-        });
-        Ok((name, span))
+        segments.push(self.ident(name, span));
+        Ok(span)
     }
 
     /// Parse a `name::seg::seg...` qualified path identifier. The leading `name`
     /// has already been consumed and `::` has just been consumed by the caller,
     /// so the parser is positioned at the first segment after that `::`.
     fn parse_qualified_path(&mut self, start_span: Span, name: String) -> ParseResult<Expr> {
-        let mut segments = vec![PathSegment {
-            id: self.alloc_ast_id(),
-            name: name.clone(),
-            span: start_span,
-        }];
-        let (first_seg_name, first_seg_span) = self.consume_path_segment(&mut segments)?;
-        let mut qualified_name = format!("{name}::{first_seg_name}");
-        let mut end_span = first_seg_span;
+        let mut segments = vec![self.ident(name, start_span)];
+        let mut end_span = self.consume_path_segment(&mut segments)?;
         // `geo::Wrapper::<i64>::make(…)`: the turbofish pins `geo::Wrapper`,
         // the type a namespace qualifies, which only the first segment can do.
         if self.check(&TokenKind::ColonColon) && self.peek_nth(1).kind == TokenKind::Lt {
             let cp = self.checkpoint();
             self.advance(); // consume ::
             let head = TurbofishHead {
-                namespace: Some((name, start_span)),
-                name: first_seg_name,
-                name_span: first_seg_span,
-                span: start_span.merge(&first_seg_span),
+                path: TypePath::new(segments.clone()),
+                span: start_span.merge(&end_span),
             };
             if let Some(expr) = self.parse_turbofish_path_tail(head, cp)? {
                 return Ok(expr);
@@ -5151,9 +5093,7 @@ impl Parser {
         }
         while self.check(&TokenKind::ColonColon) && self.member_name_at(1) {
             self.advance(); // consume ::
-            let (seg_name, seg_span) = self.consume_path_segment(&mut segments)?;
-            qualified_name = format!("{qualified_name}::{seg_name}");
-            end_span = seg_span;
+            end_span = self.consume_path_segment(&mut segments)?;
         }
         let path_span = start_span.merge(&end_span);
         // `ns::Type { ... }` struct literal: a namespace-qualified path
@@ -5166,11 +5106,12 @@ impl Parser {
             && !self.struct_literals_restricted()
             && self.looks_like_struct_literal_content()
         {
-            return self.parse_struct_literal(Some((qualified_name, Vec::new())), path_span);
+            let head = (TypePath::new(segments), Vec::new());
+            return self.parse_struct_literal(Some(head), path_span);
         }
         Ok(Expr::Ident(IdentExpr {
             id: self.alloc_ast_id(),
-            name: qualified_name,
+            name: joined_segments(&segments),
             span: path_span,
             segments,
             type_args: Vec::new(),
@@ -5189,16 +5130,8 @@ impl Parser {
             name: format!("{}::{case}", ast::INFERRED_QUALIFIER),
             span: underscore.merge(&case_span),
             segments: vec![
-                PathSegment {
-                    id: self.alloc_ast_id(),
-                    name: ast::INFERRED_QUALIFIER.to_string(),
-                    span: underscore,
-                },
-                PathSegment {
-                    id: self.alloc_ast_id(),
-                    name: case,
-                    span: case_span,
-                },
+                self.ident(ast::INFERRED_QUALIFIER.to_string(), underscore),
+                self.ident(case, case_span),
             ],
             type_args: Vec::new(),
             type_args_on_prefix: false,
@@ -5233,12 +5166,13 @@ impl Parser {
                 return self.parse_qualified_path(start_span, name);
             } else if self.check(&TokenKind::Colon) && self.peek_nth(1).kind == TokenKind::LBrace {
                 // Labeled block expression: `label: { ... }`
+                let label = self.ident(name, start_span);
                 self.advance(); // consume ':'
                 let block = self.parse_block()?;
                 let end_span = block.span;
                 return Ok(Expr::LabeledBlock(Box::new(LabeledBlockExpr {
                     id: self.alloc_ast_id(),
-                    label: name,
+                    label,
                     block,
                     span: start_span.merge(&end_span),
                 })));
@@ -5250,7 +5184,8 @@ impl Parser {
                 // Detected by looking at content inside braces, not naming convention.
                 // Restricted in contexts where a block follows the expression
                 // (e.g., if/while/match conditions) to avoid ambiguity.
-                return self.parse_struct_literal(Some((name, Vec::new())), start_span);
+                let path = TypePath::new(vec![self.ident(name, start_span)]);
+                return self.parse_struct_literal(Some((path, Vec::new())), start_span);
             }
             return Ok(Expr::Ident(IdentExpr {
                 id: self.alloc_ast_id(),
@@ -6072,43 +6007,21 @@ impl Parser {
         // Check for namespaced type: namespace::type<T>, where the namespace may
         // itself be a path (`ns::Interface::Type`).
         if self.check(&TokenKind::ColonColon) {
-            self.advance();
-            let mut name = name;
-            let (mut type_name, mut type_name_span) = self.consume_ident_with_span()?;
+            let mut segments = vec![self.ident(name, start_span)];
             while self.check(&TokenKind::ColonColon) {
                 self.advance();
-                name = namespaced_name(&name, &type_name);
-                (type_name, type_name_span) = self.consume_ident_with_span()?;
+                segments.push(self.parse_ident()?);
             }
-
-            // Namespaced generic type: namespace::type<T>
-            if self.check(&TokenKind::Lt) {
+            let args = if self.check(&TokenKind::Lt) {
                 self.advance();
-                let args = self.parse_type_args()?;
-                // Span through the closing `>`; otherwise an inner type-arg node
-                // to the right wins trailing-comment ownership (drops the comment).
-                let end_span = self.previous().span;
-
-                return Ok(Type::NamespacedGeneric(Box::new(NamespacedGenericType {
-                    id: self.alloc_ast_id(),
-                    namespace: name,
-                    name: type_name,
-                    name_span: type_name_span,
-                    args,
-                    span: start_span.merge(&end_span),
-                })));
+                self.parse_type_args()?
             } else {
-                // Namespaced type without generics: namespace::type
-                let end_span = self.previous().span;
-                return Ok(Type::NamespacedGeneric(Box::new(NamespacedGenericType {
-                    id: self.alloc_ast_id(),
-                    namespace: name,
-                    name: type_name,
-                    name_span: type_name_span,
-                    args: Vec::new(),
-                    span: start_span.merge(&end_span),
-                })));
-            }
+                Vec::new()
+            };
+            // Span through the closing `>`; otherwise an inner type-arg node
+            // to the right wins trailing-comment ownership (drops the comment).
+            let span = start_span.merge(&self.previous().span);
+            return Ok(path_type(TypePath::new(segments), args, span));
         }
 
         if self.check(&TokenKind::Lt) {
@@ -6351,9 +6264,10 @@ impl Parser {
 
         let first = self.consume_ident()?;
         let (namespace, name, name_span) = if self.check(&TokenKind::ColonColon) {
+            let namespace = self.ident(first, span);
             self.advance();
-            let name_span = self.peek().span;
-            (Some(first), self.consume_ident()?, name_span)
+            let (name, name_span) = self.consume_ident_with_span()?;
+            (Some(namespace), name, name_span)
         } else {
             (None, first, span)
         };
@@ -7390,12 +7304,12 @@ impl Parser {
     fn parse_world_import(&mut self) -> ParseResult<WorldImport> {
         let start_span = self.peek().span;
         self.expect(&TokenKind::Import)?;
-        let interface_name = self.consume_ident()?;
+        let interface = self.parse_ident()?;
         let close_span = self.peek().span;
         self.expect(&TokenKind::Semicolon)?;
 
         Ok(WorldImport {
-            interface_name,
+            interface,
             span: start_span.merge(&close_span),
         })
     }
@@ -7414,11 +7328,11 @@ impl Parser {
         // (`export [async] fn ...;`). `async` and `fn` start function form;
         // a plain identifier starts interface form.
         if !self.check(&TokenKind::Async) && !self.check(&TokenKind::Fn) {
-            let interface_name = self.consume_ident()?;
+            let interface = self.parse_ident()?;
             let close_span = self.peek().span;
             self.expect(&TokenKind::Semicolon)?;
             return Ok(WorldExport::Interface(WorldExportInterface {
-                interface_name,
+                interface,
                 span: start_span.merge(&close_span),
             }));
         }
@@ -7651,14 +7565,14 @@ impl Parser {
     /// on it, and `None` for the implicit form.
     fn parse_struct_literal(
         &mut self,
-        head: Option<(String, Vec<Type>)>,
+        head: Option<(TypePath, Vec<Type>)>,
         start_span: Span,
     ) -> ParseResult<Expr> {
-        let (name, type_args) = head.map_or((None, Vec::new()), |(n, a)| (Some(n), a));
+        let (path, type_args) = head.map_or((None, Vec::new()), |(n, a)| (Some(n), a));
 
         // For named struct literals, the `{` comes after the name
         // For implicit struct literals, the `{` is already consumed
-        if name.is_some() {
+        if path.is_some() {
             self.expect(&TokenKind::LBrace)?;
         }
 
@@ -7748,23 +7662,65 @@ impl Parser {
         let end_span = self.peek().span;
         self.expect(&TokenKind::RBrace)?;
 
-        let (name_id, name_span) = if name.is_some() {
-            (Some(self.alloc_ast_id()), Some(start_span))
-        } else {
-            (None, None)
-        };
-
         Ok(Expr::StructLiteral(Box::new(StructLiteralExpr {
             id: self.alloc_ast_id(),
-            name,
-            name_id,
-            name_span,
+            path,
             type_args,
             fields,
             spreads,
             has_trailing_comma,
             span: start_span.merge(&end_span),
         })))
+    }
+}
+
+/// The type `path` denotes with `args` applied, spanning `span`.
+fn path_type(path: TypePath, args: Vec<Type>, span: Span) -> Type {
+    let mut qualifier = path.segments;
+    let named = qualifier.pop().expect("a path is never empty");
+    if qualifier.is_empty() {
+        return Type::Generic(GenericType {
+            id: named.id,
+            name: named.name,
+            name_span: named.span,
+            args,
+            span,
+        });
+    }
+    Type::NamespacedGeneric(Box::new(NamespacedGenericType {
+        id: named.id,
+        namespace: joined_segments(&qualifier),
+        qualifier,
+        name: named.name,
+        name_span: named.span,
+        args,
+        span,
+    }))
+}
+
+/// The path a pattern's qualifier spells, its arguments left out.
+fn type_segments(ty: Type) -> Vec<Ident> {
+    match ty {
+        Type::Named(t) => vec![Ident {
+            id: t.id,
+            name: t.name,
+            span: t.span,
+        }],
+        Type::Generic(g) => vec![Ident {
+            id: g.id,
+            name: g.name,
+            span: g.name_span,
+        }],
+        Type::NamespacedGeneric(n) => {
+            let mut segments = n.qualifier;
+            segments.push(Ident {
+                id: n.id,
+                name: n.name,
+                span: n.name_span,
+            });
+            segments
+        }
+        other => unreachable!("a qualifier is a named or generic path, not {other:?}"),
     }
 }
 
@@ -7950,7 +7906,7 @@ fn parse_attr_number(repr: &str, negate: bool) -> Result<AttrValue, String> {
 /// Why `#[serde(...)]` is refused, and what to write instead. `default` has no
 /// `#[wire]` spelling: a field's own default value replaces it.
 fn serde_attr_advice(args: &[AttrArg]) -> String {
-    let is_default = |arg: &AttrArg| matches!(arg, AttrArg::Ident(name) if name == "default");
+    let is_default = |arg: &AttrArg| matches!(arg, AttrArg::Ident(word) if word.name == "default");
     let has_default = args.iter().any(is_default);
     let wire_args: Vec<String> = args
         .iter()
@@ -7964,7 +7920,7 @@ fn serde_attr_advice(args: &[AttrArg]) -> String {
                 };
                 format!("{key} = {}", quoted(value))
             }
-            AttrArg::Ident(name) => name.clone(),
+            AttrArg::Ident(word) => word.name.clone(),
             AttrArg::Str(value) => quoted(value),
             AttrArg::Number(value) => value.clone(),
             AttrArg::KeyArray(key, values) => {
@@ -8050,7 +8006,7 @@ impl AstVisitor<'_> for EscapingJump {
             Stmt::TaskReturn(ret) => self.found = Some(("task return", ret.span)),
             Stmt::Break(brk) => {
                 let lands_inside = match &brk.label {
-                    Some(label) => self.labels.contains(label),
+                    Some(label) => self.labels.contains(&label.name),
                     None => self.loops > 0,
                 };
                 if !lands_inside {
@@ -8079,7 +8035,7 @@ impl AstVisitor<'_> for EscapingJump {
                 self.in_loop(&f.body);
             }
             Stmt::Loop(l) => self.in_loop(&l.body),
-            Stmt::LabeledBlock(lb) => self.in_label(&lb.label, &lb.block),
+            Stmt::LabeledBlock(lb) => self.in_label(&lb.label.name, &lb.block),
             _ => ast::walk_stmt(self, stmt),
         }
     }
@@ -8091,7 +8047,7 @@ impl AstVisitor<'_> for EscapingJump {
         match expr {
             Expr::Closure(_) => {}
             Expr::TryOp(op) => self.found = Some(("?", op.span)),
-            Expr::LabeledBlock(lb) => self.in_label(&lb.label, &lb.block),
+            Expr::LabeledBlock(lb) => self.in_label(&lb.label.name, &lb.block),
             _ => ast::walk_expr(self, expr),
         }
     }
@@ -8309,7 +8265,7 @@ mod tests {
         if let Item::Use(use_decl) = &module.items[0] {
             assert_eq!(use_decl.source, "core:cli");
             assert_matches!(
-                &use_decl.items[0], UseItem::Simple { name, alias, .. } if name == "println" && alias.as_deref() == Some("print")
+                &use_decl.items[0], UseItem::Simple { name, alias: Some(alias), .. } if name == "println" && alias.name == "print"
             );
         } else {
             panic!("expected use declaration");
@@ -8361,7 +8317,7 @@ mod tests {
         if let Item::Use(use_decl) = &module.items[0] {
             assert_eq!(use_decl.source, "./utils.wado");
             assert_eq!(use_decl.items.len(), 1);
-            assert_matches!(&use_decl.items[0], UseItem::Namespace { name, .. } if name == "utils");
+            assert_matches!(&use_decl.items[0], UseItem::Namespace(ns) if ns.name == "utils");
         } else {
             panic!("expected use declaration");
         }
@@ -8457,7 +8413,7 @@ mod tests {
 
             // Check import
             let import = &world.imports[0];
-            assert_eq!(import.interface_name, "Stdout");
+            assert_eq!(import.interface.name, "Stdout");
 
             // Check export
             let WorldExport::Function(export) = &world.exports[0] else {
@@ -8489,7 +8445,7 @@ mod tests {
             let WorldExport::Interface(iface) = &world.exports[0] else {
                 panic!("expected interface export");
             };
-            assert_eq!(iface.interface_name, "Handler");
+            assert_eq!(iface.interface.name, "Handler");
         } else {
             panic!("expected world declaration");
         }
@@ -8515,7 +8471,7 @@ mod tests {
             assert_eq!(world.imports.len(), 3);
             assert_eq!(world.exports.len(), 2);
 
-            assert_eq!(world.imports[2].interface_name, "Environment");
+            assert_eq!(world.imports[2].interface.name, "Environment");
 
             let WorldExport::Function(sync_export) = &world.exports[1] else {
                 panic!("expected function export");
@@ -9718,8 +9674,8 @@ line 2
         // Both cases followed by { should parse as struct patterns
         let upper = parse_pattern_from("Point { x, y }");
         let lower = parse_pattern_from("point { x, y }");
-        assert_matches!(&upper, Pattern::Struct { type_name: Some(n), .. } if n == "Point");
-        assert_matches!(&lower, Pattern::Struct { type_name: Some(n), .. } if n == "point");
+        assert_matches!(&upper, Pattern::Struct { path: Some(path), .. } if path.name == "Point");
+        assert_matches!(&lower, Pattern::Struct { path: Some(path), .. } if path.name == "point");
     }
 
     #[test]
@@ -10557,7 +10513,7 @@ line 2
         let Stmt::Break(brk) = &loop_stmt.body.stmts[0] else {
             panic!("expected break");
         };
-        assert_eq!(brk.label.as_deref(), Some("done"));
+        assert_eq!(brk.label_name(), Some("done"));
         assert!(brk.value.is_none());
         // Span must NOT extend past the label into the `}`
         assert!(brk.span.end_column <= loop_stmt.body.span.end_column);
@@ -10576,7 +10532,7 @@ line 2
         let Stmt::Break(brk) = &loop_stmt.body.stmts[0] else {
             panic!("expected break");
         };
-        assert_eq!(brk.label.as_deref(), Some("done"));
+        assert_eq!(brk.label_name(), Some("done"));
         assert!(brk.value.is_some());
     }
 

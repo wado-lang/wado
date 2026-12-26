@@ -33,8 +33,8 @@
 //! resolved with the rest of the module.
 
 use crate::ast::{
-    AstId, Block, CallExpr, EffectsSource, Expr, Function, IdentExpr, ImplBlock, Item, MatchArm,
-    MatchExpr, MethodCallExpr, Module, NamedType, Param, PathSegment, Pattern, ReturnKeyword,
+    AstId, Block, CallExpr, EffectsSource, Expr, Function, Ident, IdentExpr, ImplBlock, Item,
+    MatchArm, MatchExpr, MethodCallExpr, Module, NamedType, Param, Pattern, ReturnKeyword,
     ReturnStmt, SelfKind, Stmt, Type, Visibility,
 };
 use crate::compiler_item::{CompilerItem, parse_compiler_item_attrs};
@@ -178,7 +178,7 @@ fn path(fresh: &mut impl FnMut() -> AstId, segments: [&str; 2], span: Span) -> E
         span,
         segments: segments
             .iter()
-            .map(|name| PathSegment {
+            .map(|name| Ident {
                 id: fresh(),
                 name: name.to_string(),
                 span,

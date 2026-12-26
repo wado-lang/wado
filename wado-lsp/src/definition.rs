@@ -97,7 +97,7 @@ fn file_path_definition(ctx: &QueryContext, line: usize, col: usize) -> Option<D
 /// or an `#include_str` / `#include_bytes` argument.
 fn find_file_path_at_cursor(module: &Module, line: usize, col: usize) -> Option<String> {
     for use_decl in module.use_decls() {
-        let names_module = |item: &UseItem| matches!(item, UseItem::Namespace { name_span, .. } if span_contains(name_span, line, col));
+        let names_module = |item: &UseItem| matches!(item, UseItem::Namespace(ns) if span_contains(&ns.span, line, col));
         if span_contains(&use_decl.source_span, line, col)
             || use_decl.items.iter().any(names_module)
         {

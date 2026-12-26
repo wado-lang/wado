@@ -282,9 +282,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .to_string(),
             );
         }
-        let Some(ast::AttrArg::Ident(name)) = attr.args.first() else {
+        let Some(ast::AttrArg::Ident(param)) = attr.args.first() else {
             return emit("#[immediate] names one parameter, unquoted".to_string());
         };
+        let name = &param.name;
         if !params.iter().any(|&(param, _)| param == name) {
             return emit(format!("#[immediate] names no parameter: {name}"));
         }

@@ -2251,13 +2251,13 @@ impl<'a> Reify<'a> {
             ast::Stmt::LabeledBlock(labeled_block) => {
                 let block = self.reify_block_with_position(
                     &labeled_block.block,
-                    &mut ctx.enter_labeled_block(labeled_block.label.clone(), expected_type),
+                    &mut ctx.enter_labeled_block(&labeled_block.label, expected_type),
                     expected_type,
                     tail_value,
                 );
                 TirStmt::new(
                     TirStmtKind::LabeledBlock {
-                        label: labeled_block.label.clone(),
+                        label: labeled_block.label.name.clone(),
                         block,
                     },
                     labeled_block.span,
@@ -2476,16 +2476,12 @@ impl<'a> Reify<'a> {
                 // expected type so a `null` / bare literal value coerces to
                 // the block's result type (e.g. `Option<i32>`) rather than
                 // reaching WIR as an `Option<!>` nothing inhabits.
-                let break_expected = break_stmt.label.as_ref().and_then(|label| {
-                    ctx.labeled_block_targets
-                        .iter()
-                        .rev()
-                        .find(|t| &t.label == label)
-                        .and_then(|t| t.expected_type)
-                });
+                let break_expected = (break_stmt.label_name())
+                    .and_then(|label| ctx.labeled_block_target(label))
+                    .and_then(|target| target.expected_type);
                 TirStmt::new(
                     TirStmtKind::Break {
-                        label: break_stmt.label.clone(),
+                        label: break_stmt.label_name().map(str::to_string),
                         value: break_stmt
                             .value
                             .as_ref()
@@ -2537,12 +2533,12 @@ impl<'a> Reify<'a> {
                 // dropped at stmt position, so no `expected_type` propagates.
                 let block = self.reify_block(
                     &labeled_block.block,
-                    &mut ctx.enter_labeled_block(labeled_block.label.clone(), None),
+                    &mut ctx.enter_labeled_block(&labeled_block.label, None),
                     None,
                 );
                 TirStmt::new(
                     TirStmtKind::LabeledBlock {
-                        label: labeled_block.label.clone(),
+                        label: labeled_block.label.name.clone(),
                         block,
                     },
                     labeled_block.span,
@@ -3063,12 +3059,12 @@ impl<'a> Reify<'a> {
                 let expected_type = branch_expectation(expected_type, recorded_type);
                 let tir_block = self.reify_block(
                     &lb.block,
-                    &mut ctx.enter_labeled_block(lb.label.clone(), expected_type),
+                    &mut ctx.enter_labeled_block(&lb.label, expected_type),
                     expected_type,
                 );
                 TirExpr::new(
                     TirExprKind::LabeledBlock {
-                        label: lb.label.clone(),
+                        label: lb.label.name.clone(),
                         block: tir_block,
                         result_type: recorded_type,
                     },
@@ -5434,11 +5430,12 @@ impl<'a> Reify<'a> {
         // What the literal *is*, which annotate recorded on the type — not
         // how it was spelled. Dispatching on the spelling made reify disagree
         // with the pass that decided.
-        if struct_lit.name.is_none() && !matches!(struct_head, Some(StructDef::Decl(_))) {
+        if struct_lit.path.is_none() && !matches!(struct_head, Some(StructDef::Decl(_))) {
             return self.reify_anonymous_struct_literal(struct_lit, ctx, recorded_type);
         }
         // The storage name the WIR struct registry is keyed by.
-        let struct_name = struct_lit.name.clone().unwrap_or_else(|| {
+        let written = struct_lit.path.as_ref().map(|path| path.name.clone());
+        let struct_name = written.unwrap_or_else(|| {
             self.tysys
                 .type_table
                 .borrow()
