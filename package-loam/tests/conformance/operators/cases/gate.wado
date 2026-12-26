@@ -3696,6 +3696,88 @@ impl OperatorCase for RMSNormRotaryPrefillCase {
     }
 }
 
+use RMSNormRotaryPrefillFedGraph from "../RMSNormRotaryPrefillFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryPrefillFedCase {
+}
+
+impl OperatorCase for RMSNormRotaryPrefillFedCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryPrefillFed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryPrefillFedGraph::Model::new(
+            RMSNormRotaryPrefillFedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(RMSNormRotaryPrefillFedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryPrefillFedGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryPrefillFedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryDecodeFedGraph from "../RMSNormRotaryDecodeFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryDecodeFedCase {
+}
+
+impl OperatorCase for RMSNormRotaryDecodeFedCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryDecodeFed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryDecodeFedGraph::Model::new(RMSNormRotaryDecodeFedGraph::Params::embedded(backend));
+        return Computed::floats(RMSNormRotaryDecodeFedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryDecodeFedGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryDecodeFedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use RMSNormRotaryHalfGraph from "../RMSNormRotaryHalf.onnx"
     with {
         type: "onnx",
@@ -3904,6 +3986,42 @@ impl OperatorCase for RMSNormRotaryNormalizedCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = RMSNormRotaryNormalizedGraph::Params::embedded(cpu);
         let output = RMSNormRotaryNormalizedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryNormalizedPrefillGraph from "../RMSNormRotaryNormalizedPrefill.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryNormalizedPrefillCase {
+}
+
+impl OperatorCase for RMSNormRotaryNormalizedPrefillCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryNormalizedPrefill.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryNormalizedPrefillGraph::Model::new(
+            RMSNormRotaryNormalizedPrefillGraph::Params::embedded(backend),
+        );
+        return Computed::floats(RMSNormRotaryNormalizedPrefillGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryNormalizedPrefillGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryNormalizedPrefillGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));

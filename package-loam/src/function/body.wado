@@ -68,6 +68,16 @@ impl Decomposed {
         return Result::Ok(());
     }
 
+    /// The last axis of operand `index`, along which it holds its elements.
+    /// Refused where it is a scalar.
+    internal fn last_axis(&self, index: i32) -> Result<i32, String> {
+        let rank = self.extents_of(index)?.len();
+        if rank == 0 {
+            return Result::Err(`${self.node.site()}: ${self.node.inputs[index]} has no axis to hold its elements`);
+        }
+        return Result::Ok(rank - 1);
+    }
+
     /// The integers operand `index` holds, which the build must know, symbolic
     /// or not.
     internal fn polys_of(&self, index: i32) -> Result<List<Poly>, String> {
@@ -819,8 +829,13 @@ impl FunctionBody {
 
     /// `x` over the root of its mean square over `axes` plus `epsilon`.
     internal fn rms_normalized(&mut self, x: &String, axes: &String, epsilon: f32) -> String {
+        return self.binary(_::Div, x, &self.rms_root(x, axes, epsilon));
+    }
+
+    /// The root of the mean square of `x` over `axes` plus `epsilon`.
+    internal fn rms_root(&mut self, x: &String, axes: &String, epsilon: f32) -> String {
         let mean = self.binary(_::ReduceMean, &self.binary(_::Mul, x, x), axes);
-        return self.binary(_::Div, x, &self.unary(_::Sqrt, &self.binary(_::Add, &mean, &self.constant(epsilon))));
+        return self.unary(_::Sqrt, &self.binary(_::Add, &mean, &self.constant(epsilon)));
     }
 
     /// How many times `length` goes into the last axis of `x`, each a list of

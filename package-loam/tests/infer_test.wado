@@ -2983,6 +2983,29 @@ test "an RMSNormRotary refuses a slice, a rotation and positions that do not fit
     assert based == "Y = com.microsoft.RMSNormRotary: axis 0 of X must be 1, and it is not", based;
 }
 
+test "an RMSNormRotary takes numerics only the run knows" {
+    let source = "g (bfloat16[2, 3, 2, 6] X, float[6] S, int64[2, 3] P, bfloat16[5, 2] C, int32 M) => (bfloat16[?, ?, ?] Y) { Y = com.microsoft.RMSNormRotary <epsilon = 0.1, rotary_embedding_dim = 4> (X, S, P, C, C, M) }";
+    let axes = y_axes(source).unwrap();
+    assert axes.ends_with("=12"), axes;
+}
+
+test "an operand read along its last axis is no scalar" {
+    let mix = refused(
+        "g (float X, float[6] S, float[6, 2] D, float[2, 6] U, float[6, 2] I) => (float[?] Y) { Y, G = com.microsoft.HyperConnectionLowRankMix <num_branches = 2, epsilon = 0.1, gate_div = 1.0, gate_mul = 1.0, reduction_scale = 1.0, silu_alpha = 1.0> (X, S, D, U, I) }",
+    );
+    assert mix == "Y = com.microsoft.HyperConnectionLowRankMix: X has no axis to hold its elements", mix;
+    let sum = refused(
+        "g (float X, float P) => (float Y) { Y = com.microsoft.HyperConnectionPreMix <num_branches = 2> (X, P) }",
+    );
+    assert sum == "Y = com.microsoft.HyperConnectionPreMix: X has no axis to hold its elements", sum;
+    let product = refused(
+        "g (float[2, 3] X, float W, float[1] B) => (float[2] Y) { Y = com.microsoft.GemmFastGelu (X, W, B) }",
+    );
+    assert product == "Y = com.microsoft.GemmFastGelu: W has no axis to hold its elements", product;
+    let dropout = refused("g (float X, float[1] B) => (float Y) { Y = com.microsoft.BiasDropout (X, B) }");
+    assert dropout == "Y = com.microsoft.BiasDropout: X has no axis to hold its elements", dropout;
+}
+
 test "a check for finite elements and a sum of bytes refuse what they do not compute" {
     let both = refused(
         "g (float[2] X) => (bool Y) { Y = com.microsoft.IsAllFinite <isinf_only = 1, isnan_only = 1> (X) }",

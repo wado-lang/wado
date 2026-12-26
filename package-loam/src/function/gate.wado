@@ -160,7 +160,7 @@ internal fn counts_branches(decomposed: &mut Decomposed, place: [i32, i32]) -> R
 
 /// Owes that axis `place.1` of operand `place.0` is `H`, a branch's elements.
 internal fn counts_elements(decomposed: &mut Decomposed, place: [i32, i32]) -> Result<(), String> {
-    let last = decomposed.extents_of(0)?.len() - 1;
+    let last = decomposed.last_axis(0)?;
     if !flattened(decomposed)? {
         return decomposed.fitted(place, [0, last], _::Equal);
     }
@@ -203,7 +203,8 @@ internal fn hyper_connection_pre_mix(decomposed: &mut Decomposed, body: &mut Fun
         decomposed.extents_of(0)?,
         decomposed.extents_of(1)?,
     ];
-    let as_rows = shape.len() == rows.len() && shape[shape.len() - 1].poly() == rows[rows.len() - 1].poly();
+    let last = decomposed.last_axis(0)?;
+    let as_rows = shape.len() == rows.len() && shape[last].poly() == rows[last].poly();
     let mix = if flattened(decomposed)? && as_rows {
         decomposed.shaped_as(1, 0)?;
         branches_apart(decomposed, body, &body.cast(node.inputs[1]))?;
@@ -255,7 +256,7 @@ fn scales_every_element(decomposed: &mut Decomposed) -> Result<bool, String> {
     }
     let branch = leading(decomposed)?;
     let row = decomposed.extents_of(0)?;
-    let length = row[row.len() - 1].poly();
+    let length = row[decomposed.last_axis(0)?].poly();
     let every = if flattened(decomposed)? { Option::Some(length) } else { row[branch].poly().try_mul(&length) };
     if every matches { Some(e) && e == shape[0].poly() } {
         return Result::Ok(true);
@@ -302,10 +303,7 @@ internal fn attention_residual(decomposed: &mut Decomposed, body: &mut FunctionB
     let site = node.site();
     let first = node.inputs[2];
     let sources = node.inputs.len() - 2;
-    let rank = decomposed.extents_of(2)?.len();
-    if rank < 1 {
-        return Result::Err(`${site}: ${first} has no axis to hold its elements`);
-    }
+    let rank = decomposed.last_axis(2)? + 1;
     for let source of 1..<sources {
         decomposed.shaped_as(source + 2, 2)?;
     }

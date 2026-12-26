@@ -218,10 +218,9 @@ fn counted_from(body: &mut FunctionBody, start: &String, length: &String) -> Str
 /// scale", and the first `rotary_embedding_dim` elements of each head turned by
 /// the tables. "FP16 input/output or FP32 rotary caches use FP32 intermediates
 /// without BF16 rounding before rotation. Otherwise normalization rounds to BF16
-/// before rotation", and the rotation rounds each step to it in prefill, or
-/// where `use_fp32_arithmetic` is not set. A prefill multiplies by the
-/// reciprocal of the root where a decode divides, which is no other operation
-/// here: either rounds the normalized element once.
+/// before rotation: prefill mode uses reciprocal-multiply normalization and BF16
+/// rotary intermediates, while decode uses division normalization and the
+/// selected rotary arithmetic", which `use_fp32_arithmetic` selects.
 internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
@@ -254,7 +253,14 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
         decomposed.element_of(3)?,
     ];
     let wide = read == ElementKind::F16 || into == ElementKind::F16 || table == ElementKind::F32;
-    let rotates_wide = wide || decodes_wide && !(node.has_operand(5) && decomposed.number_of(5)? != 0);
+    // "Numerical mode controls do not change the FP32-intermediate path."
+    let prefill = if wide || !node.has_operand(5) {
+        Prefill::Known(false);
+    } else if decomposed.known[5] matches { Some(_) } {
+        Prefill::Known(decomposed.number_of(5)? != 0);
+    } else {
+        Prefill::Asked(body.cast_to(single(decomposed, body, 5)?, ElementKind::Bool));
+    };
 
     // "One base position or [B,S] positions."
     let mut positions = node.inputs[2];
@@ -275,37 +281,46 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
         slice = body.sliced(&slice, 3, start, start + width);
     }
     let scale = body.cast(node.inputs[1]);
-    let mut x = body.binary(_::Mul, &body.rms_normalized(&slice, &body.ints([-1]), epsilon), &scale);
-    if !wide {
-        x = body.cast_to(x, ElementKind::BF16);
-    }
+    let root = body.rms_root(&slice, &body.ints([-1]), epsilon);
+    let normalized = |body: &mut FunctionBody, prefills: bool| {
+        let unit = if prefills {
+            body.binary(_::Mul, &slice, &body.binary(_::Div, &body.constant(1.0), &root));
+        } else {
+            body.binary(_::Div, &slice, &root);
+        };
+        let x = body.binary(_::Mul, &unit, &scale);
+        return if wide { x } else { body.cast_to(x, ElementKind::BF16) };
+    };
+    let rotated = |body: &mut FunctionBody, prefills: bool| {
+        let arithmetic = if wide || decodes_wide && !prefills { ElementKind::F32 } else { ElementKind::BF16 };
+        let held = body.cast_to(normalized(body, prefills), arithmetic);
+        let mut row = |index: i32| {
+            let rows = body.cast_to(body.binary(_::Gather, &node.inputs[index], &positions), arithmetic);
+            return body.binary(_::Unsqueeze, &rows, &body.ints([2]));
+        };
+        let by = [
+            row(3),
+            row(4),
+        ];
+        let half = turned / 2;
+        let pairs = [
+            body.sliced(&held, 3, 0, half),
+            body.sliced(&held, 3, half, turned),
+        ];
+        let [real, imaginary] = turned_pairs(body, pairs, by);
+        let mut parts = [real, imaginary] as List<String>;
+        if turned != width {
+            parts.push(body.sliced(&held, 3, turned, width));
+        }
+        return body.cast_to(body.node(_::Concat, parts, [int_holder("axis", 3)]), into);
+    };
     if node.has_output(1) {
-        body.output_to(_::Identity, [body.cast(x)], node.outputs[1]);
+        body.output_to(_::Identity, [body.cast(prefill.chosen(body, &normalized))], node.outputs[1]);
     }
     if !node.has_output(0) {
         return Result::Ok(());
     }
-    let arithmetic = if rotates_wide { ElementKind::F32 } else { ElementKind::BF16 };
-    let held = body.cast_to(x, arithmetic);
-    let mut row = |index: i32| {
-        let rows = body.cast_to(body.binary(_::Gather, &node.inputs[index], &positions), arithmetic);
-        return body.binary(_::Unsqueeze, &rows, &body.ints([2]));
-    };
-    let by = [
-        row(3),
-        row(4),
-    ];
-    let half = turned / 2;
-    let pairs = [
-        body.sliced(&held, 3, 0, half),
-        body.sliced(&held, 3, half, turned),
-    ];
-    let [real, imaginary] = turned_pairs(body, pairs, by);
-    let mut parts = [real, imaginary] as List<String>;
-    if turned != width {
-        parts.push(body.sliced(&held, 3, turned, width));
-    }
-    let heads = body.node(_::Concat, parts, [int_holder("axis", 3)]);
+    let heads = prefill.chosen(body, &rotated);
     let [batch, sequence, count] = [
         body.extents(&given, 0, Option::Some(1)),
         body.extents(&given, 1, Option::Some(2)),
@@ -320,8 +335,30 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
         body.joined([batch, sequence]);
     };
     let y = body.shaped(&heads, [leading, body.binary(_::Mul, &count, &body.ints([width]))]);
-    body.output(body.cast_to(y, into), &node);
+    body.output(y, &node);
     return Result::Ok(());
+}
+
+/// Whether an `RMSNormRotary` computes with the numerics of a prefill.
+variant Prefill {
+    /// As the build knows.
+    Known(bool),
+    /// Where this scalar bool, which only the run knows, holds.
+    Asked(String),
+}
+
+impl Prefill {
+    /// What `computed` gives of the numerics chosen.
+    fn chosen(&self, body: &mut FunctionBody, computed: &fn(&mut FunctionBody, bool) -> String) -> String {
+        return match self {
+            Known(prefills) => computed(body, *prefills),
+            Asked(prefills) => body.node(_::Where, [
+                *prefills,
+                computed(body, true),
+                computed(body, false),
+            ], []),
+        };
+    }
 }
 
 /// Why `turned` elements of a head of `width` cannot turn.

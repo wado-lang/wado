@@ -210,6 +210,8 @@ enum Asked {
     Fp32,
     /// `prefill_numerics`.
     Prefill,
+    /// `prefill_numerics` fed, set or not, rather than held by the graph.
+    Fed,
 }
 
 /// A case of `RMSNormRotary` over `[2, 3, 2, 6]` that turns 4 elements of each
@@ -271,7 +273,7 @@ impl Turned {
                 attrs.push((name, i(1)));
             }
         }
-        let fed = [
+        let mut fed = vec![
             ("A", float(&[self.batches(), 3, 2, 6])),
             ("B", float(&[width])),
             ("C", small(&[5, 2])),
@@ -279,7 +281,11 @@ impl Turned {
         ];
         let mut operands = vec!["A", "B", "IDS", "C", "D"];
         let mut held = vec![("IDS", positions)];
-        if self.asks(Asked::Prefill) {
+        if self.asks(Asked::Fed) {
+            operands.push("E");
+            let prefills = f64::from(u8::from(self.asks(Asked::Prefill)));
+            fed.push(("E", floats(&[], &[prefills])));
+        } else if self.asks(Asked::Prefill) {
             operands.push("PREFILL");
             held.push(("PREFILL", integers(INT32, &[], &[1])));
         }
@@ -307,6 +313,12 @@ impl Turned {
         let narrow = [self.read, self.table, self.into] == [BFLOAT16; 3];
         let mut nodes = vec![node("Slice", &["WA", "FROM", "TO", "AXIS"], &["X"], &[])];
         nodes.extend(unit("X", "SMALL", "U"));
+        // A prefill multiplies by the reciprocal of the root.
+        if narrow && self.asks(Asked::Prefill) {
+            nodes.pop();
+            nodes.push(node("Reciprocal", &["UR"], &["OVER"], &[]));
+            nodes.push(node("Mul", &["X", "OVER"], &["U"], &[]));
+        }
         nodes.push(node("Mul", &["U", "WB"], &["NX"], &[]));
         nodes.extend(rounded("NX", if narrow { BFLOAT16 } else { FLOAT }, "N"));
         nodes
@@ -377,6 +389,7 @@ impl Turned {
         let element = |name: &str| match name {
             "A" => self.read,
             "B" => FLOAT,
+            "E" => INT32,
             _ => self.table,
         };
         held_in(self.case(), element, &inits, &nodes)
@@ -413,11 +426,20 @@ fn rotations(add: &mut impl FnMut(&str, Spec)) {
         ("", narrow),
         ("Fp32", asking(wide, &[Asked::Fp32])),
         ("Prefill", asking(narrow, &[Asked::Fp32, Asked::Prefill])),
+        (
+            "PrefillFed",
+            asking(narrow, &[Asked::Fp32, Asked::Prefill, Asked::Fed]),
+        ),
+        ("DecodeFed", asking(wide, &[Asked::Fp32, Asked::Fed])),
         ("Half", asking(half, &[Asked::Based])),
         ("HalfOutput", asking(into_half, &[Asked::Whole])),
         ("Tables", asking(by_floats, &[Asked::Flat])),
         ("Based", asking(narrow, &[Asked::Based, Asked::Flat])),
         ("Normalized", asking(narrow, &[Asked::Normalized])),
+        (
+            "NormalizedPrefill",
+            asking(narrow, &[Asked::Normalized, Asked::Prefill]),
+        ),
         ("NormalizedWide", asking(by_floats, &[Asked::Normalized])),
     ] {
         add(&format!("RMSNormRotary{name}"), turned.spec());

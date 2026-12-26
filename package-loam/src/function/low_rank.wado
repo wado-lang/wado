@@ -16,13 +16,10 @@ internal fn gated_low_rank_update(decomposed: &mut Decomposed, body: &mut Functi
     let given = node.inputs[0];
     let epsilon = decomposed.float_attr("epsilon")?;
     let output_epsilon = decomposed.float_attr("output_norm_epsilon")?;
-    let row = decomposed.extents_of(0)?;
-    if row.is_empty() {
-        return Result::Err(`${site}: ${given} has no axis to hold its elements`);
-    }
+    let last = decomposed.last_axis(0)?;
     decomposed.shaped_as(1, 0)?;
     // The projections are "(2 * D, rank)" and "(rank, 2 * D)".
-    let width = row[row.len() - 1].poly();
+    let width = decomposed.extents_of(0)?[last].poly();
     let both = width.try_mul(&Poly::constant(2)).ok_or(`${site}: 2 * ${width} leaves i64`)?;
     decomposed.ranked(2, 2)?;
     decomposed.ranked(3, 2)?;
@@ -30,14 +27,14 @@ internal fn gated_low_rank_update(decomposed: &mut Decomposed, body: &mut Functi
     decomposed.fitted([3, 0], [2, 1], _::Equal)?;
     decomposed.extent_is([3, 1], &both)?;
     body.computes_in(ElementKind::F32);
-    let last = body.ints([-1]);
+    let along = body.ints([-1]);
     let [current, message] = [
         body.cast(given),
         body.cast(node.inputs[1]),
     ];
     let rows = body.node(_::Concat, [
-        body.rms_normalized(&current, &last, epsilon),
-        body.rms_normalized(&message, &last, epsilon),
+        body.rms_normalized(&current, &along, epsilon),
+        body.rms_normalized(&message, &along, epsilon),
     ], [int_holder("axis", -1)]);
     let down = body.binary(_::MatMul, &rows, &body.cast(node.inputs[2]));
     let [gain, forget] = body.halved(&body.binary(_::MatMul, &down, &body.cast(node.inputs[3])));
@@ -48,8 +45,8 @@ internal fn gated_low_rank_update(decomposed: &mut Decomposed, body: &mut Functi
         &body.binary(_::Mul, &body.unary(_::Tanh, &gain), &message),
     );
     if node.has_operand(4) {
-        decomposed.spans(4, 0, [row.len() - 1])?;
-        y = body.binary(_::Mul, &body.rms_normalized(&y, &last, output_epsilon), &body.cast(node.inputs[4]));
+        decomposed.spans(4, 0, [last])?;
+        y = body.binary(_::Mul, &body.rms_normalized(&y, &along, output_epsilon), &body.cast(node.inputs[4]));
     }
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
@@ -78,7 +75,7 @@ internal fn hyper_connection_low_rank_mix(decomposed: &mut Decomposed, body: &mu
     }
     // The scale is "(C * H)", and the projections "(C * H, R)", "(R, C * H)" and
     // "(C * H, C)".
-    let last = decomposed.extents_of(0)?.len() - 1;
+    let last = decomposed.last_axis(0)?;
     decomposed.spans(1, 0, [last])?;
     for let index of [2, 3, 4] as List<i32> {
         decomposed.ranked(index, 2)?;

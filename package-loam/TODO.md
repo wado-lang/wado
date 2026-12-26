@@ -103,8 +103,8 @@ beside the roadmap and holds no item up.
      quantized along its columns.
    - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
      the mean and the inverse deviation training reads.
-   - `FusedConv`, `FusedGemm` and `FusedMatMulActivation`, only through `Relu`,
-     `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
+   - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
+     through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
    - `MatMulIntegerToFloat`, without a scale for each column of its first
      operand.
    - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
@@ -130,6 +130,9 @@ beside the roadmap and holds no item up.
    - `RMSNormRotary`, without a base position for more than one batch that
      `flatten_batch` makes one sequence: the documentation does not say how it
      counts on.
+
+   `NhwcConv` reads its channels last, by its name. Its documentation is
+   `Conv`'s, which has them second, and no oracle here runs it.
 
    The documentation leaves open which bucket of `RelativePositionBias` a
    distance falls in, and how `ComplexMul` and `ComplexMulConj` hold a complex

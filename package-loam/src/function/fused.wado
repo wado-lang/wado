@@ -67,7 +67,9 @@ internal fn fused_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 /// Its fourth operand, which the documentation leaves unsaid, is added to the
 /// convolution before the activation, as `FusedConvSum` shows. `NhwcFusedConv`
 /// is that convolution "in channels-last layout", its fourth operand "in the
-/// same channels-last layout", and `NhwcConv` the one without the rest.
+/// same channels-last layout". `NhwcConv` is read as the one without the rest,
+/// by its name: its documentation is `Conv`'s, whose input "has size (N x C x H
+/// x W)", word for word.
 internal fn fused_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let last = node.op matches { _::ComMicrosoftNhwcConv | _::ComMicrosoftNhwcFusedConv };
