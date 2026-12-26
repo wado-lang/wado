@@ -748,7 +748,7 @@ fn "./projection_discarded_lend.wado/./projection_discarded_lend.wado/$Closure_0
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -785,6 +785,15 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./projectio
 
 fn "closure/./projection_discarded_lend.wado/$closure_wrapper_0"($env) {
     return "./projection_discarded_lend.wado/./projection_discarded_lend.wado/$Closure_0::$call$dae[self]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./projection_discarded_lend.wado//$Dispatch_./projection_discarded_lend.wado/Counter";
+    saved0 = global:./projection_discarded_lend.wado::$effect_./projection_discarded_lend.wado/Counter;
+    global:./projection_discarded_lend.wado::$effect_./projection_discarded_lend.wado/Counter = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./projection_discarded_lend.wado::$effect_./projection_discarded_lend.wado/Counter = saved0;
+    return p0;
 }
 
 export fn "./projection_discarded_lend.wado/$cm_export__$test_0" as "$test_0"

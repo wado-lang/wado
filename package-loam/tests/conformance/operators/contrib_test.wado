@@ -1,0 +1,33 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/contrib.wado";
+
+test "SkipLayerNormalization standardizes the sum of its input, skip and bias" {
+    agrees_on_cpu::<cases::SkipLayerNormCase>();
+    agrees_on_cpu::<cases::SkipLayerNormShiftedCase>();
+    agrees_on_cpu::<cases::SkipLayerNormSumCase>();
+    agrees_on_cpu::<cases::SkipLayerNormOneSkipCase>();
+    agrees_on_cpu::<cases::SkipLayerNormMatrixSkipCase>();
+    agrees_on_cpu::<cases::SkipLayerNormDefaultEpsilonCase>();
+    agrees_on_cpu::<cases::SkipLayerNormHalfCase>();
+    agrees_on_cpu::<cases::SkipLayerNormHalfSumCase>();
+}
+
+test "onnxruntime's Gelu is exact, and its FastGelu the tanh form" {
+    agrees_on_cpu::<cases::ContribGeluCase>();
+    agrees_on_cpu::<cases::ContribGeluHalfCase>();
+    agrees_on_cpu::<cases::FastGeluCase>();
+    agrees_on_cpu::<cases::FastGeluHalfCase>();
+}
+
+test "BiasGelu and FastGelu add their bias before the activation" {
+    agrees_on_cpu::<cases::BiasGeluCase>();
+    agrees_on_cpu::<cases::FastGeluBiasCase>();
+}
+
+test "QuickGelu is a sigmoid gate, of an alpha of 1.702 by default" {
+    agrees_on_cpu::<cases::QuickGeluCase>();
+    agrees_on_cpu::<cases::QuickGeluDefaultAlphaCase>();
+}

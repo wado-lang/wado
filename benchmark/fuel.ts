@@ -7,13 +7,14 @@
 //           row that moved
 //   write   rewrites benchmark/fuel.json
 //
-// Each mode first measures, under `wado test --report-fuel` (the dev build,
-// through tools/dev-bin.sh). Only `-O2` is held to a baseline: it is the
-// level a performance change answers for, and the others are for reference. A series is named
-// `<region label> (<level>)`, the label a `<category>/…` path, and holds the region's
-// fuel, in github-action-benchmark's `customSmallerIsBetter` form. Fuel does
-// not depend on the host, so a difference is the program's or wasmtime's,
-// never noise.
+// Each mode first records the benchmarks' profiles, which no commit holds, and
+// measures under them with `wado test --report-fuel` (the dev build, through
+// tools/dev-bin.sh). Only `-O2` is held to a baseline: it is the level a
+// performance change answers for, and the others are for reference. A series is
+// named `<region label> (<level>)`, the label a `<category>/…` path, and holds
+// the region's fuel, in github-action-benchmark's `customSmallerIsBetter` form.
+// Fuel does not depend on the host, so a difference is the program's or
+// wasmtime's, never noise.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -27,14 +28,16 @@ type Region = { label: string; fuel: number };
 type Entry = { file: string; test: string; fuel: number; regions: Region[] };
 type Series = { name: string; unit: string; value: number };
 
+function wadoTest(args: string[]): void {
+  execFileSync("tools/dev-bin.sh", ["wado", "test", ...args, "benchmark"], {
+    stdio: ["ignore", process.stderr, "inherit"],
+  });
+}
+
 // `freelist` is the allocator a shipped program gets. The test world's
 // default, `debug`, never reuses memory, and its cost is not the program's.
 function measure(level: string): Series[] {
-  execFileSync(
-    "tools/dev-bin.sh",
-    ["wado", "test", level, "--allocator", "freelist", "--report-fuel", "--test-name", "fuel", "benchmark"],
-    { stdio: ["ignore", process.stderr, "inherit"] },
-  );
+  wadoTest([level, "--allocator", "freelist", "--report-fuel", "--test-name", "fuel"]);
   const entries = JSON.parse(readFileSync(REPORT, "utf8")) as Entry[];
   const series = entries
     .filter((entry) => entry.test === "fuel")
@@ -52,6 +55,7 @@ function measure(level: string): Series[] {
 }
 
 function measureAll(levels: string[]): Series[] {
+  wadoTest(["--pgo"]);
   const series = levels.flatMap(measure);
   if (new Set(series.map((s) => s.name)).size !== series.length) {
     throw new Error("two regions share a series name");

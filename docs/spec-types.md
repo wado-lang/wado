@@ -1376,6 +1376,10 @@ fn walk<S: AsStrSlice>(n: i32, s: S) -> i32 {
 }
 ```
 
+A generic function called at a finite type may still be refused for the size of
+its type argument (`INSTANCE_TYPE_LIMIT`). The limit is the compiler's own, and
+the error states it.
+
 ## Generic Type Inference
 
 Wado infers type arguments for struct literals, variant constructors, and generic function and method calls. It uses two complementary mechanisms.

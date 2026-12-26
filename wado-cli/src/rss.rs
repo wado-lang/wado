@@ -68,13 +68,24 @@ pub(crate) fn summary_line() -> Option<String> {
     RssSample::read().map(|s| format!("rss:     peak {} MiB", to_mib(s.peak)))
 }
 
-/// The memory this process may hold before the kernel kills it: the tightest
-/// cgroup v2 `memory.max` on its path, or `None` where none is set.
+/// The memory this process may hold: its share of the machine's, or the tightest
+/// cgroup v2 `memory.max` on its path where that is less.
 pub(crate) fn memory_limit() -> Option<u64> {
-    let membership = std::fs::read_to_string("/proc/self/cgroup").ok()?;
-    tightest_limit(&membership, |dir| {
-        std::fs::read_to_string(format!("/sys/fs/cgroup{dir}/memory.max")).ok()
-    })
+    let read = |path: &str| std::fs::read_to_string(path).ok();
+    let machine = read("/proc/meminfo").and_then(|info| machine_share(&info));
+    let cgroup = read("/proc/self/cgroup").and_then(|membership| {
+        tightest_limit(&membership, |dir| {
+            read(&format!("/sys/fs/cgroup{dir}/memory.max"))
+        })
+    });
+    machine.into_iter().chain(cgroup).min()
+}
+
+/// Three quarters of what the machine has, as `/proc/meminfo` states it. The
+/// rest is for the system and whatever else runs there, which a cgroup's limit
+/// already leaves out.
+fn machine_share(info: &str) -> Option<u64> {
+    Some(parse_kib_field(info, "MemTotal:")? / 4 * 3)
 }
 
 /// The least `memory.max` from the cgroup v2 path in `membership` up to the
@@ -173,6 +184,12 @@ Threads:\t8
                 .find(|(d, _)| *d == dir)
                 .map(|(_, max)| format!("{max}\n"))
         }
+    }
+
+    #[test]
+    fn takes_three_quarters_of_what_the_machine_has_rather_than_what_is_free() {
+        let info = "MemTotal:       16000000 kB\nMemFree:          512000 kB\n";
+        assert_eq!(machine_share(info), Some(12_000_000 * 1024));
     }
 
     #[test]
