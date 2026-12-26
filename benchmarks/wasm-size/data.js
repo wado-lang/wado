@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798326275718,
+  "lastUpdate": 1798328238024,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102401,6 +102401,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c053f0002cd82436ff54c7df376d78f256ca2b22"
         },
         "date": 1798326274760,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342674,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c1ead59ea942c80d9efef853d469973bcd458f9b",
+          "message": "Merge pull request #3285 from wado-lang/gfx/wado-test-imported-files\n\nperf(test): a full mise run test-wado takes 41 minutes, down from 48",
+          "timestamp": "2026-12-27T07:53:13+09:00",
+          "tree_id": "6bea4f8a66116fcf5cf01b5ff94a4b4fd1523cfc",
+          "url": "https://github.com/wado-lang/wado/commit/c1ead59ea942c80d9efef853d469973bcd458f9b"
+        },
+        "date": 1798328236800,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
