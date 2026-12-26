@@ -522,7 +522,7 @@ def Done (data : ByteArray) (Pi mi Q : Nat) (z : IS) (o : Output) (base s mx : N
   | (1, (z', .Ok)), mem => ∃ st pos b out bytes, R = .ok () ⟨pos, out⟩ ∧ s + out.size ≤ mx ∧ Base st data Q ∧
       Fits data pos b ∧ b < 8 ∧
       z' = withB z (seek st data ((pos + 7) / 8 * 8) 0) (outWith o bytes (s + out.size)) .None true ∧
-      OutG base s pre (blks Pi mi Q) E (Holds Pi data 0 data.size) bytes out mem
+      OutG base s pre (blks Pi mi Q) E (Kept data Pi Q st) bytes out mem
   | _, _ => False
 
 /-- What a pass from `At` with `n` fuel reaches. -/
@@ -573,7 +573,7 @@ theorem ok_tail {R : Zlib.Result Unit} {f bt fin pos pos' b' : Nat} {out0 out' :
       Bool.false_eq_true] at hR ⊢
     refine Reaches.bind_yields (drop_to_byte_boundary_yields st' data pos' b' F _ hf) (fun _ _ => trivial) ?_
     exact reaches_pure fun mem hm => ⟨st', pos', b', out', bytes', by rw [← hR]; rfl, hs, hB, hf, hb,
-      by rw [Nat.mod_eq_of_lt hb, Nat.sub_self], OutG.imp hm And.left⟩
+      by rw [Nat.mod_eq_of_lt hb, Nat.sub_self], hm⟩
 
 /-- The codes stage of a pass, from the tables `lt` and `dt` its block built,
 and the pass's tail after it. -/
