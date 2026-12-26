@@ -255,11 +255,11 @@ fn "./cm_callback_extern_closure.wado/$template_segment$./cm_callback_extern_clo
 }
 
 fn "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#listen"(self, listener) with Target {
-    "wasi/$example:demo/target#listen"(self, listener);
+    "$host_call/wasi/$example:demo/target#listen"(self, listener);
 }
 
 fn "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#tick"(self, listener) with Target {
-    "wasi/$example:demo/target#tick"(self, listener);
+    "$host_call/wasi/$example:demo/target#tick"(self, listener);
 }
 
 fn "./cm_callback_extern_closure.wado/$cm_callback__call-handle"(closure, a0) {
@@ -833,6 +833,30 @@ fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
     return p0;
 }
 
+fn "$host_call/wasi/$example:demo/target#listen"(p0, p1) {
+    let saved0: ref null "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
+    saved0 = global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target;
+    "wasi/$example:demo/target#listen"(p0, p1);
+    global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = saved0;
+}
+
+fn "$host_call/wasi/$example:demo/target#tick"(p0, p1) {
+    let saved0: ref null "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
+    saved0 = global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target;
+    "wasi/$example:demo/target#tick"(p0, p1);
+    global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = saved0;
+}
+
+fn "$callback/./cm_callback_extern_closure.wado/$cm_callback__call-handle"(p0, p1) {
+    "./cm_callback_extern_closure.wado/$cm_callback__call-handle"(p0, p1);
+    global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = ref.null none;
+}
+
+fn "$callback/./cm_callback_extern_closure.wado/$cm_callback__call-i32"(p0, p1) {
+    "./cm_callback_extern_closure.wado/$cm_callback__call-i32"(p0, p1);
+    global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = ref.null none;
+}
+
 export fn "./cm_callback_extern_closure.wado/$cm_export__run" as "run"
-export fn "./cm_callback_extern_closure.wado/$cm_callback__call-handle" as "$cm_callback__call-handle"
-export fn "./cm_callback_extern_closure.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"
+export fn "$callback/./cm_callback_extern_closure.wado/$cm_callback__call-handle" as "$cm_callback__call-handle"
+export fn "$callback/./cm_callback_extern_closure.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"

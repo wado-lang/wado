@@ -260,7 +260,7 @@ fn "./spec_functions_cm_callback.wado/$template_segment$./spec_functions_cm_call
 }
 
 fn "./spec_functions_cm_callback.wado/$cm_binding__example:demo/target#listen"(self, listener) with Target {
-    "wasi/$example:demo/target#listen"(self, listener);
+    "$host_call/wasi/$example:demo/target#listen"(self, listener);
 }
 
 fn "./spec_functions_cm_callback.wado/$cm_callback__call-i32"(closure, a0) {
@@ -1004,5 +1004,17 @@ fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
     return p0;
 }
 
-export fn "./spec_functions_cm_callback.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"
+fn "$host_call/wasi/$example:demo/target#listen"(p0, p1) {
+    let saved0: ref null "./spec_functions_cm_callback.wado//$Dispatch_./spec_functions_cm_callback.wado/Target";
+    saved0 = global:./spec_functions_cm_callback.wado::$effect_./spec_functions_cm_callback.wado/Target;
+    "wasi/$example:demo/target#listen"(p0, p1);
+    global:./spec_functions_cm_callback.wado::$effect_./spec_functions_cm_callback.wado/Target = saved0;
+}
+
+fn "$callback/./spec_functions_cm_callback.wado/$cm_callback__call-i32"(p0, p1) {
+    "./spec_functions_cm_callback.wado/$cm_callback__call-i32"(p0, p1);
+    global:./spec_functions_cm_callback.wado::$effect_./spec_functions_cm_callback.wado/Target = ref.null none;
+}
+
+export fn "$callback/./spec_functions_cm_callback.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"
 export fn "./spec_functions_cm_callback.wado/$cm_export__$test_0" as "$test_0"

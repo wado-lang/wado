@@ -310,11 +310,11 @@ fn "./cm_callback_newtype.wado/$hole_fmt$./cm_callback_newtype.wado/$tmpl$ebaa20
 }
 
 fn "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen$specialized0"(self, phase, listener) with Target {
-    "wasi/$example:demo/target#listen"(self, 1, listener);
+    "$host_call/wasi/$example:demo/target#listen"(self, 1, listener);
 }
 
 fn "./cm_callback_newtype.wado/$cm_binding__example:demo/target#listen$specialized1"(self, phase, listener) with Target {
-    "wasi/$example:demo/target#listen"(self, 0, listener);
+    "$host_call/wasi/$example:demo/target#listen"(self, 0, listener);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -799,5 +799,17 @@ fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
     return p0;
 }
 
+fn "$host_call/wasi/$example:demo/target#listen"(p0, p1, p2) {
+    let saved0: ref null "./cm_callback_newtype.wado//$Dispatch_./cm_callback_newtype.wado/Target";
+    saved0 = global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target;
+    "wasi/$example:demo/target#listen"(p0, p1, p2);
+    global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = saved0;
+}
+
+fn "$callback/./cm_callback_newtype.wado/$cm_callback__call-handle"(p0, p1) {
+    "./cm_callback_newtype.wado/$cm_callback__call-handle"(p0, p1);
+    global:./cm_callback_newtype.wado::$effect_./cm_callback_newtype.wado/Target = ref.null none;
+}
+
 export fn "./cm_callback_newtype.wado/$cm_export__run" as "run"
-export fn "./cm_callback_newtype.wado/$cm_callback__call-handle" as "$cm_callback__call-handle"
+export fn "$callback/./cm_callback_newtype.wado/$cm_callback__call-handle" as "$cm_callback__call-handle"

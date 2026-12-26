@@ -199,11 +199,11 @@ global global:core:prelude/array.wado::$const_obj_2: ref Array<u8> = array.new_f
 global global:core:prelude/array.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(44, 32);
 
 fn "./cm_callback_handler_path.wado/$cm_binding__example:demo/global#target"() with Demo {
-    return "wasi/$example:demo/global#target"();
+    return "$host_call/wasi/$example:demo/global#target"();
 }
 
 fn "./cm_callback_handler_path.wado/$cm_binding__example:demo/target#listen"(self, listener) with Target {
-    "wasi/$example:demo/target#listen"(self, listener);
+    "$host_call/wasi/$example:demo/target#listen"(self, listener);
 }
 
 fn "./cm_callback_handler_path.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
@@ -301,11 +301,11 @@ fn "./cm_callback_handler_path.wado/$cm_export__run"() {
 }
 
 fn "./cm_callback_handler_path.wado/$cm_binding__example:demo/target#fire$specialized0"(self, value) with Target {
-    "wasi/$example:demo/target#fire"(self, 1);
+    "$host_call/wasi/$example:demo/target#fire"(self, 1);
 }
 
 fn "./cm_callback_handler_path.wado/$cm_binding__example:demo/target#fire$specialized1"(self, value) with Target {
-    "wasi/$example:demo/target#fire"(self, 2);
+    "$host_call/wasi/$example:demo/target#fire"(self, 2);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -693,5 +693,43 @@ fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
     return p0;
 }
 
+fn "$host_call/wasi/$example:demo/global#target"() {
+    let saved0: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Demo";
+    let saved1: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Target";
+    let result: ref extern;
+    saved0 = global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo;
+    saved1 = global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target;
+    result = "wasi/$example:demo/global#target"();
+    global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo = saved0;
+    global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = saved1;
+    return result;
+}
+
+fn "$host_call/wasi/$example:demo/target#listen"(p0, p1) {
+    let saved0: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Demo";
+    let saved1: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Target";
+    saved0 = global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo;
+    saved1 = global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target;
+    "wasi/$example:demo/target#listen"(p0, p1);
+    global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo = saved0;
+    global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = saved1;
+}
+
+fn "$host_call/wasi/$example:demo/target#fire"(p0, p1) {
+    let saved0: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Demo";
+    let saved1: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Target";
+    saved0 = global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo;
+    saved1 = global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target;
+    "wasi/$example:demo/target#fire"(p0, p1);
+    global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo = saved0;
+    global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = saved1;
+}
+
+fn "$callback/./cm_callback_handler_path.wado/$cm_callback__call-i32"(p0, p1) {
+    "./cm_callback_handler_path.wado/$cm_callback__call-i32"(p0, p1);
+    global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo = ref.null none;
+    global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = ref.null none;
+}
+
 export fn "./cm_callback_handler_path.wado/$cm_export__run" as "run"
-export fn "./cm_callback_handler_path.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"
+export fn "$callback/./cm_callback_handler_path.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"

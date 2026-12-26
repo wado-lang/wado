@@ -138,7 +138,7 @@ global global:./cm_callback_diverging_arg.wado::$const_obj_1: ref "core:prelude/
 global global:core:builtin::$shared$./cm_callback_diverging_arg.wado//Mock$0: ref "./cm_callback_diverging_arg.wado//Mock" = struct.new "./cm_callback_diverging_arg.wado//Mock" {};
 
 fn "./cm_callback_diverging_arg.wado/$cm_binding__example:demo/global#target"() with Demo {
-    return "wasi/$example:demo/global#target"();
+    return "$host_call/wasi/$example:demo/global#target"();
 }
 
 fn "./cm_callback_diverging_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
@@ -406,5 +406,23 @@ fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
     return p0;
 }
 
+fn "$host_call/wasi/$example:demo/global#target"() {
+    let saved0: ref null "./cm_callback_diverging_arg.wado//$Dispatch_./cm_callback_diverging_arg.wado/Demo";
+    let saved1: ref null "./cm_callback_diverging_arg.wado//$Dispatch_./cm_callback_diverging_arg.wado/Target";
+    let result: ref extern;
+    saved0 = global:./cm_callback_diverging_arg.wado::$effect_./cm_callback_diverging_arg.wado/Demo;
+    saved1 = global:./cm_callback_diverging_arg.wado::$effect_./cm_callback_diverging_arg.wado/Target;
+    result = "wasi/$example:demo/global#target"();
+    global:./cm_callback_diverging_arg.wado::$effect_./cm_callback_diverging_arg.wado/Demo = saved0;
+    global:./cm_callback_diverging_arg.wado::$effect_./cm_callback_diverging_arg.wado/Target = saved1;
+    return result;
+}
+
+fn "$callback/./cm_callback_diverging_arg.wado/$cm_callback__call-i32"(p0, p1) {
+    "./cm_callback_diverging_arg.wado/$cm_callback__call-i32"(p0, p1);
+    global:./cm_callback_diverging_arg.wado::$effect_./cm_callback_diverging_arg.wado/Demo = ref.null none;
+    global:./cm_callback_diverging_arg.wado::$effect_./cm_callback_diverging_arg.wado/Target = ref.null none;
+}
+
 export fn "./cm_callback_diverging_arg.wado/$cm_export__run" as "run"
-export fn "./cm_callback_diverging_arg.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"
+export fn "$callback/./cm_callback_diverging_arg.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"

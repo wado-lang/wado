@@ -2772,6 +2772,18 @@ fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
     return p0;
 }
 
+fn "$suspend/wasi/$promise-wait"(p0, p1) {
+    let saved0: ref null "./extern_handle_async_handler.wado//$Dispatch_./extern_handle_async_handler.wado/Node";
+    let saved1: ref null "./extern_handle_async_handler.wado//$Dispatch_./extern_handle_async_handler.wado/Rejection";
+    saved0 = global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Node;
+    global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Node = ref.null none;
+    saved1 = global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Rejection;
+    global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Rejection = ref.null none;
+    "wasi/$promise-wait"(p0, p1);
+    global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Node = saved0;
+    global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Rejection = saved1;
+}
+
 fn "$suspend/wasi/subtask-cancel"(p0) {
     let saved0: ref null "./extern_handle_async_handler.wado//$Dispatch_./extern_handle_async_handler.wado/Node";
     let saved1: ref null "./extern_handle_async_handler.wado//$Dispatch_./extern_handle_async_handler.wado/Rejection";
@@ -2783,18 +2795,6 @@ fn "$suspend/wasi/subtask-cancel"(p0) {
     global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Node = saved0;
     global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Rejection = saved1;
     return p0;
-}
-
-fn "$suspend/wasi/$promise-wait"(p0, p1) {
-    let saved0: ref null "./extern_handle_async_handler.wado//$Dispatch_./extern_handle_async_handler.wado/Node";
-    let saved1: ref null "./extern_handle_async_handler.wado//$Dispatch_./extern_handle_async_handler.wado/Rejection";
-    saved0 = global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Node;
-    global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Node = ref.null none;
-    saved1 = global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Rejection;
-    global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Rejection = ref.null none;
-    "wasi/$promise-wait"(p0, p1);
-    global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Node = saved0;
-    global:./extern_handle_async_handler.wado::$effect_./extern_handle_async_handler.wado/Rejection = saved1;
 }
 
 export fn "./extern_handle_async_handler.wado/$cm_extern_slot_put" as "$cm_extern_slot_put"
