@@ -50,16 +50,16 @@ fn run(args: &[&str]) -> std::process::Output {
         .expect("running wado-run-webgpu")
 }
 
-/// What `wado test --on` this crate's runner reports of the tests at `path`,
+/// What `wado test --on` this crate's runner reports of the tests at `paths`,
 /// which pass. A failed test is on stdout, and a runner that cannot start on
 /// stderr.
-fn tested_on_the_runner(args: &[&str], path: &Path) -> String {
+fn tested_on_the_runner(args: &[&str], paths: &[PathBuf]) -> String {
     let output = Command::new(&*WADO)
         .arg("test")
         .args(args)
         .arg("--on")
         .arg(env!("CARGO_BIN_EXE_wado-run-webgpu"))
-        .arg(path)
+        .args(paths)
         .output()
         .expect("running wado test");
     let stdout = String::from_utf8(output.stdout).expect("the report is text");
@@ -285,7 +285,7 @@ test "an evaluated program reaches an adapter" {
 "##,
     )
     .expect("writing the test");
-    let stdout = tested_on_the_runner(&[], &path);
+    let stdout = tested_on_the_runner(&[], &[path]);
     assert!(stdout.contains("2 passed, 0 failed"), "stdout: {stdout}");
 }
 
@@ -460,14 +460,18 @@ fn loams_webgpu_graph_computes_what_its_cpu_graph_does() {
 }
 
 /// Each operator case WGSL settles computes on the device what onnxruntime does.
-/// Unoptimized, which compiles the file in under half the time.
+/// Unoptimized, which compiles the files in under half the time.
 #[test]
 fn loams_operators_compute_what_onnxruntime_does() {
-    tested_on_the_runner(
-        &["-O0"],
-        &Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../package-loam/tests/conformance/operators_webgpu_test.wado"),
-    );
+    let operators = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../package-loam/tests/conformance/operators");
+    let files: Vec<PathBuf> = std::fs::read_dir(operators)
+        .expect("Loam's operator tests are there")
+        .map(|entry| entry.expect("a readable entry").path())
+        .filter(|path| path.to_string_lossy().ends_with("_webgpu_test.wado"))
+        .collect();
+    assert!(!files.is_empty(), "the oracle writes a file for each family");
+    tested_on_the_runner(&["-O0"], &files);
 }
 
 /// An error the device reports stops Loam at its next read back, rather than

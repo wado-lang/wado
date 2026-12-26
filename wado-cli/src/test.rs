@@ -286,7 +286,7 @@ impl Opt {
                 long: Some("parallel"),
                 short: Some('p'),
                 value: Some("<N>"),
-                desc: "Number of parallel workers (default: num CPUs, fewer where a cgroup memory limit holds less than 2 GiB each)",
+                desc: "Number of parallel workers (default: num CPUs, fewer where three quarters of the machine's memory, or its cgroup's limit, holds less than 2 GiB each)",
             },
             Self::Format => args::OptSpec {
                 long: Some("format"),
