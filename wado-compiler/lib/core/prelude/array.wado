@@ -20,11 +20,11 @@ use {
 use { IntoIterator } from "core:prelude/iter.wado";
 use {
     AsSlice,
+    Indexed,
     Sequence,
     Slice,
     SliceValueIter,
     SliceRefIter,
-    SliceRefMutIter,
     SliceWindows,
     SliceChunks,
 } from "core:prelude/slice.wado";
@@ -57,12 +57,6 @@ impl<affine T> Array<T> {
     pub fn set(&mut self, index: i32, value: T) {
         builtin::array_set(self, index, move value);
     }
-
-    /// Yields `&mut T` only where `T: RefMut`: a scalar element has no
-    /// addressable cell, so a write through the reference would be lost.
-    pub fn iter_ref_mut(&mut self) -> SliceRefMutIter<T> {
-        return SliceRefMutIter::internal_new(self, 0, builtin::array_len(self));
-    }
 }
 
 impl<T> Array<T> {
@@ -94,12 +88,14 @@ impl<affine T> Default for Array<T> {
 // No `From<Array<T>>` here: a `[e0, e1, …]` literal already denotes an
 // `Array<T>` of exactly its length (WEP 2026-08-24).
 
-impl<T> Sequence for Array<T> {
-    type Elem = T;
-
+impl<affine T> Indexed for Array<T> {
     fn len(&self) -> i32 {
         return builtin::array_len(self);
     }
+}
+
+impl<T> Sequence for Array<T> {
+    type Elem = T;
 
     fn at(&self, index: i32) -> T {
         return builtin::array_get_value(self, index);
@@ -124,16 +120,6 @@ impl<T> IntoIterator for Array<T> {
 
     fn into_iter(&self) -> Self::Iter {
         return SliceValueIter::internal_new(self, 0, builtin::array_len(self));
-    }
-}
-
-impl<affine T> IntoIterator for &Array<T> {
-    type Item = &T;
-    type Iter = SliceRefIter<T>;
-
-    fn into_iter(&self) -> Self::Iter {
-        let arr = *self;
-        return SliceRefIter::internal_new(arr, 0, builtin::array_len(arr));
     }
 }
 

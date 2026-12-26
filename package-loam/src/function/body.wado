@@ -294,7 +294,7 @@ internal fn string_holder(name: String, value: String) -> Attr {
 }
 
 internal fn ints_holder(name: String, values: &List<i64>) -> Attr {
-    return Attr { name, values: values.into_iter().map(|v| `${*v}`).collect(), is_list: true };
+    return Attr { name, values: values.into_iter().map(|v| `${v}`).collect(), is_list: true };
 }
 
 /// A function's body as it is written out, each tensor named under `prefix`.
@@ -540,7 +540,7 @@ impl FunctionBody {
             if i == 1 {
                 parts.push(*y);
             }
-            if count matches { Some(n) && *n <= 0 } {
+            if count matches { Some(n) && n <= 0 } {
                 continue;
             }
             let shape = self.joined([

@@ -1,14 +1,28 @@
 // A qualified call must select the same impl the method form does: the
 // ref-impl priority step runs under the named-trait filter rather than being
-// skipped, so `IntoIterator::into_iter(&list)` takes
-// `impl IntoIterator for &List<T>` (items are `&T`), not the base type's
-// by-value impl. WEP 2026-07-31.
-test "a qualified call takes the concrete ref impl" {
-    let list: List<i32> = [1, 2, 3];
-    let mut sum = 0;
-    let mut it = IntoIterator::into_iter(&list);
-    while let Some(x) = it.next() {
-        sum += *x;
+// skipped, so `Named::named(&bag)` takes `impl Named for &Bag<T>`, not the base
+// type's by-value impl. WEP 2026-07-31.
+struct Bag<T> {
+    item: T,
+}
+
+trait Named with () {
+    fn named(&self) -> String;
+}
+
+impl<T> Named for Bag<T> {
+    fn named(&self) -> String {
+        return "Bag";
     }
-    assert sum == 6;
+}
+
+impl<T> Named for &Bag<T> {
+    fn named(&self) -> String {
+        return "&Bag";
+    }
+}
+
+test "a qualified call takes the concrete ref impl" {
+    let bag = Bag { item: 1 };
+    assert Named::named(&bag) == "&Bag";
 }

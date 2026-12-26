@@ -7,16 +7,16 @@ fn bumped<I: Iterator<Item = i32>>(it: I) -> List<i32> with _ {
     return it.take(2).map(|x| x + 1).collect();
 }
 
-fn bumped_through<I: Iterator<Item = i32> + RefMut>(it: &mut I) -> List<i32> with _ {
-    return it.map(|x| x + 1).take(2).collect();
+fn bumped_copy<I: Iterator<Item = i32>>(it: &mut I) -> List<i32> with _ {
+    return (*it).map(|x| x + 1).take(2).collect();
 }
 
 test "a closure adapter over a bounded parameter" {
     assert bumped((1..<9).into_iter()) == [2, 3];
 }
 
-test "and over a reference to one" {
+test "and over a copy of what a reference points to" {
     let mut r = (1..<9).into_iter();
-    assert bumped_through(&mut r) == [2, 3];
-    assert r.next() == Option::Some(3);
+    assert bumped_copy(&mut r) == [2, 3];
+    assert r.next() == Option::Some(1);
 }

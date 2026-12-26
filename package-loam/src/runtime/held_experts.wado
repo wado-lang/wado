@@ -108,13 +108,13 @@ impl LayerRun {
 pub fn planned(shapes: &List<ExpertShape>, budget: i64) -> Result<List<List<LayerRun>>, LoadError> {
     let least_of = |s: &ExpertShape| if s.layers == 1 { s.experts } else { s.experts + 1 };
     let all_of = |s: &ExpertShape| s.layers * s.experts;
-    let least = shapes.into_iter().map(|s| least_of(s) as i64 * s.slot_bytes).sum().unwrap_or(0);
+    let least = shapes.into_iter().map(|s| least_of(&s) as i64 * s.slot_bytes).sum().unwrap_or(0);
     if budget < least {
         return Result::Err(
             LoadError { reason: `a budget of ${budget} bytes holds less than one layer's experts and one more of each layout, ${least} bytes` },
         );
     }
-    let rest = shapes.into_iter().map(|s| (all_of(s) - least_of(s)) as i64 * s.slot_bytes).sum().unwrap_or(0);
+    let rest = shapes.into_iter().map(|s| (all_of(&s) - least_of(&s)) as i64 * s.slot_bytes).sum().unwrap_or(0);
     let spare = i64::min(budget - least, rest);
     let mut plans: List<List<LayerRun>> = [];
     for let s of *shapes {
@@ -239,7 +239,7 @@ impl SharedSlots {
     {
         self.clock += 1;
         let experts = self.experts;
-        let keys: List<i32> = picked.into_iter().map(|e| layer * experts + *e).collect();
+        let keys: List<i32> = picked.into_iter().map(|e| layer * experts + e).collect();
         let mut slots: List<i32> = [];
         for let [i, key] of keys.into_iter().enumerate() {
             self.picked[key] += 1;
@@ -378,7 +378,7 @@ fn shared_runs(
             }
             runs.push(SharedRun {
                 layout: at,
-                run: *run,
+                run,
                 slots: SharedSlots::new(run.count, shape.experts, run.slots, eviction),
             });
         }
@@ -782,7 +782,8 @@ fn written<affine G: Backend, affine Src: WeightSource>(
         // The slot of each range, and the pool it fills.
         let mut targets: List<[i32, i32]> = [];
         for let at of from..<i32::min(from + EXPERTS_AT_ONCE, experts.len()) {
-            for let [i, w] of stored.into_iter().enumerate() {
+            for let i of 0..<stored.len() {
+                let w = &stored[i];
                 let size = w.slice_bytes();
                 let start = experts[at] * size;
                 match w.bytes {

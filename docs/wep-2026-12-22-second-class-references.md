@@ -265,10 +265,13 @@ receiver does, and means what a receiver means:
 
 - `for let v of it` over an iterator calls `it.next()` each turn. The receiver of
   `next` is `&mut self`, so the loop advances `it` where it is.
-- `for let v of xs` over a collection calls `xs.into_iter()` once, which takes
-  `self` by value. So it walks a copy, and `for let v of move xs` consumes `xs`.
+- `for let v of xs` over a collection calls `xs.into_iter()` once. The iterator
+  shares the storage of `xs`, so what the loop visits after its body writes to
+  `xs` is unspecified. `for let v of move xs` consumes `xs`.
 - `for let v of &xs` and `for let v of &mut xs` lend one element a turn of a
-  sequence indexed by `i32`, through its projections, and copy nothing.
+  sequence indexed by `i32`, through its projections, and copy nothing. The
+  prelude trait `Indexed` names such a sequence. It is apart from `Sequence`,
+  whose `at` hands out a copy, so that a list of affine elements is one.
 
 No iterator adapter takes a lend, so an affine collection is walked by `for`, or
 by a function that is lent a closure.
@@ -446,13 +449,14 @@ examples there quote fixtures that compile.
 - [x] `Shared<T>` is a `struct` with `value`.
 - [x] A closure copies what it reads and is lent what it writes, and `fn mut` is
   gone.
-- [ ] Iterators yield values, a `for` over `&xs` lends through a projection, and
-  the specification says what a slice shares.
+- [x] A `for` over `&xs` lends through a projection, no iterator yields a `&mut`
+  or is one, and the specification says what a slice shares.
 - [ ] Gale holds no stored or returned reference, and is no slower for it. It
   goes first because it spends the most time in copies.
 - [ ] The rest of the corpus holds none either, one package at a time. Each is
   benchmarked before and after, and what became slower picks the next elision to
-  improve.
+  improve. The iterators that yield a `&`, those of `iter_ref()` and of a map,
+  go once nothing uses them.
 - [ ] A reference is no type: the unary `*`, `RefMut`, reborrowing, the affinity
   of `&mut`, the `impl`s for `&T` and `&mut T`, `stale_reference` and
   `lost_write` are gone.
@@ -474,17 +478,14 @@ examples there quote fixtures that compile.
   scalars and the use replaces it, as growing `c` in a later argument does.
   `lost_write` warns of it. A `List` has no such gap. The roadmap's step that
   makes a reference no type closes it.
-- `for let v of &p()`, where `p` is a projection with statements past its
-  `yield`, runs those statements before the walk rather than after it. The
-  roadmap's step on iterators closes this.
 - A struct pattern on a cell, `let { value } = c`, is an error.
 - `&mut f().value`, where `f` returns a cell of a value replaced on assignment,
   is an error when lent to a function that replaces it.
 - A cell of a bare `null` inside a generic `struct`, given where the same
   `struct` of an `Option<T>` is expected, panics the compiler.
 - `for let x of cells[0].value`, where the cell holds an iterator of a type
-  replaced on assignment, is an error. The roadmap's step on iterators closes
-  this.
+  replaced on assignment, is an error. The roadmap's step that makes a
+  reference no type closes this.
 - A function generic over `T` may copy what a `&T` lends it, so
   `fn keep<T>(x: &T) -> T { return *x; }` hands back a closure that was only
   lent. The roadmap's step that makes a reference no type closes it.

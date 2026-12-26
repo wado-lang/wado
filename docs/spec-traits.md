@@ -930,8 +930,7 @@ through its referent:
   referent where the bound says the reference;
 - `Ord`.
 
-Such a trait is satisfied by the value, or by a reference it is implemented
-for, as [`Iterator` is for `&mut I`](./spec-standard-traits.md#iterator---core-iteration-trait).
+Such a trait is satisfied by the value, or by a reference it is implemented for.
 
 <!-- {"fixture":"reference_denied_by_value_self_bound.wado"} -->
 

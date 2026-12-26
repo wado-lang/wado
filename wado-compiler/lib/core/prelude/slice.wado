@@ -16,7 +16,6 @@ use {
     IterSkip,
     IterChain,
     IterZip,
-    ForOf,
 } from "core:prelude/iter.wado";
 use { Option } from "core:prelude/option.wado";
 use { List } from "core:prelude/list.wado";
@@ -25,17 +24,26 @@ use { Formatter } from "core:prelude/format.wado";
 use { RangeExclusive, RangeInclusive } from "core:prelude/range.wado";
 use { panic } from "core:rt";
 
+/// What holds an element at each `i32` from 0 up to `len()`, affine ones
+/// included. `for let x of &xs` lends each in turn through `Index`, and
+/// `for let x of &mut xs` through `IndexMut`.
+#[compiler_item("indexed")]
+pub affine trait Indexed: Index<i32> with () {
+    fn len(&self) -> i32;
+
+    fn is_empty(&self) -> bool {
+        return self.len() == 0;
+    }
+}
+
 /// Read-only random-access sequence: `Array<T>`, `List<T>`, and `Slice<T>`.
 ///
-/// Implementors supply `len` and `at`; everything else is a default body over
-/// those two, so no default constructs a `Slice`. Methods needing an `Elem`
+/// Implementors supply `at`; everything else is a default body over that and
+/// `len`, so no default constructs a `Slice`. Methods needing an `Elem`
 /// bound (`contains`, `binary_search`, …) cannot live here — an associated
 /// type carries no bound — and stay bounded inherent impls.
-#[compiler_item("sequence")]
-pub trait Sequence with () {
+pub trait Sequence: Indexed with () {
     type Elem;
-
-    fn len(&self) -> i32;
 
     /// The element at `index`. `get` answers for an index that may be out of
     /// range.
@@ -44,10 +52,6 @@ pub trait Sequence with () {
 
     #[unavailable("write `vouched xs.at(i)`")]
     fn get_unchecked(&self);
-
-    fn is_empty(&self) -> bool {
-        return self.len() == 0;
-    }
 
     fn get(&self, index: i32) -> Option<Self::Elem> {
         if index < 0 || index >= self.len() {
@@ -161,12 +165,14 @@ impl<T> Slice<T> {
     }
 }
 
-impl<T> Sequence for Slice<T> {
-    type Elem = T;
-
+impl<T> Indexed for Slice<T> {
     fn len(&self) -> i32 {
         return self.end - self.start;
     }
+}
+
+impl<T> Sequence for Slice<T> {
+    type Elem = T;
 
     fn at(&self, index: i32) -> T {
         return vouched self[index];
@@ -299,7 +305,7 @@ impl<T> SliceValueIter<T> {
 
 /// A by-reference forward iterator over a backing `Array<T>` range. Each `&T`
 /// points to a fresh copy of the element — Wasm GC has no interior references —
-/// so it reads but never writes the backing array. Backs `for x of &list`.
+/// so it reads but never writes the backing array.
 pub struct SliceRefIter<affine T> {
     repr: &Array<T>,
     index: i32,
@@ -330,40 +336,6 @@ impl<affine T> Iterator for SliceRefIter<T> {
         let ref_val = builtin::array_get_ref(self.repr, self.index);
         self.index += 1;
         return Option::Some(ref_val);
-    }
-}
-
-/// What a loop walks to reach each element through a `&mut`. It is no
-/// `Iterator`: an iterator's items are copyable, and a `&mut` is not.
-pub affine struct SliceRefMutIter<affine T> {
-    repr: &mut Array<T>,
-    index: i32,
-    end: i32,
-}
-
-impl<affine T> SliceRefMutIter<T> {
-    internal fn internal_new(repr: &mut Array<T>, index: i32, end: i32) -> SliceRefMutIter<T> {
-        return SliceRefMutIter { repr, index, end };
-    }
-}
-
-impl<affine T: RefMut> SliceRefMutIter<T> {
-    pub fn next(&mut self) -> Option<&mut T> {
-        if self.index >= self.end {
-            return null;
-        }
-        let ref_val = &mut self.repr[self.index];
-        self.index += 1;
-        return Option::Some(ref_val);
-    }
-}
-
-impl<affine T: RefMut> ForOf for SliceRefMutIter<T> {
-    type Item = &mut T;
-    type State = SliceRefMutIter<T>;
-
-    fn start(self) -> SliceRefMutIter<T> {
-        return move self;
     }
 }
 

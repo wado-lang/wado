@@ -360,8 +360,10 @@ and both ends are character boundaries, so a call outside it traps.
 with a range that fails either check is a
 [contract violation](./spec-overview.md#behavior-classes), and the behavior is
 unconstrained: the view breaks its own invariant, and it may read bytes outside
-the view it was taken from. A view refers to its string's bytes as a
-[slice](#slice-semantics) does, with the same snapshot and aliasing behavior.
+the view it was taken from. A view shares its string's bytes as a
+[slice](#slice-semantics) shares its sequence's, so what it reads after a write
+to the string is unspecified. Its bytes may no longer be UTF-8 then, or its ends
+character boundaries.
 
 `StrSlice` carries the search and split methods (`contains`, `starts_with`,
 `find`, `split`, `split_once`, the trims, the `strip_*` family), and `String`'s
@@ -529,23 +531,31 @@ covers, as `slice(start, end)` does: `xs[1..<4]` holds `xs[1]`, `xs[2]` and
 
 ### Slice Semantics
 
-A slice refers to the whole backing array plus a start and an end. It is an
-ordinary value: assigning one copies those three fields and never the elements.
-A view reads its elements but never hands out `&mut` into the array, so nothing
-writes through it (see [Dispatch](./spec-standard-traits.md#dispatch)). Two
-consequences follow, both memory-safe:
+A slice is an ordinary value, stored and returned as any other. Assigning one
+never copies the elements, and nothing writes through it. It shares the storage
+of the sequence it was taken from, and keeps that storage alive.
 
-- Snapshot. A view keeps referring to the buffer it was created from, so a
-  source `List` that grows and reallocates is not observed.
-- Aliasing. A write to the source that does not reallocate is visible through
-  the view.
+What a slice reads after a write to that sequence is
+[unspecified](./spec-overview.md#behavior-classes): for each element, some value
+of its type, or a trap. The value may be from before the write or after it, or
+neither, but never from outside the storage. Every write counts, an append and
+an assignment to another element included. An iterator over a sequence, or over
+a string, shares the storage in the same way.
 
-A source `List` that shrinks (`truncate`, `clear`, `pop`, `remove`) may release
-the slots past its new length, so the collector can reclaim what they held.
-Reading a released slot through a view, or through an iterator over the list,
-is a [contract violation](./spec-overview.md#behavior-classes). The result is
-unspecified: some value of the element type, or a trap. That value need not be
-the one the slot held; an `Option` element may read as `None`.
+To keep the elements, copy them out with `to_list()` or `to_array()` before the
+write. The compiler [warns](./spec-diagnostics.md#the-stale_reference-lint)
+where it sees such a read:
+
+<!-- {"fixture":"stale_reference_slice.wado"} -->
+
+```wado
+fn list() {
+    let mut xs: List<i32> = [1, 2, 3];
+    let head = xs.slice(0, 2);
+    xs[0] = 9;
+    assert head.len() == 2;
+}
+```
 
 A slice compares, orders, displays, and inspects by its elements, not by the
 buffer it refers to.

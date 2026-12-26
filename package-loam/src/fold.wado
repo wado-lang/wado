@@ -163,21 +163,21 @@ fn reshape_extents(
     let mut extents: List<Extent> = [];
     let mut inferred = -1;
     for let [i, w] of written.into_iter().enumerate() {
-        if *w == Poly::constant(-1) && inferred < 0 {
+        if w == Poly::constant(-1) && inferred < 0 {
             inferred = i;
             extents.push(Extent::Static(1));
             continue;
         }
-        if *w == Poly::constant(0) && !allow_zero && i < input.len() {
+        if w == Poly::constant(0) && !allow_zero && i < input.len() {
             extents.push(input[i]);
             continue;
         }
-        let e = if w.is_nonnegative() { Extent::of(*w) } else { null };
+        let e = if w.is_nonnegative() { Extent::of(w) } else { null };
         let Some(extent) = e else {
-            return Result::Err(`the target shape holds ${*w}`);
+            return Result::Err(`the target shape holds ${w}`);
         };
         if !allow_zero && w.as_constant() matches { null } {
-            owe_not_zero(w, input.get(i), owed, site)?;
+            owe_not_zero(&w, input.get(i), owed, site)?;
         }
         extents.push(extent);
     }
@@ -773,7 +773,7 @@ fn selected(condition: &Known, on_true: &Known, on_false: &Known) -> Result<Opti
 fn chose<T>(holds: &List<bool>, on_true: &List<T>, on_false: &List<T>) -> List<T> {
     let mut out: List<T> = [];
     for let [i, h] of holds.into_iter().enumerate() {
-        out.push(if *h { on_true[i] } else { on_false[i] });
+        out.push(if h { on_true[i] } else { on_false[i] });
     }
     return out;
 }
@@ -950,7 +950,7 @@ fn in_int64(exact: Option<Poly>, counts: &List<Poly>, overflow: String) -> Resul
 /// Integer elements as polynomials, symbolic or not; `None` for any other.
 fn integer_polys(elements: &Elements) -> Option<List<Poly>> {
     return match elements {
-        Ints(v) => Option::Some(v.into_iter().map(|c| Poly::constant(*c)).collect()),
+        Ints(v) => Option::Some(v.into_iter().map(|c| Poly::constant(c)).collect()),
         Symbolic(v) => Option::Some(*v),
         _ => null,
     };

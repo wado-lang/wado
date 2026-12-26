@@ -31,8 +31,30 @@ test "a reference to a collection with no impl of its own" {
 }
 
 // An impl written for the reference answers ahead of the referent's, for the
-// projection as for the call. Regression: the loop called `&List`'s
-// `into_iter` and typed what it returned as `List`'s iterator.
+// projection as for the call. Regression: the loop called the reference's
+// `into_iter` and typed what it returned as the referent's iterator.
+struct Named {
+    names: List<String>,
+}
+
+impl IntoIterator for Named {
+    type Item = String;
+    type Iter = SliceValueIter<String>;
+
+    fn into_iter(&self) -> SliceValueIter<String> {
+        return self.names.into_iter();
+    }
+}
+
+impl IntoIterator for &Named {
+    type Item = i32;
+    type Iter = RangeExclusiveIter<i32>;
+
+    fn into_iter(&self) -> RangeExclusiveIter<i32> {
+        return (0..<self.names.len()).into_iter();
+    }
+}
+
 fn count<affine C: IntoIterator>(c: C) -> i32 with _ {
     let mut n = 0;
     for let _x of move c {
@@ -41,18 +63,24 @@ fn count<affine C: IntoIterator>(c: C) -> i32 with _ {
     return n;
 }
 
-fn sum_refs<C: IntoIterator<Item = &i32>>(c: C) -> i32 with _ {
+fn sum<C: IntoIterator<Item = i32>>(c: C) -> i32 with _ {
     let mut total = 0;
     for let x of c {
-        total += *x;
+        total += x;
     }
     return total;
+}
+
+test "a reference with an impl of its own" {
+    let named = Named { names: ["a", "b", "c"] };
+    assert sum(&named) == 3;
+    assert count(&named) == 3;
 }
 
 test "a reference to a list" {
     let mut xs: List<i32> = [1, 2, 3];
     assert count(&xs) == 3;
     assert count(&mut xs) == 3;
-    assert sum_refs(&xs) == 6;
+    assert sum(&xs) == 6;
     assert count(xs) == 3;
 }

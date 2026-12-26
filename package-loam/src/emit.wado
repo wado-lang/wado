@@ -1212,7 +1212,7 @@ fn prepared_entry(
     }
     // Each `If` on an input takes its branch on the host, so the program holds
     // the one branch, at lengths it holds at.
-    let chosen: List<String> = conditions.into_iter().map(|c| names.get(c)).collect();
+    let chosen: List<String> = conditions.into_iter().map(|c| names.get(&c)).collect();
     if !chosen.is_empty() {
         let fields: List<String> = chosen.into_iter().map(|c| `${c}: Option::Some(${c}.data[0])`).collect();
         lines.push(`let chosen = ${CHOSEN} { ${fields.join(", ")} };`);
@@ -1908,7 +1908,7 @@ literals: what the fields before the pools hold.",
                 }
                 w.begin(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, &|at| match at`);
                 for let [k, tensor] of kept.into_iter().enumerate() {
-                    w.line(`${held + k} => Result::Ok(${kept_literal(checked, tensor)}),`);
+                    w.line(`${held + k} => Result::Ok(${kept_literal(checked, &tensor)}),`);
                 }
                 w.line("_ => load(at),");
                 w.end_with(");");
@@ -1936,8 +1936,8 @@ fn at_capacities(
         "";
     };
     // The rest of a present is spelled at the capacities of the lengths it reads.
-    let mut ordered: List<String> = padded.into_iter().filter(|s| grows(s) matches { null }).map(|s| *s).collect();
-    ordered.extend(&padded.into_iter().filter(|s| grows(s) matches { Some(_) }).map(|s| *s).collect());
+    let mut ordered: List<String> = padded.into_iter().filter(|s| grows(&s) matches { null }).collect();
+    ordered.extend(&padded.into_iter().filter(|s| grows(&s) matches { Some(_) }).collect());
     for let symbol of ordered {
         let capacity = names.get(&capacity_key(&symbol));
         let Some({ grown: g, .. }) = grows(&symbol) else {
@@ -2985,11 +2985,11 @@ fn branch_block(
 ) -> Result<List<String>, EmitError> {
     let [then_branch, else_branch] = *pair;
     let results = &operation.results;
-    let outputs: List<String> = results.into_iter().map(|o| names.get(o)).collect();
+    let outputs: List<String> = results.into_iter().map(|o| names.get(&o)).collect();
     let bound = if outputs.len() == 1 { outputs[0] } else { `[${outputs.join(", ")}]` };
     let held = &operation.operands[0];
     let condition = exprs.reference(held);
-    let types: List<String> = results.into_iter().map(|o| prepared_type(checked, o)).collect();
+    let types: List<String> = results.into_iter().map(|o| prepared_type(checked, &o)).collect();
     let yielded = if types.len() == 1 { types[0] } else { `[${types.join(", ")}]` };
     let axes = axis_list(&checked.shapes[*held]);
     let opening = match symbols.chosen_branch(held) {

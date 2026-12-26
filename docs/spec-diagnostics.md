@@ -613,6 +613,12 @@ test {
 }
 ```
 
+A slice, a string view or an iterator
+[shares the storage](./spec-types.md#slice-semantics) of the sequence it was
+taken from. The lint warns where one bound by a `let` is read after a write to
+that sequence, since what it reads then is unspecified. As for a closure, every
+write counts.
+
 It also warns about a read of a place inside the scope of a
 [scoped `&mut`](./spec-memory.md#mut-lasts-for-a-scope) of it, where one body
 shows both: the read sees the value from before the binding was written. It is

@@ -551,7 +551,7 @@ fn staged(recorded: &Recorded, readers: &HashMap<i32, List<i32>>, launches: List
         let from = |k: &Kernel| Kernel { ..*k, prologue: Option::Some(*left) };
         out.push(match &launches[i] {
             Kernel(k) => Launch::Kernel(from(k)),
-            Joined(ks) => Launch::Joined(ks.into_iter().map(|k| from(k)).collect()),
+            Joined(ks) => Launch::Joined(ks.into_iter().map(|k| from(&k)).collect()),
             Paired(p) => Launch::Paired(Pair {
                 ..*p,
                 first: from(&p.first),

@@ -341,11 +341,15 @@ arr[0] = 100;                            // index assignment (write, requires mu
 let names: List<String> = ["a", "b"];
 names.contains_str(view);                // membership by text, copying nothing
 
-// In-place element mutation: iterate `&mut` to get `&mut T`
+// A loop over `&xs` or `&mut xs` is lent each element, and copies none
 let mut ps: List<Point> = [Point { x: 1 }, Point { x: 2 }];
-for let p of &mut ps { p.x += 10; }      // struct/List/String elements mutate in place
-// For primitive/enum/variant elements (replace-on-assign), use index access:
-for let mut i = 0; i < arr.len(); i += 1 { arr[i] = arr[i] * 2; }
+for let p of &mut ps { p.x += 10; }      // written in place
+for let v of &mut arr { *v *= 2; }       // an element of any type
+
+// A slice shares the list's storage, and copies nothing. What it reads after a
+// write to the list is unspecified, and warns (`stale_reference`)
+let view = arr.slice(0, 2);
+let kept = arr.slice(0, 2).to_list();    // copied out, so a write leaves it alone
 
 // Sorting
 let mut nums: List<i32> = [5, 3, 8, 1];
@@ -1590,7 +1594,6 @@ for let x of arr { println(`${x}`); }
 let mut iter = arr.into_iter();
 iter.next();                              // Option<i32>
 let two = iter.take(2).collect();         // an adapter takes a copy: iter has not advanced
-let also = (&mut iter).take(2).collect(); // `&mut iter` is an iterator that advances iter
 for let x of iter { break; }              // a loop advances iter where it is
 let rest = iter.collect();                // List<i32> (default target)
 let bytes: ByteList = s.bytes().collect(); // any FromIterator target, incl. a newtype over List

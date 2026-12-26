@@ -1,6 +1,6 @@
 // A type a `pub` stdlib method hands back is part of that method's API, so it
 // carries the same reach and the prelude re-exports it beside its siblings.
-// These seven were `internal`: callable, but impossible to write down.
+// These six were `internal`: callable, but impossible to write down.
 use { println, Stdout } from "core:cli";
 
 fn count_parts(mut it: StrSplitIter) -> i32 {
@@ -32,14 +32,6 @@ fn first_index(mut it: StrCharIndicesIter) -> i32 {
     return -1;
 }
 
-struct Cell {
-    n: i32,
-}
-
-fn bump_all(mut it: SliceRefMutIter<Cell>) {
-    for let c of move it { c.n += 1; }
-}
-
 fn reason_of(e: LenientParseError) -> String {
     return e.reason();
 }
@@ -50,10 +42,6 @@ export fn run() with Stdout {
     assert count_words("a  b c".split_whitespace()) == 3;
     assert count_lines("a\nb".lines()) == 2;
     assert first_index("xy".char_indices()) == 0;
-
-    let mut cells: List<Cell> = [Cell { n: 1 }, Cell { n: 2 }];
-    bump_all(cells.iter_ref_mut());
-    assert cells[0].n == 2;
 
     let Err(e) = bool::from_str_lenient("maybe") else { return; };
     println(reason_of(e));

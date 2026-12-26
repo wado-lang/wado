@@ -1439,7 +1439,7 @@ fn rows_laid<Er>(
     for let [j, at] of run.into_iter().enumerate() {
         let part = match head.take() {
             Some(h) => move h,
-            null => load(*at)?,
+            null => load(at)?,
         };
         if paired {
             assert part.extents == extents, "a pair's weights are of one shape";
@@ -1662,7 +1662,10 @@ fn keyed(g: &mut WebGpuBackend, recorded: &Recorded, serial: i32, plan: &Plan, r
                 replays[k.root] = kernel_replay(g, recorded, serial, k);
             },
             Joined(ks) => {
-                let all: List<&Kernel> = ks.into_iter().collect();
+                let mut all: List<&Kernel> = [];
+                for let k of ks {
+                    all.push(k);
+                }
                 replays[ks[0].root] = Replay {
                     key: signed(g, recorded, serial, &all),
                     reads: left_reads(recorded, &ks[0]),

@@ -48,9 +48,8 @@ test {
 ```
 
 A loop [walks an iterator in place](./spec-control-flow.md#semantics), leaving
-it where the loop stopped. An adapter called on a copyable iterator takes a copy
-and leaves the iterator where it was. A `&mut` to an iterator is itself an
-iterator, one that advances what it points to:
+it where the loop stopped. So a function handed a `&mut I` advances its caller's
+iterator by a loop:
 
 <!-- {"fixture":"iterator_through_mut_reference.wado"} -->
 
@@ -68,23 +67,21 @@ test "a loop over `&mut it` advances it" {
 }
 ```
 
-So a function handed a `&mut I` advances its caller's iterator, by a loop or
-by an adapter, and a function taking any `I: Iterator` accepts `&mut it`. An
-adapter holds the `&mut`, so `&mut I` is an iterator only where `I` is
-[`RefMut`](#dispatch), as every `struct` is. For the same reason there is no
-`it.by_ref()`: it would return a `&mut Self`.
+An adapter takes the iterator by value, so it takes a copy of a copyable one and
+leaves the iterator where it was. A `&mut` to an iterator is no iterator itself,
+and there is no `it.by_ref()`:
 
 <!-- {"fixture":"iterator_through_mut_reference.wado"} -->
 
 ```wado
-fn first_two<I: Iterator<Item = i32> + RefMut>(it: &mut I) -> List<i32> with _ {
-    return it.take(2).collect();
+fn first_two<I: Iterator<Item = i32>>(it: &mut I) -> List<i32> with _ {
+    return (*it).take(2).collect();
 }
 
-test "an adapter called on a `&mut I` advances the caller's iterator" {
+test "an adapter takes a copy, written `*it` through a `&mut I`" {
     let mut r = (0..<5).into_iter();
     assert first_two(&mut r) == [0, 1];
-    assert r.next() matches { Some(2) };
+    assert r.next() matches { Some(0) };
 }
 ```
 
@@ -122,26 +119,25 @@ pub trait FromIterator with () {
 Every standard library iterator that has a choice between yielding values and
 yielding references names it, in the type and in the method:
 
-| Axis    | Token    | Yields   | Method           |
-| ------- | -------- | -------- | ---------------- |
-| value   | `Value`  | `T`      | `iter_value()`   |
-| shared  | `Ref`    | `&T`     | `iter_ref()`     |
-| mutable | `RefMut` | `&mut T` | `iter_ref_mut()` |
+| Axis   | Token   | Yields | Method         |
+| ------ | ------- | ------ | -------------- |
+| value  | `Value` | `T`    | `iter_value()` |
+| shared | `Ref`   | `&T`   | `iter_ref()`   |
 
-No name leaves the axis unmarked, except `IntoIterator` / `into_iter`. They are
-what `for-of` calls, and `for-of` marks the axis in its syntax (`of xs`,
-`of &xs`, `of &mut xs`). A reference iterator's `iter_value()` turns it into the
-value iterator over the same elements, where Rust says `copied()`.
+No name leaves the axis unmarked, except `IntoIterator` / `into_iter`, which
+yields values. A reference iterator's `iter_value()` turns it into the value
+iterator over the same elements, where Rust says `copied()`. No iterator yields
+a `&mut`: `for let x of &mut xs`
+[lends each element](./spec-control-flow.md#semantics) instead.
 
 The sequence family's iterators:
 
-| Type                 | Item       | Reached by                                    |
-| -------------------- | ---------- | --------------------------------------------- |
-| `SliceValueIter<T>`  | `T`        | `iter_value()` on `Array`, `List`, or `Slice` |
-| `SliceRefIter<T>`    | `&T`       | `iter_ref()`                                  |
-| `SliceRefMutIter<T>` | `&mut T`   | `iter_ref_mut()` on `Array` or `List`         |
-| `SliceWindows<T>`    | `Slice<T>` | `windows(size)`                               |
-| `SliceChunks<T>`     | `Slice<T>` | `chunks(size)`                                |
+| Type                | Item       | Reached by                                    |
+| ------------------- | ---------- | --------------------------------------------- |
+| `SliceValueIter<T>` | `T`        | `iter_value()` on `Array`, `List`, or `Slice` |
+| `SliceRefIter<T>`   | `&T`       | `iter_ref()`                                  |
+| `SliceWindows<T>`   | `Slice<T>` | `windows(size)`                               |
+| `SliceChunks<T>`    | `Slice<T>` | `chunks(size)`                                |
 
 The maps and sets of `core:collections` carry the same axis, and share one set
 of iterators: a set's elements are the keys of a map to `()`. A map projection
@@ -197,9 +193,7 @@ assert total == Option::Some(9);
 
 ### Value Semantics
 
-By-value iteration (`into_iter()`, `iter_value()`, `for let x of list`) returns copies of elements. Reference iteration yields references instead: `iter_ref()` and `for let x of &list` yield `&T`, and `iter_ref_mut()` and `for let x of &mut list` yield `&mut T`.
-
-`&mut` iteration mutates elements in place where the element type is `RefMut` (see [Dispatch](#dispatch)), such as a `struct`, `List`, `String`, or `i128`/`u128`. A write through the `&mut T` lands on the element:
+By-value iteration (`into_iter()`, `iter_value()`, `for let x of list`) returns copies of elements. `iter_ref()` yields references, and `for let x of &list` and `for let x of &mut list` [lend each element](./spec-control-flow.md#semantics). A write through the `&mut T` lands on the element:
 
 <!-- {"fixture":"spec_traits_iter_mut.wado"} -->
 
@@ -211,11 +205,7 @@ for let p of &mut points {
 assert points[0].x == 2 && points[1].x == 3;
 ```
 
-An element type that is replaced on assignment (a primitive, `enum`, `flags`, a copyable `variant`, `fn`, or a `&` reference) is not `RefMut`, so `iter_ref_mut()` does not walk it. `for let v of &mut xs` does, [by index](./spec-control-flow.md#semantics).
-
-`SliceRefMutIter<T>` is walked by `for` and its own `next()`, and is no `Iterator`: an iterator's items are copyable, and a `&mut` is [affine](./spec-affine.md), so no adapter takes one.
-
-Indexed access writes such an element too:
+Indexed access writes an element too:
 
 <!-- {"fixture":"spec_traits_iter_mut.wado"} -->
 
@@ -293,18 +283,34 @@ assert result == [30, 40, 50];
 
 ## Sequence and AsSlice
 
-Two prelude traits carry the shared methods of the
-[sequence family](./spec-types.md#the-sequence-family), split by whether the
-implementor has a contiguous backing. `Array`, `List` and `Slice` implement
-both.
+Three prelude traits carry the shared methods of the
+[sequence family](./spec-types.md#the-sequence-family). `Array`, `List` and
+`Slice` implement each: `Indexed` over any element, and the other two over a
+copyable one.
+
+`Indexed` is what `for let x of &xs` and `for let x of &mut xs`
+[walk](./spec-control-flow.md#semantics):
 
 <!-- {"source": "wado-compiler/lib/core/prelude/slice.wado"} -->
 
 ```wado
-pub trait Sequence with () {
-    type Elem;
-
+pub affine trait Indexed: Index<i32> with () {
     fn len(&self) -> i32;
+
+    fn is_empty(&self) -> bool {
+        return self.len() == 0;
+    }
+}
+```
+
+`Sequence` hands elements out by value, and `AsSlice` is for a sequence with a
+contiguous backing:
+
+<!-- {"source": "wado-compiler/lib/core/prelude/slice.wado"} -->
+
+```wado
+pub trait Sequence: Indexed with () {
+    type Elem;
 
     /// The element at `index`. `get` answers for an index that may be out of
     /// range.
@@ -313,10 +319,6 @@ pub trait Sequence with () {
 
     #[unavailable("write `vouched xs.at(i)`")]
     fn get_unchecked(&self);
-
-    fn is_empty(&self) -> bool {
-        return self.len() == 0;
-    }
 
     fn get(&self, index: i32) -> Option<Self::Elem> {
         if index < 0 || index >= self.len() {
