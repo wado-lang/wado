@@ -93,6 +93,14 @@ The host cannot carry the context across, so one global does, and only here:
 Nothing else runs while a synchronous import does, so the global never holds
 another task's context. Threads that run in parallel need one such global each.
 
+One wait is part of the call. A dependency whose `async` function the program
+calls may call a handler of the program while the program waits, and
+[the handler installed around the call answers](./spec-modules.md#wasm-module-and-component-imports).
+A program with such a dependency therefore keeps the waiting task's context in
+the global during a wait. Its other tasks are unaffected, since each has its own
+context as an argument. A call from the dependency is not told apart by task:
+with two tasks waiting for it, the call may reach the handler of the wrong one.
+
 ### Alternatives
 
 - Keep the globals and save them at each suspension. This is right for tasks and
@@ -113,3 +121,6 @@ another task's context. Threads that run in parallel need one such global each.
 2. Callbacks during an import call. Done when a fixture shows a listener that
    the host runs during the call reaching the handler around it, and one that
    runs while `run` is suspended not reaching it.
+3. Calls from a dependency during a wait. Done when a dependency's `async`
+   function reaches the handler around its call, and a second task that runs
+   meanwhile finds none of the first one's handlers.
