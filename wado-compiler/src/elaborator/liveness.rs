@@ -39,8 +39,9 @@ pub(crate) enum LivenessScope {
     /// One compilation: the modules its entry reaches. Another module of the
     /// package may use an `internal` item unseen, so one counts as used.
     Compilation,
-    /// A compilation of a test run. The run compiles no module on its own that
-    /// another compile loads, so this one judges what it loads of the package.
+    /// A compilation for the test world. A test run leaves a module with no test
+    /// to a compile that loads it, so this one answers for what it loads of the
+    /// package.
     TestRun,
     /// A whole package, loaded together.
     Package(Box<PackageScope>),
