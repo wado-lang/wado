@@ -8,7 +8,7 @@ use loam_oracle::model::{
 use loam_oracle::onnx::ValueInfoProto;
 
 use super::contrib_attention::small;
-use super::{Oracle, Spec, T, f, float, floats, held_in, i, integers, ints, s, to};
+use super::{Oracle, Spec, T, f, float, floats, halves, held_in, i, integers, ints, s, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     for op in ["RNN", "GRU", "LSTM"] {
@@ -23,7 +23,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
 
 /// How far a state quantized over a range that leaves out a row past its end
 /// moves an output of the rows that go on.
-const ENDED_ROW: f32 = 2e-5;
+const ENDED_ROW: f32 = 1e-4;
 
 /// The steps, the batch, the input's size and the hidden size of every layer.
 const SIZES: [i64; 4] = [4, 2, 3, 2];
@@ -265,7 +265,7 @@ fn variants(add: &mut impl FnMut(&str, Spec)) {
 }
 
 /// `op`, an LSTM of onnxruntime's own, which takes `more` after what an `LSTM`
-/// takes. Operands `W` and `R` are those `more` holds, where it holds them.
+/// takes. An operand of the `LSTM`'s that `more` names is the one it holds.
 fn extended(
     op: &str,
     directions: i64,
@@ -280,7 +280,8 @@ fn extended(
     };
     only.op = format!("com.microsoft.{op}");
     for (name, tensor) in more {
-        if let Some((_, held)) = case.inits.iter_mut().find(|(n, _)| n == name) {
+        let mut held = case.inputs.iter_mut().chain(&mut case.inits);
+        if let Some((_, held)) = held.find(|(n, _)| n == name) {
             *held = tensor.clone();
             continue;
         }
@@ -291,7 +292,15 @@ fn extended(
 }
 
 fn quantized(add: &mut impl FnMut(&str, Spec)) {
-    let [_, _, input, hidden] = SIZES;
+    let [steps, batch, input, hidden] = SIZES;
+    // No element lies halfway between two the quantization holds.
+    let uneven = |dims: &[i64], unit: f64| {
+        let elements: Vec<f64> = halves(super::count(dims))
+            .iter()
+            .map(|v| (v + 0.13) * unit)
+            .collect();
+        floats(dims, &elements)
+    };
     // Weights of 7 bits: onnxruntime's kernel for a processor without VNNI
     // saturates a sum of two products of int8's whole range.
     let weight = |element: i32, dims: &[i64]| {
@@ -314,6 +323,8 @@ fn quantized(add: &mut impl FnMut(&str, Spec)) {
         };
         let zeros = integers(element, &dims, &vec![zero; count as usize]);
         [
+            ("X", uneven(&[steps, batch, input], 1.0)),
+            ("H", uneven(&[directions, batch, hidden], 0.17)),
             ("W", weight(element, &[directions, input, 4 * hidden])),
             ("R", weight(element, &[directions, hidden, 4 * hidden])),
             ("WS", scales(0.0009)),

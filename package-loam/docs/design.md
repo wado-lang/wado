@@ -38,7 +38,7 @@ place.
   `Compare(Comparison)`, `Conv(ConvWindow)`. The `Graph` trait in
   `src/runtime/hlo.wado` is nearly that set already, so emission maps one to
   one. The other cases are what the build folds (`Constant`, `ShapeOf`), an
-  `Attention`, and an `If`. Once stage 0 holds each fold as a constant, the
+  `Attention`, an `If`, and a `Scan`. Once stage 0 holds each fold as a constant, the
   graph's nodes hold a `RunOp`, which has neither `Constant` nor `ShapeOf`, so
   no analysis after it matches one. Each operation's shape
   rule is written from the StableHLO specification. Every analysis matches

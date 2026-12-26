@@ -2369,6 +2369,30 @@ test "opset 8's Scan is refused, since its rows have lengths of their own" {
     assert refused(source) == "L = Scan: opset 8 scans each row of a batch for a length of its own, which Loam does not";
 }
 
+/// An `LSTM` over a sequence, a recurrence weight of `recurrence` and the
+/// attributes `attrs`.
+fn recurring(recurrence: String, attrs: String) -> String {
+    return `<ir_version: 8, opset_import: ["" : 14]> g (float[S, B, 3] X, float[1, 8, 3] W, ${recurrence} R) => (float[?, ?, ?, ?] Y) {
+        Y = LSTM${attrs}(X, W, R)
+    }`;
+}
+
+test "a recurrence keeps the axes of its sequence and its batch" {
+    assert y_axes(recurring("float[1, 8, 2]", "")).unwrap() == "S=S,Y1=1,B=B,R2=2";
+}
+
+test "a recurrence owes its weights' shapes" {
+    assert refused(recurring("float[1, 6, 2]", "")) == "Y = LSTM: axis 1 of R must be 8, and it is not";
+    assert refused(recurring("float[1, 8, 2]", "<direction = \"bidirectional\">")) == "Y = LSTM: axis 0 of W must be 2, and it is not";
+}
+
+test "a recurrence is refused the activations it cannot apply" {
+    let naming = |names: String| recurring("float[1, 8, 2]", `<activations = [${names}]>`);
+    assert refused(naming("\"Tanh\"")) == "Y = LSTM: activations names 1, and the node applies 3";
+    assert refused(naming("\"Tanh\", \"Cosh\", \"Tanh\"")) == "Y = LSTM: activation Cosh is not one a recurrence defines";
+    assert refused(naming("\"Affine\", \"Tanh\", \"Tanh\"")) == "Y = LSTM: Affine is given no alpha and beta, and has no default for them";
+}
+
 test "a tensor defined twice in one scope is refused" {
     let over_input = `g (float[N, 4] X) => (float[N, 4] X) {
         X = Relu(X)
