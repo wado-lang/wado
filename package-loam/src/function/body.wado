@@ -505,10 +505,16 @@ impl FunctionBody {
         if before >= 0 && after >= 0 {
             return *y;
         }
+        return self.sliced(y, axis, i64::max(-before, 0), if after < 0 { after } else { i64::MAX });
+    }
+
+    /// The elements of `x` along `axis` from `start` up to `end`, a negative one
+    /// counted from the axis's end.
+    internal fn sliced(&mut self, x: &String, axis: i32, start: i64, end: i64) -> String {
         return self.node(_::Slice, [
-            *y,
-            self.ints([i64::max(-before, 0)]),
-            self.ints([if after < 0 { after } else { i64::MAX }]),
+            *x,
+            self.ints([start]),
+            self.ints([end]),
             self.ints([axis as i64]),
         ], []);
     }

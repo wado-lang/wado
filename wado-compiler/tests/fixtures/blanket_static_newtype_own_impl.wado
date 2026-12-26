@@ -1,0 +1,74 @@
+// A static of a value blanket, asked at a newtype whose own impl and whose
+// base's impl answer the blanket's bound differently.
+trait Holder with () {
+    type Item;
+    fn item(&self) -> Self::Item;
+}
+
+trait Conv<X> with () {
+    fn conv(&self) -> X;
+}
+
+struct Base { n: i32 }
+type Own = Base;
+type Bare = Base;
+
+impl Holder for Base {
+    type Item = i32;
+    fn item(&self) -> i32 { return self.n; }
+}
+impl Holder for Own {
+    type Item = String;
+    fn item(&self) -> String { return "own"; }
+}
+impl Conv<i32> for Base {
+    fn conv(&self) -> i32 { return self.n; }
+}
+impl Conv<String> for Own {
+    fn conv(&self) -> String { return "own"; }
+}
+
+trait FromInt with () { fn tag() -> String; }
+impl<T: Holder<Item = i32>> FromInt for T {
+    fn tag() -> String { return "int"; }
+}
+trait FromText with () { fn text_tag() -> String; }
+impl<T: Holder<Item = String>> FromText for T {
+    fn text_tag() -> String { return "text"; }
+}
+trait ConvText with () { fn conv_tag() -> String; }
+impl<T: Conv<String>> ConvText for T {
+    fn conv_tag() -> String { return "conv-text"; }
+}
+
+struct Cell<T> { v: T }
+type Wrap<T> = Cell<T>;
+type WrapText = Wrap<String>;
+impl<T> Holder for Wrap<T> {
+    type Item = T;
+    fn item(&self) -> T { return self.v; }
+}
+
+struct P { a: i32 }
+type Q = P;
+trait Shape with () { fn shape() -> String; }
+impl<T: ReflectStruct> Shape for T {
+    fn shape() -> String { return "struct"; }
+}
+
+test "each link answers with its own impl" {
+    assert Base::tag() == "int";
+    assert Bare::tag() == "int";
+    assert Own::text_tag() == "text";
+    assert Own::conv_tag() == "conv-text";
+}
+
+test "a generic newtype's argument reaches the pin" {
+    assert Wrap::<i32>::tag() == "int";
+    assert WrapText::text_tag() == "text";
+}
+
+test "a reflected base answers a newtype" {
+    assert P::shape() == "struct";
+    assert Q::shape() == "struct";
+}

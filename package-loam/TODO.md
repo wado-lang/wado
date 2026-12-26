@@ -35,20 +35,21 @@ beside the roadmap and holds no item up.
    others in half. So is how a decoder's token check treats two logits the
    tolerance cannot tell apart. Finished when `design.md` states the tolerance
    and every oracle holds Loam to it.
-2. Several outputs per node. Only `Split`, `If`, `GroupQueryAttention` and
-   `Dropout` produce more than one. Stage 0 gives only those four a shape per
-   output. `TopK`, `MaxPool`'s indices, `LayerNormalization`'s mean
-   and inverse deviation, and the recurrent operators name several. Finished
-   when a node of any operator produces each output its definition gives.
+2. Several outputs per node. Of the core operations only `Split`, `If` and
+   `GroupQueryAttention` produce more than one; an operator written as a
+   function of them gives each output its definition names. `TopK`,
+   `MaxPool`'s indices and the recurrent operators name several and give none
+   yet. Finished when a node of any operator produces each output its
+   definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i64`, `i32` or `bool` (see Element types and precision). Any other type
    stops the build naming it. Finished when each operator computes over every
    type onnxruntime computes it over but `double` (see Later): every integer
    width, the f8 and 4-bit types, and `string`. Quantization beyond int4 (see
    Element types and precision) says how a block format's type is carried.
-4. The operators of ONNX's default domain. `operators_test.wado` lists the
+4. The operators of ONNX's default domain. The operator tests list the
    ones Loam lowers. Any other operator stops the build naming itself. Each
-   group is finished when `operators_test.wado` holds each of its operators to
+   group is finished when the operator tests hold each of its operators to
    onnxruntime at every opset version the operator has, over each attribute
    value and edge value ONNX's backend node tests give the operator.
    `mise run loam-onnx-node` writes those cases for reading
@@ -61,12 +62,11 @@ beside the roadmap and holds no item up.
      whether it crops or pads, which it refuses.
    - Convolution, pooling and images: `NonMaxSuppression`, `ImageDecoder`,
      `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
-     each region is long, and `MaxRoiPool` over an image whose height or width
-     only the run knows. Loam refuses the last two.
-   - Attention and its parts: `Attention`, `RotaryEmbedding`,
-     `GroupedMatMul`, `LinearAttention` with each of its update rules,
-     and `CausalConvWithState`. The cases cover each with and without a past
-     state, the ones that read a second output among them.
+     each region is long, `MaxRoiPool` over an image whose height or width only
+     the run knows, and `CausalConvWithState` over a sequence of no samples.
+     Loam refuses the last three.
+   - Attention: `LinearAttention` with each of its update rules, with and
+     without a past state.
    - Quantization: `QuantizeLinear`, `DequantizeLinear`, `DequantizePacked`,
      `DynamicQuantizeLinear`, `MatMulInteger`, `ConvInteger`, `QLinearMatMul`
      and `QLinearConv`. A `DequantizeLinear` with a `block_size` before the
@@ -87,7 +87,7 @@ beside the roadmap and holds no item up.
    - Linear algebra: a `Det` of matrices whose size only the run knows or whose
      extent is over 64, which Loam refuses.
 5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
-   `operators_test.wado` holds each to onnxruntime at every opset version the
+   the operator tests hold each to onnxruntime at every opset version the
    operator has.
 6. The operators onnxruntime defines beyond ONNX. Loam lowers five, each in
    part:
@@ -108,7 +108,7 @@ beside the roadmap and holds no item up.
      activation or routing, separate gate weights or router weights, a sparse
      mixer, a prepacked weight, or a bit width apart for each projection.
 
-   Finished when `operators_test.wado` holds every operator of onnxruntime's
+   Finished when the operator tests hold every operator of onnxruntime's
    `docs/ContribOperators.md` to onnxruntime in each form it documents. The
    first are the ones onnxruntime's transformer optimizer and its generative
    models' builder write: `Attention`, `MultiHeadAttention`,
@@ -221,7 +221,7 @@ Work no roadmap item holds yet. It is unordered.
   Gemma 4 E2B's export splits and `loam dump` reports its decoder and its
   embedding graph, each refusal naming the operator it stops at.
 - Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs
-  `LinearAttention`, `CausalConvWithState` and a `GroupQueryAttention` that
+  `LinearAttention` and a `GroupQueryAttention` that
   rotates part of each head, from the roadmap. Finished when
   `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
