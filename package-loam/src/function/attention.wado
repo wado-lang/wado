@@ -21,8 +21,10 @@ internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let site = node.site();
     let given = node.inputs[0];
     let rank = decomposed.extents_of(0)?.len();
-    decomposed.ranked(1, rank)?;
-    decomposed.ranked(2, rank)?;
+    for let index of [1, 2] as List<i32> {
+        decomposed.ranked(index, rank)?;
+        decomposed.fitted([index, 0], [0, 0], _::Equal)?;
+    }
     let q = by_head(decomposed, body, 0, "q_num_heads")?;
     let mut k = by_head(decomposed, body, 1, "kv_num_heads")?;
     let mut v = by_head(decomposed, body, 2, "kv_num_heads")?;
@@ -204,6 +206,7 @@ fn masked(
     if node.has_operand(6) {
         // "A padding mask can be derived from this."
         decomposed.ranked(6, 1)?;
+        decomposed.fitted([6, 0], [0, 0], _::Equal)?;
         let valid = body.binary(_::Unsqueeze, &node.inputs[6], &body.ints([1, 2, 3]));
         attended.push(body.binary(_::Less, &body.positions_along(&k.tensor, 2, 3), &valid));
         lengths = Option::Some(valid);
@@ -284,8 +287,21 @@ fn lengthened(decomposed: &Decomposed, body: &mut FunctionBody, mask: &String, n
 /// ones where `interleaved`.
 internal fn rotary_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let heads = by_head(decomposed, body, 0, "num_heads")?;
-    let placed = if decomposed.node.has_operand(3) { Option::Some(decomposed.node.inputs[3]) } else { null };
+    let mut placed: Option<String> = null;
+    if decomposed.node.has_operand(3) {
+        decomposed.ranked(3, 2)?;
+        one_for_each_token(decomposed, 3)?;
+        placed = Option::Some(decomposed.node.inputs[3]);
+    }
     return turned_heads(decomposed, body, &heads, 1, &placed);
+}
+
+/// Owes that the first two axes of operand `index` are the batch and the
+/// sequence of operand 0.
+fn one_for_each_token(decomposed: &mut Decomposed, index: i32) -> Result<(), String> {
+    let sequence = decomposed.extents_of(0)?.len() - 2;
+    decomposed.fitted([index, 0], [0, 0], _::Equal)?;
+    return decomposed.fitted([index, 1], [0, sequence], _::Equal);
 }
 
 /// onnxruntime's `RotaryEmbedding`, `rotary_embedding` with the positions
@@ -315,7 +331,11 @@ internal fn contrib_rotary_embedding(decomposed: &mut Decomposed, body: &mut Fun
     let heads = split_by_head(decomposed, body, 0, Option::Some(count))?;
 
     let mut positions = node.inputs[1];
-    if decomposed.extents_of(1)?.len() == 1 {
+    if decomposed.extents_of(1)?.len() != 1 {
+        decomposed.ranked(1, 2)?;
+        one_for_each_token(decomposed, 1)?;
+    } else {
+        decomposed.extent_is([1, 0], &Poly::constant(1))?;
         let length = body.extents(&heads.tensor, 2, Option::Some(3));
         let along = body.binary(_::Add, &body.counted_to(0, &length), &positions);
         positions = body.binary(_::Unsqueeze, &along, &body.ints([0]));
@@ -348,6 +368,9 @@ fn turned_heads(
     for let table of [tables, tables + 1] as List<i32> {
         decomposed.ranked(table, table_rank)?;
         decomposed.extent_is([table, table_rank - 1], &Poly::constant(half))?;
+        if placed matches { null } {
+            one_for_each_token(decomposed, table)?;
+        }
     }
 
     body.computes_in(ElementKind::F32);
