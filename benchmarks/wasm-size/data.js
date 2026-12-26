@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798314320046,
+  "lastUpdate": 1798318176165,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102225,6 +102225,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ff8593aa7f3ceaaa203462f6ee0ee013c2319227"
         },
         "date": 1798314319022,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4372d21bd3709d8679658452a8ae1135ff7eeb39",
+          "message": "Merge pull request #3292 from wado-lang/loam-sampling\n\nfeat(loam): compile onnxruntime's samplers, its Pad, GatherND and CDist",
+          "timestamp": "2026-12-27T05:27:46+09:00",
+          "tree_id": "c7698225bc805a88141dd58061aa34499433ce3e",
+          "url": "https://github.com/wado-lang/wado/commit/4372d21bd3709d8679658452a8ae1135ff7eeb39"
+        },
+        "date": 1798318174908,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
