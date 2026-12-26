@@ -319,6 +319,10 @@ impl Decomposed {
         return self.noted(name, self.node.string_attr(name));
     }
 
+    internal fn strings_attr(&mut self, name: String) -> Result<List<String>, String> {
+        return self.noted(name, self.node.strings_attr(name));
+    }
+
     /// The element attribute `name` numbers.
     internal fn element_attr(&mut self, name: String) -> Result<ElementKind, String> {
         let number = self.int_attr(name)?;
@@ -461,6 +465,17 @@ impl FunctionBody {
     /// `alpha * x` where `x < 0`, and `x` elsewhere.
     internal fn leaky_relu(&mut self, x: &String, alpha: f32) -> String {
         return self.below_zero(x, &self.binary(_::Mul, x, &self.constant(alpha)));
+    }
+
+    /// `alpha * (exp(x) - 1)` where `x < 0`, and `x` elsewhere.
+    internal fn elu(&mut self, x: &String, alpha: f32) -> String {
+        let expm1 = self.binary(_::Sub, &self.unary(_::Exp, x), &self.constant(1.0));
+        return self.below_zero(x, &self.binary(_::Mul, &expm1, &self.constant(alpha)));
+    }
+
+    /// `x / (1 + |x|)`.
+    internal fn softsign(&mut self, x: &String) -> String {
+        return self.binary(_::Div, x, &self.binary(_::Add, &self.unary(_::Abs, x), &self.constant(1.0)));
     }
 
     /// `max(0, min(1, alpha * x + beta))`.
@@ -659,6 +674,21 @@ impl FunctionBody {
             self.ints([axis as i64]),
             self.ints([-1]),
         ], []);
+    }
+
+    /// `x`, whose first two axes are its rows and steps in the order `places`
+    /// says, with the first `lengths` steps of each row reversed, and those past
+    /// them kept.
+    internal fn reversed_within(&mut self, x: &String, lengths: &String, places: [i32, i32]) -> String {
+        let [batch, time] = places;
+        let [row, step] = [
+            self.positions_along(x, batch, 2),
+            self.positions_along(x, time, 2),
+        ];
+        let length = self.followed(lengths, &self.ints([(2 - batch) as i64]));
+        let mirrored = self.binary(_::Sub, &self.binary(_::Sub, &length, &self.whole(1)), &step);
+        let read = self.node(_::Where, [self.binary(_::Less, &step, &length), mirrored, step], []);
+        return self.gathered_at(x, if batch == 0 { [row, read] } else { [read, row] }, []);
     }
 
     /// `y` without the elements a negative count of `sides`, as `filled_around`

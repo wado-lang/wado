@@ -1,0 +1,489 @@
+//! `RNN`, `GRU` and `LSTM`: a layer whose state each step of a sequence
+//! computes from the state before it.
+
+use { Node } from "../graph.wado";
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { given_or_default, named_activation } from "./elementwise.wado";
+
+/// `RNN`: "Ht = f(Xt*(Wi^T) + Ht-1*(Ri^T) + Wbi + Rbi)".
+internal fn rnn(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let layer = Layer::of(decomposed, {
+        gates: 1,
+        activations: ["Tanh"],
+    })?;
+    return layer.written(decomposed, body, &|step, cell, x, states| {
+        return [cell.activated(step, 0, &step.binary(_::Add, &x, &cell.recurred(step, &states[0], 0)))];
+    });
+}
+
+/// `GRU`, its gates in the order update, reset, hidden:
+///
+/// - "zt = f(Xt*(Wz^T) + Ht-1*(Rz^T) + Wbz + Rbz)"
+/// - "rt = f(Xt*(Wr^T) + Ht-1*(Rr^T) + Wbr + Rbr)"
+/// - "ht = g(Xt*(Wh^T) + (rt (.) Ht-1)*(Rh^T) + Rbh + Wbh)", or where
+///   `linear_before_reset`, "g(Xt*(Wh^T) + (rt (.) (Ht-1*(Rh^T) + Rbh)) + Wbh)"
+/// - "Ht = (1 - zt) (.) ht + zt (.) Ht-1"
+internal fn gru(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let linear = decomposed.int_attr("linear_before_reset")? != 0;
+    let layer = Layer::of(decomposed, {
+        gates: 3,
+        activations: ["Sigmoid", "Tanh"],
+        hidden_apart: true,
+        bias_apart: linear,
+    })?;
+    return layer.written(decomposed, body, &|step, cell, x, states| {
+        let h = &states[0];
+        let gates = step.binary(_::Add, &cell.gates(step, &x, 0, 2), &cell.recurred(step, h, 0));
+        let [update, reset] = [
+            cell.activated(step, 0, &cell.gates(step, &gates, 0, 1)),
+            cell.activated(step, 0, &cell.gates(step, &gates, 1, 2)),
+        ];
+        let kept = if linear {
+            step.binary(_::Mul, &reset, &cell.recurred(step, h, 1));
+        } else {
+            cell.recurred(step, &step.binary(_::Mul, &reset, h), 1);
+        };
+        let hidden = cell.activated(step, 1, &step.binary(_::Add, &cell.gates(step, &x, 2, 3), &kept));
+        let fresh = step.binary(_::Mul, &step.binary(_::Sub, &step.constant(1.0), &update), &hidden);
+        return [step.binary(_::Add, &fresh, &step.binary(_::Mul, &update, h))];
+    });
+}
+
+/// `LSTM`, its gates in the order input, output, forget, cell:
+///
+/// - "it = f(Xt*(Wi^T) + Ht-1*(Ri^T) + Pi (.) Ct-1 + Wbi + Rbi)"
+/// - "ft = f(Xt*(Wf^T) + Ht-1*(Rf^T) + Pf (.) Ct-1 + Wbf + Rbf)", or where
+///   `input_forget`, "Couple the input and forget gates if 1", `1 - it`
+/// - "ct = g(Xt*(Wc^T) + Ht-1*(Rc^T) + Wbc + Rbc)"
+/// - "Ct = ft (.) Ct-1 + it (.) ct"
+/// - "ot = f(Xt*(Wo^T) + Ht-1*(Ro^T) + Po (.) Ct + Wbo + Rbo)"
+/// - "Ht = ot (.) h(Ct)"
+internal fn lstm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let coupled = decomposed.int_attr("input_forget")? != 0;
+    let layer = Layer::of(decomposed, {
+        gates: 4,
+        activations: ["Sigmoid", "Tanh", "Tanh"],
+        states: 2,
+    })?;
+    return layer.written(decomposed, body, &|step, cell, x, states| {
+        let c = &states[1];
+        let gates = step.binary(_::Add, &x, &cell.recurred(step, &states[0], 0));
+        let input = cell.peeped(step, &gates, 0, c);
+        let forget = if coupled {
+            step.binary(_::Sub, &step.constant(1.0), &input);
+        } else {
+            cell.peeped(step, &gates, 2, c);
+        };
+        let candidate = cell.activated(step, 1, &cell.gates(step, &gates, 3, 4));
+        let kept = step.binary(_::Mul, &forget, c);
+        let next = step.binary(_::Add, &kept, &step.binary(_::Mul, &input, &candidate));
+        let output = cell.peeped(step, &gates, 1, &next);
+        return [step.binary(_::Mul, &output, &cell.activated(step, 2, &next)), next];
+    });
+}
+
+/// What tells one recurrence from another.
+struct Kind {
+    /// How many gates the weights hold, one after another.
+    gates: i32,
+    /// The activation each of f, g and h is where the node names none.
+    activations: List<String>,
+    /// How many tensors a step hands to the next.
+    states: i32 = 1,
+    /// Whether the last gate reads a state of its own through its recurrence
+    /// weight.
+    hidden_apart: bool = false,
+    /// Whether the last gate's recurrence bias joins the state's product rather
+    /// than the sum.
+    bias_apart: bool = false,
+}
+
+/// A recurrence as its node's attributes state it.
+struct Layer {
+    kind: Kind,
+    hidden: i64,
+    /// Whether each direction reads the sequence from its end.
+    backward: List<bool>,
+    /// Each direction's, in turn.
+    activations: List<Activation>,
+    clip: Option<f32>,
+    /// Whether the batch leads the sequence in what the node reads and gives.
+    batchwise: bool,
+}
+
+/// One activation, and what it is given of its parameters.
+struct Activation {
+    name: String,
+    alpha: Option<f32>,
+    beta: Option<f32>,
+}
+
+/// One direction's weights as a step reads them.
+struct Cell {
+    hidden: i64,
+    /// The recurrence weights, transposed: every gate's, or where the last
+    /// reads a state of its own, the others' and then its.
+    weights: List<String>,
+    /// The recurrence bias of the last of `weights`, where it joins the product.
+    bias: Option<String>,
+    /// What the cell state adds to the input, output and forget gates.
+    peepholes: List<String>,
+    activations: List<Activation>,
+    clip: Option<f32>,
+}
+
+impl Layer {
+    fn of(decomposed: &mut Decomposed, kind: Kind) -> Result<Layer, String> {
+        let site = decomposed.node.site();
+        let backward: List<bool> = match decomposed.string_attr("direction")? {
+            // `GRU`'s form at opset 1 spells its default without the first `r`.
+            "forward" | "foward" => [false],
+            "reverse" => [true],
+            "bidirectional" => [false, true],
+            other => {
+                return Result::Err(`${site}: direction ${other} is not forward, reverse or bidirectional`);
+            },
+        };
+        for let index of 0..<3 {
+            decomposed.ranked(index, 3)?;
+        }
+        let hidden = if decomposed.attr("hidden_size") matches { Some(_) } {
+            decomposed.count_attr("hidden_size")?;
+        } else {
+            decomposed.known_extent(2, 2)?;
+        };
+        let clip = if decomposed.attr("clip") matches { Some(_) } {
+            Option::Some(decomposed.float_attr("clip")?);
+        } else {
+            null;
+        };
+        let batchwise = decomposed.since >= 14 && decomposed.int_attr("layout")? != 0;
+        // It says whether `Y` may be left out, which its name says too.
+        decomposed.attr("output_sequence");
+        let layer = Layer {
+            kind,
+            hidden,
+            backward,
+            activations: activations(decomposed, &kind.activations, backward.len())?,
+            clip,
+            batchwise,
+        };
+        layer.shaped(decomposed)?;
+        return Result::Ok(layer);
+    }
+
+    /// Owes that each operand has the shape the node's hidden size, directions
+    /// and gates say.
+    fn shaped(&self, decomposed: &mut Decomposed) -> Result<(), String> {
+        let directions = Poly::constant(self.backward.len() as i64);
+        let of_hidden = |times: i32| Poly::constant(self.hidden * times as i64);
+        let batch = if self.batchwise { 0 } else { 1 };
+        for let index of [1, 2] as List<i32> {
+            decomposed.extent_is([index, 0], &directions)?;
+            decomposed.extent_is([index, 1], &of_hidden(self.kind.gates))?;
+        }
+        decomposed.fitted([1, 2], [0, 2], _::Equal)?;
+        decomposed.extent_is([2, 2], &of_hidden(1))?;
+        for let [index, times] of [
+            [3, 2 * self.kind.gates],
+            [PEEPHOLES, 3],
+        ] as List<[i32, i32]> {
+            if decomposed.node.has_operand(index) {
+                decomposed.ranked(index, 2)?;
+                decomposed.extent_is([index, 0], &directions)?;
+                decomposed.extent_is([index, 1], &of_hidden(times))?;
+            }
+        }
+        if decomposed.node.has_operand(LENGTHS) {
+            decomposed.ranked(LENGTHS, 1)?;
+            decomposed.fitted([LENGTHS, 0], [0, batch], _::Equal)?;
+        }
+        for let index of INITIAL..<INITIAL + self.kind.states {
+            if decomposed.node.has_operand(index) {
+                decomposed.ranked(index, 3)?;
+                decomposed.extent_is([index, 1 - batch], &directions)?;
+                decomposed.fitted([index, batch], [0, batch], _::Equal)?;
+                decomposed.extent_is([index, 2], &of_hidden(1))?;
+            }
+        }
+        return Result::Ok(());
+    }
+
+    /// The body: each direction a scan of the sequence, whose step `step`
+    /// writes from what the input adds to each gate and the states before it.
+    /// Past a row's length its state stays, and its output is 0.
+    fn written(
+        &self,
+        decomposed: &Decomposed,
+        body: &mut FunctionBody,
+        step: &fn(&mut FunctionBody, &Cell, String, List<String>) -> List<String>,
+    ) -> Result<(), String> {
+        let node = decomposed.node;
+        let x = if self.batchwise { body.moved(&node.inputs[0], 3, 1, 0) } else { node.inputs[0] };
+        let lengths: Option<String> = if node.has_operand(LENGTHS) {
+            Option::Some(body.cast_to(node.inputs[LENGTHS], ElementKind::I64));
+        } else {
+            null;
+        };
+        let mut masks: List<String> = [];
+        if let Some(l) = &lengths {
+            let rows = body.binary(_::Unsqueeze, l, &body.ints([0, 2]));
+            masks.push(body.binary(_::Less, &body.positions_along(&x, 0, 3), &rows));
+        }
+        let turned = |body: &mut FunctionBody, x: &String| match &lengths {
+            Some(l) => body.reversed_within(x, l, [1, 0]),
+            null => body.reversed(x, 0),
+        };
+        let stacks = if node.has_output(0) { 1 } else { 0 };
+        // Each output's directions.
+        let mut given = List::<List<String>>::filled(1 + self.kind.states, []);
+        for let [d, backward] of self.backward.into_iter().enumerate() {
+            let [cell, sums] = self.cell(&node, body, d, &x);
+            let mut sequences: List<String> = [if backward { turned(body, &sums) } else { sums }];
+            sequences.extend(&masks);
+            let scanned = body.scanned(self.initial(&node, body, d, &x), sequences, stacks, &|inner, states, slices| {
+                let next = step(inner, &cell, slices[0], states);
+                let mut returned: List<String> = [];
+                for let [s, value] of next.into_iter().enumerate() {
+                    returned.push(masked(inner, &slices, &value, &states[s]));
+                }
+                if stacks > 0 {
+                    returned.push(masked(inner, &slices, &next[0], &inner.constant(0.0)));
+                }
+                return returned;
+            });
+            for let s of 0..<self.kind.states {
+                given[1 + s].push(body.binary(_::Unsqueeze, &scanned[s], &body.ints(
+                    [if self.batchwise { 1 } else { 0 }],
+                )));
+            }
+            if stacks > 0 {
+                let stack = &scanned[self.kind.states];
+                let outputs = if backward { turned(body, stack) } else { *stack };
+                given[0].push(if self.batchwise {
+                    body.binary(_::Unsqueeze, &body.moved(&outputs, 3, 1, 0), &body.ints([2]));
+                } else {
+                    body.binary(_::Unsqueeze, &outputs, &body.ints([1]));
+                });
+            }
+        }
+        let axes: [i64, i64] = if self.batchwise { [2, 1] } else { [1, 0] };
+        for let [i, directions] of given.into_iter().enumerate() {
+            if node.has_output(i) {
+                let axis = if i == 0 { axes.0 } else { axes.1 };
+                let joined = body.node(_::Concat, directions, [int_holder("axis", axis)]);
+                body.output_to(_::Identity, [joined], node.outputs[i]);
+            }
+        }
+        return Result::Ok(());
+    }
+
+    /// Direction `d`'s weights as a step reads them, and what the input adds to
+    /// each gate at every step: `x` by the input weights, and the biases.
+    fn cell(&self, node: &Node, body: &mut FunctionBody, d: i32, x: &String) -> [Cell, String] {
+        let of_direction = |body: &mut FunctionBody, index: i32| body.element(&node.inputs[index], d);
+        let input = body.permuted(&of_direction(body, 1), [1, 0]);
+        let recurrence = body.permuted(&of_direction(body, 2), [1, 0]);
+        let mut cell = Cell {
+            hidden: self.hidden,
+            weights: [recurrence],
+            bias: null,
+            peepholes: [],
+            activations: self.activations[d * self.kind.activations.len()..<(d + 1) * self.kind.activations.len()].to_list(),
+            clip: self.clip,
+        };
+        let gates = self.kind.gates;
+        if self.kind.hidden_apart {
+            cell.weights = [
+                cell.gates(body, &recurrence, 0, gates - 1),
+                cell.gates(body, &recurrence, gates - 1, gates),
+            ];
+        }
+        let mut sums = body.binary(_::MatMul, x, &input);
+        if node.has_operand(3) {
+            let biases = body.binary(_::Reshape, &of_direction(body, 3), &body.ints([2, gates as i64 * self.hidden]));
+            sums = body.binary(_::Add, &sums, &body.element(&biases, 0));
+            let own = body.element(&biases, 1);
+            if self.kind.bias_apart {
+                let last = (gates - 1) as i64 * self.hidden;
+                cell.bias = Option::Some(body.sliced(&own, 0, last, i64::MAX));
+                let others = body.sliced(&own, 0, 0, last);
+                sums = body.binary(_::Add, &sums, &body.resized(&others, 0, [0, self.hidden], &body.constant(0.0)));
+            } else {
+                sums = body.binary(_::Add, &sums, &own);
+            }
+        }
+        if node.has_operand(PEEPHOLES) {
+            let peepholes = body.binary(_::Reshape, &of_direction(body, PEEPHOLES), &body.ints([3, self.hidden]));
+            for let gate of 0..<3 {
+                cell.peepholes.push(body.element(&peepholes, gate));
+            }
+        }
+        return [cell, sums];
+    }
+
+    /// Direction `d`'s states before the first step, 0 where the node gives
+    /// none.
+    fn initial(&self, node: &Node, body: &mut FunctionBody, d: i32, x: &String) -> List<String> {
+        let mut states: List<String> = [];
+        for let s of 0..<self.kind.states {
+            let index = INITIAL + s;
+            states.push(if node.has_operand(index) {
+                let axis: i64 = if self.batchwise { 1 } else { 0 };
+                body.node(_::Gather, [node.inputs[index], body.whole(d as i64)], [int_holder("axis", axis)]);
+            } else {
+                let extents = body.joined([
+                    body.extents(x, 1, Option::Some(2)),
+                    body.ints([self.hidden]),
+                ]);
+                body.binary(_::Expand, &body.constant(0.0), &extents);
+            });
+        }
+        return states;
+    }
+}
+
+impl Cell {
+    /// Gates `from` up to `to` of `x`, which holds every gate's along its last
+    /// axis, its second.
+    fn gates(&self, body: &mut FunctionBody, x: &String, from: i32, to: i32) -> String {
+        return body.sliced(x, 1, from as i64 * self.hidden, to as i64 * self.hidden);
+    }
+
+    /// What the state `h` adds to each gate through weight `part`.
+    fn recurred(&self, step: &mut FunctionBody, h: &String, part: i32) -> String {
+        let product = step.binary(_::MatMul, h, &self.weights[part]);
+        if part == self.weights.len() - 1 && let Some(b) = &self.bias {
+            return step.binary(_::Add, &product, b);
+        }
+        return product;
+    }
+
+    /// `x` clipped, then through activation `k`.
+    fn activated(&self, step: &mut FunctionBody, k: i32, x: &String) -> String {
+        let within = match self.clip {
+            Some(c) => step.binary(_::Min, &step.binary(_::Max, x, &step.constant(-c)), &step.constant(c)),
+            null => *x,
+        };
+        return self.activations[k].applied(step, &within);
+    }
+
+    /// `LSTM`'s gate `gate` of `sums`, read at the cell state `c` through its
+    /// peephole.
+    fn peeped(&self, step: &mut FunctionBody, sums: &String, gate: i32, c: &String) -> String {
+        let mut sum = self.gates(step, sums, gate, gate + 1);
+        if !self.peepholes.is_empty() {
+            sum = step.binary(_::Add, &sum, &step.binary(_::Mul, &self.peepholes[gate], c));
+        }
+        return self.activated(step, 0, &sum);
+    }
+}
+
+impl Activation {
+    fn applied(&self, body: &mut FunctionBody, x: &String) -> String {
+        let scaled = |body: &mut FunctionBody, x: &String| body.binary(
+            _::Mul,
+            &body.constant(self.alpha.unwrap()),
+            x,
+        );
+        return match self.name {
+            "Affine" => body.binary(_::Add, &scaled(body, x), &body.constant(self.beta.unwrap())),
+            "ScaledTanh" => {
+                let inner = body.binary(_::Mul, &body.constant(self.beta.unwrap()), x);
+                scaled(body, &body.unary(_::Tanh, &inner));
+            },
+            // "x if x >= alpha else 0", where the operator is 0 at alpha.
+            "ThresholdedRelu" => {
+                let alpha = body.constant(given_or_default(self.alpha, _::ThresholdedRelu, "alpha"));
+                body.node(_::Where, [
+                    body.binary(_::Less, x, &alpha),
+                    body.constant(0.0),
+                    *x,
+                ], []);
+            },
+            "Elu" => body.elu(x, given_or_default(self.alpha, _::Elu, "alpha")),
+            "Softsign" => body.softsign(x),
+            "Softplus" => body.softplus(x),
+            _ => named_activation(body, x, &self.name, [self.alpha, self.beta]).unwrap(),
+        };
+    }
+}
+
+/// Each activation a recurrence may name, and whether it reads an alpha and a
+/// beta. `Affine` and `ScaledTanh` have no operator to take a default from.
+global ACTIVATIONS: List<[String, bool, bool]> = [
+    ["Relu", false, false],
+    ["Tanh", false, false],
+    ["Sigmoid", false, false],
+    ["Affine", true, true],
+    ["LeakyRelu", true, false],
+    ["ThresholdedRelu", true, false],
+    ["ScaledTanh", true, true],
+    ["HardSigmoid", true, true],
+    ["Elu", true, false],
+    ["Softsign", false, false],
+    ["Softplus", false, false],
+];
+
+/// The activations the node names for each of `directions`, or `defaults` for
+/// each. "The values are consumed in the order of activation functions": each
+/// takes the next alpha and the next beta where it reads one.
+fn activations(
+    decomposed: &mut Decomposed,
+    defaults: &List<String>,
+    directions: i32,
+) -> Result<List<Activation>, String> {
+    let site = decomposed.node.site();
+    let mut names: List<String> = [];
+    if decomposed.attr("activations") matches { Some(_) } {
+        names = decomposed.strings_attr("activations")?;
+        if names.len() != defaults.len() * directions {
+            return Result::Err(
+                `${site}: activations names ${names.len()}, and the node applies ${defaults.len() * directions}`,
+            );
+        }
+    } else {
+        for let _ of 0..<directions {
+            names.extend(defaults);
+        }
+    }
+    let mut listed = |name: String| -> Result<List<f32>, String> {
+        return if decomposed.attr(name) matches { Some(_) } { decomposed.floats_attr(name) } else { Result::Ok([]) };
+    };
+    let mut alphas = listed("activation_alpha")?.into_iter();
+    let mut betas = listed("activation_beta")?.into_iter();
+    let mut applied: List<Activation> = [];
+    for let name of names {
+        let Some([_, alpha, beta]) = ACTIVATIONS.into_iter().find(&|a| a.0 == name) else {
+            return Result::Err(`${site}: activation ${name} is not one a recurrence defines`);
+        };
+        let activation = Activation {
+            name,
+            alpha: if alpha { alphas.next() } else { null },
+            beta: if beta { betas.next() } else { null },
+        };
+        let stated = activation.alpha matches { Some(_) } && activation.beta matches { Some(_) };
+        if name matches { "Affine" | "ScaledTanh" } && !stated {
+            return Result::Err(`${site}: ${name} is given no alpha and beta, and has no default for them`);
+        }
+        applied.push(activation);
+    }
+    return Result::Ok(applied);
+}
+
+/// `value` where the step lies within a row's length, which the second of
+/// `slices` says where there are lengths, and `held` past it.
+fn masked(step: &mut FunctionBody, slices: &List<String>, value: &String, held: &String) -> String {
+    if slices.len() == 1 {
+        return *value;
+    }
+    return step.node(_::Where, [slices[1], *value, *held], []);
+}
+
+/// Where the node gives each row's length, the first of its initial states, and
+/// `LSTM`'s peepholes.
+global LENGTHS: i32 = 4;
+global INITIAL: i32 = 5;
+global PEEPHOLES: i32 = 7;

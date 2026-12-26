@@ -369,6 +369,11 @@ impl Attr {
         return Result::Ok(self.values);
     }
 
+    /// Every value read as a string.
+    pub fn strings(&self) -> Result<List<String>, AttrError> {
+        return self.texts(true, "strings");
+    }
+
     /// The graph an operator runs, which reads its weights from the graph
     /// around it.
     pub fn subgraph(&self) -> Result<Graph<Node>, AttrError> {
@@ -571,6 +576,11 @@ impl Node {
     /// `int_attr` for a string attribute.
     pub fn string_attr(&self, name: String) -> Result<String, AttrError> {
         return self.attr_at(name, null)?.string();
+    }
+
+    /// `int_attr` for a list of strings.
+    pub fn strings_attr(&self, name: String) -> Result<List<String>, AttrError> {
+        return self.attr_at(name, null)?.strings();
     }
 
     /// `int_attr` for a graph the operator runs.
