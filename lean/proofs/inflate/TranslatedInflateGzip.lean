@@ -907,6 +907,94 @@ def TextStep (K : Bool) (w : «core:deflate/GzipHeader») (upd : «core:deflate/
   | none, w' => w' = w
   | some n, w' => if K then ∃ s, w' = upd w s ∧ TextAgrees s (some n) else w' = w
 
+abbrev GH := «core:deflate/GzipHeader»
+
+theorem TextStep.keep {K : Bool} {w : GH} {upd : GH → Str → GH} {v : Option ByteArray} {w' : GH}
+    (h : TextStep K w upd v w') {β : Type} (π : GH → β) (hπ : ∀ w s, π (upd w s) = π w) : π w' = π w := by
+  cases v with
+  | none => simp only [TextStep] at h; rw [h]
+  | some n =>
+    simp only [TextStep] at h
+    split at h
+    · obtain ⟨s, rfl, -⟩ := h; exact hπ _ _
+    · rw [h]
+
+theorem TextStep.agrees {w : GH} {upd : GH → Str → GH} {v : Option ByteArray} {w' : GH}
+    (h : TextStep true w upd v w') (π : GH → Str) (hπ : ∀ w s, π (upd w s) = s) (h0 : (π w).used = 0) :
+    TextAgrees (π w') v := by
+  cases v with
+  | none => simp only [TextStep] at h; rw [h]; exact h0
+  | some n =>
+    simp only [TextStep, ↓reduceIte] at h
+    obtain ⟨s, rfl, hs⟩ := h
+    rw [hπ]; exact hs
+
+/-- `w` holds what the spec read of the header `h`. -/
+def HeaderAgrees (w : GH) (h : GzipHeader) : Prop :=
+  w.text = h.text ∧ w.hcrc = h.hcrc ∧ w.time = h.mtime ∧ w.os = Int32.ofNat h.os ∧
+    HoldsBytes w.extra.repr w.extra.used (h.extra.getD .empty) ∧ TextAgrees w.name h.name ∧
+    TextAgrees w.comment h.comment
+
+/-- The header a stream holds once it has read `h`: `h` where it keeps one,
+else the header it started with. -/
+def HdrW (K : Bool) (w0 w : GH) (h : GzipHeader) : Prop := (K = true → HeaderAgrees w h) ∧ (K = false → w = w0)
+
+def nameUpd (w : GH) (s : Str) : GH := { w with name := s }
+def commentUpd (w : GH) (s : Str) : GH := { w with comment := s }
+
+theorem u8_bit (x c : UInt8) : (x &&& c != 0) = (x.toNat &&& c.toNat != 0) := by
+  rw [u8_and_ne]
+  by_cases h : x.toNat &&& c.toNat = 0 <;> simp [h]
+
+/-- The header a stream ends with agrees with the spec's, field by field. -/
+theorem hdr_agrees (data : ByteArray) (t : Nat) (z0 : IS)
+    (hw0 : z0.keeps_header = true → z0.header.extra.used = 0 ∧ z0.header.name.used = 0 ∧ z0.header.comment.used = 0)
+    {v1 v2 v3 : Option ByteArray} {w2 w3 : GH}
+    (hT2 : TextStep z0.keeps_header (withExtra z0.keeps_header (hdr1 data t z0) v1) nameUpd v2 w2)
+    (hT3 : TextStep z0.keeps_header w2 commentUpd v3 w3) :
+    HdrW z0.keeps_header z0.header w3 (hdrOf data t data[t + 3]!.toNat v1 v2 v3) := by
+  cases hK : z0.keeps_header
+  · rw [hK] at hT2 hT3
+    refine ⟨fun h => (nomatch h), fun _ => ?_⟩
+    have e1 : withExtra false (hdr1 data t z0) v1 = z0.header := by
+      cases v1 <;> simp [withExtra, hdr1, hK]
+    have e2 : w2 = z0.header := by rw [← e1]; cases v2 <;> simpa [TextStep] using hT2
+    rw [e2] at hT3
+    cases v3 <;> simpa [TextStep] using hT3
+  · rw [hK] at hT2 hT3
+    obtain ⟨hx0, hn0, hc0⟩ := hw0 hK
+    refine ⟨fun _ => ?_, fun h => (nomatch h)⟩
+    have k3 : ∀ {β} (π : GH → β), (∀ w s, π (commentUpd w s) = π w) → (∀ w s, π (nameUpd w s) = π w) →
+        π w3 = π (withExtra true (hdr1 data t z0) v1) := fun π h3 h2 =>
+      (hT3.keep π h3).trans (hT2.keep π h2)
+    have hw1 : ∀ {β} (π : GH → β), (∀ w l, π { w with extra := l } = π w) →
+        π (withExtra true (hdr1 data t z0) v1) = π (hdr1 data t z0) := fun π h => by
+      cases v1 <;> simp [withExtra, h]
+    have hh : hdr1 data t z0 = withTime data (withFlags z0.header true data[t + 3]!) (t + 4) := by
+      simp [hdr1, hK]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [k3 (·.text) (fun _ _ => rfl) (fun _ _ => rfl), hw1 (·.text) (fun _ _ => rfl), hh]
+      exact u8_bit _ 1
+    · rw [k3 (·.hcrc) (fun _ _ => rfl) (fun _ _ => rfl), hw1 (·.hcrc) (fun _ _ => rfl), hh]
+      exact u8_bit _ 2
+    · rw [k3 (·.time) (fun _ _ => rfl) (fun _ _ => rfl), hw1 (·.time) (fun _ _ => rfl), hh]
+      simp only [withTime, hdrOf, le32At, lev_four, get!_eq, Nat.toUInt32]
+    · rw [k3 (·.os) (fun _ _ => rfl) (fun _ _ => rfl), hw1 (·.os) (fun _ _ => rfl), hh]
+      simp only [withTime, hdrOf, get!_eq, show t + 4 + 5 = t + 9 by omega]
+    · rw [k3 (·.extra) (fun _ _ => rfl) (fun _ _ => rfl)]
+      cases v1 with
+      | none =>
+        simp only [withExtra, hh, withTime, withFlags, ↓reduceIte, hdrOf, Option.getD_none]
+        exact ⟨hx0, Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+      | some d => simpa [withExtra, hdrOf] using holds_self d
+    · rw [hT3.keep (·.name) (fun _ _ => rfl)]
+      refine hT2.agrees (·.name) (fun _ _ => rfl) ?_
+      rw [hw1 (·.name) (fun _ _ => rfl), hh]
+      exact hn0
+    · refine hT3.agrees (·.comment) (fun _ _ => rfl) ?_
+      rw [hT2.keep (·.comment) (fun _ _ => rfl), hw1 (·.comment) (fun _ _ => rfl), hh]
+      exact hc0
+
 section
 variable {input : Input} {data : ByteArray} {Pi F : Nat}
 
