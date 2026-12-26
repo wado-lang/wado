@@ -52,6 +52,15 @@ struct T {
     values: Option<Elements>,
 }
 
+impl T {
+    /// The elements a case feeds it.
+    fn fed(&self) -> Elements {
+        self.values
+            .clone()
+            .unwrap_or_else(|| Elements::Float(halves(count(&self.dims))))
+    }
+}
+
 /// A tensor's elements: a float's as the f64 that holds every f32 and f16
 /// exactly, and an integer's or a bool's exactly.
 #[derive(Clone)]
@@ -162,8 +171,9 @@ struct Spec {
     /// How far a device may sit from the output, where the order it sums in
     /// moves it past the conformance tests' `TOLERANCE`.
     summed_within: Option<f32>,
-    /// Whether how a sum rounds decides if the output is a NaN, so no device is
-    /// held to it.
+    /// Whether how a device rounds decides what the case computes past any
+    /// tolerance, such as a NaN or a truncated element, so no device is held to
+    /// it.
     rounding_decides: bool,
     /// The bytes of experts the pools hold, as an `i64` in Wado, where they do
     /// not hold every one.
@@ -187,24 +197,28 @@ impl Device {
         }
     }
 
-    /// How far the device's specification lets it sit from what `node` computes
-    /// over the inputs the cases feed, where that is past the conformance
-    /// tests' `TOLERANCE`.
-    fn admitted(self, node: &Node) -> Option<f32> {
+    /// How far the device's specification lets it sit from what `node` of `case`
+    /// computes over the inputs the case feeds, where that is past the
+    /// conformance tests' `TOLERANCE`.
+    fn admitted(self, node: &Node, case: &Spec) -> Option<f32> {
         match self {
             // StableHLO bounds no error, so XLA is held to `TOLERANCE`.
             Device::Pjrt => None,
-            Device::WebGpu => wgsl_admits(node),
+            Device::WebGpu => wgsl_admits(node, case),
         }
     }
 }
 
 /// `Device::admitted` by WGSL's accuracy of its built-in functions.
-fn wgsl_admits(node: &Node) -> Option<f32> {
+fn wgsl_admits(node: &Node, case: &Spec) -> Option<f32> {
     match node.op.as_str() {
         // An absolute 2^-11 for `sin` and `cos`, and 4096 ULP for `atan`, which
-        // `asin` and `acos` inherit.
-        "Sin" | "Cos" | "Atan" | "Asin" | "Acos" => Some(5e-4),
+        // `asin` and `acos` inherit. A window weighs its cosines by less than 1.
+        "Sin" | "Cos" | "Atan" | "Asin" | "Acos" | "HannWindow" | "HammingWindow"
+        | "BlackmanWindow" => Some(5e-4),
+        // Each element fed is turned by a `cos` and a `sin`, twice where Loam
+        // splits the transform.
+        "DFT" | "STFT" => Some(1e-3 * case.magnitude_fed() as f32),
         // `sin / cos`, which the cases feed 1.5, where `cos` is 0.07.
         "Tan" => Some(8e-3),
         // An absolute 1e-5 for `tanh`, which `Mish` multiplies by up to 3. The
@@ -296,9 +310,17 @@ impl Spec {
     fn tolerance_on(&self, device: Device) -> Option<f32> {
         self.nodes
             .iter()
-            .filter_map(|n| device.admitted(n))
+            .filter_map(|n| device.admitted(n, self))
             .chain(self.summed_within)
             .reduce(f32::max)
+    }
+    /// The sum of what the inputs hold, each element without its sign.
+    fn magnitude_fed(&self) -> f64 {
+        self.inputs
+            .iter()
+            .flat_map(|(_, t)| t.fed().floats().to_vec())
+            .map(f64::abs)
+            .sum()
     }
     /// Whether the specification of `device` settles what the case computes.
     /// WGSL lets a shader assume that no operand is a NaN.
@@ -3709,10 +3731,7 @@ fn write_case(environment: &Environment, dir: &Path, name: &str, c: &Spec) {
     let mut feeds = Vec::new();
     let mut given = c.inits.clone();
     for (i, t) in &c.inputs {
-        let values = t
-            .values
-            .clone()
-            .unwrap_or_else(|| Elements::Float(halves(count(&t.dims))));
+        let values = t.fed();
         feeds.push((i.clone(), feed(t.ty, &t.dims, &values)));
         write_line(&mut lines, &format!("input {i}"), t.ty, &t.dims, &values);
         given.push((
