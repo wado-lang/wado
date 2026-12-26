@@ -21,7 +21,7 @@
 use super::context::{DEFINED_FUNC_BASE, WirContext};
 use crate::hashmap::IndexMap;
 use crate::name::{
-    EXTERN_IMPORT_MODULE, ExternHostQuery, MangledName, callback_wrapper_name, global_name,
+    EXTERN_IMPORT_MODULE, ExternHostQuery, callback_wrapper_name, global_name,
     host_call_wrapper_name, is_cm_callback_func_name, suspension_wrapper_name,
 };
 use crate::tir::GlobalRole;
@@ -44,7 +44,7 @@ enum Slots {
 
 /// Send what crosses between a task and the host through its wrapper. A program
 /// with no handler slot has nothing to keep, and crosses as it is.
-pub fn suspend_with_handlers(ctx: &mut WirContext<'_>) {
+pub fn keep_handlers_per_task(ctx: &mut WirContext<'_>) {
     let slots: Vec<WirGlobal> = ctx
         .package
         .globals
@@ -66,21 +66,16 @@ pub fn suspend_with_handlers(ctx: &mut WirContext<'_>) {
         Slots::EmptyDuring
     };
     let body_count = ctx.functions.len();
-    let mut wrappers = IndexMap::default();
-    for (import, type_id) in suspending_imports(ctx) {
-        let name = suspension_wrapper_name(import.fq());
-        let wrapper = register_wrapper(ctx, &import, type_id, name, &slots, during_wait);
-        wrappers.insert(import.index(), wrapper);
-    }
-
     let callbacks = callback_exports(ctx);
-    if !callbacks.is_empty() {
-        for (import, type_id) in web_imports(ctx) {
-            let name = host_call_wrapper_name(import.fq());
-            let wrapper =
-                register_wrapper(ctx, &import, type_id, name, &slots, Slots::FilledDuring);
-            wrappers.insert(import.index(), wrapper);
-        }
+    let mut wrappers = IndexMap::default();
+    for (import, type_id, crossing) in crossing_imports(ctx) {
+        let (name, around) = match crossing {
+            Crossing::Suspends => (suspension_wrapper_name(import.fq()), during_wait),
+            Crossing::MayCallBack if callbacks.is_empty() => continue,
+            Crossing::MayCallBack => (host_call_wrapper_name(import.fq()), Slots::FilledDuring),
+        };
+        let wrapper = register_wrapper(ctx, &import, type_id, name, &slots, around);
+        wrappers.insert(import.index(), wrapper);
     }
     // Emptying them would take a waiting task's handlers from the dependency.
     if !answers_while_waiting {
@@ -104,52 +99,47 @@ pub fn suspend_with_handlers(ctx: &mut WirContext<'_>) {
     }
 }
 
-/// Each function import, with the module and the field it names.
-fn function_imports<'a>(
-    ctx: &'a WirContext<'_>,
-) -> impl Iterator<Item = (WirFuncId, &'a WirTypeId, &'a str, &'a str)> {
-    ctx.imports.iter().filter_map(|import| match &import.desc {
-        WirImportDesc::Func { type_id, name } => Some((
-            ctx.func_map[&MangledName::new(name.fq.clone())].clone(),
-            type_id,
-            import.module.as_str(),
-            import.field.as_str(),
-        )),
-        WirImportDesc::Memory { .. } => None,
-    })
+/// What the host may run before an import returns.
+enum Crossing {
+    /// Any task: the caller waits.
+    Suspends,
+    /// A callback, as a web import has the page run a listener.
+    MayCallBack,
 }
 
-fn suspending_imports(ctx: &WirContext<'_>) -> Vec<(WirFuncId, WirTypeId)> {
-    let promise_wait = ExternHostQuery::PromiseWait.import_name();
-    let canonicals: Vec<u32> = ctx
+/// The imports the host may run the program during a call of.
+fn crossing_imports(ctx: &WirContext<'_>) -> Vec<(WirFuncId, WirTypeId, Crossing)> {
+    let suspending: Vec<&WirFuncId> = ctx
         .needed_canonicals
         .iter()
         .filter(|(intrinsic, _)| intrinsic.suspends())
-        .map(|(_, import)| import.index())
+        .map(|(_, import)| import)
         .collect();
-    function_imports(ctx)
-        .filter(|(import, _, module, field)| {
-            canonicals.contains(&import.index())
-                || (*module == EXTERN_IMPORT_MODULE && *field == promise_wait)
+    let promise_wait = ExternHostQuery::PromiseWait.import_name();
+    let runs_nothing =
+        [ExternHostQuery::ClassOf, ExternHostQuery::Same].map(ExternHostQuery::import_name);
+    ctx.imports
+        .iter()
+        .filter_map(|import| {
+            let WirImportDesc::Func { type_id, name } = &import.desc else {
+                return None;
+            };
+            let func_id = &ctx.import_func_map[&name.fq];
+            let crossing = if import.module == EXTERN_IMPORT_MODULE {
+                if import.field == promise_wait {
+                    Crossing::Suspends
+                } else if runs_nothing.contains(&import.field) {
+                    return None;
+                } else {
+                    Crossing::MayCallBack
+                }
+            } else if suspending.contains(&func_id) {
+                Crossing::Suspends
+            } else {
+                return None;
+            };
+            Some((func_id.clone(), type_id.clone(), crossing))
         })
-        .map(|(import, type_id, ..)| (import, type_id.clone()))
-        .collect()
-}
-
-/// The web imports, any of which may have the page run a listener before it
-/// returns. What the guest asks of its own objects has none run.
-fn web_imports(ctx: &WirContext<'_>) -> Vec<(WirFuncId, WirTypeId)> {
-    let queries = [
-        ExternHostQuery::ClassOf,
-        ExternHostQuery::Same,
-        ExternHostQuery::PromiseWait,
-    ]
-    .map(ExternHostQuery::import_name);
-    function_imports(ctx)
-        .filter(|(_, _, module, field)| {
-            *module == EXTERN_IMPORT_MODULE && !queries.iter().any(|query| query == field)
-        })
-        .map(|(import, type_id, ..)| (import, type_id.clone()))
         .collect()
 }
 

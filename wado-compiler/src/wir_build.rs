@@ -81,7 +81,7 @@ pub fn build_wir_package(package: &NirPackage) -> WirPackage {
     translate::translate_function_bodies(&mut ctx);
 
     // Step 3.5: Have each task keep its own effect handlers
-    task_handlers::suspend_with_handlers(&mut ctx);
+    task_handlers::keep_handlers_per_task(&mut ctx);
 
     // Step 4: Build the final WirPackage
     let mut wir = ctx.into_wir_package();
