@@ -232,7 +232,7 @@ struct Reach {
     /// The function called, whose own reach the call's includes.
     callee: Option<AstId>,
     /// What the callee's type declares, standing for its reach where no body
-    /// was walked: a function value, or a host binding.
+    /// was walked: a function value, a host binding, or a served module's.
     declared: Vec<EffectRef>,
     /// What the callee's effect parameters stood for at the call, which its
     /// body reaches under the parameter's name alone.
