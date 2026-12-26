@@ -43,11 +43,7 @@ internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
         k.tensor = body.node(_::Concat, [node.inputs[4], k.tensor], along);
         v.tensor = body.node(_::Concat, [node.inputs[5], v.tensor], along);
     }
-    for let [i, present] of ([k.tensor, v.tensor] as List<String>).into_iter().enumerate() {
-        if node.has_output(i + 1) {
-            body.output_to(_::Identity, [present], node.outputs[i + 1]);
-        }
-    }
+    body.outputs_after(&node, [k.tensor, v.tensor]);
 
     body.computes_in(ElementKind::F32);
     // "Default value is `1/sqrt(head_size)`."

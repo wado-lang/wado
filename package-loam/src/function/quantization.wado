@@ -26,13 +26,7 @@ internal fn quantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody
     }
     // "The type of `y_scale` determines the precision of the division operation
     // between `x` and `y_scale`, unless the `precision` attribute is specified."
-    let precision = match element_named(decomposed, "precision", 23)? {
-        Some(p) => p,
-        null => element_of(decomposed, 1)?,
-    };
-    if !precision.is_float() {
-        return Result::Err(`${site}: it divides in ${precision}, which is no float`);
-    }
+    let precision = real_element(decomposed, "precision")?;
     body.computes_in(ElementKind::F32);
     let placed = Placed::of(decomposed)?;
     let scale = placed.parameter(decomposed, body, 1)?;
@@ -51,14 +45,7 @@ internal fn quantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody
 /// type also determines the precision of the multiplication operation."
 internal fn dequantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let site = node.site();
-    let to = match element_named(decomposed, "output_dtype", 23)? {
-        Some(o) => o,
-        null => element_of(decomposed, 1)?,
-    };
-    if !to.is_float() {
-        return Result::Err(`${site}: the output is ${to}, which is no float`);
-    }
+    let to = real_element(decomposed, "output_dtype")?;
     let from = element_of(decomposed, 0)?;
     // "In the case of dequantizing `int32`, there's no zero point (zero point is
     // supposed to be 0)."
@@ -97,12 +84,7 @@ internal fn dynamic_quantize_linear(decomposed: &mut Decomposed, body: &mut Func
     // "intermediate_zero_point = qmin - min(x)/y_scale".
     let intermediate = body.binary(_::Sub, &zero, &body.binary(_::Div, &least, &scale));
     let zero_point = quantized(body, &intermediate, null, ElementKind::U8);
-    if node.has_output(1) {
-        body.output_to(_::Identity, [scale], node.outputs[1]);
-    }
-    if node.has_output(2) {
-        body.output_to(_::Identity, [zero_point], node.outputs[2]);
-    }
+    body.outputs_after(&node, [scale, zero_point]);
     if node.has_output(0) {
         let quotient = body.binary(_::Div, &x, &scale);
         let y = quantized(body, &quotient, Option::Some(zero_point), ElementKind::U8);
@@ -489,6 +471,19 @@ fn byte_of(decomposed: &Decomposed, index: i32) -> Result<ElementKind, String> {
     if !is_byte(element) {
         let node = decomposed.node;
         return Result::Err(`${node.site()}: operand ${node.inputs[index]} is ${element}, where Loam takes u8 or i8`);
+    }
+    return Result::Ok(element);
+}
+
+/// The float a real value is computed in: the one the attribute `name` numbers,
+/// from opset 23 on, or the scale's where none does.
+fn real_element(decomposed: &mut Decomposed, name: String) -> Result<ElementKind, String> {
+    let element = match element_named(decomposed, name, 23)? {
+        Some(e) => e,
+        null => element_of(decomposed, 1)?,
+    };
+    if !element.is_float() {
+        return Result::Err(`${decomposed.node.site()}: it computes in ${element}, which is no float`);
     }
     return Result::Ok(element);
 }
