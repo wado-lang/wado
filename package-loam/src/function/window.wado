@@ -142,7 +142,7 @@ internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut Funct
     let activation = decomposed.string_attr("activation")?;
     // "`z / (1 + exp(-z))` elementwise for 'silu' and its alias 'swish'."
     if activation matches { "silu" | "swish" } {
-        z = body.binary(_::Mul, &z, &body.unary(_::Sigmoid, &z));
+        z = body.silu(&z);
     } else if activation != "none" {
         return Result::Err(`${site}: activation ${activation} is none of none, silu and swish`);
     }

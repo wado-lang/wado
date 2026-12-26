@@ -361,6 +361,11 @@ impl FunctionBody {
         return self.unary(_::Relu, &self.binary(_::Min, &line, &self.constant(1.0)));
     }
 
+    /// `x * sigmoid(x)`.
+    internal fn silu(&mut self, x: &String) -> String {
+        return self.binary(_::Mul, x, &self.unary(_::Sigmoid, x));
+    }
+
     /// `ln(exp(x) + 1)`, as `max(x, 0) + ln(exp(-|x|) + 1)`: the same value,
     /// whose `exp` stays finite where `exp(x)` would overflow to infinity.
     internal fn softplus(&mut self, x: &String) -> String {

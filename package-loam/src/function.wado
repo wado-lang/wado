@@ -7,7 +7,7 @@ use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
 use { det, einsum, grouped_mat_mul } from "./function/algebra.wado";
-use { attention, rotary_embedding } from "./function/attention.wado";
+use { attention, contrib_rotary_embedding, rotary_embedding } from "./function/attention.wado";
 use {
     activation,
     bit_shift,
@@ -29,6 +29,8 @@ use {
     engram_gate,
     gated_add,
     gated_rms_norm,
+    hyper_connection_post_mix,
+    hyper_connection_pre_mix,
     linear_attention_gate,
     scaled_silu,
 } from "./function/gate.wado";
@@ -53,13 +55,16 @@ use {
 use {
     center_crop_pad,
     depth_to_space,
+    expand_dims,
     eye_like,
+    number_range,
     one_hot,
     pad,
     size,
     space_to_depth,
     tile,
     trilu,
+    unfold_tensor,
 } from "./function/layout.wado";
 use { likelihood_loss } from "./function/loss.wado";
 use {
@@ -349,6 +354,12 @@ global FUNCTIONS: List<Function> = [
         stretched: [1, 3, 4, 5],
         write: engram_gate,
     },
+    Function { op: _::ComMicrosoftHyperConnectionPreMix, needed: 2, stretched: [], write: hyper_connection_pre_mix },
+    Function { op: _::ComMicrosoftHyperConnectionPostMix, needed: 3, stretched: [], write: hyper_connection_post_mix },
+    Function { op: _::ComMicrosoftRotaryEmbedding, needed: 4, stretched: [], write: contrib_rotary_embedding },
+    Function { op: _::ComMicrosoftExpandDims, needed: 2, stretched: [], write: expand_dims },
+    Function { op: _::ComMicrosoftRange, needed: 2, stretched: [], write: number_range },
+    Function { op: _::ComMicrosoftUnfoldTensor, needed: 1, stretched: [], write: unfold_tensor },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

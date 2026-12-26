@@ -268,6 +268,58 @@ internal fn one_hot(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
     return Result::Ok(());
 }
 
+/// onnxruntime's `ExpandDims`: an axis of 1 inserted at `axis`, an int32 scalar,
+/// which counts the output's axes.
+internal fn expand_dims(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let axis = decomposed.number_of(1)?;
+    body.output(body.binary(_::Unsqueeze, &node.inputs[0], &body.ints([axis])), &node);
+    return Result::Ok(());
+}
+
+/// onnxruntime's `Range`: "a sequence of numbers that begins at `start` and
+/// extends by increments of `delta` up to but not including `limit`", each
+/// "scalar, or dims=[1]".
+internal fn number_range(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let delta = if node.has_operand(2) {
+        node.inputs[2];
+    } else {
+        body.binary(_::CastLike, &body.ints([1]), &node.inputs[0]);
+    };
+    body.output(body.node(_::Range, [node.inputs[0], node.inputs[1], delta], []), &node);
+    return Result::Ok(());
+}
+
+/// onnxruntime's `UnfoldTensor`: "all slices of size `size` from input tensor in
+/// the dimension `dim`. Step between two slices is given by `step`. If `sizedim`
+/// is the size of dimension `dim` for input tensor, the size of dimension `dim`
+/// in the returned tensor will be `(sizedim - size) / step + 1`. An additional
+/// dimension of size `size` is appended".
+internal fn unfold_tensor(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    let rank = decomposed.extents_of(0)?.len();
+    let axis = decomposed.axis_attr("dim", rank)?;
+    let length = decomposed.int_attr("size")?;
+    let step = decomposed.int_attr("step")?;
+    if length <= 0 || step <= 0 {
+        return Result::Err(`${node.site()}: size ${length} and step ${step} are not both positive`);
+    }
+    let extent = body.extents(&x, axis as i64, Option::Some(axis as i64 + 1));
+    let past = body.binary(_::Sub, &extent, &body.ints([length - 1]));
+    let starts = body.node(_::Range, [
+        body.ints([0]),
+        past,
+        body.ints([step]),
+    ], []);
+    let within = body.counted_to(0, &body.ints([length]));
+    let at = body.binary(_::Add, &body.followed(&starts, &body.ints([2])), &within);
+    let slices = body.node(_::Gather, [x, at], [int_holder("axis", axis as i64)]);
+    body.output(body.moved(&slices, rank + 1, axis + 1, rank), &node);
+    return Result::Ok(());
+}
+
 /// `Trilu`: "The upper triangular part consists of the elements on and above the
 /// given diagonal (k). The lower triangular part consists of elements on and
 /// below the diagonal. All other elements in the matrix are set to zero."

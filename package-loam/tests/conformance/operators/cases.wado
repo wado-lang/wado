@@ -15240,6 +15240,256 @@ impl OperatorCase for RotaryEmbeddingPlacedCase {
     }
 }
 
+use ContribRotaryGraph from "./ContribRotary.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryCase {
+}
+
+impl OperatorCase for ContribRotaryCase {
+    fn oracle() -> String {
+        return #include_str("./ContribRotary.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryGraph::Model::new(ContribRotaryGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryGraph::Params::embedded(cpu);
+        let output = ContribRotaryGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryStartGraph from "./ContribRotaryStart.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryStartCase {
+}
+
+impl OperatorCase for ContribRotaryStartCase {
+    fn oracle() -> String {
+        return #include_str("./ContribRotaryStart.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryStartGraph::Model::new(ContribRotaryStartGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryStartGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryStartGraph::Params::embedded(cpu);
+        let output = ContribRotaryStartGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryPackedGraph from "./ContribRotaryPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryPackedCase {
+}
+
+impl OperatorCase for ContribRotaryPackedCase {
+    fn oracle() -> String {
+        return #include_str("./ContribRotaryPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryPackedGraph::Model::new(ContribRotaryPackedGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryPackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryPackedGraph::Params::embedded(cpu);
+        let output = ContribRotaryPackedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryPackedPartialGraph from "./ContribRotaryPackedPartial.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryPackedPartialCase {
+}
+
+impl OperatorCase for ContribRotaryPackedPartialCase {
+    fn oracle() -> String {
+        return #include_str("./ContribRotaryPackedPartial.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryPackedPartialGraph::Model::new(ContribRotaryPackedPartialGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribRotaryPackedPartialGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryPackedPartialGraph::Params::embedded(cpu);
+        let output = ContribRotaryPackedPartialGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryScaleGraph from "./ContribRotaryScale.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryScaleCase {
+}
+
+impl OperatorCase for ContribRotaryScaleCase {
+    fn oracle() -> String {
+        return #include_str("./ContribRotaryScale.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryScaleGraph::Model::new(ContribRotaryScaleGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryScaleGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryScaleGraph::Params::embedded(cpu);
+        let output = ContribRotaryScaleGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryHalfGraph from "./ContribRotaryHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryHalfCase {
+}
+
+impl OperatorCase for ContribRotaryHalfCase {
+    fn oracle() -> String {
+        return #include_str("./ContribRotaryHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryHalfGraph::Model::new(ContribRotaryHalfGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryHalfGraph::Params::embedded(cpu);
+        let output = ContribRotaryHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ContribGeluGraph from "./ContribGelu.onnx"
     with {
         type: "onnx",
@@ -16760,6 +17010,218 @@ impl OperatorCase for ContribTriluLowerCase {
             &cpu.upload(&inputs.ints(1)),
             &params,
         );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ExpandDimsGraph from "./ExpandDims.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ExpandDimsCase {
+}
+
+impl OperatorCase for ExpandDimsCase {
+    fn oracle() -> String {
+        return #include_str("./ExpandDims.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ExpandDimsGraph::Model::new(ExpandDimsGraph::Params::embedded(backend));
+        return Computed::floats(ExpandDimsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ExpandDimsGraph::Params::embedded(cpu);
+        let output = ExpandDimsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ExpandDimsLastGraph from "./ExpandDimsLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ExpandDimsLastCase {
+}
+
+impl OperatorCase for ExpandDimsLastCase {
+    fn oracle() -> String {
+        return #include_str("./ExpandDimsLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ExpandDimsLastGraph::Model::new(ExpandDimsLastGraph::Params::embedded(backend));
+        return Computed::floats(ExpandDimsLastGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ExpandDimsLastGraph::Params::embedded(cpu);
+        let output = ExpandDimsLastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRangeGraph from "./ContribRange.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRangeCase {
+}
+
+impl OperatorCase for ContribRangeCase {
+    fn oracle() -> String {
+        return #include_str("./ContribRange.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRangeGraph::Model::new(ContribRangeGraph::Params::embedded(backend));
+        return Computed::ints(ContribRangeGraph::compute(backend, &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRangeGraph::Params::embedded(cpu);
+        let output = ContribRangeGraph::build(cpu, &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use ContribRangeDefaultDeltaGraph from "./ContribRangeDefaultDelta.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRangeDefaultDeltaCase {
+}
+
+impl OperatorCase for ContribRangeDefaultDeltaCase {
+    fn oracle() -> String {
+        return #include_str("./ContribRangeDefaultDelta.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRangeDefaultDeltaGraph::Model::new(ContribRangeDefaultDeltaGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribRangeDefaultDeltaGraph::compute(backend, &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRangeDefaultDeltaGraph::Params::embedded(cpu);
+        let output = ContribRangeDefaultDeltaGraph::build(cpu, &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRangeBackGraph from "./ContribRangeBack.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRangeBackCase {
+}
+
+impl OperatorCase for ContribRangeBackCase {
+    fn oracle() -> String {
+        return #include_str("./ContribRangeBack.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRangeBackGraph::Model::new(ContribRangeBackGraph::Params::embedded(backend));
+        return Computed::floats(ContribRangeBackGraph::compute(backend, &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRangeBackGraph::Params::embedded(cpu);
+        let output = ContribRangeBackGraph::build(cpu, &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use UnfoldTensorGraph from "./UnfoldTensor.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct UnfoldTensorCase {
+}
+
+impl OperatorCase for UnfoldTensorCase {
+    fn oracle() -> String {
+        return #include_str("./UnfoldTensor.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = UnfoldTensorGraph::Model::new(UnfoldTensorGraph::Params::embedded(backend));
+        return Computed::floats(UnfoldTensorGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = UnfoldTensorGraph::Params::embedded(cpu);
+        let output = UnfoldTensorGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use UnfoldTensorStepGraph from "./UnfoldTensorStep.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct UnfoldTensorStepCase {
+}
+
+impl OperatorCase for UnfoldTensorStepCase {
+    fn oracle() -> String {
+        return #include_str("./UnfoldTensorStep.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = UnfoldTensorStepGraph::Model::new(UnfoldTensorStepGraph::Params::embedded(backend));
+        return Computed::floats(UnfoldTensorStepGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = UnfoldTensorStepGraph::Params::embedded(cpu);
+        let output = UnfoldTensorStepGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -19245,6 +19707,427 @@ impl OperatorCase for EngramGateHalfCase {
             &cpu.upload(&inputs.floats(3)),
             &cpu.upload(&inputs.floats(4)),
             &cpu.upload(&inputs.floats(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PreMixDefaultsGraph from "./PreMixDefaults.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PreMixDefaultsCase {
+}
+
+impl OperatorCase for PreMixDefaultsCase {
+    fn oracle() -> String {
+        return #include_str("./PreMixDefaults.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PreMixDefaultsGraph::Model::new(PreMixDefaultsGraph::Params::embedded(backend));
+        return Computed::floats(PreMixDefaultsGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PreMixDefaultsGraph::Params::embedded(cpu);
+        let output = PreMixDefaultsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PreMixColumnGraph from "./PreMixColumn.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PreMixColumnCase {
+}
+
+impl OperatorCase for PreMixColumnCase {
+    fn oracle() -> String {
+        return #include_str("./PreMixColumn.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PreMixColumnGraph::Model::new(PreMixColumnGraph::Params::embedded(backend));
+        return Computed::floats(PreMixColumnGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PreMixColumnGraph::Params::embedded(cpu);
+        let output = PreMixColumnGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PreMixByElementGraph from "./PreMixByElement.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PreMixByElementCase {
+}
+
+impl OperatorCase for PreMixByElementCase {
+    fn oracle() -> String {
+        return #include_str("./PreMixByElement.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PreMixByElementGraph::Model::new(PreMixByElementGraph::Params::embedded(backend));
+        return Computed::floats(
+            PreMixByElementGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PreMixByElementGraph::Params::embedded(cpu);
+        let output = PreMixByElementGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PreMixFlatGraph from "./PreMixFlat.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PreMixFlatCase {
+}
+
+impl OperatorCase for PreMixFlatCase {
+    fn oracle() -> String {
+        return #include_str("./PreMixFlat.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PreMixFlatGraph::Model::new(PreMixFlatGraph::Params::embedded(backend));
+        return Computed::floats(PreMixFlatGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PreMixFlatGraph::Params::embedded(cpu);
+        let output = PreMixFlatGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PreMixFlatByElementGraph from "./PreMixFlatByElement.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PreMixFlatByElementCase {
+}
+
+impl OperatorCase for PreMixFlatByElementCase {
+    fn oracle() -> String {
+        return #include_str("./PreMixFlatByElement.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PreMixFlatByElementGraph::Model::new(PreMixFlatByElementGraph::Params::embedded(backend));
+        return Computed::floats(PreMixFlatByElementGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PreMixFlatByElementGraph::Params::embedded(cpu);
+        let output = PreMixFlatByElementGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PreMixFlatGroupedGraph from "./PreMixFlatGrouped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PreMixFlatGroupedCase {
+}
+
+impl OperatorCase for PreMixFlatGroupedCase {
+    fn oracle() -> String {
+        return #include_str("./PreMixFlatGrouped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PreMixFlatGroupedGraph::Model::new(PreMixFlatGroupedGraph::Params::embedded(backend));
+        return Computed::floats(PreMixFlatGroupedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PreMixFlatGroupedGraph::Params::embedded(cpu);
+        let output = PreMixFlatGroupedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PreMixHalfGraph from "./PreMixHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PreMixHalfCase {
+}
+
+impl OperatorCase for PreMixHalfCase {
+    fn oracle() -> String {
+        return #include_str("./PreMixHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PreMixHalfGraph::Model::new(PreMixHalfGraph::Params::embedded(backend));
+        return Computed::floats(PreMixHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PreMixHalfGraph::Params::embedded(cpu);
+        let output = PreMixHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PostMixGraph from "./PostMix.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PostMixCase {
+}
+
+impl OperatorCase for PostMixCase {
+    fn oracle() -> String {
+        return #include_str("./PostMix.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PostMixGraph::Model::new(PostMixGraph::Params::embedded(backend));
+        return Computed::floats(PostMixGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PostMixGraph::Params::embedded(cpu);
+        let output = PostMixGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PostMixColumnGraph from "./PostMixColumn.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PostMixColumnCase {
+}
+
+impl OperatorCase for PostMixColumnCase {
+    fn oracle() -> String {
+        return #include_str("./PostMixColumn.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PostMixColumnGraph::Model::new(PostMixColumnGraph::Params::embedded(backend));
+        return Computed::floats(PostMixColumnGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PostMixColumnGraph::Params::embedded(cpu);
+        let output = PostMixColumnGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PostMixFlatGraph from "./PostMixFlat.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PostMixFlatCase {
+}
+
+impl OperatorCase for PostMixFlatCase {
+    fn oracle() -> String {
+        return #include_str("./PostMixFlat.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PostMixFlatGraph::Model::new(PostMixFlatGraph::Params::embedded(backend));
+        return Computed::floats(PostMixFlatGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &inputs.floats(3), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PostMixFlatGraph::Params::embedded(cpu);
+        let output = PostMixFlatGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PostMixHalfGraph from "./PostMixHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PostMixHalfCase {
+}
+
+impl OperatorCase for PostMixHalfCase {
+    fn oracle() -> String {
+        return #include_str("./PostMixHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PostMixHalfGraph::Model::new(PostMixHalfGraph::Params::embedded(backend));
+        return Computed::floats(PostMixHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &inputs.floats(3), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PostMixHalfGraph::Params::embedded(cpu);
+        let output = PostMixHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
             &params,
         );
         return Computed::floats(cpu.download(&output));

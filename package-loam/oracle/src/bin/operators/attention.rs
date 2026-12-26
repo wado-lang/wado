@@ -2,7 +2,9 @@
 
 use loam_oracle::model::{Attr, BOOL, FLOAT16, node};
 
-use super::{Oracle, Spec, T, f, float, floated, floats, i, int64, integers, named, one, to};
+use super::{
+    Oracle, Spec, T, f, float, floated, floats, i, int64, integers, named, one, over_halves, to,
+};
 
 /// How far an attention rounded once to halves may sit from onnxruntime's, which
 /// rounds each step of it.
@@ -13,6 +15,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     masks(add);
     caches(add);
     rotations(add);
+    contrib_rotations(add);
 }
 
 /// `Attention` of 2 batches and 2 heads, 3 queries over 5 keys, given the
@@ -209,6 +212,48 @@ fn caches(add: &mut impl FnMut(&str, Spec)) {
             attending(&cached, &outputs, &[("is_causal", i(1))]),
         );
     }
+}
+
+/// onnxruntime's `RotaryEmbedding`, by tables of 6 positions.
+fn contrib_rotations(add: &mut impl FnMut(&str, Spec)) {
+    let rotated = |x: T, start: bool, attrs: &[(&str, Attr)]| {
+        let positions = if start {
+            int64(&[1], &[2])
+        } else {
+            int64(&[2, 3], &[0, 1, 2, 3, 1, 5])
+        };
+        let names = ["A", "P", "B", "C"];
+        Spec::new(
+            &[("A", x), ("B", float(&[6, 2])), ("C", float(&[6, 2]))],
+            one("com.microsoft.RotaryEmbedding", &names, attrs),
+        )
+        .inits(&[("P", positions)])
+        .microsoft()
+    };
+    let partial = [
+        ("num_heads", i(2)),
+        ("rotary_embedding_dim", i(4)),
+        ("interleaved", i(1)),
+    ];
+    let by_head = || float(&[2, 2, 3, 4]);
+    add("ContribRotary", rotated(by_head(), false, &[]));
+    add("ContribRotaryStart", rotated(by_head(), true, &[]));
+    add(
+        "ContribRotaryPacked",
+        rotated(float(&[2, 3, 8]), false, &[]),
+    );
+    add(
+        "ContribRotaryPackedPartial",
+        rotated(float(&[2, 3, 12]), true, &partial),
+    );
+    add(
+        "ContribRotaryScale",
+        rotated(by_head(), false, &[("scale", f(0.5))]),
+    );
+    add(
+        "ContribRotaryHalf",
+        over_halves(rotated(by_head(), false, &[]), &["A", "B", "C"]),
+    );
 }
 
 fn rotations(add: &mut impl FnMut(&str, Spec)) {

@@ -2583,6 +2583,31 @@ test "a branchwise norm refuses a row its branches do not divide" {
     assert uneven.ends_with("Reshape: 24 elements cannot take the shape [2, 5, 2]"), uneven;
 }
 
+test "hyper-connections split a row the run sizes" {
+    let pre = `g (float[N, 12] X, float[N, 3] M) => (float[?, ?] Y) { Y = com.microsoft.HyperConnectionPreMix <num_branches = 3> (X, M) }`;
+    assert y_axes(pre).unwrap().ends_with("=4");
+    let post = `g (float[N, 12] X, float[N, 4] B, float[N, 12] M) => (float[?, ?] Y) { Y = com.microsoft.HyperConnectionPostMix <num_branches = 3> (X, B, M) }`;
+    assert y_axes(post).unwrap().ends_with("=12");
+}
+
+test "a Range reads float bounds an initializer gives" {
+    let source = `g () => (float[?] Y) <float S = {0.5}, float L = {2.0}, float D = {0.25}> { Y = Range (S, L, D) }`;
+    assert y_axes(source).unwrap().ends_with("=6");
+}
+
+test "an UnfoldTensor counts the slices of an axis the run sizes" {
+    let unfolded = |attrs: String| `g (float[N, 7] X) => (float[?, ?, ?] Y) { Y = com.microsoft.UnfoldTensor <${attrs}> (X) }`;
+    let axes = y_axes(unfolded("size = 3, step = 2")).unwrap();
+    assert axes == "N=N,Y1=3,Y2=3", axes;
+    assert y_axes(unfolded("size = 3, dim = 0")).is_ok();
+    assert refused(unfolded("size = 0")) == "Y = com.microsoft.UnfoldTensor: size 0 and step 1 are not both positive";
+}
+
+test "onnxruntime's RotaryEmbedding needs a head's length to count its heads" {
+    let turned = |attrs: String| `g (float[2, 3, W] X, int64[1] P, float[6, 2] C) => (float[?, ?, ?] Y) { Y = com.microsoft.RotaryEmbedding ${attrs} (X, P, C, C) }`;
+    assert refused(turned("")) == "Y = com.microsoft.RotaryEmbedding: only the run knows how long a head is, and no num_heads counts them";
+}
+
 test "a gate refuses operands its definition does not take" {
     let gated = |inputs: String, node: String| refused(
         `g (float[2, 3] X, float[2, 3] Z, ${inputs}) => (float[?, ?] Y) { ${node} }`,
