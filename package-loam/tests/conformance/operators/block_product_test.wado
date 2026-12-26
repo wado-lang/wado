@@ -1,0 +1,72 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/block_product.wado";
+
+/// How far a fused projection may sit from its definition, as the sums its
+/// product takes cancel.
+global FUSED: f32 = 1e-5;
+
+test "MatMulBnb4 reads each code of its two types" {
+    agrees_on_cpu::<cases::Bnb4Fp4CodesCase>();
+    agrees_on_cpu::<cases::Bnb4Nf4CodesCase>();
+}
+
+test "MatMulBnb4 runs its codes through the rows" {
+    agrees_on_cpu::<cases::Bnb4Case>();
+    agrees_on_cpu::<cases::Bnb4BackwardCase>();
+}
+
+test "MatMulNBitsQLoRA adds an adapter, or nothing where it is empty" {
+    agrees_on_cpu::<cases::NBitsQLoRACase>();
+    agrees_on_cpu::<cases::NBitsQLoRANoUpCase>();
+    agrees_on_cpu::<cases::NBitsQLoRANoDownCase>();
+}
+
+test "MatMulNBitsMlp gates one projection by another" {
+    agrees_on_cpu::<cases::NBitsMlpCase>(FUSED);
+    agrees_on_cpu::<cases::NBitsMlpNormCase>(FUSED);
+    agrees_on_cpu::<cases::NBitsMlpSkipCase>(FUSED);
+    agrees_on_cpu::<cases::NBitsMlpSumCase>(FUSED);
+}
+
+test "MatMulNBitsQLoRAMlp gates adapted projections" {
+    agrees_on_cpu::<cases::NBitsQLoRAMlpCase>(FUSED);
+    agrees_on_cpu::<cases::NBitsQLoRAMlpAloneCase>(FUSED);
+}
+
+test "MatMulNBitsQkv projects one normalized input three ways" {
+    agrees_on_cpu::<cases::NBitsQkvCase>();
+    agrees_on_cpu::<cases::NBitsQkvKeyCase>();
+    agrees_on_cpu::<cases::NBitsQkvValueCase>();
+    agrees_on_cpu::<cases::NBitsQkvSumCase>();
+}
+
+test "MatMulNBitsQLoRAQkv adapts each of the three" {
+    agrees_on_cpu::<cases::NBitsQLoRAQkvCase>(FUSED);
+    agrees_on_cpu::<cases::NBitsQLoRAQkvValueCase>(FUSED);
+}
+
+test "MoEGroupRouter picks experts of the groups that sum the most" {
+    agrees_on_cpu::<cases::GroupRouterCase>();
+    agrees_on_cpu::<cases::GroupRouterWideGroupsCase>();
+}
+
+test "MoEGroupRouter hands on every score" {
+    agrees_on_cpu::<cases::GroupRouterScoresCase>();
+    agrees_on_cpu::<cases::GroupRouterWeightsCase>();
+    agrees_on_cpu::<cases::GroupRouterProjectedCase>();
+}
+
+test "MultiHeadLatentAttention reads a key and a value off one row" {
+    agrees_on_cpu::<cases::LatentAttentionCase>();
+    agrees_on_cpu::<cases::LatentAttentionPaddedCase>();
+    agrees_on_cpu::<cases::LatentAttentionPresentCase>();
+}
+
+test "MultiHeadLatentAttention goes on from a cache" {
+    agrees_on_cpu::<cases::LatentAttentionPastCase>();
+    agrees_on_cpu::<cases::LatentAttentionPastRowsCase>();
+    agrees_on_cpu::<cases::LatentAttentionPastPresentCase>();
+}

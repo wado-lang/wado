@@ -31,6 +31,7 @@ use {
     ExpertOptions,
     GATHERED_TABLE,
     GemmOptions,
+    MAX_BLOCK,
     PRODUCT_G_IDX,
     PRODUCT_WEIGHT,
     PackedProduct,
@@ -44,6 +45,7 @@ use {
     RightMatrix,
     SoftmaxLane,
     elementwise_op,
+    is_block,
 } from "./core.wado";
 use { kind_of_number } from "./element.wado";
 use {
@@ -297,7 +299,22 @@ internal fn decomposed(
         },
         _::ComMicrosoftGroupQueryAttention => {
             let [options, operands] = grouped_attention(node, scope)?;
-            return Result::Ok([written(CoreOp::Attention(options), operands.listed())]);
+            if node.has_output(3) {
+                return Result::Err(refusal(node, "the scores it attends by, its fourth output, are not supported"));
+            }
+            let output = |index: i32| if node.has_output(index) { node.outputs[index] } else { "" };
+            return Result::Ok([
+                CoreNode {
+                    op: CoreOp::Attention(options),
+                    operands: operands.listed(),
+                    results: [
+                        output(0),
+                        output(1),
+                        output(2),
+                    ],
+                    origin: *origin,
+                },
+            ]);
         },
         _::ComMicrosoftMatMulNBits => {
             return Result::Ok([typed(ComputedOp::PackedMatMul(packed_product(node)?), node.inputs)]);
@@ -572,9 +589,6 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
     return Result::Ok([options, operands]);
 }
 
-/// The largest block Loam reads, whose bits a row's length in bits holds.
-global MAX_BLOCK: i64 = 1 << 24;
-
 /// A quantized operator's `bits` and `block_size`, which onnxruntime defines
 /// for 2, 4 or 8 bits in blocks of a power of two from 16. A `QMoE` names its
 /// bits `expert_weight_bits`.
@@ -585,7 +599,7 @@ fn quantization(node: &Node) -> Result<Quantization, InferError> {
         return Result::Err(attribute_error(node, named, `is ${bits}, and a byte packs 2, 4 or 8`));
     }
     let block = int_attr(node, "block_size")?;
-    if !(16 <= block <= MAX_BLOCK) || block & block - 1 != 0 {
+    if !is_block(block) {
         return Result::Err(attribute_error(
             node,
             "block_size",

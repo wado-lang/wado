@@ -1,0 +1,262 @@
+//! onnxruntime's products by a weight quantized in blocks and the operators that
+//! fuse them, as `ContribOperators.md` defines each.
+
+use { is_block } from "../core.wado";
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { residual, rms_scaled } from "./normalization.wado";
+
+/// The 4-bit floats a code of `MatMulBnb4` numbers. The documentation names the
+/// two types alone; the values are what onnxruntime gives each code.
+global FP4: List<f32> = [
+    0.0, 0.0052083334, 0.6666667, 1.0, 0.33333334, 0.5, 0.16666667, 0.25, -0.0, -0.0052083334, -0.6666667, -1.0,
+    -0.33333334, -0.5, -0.16666667, -0.25,
+];
+
+global NF4: List<f32> = [
+    -1.0, -0.6961928, -0.52507305, -0.3949175, -0.28444138, -0.18477343, -0.091050036, 0.0, 0.0795803, 0.1609302,
+    0.2461123, 0.33791524, 0.44070983, 0.562617, 0.72295684, 1.0,
+];
+
+/// `MatMulBnb4`: the product by a weight of `N` rows of `K` codes, each the 4-bit
+/// float of `quant_type` it numbers times the constant of its block. The codes
+/// lie one after another through the rows, the first of a byte in its high half.
+/// The weight is transposed where `transB` says.
+internal fn mat_mul_bnb4(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let columns = decomposed.count_attr("K")?;
+    let rows = decomposed.count_attr("N")?;
+    let block = decomposed.int_attr("block_size")?;
+    if !is_block(block) {
+        return Result::Err(`${site}: block_size ${block} is not a power of 2 from 16`);
+    }
+    let floats = match decomposed.int_attr("quant_type")? {
+        0 => FP4,
+        1 => NF4,
+        other => {
+            return Result::Err(`${site}: quant_type ${other} is neither FP4, 0, nor NF4, 1`);
+        },
+    };
+    let transposed = decomposed.int_attr("transB")? != 0;
+    // It only says whether onnxruntime keeps what a backward pass reads.
+    decomposed.attr("training_mode");
+    let most = i32::MAX as i64;
+    if columns > most || rows > most {
+        return Result::Err(`${site}: K is ${columns} and N ${rows}, and no axis is past ${most}`);
+    }
+    let count = columns * rows;
+    decomposed.lists(1, count.div_ceil(2))?;
+    decomposed.lists(2, count.div_ceil(block))?;
+    body.computes_in(ElementKind::F32);
+    let places = body.counted_to(0, &body.ints([count]));
+    let two = body.whole(2);
+    let half = body.whole(16);
+    let of_place = body.binary(_::Gather, &node.inputs[1], &body.binary(_::Div, &places, &two));
+    let byte = body.cast_to(of_place, ElementKind::I64);
+    let is_first = body.binary(_::Equal, &body.wrapped(&places, &two), &body.whole(0));
+    let code = body.node(_::Where, [
+        is_first,
+        body.binary(_::Div, &byte, &half),
+        body.wrapped(&byte, &half),
+    ], []);
+    let given = body.binary(_::Gather, &body.floats(floats), &code);
+    let scale = body.looked_up(&node.inputs[2], &body.binary(_::Div, &places, &body.whole(block)));
+    let mut weight = body.shaped(&body.binary(_::Mul, &given, &scale), [body.ints([rows, columns])]);
+    if transposed {
+        weight = body.permuted(&weight, [1, 0]);
+    }
+    let y = body.binary(_::MatMul, &body.cast(node.inputs[0]), &weight);
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// How a weight is packed: values of `bits`, each run of `block` sharing a scale.
+struct Packing {
+    bits: i64,
+    block: i64,
+}
+
+/// What the fused products of one node share: its input, of `columns`, and how
+/// their weights and adapters are packed.
+struct Products {
+    x: String,
+    columns: i64,
+    base: Packing,
+    /// Where the operator takes adapters.
+    adapter: Option<Packing>,
+}
+
+impl Products {
+    fn of(decomposed: &mut Decomposed, x: String) -> Result<Products, String> {
+        let columns = decomposed.count_attr("K")?;
+        let base = Packing {
+            bits: decomposed.int_attr("bits")?,
+            block: decomposed.int_attr("block_size")?,
+        };
+        let adapter = if decomposed.node.declares("lora_bits") {
+            Option::Some(Packing {
+                bits: decomposed.int_attr("lora_bits")?,
+                block: decomposed.int_attr("lora_block_size")?,
+            });
+        } else {
+            null;
+        };
+        // It asks for no more than Loam computes, which is in the input's
+        // element.
+        decomposed.attr("accuracy_level");
+        return Result::Ok(Products { x, columns, base, adapter });
+    }
+
+    /// The input by the weight operand `weight`, of `rows`, whose scales follow
+    /// it, plus the bias, operand `bias`, where the node gives one, and the
+    /// input by the adapter, whose operands `adapter` is the first of.
+    fn projected(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        weight: i32,
+        rows: i64,
+        bias: Option<i32>,
+        adapter: i32,
+    ) -> Result<String, String> {
+        let node = decomposed.node;
+        let packed = |at: i32| -> Result<[String, String], String> {
+            return Result::Ok([
+                decomposed.required(at)?,
+                decomposed.required(at + 1)?,
+            ]);
+        };
+        let bias = if let Some(b) = bias && node.has_operand(b) {
+            node.inputs[b];
+        } else {
+            "";
+        };
+        let base = by_blocks(body, &self.x, packed(weight)?, &bias, [self.columns, rows], &self.base);
+        let Some(packing) = self.adapter else {
+            return Result::Ok(base);
+        };
+        let [down, up] = [
+            packed(adapter)?,
+            packed(adapter + 2)?,
+        ];
+        // "An empty lora_B returns the base projection. An empty lora_A produces a
+        // zero down projection".
+        if is_empty(decomposed, adapter)? || is_empty(decomposed, adapter + 2)? {
+            return Result::Ok(base);
+        }
+        decomposed.ranked(adapter + 1, 2)?;
+        let rank = decomposed.known_extent(adapter + 1, 0)?;
+        let within = by_blocks(body, &self.x, down, &"", [self.columns, rank], &packing);
+        let adapted = by_blocks(body, &within, up, &"", [rank, rows], &packing);
+        return Result::Ok(body.binary(_::Add, &base, &adapted));
+    }
+}
+
+/// The `MatMulNBits` of `x` by `packed`, a weight and its scales, of `shape.0`
+/// columns and `shape.1` rows, plus `bias`, or nothing where that is no name.
+fn by_blocks(
+    body: &mut FunctionBody,
+    x: &String,
+    packed: [String, String],
+    bias: &String,
+    shape: [i64, i64],
+    p: &Packing,
+) -> String {
+    return body.node(_::ComMicrosoftMatMulNBits, [*x, packed.0, packed.1, "", "", *bias], [
+        int_holder("K", shape.0),
+        int_holder("N", shape.1),
+        int_holder("bits", p.bits),
+        int_holder("block_size", p.block),
+    ]);
+}
+
+/// Whether operand `index` holds nothing, by its shape.
+fn is_empty(decomposed: &Decomposed, index: i32) -> Result<bool, String> {
+    return Result::Ok(
+        decomposed.extents_of(index)?.into_iter().any(&|e| e.poly() == Poly::constant(0)),
+    );
+}
+
+/// The input the fused projections share: the first operand, or where the node
+/// gives a scale, operand 2, its `SimplifiedLayerNormalization`, after the
+/// residual, operand 1, is added to it. The sum is the output `kept`.
+fn shared_input(decomposed: &mut Decomposed, body: &mut FunctionBody, kept: i32) -> Result<String, String> {
+    let node = decomposed.node;
+    let skips = node.has_operand(1);
+    if node.has_output(kept) && !skips {
+        return Result::Err(`${node.site()}: names the residual sum, and is given no skip`);
+    }
+    if !node.has_operand(2) {
+        if skips {
+            return Result::Err(`${node.site()}: is given a skip, and no norm_scale to normalize the sum by`);
+        }
+        // It is read only where there is a normalization.
+        decomposed.attr("epsilon");
+        return Result::Ok(node.inputs[0]);
+    }
+    let epsilon = decomposed.float_attr("epsilon")?;
+    if skips {
+        decomposed.shaped_as(1, 0)?;
+    }
+    decomposed.ranked(2, 1)?;
+    decomposed.fitted([2, 0], [0, decomposed.last_axis(0)?], _::Equal)?;
+    let sum = residual(&node, body, [1], kept);
+    return Result::Ok(rms_scaled(body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]));
+}
+
+/// `MatMulNBitsQLoRA`: "MatMulNBits(X,W,scales) +
+/// MatMulNBits(MatMulNBits(X,lora_A,lora_A_scales),lora_B,lora_B_scales)".
+internal fn mat_mul_qlora(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let rows = decomposed.count_attr("N")?;
+    let products = Products::of(decomposed, node.inputs[0])?;
+    let y = products.projected(decomposed, body, 1, rows, null, 3)?;
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// `MatMulNBitsMlp` and `MatMulNBitsQLoRAMlp`: "Y = activation(gate) * up", of
+/// two projections of `shared_input`.
+internal fn mat_mul_mlp(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let activation = decomposed.string_attr("activation")?;
+    if activation != "silu" {
+        return Result::Err(`${node.site()}: activation ${activation} is not silu, the only one documented`);
+    }
+    let rows = decomposed.count_attr("N")?;
+    body.computes_in(ElementKind::F32);
+    let x = shared_input(decomposed, body, 1)?;
+    let products = Products::of(decomposed, x)?;
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+    let gate = products.projected(decomposed, body, 3, rows, Option::Some(5), 9)?;
+    let up = products.projected(decomposed, body, 6, rows, Option::Some(8), 13)?;
+    let open = body.binary(_::CastLike, &body.silu(&body.cast(gate)), &up);
+    body.output(body.binary(_::Mul, &open, &up), &node);
+    return Result::Ok(());
+}
+
+/// `MatMulNBitsQkv` and `MatMulNBitsQLoRAQkv`: three projections of
+/// `shared_input`, the first of `Nq` rows and the others of `Nkv`.
+internal fn mat_mul_qkv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    if !node.has_operand(2) {
+        return Result::Err(`${node.site()}: is given no norm_scale`);
+    }
+    let of_query = decomposed.count_attr("Nq")?;
+    let of_cache = decomposed.count_attr("Nkv")?;
+    body.computes_in(ElementKind::F32);
+    let x = shared_input(decomposed, body, 3)?;
+    let products = Products::of(decomposed, x)?;
+    for let [at, rows] of ([of_query, of_cache, of_cache] as List<i64>).into_iter().enumerate() {
+        if node.has_output(at) {
+            let weight = 3 + 3 * at;
+            let y = products.projected(decomposed, body, weight, rows, Option::Some(weight + 2), 12 + 4 * at)?;
+            body.output_to(_::Identity, [y], node.outputs[at]);
+        }
+    }
+    return Result::Ok(());
+}

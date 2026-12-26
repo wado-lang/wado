@@ -25,6 +25,7 @@
 
 mod algebra;
 mod attention;
+mod block_product;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
@@ -1523,6 +1524,9 @@ fn families() -> Vec<Family> {
         Family::new("attention", |mut add| {
             attention::cases(&mut add);
             contrib_attention::cases(&mut add);
+        }),
+        Family::new("block_product", |mut add| {
+            block_product::cases(&mut add);
         }),
         Family::new("contrib", |mut add| contrib::cases(&mut add)),
         Family::new("core", |mut add| core(&mut add)),

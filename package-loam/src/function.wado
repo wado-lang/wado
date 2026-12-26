@@ -8,8 +8,10 @@ use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
 use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
 use { attention } from "./function/attention.wado";
+use { mat_mul_bnb4, mat_mul_mlp, mat_mul_qkv, mat_mul_qlora } from "./function/block_product.wado";
 use {
     decoder_attention,
+    latent_attention,
     multi_head_attention,
     projected_attention,
     quantized_attention,
@@ -135,6 +137,7 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
+use { moe_group_router } from "./function/routing.wado";
 use {
     contrib_rotary_embedding,
     gemma_rotary_embedding,
@@ -432,6 +435,16 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftTorchEmbedding, needed: 2, stretched: [], write: torch_embedding },
     Function { op: _::ComMicrosoftIsAllFinite, needed: 1, stretched: [], write: is_all_finite },
     Function { op: _::ComMicrosoftSampleOp, needed: 1, stretched: [], write: echoed },
+    Function { op: _::ComMicrosoftMatMulBnb4, needed: 3, stretched: [], write: mat_mul_bnb4 },
+    Function { op: _::ComMicrosoftMatMulNBitsQLoRA, needed: 7, stretched: [], write: mat_mul_qlora },
+    // The skip, the scale and the biases among their operands are optional.
+    Function { op: _::ComMicrosoftMatMulNBitsMlp, needed: 1, stretched: [], write: mat_mul_mlp },
+    Function { op: _::ComMicrosoftMatMulNBitsQLoRAMlp, needed: 1, stretched: [], write: mat_mul_mlp },
+    Function { op: _::ComMicrosoftMatMulNBitsQkv, needed: 1, stretched: [], write: mat_mul_qkv },
+    Function { op: _::ComMicrosoftMatMulNBitsQLoRAQkv, needed: 1, stretched: [], write: mat_mul_qkv },
+    Function { op: _::ComMicrosoftMoEGroupRouter, needed: 2, stretched: [], write: moe_group_router },
+    // Its cache is optional, and the lengths follow it.
+    Function { op: _::ComMicrosoftMultiHeadLatentAttention, needed: 2, stretched: [], write: latent_attention },
     Function { op: _::ComMicrosoftNGramRepeatBlock, needed: 2, stretched: [], write: ngram_repeat_block },
     Function { op: _::ComMicrosoftNGramHashMapping, needed: 3, stretched: [], write: ngram_hash_mapping },
     Function { op: _::ComMicrosoftVarlenNGramHashMapping, needed: 4, stretched: [], write: varlen_ngram_hash_mapping },

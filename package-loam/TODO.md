@@ -99,6 +99,16 @@ beside the roadmap and holds no item up.
      one is held to nothing.
    - `MatMulNBits`, without `g_idx`, a prepacked weight, or zero points in the
      input's float.
+   - `MatMulNBitsMlp`, `MatMulNBitsQkv` and their forms with adapters, only
+     through `silu`, and without a flattened list of scales. The
+     documentation states no default for the `epsilon` of `MatMulNBitsQkv`,
+     `MatMulNBitsQLoRAMlp` or `MatMulNBitsQLoRAQkv`, so a node of theirs that
+     normalizes gives it.
+   - `MultiHeadLatentAttention`, without a buffer the past and the present
+     share, or a `scale` of 0. Its `seqlens_k` is read as
+     `GroupQueryAttention`'s is.
+   - `MoEGroupRouter`, only with every attribute of its routing given, whose
+     defaults the documentation does not state.
    - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
      quantized along its columns.
    - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without

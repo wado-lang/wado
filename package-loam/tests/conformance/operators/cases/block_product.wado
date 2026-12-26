@@ -1,0 +1,1002 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use Bnb4Fp4CodesGraph from "../Bnb4Fp4Codes.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Bnb4Fp4CodesCase {
+}
+
+impl OperatorCase for Bnb4Fp4CodesCase {
+    fn oracle() -> String {
+        return #include_str("../Bnb4Fp4Codes.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Bnb4Fp4CodesGraph::Model::new(Bnb4Fp4CodesGraph::Params::embedded(backend));
+        return Computed::floats(Bnb4Fp4CodesGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Bnb4Fp4CodesGraph::Params::embedded(cpu);
+        let output = Bnb4Fp4CodesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Bnb4Nf4CodesGraph from "../Bnb4Nf4Codes.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Bnb4Nf4CodesCase {
+}
+
+impl OperatorCase for Bnb4Nf4CodesCase {
+    fn oracle() -> String {
+        return #include_str("../Bnb4Nf4Codes.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Bnb4Nf4CodesGraph::Model::new(Bnb4Nf4CodesGraph::Params::embedded(backend));
+        return Computed::floats(Bnb4Nf4CodesGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Bnb4Nf4CodesGraph::Params::embedded(cpu);
+        let output = Bnb4Nf4CodesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Bnb4Graph from "../Bnb4.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Bnb4Case {
+}
+
+impl OperatorCase for Bnb4Case {
+    fn oracle() -> String {
+        return #include_str("../Bnb4.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Bnb4Graph::Model::new(Bnb4Graph::Params::embedded(backend));
+        return Computed::floats(Bnb4Graph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Bnb4Graph::Params::embedded(cpu);
+        let output = Bnb4Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Bnb4BackwardGraph from "../Bnb4Backward.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Bnb4BackwardCase {
+}
+
+impl OperatorCase for Bnb4BackwardCase {
+    fn oracle() -> String {
+        return #include_str("../Bnb4Backward.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Bnb4BackwardGraph::Model::new(Bnb4BackwardGraph::Params::embedded(backend));
+        return Computed::floats(Bnb4BackwardGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Bnb4BackwardGraph::Params::embedded(cpu);
+        let output = Bnb4BackwardGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQLoRAGraph from "../NBitsQLoRA.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQLoRACase {
+}
+
+impl OperatorCase for NBitsQLoRACase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQLoRA.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQLoRAGraph::Model::new(NBitsQLoRAGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQLoRAGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQLoRAGraph::Params::embedded(cpu);
+        let output = NBitsQLoRAGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQLoRANoUpGraph from "../NBitsQLoRANoUp.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQLoRANoUpCase {
+}
+
+impl OperatorCase for NBitsQLoRANoUpCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQLoRANoUp.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQLoRANoUpGraph::Model::new(NBitsQLoRANoUpGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQLoRANoUpGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQLoRANoUpGraph::Params::embedded(cpu);
+        let output = NBitsQLoRANoUpGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQLoRANoDownGraph from "../NBitsQLoRANoDown.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQLoRANoDownCase {
+}
+
+impl OperatorCase for NBitsQLoRANoDownCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQLoRANoDown.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQLoRANoDownGraph::Model::new(NBitsQLoRANoDownGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQLoRANoDownGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQLoRANoDownGraph::Params::embedded(cpu);
+        let output = NBitsQLoRANoDownGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsMlpGraph from "../NBitsMlp.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsMlpCase {
+}
+
+impl OperatorCase for NBitsMlpCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsMlp.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsMlpGraph::Model::new(NBitsMlpGraph::Params::embedded(backend));
+        return Computed::floats(NBitsMlpGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsMlpGraph::Params::embedded(cpu);
+        let output = NBitsMlpGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsMlpNormGraph from "../NBitsMlpNorm.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsMlpNormCase {
+}
+
+impl OperatorCase for NBitsMlpNormCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsMlpNorm.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsMlpNormGraph::Model::new(NBitsMlpNormGraph::Params::embedded(backend));
+        return Computed::floats(NBitsMlpNormGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsMlpNormGraph::Params::embedded(cpu);
+        let output = NBitsMlpNormGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsMlpSkipGraph from "../NBitsMlpSkip.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsMlpSkipCase {
+}
+
+impl OperatorCase for NBitsMlpSkipCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsMlpSkip.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsMlpSkipGraph::Model::new(NBitsMlpSkipGraph::Params::embedded(backend));
+        return Computed::floats(NBitsMlpSkipGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsMlpSkipGraph::Params::embedded(cpu);
+        let output = NBitsMlpSkipGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsMlpSumGraph from "../NBitsMlpSum.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsMlpSumCase {
+}
+
+impl OperatorCase for NBitsMlpSumCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsMlpSum.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsMlpSumGraph::Model::new(NBitsMlpSumGraph::Params::embedded(backend));
+        return Computed::floats(NBitsMlpSumGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsMlpSumGraph::Params::embedded(cpu);
+        let output = NBitsMlpSumGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQLoRAMlpGraph from "../NBitsQLoRAMlp.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQLoRAMlpCase {
+}
+
+impl OperatorCase for NBitsQLoRAMlpCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQLoRAMlp.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQLoRAMlpGraph::Model::new(NBitsQLoRAMlpGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQLoRAMlpGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQLoRAMlpGraph::Params::embedded(cpu);
+        let output = NBitsQLoRAMlpGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQLoRAMlpAloneGraph from "../NBitsQLoRAMlpAlone.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQLoRAMlpAloneCase {
+}
+
+impl OperatorCase for NBitsQLoRAMlpAloneCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQLoRAMlpAlone.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQLoRAMlpAloneGraph::Model::new(NBitsQLoRAMlpAloneGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQLoRAMlpAloneGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQLoRAMlpAloneGraph::Params::embedded(cpu);
+        let output = NBitsQLoRAMlpAloneGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQkvGraph from "../NBitsQkv.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQkvCase {
+}
+
+impl OperatorCase for NBitsQkvCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQkv.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQkvGraph::Model::new(NBitsQkvGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQkvGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQkvGraph::Params::embedded(cpu);
+        let output = NBitsQkvGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQkvKeyGraph from "../NBitsQkvKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQkvKeyCase {
+}
+
+impl OperatorCase for NBitsQkvKeyCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQkvKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQkvKeyGraph::Model::new(NBitsQkvKeyGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQkvKeyGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQkvKeyGraph::Params::embedded(cpu);
+        let output = NBitsQkvKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQkvValueGraph from "../NBitsQkvValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQkvValueCase {
+}
+
+impl OperatorCase for NBitsQkvValueCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQkvValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQkvValueGraph::Model::new(NBitsQkvValueGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQkvValueGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQkvValueGraph::Params::embedded(cpu);
+        let output = NBitsQkvValueGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQkvSumGraph from "../NBitsQkvSum.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQkvSumCase {
+}
+
+impl OperatorCase for NBitsQkvSumCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQkvSum.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQkvSumGraph::Model::new(NBitsQkvSumGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQkvSumGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQkvSumGraph::Params::embedded(cpu);
+        let output = NBitsQkvSumGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQLoRAQkvGraph from "../NBitsQLoRAQkv.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQLoRAQkvCase {
+}
+
+impl OperatorCase for NBitsQLoRAQkvCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQLoRAQkv.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQLoRAQkvGraph::Model::new(NBitsQLoRAQkvGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQLoRAQkvGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQLoRAQkvGraph::Params::embedded(cpu);
+        let output = NBitsQLoRAQkvGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQLoRAQkvValueGraph from "../NBitsQLoRAQkvValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQLoRAQkvValueCase {
+}
+
+impl OperatorCase for NBitsQLoRAQkvValueCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQLoRAQkvValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsQLoRAQkvValueGraph::Model::new(NBitsQLoRAQkvValueGraph::Params::embedded(backend));
+        return Computed::floats(NBitsQLoRAQkvValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQLoRAQkvValueGraph::Params::embedded(cpu);
+        let output = NBitsQLoRAQkvValueGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GroupRouterGraph from "../GroupRouter.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GroupRouterCase {
+}
+
+impl OperatorCase for GroupRouterCase {
+    fn oracle() -> String {
+        return #include_str("../GroupRouter.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GroupRouterGraph::Model::new(GroupRouterGraph::Params::embedded(backend));
+        return Computed::floats(GroupRouterGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GroupRouterGraph::Params::embedded(cpu);
+        let output = GroupRouterGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GroupRouterWideGroupsGraph from "../GroupRouterWideGroups.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GroupRouterWideGroupsCase {
+}
+
+impl OperatorCase for GroupRouterWideGroupsCase {
+    fn oracle() -> String {
+        return #include_str("../GroupRouterWideGroups.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GroupRouterWideGroupsGraph::Model::new(GroupRouterWideGroupsGraph::Params::embedded(backend));
+        return Computed::floats(GroupRouterWideGroupsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GroupRouterWideGroupsGraph::Params::embedded(cpu);
+        let output = GroupRouterWideGroupsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GroupRouterScoresGraph from "../GroupRouterScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GroupRouterScoresCase {
+}
+
+impl OperatorCase for GroupRouterScoresCase {
+    fn oracle() -> String {
+        return #include_str("../GroupRouterScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GroupRouterScoresGraph::Model::new(GroupRouterScoresGraph::Params::embedded(backend));
+        return Computed::floats(GroupRouterScoresGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GroupRouterScoresGraph::Params::embedded(cpu);
+        let output = GroupRouterScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GroupRouterWeightsGraph from "../GroupRouterWeights.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GroupRouterWeightsCase {
+}
+
+impl OperatorCase for GroupRouterWeightsCase {
+    fn oracle() -> String {
+        return #include_str("../GroupRouterWeights.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GroupRouterWeightsGraph::Model::new(GroupRouterWeightsGraph::Params::embedded(backend));
+        return Computed::floats(GroupRouterWeightsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GroupRouterWeightsGraph::Params::embedded(cpu);
+        let output = GroupRouterWeightsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GroupRouterProjectedGraph from "../GroupRouterProjected.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GroupRouterProjectedCase {
+}
+
+impl OperatorCase for GroupRouterProjectedCase {
+    fn oracle() -> String {
+        return #include_str("../GroupRouterProjected.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GroupRouterProjectedGraph::Model::new(GroupRouterProjectedGraph::Params::embedded(backend));
+        return Computed::floats(GroupRouterProjectedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GroupRouterProjectedGraph::Params::embedded(cpu);
+        let output = GroupRouterProjectedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionGraph from "../LatentAttention.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionCase {
+}
+
+impl OperatorCase for LatentAttentionCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttention.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionGraph::Model::new(LatentAttentionGraph::Params::embedded(backend));
+        return Computed::floats(
+            LatentAttentionGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionGraph::Params::embedded(cpu);
+        let output = LatentAttentionGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionPaddedGraph from "../LatentAttentionPadded.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionPaddedCase {
+}
+
+impl OperatorCase for LatentAttentionPaddedCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionPadded.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionPaddedGraph::Model::new(LatentAttentionPaddedGraph::Params::embedded(backend));
+        return Computed::floats(LatentAttentionPaddedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionPaddedGraph::Params::embedded(cpu);
+        let output = LatentAttentionPaddedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.ints(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionPresentGraph from "../LatentAttentionPresent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionPresentCase {
+}
+
+impl OperatorCase for LatentAttentionPresentCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionPresent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionPresentGraph::Model::new(LatentAttentionPresentGraph::Params::embedded(backend));
+        return Computed::floats(LatentAttentionPresentGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionPresentGraph::Params::embedded(cpu);
+        let output = LatentAttentionPresentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionPastGraph from "../LatentAttentionPast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionPastCase {
+}
+
+impl OperatorCase for LatentAttentionPastCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionPast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionPastGraph::Model::new(LatentAttentionPastGraph::Params::embedded(backend));
+        return Computed::floats(LatentAttentionPastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionPastGraph::Params::embedded(cpu);
+        let output = LatentAttentionPastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionPastRowsGraph from "../LatentAttentionPastRows.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionPastRowsCase {
+}
+
+impl OperatorCase for LatentAttentionPastRowsCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionPastRows.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionPastRowsGraph::Model::new(
+            LatentAttentionPastRowsGraph::Params::embedded(backend),
+        );
+        return Computed::floats(LatentAttentionPastRowsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionPastRowsGraph::Params::embedded(cpu);
+        let output = LatentAttentionPastRowsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionPastPresentGraph from "../LatentAttentionPastPresent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionPastPresentCase {
+}
+
+impl OperatorCase for LatentAttentionPastPresentCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionPastPresent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionPastPresentGraph::Model::new(LatentAttentionPastPresentGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(LatentAttentionPastPresentGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionPastPresentGraph::Params::embedded(cpu);
+        let output = LatentAttentionPastPresentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

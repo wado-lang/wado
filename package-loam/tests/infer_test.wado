@@ -369,6 +369,17 @@ test "a GroupQueryAttention that names no present stops the build" {
     assert y_axes(source).unwrap_err() == "Y = com.microsoft.GroupQueryAttention: neither present output is named, and the kernel's call spells their positions";
 }
 
+test "a GroupQueryAttention may stop at its first present" {
+    let source = `g (float[1, 1, 8] Q, float[1, 1, 8] K, float[1, 1, 8] V, float[1, 1, 3, 8] PK, float[1, 1, 3, 8] PV)
+        => (float[1, 1, 4, 8] Y) {
+        L = Constant<value_ints = [3]>()
+        T = Constant<value_ints = [4]>()
+        "", Y = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, K, V, PK, PV, L, T)
+    }`;
+    let axes = y_axes(source);
+    assert axes matches { Ok(_) }, `${axes:?}`;
+}
+
 test "two packed GroupQueryAttentions that name only their presents keep their tensors apart" {
     let source = `g (float[1, 1, 24] X, float[1, 1, 3, 8] PK, float[1, 1, 3, 8] PV) => (float[1, 1, 4, 8] Y) {
         L = Constant<value_ints = [3]>()
@@ -3096,4 +3107,65 @@ test "a check for finite elements and a sum of bytes refuse what they do not com
         "g (uint8[2] X) => (uint32[?] Y) { Y = com.microsoft.ReduceSumInteger <axes = [0], keepdims = 1> (X) }",
     );
     assert sum == "Y = com.microsoft.ReduceSumInteger: sums uint8 as uint32, which is not compiled", sum;
+}
+
+test "MatMulBnb4 refuses a packing it does not hold" {
+    let packed = |attrs: String, codes: i32| refused(
+        `g (float[2, 4] X, uint8[${codes}] B, float[1] S) => (float[2, 3] Y) { Y = com.microsoft.MatMulBnb4 <K = 4, N = 3, ${attrs}> (X, B, S) }`,
+    );
+    let block = packed("block_size = 8, quant_type = 1", 6);
+    assert block == "Y = com.microsoft.MatMulBnb4: block_size 8 is not a power of 2 from 16", block;
+    let kind = packed("block_size = 16, quant_type = 2", 6);
+    assert kind == "Y = com.microsoft.MatMulBnb4: quant_type 2 is neither FP4, 0, nor NF4, 1", kind;
+    let short = packed("block_size = 16, quant_type = 1", 5);
+    assert short == "Y = com.microsoft.MatMulBnb4: axis 0 of B must be 6, and it is not", short;
+}
+
+test "a gated product in blocks refuses what it cannot normalize or gate" {
+    let gated = |attrs: String, given: String, results: String| refused(
+        `g (float[2, 32] X, float[2, 32] D, float[32] N, uint8[3, 1, 16] W, float[3] S) => (float[?, ?] Y) { ${results} = com.microsoft.MatMulNBitsMlp <K = 32, N = 3, block_size = 32, activation = "${attrs}"> (X, ${given}, W, S, "", W, S) }`,
+    );
+    let gelu = gated("gelu", `"", ""`, "Y");
+    assert gelu == "Y = com.microsoft.MatMulNBitsMlp: activation gelu is not silu, the only one documented", gelu;
+    let skip = gated("silu", `D, ""`, "Y");
+    assert skip == "Y = com.microsoft.MatMulNBitsMlp: is given a skip, and no norm_scale to normalize the sum by", skip;
+    let sum = gated("silu", `"", N`, "Y, R");
+    assert sum == "Y = com.microsoft.MatMulNBitsMlp: names the residual sum, and is given no skip", sum;
+}
+
+test "an operand a node needs after one it may leave out stops the build where it is absent" {
+    let gated = refused(
+        "g (float[2, 32] X, uint8[3, 1, 16] W, float[3] S) => (float[?, ?] Y) { Y = com.microsoft.MatMulNBitsMlp <K = 32, N = 3, block_size = 32, activation = \"silu\"> (X, \"\", \"\", W, S, \"\", W, \"\") }",
+    );
+    assert gated == "Y = com.microsoft.MatMulNBitsMlp: is given no operand 7, which it needs", gated;
+    let latent = refused(
+        "g (float[1, 2, 8] Q, float[1, 2, 4] K, int32 T) => (float[?, ?, ?] Y) { Y = com.microsoft.MultiHeadLatentAttention <num_heads = 2, v_head_size = 3, v_offset = 1, scale = 0.5> (Q, K, \"\", \"\", T) }",
+    );
+    assert latent == "Y = com.microsoft.MultiHeadLatentAttention: is given no operand 3, which it needs", latent;
+}
+
+test "a MoEGroupRouter refuses groups and outputs that do not go together" {
+    let routed = |attrs: String, results: String| refused(
+        `g (float[2, 8] X, float[8] B) => (float[?, ?] Y) { ${results} = com.microsoft.MoEGroupRouter <top_k = 2, group_topk = 1, router_sentinel = -1.0, ${attrs}> (X, B) }`,
+    );
+    let uneven = routed("n_group = 3, topk_group = 1", "Y");
+    assert uneven == "Y = com.microsoft.MoEGroupRouter: 8 experts are not 3 even groups", uneven;
+    let both = routed("n_group = 4, topk_group = 2", "Y, S, W");
+    assert both == "Y = com.microsoft.MoEGroupRouter: names router_probs beside the full scores, which exclude it", both;
+    let grouped = routed("n_group = 4, topk_group = 1", `"", Y, W`);
+    assert grouped == "Y = com.microsoft.MoEGroupRouter: n_group is not 1, which the full scores require", grouped;
+}
+
+test "a MultiHeadLatentAttention refuses channels past its rows" {
+    let latent = |attrs: String| refused(
+        `g (float[1, 2, 8] Q, float[1, 2, 4] K) => (float[?, ?, ?] Y) {
+            L = Constant<value_ints = [1]>()
+            T = Constant<value_int = 2>()
+            Y = com.microsoft.MultiHeadLatentAttention <num_heads = 2, ${attrs}> (Q, K, "", L, T)
+        }`,
+    );
+    let past = latent("v_head_size = 3, v_offset = 2, scale = 0.5");
+    assert past == "Y = com.microsoft.MultiHeadLatentAttention: channels 2 to 5 are not in a row of 4", past;
+    let zero = latent("v_head_size = 3, v_offset = 1, scale = 0.0");
+    assert zero == "Y = com.microsoft.MultiHeadLatentAttention: scale is 0, which a GroupQueryAttention reads as its default", zero;
 }

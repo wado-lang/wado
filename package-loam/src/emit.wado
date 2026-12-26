@@ -2936,14 +2936,11 @@ fn attention_call(
     ] as List<String>;
     turbofish.extend(&bias_axes);
     turbofish.push(sink_heads);
-    let mut bound: List<String> = operation.results
+    // The composite computes every output, so an unnamed one is dropped.
+    let bound: List<String> = operation.results
         .into_iter()
         .map(|r| if r == "" { "_" } else { names.get(&r) })
         .collect();
-    // The composite computes every output, so an unnamed one is dropped.
-    while bound.len() < 3 {
-        bound.push("_");
-    }
     lines.push(
         `let [${bound.join(", ")}] = backend.group_query_attention::<${turbofish.join(
             ", ",

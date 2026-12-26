@@ -10,7 +10,7 @@ use { dequantized_part } from "./quantization.wado";
 internal fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let [x, axes, epsilon] = normalization_read(decomposed, body)?;
-    normalized_rows(&node, body, &x, &axes, epsilon, node.inputs[1]);
+    body.output(rms_scaled(body, &x, &axes, epsilon, &node.inputs[1]), &node);
     return Result::Ok(());
 }
 
@@ -237,7 +237,7 @@ internal fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut Funct
     let epsilon = decomposed.float_attr("epsilon")?;
     let sum = skipped(&node, body, 3)?;
     if node.has_output(0) {
-        normalized_rows(&node, body, &sum, &body.ints([-1]), epsilon, node.inputs[2]);
+        body.output(rms_scaled(body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]), &node);
     }
     return Result::Ok(());
 }
@@ -368,31 +368,39 @@ internal fn embed_layer_normalization(decomposed: &mut Decomposed, body: &mut Fu
 
 /// The sum onnxruntime's skip normalizations normalize, of `input`, `skip` and
 /// the bias, operand `bias` where the node gives one, which is their fourth
-/// output. It is computed in f32, and the normalization reads it there:
-/// onnxruntime normalizes a sum of halves past a half's range, which the fourth
-/// output rounds to infinity.
+/// output.
 fn skipped(node: &Node, body: &mut FunctionBody, bias: i32) -> Result<String, String> {
     if node.has_output(1) || node.has_output(2) {
         return Result::Err(`${node.site()}: names a mean or an inverse deviation, which only training reads`);
     }
-    let given = node.inputs[0];
     body.computes_in(ElementKind::F32);
-    let mut sum = body.binary(_::Add, &body.cast(given), &body.cast(node.inputs[1]));
-    if node.has_operand(bias) {
-        sum = body.binary(_::Add, &sum, &body.cast(node.inputs[bias]));
+    return Result::Ok(residual(node, body, [1, bias], 3));
+}
+
+/// The first operand plus each of the operands `added` the node gives, which is
+/// the output `kept`. The body computes in f32, and a normalization reads it there:
+/// onnxruntime normalizes a sum of halves past a half's range, which the output
+/// rounds to infinity.
+internal fn residual(node: &Node, body: &mut FunctionBody, added: List<i32>, kept: i32) -> String {
+    let given = node.inputs[0];
+    let mut sum = body.cast(given);
+    for let index of added {
+        if node.has_operand(index) {
+            sum = body.binary(_::Add, &sum, &body.cast(node.inputs[index]));
+        }
     }
-    if node.has_output(3) {
-        body.output_to(_::CastLike, [sum, given], node.outputs[3]);
+    if node.has_output(kept) {
+        body.output_to(_::CastLike, [sum, given], node.outputs[kept]);
     }
-    return Result::Ok(sum);
+    return sum;
 }
 
 /// `x` normalized by the root of its mean square over `axes`, then scaled by
 /// `scale`, whose element the result takes.
-fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, axes: &String, epsilon: f32, scale: String) {
+internal fn rms_scaled(body: &mut FunctionBody, x: &String, axes: &String, epsilon: f32, scale: &String) -> String {
     // The result takes the scale's element, which may differ from the input's.
-    let normalized = body.binary(_::CastLike, &body.rms_normalized(x, axes, epsilon), &scale);
-    body.output(body.binary(_::Mul, &normalized, &scale), node);
+    let normalized = body.binary(_::CastLike, &body.rms_normalized(x, axes, epsilon), scale);
+    return body.binary(_::Mul, &normalized, scale);
 }
 
 /// `X` less its mean over `axes`, over its deviation there, computed in f32 and

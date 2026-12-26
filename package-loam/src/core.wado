@@ -215,6 +215,15 @@ pub struct Quantization {
     pub block: i32,
 }
 
+/// The largest block Loam reads, whose bits a row's length in bits holds.
+internal global MAX_BLOCK: i64 = 1 << 24;
+
+/// Whether a run of `block` values may share a scale: onnxruntime defines a
+/// block of a power of 2 from 16.
+internal fn is_block(block: i64) -> bool {
+    return 16 <= block <= MAX_BLOCK && block & block - 1 == 0;
+}
+
 /// A `MatMulNBits`'s packing, and its weight's `k` columns and `n` rows.
 pub struct PackedProduct {
     pub q: Quantization,

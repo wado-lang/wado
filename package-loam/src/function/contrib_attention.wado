@@ -1,7 +1,7 @@
 //! onnxruntime's attentions over a head of keys for each head of queries, as
 //! `ContribOperators.md` defines each.
 
-use { Node } from "../graph.wado";
+use { Attr, Node } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
@@ -246,6 +246,76 @@ internal fn decoder_attention(decomposed: &mut Decomposed, body: &mut FunctionBo
     }
     let [q, k, v] = beside(decomposed, body, &rows, [hidden, hidden, merged - 2 * hidden], count)?;
     return cached_attention(decomposed, body, Projected { q, k, v, past: null, total: Poly::constant(1), at });
+}
+
+/// `MultiHeadLatentAttention`: "All query heads attend over one cache of latent
+/// rows", whose "contract is GroupQueryAttention's with kv_num_heads = 1 and
+/// do_rotary = 0". A row is a key and the value too, of which each head's result
+/// keeps "channels [v_offset, v_offset + v_head_size)".
+internal fn latent_attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let count = decomposed.count_attr("num_heads")?;
+    let kept = decomposed.count_attr("v_head_size")?;
+    let from = decomposed.int_attr("v_offset")?;
+    let scale = decomposed.float_attr("scale")?;
+    if scale == 0.0 {
+        return Result::Err(`${site}: scale is 0, which a GroupQueryAttention reads as its default`);
+    }
+    decomposed.ranked(1, 3)?;
+    let width = decomposed.known_extent(1, 2)?;
+    if from < 0 || from + kept > width {
+        return Result::Err(`${site}: channels ${from} to ${from + kept} are not in a row of ${width}`);
+    }
+    let [query, rows] = [node.inputs[0], node.inputs[1]];
+    let past = if node.has_operand(2) {
+        node.inputs[2];
+    } else {
+        body.binary(_::Expand, &body.constant(0.0), &body.joined([
+            body.extents(&query, 0, Option::Some(1)),
+            body.ints([1, 0, width]),
+        ]));
+    };
+    let attended = `${body.prefix}/Attended`;
+    // The kernel's call spells the positions by the cache it writes, so the body
+    // names one whether the node does or not.
+    let present = if node.has_output(1) { node.outputs[1] } else { `${body.prefix}/Present` };
+    body.nodes.push(Node {
+        op: _::ComMicrosoftGroupQueryAttention,
+        outputs: [attended, present],
+        inputs: [
+            query,
+            rows,
+            rows,
+            past,
+            past,
+            decomposed.required(3)?,
+            decomposed.required(4)?,
+        ],
+        attrs: [
+            int_holder("num_heads", count),
+            int_holder("kv_num_heads", 1),
+            Attr {
+                name: "scale",
+                values: [`${scale}`],
+                is_list: false,
+            },
+        ],
+    });
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+    let heads = body.row_split(&attended, [
+        body.ints([count]),
+        body.ints([width]),
+    ]);
+    let values = body.sliced(&heads, 3, from, from + kept);
+    let y = body.shaped(&values, [
+        body.extents(&query, 0, Option::Some(2)),
+        body.ints([count * kept]),
+    ]);
+    body.output(y, &node);
+    return Result::Ok(());
 }
 
 /// The attention of `given` after the keys and the values of a cache, where the
