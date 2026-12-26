@@ -323,17 +323,22 @@ impl Spec {
     }
     /// How far `device` may sit from the output of a transform, however small
     /// the output: WGSL's absolute 2^-11 for the `cos` and the `sin` that turn
-    /// each element fed, twice where Loam splits the transform.
+    /// each element fed, twice where Loam splits the transform. An inverse
+    /// divides by its length, at least that of the axis before the parts.
     fn drift_on(&self, device: Device) -> Option<f32> {
-        let transforms = |n: &Node| matches!(n.op.as_str(), "DFT" | "STFT");
-        if !matches!(device, Device::WebGpu) || !self.nodes.iter().any(transforms) {
+        let transforms = |n: &&Node| matches!(n.op.as_str(), "DFT" | "STFT");
+        let transform = self.nodes.iter().find(transforms)?;
+        if !matches!(device, Device::WebGpu) {
             return None;
         }
-        let fed = self
-            .inputs
-            .iter()
-            .flat_map(|(_, t)| t.fed().floats().to_vec());
-        Some(1e-3 * fed.map(f64::abs).sum::<f64>() as f32)
+        let signal = &self.inputs[0].1;
+        let fed: f64 = signal.fed().floats().iter().map(|x| x.abs()).sum();
+        let shared = if transform.attr("inverse").is_some() {
+            signal.dims[signal.dims.len() - 2] as f64
+        } else {
+            1.0
+        };
+        Some((1e-3 * fed / shared) as f32)
     }
     /// Whether the specification of `device` settles what the case computes.
     /// WGSL lets a shader assume that no operand is a NaN.
