@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798321805751,
+  "lastUpdate": 1798326275718,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102357,6 +102357,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2613cdccfeb009c4899604b506174b23512f7e12"
         },
         "date": 1798321804871,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342674,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c053f0002cd82436ff54c7df376d78f256ca2b22",
+          "message": "Merge pull request #3295 from wado-lang/loam-heads\n\nfeat(loam): compile the attentions onnxruntime fuses a transformer into",
+          "timestamp": "2026-12-27T07:43:20+09:00",
+          "tree_id": "42a6095853dfc9accb2577be410186286fe2c67e",
+          "url": "https://github.com/wado-lang/wado/commit/c053f0002cd82436ff54c7df376d78f256ca2b22"
+        },
+        "date": 1798326274760,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
