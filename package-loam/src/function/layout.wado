@@ -222,6 +222,33 @@ internal fn tile(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     return Result::Ok(());
 }
 
+/// `RestorePadding`: "Restore paddings and fill padding with zeros." The tokens
+/// go where `token_offset` says, which "has offsets of all non-padding tokens
+/// first, then offset of all padding tokens", in a batch of sequences laid end to
+/// end.
+internal fn restore_padding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let [tokens, offsets] = [node.inputs[0], node.inputs[1]];
+    decomposed.ranked(0, 2)?;
+    decomposed.ranked(1, 2)?;
+    let count = body.binary(
+        _::Mul,
+        &body.extents(&offsets, 0, Option::Some(1)),
+        &body.extents(&offsets, 1, null),
+    );
+    let width = body.extents(&tokens, 1, null);
+    let places = body.node(_::Slice, [
+        body.shaped(&offsets, [count]),
+        body.ints([0]),
+        body.extents(&tokens, 0, Option::Some(1)),
+    ], []);
+    let at = body.binary(_::Unsqueeze, &body.cast_to(places, ElementKind::I64), &body.ints([1]));
+    let blank = body.binary(_::Expand, &body.constant(0.0), &body.joined([count, width]));
+    let restored = body.scattered(decomposed, &blank, &at, &tokens, "none");
+    body.output(body.shaped(&restored, [body.unary(_::Shape, &offsets), width]), &node);
+    return Result::Ok(());
+}
+
 /// `Size`, "the total number of elements of the input tensor", as the one
 /// extent of the data flattened, a scalar.
 internal fn size(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {

@@ -1,0 +1,373 @@
+//! onnxruntime's operators over runs of token ids, and its hash of integers, as
+//! `ContribOperators.md` defines each.
+
+use { Node } from "../graph.wado";
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder, string_holder } from "./body.wado";
+use { single } from "./quantization.wado";
+
+/// `NGramRepeatBlock`: "Scores are set to `-inf` for tokens that form a repeated
+/// n-gram if added to the back of the input_ids", which are the ones that follow
+/// an earlier run of the last `ngram_size - 1` ids.
+internal fn ngram_repeat_block(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let [ids, scores] = [node.inputs[0], node.inputs[1]];
+    let size = decomposed.count_attr("ngram_size")?;
+    decomposed.ranked(0, 2)?;
+    decomposed.ranked(1, 2)?;
+    decomposed.fitted([1, 0], [0, 0], _::Equal)?;
+    body.computes_in(ElementKind::F32);
+    // Each id that ends an n-gram, whose others are the ones before it.
+    let ends = body.sliced(&ids, 1, size - 1, i64::MAX);
+    let mut most = body.binary(_::Expand, &body.constant(-f32::INFINITY), &body.unary(_::Shape, &ends));
+    if size > 1 {
+        let mut repeated: List<String> = [];
+        for let at of 1..<size {
+            let earlier = body.sliced(&ids, 1, at - 1, at - size);
+            let latest = body.sliced(&ids, 1, at - size, from_last(at + 1 - size));
+            repeated.push(body.binary(_::Equal, &earlier, &latest));
+        }
+        most = body.node(_::Where, [
+            body.folded(_::And, repeated),
+            most,
+            body.constant(f32::INFINITY),
+        ], []);
+    }
+    let rows = body.positions_along(&ids, 0, 2);
+    body.output(body.scattered_at(decomposed, &scores, [rows, ends], [], &most, "min"), &node);
+    return Result::Ok(());
+}
+
+/// The end of a slice that leaves out the last `-end` elements.
+fn from_last(end: i64) -> i64 {
+    return if end == 0 { i64::MAX } else { end };
+}
+
+/// What `NGramHashMapping` and `VarlenNGramHashMapping` hash by. It computes in
+/// int64, whose low bits are what an int32 wraps to.
+struct Hashing {
+    /// How many ids before a token reach its longest n-gram.
+    before: i64,
+    heads: i64,
+    /// The id before the start of a sequence: "pad_id, or eos_token_id when it is
+    /// provided".
+    missing: String,
+    /// The id a history resets after, where the node gives one and asks for it.
+    resets_after: Option<String>,
+    element: ElementKind,
+    /// Which operand `past_ids` is. `head_offsets`, `eos_token_id` and
+    /// `segment_ids` follow it.
+    past: i32,
+}
+
+impl Hashing {
+    fn of(decomposed: &mut Decomposed, body: &mut FunctionBody, past: i32) -> Result<Hashing, String> {
+        let node = decomposed.node;
+        let longest = decomposed.int_attr("max_ngram_size")?;
+        if longest < 2 {
+            return Result::Err(`${node.site()}: max_ngram_size ${longest} is not at least 2`);
+        }
+        let heads = decomposed.count_attr("n_head_per_ngram")?;
+        let pad = decomposed.int_attr("pad_id")?;
+        let resets = decomposed.int_attr("reset_on_eos")? != 0;
+        for let index of [2, past + 1] as List<i32> {
+            if node.has_operand(index) {
+                decomposed.ranked(index, 1)?;
+                decomposed.extent_is([index, 0], &Poly::constant((longest - 1) * heads))?;
+            }
+        }
+        decomposed.ranked(1, 1)?;
+        body.computes_in(ElementKind::I64);
+        let end = if node.has_operand(past + 2) {
+            Option::Some(body.cast(single(decomposed, body, past + 2)?));
+        } else {
+            null;
+        };
+        return Result::Ok(Hashing {
+            before: longest - 1,
+            heads,
+            missing: if let Some(e) = end {
+                e;
+            } else {
+                body.whole(pad);
+            },
+            resets_after: if resets { end } else { null },
+            element: decomposed.element_of(0)?,
+            past,
+        });
+    }
+
+    /// What operand `index` gives of each of `rows` before this call, or `absent`
+    /// where the node leaves it out.
+    fn history(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        index: i32,
+        rows: &String,
+        absent: &String,
+    ) -> Result<String, String> {
+        if !decomposed.node.has_operand(index) {
+            return Result::Ok(body.binary(_::Expand, absent, &body.joined([*rows, body.ints([self.before])])));
+        }
+        decomposed.ranked(index, 2)?;
+        decomposed.extent_is([index, 1], &Poly::constant(self.before))?;
+        return Result::Ok(body.cast(decomposed.node.inputs[index]));
+    }
+
+    /// The hash of each head of each token, along a last axis, as the function's
+    /// first output. `ids` holds each token's id and those before it, from the
+    /// nearest, and `segments` the segment of each, where the node gives them:
+    /// "For n in [2, max_ngram_size]", "mix = shifted_0 * multipliers[0] xor ...
+    /// xor shifted_(n-1) * multipliers[n-1]", then "mix modulo the corresponding
+    /// head vocabulary size" and "a fixed per-output-head offset".
+    fn hashed(&self, node: &Node, body: &mut FunctionBody, ids: List<String>, segments: Option<List<String>>) {
+        let mut scaled = |id: &String, at: i32| {
+            let product = body.binary(_::Mul, id, &body.cast(body.element(&node.inputs[1], at)));
+            return body.cast(body.cast_to(product, self.element));
+        };
+        let mut mix = scaled(&ids[0], 0);
+        // Whether a boundary lies between a token and the ids reached so far.
+        let mut reset: List<String> = [];
+        let mut hashes: List<String> = [];
+        for let back of 1..<ids.len() {
+            if let Some(end) = self.resets_after {
+                reset.push(body.binary(_::Equal, &ids[back], &end));
+            }
+            if let Some(s) = segments {
+                reset.push(body.negated(&body.binary(_::Equal, &s[back], &s[back - 1])));
+            }
+            let mut id = ids[back];
+            if !reset.is_empty() {
+                reset = [body.folded(_::Or, reset)];
+                id = body.node(_::Where, [reset[0], self.missing, id], []);
+            }
+            mix = body.binary(_::BitwiseXor, &mix, &scaled(&id, back));
+            let end = back as i64 * self.heads;
+            let mut of_heads = |index: i32| body.cast(body.sliced(&node.inputs[index], 0, end - self.heads, end));
+            let mut hash = body.wrapped(&body.binary(_::Unsqueeze, &mix, &body.ints([-1])), &of_heads(2));
+            if node.has_operand(self.past + 1) {
+                hash = body.binary(_::Add, &hash, &of_heads(self.past + 1));
+            }
+            hashes.push(hash);
+        }
+        let y = body.node(_::Concat, hashes, [int_holder("axis", -1)]);
+        body.output(body.cast_to(y, self.element), node);
+    }
+}
+
+/// `NGramHashMapping`: the hashes of a batch of sequences, each after the ids
+/// `past_ids` gives of it, and the "Trailing max_ngram_size - 1 ids of past_ids
+/// followed by input_ids". "Segment boundaries are not checked against past_ids
+/// history."
+internal fn ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    decomposed.ranked(0, 2)?;
+    if node.has_operand(3) {
+        decomposed.ranked(3, 2)?;
+        decomposed.fitted([3, 0], [0, 0], _::Equal)?;
+    }
+    let hashing = Hashing::of(decomposed, body, 3)?;
+    let before = hashing.before;
+    let rows = body.extents(&node.inputs[0], 0, Option::Some(1));
+    let after = |body: &mut FunctionBody, history: String, x: String| {
+        return body.node(_::Concat, [history, x], [int_holder("axis", 1)]);
+    };
+    let shifted = |body: &mut FunctionBody, whole: &String| {
+        let mut back: List<String> = [];
+        for let by of 0..=before {
+            back.push(body.sliced(whole, 1, before - by, from_last(-by)));
+        }
+        return back;
+    };
+    let history = hashing.history(decomposed, body, 3, &rows, &hashing.missing)?;
+    let ids = after(body, history, body.cast(node.inputs[0]));
+    if node.has_output(1) {
+        let trailing = body.sliced(&ids, 1, -before, i64::MAX);
+        body.output_to(_::CastLike, [trailing, node.inputs[0]], node.outputs[1]);
+    }
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+    let mut segments: Option<List<String>> = null;
+    if node.has_operand(6) {
+        decomposed.shaped_as(6, 0)?;
+        let own = body.cast(node.inputs[6]);
+        let first = body.binary(_::Expand, &body.sliced(&own, 1, 0, 1), &body.joined([rows, body.ints([before])]));
+        segments = Option::Some(shifted(body, &after(body, first, own)));
+    }
+    hashing.hashed(&node, body, shifted(body, &ids), segments);
+    return Result::Ok(());
+}
+
+/// Tokens of several requests, one request after another.
+struct Packed {
+    /// Which request each is of.
+    request: String,
+    /// Where that request starts.
+    start: String,
+}
+
+impl Packed {
+    /// What `x` holds at `positions` of the packed tokens, or `history`, the
+    /// `before` elements of each request before its first, where a position is
+    /// before the request's start.
+    fn read(&self, body: &mut FunctionBody, x: &String, history: &String, before: i64, positions: &String) -> String {
+        let own = body.binary(_::Gather, x, &body.held_within(positions, &body.extent(x, 0)));
+        let length = body.whole(before);
+        let past = body.binary(_::Add, &body.binary(_::Sub, positions, &self.start), &length);
+        let earlier = body.gathered_at(history, [self.request, body.held_within(&past, &length)], []);
+        return body.node(_::Where, [body.binary(_::Less, positions, &self.start), earlier, own], []);
+    }
+}
+
+/// `VarlenNGramHashMapping`, `ngram_hash_mapping` of sequences packed along one
+/// axis: "request i occupies [cumulative_sequence_length[i],
+/// cumulative_sequence_length[i + 1])". `past_segment_ids` keeps the "segment
+/// boundaries across calls".
+internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    decomposed.ranked(0, 1)?;
+    decomposed.ranked(3, 1)?;
+    if decomposed.int_attr("state_update_capacity")? != 0 || node.has_operand(9) || node.has_output(3) {
+        return Result::Err(`${site}: captures the states after a prefix, which is not compiled`);
+    }
+    if node.has_operand(8) && !node.has_operand(7) || node.has_output(2) && !node.has_operand(7) {
+        return Result::Err(`${site}: is given no segment_ids to follow past_segment_ids`);
+    }
+    // "shape of (batch_size + 1)".
+    let bounded = decomposed.extents_of(3)?[0].poly();
+    let requests = bounded.try_sub(&Poly::constant(1)).ok_or(`${site}: ${bounded} - 1 leaves i64`)?;
+    for let index of [4, 8] as List<i32> {
+        if node.has_operand(index) {
+            decomposed.ranked(index, 2)?;
+            decomposed.extent_is([index, 0], &requests)?;
+        }
+    }
+    let hashing = Hashing::of(decomposed, body, 4)?;
+    let before = hashing.before;
+    let bounds = body.cast(node.inputs[3]);
+    let [starts, ends] = [
+        body.sliced(&bounds, 0, 0, -1),
+        body.sliced(&bounds, 0, 1, i64::MAX),
+    ];
+    let rows = body.unary(_::Shape, &ends);
+    let column = body.ints([1]);
+    let positions = body.counted_to(0, &body.unary(_::Shape, &node.inputs[0]));
+    let passed = body.binary(_::GreaterOrEqual, &body.binary(_::Unsqueeze, &positions, &column), &ends);
+    let request = body.reduced_away(_::ReduceSum, &body.cast(passed), [1]);
+    let of_tokens = Packed { request, start: body.binary(_::Gather, &starts, &request) };
+    let of_requests = Packed {
+        request: body.binary(_::Unsqueeze, &body.counted_to(0, &rows), &column),
+        start: body.binary(_::Unsqueeze, &starts, &column),
+    };
+    let last = body.binary(
+        _::Add,
+        &body.binary(_::Unsqueeze, &ends, &column),
+        &body.counted_to(-before, &body.ints([0])),
+    );
+    let shifted = |body: &mut FunctionBody, x: &String, history: &String| {
+        let mut back: List<String> = [];
+        for let by of 0..=before {
+            back.push(of_tokens.read(body, x, history, before, &body.binary(_::Sub, &positions, &body.whole(by))));
+        }
+        return back;
+    };
+    let ids = body.cast(node.inputs[0]);
+    let history = hashing.history(decomposed, body, 4, &rows, &hashing.missing)?;
+    if node.has_output(1) {
+        let trailing = of_requests.read(body, &ids, &history, before, &last);
+        body.output_to(_::CastLike, [trailing, node.inputs[0]], node.outputs[1]);
+    }
+    let mut segments: Option<List<String>> = null;
+    if node.has_operand(7) {
+        decomposed.shaped_as(7, 0)?;
+        let own = body.cast(node.inputs[7]);
+        let first = body.binary(_::Unsqueeze, &body.binary(_::Gather, &own, &starts), &column);
+        let past = hashing.history(decomposed, body, 8, &rows, &first)?;
+        if node.has_output(2) {
+            let trailing = of_requests.read(body, &own, &past, before, &last);
+            body.output_to(_::CastLike, [trailing, node.inputs[7]], node.outputs[2]);
+        }
+        segments = Option::Some(shifted(body, &own, &past));
+    }
+    if node.has_output(0) {
+        hashing.hashed(&node, body, shifted(body, &ids, &history), segments);
+    }
+    return Result::Ok(());
+}
+
+/// `MurmurHash3`: "MurmurHash3_x86_32" of each element's bytes, in int64 with
+/// each step held to its low 32 bits.
+internal fn murmur_hash3(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let seed = decomposed.int_attr("seed")?;
+    if decomposed.int_attr("positive")? != 0 {
+        return Result::Err(`${site}: positive asks for a uint32, which is not compiled`);
+    }
+    let given = decomposed.element_of(0)?;
+    if !given matches { _::I32 | _::I64 } {
+        return Result::Err(`${site}: hashes ${given}, and Loam hashes int32 and int64`);
+    }
+    body.computes_in(ElementKind::I64);
+    let mut words = Words { body, low: "" };
+    words.low = words.body.whole(0xFFFF_FFFF);
+    let x = words.body.cast(node.inputs[0]);
+    let mut blocks = [words.held(&x)] as List<String>;
+    if given matches { _::I64 } {
+        blocks.push(words.held(&words.shifted(&x, 32)));
+    }
+    let mut hash = words.body.whole(seed & 0xFFFF_FFFF);
+    for let block of &blocks {
+        let k = words.rotated(&words.times(block, 0xCC9E_2D51), 15);
+        let mixed = words.rotated(&words.xor(&hash, &words.times(&k, 0x1B87_3593)), 13);
+        let next = words.body.binary(_::Add, &words.times(&mixed, 5), &words.body.whole(0xE654_6B64));
+        hash = words.held(&next);
+    }
+    hash = words.xor(&hash, &words.body.whole(4 * blocks.len() as i64));
+    for let [by, factor] of [
+        [16, 0x85EB_CA6B],
+        [13, 0xC2B2_AE35],
+    ] as List<[i64, i64]> {
+        hash = words.times(&words.xor(&hash, &words.shifted(&hash, by)), factor);
+    }
+    hash = words.xor(&hash, &words.shifted(&hash, 16));
+    body.output(body.cast_to(hash, ElementKind::I32), &node);
+    return Result::Ok(());
+}
+
+/// Arithmetic on words of 32 bits, each held in an int64 that is not negative.
+affine struct Words {
+    body: &mut FunctionBody,
+    /// A word of ones.
+    low: String,
+}
+
+impl Words {
+    /// The low word of `x`.
+    fn held(&mut self, x: &String) -> String {
+        return self.body.binary(_::BitwiseAnd, x, &self.low);
+    }
+
+    fn xor(&mut self, a: &String, b: &String) -> String {
+        return self.body.binary(_::BitwiseXor, a, b);
+    }
+
+    fn times(&mut self, x: &String, factor: i64) -> String {
+        return self.held(&self.body.binary(_::Mul, x, &self.body.whole(factor)));
+    }
+
+    /// `x` moved right by `by` bits.
+    fn shifted(&mut self, x: &String, by: i64) -> String {
+        return self.body.node(_::BitShift, [*x, self.body.whole(by)], [string_holder("direction", "RIGHT")]);
+    }
+
+    /// `x`, a word, rotated left by `by` bits.
+    fn rotated(&mut self, x: &String, by: i64) -> String {
+        let high = self.times(x, 1 as i64 << by);
+        return self.body.binary(_::Add, &high, &self.shifted(x, 32 - by));
+    }
+}

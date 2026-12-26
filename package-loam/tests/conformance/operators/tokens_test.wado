@@ -1,0 +1,64 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/tokens.wado";
+
+test "NGramRepeatBlock forbids what would repeat an n-gram" {
+    agrees_on_cpu::<cases::NGramRepeatBlockCase>();
+    agrees_on_cpu::<cases::NGramRepeatBlockThreeCase>();
+    agrees_on_cpu::<cases::NGramRepeatBlockOneCase>();
+    agrees_on_cpu::<cases::NGramRepeatBlockLongerCase>();
+}
+
+test "NGramHashMapping wraps in the element of the ids" {
+    agrees_on_cpu::<cases::NGramHashMappingCase>();
+    agrees_on_cpu::<cases::NGramHashMappingI32Case>();
+    agrees_on_cpu::<cases::NGramHashMappingWrappedCase>();
+    agrees_on_cpu::<cases::NGramHashMappingNegativeCase>();
+}
+
+test "NGramHashMapping reads the ids before the call" {
+    agrees_on_cpu::<cases::NGramHashMappingPastCase>();
+    agrees_on_cpu::<cases::NGramHashMappingEndCase>();
+    agrees_on_cpu::<cases::NGramHashMappingPresentCase>();
+}
+
+test "NGramHashMapping resets after an end and across segments" {
+    agrees_on_cpu::<cases::NGramHashMappingResetCase>();
+    agrees_on_cpu::<cases::NGramHashMappingResetWithoutEndCase>();
+    agrees_on_cpu::<cases::NGramHashMappingSegmentsCase>();
+    agrees_on_cpu::<cases::NGramHashMappingAllCase>();
+}
+
+test "VarlenNGramHashMapping keeps packed requests apart" {
+    agrees_on_cpu::<cases::VarlenNGramHashMappingCase>();
+    agrees_on_cpu::<cases::VarlenNGramHashMappingPastCase>();
+    agrees_on_cpu::<cases::VarlenNGramHashMappingResetCase>();
+    agrees_on_cpu::<cases::VarlenNGramHashMappingSegmentsCase>();
+    agrees_on_cpu::<cases::VarlenNGramHashMappingAllCase>();
+}
+
+test "VarlenNGramHashMapping gives the history of the next call" {
+    agrees_on_cpu::<cases::VarlenNGramHashMappingPresentCase>();
+    agrees_on_cpu::<cases::VarlenNGramHashMappingPresentPastCase>();
+    agrees_on_cpu::<cases::VarlenNGramHashMappingPresentSegmentsCase>();
+}
+
+test "MurmurHash3 hashes each element" {
+    agrees_on_cpu::<cases::MurmurHash3Case>();
+    agrees_on_cpu::<cases::MurmurHash3SeededCase>();
+    agrees_on_cpu::<cases::MurmurHash3Int64Case>();
+}
+
+test "RestorePadding fills around the tokens with zeros" {
+    agrees_on_cpu::<cases::RestorePaddingCase>();
+    agrees_on_cpu::<cases::RestorePaddingHalfCase>();
+}
+
+test "QEmbedLayerNormalization reads tables of bytes" {
+    agrees_on_cpu::<cases::QEmbedLayerNormCase>();
+    agrees_on_cpu::<cases::QEmbedLayerNormAllCase>();
+    agrees_on_cpu::<cases::QEmbedLayerNormMaskCase>();
+    agrees_on_cpu::<cases::QEmbedLayerNormNoMaskCase>();
+}

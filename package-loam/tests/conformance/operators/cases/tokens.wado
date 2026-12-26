@@ -1,0 +1,1251 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use NGramRepeatBlockGraph from "../NGramRepeatBlock.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramRepeatBlockCase {
+}
+
+impl OperatorCase for NGramRepeatBlockCase {
+    fn oracle() -> String {
+        return #include_str("../NGramRepeatBlock.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramRepeatBlockGraph::Model::new(NGramRepeatBlockGraph::Params::embedded(backend));
+        return Computed::floats(NGramRepeatBlockGraph::compute(backend, &inputs.ints(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramRepeatBlockGraph::Params::embedded(cpu);
+        let output = NGramRepeatBlockGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NGramRepeatBlockThreeGraph from "../NGramRepeatBlockThree.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramRepeatBlockThreeCase {
+}
+
+impl OperatorCase for NGramRepeatBlockThreeCase {
+    fn oracle() -> String {
+        return #include_str("../NGramRepeatBlockThree.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramRepeatBlockThreeGraph::Model::new(NGramRepeatBlockThreeGraph::Params::embedded(backend));
+        return Computed::floats(NGramRepeatBlockThreeGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramRepeatBlockThreeGraph::Params::embedded(cpu);
+        let output = NGramRepeatBlockThreeGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NGramRepeatBlockOneGraph from "../NGramRepeatBlockOne.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramRepeatBlockOneCase {
+}
+
+impl OperatorCase for NGramRepeatBlockOneCase {
+    fn oracle() -> String {
+        return #include_str("../NGramRepeatBlockOne.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramRepeatBlockOneGraph::Model::new(NGramRepeatBlockOneGraph::Params::embedded(backend));
+        return Computed::floats(NGramRepeatBlockOneGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramRepeatBlockOneGraph::Params::embedded(cpu);
+        let output = NGramRepeatBlockOneGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NGramRepeatBlockLongerGraph from "../NGramRepeatBlockLonger.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramRepeatBlockLongerCase {
+}
+
+impl OperatorCase for NGramRepeatBlockLongerCase {
+    fn oracle() -> String {
+        return #include_str("../NGramRepeatBlockLonger.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramRepeatBlockLongerGraph::Model::new(NGramRepeatBlockLongerGraph::Params::embedded(backend));
+        return Computed::floats(NGramRepeatBlockLongerGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramRepeatBlockLongerGraph::Params::embedded(cpu);
+        let output = NGramRepeatBlockLongerGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingGraph from "../NGramHashMapping.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingCase {
+}
+
+impl OperatorCase for NGramHashMappingCase {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMapping.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingGraph::Model::new(NGramHashMappingGraph::Params::embedded(backend));
+        return Computed::ints(NGramHashMappingGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingGraph::Params::embedded(cpu);
+        let output = NGramHashMappingGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingI32Graph from "../NGramHashMappingI32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingI32Case {
+}
+
+impl OperatorCase for NGramHashMappingI32Case {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMappingI32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingI32Graph::Model::new(NGramHashMappingI32Graph::Params::embedded(backend));
+        return Computed::ints(NGramHashMappingI32Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingI32Graph::Params::embedded(cpu);
+        let output = NGramHashMappingI32Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingWrappedGraph from "../NGramHashMappingWrapped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingWrappedCase {
+}
+
+impl OperatorCase for NGramHashMappingWrappedCase {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMappingWrapped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingWrappedGraph::Model::new(
+            NGramHashMappingWrappedGraph::Params::embedded(backend),
+        );
+        return Computed::ints(NGramHashMappingWrappedGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingWrappedGraph::Params::embedded(cpu);
+        let output = NGramHashMappingWrappedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingNegativeGraph from "../NGramHashMappingNegative.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingNegativeCase {
+}
+
+impl OperatorCase for NGramHashMappingNegativeCase {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMappingNegative.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingNegativeGraph::Model::new(NGramHashMappingNegativeGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(NGramHashMappingNegativeGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingNegativeGraph::Params::embedded(cpu);
+        let output = NGramHashMappingNegativeGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingPastGraph from "../NGramHashMappingPast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingPastCase {
+}
+
+impl OperatorCase for NGramHashMappingPastCase {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMappingPast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingPastGraph::Model::new(NGramHashMappingPastGraph::Params::embedded(backend));
+        return Computed::ints(NGramHashMappingPastGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingPastGraph::Params::embedded(cpu);
+        let output = NGramHashMappingPastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &cpu.upload(&inputs.ints(4)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingEndGraph from "../NGramHashMappingEnd.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingEndCase {
+}
+
+impl OperatorCase for NGramHashMappingEndCase {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMappingEnd.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingEndGraph::Model::new(NGramHashMappingEndGraph::Params::embedded(backend));
+        return Computed::ints(NGramHashMappingEndGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &inputs.ints(3), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingEndGraph::Params::embedded(cpu);
+        let output = NGramHashMappingEndGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingResetGraph from "../NGramHashMappingReset.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingResetCase {
+}
+
+impl OperatorCase for NGramHashMappingResetCase {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMappingReset.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingResetGraph::Model::new(NGramHashMappingResetGraph::Params::embedded(backend));
+        return Computed::ints(NGramHashMappingResetGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingResetGraph::Params::embedded(cpu);
+        let output = NGramHashMappingResetGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &cpu.upload(&inputs.ints(4)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingResetWithoutEndGraph from "../NGramHashMappingResetWithoutEnd.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingResetWithoutEndCase {
+}
+
+impl OperatorCase for NGramHashMappingResetWithoutEndCase {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMappingResetWithoutEnd.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingResetWithoutEndGraph::Model::new(
+            NGramHashMappingResetWithoutEndGraph::Params::embedded(backend),
+        );
+        return Computed::ints(NGramHashMappingResetWithoutEndGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingResetWithoutEndGraph::Params::embedded(cpu);
+        let output = NGramHashMappingResetWithoutEndGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingSegmentsGraph from "../NGramHashMappingSegments.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingSegmentsCase {
+}
+
+impl OperatorCase for NGramHashMappingSegmentsCase {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMappingSegments.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingSegmentsGraph::Model::new(NGramHashMappingSegmentsGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(NGramHashMappingSegmentsGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingSegmentsGraph::Params::embedded(cpu);
+        let output = NGramHashMappingSegmentsGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingAllGraph from "../NGramHashMappingAll.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingAllCase {
+}
+
+impl OperatorCase for NGramHashMappingAllCase {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMappingAll.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingAllGraph::Model::new(NGramHashMappingAllGraph::Params::embedded(backend));
+        return Computed::ints(NGramHashMappingAllGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &inputs.ints(3), &inputs.ints(4), &inputs.ints(5), &inputs.ints(6), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingAllGraph::Params::embedded(cpu);
+        let output = NGramHashMappingAllGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &cpu.upload(&inputs.ints(4)),
+            &cpu.upload(&inputs.ints(5)),
+            &cpu.upload(&inputs.ints(6)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NGramHashMappingPresentGraph from "../NGramHashMappingPresent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NGramHashMappingPresentCase {
+}
+
+impl OperatorCase for NGramHashMappingPresentCase {
+    fn oracle() -> String {
+        return #include_str("../NGramHashMappingPresent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NGramHashMappingPresentGraph::Model::new(
+            NGramHashMappingPresentGraph::Params::embedded(backend),
+        );
+        return Computed::ints(NGramHashMappingPresentGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NGramHashMappingPresentGraph::Params::embedded(cpu);
+        let output = NGramHashMappingPresentGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use VarlenNGramHashMappingGraph from "../VarlenNGramHashMapping.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenNGramHashMappingCase {
+}
+
+impl OperatorCase for VarlenNGramHashMappingCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenNGramHashMapping.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenNGramHashMappingGraph::Model::new(VarlenNGramHashMappingGraph::Params::embedded(backend));
+        return Computed::ints(VarlenNGramHashMappingGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenNGramHashMappingGraph::Params::embedded(cpu);
+        let output = VarlenNGramHashMappingGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use VarlenNGramHashMappingPastGraph from "../VarlenNGramHashMappingPast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenNGramHashMappingPastCase {
+}
+
+impl OperatorCase for VarlenNGramHashMappingPastCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenNGramHashMappingPast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenNGramHashMappingPastGraph::Model::new(VarlenNGramHashMappingPastGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(VarlenNGramHashMappingPastGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &inputs.ints(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenNGramHashMappingPastGraph::Params::embedded(cpu);
+        let output = VarlenNGramHashMappingPastGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
+            &inputs.ints(5),
+        ), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use VarlenNGramHashMappingResetGraph from "../VarlenNGramHashMappingReset.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenNGramHashMappingResetCase {
+}
+
+impl OperatorCase for VarlenNGramHashMappingResetCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenNGramHashMappingReset.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenNGramHashMappingResetGraph::Model::new(VarlenNGramHashMappingResetGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(VarlenNGramHashMappingResetGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenNGramHashMappingResetGraph::Params::embedded(cpu);
+        let output = VarlenNGramHashMappingResetGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use VarlenNGramHashMappingSegmentsGraph from "../VarlenNGramHashMappingSegments.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenNGramHashMappingSegmentsCase {
+}
+
+impl OperatorCase for VarlenNGramHashMappingSegmentsCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenNGramHashMappingSegments.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenNGramHashMappingSegmentsGraph::Model::new(
+            VarlenNGramHashMappingSegmentsGraph::Params::embedded(backend),
+        );
+        return Computed::ints(VarlenNGramHashMappingSegmentsGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &inputs.ints(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenNGramHashMappingSegmentsGraph::Params::embedded(cpu);
+        let output = VarlenNGramHashMappingSegmentsGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
+            &inputs.ints(5),
+        ), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use VarlenNGramHashMappingAllGraph from "../VarlenNGramHashMappingAll.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenNGramHashMappingAllCase {
+}
+
+impl OperatorCase for VarlenNGramHashMappingAllCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenNGramHashMappingAll.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenNGramHashMappingAllGraph::Model::new(VarlenNGramHashMappingAllGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(VarlenNGramHashMappingAllGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &inputs.ints(5),
+            &inputs.ints(6),
+            &inputs.ints(7),
+            &inputs.ints(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenNGramHashMappingAllGraph::Params::embedded(cpu);
+        let output = VarlenNGramHashMappingAllGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
+            &inputs.ints(5),
+        ), &cpu.upload(&inputs.ints(6)), &cpu.upload(&inputs.ints(7)), &cpu.upload(&inputs.ints(8)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use VarlenNGramHashMappingPresentGraph from "../VarlenNGramHashMappingPresent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenNGramHashMappingPresentCase {
+}
+
+impl OperatorCase for VarlenNGramHashMappingPresentCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenNGramHashMappingPresent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenNGramHashMappingPresentGraph::Model::new(
+            VarlenNGramHashMappingPresentGraph::Params::embedded(backend),
+        );
+        return Computed::ints(VarlenNGramHashMappingPresentGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenNGramHashMappingPresentGraph::Params::embedded(cpu);
+        let output = VarlenNGramHashMappingPresentGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use VarlenNGramHashMappingPresentPastGraph from "../VarlenNGramHashMappingPresentPast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenNGramHashMappingPresentPastCase {
+}
+
+impl OperatorCase for VarlenNGramHashMappingPresentPastCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenNGramHashMappingPresentPast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenNGramHashMappingPresentPastGraph::Model::new(
+            VarlenNGramHashMappingPresentPastGraph::Params::embedded(backend),
+        );
+        return Computed::ints(VarlenNGramHashMappingPresentPastGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenNGramHashMappingPresentPastGraph::Params::embedded(cpu);
+        let output = VarlenNGramHashMappingPresentPastGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use VarlenNGramHashMappingPresentSegmentsGraph from "../VarlenNGramHashMappingPresentSegments.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenNGramHashMappingPresentSegmentsCase {
+}
+
+impl OperatorCase for VarlenNGramHashMappingPresentSegmentsCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenNGramHashMappingPresentSegments.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenNGramHashMappingPresentSegmentsGraph::Model::new(
+            VarlenNGramHashMappingPresentSegmentsGraph::Params::embedded(backend),
+        );
+        return Computed::ints(VarlenNGramHashMappingPresentSegmentsGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &inputs.ints(5),
+            &inputs.ints(6),
+            &inputs.ints(7),
+            &inputs.ints(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenNGramHashMappingPresentSegmentsGraph::Params::embedded(cpu);
+        let output = VarlenNGramHashMappingPresentSegmentsGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
+            &inputs.ints(5),
+        ), &cpu.upload(&inputs.ints(6)), &cpu.upload(&inputs.ints(7)), &cpu.upload(&inputs.ints(8)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MurmurHash3Graph from "../MurmurHash3.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MurmurHash3Case {
+}
+
+impl OperatorCase for MurmurHash3Case {
+    fn oracle() -> String {
+        return #include_str("../MurmurHash3.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MurmurHash3Graph::Model::new(MurmurHash3Graph::Params::embedded(backend));
+        return Computed::ints(MurmurHash3Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MurmurHash3Graph::Params::embedded(cpu);
+        let output = MurmurHash3Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MurmurHash3SeededGraph from "../MurmurHash3Seeded.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MurmurHash3SeededCase {
+}
+
+impl OperatorCase for MurmurHash3SeededCase {
+    fn oracle() -> String {
+        return #include_str("../MurmurHash3Seeded.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MurmurHash3SeededGraph::Model::new(MurmurHash3SeededGraph::Params::embedded(backend));
+        return Computed::ints(MurmurHash3SeededGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MurmurHash3SeededGraph::Params::embedded(cpu);
+        let output = MurmurHash3SeededGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MurmurHash3Int64Graph from "../MurmurHash3Int64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MurmurHash3Int64Case {
+}
+
+impl OperatorCase for MurmurHash3Int64Case {
+    fn oracle() -> String {
+        return #include_str("../MurmurHash3Int64.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MurmurHash3Int64Graph::Model::new(MurmurHash3Int64Graph::Params::embedded(backend));
+        return Computed::ints(MurmurHash3Int64Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MurmurHash3Int64Graph::Params::embedded(cpu);
+        let output = MurmurHash3Int64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use RestorePaddingGraph from "../RestorePadding.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RestorePaddingCase {
+}
+
+impl OperatorCase for RestorePaddingCase {
+    fn oracle() -> String {
+        return #include_str("../RestorePadding.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RestorePaddingGraph::Model::new(RestorePaddingGraph::Params::embedded(backend));
+        return Computed::floats(RestorePaddingGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RestorePaddingGraph::Params::embedded(cpu);
+        let output = RestorePaddingGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RestorePaddingHalfGraph from "../RestorePaddingHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RestorePaddingHalfCase {
+}
+
+impl OperatorCase for RestorePaddingHalfCase {
+    fn oracle() -> String {
+        return #include_str("../RestorePaddingHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RestorePaddingHalfGraph::Model::new(RestorePaddingHalfGraph::Params::embedded(backend));
+        return Computed::floats(RestorePaddingHalfGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RestorePaddingHalfGraph::Params::embedded(cpu);
+        let output = RestorePaddingHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QEmbedLayerNormGraph from "../QEmbedLayerNorm.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QEmbedLayerNormCase {
+}
+
+impl OperatorCase for QEmbedLayerNormCase {
+    fn oracle() -> String {
+        return #include_str("../QEmbedLayerNorm.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QEmbedLayerNormGraph::Model::new(QEmbedLayerNormGraph::Params::embedded(backend));
+        return Computed::floats(QEmbedLayerNormGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QEmbedLayerNormGraph::Params::embedded(cpu);
+        let output = QEmbedLayerNormGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QEmbedLayerNormAllGraph from "../QEmbedLayerNormAll.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QEmbedLayerNormAllCase {
+}
+
+impl OperatorCase for QEmbedLayerNormAllCase {
+    fn oracle() -> String {
+        return #include_str("../QEmbedLayerNormAll.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QEmbedLayerNormAllGraph::Model::new(QEmbedLayerNormAllGraph::Params::embedded(backend));
+        return Computed::floats(QEmbedLayerNormAllGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QEmbedLayerNormAllGraph::Params::embedded(cpu);
+        let output = QEmbedLayerNormAllGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QEmbedLayerNormMaskGraph from "../QEmbedLayerNormMask.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QEmbedLayerNormMaskCase {
+}
+
+impl OperatorCase for QEmbedLayerNormMaskCase {
+    fn oracle() -> String {
+        return #include_str("../QEmbedLayerNormMask.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QEmbedLayerNormMaskGraph::Model::new(QEmbedLayerNormMaskGraph::Params::embedded(backend));
+        return Computed::floats(QEmbedLayerNormMaskGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QEmbedLayerNormMaskGraph::Params::embedded(cpu);
+        let output = QEmbedLayerNormMaskGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QEmbedLayerNormNoMaskGraph from "../QEmbedLayerNormNoMask.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QEmbedLayerNormNoMaskCase {
+}
+
+impl OperatorCase for QEmbedLayerNormNoMaskCase {
+    fn oracle() -> String {
+        return #include_str("../QEmbedLayerNormNoMask.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QEmbedLayerNormNoMaskGraph::Model::new(QEmbedLayerNormNoMaskGraph::Params::embedded(backend));
+        return Computed::floats(QEmbedLayerNormNoMaskGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QEmbedLayerNormNoMaskGraph::Params::embedded(cpu);
+        let output = QEmbedLayerNormNoMaskGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

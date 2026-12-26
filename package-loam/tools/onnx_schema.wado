@@ -380,6 +380,12 @@ global DEFAULTS: List<[String, String, String]> = [
     // "If true, check only for Inf, -Inf" and "only for NaN", neither else.
     ["com.microsoft.IsAllFinite", "isinf_only", "0"],
     ["com.microsoft.IsAllFinite", "isnan_only", "0"],
+    // "Default is ROW MAJOR", which `QuantizeWithOrder` numbers 1.
+    ["com.microsoft.QOrderedLayerNormalization", "order_X", "1"],
+    ["com.microsoft.QOrderedLayerNormalization", "order_Y", "1"],
+    // "Valid range is [0, 8]. capture_count is required exactly when this is
+    // positive", and none is given where it is absent.
+    ["com.microsoft.VarlenNGramHashMapping", "state_update_capacity", "0"],
     // Unstated: the features these switch on are off where they are absent,
     // as every case leaving them absent runs.
     ["com.microsoft.Attention", "past_present_share_buffer", "0"],

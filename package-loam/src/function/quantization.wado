@@ -241,9 +241,26 @@ impl Centered {
 /// Operand `at`, of bytes, as the reals it stands for in f32, by its scale, the
 /// operand after it, and its zero point, the one after that, or 0.
 internal fn dequantized(decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
-    let x = centered_by_one(decomposed, body, at)?;
-    let scale = single(decomposed, body, at + 1)?;
-    return Result::Ok(body.binary(_::Mul, &x, &body.cast(scale)));
+    return dequantized_part(decomposed, body, body.cast(decomposed.node.inputs[at]), [at, at + 1, at + 2]);
+}
+
+/// `part`, read of operand `of.0`, of bytes, and cast to f32, as the reals it
+/// stands for by the scale operand `of.1` and the zero point operand `of.2`, or
+/// 0 where the node leaves it out.
+internal fn dequantized_part(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    part: String,
+    of: [i32, i32, i32],
+) -> Result<String, String> {
+    let [index, scale, zero_point] = of;
+    byte_of(decomposed, index)?;
+    let mut x = part;
+    if decomposed.node.has_operand(zero_point) {
+        zero_point_checked(decomposed, index, zero_point)?;
+        x = body.binary(_::Sub, &x, &body.cast(single(decomposed, body, zero_point)?));
+    }
+    return Result::Ok(body.binary(_::Mul, &x, &body.cast(single(decomposed, body, scale)?)));
 }
 
 /// Operand `at` less its zero point, the second operand after it, in f32.

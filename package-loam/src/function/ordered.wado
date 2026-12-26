@@ -1,0 +1,103 @@
+//! onnxruntime's operators over int8 matrices in the layouts of cublasLt, each
+//! of which an attribute numbers. A scale maps an int8 to the real it stands
+//! for, with no zero point. Loam lays out nothing, so an operator that computes
+//! each element alone takes any layout it keeps, and any other the rows of
+//! `ORDER_ROW` alone.
+
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody } from "./body.wado";
+use { standardized } from "./normalization.wado";
+use { byte_of, quantized, single } from "./quantization.wado";
+
+/// `ORDER_ROW`, as `QuantizeWithOrder` numbers the layouts.
+global ORDER_ROW: i64 = 1;
+
+/// `QuantizeWithOrder`: "Quantize input matrix to specific layout used in
+/// cublaslt", where the layout stays the input's.
+internal fn quantize_with_order(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    kept(decomposed, "order_input", "order_output")?;
+    body.computes_in(ElementKind::F32);
+    let y = quantized_over(decomposed, body, &body.cast(decomposed.node.inputs[0]), 1)?;
+    body.output(y, &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `DequantizeWithOrder`, the inverse, in the float that `to` numbers.
+internal fn dequantize_with_order(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    kept(decomposed, "order_input", "order_output")?;
+    let to = decomposed.element_attr("to")?;
+    if !to matches { _::F32 | _::F16 } {
+        return Result::Err(`${decomposed.node.site()}: to is ${to}, which is neither f32 nor f16`);
+    }
+    body.computes_in(ElementKind::F32);
+    body.output(body.cast_to(real(decomposed, body)?, to), &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `QOrderedGelu`: `Gelu` between a `DequantizeWithOrder` and a
+/// `QuantizeWithOrder`.
+internal fn q_ordered_gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    kept(decomposed, "order_X", "order_Y")?;
+    body.computes_in(ElementKind::F32);
+    let y = body.gelu(&real(decomposed, body)?);
+    body.output(quantized_over(decomposed, body, &y, 2)?, &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `QOrderedLayerNormalization`: the layer normalization "along dimensions axis :
+/// rank(inputs)", by the scale operand 2 and the bias operand 3, between a
+/// `DequantizeWithOrder` and a `QuantizeWithOrder`.
+internal fn q_ordered_layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    for let name of ["order_X", "order_Y"] as List<String> {
+        let order = decomposed.int_attr(name)?;
+        if order != ORDER_ROW {
+            return Result::Err(`${node.site()}: ${name} is ${order}, and Loam normalizes rows, ${ORDER_ROW}`);
+        }
+    }
+    let epsilon = decomposed.float_attr("epsilon")?;
+    let axis = decomposed.int_attr("axis")?;
+    body.computes_in(ElementKind::F32);
+    let x = real(decomposed, body)?;
+    let shift = if node.has_operand(3) { Option::Some(body.cast(node.inputs[3])) } else { null };
+    let y = standardized(body, &x, &body.axes_from(axis, &x), epsilon, [body.cast(node.inputs[2]), shift]);
+    body.output(quantized_over(decomposed, body, &y, 4)?, &node);
+    return Result::Ok(());
+}
+
+/// Refused where the layouts the attributes `from` and `to` number differ. A
+/// node may leave either out.
+fn kept(decomposed: &mut Decomposed, from: String, to: String) -> Result<(), String> {
+    let [given, asked] = [
+        decomposed.attr(from),
+        decomposed.attr(to),
+    ];
+    if given matches { Some(_) } && asked matches { Some(_) } {
+        let orders = [
+            decomposed.int_attr(from)?,
+            decomposed.int_attr(to)?,
+        ];
+        if orders.0 != orders.1 {
+            return Result::Err(
+                `${decomposed.node.site()}: lays out ${from} ${orders.0} as ${to} ${orders.1}, which is not compiled`,
+            );
+        }
+    }
+    return Result::Ok(());
+}
+
+/// The reals operand 0, of int8, stands for by its scale, operand 1.
+fn real(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<String, String> {
+    let given = byte_of(decomposed, 0)?;
+    if !given matches { _::I8 } {
+        return Result::Err(`${decomposed.node.site()}: is given ${given}, and it takes int8`);
+    }
+    let scale = body.cast(single(decomposed, body, 1)?);
+    return Result::Ok(body.binary(_::Mul, &body.cast(decomposed.node.inputs[0]), &scale));
+}
+
+/// The reals `y` in int8, by the scale operand `into`.
+fn quantized_over(decomposed: &mut Decomposed, body: &mut FunctionBody, y: &String, into: i32) -> Result<String, String> {
+    let scale = body.cast(single(decomposed, body, into)?);
+    return Result::Ok(quantized(body, &body.binary(_::Div, y, &scale), null, ElementKind::I8));
+}

@@ -1,9 +1,9 @@
 //! The cases of the operators over bytes that onnxruntime defines beyond ONNX.
 
-use loam_oracle::model::{Attr, BOOL, FLOAT, INT8, INT32, INT64, Node, UINT8, node};
+use loam_oracle::model::{Attr, BOOL, FLOAT, FLOAT16, INT8, INT32, INT64, UINT8, node};
 
 use super::quantization::{below_half, byte, bytes, over, scale};
-use super::{Oracle, Spec, T, count, f, float, floats, i, int64, integers, ints, named, to};
+use super::{Oracle, Spec, T, count, f, float, floats, i, int64, integers, ints, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     linear(add);
@@ -18,6 +18,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     softmaxes(add);
     pools(add);
     integers_of_bytes(add);
+    ordered(add);
 }
 
 /// `quantization::over` for one operand fed to onnxruntime's own `op`.
@@ -407,13 +408,6 @@ fn choices(add: &mut impl FnMut(&str, Spec)) {
 /// none on its CPU, over the bytes widened first.
 fn integers_of_bytes(add: &mut impl FnMut(&str, Spec)) {
     let wide = |from: &str, to_name: &str| node("Cast", &[from], &[to_name], &[to(INT32)]);
-    let by = |case: Spec, nodes: Vec<Node>| Spec {
-        oracle: Some(Oracle {
-            nodes: Some(nodes),
-            ..Oracle::default()
-        }),
-        ..case
-    };
     let zeros = [
         ("ZA", byte(UINT8, 250)),
         ("B", bytes(INT8, &[3, 1])),
@@ -423,8 +417,8 @@ fn integers_of_bytes(add: &mut impl FnMut(&str, Spec)) {
         |zeros: &[(&str, T)]| run("MulInteger", bytes(UINT8, &[2, 3, 4]), zeros, &[], INT64);
     add(
         "MulInteger",
-        by(
-            product(&zeros),
+        product(&zeros).by(
+            &[],
             vec![
                 wide("A", "WA"),
                 wide("ZA", "OA"),
@@ -439,8 +433,8 @@ fn integers_of_bytes(add: &mut impl FnMut(&str, Spec)) {
     );
     add(
         "MulIntegerWithoutZeroPoints",
-        by(
-            product(&[("", byte(UINT8, 0)), zeros[1].clone()]),
+        product(&[("", byte(UINT8, 0)), zeros[1].clone()]).by(
+            &[],
             vec![
                 wide("A", "WA"),
                 wide("B", "WB"),
@@ -464,9 +458,96 @@ fn integers_of_bytes(add: &mut impl FnMut(&str, Spec)) {
             node("ReduceSum", &["WA", "AXES"], &["R"], &attrs[1..]),
             node("Cast", &["R"], &["Y"], &[to(INT64)]),
         ];
-        let mut case = by(sum, nodes);
-        let oracle = case.oracle.as_mut().expect("`by` states a graph");
-        oracle.inits = Some(named(&[("AXES", int64(&[axes.len() as i64], &axes))]));
-        add(&format!("ReduceSumInteger{name}"), case);
+        let axes = [("AXES", int64(&[axes.len() as i64], &axes))];
+        add(&format!("ReduceSumInteger{name}"), sum.by(&axes, nodes));
+    }
+}
+
+/// The operators over the layouts of cublasLt, which stay what they are.
+fn ordered(add: &mut impl FnMut(&str, Spec)) {
+    let zero = [("ZERO", byte(INT8, 0))];
+    // Real where `S` scales it, and an int8 again where `T` does.
+    let real = || {
+        vec![
+            node("Cast", &["A"], &["CA"], &[to(INT8)]),
+            node("DequantizeLinear", &["CA", "S"], &["X"], &[]),
+        ]
+    };
+    let whole = || {
+        [
+            node("QuantizeLinear", &["M", "T", "ZERO"], &["R"], &[]),
+            node("Cast", &["R"], &["Y"], &[to(INT64)]),
+        ]
+    };
+    for (name, order) in [("", 1), ("Column", 0)] {
+        let orders = [("order_input", i(order)), ("order_output", i(order))];
+        let scales = [("T", scale(0.013))];
+        let case = run(
+            "QuantizeWithOrder",
+            float(&[2, 3, 4]),
+            &scales,
+            &orders,
+            INT64,
+        );
+        let mut nodes = vec![node("Identity", &["A"], &["M"], &[])];
+        nodes.extend(whole());
+        add(&format!("QuantizeWithOrder{name}"), case.by(&zero, nodes));
+    }
+    for (name, element) in [("", FLOAT), ("Half", FLOAT16)] {
+        let attrs = [
+            ("order_input", i(1)),
+            ("order_output", i(1)),
+            ("to", i(i64::from(element))),
+        ];
+        let case = run(
+            "DequantizeWithOrder",
+            bytes(INT8, &[3, 4]),
+            &[("S", scale(0.3))],
+            &attrs,
+            FLOAT,
+        );
+        let mut nodes = real();
+        nodes.extend([
+            node("Cast", &["X"], &["H"], &[to(element)]),
+            node("Cast", &["H"], &["Y"], &[to(FLOAT)]),
+        ]);
+        add(&format!("DequantizeWithOrder{name}"), case.by(&[], nodes));
+    }
+    let scales = [("S", scale(0.03)), ("T", scale(0.025))];
+    let mut nodes = real();
+    nodes.push(node("com.microsoft.Gelu", &["X"], &["M"], &[]));
+    nodes.extend(whole());
+    add(
+        "QOrderedGelu",
+        run("QOrderedGelu", bytes(INT8, &[2, 3, 4]), &scales, &[], INT64).by(&zero, nodes),
+    );
+    for biased in [true, false] {
+        let bias = floats(&[4], &[0.5, -0.25, 0.0, 1.0]);
+        let inits = [
+            scales[0].clone(),
+            ("G", floats(&[4], &[1.0, -0.5, 2.0, 0.25])),
+            (if biased { "B" } else { "" }, bias),
+            scales[1].clone(),
+        ];
+        let attrs = [("axis", i(-1)), ("epsilon", f(1e-5))];
+        let case = run(
+            "QOrderedLayerNormalization",
+            bytes(INT8, &[2, 3, 4]),
+            &inits,
+            &attrs,
+            INT64,
+        );
+        let mut operands = vec!["X", "G"];
+        if biased {
+            operands.push("B");
+        }
+        let mut nodes = real();
+        nodes.push(node("LayerNormalization", &operands, &["M"], &attrs));
+        nodes.extend(whole());
+        let name = if biased { "" } else { "WithoutBias" };
+        add(
+            &format!("QOrderedLayerNorm{name}"),
+            case.opset(17).by(&zero, nodes),
+        );
     }
 }
