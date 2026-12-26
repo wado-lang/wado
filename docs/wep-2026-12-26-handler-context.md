@@ -49,7 +49,9 @@ handler may be needed:
 
 - a function that performs an operation of a handled effect;
 - a function that calls one that takes the context;
-- a function that calls a function value.
+- a function that calls a function value, where a value of that function type may
+  need it;
+- a function that calls an import during which the host may call back.
 
 A `with` clause does not decide this, the calls do. `#[ambient]` code and a
 `Drop` therefore receive the context like any other, through callers that
@@ -85,13 +87,14 @@ The host cannot carry the context across, so one global does, and only here:
 
 - A call of an import that may call back sets the global to the caller's
   context, and puts the previous value back when the call returns.
-- An import that suspends sets it to the empty context instead, since what runs
-  meanwhile is not part of the call.
 - The function through which the host enters reads it, and passes it on as an
   argument.
 
-Nothing else runs while a synchronous import does, so the global never holds
-another task's context. Threads that run in parallel need one such global each.
+A web import returns before its caller can wait, so these settings nest, and the
+global is empty whenever no such import is running. An import that suspends
+therefore leaves it alone. A listener that waits hands control back to the
+dispatch that ran it, and the listeners after it still find the dispatcher's
+context. Threads that run in parallel need one such global each.
 
 One wait is part of the call. A dependency whose `async` function the program
 calls may call a handler of the program while the program waits, and
@@ -99,7 +102,130 @@ calls may call a handler of the program while the program waits, and
 A program with such a dependency therefore keeps the waiting task's context in
 the global during a wait. Its other tasks are unaffected, since each has its own
 context as an argument. A call from the dependency is not told apart by task:
-with two tasks waiting for it, the call may reach the handler of the wrong one.
+with two tasks waiting for it, the call may reach the handler of the wrong one,
+or none.
+
+### The records
+
+One type holds every slot, and each effect keeps its dispatch record:
+
+```wat
+(type $Context (struct
+  (field $Stdout (ref null $Dispatch_Stdout))
+  (field $Client (ref null $Dispatch_Client))))
+
+(type $Dispatch_Stdout (struct
+  (field $outer (ref null $Dispatch_Stdout))      ;; the next handler out
+  (field $op_write_via_stream (ref $closure))))   ;; one per operation
+```
+
+The empty context is an immutable global whose slots are all null. Every
+function that takes a context receives a non-null `&$Context`, so nothing tests
+whether there is one.
+
+An effect has a slot only if the program both handles and performs it. Installing
+a handler for any other effect stores nothing, and the handler's methods go
+with it. `core:kiln`'s log sink around every generator relies on this.
+
+### Two passes over TIR
+
+Synthesis decides what each operation and each `with` does. A later pass turns
+that into arguments. The two are apart because an operation has to be claimed
+before the Component Model binding, while who needs the context is known only
+once every call names its callee.
+
+`synthesis::effect_dispatch` stays where it is. It writes two nodes in place of
+reads and writes of globals:
+
+- `Context` is the context at this point of the program.
+- `WithContext { slots, body }` runs `body` under the current context with
+  `slots` replaced.
+
+An operation's dispatcher then reads as follows, where `ctx` is `Context`:
+
+```text
+$effect_dispatch__E__op(args):
+  if let Some(d) = ctx.E:
+    with ctx { E: d.outer }: return d.op(args)
+  otherwise: the host, the default implementation, or a trap
+```
+
+The pass that adds the argument, `synthesis::handler_context`, runs after
+`lower::check` and before the prune ahead of `lower`. By then monomorphization
+and projections are done, and drops, write-backs and `contract` checks are
+written as calls. It works in three steps:
+
+1. Find who needs the context. The graph has a node per function and one per
+   function type. A function points to its callees and to the function types it
+   calls through, and a function type points to the closures and functions taken
+   as values of it. Whatever reaches a dispatcher, or an import that may call
+   back, needs the context.
+2. Extend the signatures. The argument goes last, since a method's receiver is
+   recognized by being first. Every function type gains it, and so does every
+   closure, needed or not. `${f:?}` prints a function's signature without it.
+3. Remove the two nodes. `Context` becomes the parameter, or the local that the
+   enclosing `WithContext` binds. `WithContext` becomes that `let` and its body.
+   Each call passes the context in scope. A closure's body uses its own
+   parameter, and never captures the context around it.
+
+A call through a function type that needs no context passes the empty one. So
+`sort_by` with a pure comparison takes no context, while the shape of the
+function value stays the same for all.
+
+What each body starts with follows from who calls it:
+
+| Body                                                       | Its context   |
+| ---------------------------------------------------------- | ------------- |
+| A function that needs the context, and every closure       | The parameter |
+| An export's adapter, a test, a worker's `respond`          | Empty         |
+| A global's initializer                                     | Empty         |
+| A callback's export, a dispatcher's entry for a dependency | The global's  |
+
+A dispatcher that also answers a dependency's import has two callers, the
+program and the host. The host gets an entry function of its own, whose
+signature is fixed, and which calls the dispatcher.
+
+`lower` writes calls that no TIR body names: `String`'s `==` in a pattern, wide
+integer arithmetic, and a panic. None of them may need the context, and the pass
+asserts that. A panic qualifies because `core:rt` reaches the host past every
+handler.
+
+### No restore, but the jump stays
+
+A `with` leaves nothing to restore. A `return` or `break` out of its body is
+still routed through the end of the block first, because a value declared outside
+the `with` drops on that path. Its `Drop` belongs to the outer context, so the
+drop has to stand outside the body.
+
+### What NIR sees
+
+NIR holds no trace of a handler. A context is a struct, a parameter and a field
+read, a dispatcher is a function, and an operation is a call of a closure. These
+go:
+
+- `GlobalRole` and `NirGlobal::role`;
+- `is_dispatch_wrapper`, and the exceptions each optimizer pass makes for it;
+- `wir_build/task_handlers.rs`.
+
+One global remains where the host may call back, and NIR treats it like any
+other. The store before an import call survives because the optimizer takes an
+import for one that may read any global. In TIR the value-copy analysis has to
+know this global: it holds a context only during a call, so a handler stored in
+it does not outlive its `with`.
+
+### Cost
+
+- A function that needs the context passes one more argument.
+- A `with` allocates one context, and a dispatch record per effect, as before.
+- A dispatch allocates a context for the handler's method, because the method
+  sees the next handler out. A dispatcher skips this where no installed handler
+  of that operation needs a context.
+- A program with a handler has one more parameter in every function value.
+
+In return, a caller's context is visible to the optimizer. With the empty
+context, a constant, `param_specialize` can reduce an operation to the host's
+call. Where the `with` and the operation meet after inlining, the closure is
+known, and `closure_devirt` can call the handler directly.
 
 ### Alternatives
 
@@ -112,15 +238,28 @@ with two tasks waiting for it, the call may reach the handler of the wrong one.
   handler, and the variables it borrows, past the end of its `with`.
 - Give every callback the empty context. It needs no global, but
   `dispatch_event` in the body of a `with` would escape the handler.
+- A context that is a linked list, one node per installed handler. A dispatch
+  would allocate nothing for the set-aside slot of a single effect, but each
+  operation would search the list, and the optimizer could not read a slot as a
+  field.
+- Adding the argument in NIR, where closures are already functions. Handlers
+  would then be a concept of NIR, and `lower`'s value-copy analysis would run
+  before it knows where a handler flows.
 
 ## Roadmap
 
-1. The context argument. Done when no handler is kept in a global, the
-   save and restore around suspending calls (`wir_build/task_handlers.rs`) is
-   gone, and the effect fixtures pass unchanged.
-2. Callbacks during an import call. Done when a fixture shows a listener that
-   the host runs during the call reaching the handler around it, and one that
-   runs while `run` is suspended not reaching it.
-3. Calls from a dependency during a wait. Done when a dependency's `async`
-   function reaches the handler around its call, and a second task that runs
-   meanwhile finds none of the first one's handlers.
+Each step leaves every effect fixture passing unchanged.
+
+1. One global context. `with` and the dispatchers use `Context` and
+   `WithContext`, and a small pass turns both into reads and writes of one global
+   that holds a `$Context`. Done when no effect has a global of its own.
+2. The argument. `synthesis::handler_context` replaces that pass, together with
+   the global for callbacks and for a dependency's calls during a wait. Done when
+   `wir_build/task_handlers.rs`, `GlobalRole` and `is_dispatch_wrapper` are gone,
+   and these are shown: a listener run during `dispatch_event` reaches the
+   handler around it, also after an earlier listener waited; one run while `run`
+   is suspended does not; a dependency's `async` function reaches the handler
+   around its call, and a second task finds none of the first one's.
+3. The optimizer. Done when an operation outside every `with` compiles to the
+   host's call at `-O2`, and one inside a `with` in the same function to a direct
+   call of the handler's method.
