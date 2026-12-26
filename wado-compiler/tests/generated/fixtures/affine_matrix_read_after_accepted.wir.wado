@@ -757,7 +757,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -847,7 +847,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized2$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -887,7 +887,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -927,7 +927,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -1220,6 +1220,19 @@ fn "closure/./affine_matrix_read_after_accepted.wado/$closure_wrapper_0"($env) {
 
 fn "closure/./affine_matrix_read_after_accepted.wado/$closure_wrapper_1"($env, $p_0) {
     return "./affine_matrix_read_after_accepted.wado/./affine_matrix_read_after_accepted.wado/$Closure_1::$call"(ref.cast "./affine_matrix_read_after_accepted.wado//$Closure_1"($env), $p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./affine_matrix_read_after_accepted.wado//$Dispatch_./affine_matrix_read_after_accepted.wado/Ask";
+    let saved1: ref null "./affine_matrix_read_after_accepted.wado//$Dispatch_./affine_matrix_read_after_accepted.wado/SinkTok";
+    saved0 = global:./affine_matrix_read_after_accepted.wado::$effect_./affine_matrix_read_after_accepted.wado/Ask;
+    global:./affine_matrix_read_after_accepted.wado::$effect_./affine_matrix_read_after_accepted.wado/Ask = ref.null none;
+    saved1 = global:./affine_matrix_read_after_accepted.wado::$effect_./affine_matrix_read_after_accepted.wado/SinkTok;
+    global:./affine_matrix_read_after_accepted.wado::$effect_./affine_matrix_read_after_accepted.wado/SinkTok = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./affine_matrix_read_after_accepted.wado::$effect_./affine_matrix_read_after_accepted.wado/Ask = saved0;
+    global:./affine_matrix_read_after_accepted.wado::$effect_./affine_matrix_read_after_accepted.wado/SinkTok = saved1;
+    return p0;
 }
 
 export fn "./affine_matrix_read_after_accepted.wado/$cm_export__run" as "run"
