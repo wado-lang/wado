@@ -1696,7 +1696,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         // no symbols to register
                     }
                     UseItem::Namespace(ns) => {
-                        self.reject_undeclarable_name(from_module_source, &ns.name, ns.span)?;
+                        self.reject_import_collision(from_module_source, &ns.name, ns.span)?;
                         // Register each reachable member under its `ns$member`
                         // alias, matching how the elaborator canonicalizes
                         // `ns::member` at lookup time

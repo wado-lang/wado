@@ -519,6 +519,12 @@ pub trait AstVisitor<'ast>: Sized {
         walk_function(self, func);
     }
 
+    /// A function's own parameter. Overridable because a scope-aware visitor
+    /// binds each one after the default it writes, which cannot read it.
+    fn visit_param(&mut self, param: &'ast Param) {
+        walk_param(self, param);
+    }
+
     fn visit_block(&mut self, block: &'ast Block) {
         walk_block(self, block);
     }
@@ -734,7 +740,7 @@ pub fn walk_item_contents<'ast, V: AstVisitor<'ast>>(v: &mut V, item: &'ast Item
                     v.visit_id(field.id, field.span);
                     v.visit_type(&field.ty);
                     // A field default is an expression written here; see
-                    // `walk_params`'s parameter defaults.
+                    // `walk_param`'s parameter defaults.
                     if let Some(default) = &field.default {
                         v.visit_expr(default);
                     }
@@ -836,7 +842,9 @@ pub fn walk_item_contents<'ast, V: AstVisitor<'ast>>(v: &mut V, item: &'ast Item
                     WorldExport::Interface(_) => {}
                     // An exported signature declares parameters like any other.
                     WorldExport::Function(f) => {
-                        walk_params(v, &f.params);
+                        for param in &f.params {
+                            v.visit_attributed(&param.attrs, |v| walk_param(v, param));
+                        }
                         if let Some(return_type) = &f.return_type {
                             v.visit_type(return_type);
                         }
@@ -870,19 +878,16 @@ fn walk_methods<'ast, V: AstVisitor<'ast>>(v: &mut V, methods: &'ast [Function])
     }
 }
 
-/// A parameter list wherever one is declared: a function's, a world export's.
-fn walk_params<'ast, V: AstVisitor<'ast>>(v: &mut V, params: &'ast [Param]) {
-    for param in params {
-        v.visit_attributed(&param.attrs, |v| {
-            v.visit_id(param.id, param.span);
-            v.visit_type(&param.ty);
-            // A default argument is an expression written in the declaring
-            // module, so its names are reference sites like any other and the
-            // walk answers for them from that vantage (WEP 2026-08-12 §3).
-            if let Some(default) = &param.default {
-                v.visit_expr(default);
-            }
-        });
+/// What a parameter writes, wherever one is declared: by a function or by a
+/// world export.
+pub fn walk_param<'ast, V: AstVisitor<'ast>>(v: &mut V, param: &'ast Param) {
+    v.visit_id(param.id, param.span);
+    v.visit_type(&param.ty);
+    // A default argument is an expression written in the declaring module, so
+    // its names are reference sites like any other and the walk answers for
+    // them from that vantage (WEP 2026-08-12 §3).
+    if let Some(default) = &param.default {
+        v.visit_expr(default);
     }
 }
 
@@ -901,7 +906,9 @@ pub fn walk_function_signature<'ast, V: AstVisitor<'ast>>(v: &mut V, func: &'ast
         walk_idents(v, [&target.world, &target.name]);
     }
     v.visit_generic_params(&func.type_params);
-    walk_params(v, &func.params);
+    for param in &func.params {
+        v.visit_attributed(&param.attrs, |v| v.visit_param(param));
+    }
     if let Some(ret) = &func.return_type {
         v.visit_type(ret);
     }

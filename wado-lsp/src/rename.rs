@@ -1906,6 +1906,73 @@ pub fn spot(s: Spot) -> ns::Spot { return ns::Spot { x: s.x }; }
     }
 
     #[test]
+    fn a_constant_a_pattern_reads_through_a_namespace() {
+        let a = "pub global LIMIT: i32 = 7;\n";
+        let facade = "pub use { LIMIT as BOUND } from \"./a.wado\";\n";
+        let b = "use ns from \"./facade.wado\";
+pub fn at(n: i32) -> bool { return n matches { == ns::BOUND }; }
+pub fn below(n: i32) -> bool { return n matches { 0..<ns::BOUND }; }
+";
+        let files = [("./a.wado", a), ("./facade.wado", facade), ("./b.wado", b)];
+        for old in ["LIMIT", "BOUND", "ns"] {
+            renames_everywhere(&files, old);
+        }
+    }
+
+    #[test]
+    fn an_import_a_default_reads_past_a_parameter_of_its_name() {
+        let b = "pub global LIMIT: i32 = 7;\n";
+        let a = "use { LIMIT as cap } from \"./b.wado\";
+pub fn own(cap: i32 = cap) -> i32 { return cap; }
+pub fn later(a: i32 = cap, cap: i32 = 1) -> i32 { return a + cap; }
+";
+        let out = rename(
+            &[("./a.wado", a), ("./b.wado", b)],
+            &at("./a.wado", 1, 16),
+            "k",
+        )
+        .unwrap();
+        assert_eq!(
+            out[0].1,
+            a.replace("as cap", "as k").replace("i32 = cap", "i32 = k")
+        );
+    }
+
+    /// Two imports may share a name where one is a namespace: a function or a
+    /// global qualifies nothing, so ahead of `::` the name is the namespace's.
+    #[test]
+    fn a_namespace_beside_a_function_of_its_name() {
+        let b = "pub enum Level { Hi, Lo }
+pub trait Say { fn say(&self) -> i32 with (); }
+pub struct Rec { pub n: i32 }
+pub global MAX: i32 = 3;
+pub fn log(n: i32) -> i32 { return n; }
+";
+        let a = "use log from \"./b.wado\";
+use { log } from \"./b.wado\";
+pub struct S {}
+impl log::Say for S { fn say(&self) -> i32 { return log(1); } }
+pub fn bound<T: log::Say>(t: &T) -> i32 { return t.say(); }
+pub fn case(l: log::Level) -> bool { return l matches { log::Level::Hi | log::Lo }; }
+pub fn constant(n: i32) -> bool { return n matches { == log::MAX }; }
+pub fn range(n: i32) -> bool { return n matches { 0..<log::MAX }; }
+pub fn record() -> i32 { let log::Rec { n } = log::Rec { n: log::log(4) }; return n; }
+";
+        let files = [("./a.wado", a), ("./b.wado", b)];
+        let namespace = rename(&files, &at("./a.wado", 1, 5), "ns").unwrap();
+        assert_eq!(
+            namespace[0].1,
+            a.replace("use log", "use ns").replace("log::", "ns::")
+        );
+        assert_eq!(namespace.len(), 1);
+        let function = rename(&files, &at("./b.wado", 5, 8), "emit").unwrap();
+        assert_eq!(
+            function[0].1,
+            a.replace("{ log }", "{ emit }").replace("log(", "emit(")
+        );
+    }
+
+    #[test]
     fn an_alias_spelled_as_its_declaration() {
         let b = "pub fn helper() -> i32 { return 1; }\n";
         let a = "use { helper as helper } from \"./b.wado\";\nfn f() -> i32 { return helper(); }\n";

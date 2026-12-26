@@ -826,6 +826,15 @@ fn namespace_import_names(module: &Module) -> impl Iterator<Item = (&str, AstId)
         })
 }
 
+/// The key a scope answers for `name` written behind `qualifier`.
+fn behind(qualifier: &[ast::Ident], name: &str) -> String {
+    if qualifier.is_empty() {
+        name.to_string()
+    } else {
+        namespace_member_alias(&ast::joined_segments(qualifier), name)
+    }
+}
+
 /// `ns::member` written in `module`: through a namespace import, which
 /// registers each member under its `ns$member` alias, or through an interface,
 /// which names its types.
@@ -1096,26 +1105,45 @@ impl Resolver<'_> {
     fn record_behind(&mut self, namespace: Option<&ast::Ident>, site: AstId, name: &str) {
         match namespace {
             Some(ns) => {
-                self.record_name(ns.id, &ns.name);
+                self.record_qualifier(std::slice::from_ref(ns));
                 self.record_qualified(site, &ns.name, name);
             }
             None => self.record_name(site, name),
         }
     }
 
-    /// Record what each segment of `path` names, read behind the ones before
-    /// it.
+    /// Record what each segment of `path` names. Its last names a type.
     fn record_path(&mut self, path: &[ast::Ident]) {
-        for (at, segment) in path.iter().enumerate() {
-            match &path[..at] {
-                [] => self.record_name(segment.id, &segment.name),
-                qualifier => {
-                    let namespace = ast::joined_segments(qualifier);
-                    let key = namespace_member_alias(&namespace, &segment.name);
-                    self.record_name(segment.id, &key);
-                }
+        let Some((last, qualifier)) = path.split_last() else {
+            return;
+        };
+        self.record_qualifier(qualifier);
+        self.record_name(last.id, &behind(qualifier, &last.name));
+    }
+
+    /// Record what each segment written ahead of a `::` names.
+    fn record_qualifier(&mut self, qualifier: &[ast::Ident]) {
+        for (at, segment) in qualifier.iter().enumerate() {
+            match &qualifier[..at] {
+                [] => self.record_head(segment.id, &segment.name),
+                outer => self.record_name(segment.id, &behind(outer, &segment.name)),
             }
         }
+    }
+
+    /// Record what `name`, written at `site` as the head of a path, names. A
+    /// function or a global qualifies nothing, so where one shares its name
+    /// with a namespace, the head is the namespace.
+    fn record_head(&mut self, site: AstId, name: &str) {
+        let answer = match self.resolve_name(name) {
+            Resolution::Def(def)
+                if matches!(self.defs.kind(def), DefKind::Function | DefKind::Global) =>
+            {
+                Resolution::Unresolved
+            }
+            answer => answer,
+        };
+        self.record(site, name, answer);
     }
 
     /// Resolve `key` as a type-position name written at `site`, and record it.
@@ -1314,16 +1342,16 @@ impl Resolver<'_> {
         }
     }
 
-    /// Record the immutable `global` a bare name standing for a constant
-    /// reaches. Answers whether `operand` is a bare name.
-    fn record_bare_constant(&mut self, operand: &ast::Pattern) -> bool {
+    /// Walk a pattern standing for a constant: a bare name records the
+    /// immutable `global` it reaches, and binds nothing.
+    fn visit_constant(&mut self, operand: &ast::Pattern) {
         let ast::Pattern::Ident { id, name, .. } = operand else {
-            return false;
+            self.visit_pattern(operand);
+            return;
         };
         if let Some(def) = self.immutable_global(name) {
             self.record(*id, name, Resolution::Def(def));
         }
-        true
     }
 
     /// The immutable `global` a bare `name` in an `==` operand or a range
@@ -1582,19 +1610,21 @@ impl AstVisitor<'_> for Resolver<'_> {
         let owner = self.defs.of_ast_id(func.id);
         self.in_scope(&func.type_params, None, owner, |s| {
             s.in_frame(|s| {
-                for param in &func.params {
-                    if param.self_kind == ast::SelfKind::None {
-                        s.visit_attributed(&param.attrs, |s| {
-                            s.declare_name(&param.name, param.name_span);
-                        });
-                    }
-                }
                 ast::walk_function_signature(s, func);
                 if let Some(body) = &func.body {
                     s.visit_block_in_frame(body);
                 }
             });
         });
+    }
+
+    /// A default names only the parameters to its left, so each is declared
+    /// once its own default is walked.
+    fn visit_param(&mut self, param: &ast::Param) {
+        ast::walk_param(self, param);
+        if param.self_kind == ast::SelfKind::None {
+            self.declare_name(&param.name, param.name_span);
+        }
     }
 
     fn visit_block(&mut self, block: &ast::Block) {
@@ -1726,14 +1756,31 @@ impl AstVisitor<'_> for Resolver<'_> {
             // A bound and an `==` operand name a constant and bind nothing.
             ast::Pattern::Range { start, end, .. } => {
                 for bound in [start, end] {
-                    if !self.record_bare_constant(bound) {
-                        ast::walk_pattern(self, bound);
-                    }
+                    self.visit_constant(bound);
                 }
                 return;
             }
             ast::Pattern::Equal { operand, .. } => {
-                self.record_bare_constant(operand);
+                self.visit_constant(operand);
+                return;
+            }
+            // One segment ahead of the last may be a namespace: `ns::MAX` is
+            // its constant, and `ns::Case` a case of a type it holds.
+            ast::Pattern::Variant {
+                variant_name,
+                variant_qualifier: Some(Type::Named(qualifier)),
+                name_id,
+                bindings,
+                ..
+            } => {
+                self.record_head(qualifier.id, &qualifier.name);
+                let answer = self.namespace_member(&qualifier.name, variant_name);
+                let key = namespace_member_alias(&qualifier.name, variant_name);
+                self.note_spelling(*name_id, &key, answer);
+                for binding in bindings {
+                    self.visit_pattern(binding);
+                }
+                return;
             }
             _ => {}
         }
@@ -1835,7 +1882,7 @@ impl AstVisitor<'_> for Resolver<'_> {
         if let ast::Expr::Ident(ident) = expr
             && let [qualifier @ .., _] = ident.segments.as_slice()
         {
-            self.record_path(qualifier);
+            self.record_qualifier(qualifier);
         }
         ast::walk_expr(self, expr);
     }
@@ -1858,7 +1905,7 @@ impl AstVisitor<'_> for Resolver<'_> {
                 }
             }
             Type::NamespacedGeneric(ns) => {
-                self.record_path(&ns.qualifier);
+                self.record_qualifier(&ns.qualifier);
                 self.record_qualified(ns.id, &ns.namespace, &ns.name);
                 for arg in &ns.args {
                     self.visit_type(arg);
