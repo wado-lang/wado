@@ -3,6 +3,7 @@
 
 use loam_oracle::model::{Attr, INT32, INT64};
 
+use super::image::SAMPLED;
 use super::{
     Oracle, Spec, T, f, float, floats, i, int64, integers, ints, node, one, over_halves, s, without,
 };
@@ -14,6 +15,10 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     fused_convolutions(add);
     triangles(add);
     layouts(add);
+    samples(add);
+    paddings(add);
+    distances(add);
+    dynamic_pads(add);
 }
 
 /// One node of `op` over `fed`, named A, B and so on, as many as it is given.
@@ -174,6 +179,17 @@ fn layouts(add: &mut impl FnMut(&str, Spec)) {
             .microsoft(),
         );
     }
+    add(
+        "ContribGatherND",
+        Spec::new(
+            &[
+                ("A", float(&[2, 3, 4])),
+                ("I", int64(&[2, 1, 2], &[1, 0, 0, -2])),
+            ],
+            one("com.microsoft.GatherND", &["A", "I"], &[]),
+        )
+        .microsoft(),
+    );
     let range = |bounds: &[(&str, T)]| {
         let names: Vec<&str> = bounds.iter().map(|(n, _)| *n).collect();
         Spec::new(&[], one("com.microsoft.Range", &names, &[]))
@@ -203,6 +219,156 @@ fn layouts(add: &mut impl FnMut(&str, Spec)) {
     add(
         "UnfoldTensorStep",
         unfolded(&[size, ("dim", i(1)), ("step", i(2))]),
+    );
+}
+
+fn samples(add: &mut impl FnMut(&str, Spec)) {
+    // Positions inside, on an edge, and past each side.
+    let places = [
+        -0.9, 0.3, 0.2, -0.45, 0.0, 0.0, 1.0, 1.0, -1.0, -1.0, 1.3, -0.2, -2.6, 0.7, 0.4, 3.1,
+    ];
+    let sampled = |attrs: &[(&str, Attr)]| {
+        let fed = vec![float(&[1, 2, 3, 4]), floats(&[1, 2, 4, 2], &places)];
+        over("GridSample", fed, attrs)
+    };
+    let aligned = ("align_corners", i(1));
+    let padding = |mode: &str| ("padding_mode", s(mode));
+    add("ContribGridSample", sampled(&[]));
+    add(
+        "ContribGridSampleNearest",
+        sampled(&[("mode", s("nearest")), padding("border")]),
+    );
+    add(
+        "ContribGridSampleCubic",
+        sampled(&[("mode", s("bicubic")), padding("reflection"), aligned]).summed_within(SAMPLED),
+    );
+
+    // Inside the image and halfway between its rows, flipped, past its sides,
+    // and of no size.
+    let regions = [
+        0.125, 0.2, 0.625, 0.9, 0.8, 1.0, 0.3, 0.0, -0.3, 0.4, 0.6, 1.4, 0.5, 0.25, 0.5, 0.25,
+    ];
+    let cropped = |size: &[i64], attrs: &[(&str, Attr)]| {
+        let names = ["A", "R", "I", "Z"];
+        Spec::new(
+            &[
+                ("A", float(&[2, 2, 5, 6])),
+                ("R", floats(&[4, 4], &regions)),
+            ],
+            one("com.microsoft.CropAndResize", &names, attrs),
+        )
+        .inits(&[
+            ("I", integers(INT32, &[4], &[0, 1, 1, 0])),
+            ("Z", integers(INT32, &[2], size)),
+        ])
+        .microsoft()
+    };
+    let outside = ("extrapolation_value", f(-7.5));
+    let nearest = ("mode", s("nearest"));
+    add("CropAndResize", cropped(&[3, 4], &[]));
+    add(
+        "CropAndResizeOne",
+        cropped(&[1, 3], std::slice::from_ref(&outside)),
+    );
+    // In f32, 21 steps of 3 / 21 pass 3, the last element.
+    add(
+        "CropAndResizeWhole",
+        Spec::new(
+            &[
+                ("A", float(&[1, 1, 4, 4])),
+                ("R", floats(&[1, 4], &[0.0, 0.0, 1.0, 1.0])),
+            ],
+            one(
+                "com.microsoft.CropAndResize",
+                &["A", "R", "I", "Z"],
+                &[("extrapolation_value", f(-7.5))],
+            ),
+        )
+        .inits(&[
+            ("I", integers(INT32, &[1], &[0])),
+            ("Z", integers(INT32, &[2], &[22, 2])),
+        ])
+        // onnxruntime multiplies a rounded step by 18, 1.1e-6 off.
+        .summed_within(2e-6)
+        .microsoft(),
+    );
+    add(
+        "CropAndResizeNearest",
+        cropped(&[3, 4], &[nearest, outside]),
+    );
+}
+
+fn paddings(add: &mut impl FnMut(&str, Spec)) {
+    let padded = |pads: T, value: Option<T>, attrs: &[(&str, Attr)]| {
+        let mut inits = vec![("P", pads)];
+        inits.extend(value.map(|v| ("V", v)));
+        let names = &["A", "P", "V"][..=inits.len()];
+        Spec::new(
+            &[("A", float(&[3, 4]))],
+            one("com.microsoft.Pad", names, attrs),
+        )
+        .inits(&inits)
+        .microsoft()
+    };
+    let counts = [2, 1, 1, 3];
+    add("ContribPad", padded(int64(&[4], &counts), None, &[]));
+    add(
+        "ContribPadValue",
+        padded(
+            int64(&[1, 4], &[-1, 2, 1, -2]),
+            Some(floats(&[1], &[1.5])),
+            &[],
+        ),
+    );
+    add(
+        "ContribPadReflect",
+        padded(int64(&[1, 4], &counts), None, &[("mode", s("reflect"))]),
+    );
+}
+
+fn distances(add: &mut impl FnMut(&str, Spec)) {
+    for (name, metric) in [
+        ("CDist", None),
+        ("CDistEuclidean", Some("euclidean")),
+        ("CDistSquared", Some("sqeuclidean")),
+    ] {
+        let fed = vec![
+            float(&[3, 4]),
+            floats(&[2, 4], &[0.5, -1.0, 2.0, 0.25, 1.5, 3.0, -0.5, 0.0]),
+        ];
+        let attrs: Vec<_> = metric.map(|m| ("metric", s(m))).into_iter().collect();
+        add(name, over("CDist", fed, &attrs));
+    }
+}
+
+fn dynamic_pads(add: &mut impl FnMut(&str, Spec)) {
+    let transposed = |names: &[&str], attrs: &[(&str, Attr)]| {
+        let fed = [
+            ("A", float(&[1, 2, 3, 3])),
+            ("W", float(&[2, 3, 3, 3])),
+            ("B", float(&[3])),
+        ];
+        let fed: Vec<_> = fed.into_iter().filter(|(n, _)| names.contains(n)).collect();
+        Spec::new(
+            &fed,
+            one("com.microsoft.ConvTransposeWithDynamicPads", names, attrs),
+        )
+        .inits(&[("P", int64(&[4], &[1, 0, 2, 1]))])
+        .microsoft()
+    };
+    let strides = ("strides", ints(&[2, 2]));
+    add("DynamicPadsAlone", transposed(&["A", "W", "P"], &[]));
+    // onnxruntime reads the pads under `VALID` too.
+    add(
+        "DynamicPadsValid",
+        transposed(&["A", "W", "P"], &[("auto_pad", s("VALID"))]),
+    );
+    add(
+        "DynamicPads",
+        transposed(
+            &["A", "W", "P", "B"],
+            &[strides, ("output_padding", ints(&[1, 0]))],
+        ),
     );
 }
 

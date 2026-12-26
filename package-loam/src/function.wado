@@ -6,7 +6,7 @@ use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
-use { det, einsum, grouped_mat_mul } from "./function/algebra.wado";
+use { det, einsum, grouped_mat_mul, pair_distances } from "./function/algebra.wado";
 use { attention, contrib_rotary_embedding, rotary_embedding } from "./function/attention.wado";
 use {
     activation,
@@ -54,6 +54,7 @@ use {
 } from "./function/integer_product.wado";
 use {
     center_crop_pad,
+    contrib_pad,
     depth_to_space,
     expand_dims,
     eye_like,
@@ -100,13 +101,14 @@ use {
     log_softmax,
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
-use { max_roi_pool, roi_align } from "./function/region.wado";
+use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
 use { cosine_window, dft, mel_weight_matrix, stft } from "./function/signal.wado";
 use {
     average_pool,
     causal_conv_with_state,
     col2im,
     conv_transpose,
+    conv_transpose_with_dynamic_pads,
     deform_conv,
     lp_pool,
     max_unpool,
@@ -360,6 +362,18 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftExpandDims, needed: 2, stretched: [], write: expand_dims },
     Function { op: _::ComMicrosoftRange, needed: 2, stretched: [], write: number_range },
     Function { op: _::ComMicrosoftUnfoldTensor, needed: 1, stretched: [], write: unfold_tensor },
+    Function { op: _::ComMicrosoftGatherND, needed: 2, stretched: [], write: gather_nd },
+    Function { op: _::ComMicrosoftGridSample, needed: 2, stretched: [], write: grid_sample },
+    Function { op: _::ComMicrosoftCropAndResize, needed: 4, stretched: [], write: crop_and_resize },
+    Function { op: _::ComMicrosoftPad, needed: 2, stretched: [], write: contrib_pad },
+    Function { op: _::ComMicrosoftCDist, needed: 2, stretched: [], write: pair_distances },
+    // onnxruntime: "Dynamic pads tensor is required."
+    Function {
+        op: _::ComMicrosoftConvTransposeWithDynamicPads,
+        needed: 3,
+        stretched: [],
+        write: conv_transpose_with_dynamic_pads,
+    },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
