@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798289483468,
+  "lastUpdate": 1798291170982,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101785,6 +101785,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b6f905133bc9a5e5b6d1dfb0ca7eee6dff9c2338"
         },
         "date": 1798289483142,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d76e99a855e86875216d28a9beb1a4c0c204a14",
+          "message": "Merge pull request #3277 from wado-lang/gfx/type-level-bounds\n\nrefactor(compiler): answer every trait question while typing with one solver",
+          "timestamp": "2026-12-26T21:55:54+09:00",
+          "tree_id": "5c4d7b133b996691bb114e34e7a0239e156727dd",
+          "url": "https://github.com/wado-lang/wado/commit/5d76e99a855e86875216d28a9beb1a4c0c204a14"
+        },
+        "date": 1798291169919,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
