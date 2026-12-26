@@ -90,6 +90,9 @@ internal fn sparse_attention_indexer(decomposed: &mut Decomposed, body: &mut Fun
         count: 1,
         width: q.width,
     };
+    // `PackedSparseAttentionIndexer`, whose "policy_mode values keep the semantics
+    // of SparseAttentionIndexer", "applies the leading/split-half rotary
+    // convention at the block's first logical token position".
     let block_starts = body.binary(_::Mul, &body.counted_to(0, &blocks), &body.whole(ratio));
     let turns_at = body.node(_::Gather, [visible.tokens, block_starts], [int_holder("axis", 1)]);
     pool.tensor = half_turned(decomposed, body, &pool, &turns_at)?;

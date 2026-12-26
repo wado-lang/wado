@@ -107,6 +107,8 @@ fn placements(add: &mut impl FnMut(&str, Spec)) {
         )
         .inits(&[("Z", int64(&[4], &[1, 1, 1, 5]))])
         .opset(19)
+        // `0.1 + 0.9` lies between two floats, and WGSL lets a sum round to
+        // either: the lower one samples the element before the tie's.
         .decided_by_rounding(),
     );
     for rounding in ["round_prefer_floor", "round_prefer_ceil", "floor", "ceil"] {

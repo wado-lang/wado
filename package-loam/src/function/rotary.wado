@@ -423,13 +423,12 @@ fn turned_heads(
     let half = turned / 2;
     let own = placed matches { _::Own };
     let table_rank = if own { 3 } else { 2 };
-    for let table of [tables, tables + 1] as List<i32> {
-        decomposed.ranked(table, table_rank)?;
-        decomposed.extent_is([table, table_rank - 1], &Poly::constant(half))?;
-        if own {
-            one_for_each_token(decomposed, table, 0)?;
-        }
+    decomposed.ranked(tables, table_rank)?;
+    decomposed.extent_is([tables, table_rank - 1], &Poly::constant(half))?;
+    if own {
+        one_for_each_token(decomposed, tables, 0)?;
     }
+    decomposed.shaped_as(tables + 1, tables)?;
 
     body.computes_in(ElementKind::F32);
     let x = body.cast(tensor);

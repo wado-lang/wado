@@ -3783,3 +3783,23 @@ test "a SparseAttentionIndexer refuses the policy csa, and what only it reads" {
     let short = of(qsa, "C, C, M, P");
     assert short == "Y = com.microsoft.SparseAttentionIndexer: axis 1 of M must be 5, and it is not", short;
 }
+
+/// The axes of a `DynamicSparseAttention` of S tokens for `rows` lists of
+/// entries, over a cache of `held` whose total is `total`.
+fn over_cache(rows: String, held: String, total: String) -> Result<String, String> {
+    return y_axes(
+        `g (float[B, S, 16] Q, float[B, S, 8] K, float[B, 1, ${held}, 8] P, int32[${rows}, M] I, int32[${rows}] C, int32[B] N) => (float[?, ?, ?] Y) { A = Shape <start = 1, end = 2> (Q) D = Shape <start = 2, end = 3> (P) G = Add (A, D) F = Constant <value_int = 5> () Z = Cast <to = 6> (${total}) Y = com.microsoft.DynamicSparseAttention <num_heads = 2, kv_num_heads = 1, attention_mode = "selected_only", selected_kv_source = "main"> (Q, K, K, P, P, "", "", I, C, N, Z) }`,
+    );
+}
+
+test "a DynamicSparseAttention takes lists of entries on an axis of their own" {
+    let axes = over_cache("R", "P", "G");
+    assert axes matches { Ok(_) }, `${axes:?}`;
+}
+
+test "a DynamicSparseAttention appends to a cache or writes into it as the build can tell" {
+    let buffered = over_cache("R", "8", "F");
+    assert buffered matches { Ok(_) }, `${buffered:?}`;
+    let either = `${over_cache("R", "L", "F").unwrap_err()}`;
+    assert either == "Y = com.microsoft.DynamicSparseAttention: the build cannot tell whether P is a buffer that holds the 5 of total_sequence_length, or the L keys before the sequence; `dims` can bind the axes", either;
+}

@@ -246,12 +246,12 @@ fn selected(decomposed: &mut Decomposed, body: &mut FunctionBody, q: &Heads, sou
     let is_valid = body.binary(_::Less, &body.positions_along(&rows, 1, 2), &counts);
     let width = body.extents(source, 2, Option::Some(3));
     let marks = marked(decomposed, body, [rows, is_valid], &width);
-    return Result::Ok(body.shaped(&marks, [
-        body.extents(&q.tensor, 0, Option::Some(1)),
-        body.ints([1]),
-        body.extents(&q.tensor, 2, Option::Some(3)),
-        width,
-    ]));
+    // Gathered rather than reshaped: the rows may lie on an axis of their own,
+    // which only owes the product the reshape would have to know.
+    let sequence = body.extents(&q.tensor, 2, Option::Some(3));
+    let before = body.binary(_::Mul, &body.positions_along(&q.tensor, 0, 2), &sequence);
+    let own = body.binary(_::Add, &before, &body.counted_to(0, &sequence));
+    return Result::Ok(body.binary(_::Gather, &marks, &body.binary(_::Unsqueeze, &own, &body.ints([1]))));
 }
 
 /// The keys or the values of a `DynamicSparseAttention`'s cache after this run's.
@@ -264,8 +264,8 @@ struct MainCache {
 
 impl MainCache {
     /// Operand `index` with the rows of `heads` written from `first` on. A past
-    /// at least as long as `total_sequence_length` is a buffer the rows lie in,
-    /// and any other is the rows before them.
+    /// the sequence follows is the rows before it where `total_sequence_length`
+    /// counts both, and one at least as long as that is a buffer they lie in.
     fn of(
         decomposed: &mut Decomposed,
         body: &mut FunctionBody,
@@ -289,15 +289,25 @@ impl MainCache {
             let steps = body.binary(_::Div, &body.cast(heads.tensor), &step);
             heads.tensor = quantized(body, &steps, null, ElementKind::I8);
         }
-        let total = decomposed.polys_of(10)?[0];
+        // It is an int32, and every length fits one.
+        let stated = decomposed.polys_of(10)?[0];
+        let total = stated.presumed(&mut decomposed.owed).unwrap_or(stated);
         let mut held = Poly::constant(0);
         if has_past {
             fits_cache(decomposed, index, &heads)?;
             held = decomposed.extent_of(index, 2)?.poly();
         }
-        let is_buffer = held.try_sub(&total) matches { Some(slack) && slack.is_nonnegative() };
+        let joined = length_after(decomposed, &held)?;
+        let appends = !has_past
+            || total.try_sub(&joined) matches { Some(over) && over.as_constant() == Option::Some(0) };
+        let room = held.try_sub(&total);
+        let is_buffer = !appends && room matches { Some(left) && left.is_nonnegative() };
+        if !appends && !is_buffer && !room matches { Some(left) && left.is_negative() } {
+            return Result::Err(
+                `${site}: the build cannot tell whether ${node.inputs[index]} is a buffer that holds the ${total} of total_sequence_length, or the ${held} keys before the sequence; \`dims\` can bind the axes`,
+            );
+        }
         if !is_buffer {
-            let joined = length_after(decomposed, &held)?;
             let condition = "total_sequence_length must be the past and the sequence";
             owe_equal(&mut decomposed.owed, &site, &joined, &total, condition).map_err(&|reason| `${site}: ${reason}`)?;
         }
@@ -454,7 +464,7 @@ impl Rotation {
             decomposed.required(table)?;
             decomposed.ranked(table, 2)?;
         }
-        decomposed.fitted([sin, 1], [cos, 1], _::Equal)?;
+        decomposed.shaped_as(sin, cos)?;
         let count = 2 * decomposed.known_extent(cos, 1)?;
         if self.start < 0 || self.start + count > heads.width {
             return Result::Err(

@@ -122,9 +122,9 @@ beside the roadmap and holds no item up.
    - `PackedSparseAttentionIndexerMerge` compares every two indices of a row to
      find a repeat, and with `append_indices` every one of a query with every
      one of its base, so its memory grows with the product of the two widths.
-   - `DynamicSparseAttention`, only over a `total_sequence_length` the build
-     knows as a number or as the past and the sequence, and without the
-     validation of `committed_length` and `validation_status`. The documentation
+   - `DynamicSparseAttention`, only where the build can tell a cache the sequence
+     follows from a buffer that holds it, by a `total_sequence_length` it knows,
+     symbolic or not, and without the validation of `committed_length` and `validation_status`. The documentation
      states no default for `qk_norm_epsilon`, `attention_mode` or
      `selected_kv_source`, so a node that reads one gives it.
    - `SparseAttentionIndexer`, only under the policy `qsa`: of `csa` the
