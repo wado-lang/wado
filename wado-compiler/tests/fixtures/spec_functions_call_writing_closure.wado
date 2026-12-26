@@ -1,0 +1,14 @@
+// Calling a closure that writes a variable requires a mutable binding.
+
+fn run(f: &mut fn(i32)) { f(1); f(2); }
+
+test {
+    let mut count = 0;
+    let mut add = |x: i32| count += x;           // `mut add` is required
+    add(1);
+    run(&mut add);
+    assert count == 4;
+    count = 0;                                   // `add` is not being called
+    run(&mut add);
+    assert count == 3;
+}

@@ -42,7 +42,7 @@ impl<I: Iterator> Peekable<I> {
     }
 
     // Composes peek() + next() — both return `Option<I::Item>`.
-    fn next_if(&mut self, mut pred: fn mut(I::Item) -> bool) -> Option<I::Item> with _ {
+    fn next_if(&mut self, pred: &mut fn(I::Item) -> bool) -> Option<I::Item> with _ {
         if let Some(item) = self.peek() {
             if pred(item) {
                 return self.next();
@@ -70,9 +70,9 @@ fn peekable<I: Iterator>(iter: I) -> Peekable<I> {
 test "method composing peek + next over a projected associated type" {
     let g: Gen<i32> = Gen { items: [1, 2, 3, 4], idx: 0 };
     let mut p = peekable(g);
-    assert p.next_if(|x: i32| x < 3) matches { Some(1) };
-    assert p.next_if(|x: i32| x < 3) matches { Some(2) };
-    assert p.next_if(|x: i32| x < 3) matches { null };
+    assert p.next_if(&mut |x: i32| x < 3) matches { Some(1) };
+    assert p.next_if(&mut |x: i32| x < 3) matches { Some(2) };
+    assert p.next_if(&mut |x: i32| x < 3) matches { null };
     assert p.next() matches { Some(3) };
     assert p.next() matches { Some(4) };
     assert p.next() matches { null };

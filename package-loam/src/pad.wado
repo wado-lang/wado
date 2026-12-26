@@ -89,7 +89,7 @@ pub fn padding(graph: &Graph<CoreNode>, checked: &Checked) -> List<Judged> {
         spread = false;
         for let slack of &ties {
             let read = slack.symbols();
-            let Some(first) = read.into_iter().find(|s| refusals.contains_key(s)) else {
+            let Some(first) = read.into_iter().find(&|s| refusals.contains_key(s)) else {
                 continue;
             };
             let at = refusals[first];
@@ -105,7 +105,7 @@ pub fn padding(graph: &Graph<CoreNode>, checked: &Checked) -> List<Judged> {
     for let vi of &graph.inputs {
         for let axis of checked.shapes[vi.name].axes {
             for let symbol of axis.extent.poly().symbols() {
-                if !symbols.into_iter().any(|j| j.symbol == symbol) {
+                if !symbols.into_iter().any(&|j| j.symbol == symbol) {
                     symbols.push(Judged { symbol, refused: refusals.get(symbol) });
                 }
             }
@@ -144,13 +144,13 @@ fn judge_scope(
         let mut refuse = |read: List<String>, why: Why| {
             first_refusals(refusals, read, PadRefusal { node: operation.results[0], op, why });
         };
-        let folded = operation.results.into_iter().all(|t| checked.known.contains_key(t));
+        let folded = operation.results.into_iter().all(&|t| checked.known.contains_key(t));
         if !folded && let Some([read, why]) = refused_by(operation, checked) {
             refuse(read, why);
         }
         if !folded {
             match carried(operation, checked, merged) {
-                Ok(Some(merges)) && merges.into_iter().any(|m| m matches { Some(_) }) => {
+                Ok(Some(merges)) && merges.into_iter().any(&|m| m matches { Some(_) }) => {
                     merged[operation.results[0]] = Merged { merges, op };
                 },
                 Ok(_) => {
@@ -213,7 +213,7 @@ fn carried(
     if operation.op matches { Computed(Reshape(_) | Carry(_)) } {
         return regrouped(
             &shapes[operation.operands[0]],
-            merged.get(operation.operands[0]).map(|m| m.merges),
+            merged.get(operation.operands[0]).map(&|m| m.merges),
             &shapes[operation.results[0]],
         );
     }
@@ -279,7 +279,7 @@ fn carried(
         // Each token runs apart, its experts picked by its own row of the
         // router, so the token axes carry what the input and the router agree on.
         let [x, router] = [shapes[operation.operands[0]], shapes[operation.operands[1]]];
-        if operands.into_iter().any(|o| o.0 > 1) || x.rank() != router.rank() {
+        if operands.into_iter().any(&|o| o.0 > 1) || x.rank() != router.rank() {
             return reads();
         }
         let own = |at: i32, k: i32| match merged.get(operation.operands[at]) {
@@ -336,7 +336,7 @@ fn carried(
 /// their own under a merge: an extent other than one, which the merge never
 /// laid out.
 fn rows_under(merges: &Merges, shape: &Shape, n: i32, end: i32) -> bool {
-    return (0..<n).into_iter().any(|i| merges[end - n + i] matches { Some(_) } && !shape.axes[i].extent.is_one());
+    return (0..<n).into_iter().any(&|i| merges[end - n + i] matches { Some(_) } && !shape.axes[i].extent.is_one());
 }
 
 /// The symbols some extent of `outputs` may fall as they rise. An extent is
@@ -463,7 +463,7 @@ fn regrouped(from: &Shape, merges: Option<Merges>, to: &Shape) -> Result<Option<
             }
         }
         let taken = ins[first_in..<i].to_list();
-        let behind_in = taken.into_iter().skip(1).any(|e| !e.symbols().is_empty());
+        let behind_in = taken.into_iter().skip(1).any(&|e| !e.symbols().is_empty());
         if j - first_out == 1 {
             if behind_in {
                 result[outs[first_out].0] = Option::Some(taken);

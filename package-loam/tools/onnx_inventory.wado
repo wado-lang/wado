@@ -264,7 +264,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     print_tallies("weights by element type", &by_type);
     print_tallies("weights by file", &by_file);
     println("\nlargest weights");
-    weights.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+    weights.sort_by(&|a, b| b.bytes.cmp(&a.bytes));
     for let w of weights.into_iter().take(LARGEST_SHOWN) {
         println(`  ${w.name}: ${w.typed} ${w.bytes} bytes`);
     }

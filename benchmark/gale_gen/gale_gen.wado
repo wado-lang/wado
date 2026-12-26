@@ -45,7 +45,7 @@ test "workload" {
 }
 
 test "fuel" {
-    assert measure("gale/generate", || gen_rust()) > 0;
+    assert measure("gale/generate", &mut || gen_rust()) > 0;
 }
 
 export fn run() with (Stdout, MonotonicClock) {
@@ -54,6 +54,6 @@ export fn run() with (Stdout, MonotonicClock) {
         input_size: Option::Some(RUST_LEXER.len() + RUST_PARSER.len()),
     };
 
-    let last = b.run("", || gen_rust());
+    let last = b.run("", &mut || gen_rust());
     assert last > 0;
 }

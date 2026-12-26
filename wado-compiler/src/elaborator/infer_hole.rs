@@ -28,9 +28,9 @@ use super::util;
 use crate::ast::{AstId, AstIdSpace, GenericParam};
 use crate::elaborator::sem::TypeAnnotations;
 use crate::elaborator::sem::types::{
-    BodyFacts, BodyFactsLens, ClosureCaptureInfo, ForOfIteratorInfo, GenericInstantiation,
-    KeyValueCoercionFacts, LiteralCallee, LiteralFromCall, MethodDispatch, OperatorDispatch,
-    SequenceCoercionFacts, StaticMethodDispatch,
+    BodyFacts, BodyFactsLens, CaptureMode, ClosureCaptureInfo, ForOfIteratorInfo,
+    GenericInstantiation, KeyValueCoercionFacts, LiteralCallee, LiteralFromCall, MethodDispatch,
+    OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch,
 };
 use crate::elaborator::typecheck::{
     MeetRules, Meetings, NeverMeets, TypeMismatchPayload, meetings,
@@ -112,8 +112,8 @@ pub(super) enum Obligation {
         span: Span,
     },
     /// `var`'s answer is a function type fitting under the closure type
-    /// `bound` its slot declared (`<F: fn mut(i32) -> U>`): its parameters and
-    /// return meet the bound's, and it is a `fn mut` only where the bound is.
+    /// `bound` its slot declared (`<F: fn(i32) -> U>`): its parameters and
+    /// return meet the bound's.
     FnBound {
         var: TypeId,
         bound: TypeId,
@@ -637,7 +637,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The closure type bounding the slot `ty` stands for, while `ty` is the
     /// open variable of a `<F: fn(...)>` slot: what an argument for it is
     /// checked against, so a closure literal takes its parameter types from
-    /// the bound and keeps its own `fn` or `fn mut`.
+    /// the bound.
     pub(super) fn open_fn_bound(&self, ty: TypeId) -> Option<TypeId> {
         let open = self.apply_infer_holes(ty);
         if !self.infer_holes.vars.is_unanswered(open) {
@@ -1801,19 +1801,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // A function type's head is its whole signature, which is where its
         // variables are, so two of them agree on the rest of it.
         let asked_parts = if let (
+            TypeHead::Function { signature, effects },
             TypeHead::Function {
-                is_mut,
-                signature,
-                effects,
-            },
-            TypeHead::Function {
-                is_mut: offered_mut,
                 effects: offered_effects,
                 ..
             },
         ) = (asked.head(), name.head())
         {
-            if is_mut != offered_mut || effects != offered_effects {
+            if effects != offered_effects {
                 return;
             }
             &signature[..]
@@ -2221,10 +2216,9 @@ fn sub_closure_captures(
 ) {
     for c in &mut cc.captures {
         c.type_id = sub(tt, c.type_id, subst);
-    }
-    for m in &mut cc.mut_captures {
-        m.inner_type = sub(tt, m.inner_type, subst);
-        m.ref_type = sub(tt, m.ref_type, subst);
+        if let CaptureMode::Lent(ref_type) = &mut c.mode {
+            *ref_type = sub(tt, *ref_type, subst);
+        }
     }
     cc.return_type = sub(tt, cc.return_type, subst);
 }

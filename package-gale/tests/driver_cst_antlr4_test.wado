@@ -234,7 +234,7 @@ test "the base drives the Argument mode from handleBeginArgument" {
 
 test "a grammar reduces by its rules, alternatives and elements" {
     let grammar = "grammar G;\nr : 'a' s | 'b' 'c' ;\ns : 'd' ;\n";
-    let reduced = reduce(grammar, grammar_tree, |t| a4_parse(t).ok() && t.contains("'c'"));
+    let reduced = reduce(grammar, grammar_tree, &mut |t| a4_parse(t).ok() && t.contains("'c'"));
     assert reduced == "grammar G;\nr : 'c' ;", reduced;
 }
 

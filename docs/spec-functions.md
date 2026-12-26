@@ -829,14 +829,14 @@ Annotate only where nothing supplies one; an annotation always wins:
 ```wado
 let arr: List<i32> = [1, 2, 3];
 assert arr.into_iter().map(|x| x * 2).collect() == [2, 4, 6];  // `x: i32`, from `Iterator::Item`
-assert arr.into_iter().fold(0, |acc, x| acc + x) == 6;         // `acc: i32`, from the body
+assert arr.into_iter().fold(0, &|acc, x| acc + x) == 6;        // `acc: i32`, from the body
 let add_one = |x: i32| x + 1;                                    // no expected type: annotate
 assert add_one(1) == 2;
 ```
 
 The expected type may be one of the callee's own type parameters. A sibling
 argument then supplies it, whichever side of the closure it is written on. A
-numeric-literal sibling does not: `fold(0, |acc, x| acc + x)` over a `List<i64>`
+numeric-literal sibling does not: `fold(0, &|acc, x| acc + x)` over a `List<i64>`
 takes `i64` from the body, not `i32` from the `0`. A parameter nothing supplies
 is reported at the call, not inside the closure.
 
@@ -854,36 +854,38 @@ assert sink.lines == ["hi"];
 
 ### Closure Types
 
-A closure's type is `fn(P...) -> R` when every capture is read-only, and
-`fn mut(P...) -> R` when any capture is written (see [Capture](#capture)).
-`fn` is a subtype of `fn mut`: a `fn` closure is accepted where a `fn mut` is
-expected, and a `fn mut` closure where a `fn` is expected is a compile error.
-The subtyping holds only where a value converts. A type argument, a function
-type's parameter or result, and the referent of a `&mut` are invariant, as for
-[resources](./spec-components.md#subtyping): `List<fn()>` is not a
-`List<fn mut()>`.
+A closure's type is `fn(P...) -> R`, whatever it captures. How a parameter takes
+a closure says what the callee may do with it, and what the closure may do:
+
+| Parameter       | The callee    | The closure may write a variable |
+| --------------- | ------------- | -------------------------------- |
+| `f: fn(T)`      | may keep it   | no                               |
+| `f: &fn(T)`     | only calls it | no                               |
+| `f: &mut fn(T)` | only calls it | yes                              |
 
 <!-- {"fixture":"spec_functions_closure_types.wado"} -->
 
 ```wado
-fn apply(f: fn(i32) -> i32, x: i32) -> i32 { return f(x); }
-fn apply_twice(mut f: fn mut(i32) -> i32, x: i32) -> i32 { return f(f(x)); }
+fn compose(f: fn(i32) -> i32, g: fn(i32) -> i32) -> fn(i32) -> i32 {
+    return |x| g(f(x));
+}
+fn apply_twice(f: &fn(i32) -> i32, x: i32) -> i32 { return f(f(x)); }
+fn each(xs: &List<i32>, f: &mut fn(i32)) {
+    for let x of xs { f(*x); }
+}
 
 test {
     let n = 1;
-    assert apply_twice(|x| x + n, 5) == 7;      // OK: a `fn` where `fn mut` is expected
-    assert apply(|x| x * 2, 5) == 10;
+    assert compose(|x| x + n, |x| x * 2)(5) == 12;   // kept in what `compose` returns
+    assert apply_twice(&|x| x + n, 5) == 7;
+    let mut sum = 0;
+    each(&[1, 2], &mut |x| sum += x);
+    assert sum == 3;
 }
 ```
 
-The other direction is rejected:
-
-<!-- {"fixture":"spec_functions_fn_mut_where_fn.wado"} -->
-
-```wado
-let mut count = 0;
-apply(|x| { count += 1; return x; }, 5);    // ERROR: a `fn mut` where `fn` is expected
-```
+A function value cannot be read out of a `&fn(…)` or a `&mut fn(…)`, since the
+closure behind it may be one that cannot be kept (see [Capture](#capture)).
 
 The same bare form names a closure type in every position: a parameter, a
 return type, a struct field, a local annotation, a container element. There is
@@ -909,11 +911,11 @@ function declaring no effects could perform them through it:
 <!-- {"fixture":"error_fn_value_effects_dropped.wado"} -->
 
 ```wado
-fn each(mut f: fn mut(i32)) {
+fn each(f: &mut fn(i32)) {
     f(1);
 }
 
-fn pure_caller(g: fn mut(i32) with Stdout) {
+fn pure_caller(g: &mut fn(i32) with Stdout) {
     each(g);                                     // ERROR: `each` takes no `Stdout`
 }
 ```
@@ -964,9 +966,7 @@ export fn run() with Stdout {
 
 A type parameter may be bounded by a closure type. The bound is an upper bound.
 The parameter takes the argument's own function type, and that type fits under
-the bound: its parameter and return types are the bound's, and it is a
-`fn mut` only where the bound is. So a `fn mut` bound takes a `fn` or a
-`fn mut`, and a `fn` bound takes only a `fn`. A newtype over a function type is
+the bound: its parameter and return types are the bound's. A newtype over a function type is
 a function type, and it fits as its base does. The body is checked once for any
 type that fits, so a value of the parameter is called through the bound, and
 no other closure is ever of the parameter's type:
@@ -975,24 +975,21 @@ no other closure is ever of the parameter's type:
 
 ```wado
 fn apply<F: fn(i32) -> i32>(f: F, x: i32) -> i32 { return f(x); }
-fn invoke<F: fn mut(i32)>(mut f: F) { f(1); f(2); }
+fn invoke<F: fn(i32)>(f: &mut F) { f(1); f(2); }
 fn dup<F: fn(i32) -> i32>(f: F) -> [F, F] { return [f, f]; }
-fn keep<F: fn mut(i32) -> i32>(f: F) -> F { return f; }
 
 test {
     assert apply(|x| x + 1, 1) == 2;
     let mut sum = 0;
-    invoke(|x| sum += x);
+    invoke(&mut |x| sum += x);
     assert sum == 3;
     let [f, g] = dup(|x| x * 10);
     assert f(1) + g(2) == 30;
-    let k: fn(i32) -> i32 = keep(|x| x - 1);   // `F` is the `fn` it was given
-    assert k(1) == 0;
 }
 ```
 
 A closure literal passed for such a parameter takes its parameter types from
-the bound and keeps its own `fn` or `fn mut`. The parameter takes a slot like
+the bound. The parameter takes a slot like
 any other type parameter: a turbofish names it in its position, and a default
 (`F: fn(i32) -> bool = fn(i32) -> bool`) applies where nothing else settles it.
 Only a function value satisfies such a bound. No user-defined type can be made
@@ -1000,56 +997,84 @@ callable. A function generic over the effects of a closure it takes declares an
 effect parameter (see
 [Generic Effects](./spec-effects.md#generic-effects-effect-polymorphism)).
 
-### Calling a `fn mut`
-
-Calling a `fn mut` closure requires the _root_ of the callee place to be a
-mutable binding. This applies whether the closure is called directly (`f()`) or
-reached through field access or indexing (`(h.f)()`, `arr[i]()`), and to a
-parameter as to a local:
-
-<!-- {"fixture":"spec_functions_call_fn_mut.wado"} -->
-
-```wado
-fn run(mut f: fn mut(i32)) { f(1); f(2); }   // `mut f` is required
-
-test {
-    let mut count = 0;
-    let mut c = || count += 1;                   // `mut c` is required
-    c();
-    run(|x| count += x);
-    assert count == 4;
-}
-```
-
-A binding whose type is `&mut T` is a mutable place, so `(self.f)()` inside a
-`&mut self` method is accepted. A temporary root, such as a call result, has no
-binding and is always accepted. A closure calling a captured `fn mut` still
-requires the outer binding to be `mut`.
-
-A `fn` closure needs no `mut` binding.
-
 ### Capture
 
-A closure captures each free variable itself: not a copy of its value, and not
-a reference a program could name. Whether the body writes the variable is
-inferred from it, and a body that writes one makes the closure a `fn mut`. A
-write assigns the binding or a place in it, calls a `&mut self` method on it,
-or takes `&mut` of it, so `|v| seen.push(v)` is a `fn mut`.
+A closure copies each variable its body reads, as it is when the closure is
+made:
 
-Every closure naming a binding shares it, and a closure reads the value the
-binding holds when the closure runs, not when it was made:
+<!-- {"fixture":"spec_functions_capture.wado"} -->
+
+```wado
+let mut rate = 2;
+let scale = |x: i32| x * rate;   // holds a copy of `rate`
+rate = 10;
+assert scale(3) == 6;
+```
+
+It is lent each variable its body writes, one it also reads included:
 
 <!-- {"fixture":"spec_functions_capture.wado"} -->
 
 ```wado
 let mut count = 0;
-let mut inc = || count += 1;   // writes count; type fn mut() -> ()
-let get = || count;             // reads count; type fn() -> i32
+let mut inc = || count += 1;     // is lent `count`
 inc();
 inc();
-assert get() == 2;
-count = 10;
-assert get() == 10;
+assert count == 2;
+```
+
+A write assigns the variable or a place in it, calls a `&mut self` method on it,
+or takes `&mut` of it. Handing on what a `&mut` lends is a write too: passing it
+where a `&mut` is expected, binding it by a `let` or a pattern, or looping over
+it. A variable of an [affine type](./spec-affine.md) has no copy, so a closure
+naming one is always lent it.
+
+A closure that is lent a variable cannot be kept. It is called, lent on, or
+bound directly by a `let`. It is an error to store it, return it or pass it by
+value:
+
+<!-- {"fixture":"spec_functions_writing_closure_kept.wado"} -->
+
+```wado
+let mut count = 0;
+apply(|x| { count += 1; return x; }, 5);    // ERROR: passed by value
+```
+
+One that writes a variable is itself written by a call. So its binding is
+`let mut`, and it is lent by `&mut`. The binding lends nothing by itself: the
+variables are lent for as long as each call of the closure, or lend of it, runs:
+
+<!-- {"fixture":"spec_functions_call_writing_closure.wado"} -->
+
+```wado
+fn run(f: &mut fn(i32)) { f(1); f(2); }
+
+test {
+    let mut count = 0;
+    let mut add = |x: i32| count += x;           // `mut add` is required
+    add(1);
+    run(&mut add);
+    assert count == 4;
+    count = 0;                                   // `add` is not being called
+    run(&mut add);
+    assert count == 3;
+}
+```
+
+State that a kept closure writes lives in a
+[`Shared<T>`](./spec-memory.md#shared-cells). Writing what a cell holds does not
+write the variable, so the closure copies the cell, and the copy is the same
+object:
+
+<!-- {"fixture":"spec_functions_capture.wado"} -->
+
+```wado
+let hits = Shared::new(0);
+let kept = both(|| { hits.value += 1; return hits.value; }, || hits.value);
+kept[0]();
+kept[0]();
+assert kept[1]() == 2;
+assert hits.value == 2;
 ```
 
 A closure reaches a binding of any enclosing frame, however many closures sit in
@@ -1069,37 +1094,18 @@ outer();
 assert count == 1;
 ```
 
-To capture a snapshot, copy the value into a local first and let the closure
-capture that:
-
-<!-- {"fixture":"spec_functions_capture.wado"} -->
-
-```wado
-let snapshot = original;     // a copy, independent of `original`
-let f = || snapshot * 2;
-original = 5;
-assert f() == 2;
-```
-
-A closure capturing an outer binding is a separate matter from what a function
-does with its reference _parameters_; see
-[Reference Retention](./spec-memory.md#reference-retention).
-
 ### Closures Are Values
 
-A closure is copied on assignment, on passing and on return, like any other
-value. It captures variables, not their values, so every copy still refers to
-the same bindings:
+A closure that can be kept is copied on assignment, on passing and on return,
+like any other value:
 
 <!-- {"fixture":"spec_functions_capture.wado"} -->
 
 ```wado
-let mut count = 0;
-let mut c1 = || count += 1;
-let mut c2 = c1;             // a copy writing the same `count`
-c1();
-c2();
-assert count == 2;
+let n = 1;
+let add = |x: i32| x + n;
+let same = add;
+assert add(1) + same(2) == 5;
 ```
 
 A call never consumes a closure, so any closure can be called any number of

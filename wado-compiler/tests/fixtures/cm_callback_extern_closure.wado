@@ -9,23 +9,23 @@ resource Event {}
 resource Target {
     #[cm("example:demo/target#listen")]
     #[cm_params("self", "listener")]
-    fn listen(&self, listener: fn mut(Event));
+    fn listen(&self, listener: fn(Event));
 
     #[cm("example:demo/target#tick")]
     #[cm_params("self", "listener")]
-    fn tick(&self, listener: fn mut(i32));
+    fn tick(&self, listener: fn(i32));
 }
 
 struct Echo {}
 
 impl Target for Echo {
-    fn listen(&mut self, this: &Target, listener: fn mut(Event)) {
+    fn listen(&mut self, this: &Target, listener: fn(Event)) {
         let mut l = listener;
         l(Event::backed_by("event"));
         resume ();
     }
 
-    fn tick(&mut self, this: &Target, listener: fn mut(i32)) {
+    fn tick(&mut self, this: &Target, listener: fn(i32)) {
         let mut l = listener;
         l(7);
         resume ();
@@ -35,14 +35,14 @@ impl Target for Echo {
 export fn run() {
     let mut echo = Echo {};
     let target = Target::backed_by("target");
-    let mut events = 0;
-    let mut ticks = 0;
+    let events = Shared::new(0);
+    let ticks = Shared::new(0);
     with Target => &mut echo do {
-        target.listen(|_| events += 1);
-        target.tick(|n| ticks += n);
+        target.listen(|_| events.value += 1);
+        target.tick(|n| ticks.value += n);
     }
-    assert events == 1;
-    assert ticks == 7;
+    assert events.value == 1;
+    assert ticks.value == 7;
 }
 
 __DATA__

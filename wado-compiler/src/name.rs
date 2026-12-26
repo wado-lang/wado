@@ -1064,11 +1064,16 @@ pub fn is_for_body_label(label: &str) -> bool {
         .is_some_and(|serial| serial.parse::<u32>().is_ok())
 }
 
-/// The reference proxy an owning frame binds for a binding a closure captures
-/// by reference.
+/// The `&mut` of a variable a closure is lent, bound beside the closure.
 #[must_use]
 pub fn capture_ref_name(var_name: &str) -> String {
     format!("{INTERNAL_PREFIX}ref_{var_name}")
+}
+
+/// The copy of a `mut` variable a closure reads, bound beside the closure.
+#[must_use]
+pub fn capture_copy_name(var_name: &str) -> String {
+    format!("{INTERNAL_PREFIX}copy_{var_name}")
 }
 
 /// The local a constant pattern compared by `Eq` holds its scrutinee in.

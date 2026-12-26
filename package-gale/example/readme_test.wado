@@ -11,9 +11,9 @@ test "a walk closes every node it opens" {
     let result = arith::parse(input);
     let mut depth = 0;
     result.walk(
-        |_kind, _start, _end| depth += 1,
-        || depth -= 1,
-        |_index, _kind, _start, _end| (),
+        &mut |_kind, _start, _end| depth += 1,
+        &mut || depth -= 1,
+        &mut |_index, _kind, _start, _end| (),
     );
     assert depth == 0;
 }

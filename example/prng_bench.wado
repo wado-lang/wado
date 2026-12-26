@@ -713,47 +713,47 @@ export fn run() with (Stdout, MonotonicClock) {
     };
 
     let mut romu = RomuTrio::new(12345);
-    let romu_acc = bench.run("RomuTrio", || drain_scalar(&mut romu, DRAW_COUNT));
+    let romu_acc = bench.run("RomuTrio", &mut || drain_scalar(&mut romu, DRAW_COUNT));
 
     let mut xoshiro = Xoshiro256pp::from_seed(Seed::from_u64(12345));
-    let xoshiro_acc = bench.run("xoshiro256++", || {
+    let xoshiro_acc = bench.run("xoshiro256++", &mut || {
         return drain_scalar(&mut xoshiro, DRAW_COUNT);
     });
 
     let mut simd_cursor = BatchCursor { engine: XoshiroSimd::from_seed(Seed::from_u64(12345)) };
-    let simd_draw_acc = bench.run("xoshiro256++ x8, per draw", || {
+    let simd_draw_acc = bench.run("xoshiro256++ x8, per draw", &mut || {
         return drain_scalar(&mut simd_cursor, DRAW_COUNT);
     });
 
     let mut shishua_cursor = BatchCursor { engine: Shishua::from_seed(Seed::from_u64(12345)) };
-    let shishua_draw_acc = bench.run("SHISHUA, per draw", || {
+    let shishua_draw_acc = bench.run("SHISHUA, per draw", &mut || {
         return drain_scalar(&mut shishua_cursor, DRAW_COUNT);
     });
 
     let mut simd_batched = XoshiroSimd::from_seed(Seed::from_u64(12345));
-    let simd_batch_acc = bench.run("xoshiro256++ x8, a batch through VectorRng", || {
+    let simd_batch_acc = bench.run("xoshiro256++ x8, a batch through VectorRng", &mut || {
         return drain_by_batch(&mut simd_batched, DRAW_COUNT);
     });
 
     let mut shishua_batched = Shishua::from_seed(Seed::from_u64(12345));
-    let shishua_batch_acc = bench.run("SHISHUA, a batch through VectorRng", || {
+    let shishua_batch_acc = bench.run("SHISHUA, a batch through VectorRng", &mut || {
         return drain_by_batch(&mut shishua_batched, DRAW_COUNT);
     });
 
     let mut buffer = List::<u64>::filled(1024, 0);
 
     let mut romu_filler = RomuTrio::new(12345);
-    let romu_fill_acc = bench.run("RomuTrio, filling a buffer", || {
+    let romu_fill_acc = bench.run("RomuTrio, filling a buffer", &mut || {
         return drain_scalar_fill(&mut romu_filler, &mut buffer, DRAW_COUNT);
     });
 
     let mut simd_filler = XoshiroSimd::from_seed(Seed::from_u64(12345));
-    let simd_fill_acc = bench.run("xoshiro256++ x8, filling a buffer", || {
+    let simd_fill_acc = bench.run("xoshiro256++ x8, filling a buffer", &mut || {
         return drain_batch_fill(&mut simd_filler, &mut buffer, DRAW_COUNT);
     });
 
     let mut shishua_filler = Shishua::from_seed(Seed::from_u64(12345));
-    let shishua_fill_acc = bench.run("SHISHUA, filling a buffer", || {
+    let shishua_fill_acc = bench.run("SHISHUA, filling a buffer", &mut || {
         return drain_batch_fill(&mut shishua_filler, &mut buffer, DRAW_COUNT);
     });
 
@@ -767,14 +767,14 @@ export fn run() with (Stdout, MonotonicClock) {
         `fill checksums: ${romu_fill_acc} ${simd_fill_acc} ${shishua_fill_acc}`,
     );
 
-    let mix_acc = bench.run("mix64, keyed by an index", || drain_mix(DRAW_COUNT));
-    let mix_simd_acc = bench.run("mix64 x2, keyed by an index", || {
+    let mix_acc = bench.run("mix64, keyed by an index", &mut || drain_mix(DRAW_COUNT));
+    let mix_simd_acc = bench.run("mix64 x2, keyed by an index", &mut || {
         return drain_mix_simd(DRAW_COUNT);
     });
-    let grid_acc = bench.run("mix64, keyed by two coordinates", || {
+    let grid_acc = bench.run("mix64, keyed by two coordinates", &mut || {
         return drain_value_at(GRID_SIDE);
     });
-    let philox_acc = bench.run("Philox4x32-10, keyed by a counter", || {
+    let philox_acc = bench.run("Philox4x32-10, keyed by a counter", &mut || {
         return drain_philox(DRAW_COUNT);
     });
 
@@ -783,26 +783,26 @@ export fn run() with (Stdout, MonotonicClock) {
     );
 
     let keyed = Squares64::from_seed(Seed::from_u64(0x5EED));
-    let squares_acc = bench.run("Squares64, keyed by a counter", || {
+    let squares_acc = bench.run("Squares64, keyed by a counter", &mut || {
         return drain_squares(&keyed, DRAW_COUNT);
     });
-    let threefry_acc = bench.run("Threefry-2x64-13, keyed by a counter", || {
+    let threefry_acc = bench.run("Threefry-2x64-13, keyed by a counter", &mut || {
         return drain_threefry(DRAW_COUNT);
     });
-    let threefry_simd_acc = bench.run("Threefry-2x64-13 x2, keyed by a counter", || {
+    let threefry_simd_acc = bench.run("Threefry-2x64-13 x2, keyed by a counter", &mut || {
         return drain_threefry_simd(DRAW_COUNT);
     });
-    let philox_simd_acc = bench.run("Philox4x32-10 x4, keyed by a counter", || {
+    let philox_simd_acc = bench.run("Philox4x32-10 x4, keyed by a counter", &mut || {
         return drain_philox_simd(DRAW_COUNT);
     });
 
-    let squares_grid_acc = bench.run("Squares64, keyed by two coordinates", || {
+    let squares_grid_acc = bench.run("Squares64, keyed by two coordinates", &mut || {
         return drain_squares_grid(&keyed, GRID_SIDE);
     });
-    let threefry_grid_acc = bench.run("Threefry-2x64-13, keyed by two coordinates", || {
+    let threefry_grid_acc = bench.run("Threefry-2x64-13, keyed by two coordinates", &mut || {
         return drain_threefry_grid(GRID_SIDE);
     });
-    let philox_grid_acc = bench.run("Philox4x32-10, keyed by two coordinates", || {
+    let philox_grid_acc = bench.run("Philox4x32-10, keyed by two coordinates", &mut || {
         return drain_philox_grid(GRID_SIDE);
     });
 

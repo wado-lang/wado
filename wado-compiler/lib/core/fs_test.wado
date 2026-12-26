@@ -265,8 +265,8 @@ test "the empty path and \".\" both name the preopen" {
     // Other tests create and remove names at the preopen while this one runs,
     // so it looks only for the directory `scratch` keeps there.
     scratch("preopen-names");
-    assert fs::read_dir("").unwrap().into_iter().any(|e| e.name == "target");
-    assert fs::read_dir(".").unwrap().into_iter().any(|e| e.name == "target");
+    assert fs::read_dir("").unwrap().into_iter().any(&|e| e.name == "target");
+    assert fs::read_dir(".").unwrap().into_iter().any(&|e| e.name == "target");
 }
 
 test "remove_file removes it" {
@@ -902,7 +902,7 @@ test "a walk yields a listed name that would read as a root as an error" {
     // Other tests make names at the preopen concurrently, so only this one counts.
     assert found
         .into_iter()
-        .any(|r| r matches { Err(e) && e.kind matches { Io(_::NotPermitted) } && e.path == "./C:core-fs-walk" });
+        .any(&|r| r matches { Err(e) && e.kind matches { Io(_::NotPermitted) } && e.path == "./C:core-fs-walk" });
 }
 
 test "a glob reports no error for a listed name its pattern cannot select" {

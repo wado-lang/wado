@@ -7,7 +7,7 @@ struct Bx<T> {
 }
 
 impl<T> Bx<T> {
-    fn map<U>(self, mut f: fn mut(T) -> U) -> Bx<U> {
+    fn map<U>(self, f: &mut fn(T) -> U) -> Bx<U> {
         return Bx { v: f(self.v) };
     }
 }
@@ -21,12 +21,12 @@ test "a free function's parameter" {
 }
 
 test "a generic method's parameter" {
-    let b = Bx { v: 2 }.map(|x| { return x + 1; });
+    let b = Bx { v: 2 }.map(&mut |x| { return x + 1; });
     assert b.v == 3;
 }
 
 test "the prelude's Option::map" {
-    let o = Option::Some(2).map(|x| {
+    let o = Option::Some(2).map(&|x| {
         let y = x * 10;
         return `${y}`;
     });

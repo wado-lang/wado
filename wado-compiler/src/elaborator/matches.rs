@@ -28,7 +28,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // scope for the optional guard, and `resolve_if_pattern` records
         // their `local_symbols` / `local_types` entries.
         let ctx = &mut ctx.enter_scope();
-        self.resolve_if_pattern(&m.pattern, scrutinee_type, ctx, m.span);
+        self.resolve_if_pattern(&m.pattern, &m.expr, scrutinee_type, ctx, m.span);
         if let Some(guard) = &m.guard {
             self.resolve_condition_expr(guard, ctx);
         }

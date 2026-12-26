@@ -442,7 +442,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     }
 
     // The packed weights a model keeps, as it keeps them.
-    let packed = gpu.kept_weights(cases::quantized_pass, 2, 5, cases::quantized_weight).unwrap();
+    let packed = gpu.kept_weights(&cases::quantized_pass, 2, 5, &cases::quantized_weight).unwrap();
     let quantizing_program = cases::compiled_from(&mut gpu, cases::quantized_pass, &packed, &[]);
     let dequantized = gpu.executed(&quantizing_program, &[
         Any::F32(gpu.relabeled::<f32, [cases::A, cases::B], Untyped>(&held_a)),
@@ -500,7 +500,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         cpu.upload(&q.scales),
         cpu.upload(&q.zero_points),
     ]);
-    let then_weights = gpu.kept_weights(cases::quantized_then_pass, 1, 3, cases::quantized_weight).unwrap();
+    let then_weights = gpu.kept_weights(&cases::quantized_then_pass, 1, 3, &cases::quantized_weight).unwrap();
     let then_program = cases::compiled_from(&mut gpu, cases::quantized_then_pass, &then_weights, &[]);
     let then_from = gpu.dispatches();
     let then_got = gpu.executed(
@@ -514,16 +514,16 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 
     // Products of one input run as one kernel, by their kept weights side by
     // side, and a gate with what it gates as one more.
-    let cpu_layer_weights = cases::quantized_layer_weights()
-        .into_iter()
-        .map(|layer| [
+    let mut cpu_layer_weights: List<[CpuTensor<u8, [cases::C, cases::Blocks, cases::Blob]>, CpuTensor<f32, [cases::C, cases::Blocks]>, CpuTensor<u8, [cases::C, cases::Zeros]>]> = [];
+    for let layer of cases::quantized_layer_weights() {
+        cpu_layer_weights.push([
             cpu.upload(&layer.0),
             cpu.upload(&layer.1),
             cpu.upload(&layer.2),
-        ])
-        .collect();
+        ]);
+    }
     let layer_want = cases::quantized_layer(cpu, &cpu.upload(&q.a), &cpu_layer_weights);
-    let layer_weights = gpu.kept_weights(cases::quantized_layer_pass, 1, 12, cases::quantized_layer_weight).unwrap();
+    let layer_weights = gpu.kept_weights(&cases::quantized_layer_pass, 1, 12, &cases::quantized_layer_weight).unwrap();
     let layer_program = cases::compiled_from(&mut gpu, cases::quantized_layer_pass, &layer_weights, &[]);
     let layer_from = gpu.dispatches();
     let layer_got = gpu.executed(
