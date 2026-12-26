@@ -53,8 +53,13 @@ interface termination {
 A program waits on a thread of its own, so its main work does not change:
 
 ```wado
+use { exit, Exit } from "core:cli";
+use { cmd, Process } from "core:process";
+use { Termination } from "core:termination";
+use { spawn } from "core:thread";
+
 export fn run() with (Process, Termination, Exit) {
-    let name = mint_name();
+    let name = "bench-1";
     spawn(|| {
         Termination::wait_for_request().wait();
         delete_vm(name);
@@ -63,6 +68,18 @@ export fn run() with (Process, Termination, Exit) {
     create_vm(name);
     work(name);
     delete_vm(name);
+}
+
+fn create_vm(name: String) with Process {
+    cmd`gcloud compute instances create ${name}`.status().unwrap();
+}
+
+fn work(name: String) with Process {
+    cmd`gcloud compute ssh ${name} --command=./bench.sh`.status().unwrap();
+}
+
+fn delete_vm(name: String) with Process {
+    cmd`gcloud compute instances delete ${name} --quiet`.status().unwrap();
 }
 ```
 
@@ -115,6 +132,12 @@ program does. `CTRL_BREAK_EVENT` reaches only programs in the sender's console.
 - The main work goes on whenever the cleanup waits. In the example, `create_vm`
   may still be running when `delete_vm` starts. A program must write a cleanup
   that is right at any moment, and that may run beside the ordinary one.
+- `run` may return while the cleanup waits, and
+  [every other thread ends with it](./wep-2026-12-25-cooperative-threads.md#spawn-starts-a-thread).
+  The rest of the cleanup then does not run, and neither does the `exit(130)` of
+  the example. The program has the exit status of an ordinary run. Whatever the
+  cleanup must undo, the ordinary code has to undo as well before `run` returns,
+  as the example does with `delete_vm`.
 - A trap, `SIGKILL` and a power failure run no cleanup. A resource that costs
   money still needs a limit of its own, such as the longest time a virtual
   machine may run.
@@ -140,9 +163,21 @@ A program that must clean up even then runs the work in a
 [worker](./spec-workers.md) and keeps the cleanup to itself:
 
 ```wado
-create_vm(name);
-let done = spawn_typed(work).unwrap().request(&name).wait();
-delete_vm(name);
+use { cmd, Process } from "core:process";
+use { spawn_typed, Worker } from "core:worker";
+
+export fn run() with (Process, Worker) {
+    let name = "bench-1";
+    cmd`gcloud compute instances create ${name}`.status().unwrap();
+    let done = spawn_typed(work).unwrap().request(&name).wait();
+    cmd`gcloud compute instances delete ${name} --quiet`.status().unwrap();
+    done.unwrap();
+}
+
+fn work(name: String) -> Result<i32, String> with Process {
+    let status = cmd`gcloud compute ssh ${name} --command=./bench.sh`.status();
+    return status.map(|_| 0).map_err(|e| `${e}`);
+}
 ```
 
 A worker is another instance. A trap ends the worker, and `request` answers an

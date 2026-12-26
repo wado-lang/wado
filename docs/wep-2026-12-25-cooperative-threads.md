@@ -62,13 +62,17 @@ pub fn yield_now();
 ```
 
 ```wado
+use { log_stderr } from "core:cli";
 use { spawn } from "core:thread";
+use { MonotonicClock } from "wasi:clocks";
 
-spawn(|| {
-    MonotonicClock::wait_for(1_000_000_000).wait();
-    log_stderr("a second has passed");
-});
-work();
+export fn run() with MonotonicClock {
+    spawn(|| {
+        MonotonicClock::wait_for(1_000_000_000).wait();
+        log_stderr("a second has passed");
+    });
+    MonotonicClock::wait_for(2_000_000_000).wait();
+}
 ```
 
 - `spawn` returns before `body` starts. `body` first runs when the spawning

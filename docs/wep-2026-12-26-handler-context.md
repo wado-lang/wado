@@ -99,24 +99,30 @@ context. Threads that run in parallel need one such global each.
 One wait is part of the call. A dependency whose `async` function the program
 calls may call a handler of the program while the program waits, and
 [the handler installed around the call answers](./spec-modules.md#wasm-module-and-component-imports).
-A program with such a dependency therefore keeps the waiting task's context in
-the global during a wait. Its other tasks are unaffected, since each has its own
-context as an argument. A call from the dependency is not told apart by task:
-with two tasks waiting for it, the call may reach the handler of the wrong one,
-or none.
+A program with such a dependency therefore sets the global to the waiting task's
+context when a wait begins, and empties it when the wait ends. Its other tasks
+are unaffected, since each has its own context as an argument.
+
+Waits of different tasks overlap instead of nesting, so a wait does not put the
+previous value back. That value may be the context of a task that has finished
+since, and a later callback would find it. A call from the dependency is not
+told apart by task either: with two tasks waiting for it, the call may reach the
+handler of the wrong one, or none.
 
 ### The records
 
-One type holds every slot, and each effect keeps its dispatch record:
+One type holds every slot, and each effect keeps its dispatch record. A program
+that handles only `Stdout` has these, with the closure's own fields left out:
 
 ```wat
-(type $Context (struct
-  (field $Stdout (ref null $Dispatch_Stdout))
-  (field $Client (ref null $Dispatch_Client))))
-
-(type $Dispatch_Stdout (struct
-  (field $outer (ref null $Dispatch_Stdout))      ;; the next handler out
-  (field $op_write_via_stream (ref $closure))))   ;; one per operation
+(module
+  (rec
+    (type $closure (struct))
+    (type $Dispatch_Stdout (struct
+      (field $outer (ref null $Dispatch_Stdout))      ;; the next handler out
+      (field $op_write_via_stream (ref $closure))))   ;; one per operation
+    (type $Context (struct
+      (field $Stdout (ref null $Dispatch_Stdout))))))  ;; one per effect
 ```
 
 The empty context is an immutable global whose slots are all null. Every
