@@ -62,8 +62,9 @@ internal fn summed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     return Result::Ok(());
 }
 
-/// Each of these computes the function `Operators.md` defines, a float in f32
-/// rounded once, and an integer, which `PRelu` and `Sign` take, in i64, exactly.
+/// Each of these computes the function `Operators.md` defines, or for
+/// `QuickGelu` onnxruntime's `ContribOperators.md`: a float in f32 rounded once,
+/// and an integer, which `PRelu` and `Sign` take, in i64, exactly.
 internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let x = body.widened(decomposed, 0);

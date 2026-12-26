@@ -15747,6 +15747,43 @@ impl OperatorCase for SkipLayerNormHalfCase {
     }
 }
 
+use SkipLayerNormHalfSumGraph from "./SkipLayerNormHalfSum.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormHalfSumCase {
+}
+
+impl OperatorCase for SkipLayerNormHalfSumCase {
+    fn oracle() -> String {
+        return #include_str("./SkipLayerNormHalfSum.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormHalfSumGraph::Model::new(SkipLayerNormHalfSumGraph::Params::embedded(backend));
+        return Computed::floats(SkipLayerNormHalfSumGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormHalfSumGraph::Params::embedded(cpu);
+        let output = SkipLayerNormHalfSumGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ResizeHalfPixelGraph from "./ResizeHalfPixel.onnx"
     with {
         type: "onnx",

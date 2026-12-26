@@ -85,11 +85,16 @@ fn skip_layer_norms(add: &mut impl FnMut(&str, Spec)) {
         "SkipLayerNormDefaultEpsilon",
         without(skip_layer_norm(tiny, zeros, &[], 0), &["epsilon"]),
     );
-    add(
-        "SkipLayerNormHalf",
-        over_halves(
-            skip_layer_norm(x(), x(), &all, 0),
-            &["A", "B", "G", "E", "D"],
-        ),
-    );
+    // Sums past a half's range, which the normalization reads in f32 and the
+    // fourth output rounds to a half.
+    let far = || floats(&[1, 2, 3], &[6e4, 1.0, 2.0, 3.0, -6e4, 1.0]);
+    for (name, output) in [("SkipLayerNormHalf", 0), ("SkipLayerNormHalfSum", 3)] {
+        add(
+            name,
+            over_halves(
+                skip_layer_norm(far(), far(), &all, output),
+                &["A", "B", "G", "E", "D"],
+            ),
+        );
+    }
 }

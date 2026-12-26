@@ -930,9 +930,21 @@ test "a SkipSimplifiedLayerNormalization naming a training's output stops the bu
 }
 
 test "a skip or a bias broadcasts to the input, and not the input to it" {
-    let source = |node: String| `agraph (float[1, 3] X, float[2, 3] S, float[3] G, float[2, 3] B) => (float[?, ?] Y) { Y = com.microsoft.${node} }`;
-    assert refused(source("SkipLayerNormalization(X, S, G)")) == "Y = com.microsoft.SkipLayerNormalization: operand 1 would widen what it is broadcast to, which takes its shape";
-    assert refused(source("BiasGelu(X, B)")) == "Y = com.microsoft.BiasGelu: operand 1 has rank 2 and the operator reads rank 1";
+    let source = |node: String| `agraph (float[1, 1] X, float[2, 1] S, float[1] G, float[3] B) => (float[?, ?] Y) { Y = com.microsoft.${node} }`;
+    for let [op, operands, widening] of [
+        ["SkipLayerNormalization", "X, S, G", 1],
+        ["SkipLayerNormalization", "X, X, B", 2],
+        ["SkipLayerNormalization", "X, X, G, B", 3],
+        ["SkipLayerNormalization", "X, X, G, G, B", 4],
+        ["SkipSimplifiedLayerNormalization", "X, S, G", 1],
+        ["SkipSimplifiedLayerNormalization", "X, X, B", 2],
+        ["SkipSimplifiedLayerNormalization", "X, X, G, B", 3],
+        ["BiasGelu", "X, B", 1],
+        ["FastGelu", "X, B", 1],
+    ] as List<[String, String, i32]> {
+        assert refused(source(`${op}(${operands})`)) == `Y = com.microsoft.${op}: operand ${widening} would widen what it is broadcast to, which takes its shape`;
+    }
+    assert refused(source("BiasGelu(X, S)")) == "Y = com.microsoft.BiasGelu: operand 1 has rank 2 and the operator reads rank 1";
 }
 
 test "a decomposition reads an attribute that only an absent output would use" {
