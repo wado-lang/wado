@@ -5,7 +5,7 @@ use { Poly, owe_equal } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { first_row } from "./contrib_attention.wado";
-use { Heads, by_group, length_after, packed, scored, split, split_beside, width_of } from "./heads.wado";
+use { Heads, by_group, fits_cache, length_after, packed, scored, split, split_beside, width_of } from "./heads.wado";
 use { rms_scaled } from "./normalization.wado";
 use { quantized, single } from "./quantization.wado";
 use { Turn } from "./rotary.wado";
@@ -404,15 +404,6 @@ fn projected(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[He
         split_beside(decomposed, body, 1, groups, q.width)?,
         split_beside(decomposed, body, 2, groups, q.width)?,
     ]);
-}
-
-/// Owes that operand `index` holds the rows of the heads `heads` has, for the
-/// batch of operand 0, `[batch, heads, length, head_size]`.
-fn fits_cache(decomposed: &mut Decomposed, index: i32, heads: &Heads) -> Result<(), String> {
-    decomposed.ranked(index, 4)?;
-    decomposed.fitted([index, 0], [0, 0], _::Equal)?;
-    decomposed.extent_is([index, 1], &Poly::constant(heads.count))?;
-    return decomposed.extent_is([index, 3], &Poly::constant(heads.width));
 }
 
 /// `cache`, `[batch, heads, length, head_size]`, with the rows of `heads` written

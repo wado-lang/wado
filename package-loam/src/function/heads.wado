@@ -84,6 +84,15 @@ internal fn split_beside(
     return split(decomposed, body, &decomposed.node.inputs[index], count * width, count);
 }
 
+/// Owes that operand `index` holds the rows of the heads `heads` has, for the
+/// batch of operand 0, `[batch, heads, length, head_size]`.
+internal fn fits_cache(decomposed: &mut Decomposed, index: i32, heads: &Heads) -> Result<(), String> {
+    decomposed.ranked(index, 4)?;
+    decomposed.fitted([index, 0], [0, 0], _::Equal)?;
+    decomposed.extent_is([index, 1], &Poly::constant(heads.count))?;
+    return decomposed.extent_is([index, 3], &Poly::constant(heads.width));
+}
+
 /// How many tokens a cache of `held` holds once the sequence of operand 0,
 /// `[batch, sequence, hidden]`, is after them.
 internal fn length_after(decomposed: &Decomposed, held: &Poly) -> Result<Poly, String> {

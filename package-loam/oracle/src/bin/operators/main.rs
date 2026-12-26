@@ -147,6 +147,9 @@ fn integers(ty: i32, dims: &[i64], values: &[i64]) -> T {
         values: Some(Elements::Int(values.to_vec())),
     }
 }
+fn int32(dims: &[i64], values: &[i64]) -> T {
+    integers(INT32, dims, values)
+}
 fn int64(dims: &[i64], values: &[i64]) -> T {
     integers(INT64, dims, values)
 }

@@ -1,22 +1,17 @@
 //! The cases of `SparseAttentionIndexer`, which no kernel of onnxruntime's CPU
 //! computes, so a definition written from its documentation judges them.
 
-use loam_oracle::model::{Attr, FLOAT16, INT32};
+use loam_oracle::model::{Attr, FLOAT16};
 
-use super::definition::{Given, apart, asked, defined_node, number, placed, read, scale_of, with};
-use super::{Named, Reals, Spec, Values, i, int64, integers, narrowed, s};
+use super::definition::{
+    Given, apart, asked, defined_node, number, placed, read, rms_normalized, scale_of, with,
+};
+use super::{Named, Reals, Spec, Values, i, int32, int64, narrowed, s};
 
 const INDEXER: &str = "com.microsoft.SparseAttentionIndexer";
 
 /// The batch, the tokens, the heads of a query and the elements of each.
 const SIZES: [usize; 4] = [2, 3, 2, 4];
-
-/// `x` normalized by the root of its mean square, times `weight`.
-fn normalized(x: &[f64], weight: &[f64], epsilon: f64) -> Vec<f64> {
-    let square = x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64;
-    let by = (square + epsilon).sqrt();
-    x.iter().zip(weight).map(|(v, w)| v / by * w).collect()
-}
 
 /// `x` whose first elements turn by the row of the tables `waves`, the cosines
 /// and the sines of each, for position `at` of batch entry `b`.
@@ -79,10 +74,10 @@ fn indexer_exact(c: &Spec, given: &Named) -> Values {
                 .map(|block| {
                     let mean = |e: usize| block.iter().map(|j| keys[*j][e]).sum::<f64>();
                     let pooled: Vec<f64> = (0..width).map(|e| mean(e) / ratio as f64).collect();
-                    let key = normalized(&pooled, &key_weight.data, epsilon);
+                    let key = rms_normalized(&pooled, &key_weight.data, epsilon);
                     let key = turned(key, &waves, b, block[0]);
                     let by_head = token(b, t)[..heads * width].chunks(width).map(|q| {
-                        let q = normalized(q, &query_weight.data, epsilon);
+                        let q = rms_normalized(q, &query_weight.data, epsilon);
                         let q = turned(q, &waves, b, start + t);
                         let dot: f64 = q.iter().zip(&key).map(|(q, k)| q * k).sum();
                         dot.max(0.0)
@@ -165,7 +160,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     let masked = with(given.clone(), &[mask(12)]);
     add("SparseAttentionIndexerMask", indexer(&masked, 0, [3, 6]));
 
-    let buffer = [mask(7), ("N", integers(INT32, &[1], &[4]))];
+    let buffer = [mask(7), ("N", int32(&[1], &[4]))];
     let buffered = with(given.clone(), &buffer);
     let buffered = with(buffered, &tables(&[batch, 12, 2]));
     add(

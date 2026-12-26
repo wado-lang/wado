@@ -6,7 +6,7 @@ use { OnnxOp } from "../onnx_op.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-use { Heads, extended, packed, query_positions, scored, split } from "./heads.wado";
+use { Heads, extended, fits_cache, packed, query_positions, scored, split } from "./heads.wado";
 use { real_projection } from "./integer_product.wado";
 
 /// The operands of an attention past the ones it projects.
@@ -448,10 +448,7 @@ fn cached_attention(decomposed: &mut Decomposed, body: &mut FunctionBody, given:
             [key, all.k],
             [value, all.v],
         ] as List<[i32, Heads]> {
-            decomposed.ranked(index, 4)?;
-            decomposed.fitted([index, 0], [0, 0], _::Equal)?;
-            decomposed.extent_is([index, 1], &Poly::constant(one.count))?;
-            decomposed.extent_is([index, 3], &Poly::constant(one.width))?;
+            fits_cache(decomposed, index, &one)?;
         }
         decomposed.fitted([value, 2], [key, 2], _::Equal)?;
         all.after(decomposed, body, [node.inputs[key], node.inputs[value]], [key, 2])?;

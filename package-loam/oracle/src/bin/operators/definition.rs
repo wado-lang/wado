@@ -79,6 +79,13 @@ pub(super) fn scale_of(n: &Node, width: usize) -> f64 {
     }
 }
 
+/// `x` normalized by the root of its mean square, times `weight`.
+pub(super) fn rms_normalized(x: &[f64], weight: &[f64], epsilon: f64) -> Vec<f64> {
+    let square = x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64;
+    let by = (square + epsilon).sqrt();
+    x.iter().zip(weight).map(|(v, w)| v / by * w).collect()
+}
+
 /// The one of its `outputs` that `n` calls `Y`, or `U` where the case shows only
 /// what its mask keeps of it.
 pub(super) fn asked(n: &Node, given: &Named, outputs: Vec<Reals>) -> Values {

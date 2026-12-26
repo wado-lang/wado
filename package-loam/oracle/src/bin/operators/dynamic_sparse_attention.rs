@@ -2,12 +2,15 @@
 //! computes, so a definition written from its documentation judges them.
 
 use half::bf16;
-use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, INT32, Node};
+use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, Node};
 
 use super::definition::{
-    Given, apart, asked, defined_node, number, placed, read, rounded, scale_of, text, with,
+    Given, apart, asked, defined_node, number, placed, read, rms_normalized, rounded, scale_of,
+    text, with,
 };
-use super::{Named, Reals, Spec, T, Values, f, floats, i, int64, integers, narrowed, s, turns};
+use super::{
+    Named, Reals, Spec, T, Values, f, floats, i, int32, int64, integers, narrowed, s, turns,
+};
 
 const DYNAMIC: &str = "com.microsoft.DynamicSparseAttention";
 
@@ -83,11 +86,7 @@ impl Dynamic<'_> {
         };
         let epsilon = number(self.n, "qk_norm_epsilon", f64::NAN);
         for row in rows.iter_mut().flatten().flatten() {
-            let square = row.iter().map(|v| v * v).sum::<f64>() / row.len() as f64;
-            let by = (square + epsilon).sqrt();
-            for (v, w) in row.iter_mut().zip(&weight.data) {
-                *v = *v / by * w;
-            }
+            *row = rms_normalized(row, &weight.data, epsilon);
         }
     }
 
@@ -284,10 +283,6 @@ fn dynamic_exact(c: &Spec, given: &Named) -> Values {
         given,
         vec![output, d.joined(&present_key), d.joined(&present_value)],
     )
-}
-
-fn int32(dims: &[i64], values: &[i64]) -> T {
-    integers(INT32, dims, values)
 }
 
 /// The queries, the keys and the values of `TOKENS` tokens over heads of

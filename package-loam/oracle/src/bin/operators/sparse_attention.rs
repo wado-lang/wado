@@ -1,21 +1,17 @@
 //! The cases of the attention that reads only some of the keys before a query.
 //! onnxruntime's CPU runs `SparseAttention` alone.
 
-use loam_oracle::model::{Attr, INT32, node};
+use loam_oracle::model::{Attr, node};
 
 use super::definition::apart;
 use super::{
-    Oracle, Spec, T, dynamic_sparse_attention, f, i, int64, integers, named, sparse_indexer, turns,
+    Oracle, Spec, dynamic_sparse_attention, f, i, int32, int64, named, sparse_indexer, turns,
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     blocks(add);
     dynamic_sparse_attention::cases(add);
     sparse_indexer::cases(add);
-}
-
-fn int32(dims: &[i64], values: &[i64]) -> T {
-    integers(INT32, dims, values)
 }
 
 /// The keys a cache holds: two blocks of 16.
