@@ -42,6 +42,7 @@ mod linear_attention;
 mod low_rank;
 mod normalization;
 mod packed;
+mod packed_indexer;
 mod packed_weight;
 mod paged_attention;
 mod quantization;
@@ -1580,6 +1581,7 @@ fn families() -> Vec<Family> {
         Family::new("packed_weight", |mut add| packed_weight::cases(&mut add)),
         Family::new("paged_attention", |mut add| {
             paged_attention::cases(&mut add);
+            packed_indexer::cases(&mut add);
         }),
         Family::new("quantization", |mut add| {
             quantization::cases(&mut add);

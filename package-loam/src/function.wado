@@ -167,7 +167,7 @@ use { merged_selections } from "./function/selection.wado";
 use { cosine_window, dft, mel_weight_matrix, rfft, stft } from "./function/signal.wado";
 use { paged_attention, sparse_paged_attention } from "./function/paged_attention.wado";
 use { dynamic_sparse_attention, sparse_attention } from "./function/sparse_attention.wado";
-use { sparse_attention_indexer } from "./function/sparse_indexer.wado";
+use { packed_sparse_attention_indexer, sparse_attention_indexer } from "./function/sparse_indexer.wado";
 use {
     average_pool,
     causal_conv_with_state,
@@ -352,6 +352,12 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftSparseAttention, needed: 1, stretched: [], write: sparse_attention },
     Function { op: _::ComMicrosoftDynamicSparseAttention, needed: 1, stretched: [], write: dynamic_sparse_attention },
     Function { op: _::ComMicrosoftSparseAttentionIndexer, needed: 1, stretched: [], write: sparse_attention_indexer },
+    Function {
+        op: _::ComMicrosoftPackedSparseAttentionIndexer,
+        needed: 1,
+        stretched: [],
+        write: packed_sparse_attention_indexer,
+    },
     Function { op: _::ComMicrosoftPagedAttention, needed: 1, stretched: [], write: paged_attention },
     Function { op: _::ComMicrosoftSparsePagedAttention, needed: 1, stretched: [], write: sparse_paged_attention },
     Function { op: _::ReverseSequence, needed: 2, stretched: [], write: reverse_sequence },

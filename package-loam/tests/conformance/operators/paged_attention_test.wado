@@ -120,3 +120,59 @@ test "SparsePagedAttention, its queries and keys normalized and turned" {
 test "SparsePagedAttention stores its keys turned" {
     agrees_on_cpu::<cases::SparsePagedAttentionTurnedPresentKeyCase>();
 }
+
+test "PackedSparseAttentionIndexer of three requests, one without tokens" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerCase>();
+}
+
+test "PackedSparseAttentionIndexer counts the entries it selects" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerCountsCase>();
+}
+
+test "PackedSparseAttentionIndexer appends the key of each block it closes" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerKeyStateCase>();
+}
+
+test "PackedSparseAttentionIndexer keeps the keys of the block it leaves open" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerBufferCase>();
+}
+
+test "PackedSparseAttentionIndexer counts what each state holds" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerLengthsCase>();
+}
+
+test "PackedSparseAttentionIndexer captures the first tokens of each request" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerStateUpdateCase>();
+}
+
+test "PackedSparseAttentionIndexer says that every update is applied" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerStatusCase>();
+}
+
+test "PackedSparseAttentionIndexer selects nothing for a request it refuses" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerRefusedCase>();
+}
+
+test "PackedSparseAttentionIndexer leaves the state of a request it refuses" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerRefusedKeyStateCase>();
+}
+
+test "PackedSparseAttentionIndexer clamps the lengths of a request it refuses" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerRefusedLengthsCase>();
+}
+
+test "PackedSparseAttentionIndexer says why it refuses a request" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerRefusedStatusCase>();
+}
+
+test "PackedSparseAttentionIndexer of blocks of one token" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerTokensCase>();
+}
+
+test "PackedSparseAttentionIndexer of a query that holds the key, by a table for each request" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerPackedCase>();
+}
+
+test "PackedSparseAttentionIndexer appends keys of halves" {
+    agrees_on_cpu::<cases::PackedSparseAttentionIndexerPackedHalfKeyStateCase>();
+}

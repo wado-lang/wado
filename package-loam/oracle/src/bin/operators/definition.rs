@@ -136,7 +136,8 @@ pub(super) fn attended(read: &[(f64, Vec<f64>)], sink: Option<f64>, width: usize
 /// The one of its `outputs` that `n` calls `Y`, or `U` where the case shows only
 /// what its mask keeps of it.
 pub(super) fn asked(n: &Node, given: &Named, outputs: Vec<Reals>) -> Values {
-    let at = n.outputs.iter().rposition(|o| !o.starts_with('Z'));
+    let is_asked = |o: &String| !o.is_empty() && !o.starts_with('Z');
+    let at = n.outputs.iter().rposition(is_asked);
     let y = outputs
         .into_iter()
         .nth(at.expect("the case asks for an output"))

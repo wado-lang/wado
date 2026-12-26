@@ -1271,3 +1271,693 @@ impl OperatorCase for SparsePagedAttentionTurnedPresentKeyCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use PackedSparseAttentionIndexerGraph from "../PackedSparseAttentionIndexer.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexer.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerGraph::Model::new(
+            PackedSparseAttentionIndexerGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerCountsGraph from "../PackedSparseAttentionIndexerCounts.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerCountsCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerCountsCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerCounts.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerCountsGraph::Model::new(
+            PackedSparseAttentionIndexerCountsGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerCountsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerCountsGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerCountsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerKeyStateGraph from "../PackedSparseAttentionIndexerKeyState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerKeyStateCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerKeyStateCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerKeyState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerKeyStateGraph::Model::new(
+            PackedSparseAttentionIndexerKeyStateGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerKeyStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerKeyStateGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerKeyStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerBufferGraph from "../PackedSparseAttentionIndexerBuffer.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerBufferCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerBufferCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerBuffer.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerBufferGraph::Model::new(
+            PackedSparseAttentionIndexerBufferGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerBufferGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerBufferGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerBufferGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerLengthsGraph from "../PackedSparseAttentionIndexerLengths.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerLengthsCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerLengthsCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerLengths.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerLengthsGraph::Model::new(
+            PackedSparseAttentionIndexerLengthsGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerLengthsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerLengthsGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerLengthsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerStateUpdateGraph from "../PackedSparseAttentionIndexerStateUpdate.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerStateUpdateCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerStateUpdateCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerStateUpdate.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerStateUpdateGraph::Model::new(
+            PackedSparseAttentionIndexerStateUpdateGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerStateUpdateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerStateUpdateGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerStateUpdateGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerStatusGraph from "../PackedSparseAttentionIndexerStatus.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerStatusCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerStatusCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerStatus.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerStatusGraph::Model::new(
+            PackedSparseAttentionIndexerStatusGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerStatusGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerStatusGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerStatusGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerRefusedGraph from "../PackedSparseAttentionIndexerRefused.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerRefusedCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerRefusedCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerRefused.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerRefusedGraph::Model::new(
+            PackedSparseAttentionIndexerRefusedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerRefusedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerRefusedGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerRefusedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerRefusedKeyStateGraph from "../PackedSparseAttentionIndexerRefusedKeyState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerRefusedKeyStateCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerRefusedKeyStateCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerRefusedKeyState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerRefusedKeyStateGraph::Model::new(
+            PackedSparseAttentionIndexerRefusedKeyStateGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerRefusedKeyStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerRefusedKeyStateGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerRefusedKeyStateGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerRefusedLengthsGraph from "../PackedSparseAttentionIndexerRefusedLengths.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerRefusedLengthsCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerRefusedLengthsCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerRefusedLengths.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerRefusedLengthsGraph::Model::new(
+            PackedSparseAttentionIndexerRefusedLengthsGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerRefusedLengthsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerRefusedLengthsGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerRefusedLengthsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerRefusedStatusGraph from "../PackedSparseAttentionIndexerRefusedStatus.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerRefusedStatusCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerRefusedStatusCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerRefusedStatus.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerRefusedStatusGraph::Model::new(
+            PackedSparseAttentionIndexerRefusedStatusGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerRefusedStatusGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerRefusedStatusGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerRefusedStatusGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerTokensGraph from "../PackedSparseAttentionIndexerTokens.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerTokensCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerTokensCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerTokens.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerTokensGraph::Model::new(
+            PackedSparseAttentionIndexerTokensGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerTokensGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerTokensGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerTokensGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerPackedGraph from "../PackedSparseAttentionIndexerPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerPackedCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerPackedCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerPackedGraph::Model::new(
+            PackedSparseAttentionIndexerPackedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerPackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerPackedGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerPackedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedSparseAttentionIndexerPackedHalfKeyStateGraph from "../PackedSparseAttentionIndexerPackedHalfKeyState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedSparseAttentionIndexerPackedHalfKeyStateCase {
+}
+
+impl OperatorCase for PackedSparseAttentionIndexerPackedHalfKeyStateCase {
+    fn oracle() -> String {
+        return #include_str("../PackedSparseAttentionIndexerPackedHalfKeyState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedSparseAttentionIndexerPackedHalfKeyStateGraph::Model::new(
+            PackedSparseAttentionIndexerPackedHalfKeyStateGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedSparseAttentionIndexerPackedHalfKeyStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedSparseAttentionIndexerPackedHalfKeyStateGraph::Params::embedded(cpu);
+        let output = PackedSparseAttentionIndexerPackedHalfKeyStateGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
