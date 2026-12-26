@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798303183948,
+  "lastUpdate": 1798305693355,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102049,6 +102049,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8732f2f7ea2d2c85b673b5099516a86c56216877"
         },
         "date": 1798303182956,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "86a3021eae0ecb6202e652d9b23a59f34d1db7b0",
+          "message": "Merge pull request #3287 from wado-lang/loam-integer-products\n\nfeat(loam): compile onnxruntime's products and convolutions of bytes",
+          "timestamp": "2026-12-27T02:05:51+09:00",
+          "tree_id": "8013f046db0240aa278dccada5bbe7149a9026ee",
+          "url": "https://github.com/wado-lang/wado/commit/86a3021eae0ecb6202e652d9b23a59f34d1db7b0"
+        },
+        "date": 1798305692560,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
