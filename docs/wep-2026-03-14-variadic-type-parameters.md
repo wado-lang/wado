@@ -257,6 +257,27 @@ No changes to the existing `for let v of tuple` semantics are required. The only
 requirement is that the monomorphizer recognizes `[..T]` as a concrete tuple type once
 `T` is substituted.
 
+#### The element of a walk
+
+Each walk over a pack binds an element of its own. The element's type carries the pack
+and the walk that binds it, and the type table, the trait solver and the monomorphizer all
+read that one type. The monomorphizer keeps a pack bound to its whole tuple and binds each
+walk's element beside it. So a nested walk never disturbs what the walk around it means,
+and `[v, w]` over two walks of `T` prints as `[T, T@1]`.
+
+A mapped pack such as `[..Option<T>]` binds an element too, one per level of nesting.
+
+A bare `T` in a walk's body names the element of the innermost walk over `T`. Outside
+every walk it names the pack, the whole list as one type.
+
+#### A tuple holding more than the pack
+
+A walk may take a tuple holding fixed elements or a second pack: `[i32, ..T]`,
+`[..A, ..B]`. Its body is typed once, at the element of the first pack. Each other
+position says what that element is there, which is `i32` at the first position of
+`[i32, ..T]`. A position that no such type fits is an error. A walk over `[5, ..texts]`,
+where `texts` holds an `Option` per element, binds an `Option`, and `5` is not one.
+
 ### 8. Expansion Syntax
 
 Two syntactic forms exist for constructing a new tuple from a type pack:
@@ -277,6 +298,11 @@ impl<..T: Default> Default for [..T] {
 `[..T::default()]` expands at monomorphization to `[T_0::default(), T_1::default(), ...]`
 — one call per type in the pack.
 
+The expansion is a walk of its own, so inside a walk over `T` it still covers the whole
+pack. It is written by the call the operand starts with: `..T::method()?` and
+`..T::method().other()` each run once per element. A `T::method()` passed as an argument,
+as in `..wrap(T::method())`, starts no expansion.
+
 #### 8b. Value-Transform Collection: `[for let v of tuple { expr }]`
 
 When a source tuple exists and each element is transformed to produce the result tuple,
@@ -294,10 +320,9 @@ The braces hold one expression — the element's value — not a statement block
 comprehension produces a tuple, so every element has a value.
 
 At monomorphization, the compiler unrolls the loop and collects each result expression
-into the corresponding position of a new tuple literal. A body that yields the element
-unchanged reproduces the source shape; anything else maps the pack through the body's
-type, so a body interpolating the element into a template yields a walkable
-`[..String]`.
+into the corresponding position of a new tuple literal. The result has the source's layout,
+each position holding the body's type there. So a body interpolating the element into a
+template yields a walkable `[..String]`.
 
 The `[for let [i, v] of tuple.enumerate() { expr }]` form (with index binding) is also
 valid.

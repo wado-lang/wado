@@ -15,10 +15,10 @@ use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InstantiationKey, LetStorage, MonomorphInfo, ResolvedType,
     RowVar, ShapeSubstitution, StructDef, TemplateId, TemplateShape, TirBinaryOp, TirBlock,
     TirExpr, TirExprKind, TirFunction, TirLocal, TirModule, TirParam, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeArgMap, TypeId, TypeParamId, deref_to_layers, field_access,
-    hold_hole, impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
+    TirStmtKind, TirUnaryOp, TypeArgMap, TypeId, deref_to_layers, field_access, hold_hole,
+    impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
 };
-use crate::tir_place::{Step, base_through, step};
+use crate::tir_place::{Step, base_through};
 use crate::tir_visitor::{TirMutVisitor, TirOptVisitor, TirRefVisitor};
 use crate::trait_solver::args_per_param;
 use crate::type_table::{AnonStructId, TypeTable};
@@ -226,38 +226,30 @@ struct LocalIndexRewriter {
     new_idx: u32,
 }
 
-/// Retypes every use of one unrolled binding to its concrete element type,
-/// including the `&`/`&mut` wrapper a method receiver takes — dispatch resolves
-/// off the receiver's type, so pinning it is what keeps a nested unroll from
-/// retargeting the call. Closures keep their own local namespace, so their
-/// bodies are left alone.
-struct BindingTypePinner<'a> {
+/// A variadic walk to unroll, as a `for-of` or a comprehension holds it.
+struct UnrolledWalk<'a> {
+    iterable: TirExpr,
+    /// The name of the temp holding the tuple walked.
+    temp_name: String,
+    binding_name: &'a str,
     binding_local: u32,
-    elem_type: TypeId,
-    type_table: &'a mut TypeTable,
+    is_mut: bool,
+    body: TirBlock,
+    /// How many statements `body` leads with that bind a part each of a
+    /// destructured element.
+    destructured: usize,
+    by_ref: bool,
+    is_enumerate: bool,
+    walk: u32,
+    moves: bool,
+    span: Span,
 }
 
-impl TirMutVisitor for BindingTypePinner<'_> {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        match &expr.kind {
-            TirExprKind::Local { index, .. } if *index == self.binding_local => {
-                expr.type_id = self.elem_type;
-            }
-            TirExprKind::Closure { .. } => return,
-            _ => {}
-        }
-        self.walk_expr(expr);
-
-        if let TirExprKind::Unary { op, expr: inner } = &expr.kind
-            && matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef)
-            && expr_projects_local(inner, self.binding_local)
-        {
-            expr.type_id = match op {
-                TirUnaryOp::MutRef => self.type_table.make_mut_ref(self.elem_type),
-                _ => self.type_table.make_ref(self.elem_type),
-            };
-        }
-    }
+/// What unrolling a walk leaves: the temp holding the tuple, where something
+/// reads it, and each step's body.
+struct Unrolled {
+    temp: Option<TirStmt>,
+    steps: Vec<TirBlock>,
 }
 
 /// Folds `t[i]` — a pack-typed tuple subscripted by a variadic
@@ -469,24 +461,6 @@ fn local_type_in_block(block: &TirBlock, local_idx: u32) -> Option<TypeId> {
     finder.found
 }
 
-/// Whether `expr` denotes local `local_index`, or a projection out of it.
-///
-/// Narrower than [`expr_reads_local`] on purpose: only these shapes make
-/// `&expr` a reference *to the binding*, which is what pins a nested unroll's
-/// receiver type. Merely reading the binding yields something else.
-fn expr_projects_local(expr: &TirExpr, local_index: u32) -> bool {
-    if let Some((step, base)) = step(expr) {
-        return step != Step::Payload && expr_projects_local(base, local_index);
-    }
-    match &expr.kind {
-        TirExprKind::Local { index, .. } => *index == local_index,
-        TirExprKind::StructLiteral { fields, .. } => fields
-            .iter()
-            .any(|f| expr_projects_local(&f.value, local_index)),
-        _ => false,
-    }
-}
-
 /// Whether `expr` reads local `index` anywhere inside it.
 struct LocalReadFinder {
     index: u32,
@@ -568,55 +542,6 @@ impl TirMutVisitor for PackExpansionLocalSplitter<'_> {
         if let TirExprKind::TupleLiteral { elements } = &mut expr.kind {
             self.split(elements);
         }
-    }
-}
-
-/// The type slots a `return` value carries in the current frame: the value's
-/// own `type_id`, and a `VariantConstruct`'s `variant_type` plus its payload
-/// chain. Closure bodies are their own frame.
-///
-/// Exactly the slots that must name the *enclosing* function's return type.
-/// Everything else in an expanded `[..T::method()?]` element is per-element, a
-/// call argument included: `return Result::Err(From::from(e))` returns the full
-/// pack, but `e` is this element's error.
-struct ReturnTypeSlots<F> {
-    on_slot: F,
-}
-
-impl<F: FnMut(&mut TypeId)> ReturnTypeSlots<F> {
-    fn new(on_slot: F) -> Self {
-        Self { on_slot }
-    }
-
-    fn slots_of(&mut self, value: &mut TirExpr) {
-        (self.on_slot)(&mut value.type_id);
-        if let TirExprKind::VariantConstruct {
-            variant_type,
-            payload,
-            ..
-        } = &mut value.kind
-        {
-            (self.on_slot)(variant_type);
-            if let Some(payload) = payload {
-                self.slots_of(payload);
-            }
-        }
-    }
-}
-
-impl<F: FnMut(&mut TypeId)> TirMutVisitor for ReturnTypeSlots<F> {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        if matches!(expr.kind, TirExprKind::Closure { .. }) {
-            return;
-        }
-        self.walk_expr(expr);
-    }
-
-    fn visit_stmt(&mut self, stmt: &mut TirStmt) {
-        if let TirStmtKind::Return { value: Some(value) } = &mut stmt.kind {
-            self.slots_of(value);
-        }
-        self.walk_stmt(stmt);
     }
 }
 
@@ -1349,7 +1274,7 @@ impl Monomorphizer {
             for mut stmt in old_stmts {
                 if let TirStmtKind::VariadicForOf { .. } = &stmt.kind {
                     block.stmts.push(self.expand_variadic_for_of(
-                        &mut stmt,
+                        &stmt,
                         substitution,
                         type_table,
                         local_count,
@@ -2160,35 +2085,14 @@ impl Monomorphizer {
                         } else if let TirExprKind::TypePackExpansion {
                             ref call_expr,
                             pack_type_id,
-                            ..
+                            walk,
                         } = elem.kind
                         {
-                            // Expand type pack: for each concrete type in the pack,
-                            // clone the expression and substitute with per-element types.
-                            let pack = type_table.declared_param(pack_type_id);
-                            let concrete_pack =
-                                self.substitute_type(pack_type_id, substitution, type_table);
-                            let pack_elems = type_table.elem_types_or_self(concrete_pack);
-                            for &elem_type in &pack_elems {
+                            let slot = type_table.declared_param(pack_type_id).walk_slot(walk);
+                            for elem_type in self.pack_run(pack_type_id, substitution, type_table) {
                                 let mut elem_call = call_expr.as_ref().clone();
-                                // A `return` here exits the *enclosing* function,
-                                // whose return type names the whole pack, so
-                                // resolve those slots under the outer
-                                // substitution — the per-element pass below then
-                                // has nothing left to rewrite on them.
-                                ReturnTypeSlots::new(|slot: &mut TypeId| {
-                                    *slot = self.substitute_type(*slot, substitution, type_table);
-                                    assert!(
-                                        !type_table.mentions_param(*slot, pack),
-                                        "return slot still names pack {pack:?}"
-                                    );
-                                })
-                                .visit_expr(&mut elem_call);
-                                // Per-element substitution: pack → single element type.
-                                // This correctly rewrites the static call (T::method → i32::method)
-                                // and the expression's own type (TypePack → i32).
                                 let mut elem_sub = substitution.clone();
-                                elem_sub.insert(pack, elem_type);
+                                elem_sub.insert(slot, elem_type);
                                 self.substitute_types_in_expr(
                                     &mut elem_call,
                                     &elem_sub,
@@ -3256,7 +3160,7 @@ impl Monomorphizer {
     /// the same structure as the elaborator's `resolve_tuple_for_of`.
     fn expand_variadic_for_of(
         &self,
-        stmt: &mut TirStmt,
+        stmt: &TirStmt,
         substitution: &TypeArgMap,
         type_table: &mut TypeTable,
         local_count: &mut u32,
@@ -3269,34 +3173,80 @@ impl Monomorphizer {
             binding_local,
             is_mut,
             body,
+            destructured,
             unique_id,
             by_ref,
             is_enumerate,
             walk,
             moves,
-        } = &mut stmt.kind
+        } = &stmt.kind
         else {
-            unreachable!()
+            unreachable!("`substitute_types_in_block` hands over a variadic for-of")
         };
-        let moves = *moves;
-        let by_ref = *by_ref;
-        let is_enumerate = *is_enumerate;
-        let walk = *walk;
+        let uid = *unique_id;
+        let unrolled = self.unroll_walk(
+            UnrolledWalk {
+                iterable: iterable.as_ref().clone(),
+                temp_name: minted_name("tuple", uid),
+                binding_name,
+                binding_local: *binding_local,
+                is_mut: *is_mut,
+                body: body.clone(),
+                destructured: *destructured,
+                by_ref: *by_ref,
+                is_enumerate: *is_enumerate,
+                walk: *walk,
+                moves: *moves,
+                span,
+            },
+            substitution,
+            type_table,
+            local_count,
+            locals,
+        );
+        let steps = unrolled.steps.into_iter().enumerate().map(|(i, block)| {
+            let label = minted_name(&minted_what("tuple_iter", uid), i);
+            TirStmt::new(TirStmtKind::LabeledBlock { label, block }, span)
+        });
+        let stmts = unrolled.temp.into_iter().chain(steps).collect();
+        TirStmt {
+            source: stmt.source,
+            ..TirStmt::new(
+                TirStmtKind::LabeledBlock {
+                    label: minted_name("tuple_for_of", uid),
+                    block: TirBlock::new(stmts, span),
+                },
+                span,
+            )
+        }
+    }
 
-        // A mapped pack (`[..Case<T, P>]`) substitutes per element from the
-        // source pack element `P_k`, not the mapped tuple element, so read its
-        // index and mapped-ness off the pre-substitution type.
-        let (iterable_pack, iterable_pack_mapped) = type_table
-            .as_tuple_through_ref(iterable.type_id)
-            .and_then(|(elems, _)| {
-                elems.iter().find_map(|&e| match type_table.get(e) {
-                    ResolvedType::TypePack {
-                        id, mapped_elem, ..
-                    } => Some((Some(*id), mapped_elem.is_some())),
-                    _ => None,
-                })
-            })
-            .unwrap_or((None, false));
+    /// Unroll `walked` once its pack is concrete: its body once per element of
+    /// the tuple, each with its own binding.
+    fn unroll_walk(
+        &self,
+        walked: UnrolledWalk<'_>,
+        substitution: &TypeArgMap,
+        type_table: &mut TypeTable,
+        local_count: &mut u32,
+        locals: &mut Vec<TirLocal>,
+    ) -> Unrolled {
+        let UnrolledWalk {
+            mut iterable,
+            temp_name,
+            binding_name: b_name,
+            binding_local: binding_local_idx,
+            is_mut: b_mut,
+            mut body,
+            destructured,
+            by_ref,
+            is_enumerate,
+            walk,
+            moves,
+            span,
+        } = walked;
+        let iterable = &mut iterable;
+        let filled = self.step_substitutions(iterable.type_id, walk, substitution, type_table);
 
         // Substitute types in the iterable to get the concrete tuple type
         self.substitute_types_in_expr(iterable, substitution, type_table, local_count, locals);
@@ -3308,63 +3258,30 @@ impl Monomorphizer {
             .as_tuple_through_ref(iterable_type)
             .unwrap_or_else(|| {
                 panic!(
-                    "VariadicForOf: expected concrete Tuple after substitution, got {:?}",
+                    "a variadic walk is over a tuple once substituted, got {:?}",
                     type_table.get(iterable_type)
                 );
             });
+        assert_eq!(elements.len(), filled.len());
 
-        // The pack to override per element; fall back to a tuple-valued
-        // substitution entry when the iterable carries none.
-        let pack_index = iterable_pack.or_else(|| {
-            substitution
-                .iter()
-                .find(|&(_, &tid)| tid == iterable_type || type_table.is_tuple(tid))
-                .map(|(&param, _)| param)
-        });
-
-        // For a mapped pack the override values are the source elements `P_k`;
-        // the mapped element `Case<V, P_k>` stays the binding type only.
-        let mapped_source_elems: Option<Vec<TypeId>> = if iterable_pack_mapped {
-            pack_index
-                .and_then(|idx| self.pack_source_tuple(idx, substitution))
-                .and_then(|t| type_table.as_tuple(t))
-        } else {
-            None
-        };
-
-        let uid = *unique_id;
-        let temp_name = minted_name("tuple", uid);
-        let binding_local_idx = *binding_local;
-        let b_name = binding_name.clone();
-        let b_mut = *is_mut;
-
-        // `.enumerate()` binds `[i, v]`, so the index is the sub-binding
-        // reading field 0 of the pair. A `t[i]` in the body folds against it
-        // once the element position is known.
-        let enumerate_index_local: Option<u32> = is_enumerate
-            .then(|| {
-                body.stmts.iter().find_map(|s| {
-                    let TirStmtKind::Let {
-                        local_index,
-                        value: Some(value),
-                        ..
-                    } = &s.kind
-                    else {
-                        return None;
-                    };
-                    let TirExprKind::FieldAccess {
-                        expr: inner,
-                        field_index: 0,
-                        ..
-                    } = &value.kind
-                    else {
-                        return None;
-                    };
-                    matches!(&inner.kind, TirExprKind::Local { index, .. } if *index == binding_local_idx)
-                        .then_some(*local_index)
-                })
+        // Each part's field and local. A wildcard makes a part's field differ
+        // from its place in the list.
+        let parts: Vec<(u32, u32)> = body.stmts[..destructured]
+            .iter_mut()
+            .map(|stmt| {
+                let (field, ..) = Self::part_binding(stmt);
+                let TirStmtKind::Let { local_index, .. } = stmt.kind else {
+                    unreachable!("`part_binding` read a `let`")
+                };
+                (field, local_index)
             })
-            .flatten();
+            .collect();
+        // `.enumerate()` binds `[i, v]`, so the index is the part reading field
+        // 0 of the pair. A `t[i]` in the body folds against it once the element
+        // position is known.
+        let enumerate_index_local = (parts.iter())
+            .find(|&&(field, _)| is_enumerate && field == 0)
+            .map(|&(_, local)| local);
 
         // Allocate a dedicated temp local for the tuple (the original binding_local
         // will be reused per-iteration below with distinct types per element).
@@ -3381,35 +3298,31 @@ impl Monomorphizer {
             span: Span::default(),
         });
 
-        let destruct_count = Self::destructure_prefix_len(body, binding_local_idx);
-
         // A destructured `.enumerate()` binds the pair's fields, never the pair,
         // so they come from the index literal and the element directly — no pair,
         // and no value copy taken into it. `[i, _]` then reads nothing off the
         // temp, whose binding would deep-copy the whole tuple.
-        let inline_enumerate_pair = is_enumerate && destruct_count > 0;
-        let temp_read =
-            !inline_enumerate_pair || Self::binds_element_field(&body.stmts[..destruct_count]);
-
-        let mut outer_stmts = Vec::new();
+        let inline_enumerate_pair = is_enumerate && destructured > 0;
+        let temp_read = !inline_enumerate_pair || parts.iter().any(|&(field, _)| field != 0);
 
         // let $tuple_N = iterable;
-        if temp_read || !Self::is_pure_place(iterable) {
-            outer_stmts.push(TirStmt::new(
+        let temp = (temp_read || !Self::is_pure_place(iterable)).then(|| {
+            TirStmt::new(
                 TirStmtKind::Let {
                     name: temp_name.clone(),
                     local_index: temp_local_idx,
                     is_mut: false,
                     type_id: iterable_type,
-                    value: Some(TirExpr::clone(iterable)),
+                    value: Some(iterable.clone()),
                     storage: LetStorage::Planned,
                 },
                 span,
-            ));
-        }
+            )
+        });
 
         // For each element, create: { let v = $tuple_N.i; body }
-        for (i, &elem_type) in elements.iter().enumerate() {
+        let mut steps = Vec::with_capacity(elements.len());
+        for (i, (&elem_type, elem_substitution)) in elements.iter().zip(&filled).enumerate() {
             let mut iter_stmts = Vec::new();
 
             // Allocate a unique binding local per iteration (each element has a different type)
@@ -3451,7 +3364,7 @@ impl Monomorphizer {
                 elem_bind_type
             };
             locals.push(TirLocal {
-                name: b_name.clone(),
+                name: b_name.to_string(),
                 type_id: bind_type,
                 is_mut: b_mut,
                 span: Span::default(),
@@ -3471,7 +3384,7 @@ impl Monomorphizer {
                 };
                 iter_stmts.push(TirStmt::new(
                     TirStmtKind::Let {
-                        name: b_name.clone(),
+                        name: b_name.to_string(),
                         local_index: iter_binding,
                         is_mut: b_mut,
                         type_id: bind_type,
@@ -3482,202 +3395,24 @@ impl Monomorphizer {
                 ));
             }
 
-            // Clone the body and substitute types with per-element substitution.
-            // Override the TypePack → elem_type (instead of TypePack → tuple type)
             let mut elem_body = body.clone();
-            if let Some(pack_idx) = pack_index {
-                // The pack's own tuple, for types in the body that spell the
-                // whole pack (`[..T]`) rather than the element the loop binds.
-                let pack_tuple = self.pack_source_tuple(pack_idx, substitution);
-
-                if destruct_count > 0 {
-                    // Destructured zip patterns only arise from `for [a, b] of
-                    // x.zip(y)`, whose iterable is a tuple *value*, never a
-                    // reference — so `by_ref` and this branch are mutually
-                    // exclusive. The branch rebuilds the destructure with
-                    // non-reference field types, which would be wrong for a
-                    // `&T_k` binding; assert the combination never reaches here.
-                    // `.enumerate()` is exempt: its pair fields are read off
-                    // `bind_type`, which already carries the `&`.
-                    assert!(
-                        !by_ref || is_enumerate,
-                        "by-reference variadic for-of with a destructured zip binding is unsupported"
-                    );
-                    // For destructured zip patterns, substitute_type's Tuple splicing
-                    // corrupts the pair type Tuple([TypePack, TypePack]) → Tuple([T0,T1,...,T0,T1,...]).
-                    // Instead, generate fresh destructured Let stmts with correct field types
-                    // from elem_type, and only substitute the remaining user body stmts.
-                    //
-                    // `.enumerate()`'s fields come from the synthesized pair.
-                    let pair_fields = if is_enumerate {
-                        type_table
-                            .as_tuple(bind_type)
-                            .unwrap_or_else(|| vec![TypeTable::I32, elem_type])
-                    } else {
-                        type_table.elem_types_or_self(elem_type)
+            self.substitute_types_in_block(
+                &mut elem_body,
+                elem_substitution,
+                type_table,
+                local_count,
+                locals,
+            );
+            // Each part binding is the one reader of its field.
+            for stmt in &mut elem_body.stmts[..destructured] {
+                let (field, value, storage) = Self::part_binding(stmt);
+                if inline_enumerate_pair {
+                    *value = match field {
+                        0 => index_literal.clone(),
+                        _ => elem_bind_value.clone(),
                     };
-
-                    // The body_pack_type is the individual field type (e.g., [i32, i32] → i32).
-                    // For non-tuple field types this is just the field type itself.
-                    //
-                    // Under `.enumerate()` the binding is the mapped element,
-                    // but the body's own pack positions still mean the source
-                    // element — `[..Option<F>]` binds `Option<F_k>` and spells
-                    // `F` as `F_k`.
-                    let body_pack_type = if is_enumerate {
-                        mapped_source_elems
-                            .as_ref()
-                            .and_then(|es| es.get(i).copied())
-                            .unwrap_or(elem_type)
-                    } else {
-                        pair_fields[0]
-                    };
-
-                    // Replace the destructured stmts with fresh ones that have correct types.
-                    let mut fresh_destruct_stmts = Vec::with_capacity(destruct_count);
-                    let mut pinned: Vec<(u32, TypeId)> = Vec::new();
-                    for (j, orig_stmt) in elem_body.stmts[..destruct_count].iter().enumerate() {
-                        if let TirStmtKind::Let {
-                            name,
-                            local_index,
-                            is_mut,
-                            value: Some(orig_value),
-                            ..
-                        } = &orig_stmt.kind
-                        {
-                            // The field a sub-binding reads is its pattern
-                            // position, which the template recorded; a wildcard
-                            // makes it differ from its position in the list.
-                            let field_index = match &orig_value.kind {
-                                TirExprKind::FieldAccess { field_index, .. } => *field_index,
-                                _ => j as u32,
-                            };
-                            let field_type = pair_fields
-                                .get(field_index as usize)
-                                .copied()
-                                .unwrap_or(body_pack_type);
-                            // The `locals` entry is left to
-                            // `reconcile_unrolled_body_locals`: writing it here
-                            // would let the last iteration's type clobber the
-                            // slot the first one still holds.
-                            let field_value = if inline_enumerate_pair {
-                                if field_index == 0 {
-                                    index_literal.clone()
-                                } else {
-                                    elem_bind_value.clone()
-                                }
-                            } else {
-                                let binding_ref = TirExpr::new(
-                                    TirExprKind::Local {
-                                        index: binding_local_idx,
-                                        name: b_name.clone(),
-                                    },
-                                    bind_type,
-                                    span,
-                                );
-                                let name = field_index.to_string();
-                                field_access(
-                                    binding_ref,
-                                    field_index,
-                                    name,
-                                    field_type,
-                                    span,
-                                    type_table,
-                                )
-                            };
-                            pinned.push((*local_index, field_type));
-                            fresh_destruct_stmts.push(TirStmt::new(
-                                TirStmtKind::Let {
-                                    name: name.clone(),
-                                    local_index: *local_index,
-                                    is_mut: *is_mut,
-                                    type_id: field_type,
-                                    value: Some(field_value),
-                                    storage: LetStorage::Taken,
-                                },
-                                span,
-                            ));
-                        }
-                    }
-
-                    // Extract only the user body stmts (after destructuring)
-                    let user_stmts: Vec<TirStmt> =
-                        elem_body.stmts.drain(destruct_count..).collect();
-                    let mut user_body = TirBlock::new(user_stmts, span);
-
-                    // Decide this element's bindings before the body is
-                    // substituted: a nested unroll over the same pack
-                    // substitutes it again with *its* element, and a use of
-                    // this binding would follow it.
-                    for (local, ty) in &pinned {
-                        self.pin_binding_types(&mut user_body, *local, *ty, type_table);
-                    }
-
-                    // Substitute user body with field type (not pair type)
-                    let mut elem_substitution = substitution.clone();
-                    elem_substitution.insert(pack_idx, body_pack_type);
-                    elem_substitution.insert(pack_idx.walk_slot(walk), body_pack_type);
-                    let displaced = pack_tuple.map(|t| self.bind_pack_splice(pack_idx, t));
-                    self.substitute_types_in_block(
-                        &mut user_body,
-                        &elem_substitution,
-                        type_table,
-                        local_count,
-                        locals,
-                    );
-                    if let Some(previous) = displaced {
-                        self.restore_pack_splice(pack_idx, previous);
-                    }
-
-                    // Reassemble: fresh destructured stmts + substituted user body
-                    elem_body.stmts = fresh_destruct_stmts;
-                    elem_body.stmts.extend(user_body.stmts);
-                } else {
-                    let mut elem_substitution = substitution.clone();
-                    let override_ty = mapped_source_elems
-                        .as_ref()
-                        .and_then(|es| es.get(i).copied())
-                        .unwrap_or(elem_type);
-                    elem_substitution.insert(pack_idx, override_ty);
-                    elem_substitution.insert(pack_idx.walk_slot(walk), override_ty);
-                    self.pin_binding_types(
-                        &mut elem_body,
-                        binding_local_idx,
-                        bind_type,
-                        type_table,
-                    );
-                    let displaced = pack_tuple.map(|t| self.bind_pack_splice(pack_idx, t));
-                    self.substitute_types_in_block(
-                        &mut elem_body,
-                        &elem_substitution,
-                        type_table,
-                        local_count,
-                        locals,
-                    );
-                    if let Some(previous) = displaced {
-                        self.restore_pack_splice(pack_idx, previous);
-                    }
                 }
-            } else {
-                // Fallback: no TypePack index in the substitution. A
-                // `VariadicForOf` is only built for a tuple that contains a
-                // TypePack, so `pack_index` is `Some` whenever this node
-                // exists; this arm is defensive. It rewrites the binding to
-                // the bare `elem_type`, so a `&T_k` (by_ref) binding could not
-                // be reconstructed here — assert the combination is unreachable.
-                assert!(
-                    !by_ref,
-                    "by-reference variadic for-of reached the no-TypePack fallback"
-                );
-                // Substitute with original and rewrite manually
-                self.substitute_types_in_block(
-                    &mut elem_body,
-                    substitution,
-                    type_table,
-                    local_count,
-                    locals,
-                );
-                self.pin_binding_types(&mut elem_body, binding_local_idx, elem_type, type_table);
+                *storage = LetStorage::Taken;
             }
             // Fold `t[i]` against this element's position before the body's
             // method calls are typed: the fold turns a tuple `Index` — which
@@ -3707,28 +3442,78 @@ impl Monomorphizer {
             self.reconcile_unrolled_body_locals(&mut elem_body, local_count, locals);
 
             iter_stmts.extend(elem_body.stmts);
-
-            let label = minted_name(&minted_what("tuple_iter", uid), i);
-            outer_stmts.push(TirStmt::new(
-                TirStmtKind::LabeledBlock {
-                    label,
-                    block: TirBlock::new(iter_stmts, span),
-                },
-                span,
-            ));
+            steps.push(TirBlock::new(iter_stmts, span));
         }
+        Unrolled { temp, steps }
+    }
 
-        let outer_label = minted_name("tuple_for_of", uid);
-        TirStmt {
-            source: stmt.source,
-            ..TirStmt::new(
-                TirStmtKind::LabeledBlock {
-                    label: outer_label,
-                    block: TirBlock::new(outer_stmts, span),
-                },
-                span,
-            )
+    /// What each step of the walk numbered `walk` over `iterable` substitutes:
+    /// `substitution`, with the walk's element filled.
+    fn step_substitutions(
+        &self,
+        iterable: TypeId,
+        walk: u32,
+        substitution: &TypeArgMap,
+        type_table: &mut TypeTable,
+    ) -> Vec<TypeArgMap> {
+        let walked = type_table
+            .pack_walk(iterable, walk)
+            .expect("a variadic walk is over a tuple holding a pack")
+            .expect("the elaborator reported a position the element does not fit");
+        let slot = type_table.declared_param(walked.pack).walk_slot(walk);
+        let mut steps = Vec::new();
+        for part in walked.parts {
+            let runs = if type_table.is_type_pack(part.held) {
+                let held_slot = type_table.declared_param(part.held).walk_slot(walk);
+                self.pack_run(part.held, substitution, type_table)
+                    .into_iter()
+                    .map(|element| {
+                        let mut at = substitution.clone();
+                        at.insert(held_slot, element);
+                        at
+                    })
+                    .collect()
+            } else {
+                vec![substitution.clone()]
+            };
+            for at in runs {
+                let mut filled = substitution.clone();
+                if let Some(step) = part.step {
+                    filled.insert(slot, self.substitute_type(step, &at, type_table));
+                }
+                steps.push(filled);
+            }
         }
+        steps
+    }
+
+    /// The elements of the list the pack `pack` is, or maps.
+    fn pack_run(
+        &self,
+        pack: TypeId,
+        substitution: &TypeArgMap,
+        type_table: &mut TypeTable,
+    ) -> Vec<TypeId> {
+        let plain = type_table.plain_pack(pack);
+        let whole = self.substitute_type(plain, substitution, type_table);
+        type_table.elem_types_or_self(whole)
+    }
+
+    /// The field a leading `let` of an unroll body reads of the element it
+    /// destructures, the read, and the binding's storage.
+    fn part_binding(stmt: &mut TirStmt) -> (u32, &mut TirExpr, &mut LetStorage) {
+        let TirStmtKind::Let {
+            value: Some(value),
+            storage,
+            ..
+        } = &mut stmt.kind
+        else {
+            unreachable!("a destructured element's parts are each a `let`")
+        };
+        let TirExprKind::FieldAccess { field_index, .. } = value.kind else {
+            unreachable!("a part of a destructured element is read as a field")
+        };
+        (field_index, value, storage)
     }
 
     /// Reconcile one unrolled iteration's locals against those already emitted,
@@ -3769,15 +3554,6 @@ impl Monomorphizer {
         }
     }
 
-    /// Whether a destructure template binds a field other than the
-    /// `.enumerate()` index — i.e. whether the unroll reads the element at all.
-    fn binds_element_field(destructure: &[TirStmt]) -> bool {
-        destructure.iter().any(|s| {
-            matches!(&s.kind, TirStmtKind::Let { value: Some(value), .. }
-                if matches!(&value.kind, TirExprKind::FieldAccess { field_index, .. } if *field_index != 0))
-        })
-    }
-
     /// Whether evaluating `expr` is observable. Only a place rooted at a local
     /// qualifies, so dropping an unread iterable changes nothing.
     fn is_pure_place(expr: &TirExpr) -> bool {
@@ -3785,25 +3561,6 @@ impl Monomorphizer {
             base_through(expr, |step| step == Step::Field || step.is_reference()).kind,
             TirExprKind::Local { .. }
         )
-    }
-
-    /// How many leading `let`s of an unroll body read a field of `binding` —
-    /// the destructured sub-bindings a `for let [a, b] of …` pattern lowered to.
-    fn destructure_prefix_len(body: &TirBlock, binding: u32) -> usize {
-        body.stmts
-            .iter()
-            .take_while(|s| {
-                if let TirStmtKind::Let {
-                    value: Some(value), ..
-                } = &s.kind
-                    && let TirExprKind::FieldAccess { expr: inner, .. } = &value.kind
-                    && let TirExprKind::Local { index, .. } = &inner.kind
-                {
-                    return *index == binding;
-                }
-                false
-            })
-            .count()
     }
 
     /// Unroll `[for let v of tuple { expr }]` into the tuple literal it denotes,
@@ -3832,267 +3589,58 @@ impl Monomorphizer {
             unique_id,
             is_enumerate,
             walk,
-        } = &mut expr.kind
+        } = &expr.kind
         else {
-            unreachable!()
+            unreachable!("the caller hands over a tuple comprehension")
         };
-        let is_enumerate = *is_enumerate;
-        let walk = *walk;
         let uid = *unique_id;
-        let binding_local_idx = *binding_local;
-        let b_name = binding_name.clone();
-        let template_destructure = destructure.clone();
-        let template_body = body.clone();
-        let inline_enumerate_pair = is_enumerate && !template_destructure.is_empty();
-        let temp_read = !inline_enumerate_pair || Self::binds_element_field(&template_destructure);
-
-        let (pack_index, pack_mapped) = type_table
-            .as_tuple_through_ref(iterable.type_id)
-            .and_then(|(elems, _)| {
-                elems.iter().find_map(|&e| match type_table.get(e) {
-                    ResolvedType::TypePack {
-                        id, mapped_elem, ..
-                    } => Some((Some(*id), mapped_elem.is_some())),
-                    _ => None,
-                })
-            })
-            .unwrap_or((None, false));
-
-        let mut source = iterable.as_ref().clone();
-        self.substitute_types_in_expr(&mut source, substitution, type_table, local_count, locals);
-        let source_type = source.type_id;
-        let (elements, _) = type_table
-            .as_tuple_through_ref(source_type)
-            .unwrap_or_else(|| {
-                panic!(
-                    "tuple comprehension: expected a concrete tuple after substitution, got {:?}",
-                    type_table.get(source_type)
-                )
-            });
-
-        // A mapped pack binds the mapped element, but the body's own pack
-        // positions substitute from the source element `P_k`.
-        let mapped_source_elems: Option<Vec<TypeId>> = if pack_mapped {
-            pack_index
-                .and_then(|idx| self.pack_source_tuple(idx, substitution))
-                .and_then(|t| type_table.as_tuple(t))
-        } else {
-            None
-        };
-        let pack_tuple = pack_index.and_then(|idx| self.pack_source_tuple(idx, substitution));
-
-        // Private to this unroll, one reader per field — so each element binding
-        // moves its field out (`LetStorage::Taken`) rather than deep-copying it.
-        let temp_name = minted_name("comp", uid);
-        let temp_local = *local_count;
-        *local_count += 1;
-        locals.push(TirLocal {
-            name: temp_name.clone(),
-            type_id: source_type,
-            is_mut: false,
-            span: Span::default(),
-        });
-
-        let mut result_elements = Vec::with_capacity(elements.len());
-        for (i, &elem_type) in elements.iter().enumerate() {
-            let element_label = minted_name(&minted_what("comp", uid), i);
-            let mut stmts = Vec::new();
-
-            let source = TirExpr::new(
-                TirExprKind::Local {
-                    index: temp_local,
-                    name: temp_name.clone(),
-                },
-                source_type,
-                span,
-            );
-            let field = field_access(source, i as u32, i.to_string(), elem_type, span, type_table);
-            let index_literal = TirExpr::new(
-                TirExprKind::IntLiteral {
-                    value: i as u64,
-                    repr: i.to_string(),
-                },
-                TypeTable::I32,
-                span,
-            );
-            let bind_type = if is_enumerate {
-                type_table.make_tuple(vec![TypeTable::I32, elem_type])
-            } else {
-                elem_type
-            };
-
-            let iter_binding = *local_count;
-            *local_count += 1;
-            locals.push(TirLocal {
-                name: b_name.clone(),
-                type_id: bind_type,
+        let mut stmts = destructure.clone();
+        stmts.push(TirStmt::new(TirStmtKind::Expr(body.as_ref().clone()), span));
+        let unrolled = self.unroll_walk(
+            UnrolledWalk {
+                iterable: iterable.as_ref().clone(),
+                temp_name: minted_name("comp", uid),
+                binding_name,
+                binding_local: *binding_local,
                 is_mut: false,
-                span: Span::default(),
-            });
-            if !inline_enumerate_pair {
-                let bind_value = if is_enumerate {
-                    TirExpr::new(
-                        TirExprKind::TupleLiteral {
-                            elements: vec![index_literal.clone(), field.clone()],
-                        },
-                        bind_type,
-                        span,
-                    )
-                } else {
-                    field.clone()
+                body: TirBlock::new(stmts, span),
+                destructured: destructure.len(),
+                by_ref: false,
+                is_enumerate: *is_enumerate,
+                walk: *walk,
+                moves: false,
+                span,
+            },
+            substitution,
+            type_table,
+            local_count,
+            locals,
+        );
+        let result_elements: Vec<TirExpr> = (unrolled.steps.into_iter().enumerate())
+            .map(|(i, mut block)| {
+                let label = minted_name(&minted_what("comp", uid), i);
+                let Some(TirStmtKind::Expr(value)) = block.stmts.pop().map(|stmt| stmt.kind) else {
+                    unreachable!("a comprehension's step ends in its value")
                 };
-                stmts.push(TirStmt::new(
-                    TirStmtKind::Let {
-                        name: b_name.clone(),
-                        local_index: iter_binding,
-                        is_mut: false,
-                        type_id: bind_type,
-                        value: Some(bind_value),
-                        storage: LetStorage::Taken,
-                    },
-                    span,
-                ));
-            }
-
-            // The destructure reads off the concrete binding, so it is rebuilt
-            // rather than substituted: splicing the pack through the pair type
-            // would widen `[i32, ..T]` into the whole tuple.
-            let pair_fields = type_table.elem_types_or_self(bind_type);
-            // `index_local` is the sub-binding that reads field 0 — the
-            // `.enumerate()` index — which a wildcard (`[_, v]`) leaves absent.
-            let mut index_local: Option<u32> = None;
-            let mut sub_locals: Vec<(u32, u32)> = Vec::new();
-            let mut pinned: Vec<(u32, TypeId)> = Vec::new();
-            for (j, template) in template_destructure.iter().enumerate() {
-                let TirStmtKind::Let {
-                    name,
-                    local_index,
-                    value: Some(value),
-                    ..
-                } = &template.kind
-                else {
-                    continue;
-                };
-                // The field a sub-binding reads is its pattern position, which
-                // the template recorded; a wildcard makes it differ from this
-                // statement's position in the destructure list.
-                let field_index = match &value.kind {
-                    TirExprKind::FieldAccess { field_index, .. } => *field_index,
-                    _ => j as u32,
-                };
-                let field_type = pair_fields
-                    .get(field_index as usize)
-                    .copied()
-                    .unwrap_or(elem_type);
-                let sub_local = *local_count;
-                *local_count += 1;
-                locals.push(TirLocal {
-                    name: name.clone(),
-                    type_id: field_type,
-                    is_mut: false,
-                    span: Span::default(),
-                });
-                sub_locals.push((*local_index, sub_local));
-                pinned.push((*local_index, field_type));
-                if field_index == 0 {
-                    index_local = Some(sub_local);
-                }
-                stmts.push(TirStmt::new(
-                    TirStmtKind::Let {
-                        name: name.clone(),
-                        local_index: sub_local,
-                        is_mut: false,
-                        type_id: field_type,
-                        value: Some(if inline_enumerate_pair {
-                            if field_index == 0 {
-                                index_literal.clone()
-                            } else {
-                                field.clone()
-                            }
-                        } else {
-                            let binding = TirExpr::new(
-                                TirExprKind::Local {
-                                    index: iter_binding,
-                                    name: b_name.clone(),
-                                },
-                                bind_type,
-                                span,
-                            );
-                            let name = field_index.to_string();
-                            field_access(binding, field_index, name, field_type, span, type_table)
-                        }),
-                        storage: LetStorage::Taken,
-                    },
-                    span,
-                ));
-            }
-
-            let mut elem_body = TirBlock::new(
-                vec![TirStmt::new(
+                let result_type = value.type_id;
+                block.stmts.push(TirStmt::new(
                     TirStmtKind::Break {
-                        label: Some(element_label.clone()),
-                        value: Some(template_body.as_ref().clone()),
+                        label: Some(label.clone()),
+                        value: Some(value),
                     },
                     span,
-                )],
-                span,
-            );
-            if let Some(pack_idx) = pack_index {
-                let mut elem_substitution = substitution.clone();
-                let source_elem = mapped_source_elems
-                    .as_ref()
-                    .and_then(|es| es.get(i).copied())
-                    .unwrap_or(elem_type);
-                elem_substitution.insert(pack_idx, source_elem);
-                elem_substitution.insert(pack_idx.walk_slot(walk), source_elem);
-                // Decide this element's bindings before substituting, so a
-                // nested unroll over the same pack cannot re-map a use of them.
-                self.pin_binding_types(&mut elem_body, binding_local_idx, bind_type, type_table);
-                for (local, ty) in &pinned {
-                    self.pin_binding_types(&mut elem_body, *local, *ty, type_table);
-                }
-                let displaced = pack_tuple.map(|t| self.bind_pack_splice(pack_idx, t));
-                self.substitute_types_in_block(
-                    &mut elem_body,
-                    &elem_substitution,
-                    type_table,
-                    local_count,
-                    locals,
-                );
-                if let Some(previous) = displaced {
-                    self.restore_pack_splice(pack_idx, previous);
-                }
-            }
-
-            for s in &mut elem_body.stmts {
-                Self::rewrite_local_index_in_stmt(s, binding_local_idx, iter_binding);
-                for &(template_local, sub_local) in &sub_locals {
-                    Self::rewrite_local_index_in_stmt(s, template_local, sub_local);
-                }
-            }
-            if is_enumerate && let Some(index_local) = index_local {
-                EnumerateSubscriptRewriter {
-                    index_local,
-                    element: i as u32,
-                    type_table,
-                }
-                .visit_block(&mut elem_body);
-            }
-            self.infer_method_call_type_args(&mut elem_body, type_table, iter_binding);
-            self.reconcile_unrolled_body_locals(&mut elem_body, local_count, locals);
-
-            let element_result_type = Self::break_value_type(&elem_body).unwrap_or(elem_type);
-            stmts.extend(elem_body.stmts);
-            result_elements.push(TirExpr::new(
-                TirExprKind::LabeledBlock {
-                    label: element_label,
-                    block: TirBlock::new(stmts, span),
-                    result_type: element_result_type,
-                },
-                element_result_type,
-                span,
-            ));
-        }
+                ));
+                TirExpr::new(
+                    TirExprKind::LabeledBlock {
+                        label,
+                        block,
+                        result_type,
+                    },
+                    result_type,
+                    span,
+                )
+            })
+            .collect();
 
         let outer_label = minted_name(&minted_what("comp", uid), "result");
         let tuple = TirExpr::new(
@@ -4102,20 +3650,7 @@ impl Monomorphizer {
             result_type,
             span,
         );
-        let mut block_stmts = Vec::with_capacity(2);
-        if temp_read || !Self::is_pure_place(&source) {
-            block_stmts.push(TirStmt::new(
-                TirStmtKind::Let {
-                    name: temp_name,
-                    local_index: temp_local,
-                    is_mut: false,
-                    type_id: source_type,
-                    value: Some(source),
-                    storage: LetStorage::Planned,
-                },
-                span,
-            ));
-        }
+        let mut block_stmts: Vec<TirStmt> = unrolled.temp.into_iter().collect();
         block_stmts.push(TirStmt::new(
             TirStmtKind::Break {
                 label: Some(outer_label.clone()),
@@ -4134,28 +3669,6 @@ impl Monomorphizer {
         ));
     }
 
-    /// The whole tuple a pack stands for. An enclosing unroll pins
-    /// `substitution[pack]` to the single element it walks, so a nested unroll
-    /// over the same pack reads the splice binding — which holds the tuple for
-    /// exactly that span — the same way a `[..T]` splice position does.
-    fn pack_source_tuple(&self, pack: TypeParamId, substitution: &TypeArgMap) -> Option<TypeId> {
-        self.pack_splice_bindings
-            .borrow()
-            .get(&pack)
-            .copied()
-            .or_else(|| substitution.get(&pack).copied())
-    }
-
-    /// The type of the value a single-`break` block yields.
-    fn break_value_type(block: &TirBlock) -> Option<TypeId> {
-        block.stmts.iter().find_map(|s| match &s.kind {
-            TirStmtKind::Break {
-                value: Some(value), ..
-            } => Some(value.type_id),
-            _ => None,
-        })
-    }
-
     /// After variadic for-of expansion, method calls that had inferred type params
     /// (empty `type_args`) need their `type_args` populated from the concrete argument types.
     /// e.g., `seq.element(&v)` where element<T: Serialize> — infer T from the arg type.
@@ -4172,27 +3685,6 @@ impl Monomorphizer {
             type_table,
             binding_local,
             templates: &self.functions.templates,
-        }
-        .visit_block(block);
-    }
-
-    /// Pin the uses of one unrolled binding to its concrete element type.
-    ///
-    /// A nested unroll over the same pack substitutes this body again with
-    /// *its* element, and the substitution is type-directed — it cannot tell an
-    /// enclosing binding's use from its own. Deciding the enclosing one first
-    /// takes it out of reach.
-    fn pin_binding_types(
-        &self,
-        block: &mut TirBlock,
-        binding_local: u32,
-        elem_type: TypeId,
-        type_table: &mut TypeTable,
-    ) {
-        BindingTypePinner {
-            binding_local,
-            elem_type,
-            type_table,
         }
         .visit_block(block);
     }

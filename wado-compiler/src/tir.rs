@@ -231,6 +231,24 @@ impl TypeParamId {
     }
 }
 
+/// What binds an element of a pack. Two elements of one pack are one type only
+/// where one binder binds both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PackStep {
+    /// A walk in a body, by how many pack walks enclose it. Unrolling the walk
+    /// fills it, under [`TypeParamId::walk_slot`].
+    Walk(u32),
+    /// The mapped pack whose element holds it, by how many mapped packs of the
+    /// same pack nest inside that one: `[..[..[a, b]]]` binds `a` at `1` and
+    /// `b` at `0`. Counting from inside gives two spellings of one mapping one
+    /// type.
+    Mapped(u32),
+    /// [`Self::Mapped`] while the mapping's element is being built or
+    /// substituted in, numbered apart from every other then open: what the
+    /// building brings in cannot be captured.
+    Open(u32),
+}
+
 /// A generic associated type's own parameter: the trait declaring the
 /// associated type, its name there, and the parameter's slot in its list.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -766,6 +784,40 @@ impl StructDef {
     }
 }
 
+/// A walk over a tuple holding a pack. Its body is typed once, at one step of
+/// the first pack.
+#[derive(Debug, Clone)]
+pub struct PackWalk {
+    /// The pack the body is typed at, as the tuple holds it.
+    pub pack: TypeId,
+    /// The element of the tuple one step reads.
+    pub element: TypeId,
+    /// Whether the tuple is walked through a reference.
+    pub by_ref: bool,
+    pub parts: Vec<WalkedPart>,
+}
+
+impl PackWalk {
+    /// The pack whose bare name the body may write for the step's element:
+    /// none where a position says nothing of it.
+    #[must_use]
+    pub fn named_pack(&self) -> Option<TypeId> {
+        (self.parts.iter())
+            .all(|part| part.step.is_some())
+            .then_some(self.pack)
+    }
+}
+
+/// One position of a walked tuple, a single element or a run of them.
+#[derive(Debug, Clone, Copy)]
+pub struct WalkedPart {
+    /// The type the tuple holds there.
+    pub held: TypeId,
+    /// What the body's pack element is there, `None` where the walk's element
+    /// says nothing of it (`[..i32]`).
+    pub step: Option<TypeId>,
+}
+
 /// One position in a tuple's layout: a pack standing for a run of positions,
 /// or a single slot holding one type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -844,8 +896,9 @@ pub enum ResolvedType {
     /// Type pack parameter (`..T` in `fn foo<..T>(x: [..T])`), living inside
     /// tuples until substitution expands it. `mapped_elem` separates an identity
     /// pack (`None` — element `i` is `F_i`) from a mapped one (`Some(R)` —
-    /// element `i` is `R[F := F_i]`, degenerating to `|F|` copies of `R` when
-    /// `R` does not mention the pack).
+    /// element `i` is `R` with `F_i` for the [`PackStep::Mapped`] element the
+    /// mapping binds, degenerating to `|F|` copies of `R` when `R` does not
+    /// mention that element). A `[..F]` inside `R` is the whole pack.
     TypePack {
         id: TypeParamId,
         mapped_elem: Option<TypeId>,
@@ -854,8 +907,8 @@ pub enum ResolvedType {
     /// answer, a tuple, splices into: a use site instantiates a
     /// [`ResolvedType::TypePack`] into one. Outside a tuple the variable is
     /// the plain [`ResolvedType::InferVar`], the whole list as one type
-    /// argument. `mapped_elem` is a pack's, with the variable itself standing
-    /// for element `i` in it.
+    /// argument. `mapped_elem` is a pack's, binding an element of the unmapped
+    /// variable.
     PackVar {
         var: InferVarId,
         mapped_elem: Option<TypeId>,
@@ -863,18 +916,16 @@ pub enum ResolvedType {
     /// One element of an identity pack: what `for let v of t` over `t: [..T]`
     /// binds `v` to. Apart from the pack because a tuple splices a pack it
     /// holds: `[v, 7]` is `[T_k, i32]`, where the pack would make it
-    /// `[..T, i32]`. It carries the pack's bounds, and unrolling substitutes
-    /// each element for it.
+    /// `[..T, i32]`. It carries the pack's bounds.
     ///
     /// Nested walks over one pack bind different elements, so the element is
-    /// also the walk's: `x` and `v` in `for x of t { for v of t { … } }` have
+    /// also its binder's: `x` and `v` in `for x of t { for v of t { … } }` have
     /// two types, and `pick::<A>(x, v)` does not unify them.
     PackElement {
-        /// The identity [`ResolvedType::TypePack`] this is an element of.
+        /// The identity [`ResolvedType::TypePack`] this is an element of, or
+        /// the unmapped [`ResolvedType::PackVar`] standing for one.
         pack: TypeId,
-        /// How many pack walks enclose the one binding this element: its
-        /// substitution slot is `TypeTable::pack_walk_slot`.
-        walk: u32,
+        step: PackStep,
     },
     /// A generic associated type's own parameter (`E` in `type Buf<E> =
     /// List<E>;`), standing in a binding for the argument a projection supplies.
@@ -1619,15 +1670,13 @@ pub enum TirExprKind {
     /// Type pack expansion: `[..T::method()]` inside a `TupleLiteral`.
     /// Expands at monomorphization to one call per concrete type in the pack:
     /// `[T_0::method(), T_1::method(), ...]`.
-    ///
-    /// The `call_expr` is a resolved Call whose receiver/return type references
-    /// the `TypePack`. During monomorphization, the pack type is substituted
-    /// with each concrete element type to produce individual calls.
     TypePackExpansion {
-        /// The call expression template (resolved with `TypePack` type)
+        /// What each step evaluates, `T` in it the element `walk` binds.
         call_expr: Box<TirExpr>,
-        /// The `TypePack` type ID (index into type table, pre-substitution)
+        /// The pack walked.
         pack_type_id: TypeId,
+        /// See [`PackStep::Walk`].
+        walk: u32,
     },
 
     /// Deferred `[for let v of tuple { expr }]` over a pack-typed tuple.
@@ -2538,6 +2587,9 @@ pub enum TirStmtKind {
         is_mut: bool,
         /// The body to execute for each element (resolved with TypePack-typed binding)
         body: TirBlock,
+        /// How many statements `body` leads with that bind a part each of a
+        /// destructured element.
+        destructured: usize,
         /// Unique ID for generating labels
         unique_id: u32,
         /// When the iterable is `&[..T]` (a reference to a variadic tuple),

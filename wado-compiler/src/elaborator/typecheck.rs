@@ -1174,16 +1174,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return;
         }
         let (expected_referent, _) = unwrap_ref(expected, &table);
-        let (actual_referent, _) = unwrap_ref(actual, &table);
         match table.get(expected_referent) {
-            ResolvedType::TypePack { id: pack, .. } => {
-                // Inside an expansion the bare pack name spells the step's element.
-                if matches!(table.get(actual_referent), ResolvedType::TypeParam { id } if id == pack)
-                {
-                    return;
-                }
-            }
-            ResolvedType::PackElement { .. } => {}
+            ResolvedType::TypePack { .. } | ResolvedType::PackElement { .. } => {}
             _ => {
                 let Some(layout) = table.tuple_layout(expected) else {
                     return;

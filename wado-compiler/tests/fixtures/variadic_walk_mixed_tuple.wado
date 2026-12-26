@@ -1,0 +1,45 @@
+//! A walk over a tuple holding more than one pack takes every position of it,
+//! the fixed ones and the second pack's included.
+//! See docs/wep-2026-03-14-variadic-type-parameters.md.
+
+fn shown<..T: Display>(t: [i32, ..T]) -> String {
+    let texts = [for let v of t { `<${v}>` }];
+    let mut s = "";
+    for let text of texts {
+        s.push_str(text);
+    }
+    return s;
+}
+
+fn joined<..A: Display, ..B: Display>(a: [..A], b: [..B]) -> String {
+    let mut s = "";
+    for let v of [..a, ..b] {
+        s.push_str(`${v};`);
+    }
+    for let text of [for let v of [..a, ..b] { `<${v}>` }] {
+        s.push_str(text);
+    }
+    return s;
+}
+
+fn boxed<..T: Inspect>(t: [i32, ..T]) -> String {
+    let all = [for let v of t { Option::Some(v) }];
+    return `${all:?}`;
+}
+
+fn kept<..T>(t: &[i32, ..T]) -> [i32, ..T] {
+    return [for let v of *t { v }];
+}
+
+test "a comprehension keeps the fixed element" {
+    assert shown([1, "a"]) == "<1><a>";
+}
+
+test "a walk over two packs reaches both" {
+    assert joined([1, "a"], [true]) == "1;a;true;<1><a><true>";
+}
+
+test "each position carries the body's type there" {
+    assert boxed([1, "a"]) == "[Option::Some(1), Option::Some(\"a\")]";
+    assert kept(&[1, "a"]) == [1, "a"];
+}

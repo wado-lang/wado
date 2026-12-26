@@ -1174,6 +1174,7 @@ impl TypeSystem {
             ctx.trait_ctx
                 .binder_at(&self.resolutions, ident.segments[0].id, prefix)
         {
+            let type_id = ctx.trait_ctx.named_alone(type_id);
             return self.callee_ident_for_type_param(prefix, suffix, type_id);
         }
 
@@ -1217,7 +1218,9 @@ impl TypeSystem {
         // for the monomorphizer to substitute later.
         let is_abstract = matches!(
             self.type_table.borrow().get(type_id),
-            ResolvedType::TypeParam { .. } | ResolvedType::TypePack { .. }
+            ResolvedType::TypeParam { .. }
+                | ResolvedType::TypePack { .. }
+                | ResolvedType::PackElement { .. }
         );
         if is_abstract {
             return CalleeIdentKind::AbstractTypeParam {

@@ -774,19 +774,22 @@ impl Lowering {
                 inner: Box::new(lower(*inner)?),
             }),
             ResolvedType::TypeParam { id, .. } => placed(*id).map(SolverType::Param),
-            // Outside a tuple, a pack stands for one of its elements: a rigid
-            // type carrying the pack's bounds, at the pack's slot. A mapped
-            // one is `R` at that element.
+            // Outside a tuple, a pack is the whole list as one type: a rigid
+            // type carrying the pack's bounds, at the pack's slot.
             ResolvedType::TypePack {
                 id,
                 mapped_elem: None,
-                ..
             } => placed(*id).map(SolverType::Param),
             ResolvedType::TypePack {
-                mapped_elem: Some(mapped),
+                mapped_elem: Some(_),
                 ..
-            } => lower(*mapped),
-            ResolvedType::PackElement { pack, .. } => lower(*pack),
+            } => unreachable!("a mapped pack stands in a run, which `tuple_elem` lowers"),
+            ResolvedType::PackElement { pack, step } => match table.get(*pack) {
+                ResolvedType::TypePack { id, .. } => {
+                    placed(*id).map(|at| SolverType::Element(at, *step))
+                }
+                _ => lower(*pack),
+            },
             ResolvedType::Function {
                 params,
                 return_type,
@@ -4035,8 +4038,7 @@ impl Readback<'_> {
                         let read = self.raise(element, table)?;
                         Some(match element {
                             SolverType::Pack(_) | SolverType::MappedPack(..) => read,
-                            // One element of a pack reads back as the pack.
-                            _ => table.one_step(read),
+                            _ => table.one_element(read),
                         })
                     })
                     .collect::<Option<Vec<_>>>()?;
@@ -4045,7 +4047,11 @@ impl Readback<'_> {
             SolverType::MappedPack(index, step) => {
                 let pack = self.raise(&SolverType::Pack(*index), table)?;
                 let step = self.raise(step, table)?;
-                Some(table.map_pack_by_element(pack, step))
+                Some(table.map_pack(pack, step))
+            }
+            SolverType::Element(index, step) => {
+                let pack = self.raise(&SolverType::Pack(*index), table)?;
+                Some(table.make_pack_element(pack, *step))
             }
             SolverType::Ref { is_mut, inner } => {
                 let inner = self.raise(inner, table)?;

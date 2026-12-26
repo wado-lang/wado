@@ -6223,7 +6223,7 @@ impl Parser {
     }
 
     /// Refuse a list past [`MAX_GENERIC_PARAMS`]: unrolling keys a pack's
-    /// element by its parameter's index (`TypeTable::pack_walk_slot`).
+    /// element by its parameter's index (`TypeParamId::walk_slot`).
     fn bound_generic_params(&self, params: &[GenericParam], span: Span) -> ParseResult<()> {
         if params.len() > MAX_GENERIC_PARAMS {
             return Err(self.restriction_at_span(

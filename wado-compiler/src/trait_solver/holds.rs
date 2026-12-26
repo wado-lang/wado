@@ -319,6 +319,7 @@ pub fn names_unanswered(ty: &SolverType) -> bool {
         SolverType::Ref { inner, .. } | SolverType::MappedPack(_, inner) => names_unanswered(inner),
         SolverType::Param(_)
         | SolverType::Pack(_)
+        | SolverType::Element(..)
         | SolverType::OpenRow(_)
         | SolverType::Var(_) => false,
     }
@@ -657,11 +658,9 @@ impl<'a> Query<'a> {
         if let Some(holds) = never_holds(program, self.frame(), ty, trait_) {
             return Some(Verdict::Holds(holds));
         }
-        // A pack's bound holds of each element, so an element in a variadic
-        // body answers from the pack's slot.
         let env = self.env;
-        if let SolverType::Param(index) | SolverType::Pack(index) = ty
-            && let Some(bounds) = env.param_bounds.get(*index as usize)
+        if let Some(index) = ty.bounded_at()
+            && let Some(bounds) = env.param_bounds.get(index as usize)
         {
             match self.any_bound_answers(ty, bounds, trait_, args) {
                 Verdict::Holds(()) => return Some(Verdict::Holds(Holds::default())),
@@ -908,7 +907,7 @@ impl<'a> Query<'a> {
             let elements: Vec<SolverType> = match binding {
                 Binding::One(ty) => vec![unifier.resolve(&ty)],
                 Binding::Pack(elems) => {
-                    elems.iter().map(|e| unifier.resolve(e.at_step())).collect()
+                    (elems.iter().map(|e| unifier.resolve(e).any_step())).collect()
                 }
             };
             // The marker owes no body, so its answer's requests are dropped.
@@ -1294,10 +1293,12 @@ impl<'a> Query<'a> {
     fn bounds_in_force(&mut self, ty: &SolverType) -> Vec<ParamBound> {
         let program = self.program;
         match ty {
-            SolverType::Param(index) | SolverType::Pack(index) => (self.env.param_bounds)
-                .get(*index as usize)
-                .cloned()
-                .unwrap_or_default(),
+            SolverType::Param(index) | SolverType::Pack(index) | SolverType::Element(index, _) => {
+                (self.env.param_bounds)
+                    .get(*index as usize)
+                    .cloned()
+                    .unwrap_or_default()
+            }
             SolverType::Projection {
                 base,
                 trait_,
@@ -1341,14 +1342,14 @@ impl<'a> Query<'a> {
         if let Some(at) = written {
             return vec![program.args_at(trait_, at, base)];
         }
-        let SolverType::Param(index) = base else {
+        let Some(index) = base.bounded_at() else {
             return vec![program.args_at(trait_, &WrittenArgs::default(), base)];
         };
         let mut instances = Vec::new();
         for bound in self
             .env
             .param_bounds
-            .get(*index as usize)
+            .get(index as usize)
             .into_iter()
             .flatten()
         {
@@ -1377,11 +1378,7 @@ impl<'a> Query<'a> {
         if let Some(member) = answer.assoc_at(assoc, &[]) {
             return Some(self.normalized(&member));
         }
-        if !matches!(
-            subject,
-            SolverType::Param(_) | SolverType::Projection { .. }
-        ) || subject.is_open()
-        {
+        if !subject.answers_by_bounds() || subject.is_open() {
             return None;
         }
         let program = self.program;
@@ -1721,7 +1718,7 @@ impl<'a> Query<'a> {
             } => {
                 let base = self.normalized(base);
                 // Read as written, in the space the pins are written in.
-                if matches!(base, SolverType::Param(_) | SolverType::Projection { .. })
+                if base.answers_by_bounds()
                     && let Some(stated) =
                         self.stated_pin(&base, *trait_, *assoc, trait_args.as_ref())
                     && let Some(read) = self.followed(ty, &stated)
@@ -1757,10 +1754,12 @@ impl<'a> Query<'a> {
                 inner: Box::new(self.normalized(inner)),
             },
             SolverType::MappedPack(index, elem) => {
-                SolverType::MappedPack(*index, Box::new(self.normalized(elem)))
+                SolverType::remapped(*index, elem, 0, |elem| Some(self.normalized(elem)))
+                    .expect("every element is normalized")
             }
             SolverType::Param(_)
             | SolverType::Pack(_)
+            | SolverType::Element(..)
             | SolverType::OpenRow(_)
             | SolverType::Var(_) => ty.clone(),
         }
@@ -2245,6 +2244,7 @@ fn may_be_literal(program: &Program, asking: Asking<'_>, ty: &SolverType) -> boo
         SolverType::Decl(head, _) => program.literal_types.contains(&head),
         SolverType::Param(_)
         | SolverType::Pack(_)
+        | SolverType::Element(..)
         | SolverType::MappedPack(..)
         | SolverType::Ref { .. }
         | SolverType::Tuple(_)
@@ -2308,6 +2308,7 @@ fn fact_head(program: &Program, ty: &SolverType) -> Option<TypeDeclId> {
         SolverType::Tuple(_) => program.tuple,
         SolverType::Param(_)
         | SolverType::Pack(_)
+        | SolverType::Element(..)
         | SolverType::MappedPack(..)
         | SolverType::Ref { .. }
         | SolverType::Projection { .. }
@@ -2606,7 +2607,9 @@ fn params_past(ty: &SolverType) -> u32 {
         return 0;
     }
     match ty {
-        SolverType::Param(index) | SolverType::Pack(index) => index + 1,
+        SolverType::Param(index) | SolverType::Pack(index) | SolverType::Element(index, _) => {
+            index + 1
+        }
         SolverType::OpenRow(_) | SolverType::Var(_) => 0,
         SolverType::Decl(_, inner) | SolverType::Tuple(inner) => {
             inner.iter().map(params_past).max().unwrap_or(0)
@@ -2698,6 +2701,7 @@ impl Unifier {
             SolverType::Decl(..)
             | SolverType::Param(_)
             | SolverType::Pack(_)
+            | SolverType::Element(..)
             | SolverType::MappedPack(..)
             | SolverType::Ref { .. }
             | SolverType::Tuple(_)
@@ -2785,6 +2789,9 @@ impl Unifier {
             (SolverType::Tuple(elems), SolverType::Tuple(others)) => self.unify_all(elems, others),
             (SolverType::Param(i), SolverType::Param(j))
             | (SolverType::Pack(i), SolverType::Pack(j)) => i == j,
+            (SolverType::Element(i, step), SolverType::Element(j, other)) => {
+                i == j && step == other
+            }
             (SolverType::MappedPack(i, elem), SolverType::MappedPack(j, other)) => {
                 i == j && self.unify(elem, other)
             }
@@ -2794,6 +2801,7 @@ impl Unifier {
                 | SolverType::Tuple(_)
                 | SolverType::Param(_)
                 | SolverType::Pack(_)
+                | SolverType::Element(..)
                 | SolverType::MappedPack(..),
                 _,
             ) => false,
@@ -2866,6 +2874,7 @@ fn match_target(
             | SolverType::Ref { .. }
             | SolverType::Tuple(_)
             | SolverType::Pack(_)
+            | SolverType::Element(..)
             | SolverType::MappedPack(..),
             SolverType::Var(var),
         ) => bind_to_target(target, *var, bindings, unifier),
@@ -2874,6 +2883,7 @@ fn match_target(
             | SolverType::Ref { .. }
             | SolverType::Tuple(_)
             | SolverType::Pack(_)
+            | SolverType::Element(..)
             | SolverType::MappedPack(..),
             SolverType::Projection { .. },
         ) if ty.is_open() => {
@@ -2921,15 +2931,19 @@ fn match_target(
         (SolverType::Pack(index), SolverType::Tuple(ty_elems)) => {
             bind_pack(bindings, *index, ty_elems, unifier)
         }
+        // A caller's own, in a member read past the caller's parameters.
+        (SolverType::Element(..), SolverType::Element(..)) => target == ty,
         (
             SolverType::Decl(_, _)
             | SolverType::Ref { .. }
             | SolverType::Tuple(_)
             | SolverType::Pack(_)
+            | SolverType::Element(..)
             | SolverType::MappedPack(..),
             SolverType::Decl(_, _)
             | SolverType::Param(_)
             | SolverType::Pack(_)
+            | SolverType::Element(..)
             | SolverType::MappedPack(..)
             | SolverType::Ref { .. }
             | SolverType::Tuple(_)
@@ -3038,7 +3052,7 @@ fn fits_fn_bounds(
             continue;
         };
         let met = match unifier.resolve(&bound_to) {
-            SolverType::Param(at) => (asking.env.param_fn_bounds)
+            SolverType::Param(at) | SolverType::Element(at, _) => (asking.env.param_fn_bounds)
                 .get(at as usize)
                 .cloned()
                 .flatten(),
@@ -3087,6 +3101,7 @@ fn fits_fn_bounds(
                 SolverType::Decl(..)
                 | SolverType::Param(_)
                 | SolverType::Pack(_)
+                | SolverType::Element(..)
                 | SolverType::MappedPack(..)
                 | SolverType::Ref { .. }
                 | SolverType::Tuple(_),
@@ -3102,6 +3117,7 @@ mod tests {
     use super::super::testing::{Builder, concrete, decl, generic, holds, holds_with_args, ref_to};
     use super::holds as verdict_of;
     use super::*;
+    use crate::tir::PackStep;
 
     const ALPHA: TraitDeclId = TraitDeclId(0);
     const BETA: TraitDeclId = TraitDeclId(1);
@@ -4199,7 +4215,8 @@ mod tests {
                 vec![BETA],
             )
             .build();
-        let mapped = SolverType::MappedPack(0, Box::new(ref_to(SolverType::Param(0))));
+        let step = SolverType::Element(0, PackStep::Mapped(0));
+        let mapped = SolverType::MappedPack(0, Box::new(ref_to(step)));
         let ty = SolverType::Tuple(vec![mapped].into());
         let ask = |bounds: Vec<ParamBound>| {
             let env = Env {
@@ -4217,14 +4234,37 @@ mod tests {
     #[test]
     fn a_mapped_pack_maps_each_element_its_pack_becomes() {
         let mapped = |index, step| SolverType::MappedPack(index, Box::new(step));
-        let ty = SolverType::Tuple(vec![mapped(0, ref_to(SolverType::Param(0)))].into());
-        let run = vec![decl(I32), mapped(1, ref_to(SolverType::Param(1)))];
+        let step = |index| SolverType::Element(index, PackStep::Mapped(0));
+        let ty = SolverType::Tuple(vec![mapped(0, ref_to(step(0)))].into());
+        let run = vec![decl(I32), mapped(1, ref_to(step(1)))];
         let at = ty.map_params(&|_| Some(SolverType::Tuple(run.clone().into())));
-        let each = vec![
-            ref_to(decl(I32)),
-            mapped(1, ref_to(ref_to(SolverType::Param(1)))),
-        ];
+        let each = vec![ref_to(decl(I32)), mapped(1, ref_to(ref_to(step(1))))];
         assert_eq!(at, Some(SolverType::Tuple(each.into())));
+    }
+
+    /// `impl<T: Beta> Alpha for (T, T)` asked over two walks of `..F`, where
+    /// `F: Beta`: the elements of one walk are one type, and those of two are
+    /// not.
+    #[test]
+    fn two_walks_of_one_pack_hold_two_elements() {
+        let p = Builder::default()
+            .bounded(
+                ALPHA,
+                SolverType::Tuple(vec![SolverType::Param(0), SolverType::Param(0)].into()),
+                vec![BETA],
+            )
+            .build();
+        let env = Env {
+            param_bounds: vec![vec![ParamBound::bare(BETA)]],
+            ..Env::default()
+        };
+        let walked = |walk| SolverType::Element(0, PackStep::Walk(walk));
+        let ask = |a, b| {
+            let pair = SolverType::Tuple(vec![walked(a), walked(b)].into());
+            holds(&p, &env, &pair, ALPHA).is_some()
+        };
+        assert!(ask(0, 0));
+        assert!(!ask(0, 1));
     }
 
     /// `impl<..T: Beta> Alpha for (..T)`: a bound on the pack holds of each

@@ -426,8 +426,8 @@ pub(crate) struct TypeAnnotations {
     /// The holder of each parameter or field default, keyed by the default's
     /// expression: the signature its declaration's walk typed it with.
     pub(crate) default_holders: IndexMap<AstId, DefaultHolderSig>,
-    /// The type pack a spread operand's static call is made on
-    /// (`..F::method()`), keyed by the spread's inner expression. Only the
+    /// The type pack a spread walks (`..F::method()`), keyed by the spread's
+    /// inner expression. Only the
     /// scope that wrote `F` can say it is a pack rather than a plain type
     /// param, so the body walk answers and reify reads.
     pub(crate) pack_spread_subjects: IndexMap<AstId, TypeId>,

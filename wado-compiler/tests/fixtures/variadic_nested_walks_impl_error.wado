@@ -1,0 +1,32 @@
+//! `[v, w]` over two nested walks is no `[T, T]`: the two elements need not
+//! have one type, so `impl Same for [T, T]` does not reach it.
+//! See docs/wep-2026-03-14-variadic-type-parameters.md.
+
+trait Same with () {
+    fn same(&self) -> bool;
+}
+
+impl<T: Eq> Same for [T, T] {
+    fn same(&self) -> bool {
+        return self.0 == self.1;
+    }
+}
+
+fn count<..F: Eq>(t: [..F]) -> i32 {
+    let mut n = 0;
+    for let v of t {
+        for let w of t {
+            if [v, w].same() {
+                n += 1;
+            }
+        }
+    }
+    return n;
+}
+
+test "elements of two walks" {
+    assert count([1, "x"]) == 2;
+}
+
+__DATA__
+{"compile_error": "19:16: analysis error: no method 'same' found on type '[F, F@1]'"}

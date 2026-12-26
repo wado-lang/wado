@@ -387,7 +387,12 @@ In a generic body, a walk over a pack (`[..T]`) types its binding as the pack's
 element, which is rigid, as a type parameter is. Each walk binds an element of
 its own. Two nested walks over one pack bind two element types. They are
 distinct even though the walks share the pack, since over `[1, "a"]` one run
-pairs an `i32` with a `String`.
+pairs an `i32` with a `String`. A bare `T` in the body names the element of the
+innermost walk over `T`.
+
+The tuple may hold fixed elements or a second pack beside the first, and the walk
+takes every position. The body is typed once, so it is an error where some
+position does not fit the element's type, as `5` does not in `[5, ..options]`.
 
 `.enumerate()` binds the index beside the element:
 `for let [i, v] of t.enumerate()`. The index is a compile-time constant, so it

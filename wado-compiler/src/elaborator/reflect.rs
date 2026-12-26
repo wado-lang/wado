@@ -1264,16 +1264,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             )
         })?;
-        let mapped = elem(&mut tt, pack);
-        let member_pack = tt.map_pack(pack, mapped);
+        let member_pack = tt.map_pack_with(pack, elem);
         Some(tt.make_tuple(vec![member_pack]))
     }
 
     /// The constructor-mapped member pack `[..M<T, P>]` — the type of
     /// `members()` under a `T: Trait<Assoc = [..P]>` bound whose member handle
     /// carries the element as its payload parameter (`StructField<T, F>` /
-    /// `VariantCase<T, P>`). The pack param recurs inside the mapped element as
-    /// a scalar placeholder, so per-element substitution binds it to `P_k`.
+    /// `VariantCase<T, P>`).
     fn payload_member_pack_bound_ty(
         &mut self,
         self_ty: TypeId,
@@ -1281,10 +1279,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         assoc_name: &str,
         member_struct_item: CompilerItem,
     ) -> Option<TypeId> {
-        self.map_bound_pack(self_ty, trait_, assoc_name, |tt, pack| {
+        self.map_bound_pack(self_ty, trait_, assoc_name, |tt, element| {
             let def = tt.require_compiler_item_def(member_struct_item);
-            let elem_param = tt.pack_placeholder(pack);
-            tt.make_generic_instance(def, vec![self_ty, elem_param])
+            tt.make_generic_instance(def, vec![self_ty, element])
         })
     }
 
@@ -1297,9 +1294,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             subject,
             CompilerItem::ReflectStruct,
             REFLECT_FIELD_TYPES_ASSOC,
-            // The slot names the pack itself, not a `TypeParam` placeholder: a
-            // derivation infers `Option<F>`'s payload from it, and inference
-            // binds through the pack.
             TypeTable::make_option,
         )
     }
@@ -1558,7 +1552,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         self.tysys
                             .type_table
                             .borrow_mut()
-                            .make_tuple_of_steps(&holes),
+                            .make_tuple_of_each(&holes),
                     ),
                     REFLECT_MEMBERS_ASSOC => Some(self.payload_members_ty(
                         CompilerItem::ReflectTemplateHole,

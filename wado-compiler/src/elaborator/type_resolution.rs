@@ -455,9 +455,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .self_type
                 .expect("a `Self::X` naming a binding is read where `Self` is bound");
         }
-        self.projected_binder(namespaced)
-            .expect("`projects` reached the binder")
-            .type_id
+        let binder = self
+            .projected_binder(namespaced)
+            .expect("`projects` reached the binder");
+        trait_ctx.named_alone(binder.type_id)
     }
 
     /// The binder `namespaced`'s namespace reaches at its own site, not by its
@@ -650,7 +651,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let binder = *self
             .projected_binder(namespaced)
             .expect("`projects` reached the binder");
-        self.project_off(BoundsOf::Binder(binder.key()), namespaced)
+        let named = (self.annotate_ctx.trait_ctx).named_alone(binder.type_id);
+        let of = if named == binder.type_id {
+            BoundsOf::Binder(binder.key())
+        } else {
+            BoundsOf::Type(named)
+        };
+        self.project_off(of, namespaced)
     }
 
     /// Each argument list the frame's trait stands at `owner` at on
@@ -1038,7 +1045,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
 
         if let Some(type_id) = site.and_then(|site| self.binder_at(site, name)) {
-            return type_id;
+            return self.annotate_ctx.trait_ctx.named_alone(type_id);
         }
 
         if let Some(def) = self.decl_key_at(site) {
