@@ -391,8 +391,11 @@ pairs an `i32` with a `String`. A bare `T` in the body names the element of the
 innermost walk over `T`.
 
 The tuple may hold fixed elements or a second pack beside the first, and the walk
-takes every position. The body is typed once, so it is an error where some
-position does not fit the element's type, as `5` does not in `[5, ..options]`.
+takes every position. The body is typed once, at the first pack's element, so
+every other position must fit that element's type, as `5` does not in
+`[5, ..options]`. It must also meet the first pack's bounds, and an affine value
+fits only a pack declared `affine`. A position that does not is an error where
+the walk is written, whether or not the function is called.
 
 `.enumerate()` binds the index beside the element:
 `for let [i, v] of t.enumerate()`. The index is a compile-time constant, so it

@@ -5032,7 +5032,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             return TypeTable::UNKNOWN;
         };
-        let Some(walked) = self.one_typed_walk(walked, comp.span) else {
+        let Some(walked) = self.one_typed_walk(walked, walk, comp.span) else {
             return TypeTable::ERROR;
         };
         let binding_type =

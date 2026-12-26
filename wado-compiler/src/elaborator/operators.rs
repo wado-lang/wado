@@ -1762,7 +1762,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             // A key assignable to the impl's (`!`) still reaches no impl at
             // its own type.
-            if self.tysys.typecheck(key, impl_key).is_err() {
+            if self.check_fits(key, impl_key).is_err() {
                 self.typecheck(key, impl_key, index.index.span());
             } else {
                 let _ = self.emit(TypeError::MissingTraitImpl {

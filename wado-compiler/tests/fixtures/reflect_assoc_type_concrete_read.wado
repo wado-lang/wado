@@ -107,3 +107,25 @@ test "a generic newtype's Members at its arguments" {
     assert m.0.get(&b) == "x";
     assert m.1.get(&b) == 2;
 }
+
+enum Light { Red, Green }
+
+fn lights<T: ReflectEnum<Members = [..M]>, ..M>() -> T::Members {
+    return ReflectEnum::<T>::members();
+}
+
+test "an enum's Members" {
+    let m = lights::<Light>();
+    assert m.0.name() == "Red";
+    assert m.1.name() == "Green";
+}
+
+fn int_first<T: ReflectStruct<FieldTypes = [i32, ..F]>, ..F>() -> T::Members {
+    return ReflectStruct::<T>::members();
+}
+
+test "Members under a pin naming a field ahead of the pack" {
+    let m = int_first::<Point>();
+    assert m.0.name() == "x";
+    assert m.1.name() == "y";
+}

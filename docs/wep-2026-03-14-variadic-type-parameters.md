@@ -267,16 +267,14 @@ and `[v, w]` over two walks of `T` prints as `[T, T@1]`.
 
 A mapped pack such as `[..Option<T>]` binds an element too, one per level of nesting.
 
-A bare `T` in a walk's body names the element of the innermost walk over `T`. Outside
-every walk it names the pack, the whole list as one type.
-
 #### A tuple holding more than the pack
 
 A walk may take a tuple holding fixed elements or a second pack: `[i32, ..T]`,
 `[..A, ..B]`. Its body is typed once, at the element of the first pack. Each other
 position says what that element is there, which is `i32` at the first position of
-`[i32, ..T]`. A position that no such type fits is an error. A walk over `[5, ..texts]`,
-where `texts` holds an `Option` per element, binds an `Option`, and `5` is not one.
+`[i32, ..T]`. That type is checked as an argument for the pack would be, where the walk is
+written. [Tuple for-of](./spec-control-flow.md#tuple-for-of-compile-time-expansion) in the
+specification states the rule.
 
 ### 8. Expansion Syntax
 
@@ -298,10 +296,8 @@ impl<..T: Default> Default for [..T] {
 `[..T::default()]` expands at monomorphization to `[T_0::default(), T_1::default(), ...]`
 — one call per type in the pack.
 
-The expansion is a walk of its own, so inside a walk over `T` it still covers the whole
-pack. It is written by the call the operand starts with: `..T::method()?` and
-`..T::method().other()` each run once per element. A `T::method()` passed as an argument,
-as in `..wrap(T::method())`, starts no expansion.
+The expansion is a walk of its own. [Variadic Type Packs](./spec-functions.md#variadic-type-packs)
+in the specification says which operands start one and what it covers.
 
 #### 8b. Value-Transform Collection: `[for let v of tuple { expr }]`
 

@@ -25,6 +25,7 @@ use crate::name::{
     display_assoc_type_projection, display_generic_name, display_tuple_type, format_type_name,
     mangle_declared, mangle_generic_name, mangle_local_item_name, mangle_tuple_type, minted_name,
     pack_element_key, pack_element_name, ref_type_name, template_shape_name, type_pack_name,
+    written_param_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
@@ -6385,12 +6386,31 @@ impl TypeTable {
         if self.name(pe) != self.name(pf) {
             return (a, b);
         }
-        // Two renderings that stay equal even qualified are the same type, or
-        // two shapes no module names. Neither is helped by the longer form.
+        // Two renderings that stay equal even qualified are the same type, two
+        // shapes no module names, or two runs of one element whose lengths
+        // are different packs'. Only the last is helped by saying more.
         if self.canonical_name(pe) == self.canonical_name(pf) {
-            return (a, b);
+            let (le, lf) = (self.lengths_named(pe), self.lengths_named(pf));
+            return if le == lf {
+                (a, b)
+            } else {
+                (
+                    format!("{a} (as long as {le})"),
+                    format!("{b} (as long as {lf})"),
+                )
+            };
         }
         (self.canonical_name(expected), self.canonical_name(found))
+    }
+
+    /// The packs `id` mentions, each named by what gives it its length.
+    fn lengths_named(&self, id: TypeId) -> String {
+        let names: Vec<String> = self
+            .packs(id)
+            .into_iter()
+            .map(|pack| written_param_name(self.param_name(pack)))
+            .collect();
+        names.join(", ")
     }
 
     /// The declared name of `def`, qualified by its module when `qualified`.

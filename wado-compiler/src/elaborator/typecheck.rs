@@ -1,8 +1,8 @@
 //! The single source of truth for "can type A be used where type B is
-//! expected?", in three layers of increasing host-awareness: the pure
-//! [`check_assignable`], then [`TypeSystem::typecheck`] adding a
+//! expected?", in three layers: the pure [`check_assignable`], then
+//! [`Elaborator::check_fits`] reading the enclosing scope and answering with a
 //! [`TypeMismatchPayload`], then [`Elaborator::typecheck`] emitting the
-//! diagnostic. The last two each have a `_return` flavour where `UNIT` passes.
+//! diagnostic.
 
 use crate::ast::{AstId, Expr, UnaryOp};
 use crate::compiler_host::CompilerHost;
@@ -54,7 +54,34 @@ pub(super) fn check_assignable(
     expected: TypeId,
     type_table: &TypeTable,
 ) -> TypeCheckResult {
-    check_at(actual, expected, type_table, Position::Covariant, false)
+    check_with(actual, expected, type_table, Packs::Undecided)
+}
+
+/// [`check_assignable`], where the caller knows whose the packs are.
+fn check_with(
+    actual: TypeId,
+    expected: TypeId,
+    type_table: &TypeTable,
+    packs: Packs,
+) -> TypeCheckResult {
+    check_at(
+        actual,
+        expected,
+        type_table,
+        packs,
+        Position::Covariant,
+        false,
+    )
+}
+
+/// What a pack two types name is to the check comparing them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Packs {
+    /// Perhaps another declaration's, which a call expands.
+    Undecided,
+    /// The enclosing signature's own, each as opaque as a type parameter: only
+    /// the same pack is assignable to it.
+    Rigid,
 }
 
 /// Whether a value of `actual` holds an `Option<!>` where `expected` holds the
@@ -82,6 +109,7 @@ fn check_at(
     actual: TypeId,
     expected: TypeId,
     type_table: &TypeTable,
+    packs: Packs,
     position: Position,
     fixed: bool,
 ) -> TypeCheckResult {
@@ -111,10 +139,12 @@ fn check_at(
     // projection over one of those, and `unknown` / `error`. A rigid `TypeParam`
     // is opaque, not undecided — a use of a polymorphic signature instantiates
     // its slots into `InferVar`s first, so nothing but itself is ever assignable
-    // to it. A value carrying no pack at all is opaque on the same terms where
-    // the expected packs are in scope, which this layer cannot see;
-    // `Elaborator::typecheck` adds that rule.
-    if type_table.contains_undecided(actual) || type_table.contains_undecided(expected) {
+    // to it.
+    let undecided = |id: TypeId| match packs {
+        Packs::Undecided => type_table.contains_undecided(id),
+        Packs::Rigid => type_table.awaits_inference(id),
+    };
+    if undecided(actual) || undecided(expected) {
         // A hole decides nothing where the types already part around it:
         // `Result<i32, ?E>` is no `i32`, and `Option<List<?T>>` no
         // `Option<String>`, whatever the hole becomes.
@@ -157,6 +187,7 @@ fn check_at(
                 actual_inner,
                 expected_inner,
                 type_table,
+                packs,
                 inner_position,
                 true,
             );
@@ -205,7 +236,14 @@ fn check_at(
             if needs_rebuild(actual_t, expected_t, fixed) {
                 return TypeCheckResult::Incompatible;
             }
-            return check_at(actual_t, expected_t, type_table, Position::Invariant, fixed);
+            return check_at(
+                actual_t,
+                expected_t,
+                type_table,
+                packs,
+                Position::Invariant,
+                fixed,
+            );
         }
         (Some(_), None) | (None, Some(_)) => {
             return TypeCheckResult::Incompatible;
@@ -244,7 +282,7 @@ fn check_at(
             return TypeCheckResult::Incompatible;
         }
         for (a, e) in actual_params.iter().zip(expected_params.iter()) {
-            match check_at(*a, *e, type_table, Position::Invariant, true) {
+            match check_at(*a, *e, type_table, packs, Position::Invariant, true) {
                 TypeCheckResult::Incompatible => return TypeCheckResult::Incompatible,
                 TypeCheckResult::Deferred => return TypeCheckResult::Deferred,
                 TypeCheckResult::Compatible => {}
@@ -254,6 +292,7 @@ fn check_at(
             *actual_ret,
             *expected_ret,
             type_table,
+            packs,
             Position::Invariant,
             true,
         );
@@ -274,7 +313,7 @@ fn check_at(
     if let Some((actual_args, expected_args)) = same_declaration {
         // A cell rebuilt would be another object than the one its holders share.
         let fixed = fixed || type_table.is_cell(actual_inner);
-        return check_type_args(actual_args, expected_args, type_table, fixed);
+        return check_type_args(actual_args, expected_args, type_table, packs, fixed);
     }
 
     // Rule 9: `resource Child extends Parent`, where the position admits it.
@@ -767,6 +806,7 @@ fn check_type_args(
     actual: &[TypeId],
     expected: &[TypeId],
     type_table: &TypeTable,
+    packs: Packs,
     fixed: bool,
 ) -> TypeCheckResult {
     if actual.len() != expected.len() {
@@ -776,7 +816,7 @@ fn check_type_args(
         if needs_rebuild(*a, *e, fixed) {
             return TypeCheckResult::Incompatible;
         }
-        match check_at(*a, *e, type_table, Position::Invariant, fixed) {
+        match check_at(*a, *e, type_table, packs, Position::Invariant, fixed) {
             TypeCheckResult::Compatible => {}
             verdict => return verdict,
         }
@@ -831,6 +871,7 @@ fn pack_shape_conflict(actual: TypeId, expected: TypeId, type_table: &TypeTable)
                 actual_elems[i],
                 expected_elems[i],
                 type_table,
+                Packs::Undecided,
                 Position::Invariant,
                 false,
             ) == TypeCheckResult::Incompatible
@@ -860,7 +901,7 @@ fn unwrap_ref(type_id: TypeId, type_table: &TypeTable) -> (TypeId, bool) {
     }
 }
 
-/// Pretty-printed payload carried when [`TypeSystem::typecheck`] rejects an
+/// Pretty-printed payload carried when [`Elaborator::check_fits`] rejects an
 /// assignment.
 ///
 /// The strings are materialised at the rejection site (while the
@@ -922,36 +963,6 @@ pub(super) fn borrows(value: &Expr) -> bool {
 }
 
 impl TypeSystem {
-    /// Host-agnostic type-mismatch check. Returns `Ok(())` if `actual`
-    /// is assignable to `expected` (or if the answer is deferred —
-    /// unknown types, unresolved generics — which the body walk
-    /// re-checks once the type is known); returns `Err` with the
-    /// pretty-printed `expected` / `found` names on a definite reject.
-    ///
-    /// This is layer 2 of [the typecheck stack](self): callers that
-    /// want a diagnostic emitted should go through
-    /// [`Elaborator::typecheck`].
-    pub(crate) fn typecheck(
-        &self,
-        actual: TypeId,
-        expected: TypeId,
-    ) -> Result<(), TypeMismatchPayload> {
-        let type_table = self.type_table.borrow();
-        match check_assignable(actual, expected, &type_table) {
-            // A side naming the error type is a report's fault already.
-            TypeCheckResult::Incompatible
-                if type_table.mentions_error(actual) || type_table.mentions_error(expected) =>
-            {
-                Ok(())
-            }
-            TypeCheckResult::Incompatible => {
-                drop(type_table);
-                Err(self.mismatch_payload(expected, actual))
-            }
-            TypeCheckResult::Compatible | TypeCheckResult::Deferred => Ok(()),
-        }
-    }
-
     /// What a mismatch of a `found` where an `expected` is due reports.
     pub(crate) fn mismatch_payload(&self, expected: TypeId, found: TypeId) -> TypeMismatchPayload {
         let dereference = self.dereference(found, expected);
@@ -999,12 +1010,49 @@ impl TypeSystem {
 }
 
 impl<H: CompilerHost> Elaborator<'_, H> {
-    /// Check type mismatch and emit a [`TypeError::TypeMismatch`]
-    /// diagnostic via [`Self::logger`] on rejection.
-    ///
-    /// Layer 3 wrapper over [`TypeSystem::typecheck`]: confines the
-    /// `<H: CompilerHost>` plumbing to the `Elaborator` boundary so
-    /// `TypeSystem` itself stays host-agnostic.
+    /// [`check_assignable`], read in this scope: the packs its signature
+    /// declares are opaque, and only another declaration's are undecided.
+    fn check_in_scope(&self, actual: TypeId, expected: TypeId) -> TypeCheckResult {
+        let named = {
+            let table = self.tysys.type_table.borrow();
+            [table.packs(actual), table.packs(expected)].concat()
+        };
+        let packs = if named.is_empty() {
+            Packs::Undecided
+        } else {
+            let scope = self.scope_type_param_ids();
+            if named.iter().all(|pack| scope.ids().contains(pack)) {
+                Packs::Rigid
+            } else {
+                Packs::Undecided
+            }
+        };
+        check_with(actual, expected, &self.tysys.type_table.borrow(), packs)
+    }
+
+    /// The mismatch a value of `actual` where an `expected` is due reports.
+    /// `Ok` where it fits, where the answer is deferred, and where a side
+    /// names the error type, whose fault is reported already.
+    pub(super) fn check_fits(
+        &self,
+        actual: TypeId,
+        expected: TypeId,
+    ) -> Result<(), TypeMismatchPayload> {
+        let reported = {
+            let table = self.tysys.type_table.borrow();
+            table.mentions_error(actual) || table.mentions_error(expected)
+        };
+        match self.check_in_scope(actual, expected) {
+            TypeCheckResult::Incompatible if !reported => {
+                Err(self.tysys.mismatch_payload(expected, actual))
+            }
+            TypeCheckResult::Incompatible
+            | TypeCheckResult::Compatible
+            | TypeCheckResult::Deferred => Ok(()),
+        }
+    }
+
+    /// Emit the mismatch [`Self::check_fits`] reports.
     pub(super) fn typecheck(&mut self, actual: TypeId, expected: TypeId, span: Span) {
         self.typecheck_in(actual, expected, span, SlotFrame::Own);
     }
@@ -1068,16 +1116,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         mismatch: impl FnOnce(TypeMismatchPayload) -> TypeError + 'static,
     ) {
         let [actual, expected] = self.equated(actual, expected);
-        if let Err(payload) = self.tysys.typecheck(actual, expected) {
+        if let Err(payload) = self.check_fits(actual, expected) {
             let _ = self.emit(mismatch(payload));
             return;
         }
         self.defer_check(actual, expected, mismatch);
         self.record_row_flows(actual, expected, span, frame);
-        self.reject_pack_layout_mismatch(actual, expected, span);
     }
 
-    /// [`check_assignable`], recording what [`Self::record_row_flows`] says
+    /// [`Self::check_in_scope`], recording what [`Self::record_row_flows`] says
     /// where the value is admitted.
     pub(super) fn assignable(
         &mut self,
@@ -1086,7 +1133,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
     ) -> TypeCheckResult {
         let [actual, expected] = self.equated(actual, expected);
-        let result = check_assignable(actual, expected, &self.tysys.type_table.borrow());
+        let result = self.check_in_scope(actual, expected);
         if result != TypeCheckResult::Incompatible {
             self.record_row_flows(actual, expected, span, SlotFrame::Own);
         }
@@ -1155,45 +1202,5 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for flow in flows {
             table.record_row_flow(flow);
         }
-    }
-
-    /// Reject a value carrying no pack where one element of a pack, or a tuple
-    /// of packs, this signature declares is expected. `pack_shape_conflict`
-    /// compares two tuples naming the same packs; a value naming none is the
-    /// case only a scope can settle.
-    fn reject_pack_layout_mismatch(&self, actual: TypeId, expected: TypeId, span: Span) {
-        let table = self.tysys.type_table.borrow();
-        let carries_pack = |ty: TypeId| {
-            table.contains_type_pack(ty)
-                || matches!(
-                    table.get(table.peel_spelled_refs(ty)),
-                    ResolvedType::PackElement { .. }
-                )
-        };
-        if !carries_pack(expected) || carries_pack(actual) || table.awaits_inference(actual) {
-            return;
-        }
-        let (expected_referent, _) = unwrap_ref(expected, &table);
-        match table.get(expected_referent) {
-            ResolvedType::TypePack { .. } | ResolvedType::PackElement { .. } => {}
-            _ => {
-                let Some(layout) = table.tuple_layout(expected) else {
-                    return;
-                };
-                if table.tuple_layout(actual) == Some(layout) {
-                    return;
-                }
-            }
-        }
-        let scope = self.scope_type_param_ids();
-        if !table
-            .packs(expected)
-            .into_iter()
-            .all(|pack| scope.ids().contains(&pack))
-        {
-            return;
-        }
-        drop(table);
-        let _ = self.emit(self.tysys.mismatch(expected, actual, span));
     }
 }

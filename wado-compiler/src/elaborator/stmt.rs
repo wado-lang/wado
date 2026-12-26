@@ -23,6 +23,7 @@ use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
 use super::orchestration::{NewtypeGraph, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
+use super::scope::BoundsOf;
 use super::type_resolution::slot_type_ids;
 use super::types::{BindingSite, FunctionContext, LendTaken, MustBind, TypeError};
 use super::tysys::TypeSystem;
@@ -41,6 +42,7 @@ use crate::elaborator::trait_env::written_type_source;
 use crate::elaborator::trait_query::assoc_const_owner;
 use crate::elaborator::types::{ImplMemberKind, ParamSlot, StructFieldInfo};
 use crate::elaborator::util::reserve_float_pattern_locals;
+use crate::hashmap::IndexSet;
 use crate::name::{
     Receiver, constant_pattern_local_name, for_body_label, mangle_local_item_name, minted_name,
     namespace_member_alias, range_local_name,
@@ -2797,7 +2799,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let walked = (self.tysys.type_table.borrow_mut())
             .pack_walk(iterable, ctx.pack_walks)
             .expect("a variadic for-of walks a tuple holding a pack");
-        let Some(walked) = self.one_typed_walk(walked, for_of.span) else {
+        let Some(walked) = self.one_typed_walk(walked, ctx.pack_walks, for_of.span) else {
             return;
         };
         // Expansion supplies the index literal per unrolled element.
@@ -2832,13 +2834,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The walk [`TypeTable::pack_walk`] found, or `None` once a position its
-    /// element's type does not fit is reported.
+    /// element's type does not fit is reported. What the pack's declaration
+    /// promises the body of its element, each position beside the pack owes.
     pub(super) fn one_typed_walk(
-        &self,
+        &mut self,
         walked: Result<PackWalk, (TypeId, TypeId)>,
+        walk: u32,
         span: Span,
     ) -> Option<PackWalk> {
-        walked
+        let walked = walked
             .inspect_err(|&(element, held)| {
                 let (element, held) = {
                     let table = self.tysys.type_table.borrow();
@@ -2851,7 +2855,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 });
             })
-            .ok()
+            .ok()?;
+        let element = (self.tysys.type_table.borrow_mut())
+            .make_pack_element(walked.pack, PackStep::Walk(walk));
+        let beside: IndexSet<TypeId> = (walked.parts.iter())
+            .filter_map(|part| part.step)
+            .filter(|&step| step != element)
+            .collect();
+        if !beside.is_empty() {
+            let pack_name = util::bound_param_name(&self.tysys.type_table.borrow(), element)
+                .expect("a walked pack is declared by a parameter")
+                .to_string();
+            let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+            let may_copy = !self.tysys.is_affine(element, &affine_params);
+            let bounds = self.frame_bounds(BoundsOf::Type(element));
+            for step in beside {
+                if may_copy {
+                    self.enforce_copyable(step, false, &pack_name, span);
+                }
+                self.enforce_declared_bounds(step, bounds.clone(), &pack_name, span);
+            }
+        }
+        Some(walked)
     }
 
     /// Run `body` over the code a walk unrolls, where the bare name of `pack`

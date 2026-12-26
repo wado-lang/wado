@@ -1549,6 +1549,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             |scope| &mut scope.frame_projection_stack,
             asked,
             |e| {
+                if let Some(known) = e.bound_reflect_assoc_type(of.base(), trait_, assoc) {
+                    return Some(known);
+                }
                 for bound in e.bounds_reached_as_written(of) {
                     // A bound on a subtrait binds what its supertraits declare
                     // too (`T: Stacked<Load = Box>` with `Load` from `Base`),
