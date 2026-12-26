@@ -2031,24 +2031,12 @@ fn gc_array_to_memory(arr: &Array<u8>, src_start: i32, ptr: i32, len: i32) {
     }
 }
 
-fn write_string_to_stream(tx: core:prelude/async.wado/StreamWritable<u8>, message: core:prelude/string.wado/String, add_newline: bool) with StreamWritable {
+fn line_bytes(message: core:prelude/string.wado/String) -> Array<u8> {
     let len: i32 = message."core:prelude/string.wado/String::len"();
-    if add_newline {
-        let mut new_repr: Array<u8> = "core:builtin::core:builtin/array_new<u8>"((len + 1));
-        "core:builtin::core:builtin/array_copy<u8>"(&mut new_repr, 0, message."core:prelude/string.wado/String::internal_raw_bytes"(), 0, len);
-        "core:builtin::core:builtin/array_set<u8>"(&mut new_repr, len, 10);
-        "core:rt::cm_stream_write_raw_all_u8"(&tx as i32, "core:prelude/slice.wado::core:prelude/slice.wado/Slice<u8>::internal_new"(&new_repr, 0, (len + 1)));
-    } else {
-        "core:rt::cm_stream_write_raw_all_u8"(&tx as i32, "core:prelude/slice.wado::core:prelude/slice.wado/Slice<u8>::internal_new"(message."core:prelude/string.wado/String::internal_raw_bytes"(), 0, len));
-    }
-    cm_raw_call stream-drop-writable($block_2: {
-        let $moved_5: core:prelude/async.wado/StreamWritable<u8> = tx;
-        tx = null;
-        $moved_5;
-    });
-    if !"core:builtin::is_moved"(tx) {
-        cm_raw_call stream-drop-writable(tx);
-    }
+    let mut line: Array<u8> = "core:builtin::core:builtin/array_new<u8>"((len + 1));
+    "core:builtin::core:builtin/array_copy<u8>"(&mut line, 0, message."core:prelude/string.wado/String::internal_raw_bytes"(), 0, len);
+    "core:builtin::core:builtin/array_set<u8>"(&mut line, len, 10);
+    return line;
 }
 
 pub fn log_stderr(message: core:prelude/string.wado/String) {
@@ -2063,11 +2051,12 @@ pub fn log_stderr(message: core:prelude/string.wado/String) {
         rx = null;
         $moved_4;
     });
-    "core:rt::write_string_to_stream"($block_2: {
+    "core:rt::cm_stream_write_raw_all_u8"(&tx as i32, "core:prelude/slice.wado::core:prelude/slice.wado/Slice<u8>::internal_new"(&"core:rt::line_bytes"(message), 0, (message."core:prelude/string.wado/String::len"() + 1)));
+    cm_raw_call stream-drop-writable($block_2: {
         let $moved_5: core:prelude/async.wado/StreamWritable<u8> = tx;
         tx = null;
         $moved_5;
-    }, message, true);
+    });
     cm_raw_call future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode($block_3: {
         let $moved_6: core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>> = written;
         written = null;
@@ -2276,6 +2265,13 @@ pub fn "core:prelude/string.wado/String::push_str<&core:prelude/string.wado/Stri
     &$Cell { value: other }."&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
 }
 
+pub fn "core:builtin/call_indirect_stderr_write_via_stream<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>"(rx: core:prelude/async.wado/Stream<u8>) -> core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>;
+
+// retains: repr
+fn "core:prelude/slice.wado/Slice<u8>::internal_new"(repr: &Array<u8>, start: i32, end: i32) -> core:prelude/slice.wado/Slice<u8> {
+    return Slice<u8> { repr: repr, start: start, end: end };
+}
+
 pub fn "core:builtin/array_copy<u8>"(dst: &mut Array<u8>, dst_offset: i32, src: &Array<u8>, src_offset: i32, len: i32);
 
 pub fn "Array<u8>::len"(self: &Array<u8>) -> i32 {
@@ -2330,6 +2326,8 @@ pub fn "core:builtin/select<i32>"(cond: bool, if_true: i32, if_false: i32) -> i3
 pub fn "core:builtin/store<v128>"(addr: i32, value: v128);
 
 pub fn "core:builtin/array_get_value<u8>"(arr: &Array<u8>, idx: i32) -> u8;
+
+pub fn "core:builtin/array_set<u8>"(arr: &mut Array<u8>, idx: i32, value: u8);
 
 pub fn "core:builtin/array_new<u8>"(len: i32) -> Array<u8>;
 
@@ -2400,15 +2398,6 @@ fn "&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::inte
 }
 
 fn "core:builtin/resource_handle<core:prelude/async.wado/WaitableSet>"(r: &core:prelude/async.wado/WaitableSet) -> i32;
-
-pub fn "core:builtin/call_indirect_stderr_write_via_stream<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>"(rx: core:prelude/async.wado/Stream<u8>) -> core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>;
-
-pub fn "core:builtin/array_set<u8>"(arr: &mut Array<u8>, idx: i32, value: u8);
-
-// retains: repr
-fn "core:prelude/slice.wado/Slice<u8>::internal_new"(repr: &Array<u8>, start: i32, end: i32) -> core:prelude/slice.wado/Slice<u8> {
-    return Slice<u8> { repr: repr, start: start, end: end };
-}
 
 pub fn "core:prelude/string.wado/String::push_str<core:prelude/string.wado/StrSlice>"(self: &mut core:prelude/string.wado/String, other: core:prelude/string.wado/StrSlice) {
     other."core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
