@@ -1,16 +1,8 @@
-//! Attention, and the rotation that gives its queries and keys their positions.
+//! The default domain's attention.
 
-use { Attr } from "../graph.wado";
-use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-
-/// An operand split by heads, `[batch, heads, sequence, width]`.
-struct Heads {
-    tensor: String,
-    count: i64,
-    width: i64,
-}
+use { Heads, by_group, by_head, extended, packed, query_positions, scored } from "./heads.wado";
 
 /// `Attention`: the scaled product of the queries and the keys, capped, masked
 /// and softened, times the values, each query head reading the key and value
@@ -41,21 +33,13 @@ internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     if cached {
         decomposed.ranked(4, 4)?;
         decomposed.ranked(5, 4)?;
-        let along = [int_holder("axis", 2)] as List<Attr>;
-        k.tensor = body.node(_::Concat, [node.inputs[4], k.tensor], along);
-        v.tensor = body.node(_::Concat, [node.inputs[5], v.tensor], along);
+        k = extended(body, &node.inputs[4], &k);
+        v = extended(body, &node.inputs[5], &v);
     }
     body.outputs_after(&node, [k.tensor, v.tensor]);
 
     body.computes_in(ElementKind::F32);
-    // "Default value is `1/sqrt(head_size)`."
-    let scale = match decomposed.attr("scale") {
-        Some(_) => decomposed.float_attr("scale")?,
-        null => 1.0 / f32::sqrt(q.width as f32),
-    };
-    let scaled = body.binary(_::Mul, &body.cast(q.tensor), &body.constant(scale));
-    let keys = body.permuted(&body.cast(k.tensor), [0, 1, 3, 2]);
-    let raw = by_group(body, &Heads { ..q, tensor: scaled }, k.count, &keys);
+    let raw = scored(decomposed, body, &q, &k)?;
     let softcap = decomposed.float_attr("softcap")?;
     let mut capped = raw;
     if softcap != 0.0 {
@@ -98,91 +82,6 @@ internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     return Result::Ok(());
 }
 
-/// Operand `index`, "4D tensor with shape `(batch_size, q_num_heads,
-/// q_sequence_length, head_size)` or 3D tensor with shape `(batch_size,
-/// q_sequence_length, q_hidden_size)`", whose heads the attribute `counted`
-/// then counts.
-fn by_head(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32, counted: String) -> Result<Heads, String> {
-    let mut count: Option<i64> = null;
-    if decomposed.extents_of(index)?.len() == 4 {
-        decomposed.attr(counted);
-    } else {
-        count = Option::Some(decomposed.int_attr(counted)?);
-    }
-    return split_by_head(decomposed, body, index, count);
-}
-
-/// Operand `index` as `by_head` reads it, its heads `counted` where it is 3D.
-fn split_by_head(
-    decomposed: &Decomposed,
-    body: &mut FunctionBody,
-    index: i32,
-    counted: Option<i64>,
-) -> Result<Heads, String> {
-    let site = decomposed.node.site();
-    let given = decomposed.node.inputs[index];
-    let extents = decomposed.extents_of(index)?;
-    let rank = extents.len();
-    if rank != 3 && rank != 4 {
-        return Result::Err(`${site}: ${given} has rank ${rank}, and is read by heads at rank 3 or 4`);
-    }
-    let known = |axis: i32| extents[axis]
-        .poly()
-        .as_constant()
-        .ok_or(
-            `${site}: only the run knows axis ${axis} of ${given}, which its heads share`,
-        );
-    let last = known(rank - 1)?;
-    let count = if rank == 4 { known(1)? } else { counted.unwrap() };
-    if count <= 0 {
-        return Result::Err(`${site}: reads ${given} by ${count} heads`);
-    }
-    if rank == 4 {
-        return Result::Ok(Heads { tensor: given, count, width: last });
-    }
-    if last % count != 0 {
-        return Result::Err(`${site}: ${count} heads do not share the ${last} elements of ${given}'s last axis`);
-    }
-    let width = last / count;
-    let apart = body.shaped(&given, [
-        body.extents(&given, 0, Option::Some(2)),
-        body.ints([count, width]),
-    ]);
-    return Result::Ok(Heads { tensor: body.permuted(&apart, [0, 2, 1, 3]), count, width });
-}
-
-/// `heads` as `[batch, sequence, count * width]`, which `by_head` splits.
-fn packed(body: &mut FunctionBody, heads: &Heads) -> String {
-    let apart = body.permuted(&heads.tensor, [0, 2, 1, 3]);
-    return body.shaped(&apart, [
-        body.extents(&apart, 0, Option::Some(2)),
-        body.ints([heads.count * heads.width]),
-    ]);
-}
-
-/// Each head of `rows` times the matrix of `groups` its group shares: "adjacent"
-/// heads are the rows of one product.
-fn by_group(body: &mut FunctionBody, rows: &Heads, groups: i64, matrices: &String) -> String {
-    if rows.count == groups {
-        return body.binary(_::MatMul, &rows.tensor, matrices);
-    }
-    let batch = body.extents(&rows.tensor, 0, Option::Some(1));
-    let sequence = body.extents(&rows.tensor, 2, Option::Some(3));
-    let merged = body.shaped(&rows.tensor, [
-        batch,
-        body.ints([groups]),
-        body.binary(_::Mul, &body.ints([rows.count / groups]), &sequence),
-        body.extents(&rows.tensor, 3, null),
-    ]);
-    let y = body.binary(_::MatMul, &merged, matrices);
-    return body.shaped(&y, [
-        batch,
-        body.ints([rows.count]),
-        sequence,
-        body.extents(&y, 3, null),
-    ]);
-}
-
 /// `scores` with "`-inf`" where a query does not attend a key, and a mask of
 /// floats added: `scores` itself where nothing masks.
 fn masked(
@@ -213,10 +112,9 @@ fn masked(
     }
     if causal || bounds.0 >= 0 || bounds.1 >= 0 {
         // "A query at absolute position `p = offset + query_index`."
-        let mut p = body.positions_along(&q.tensor, 2, 4);
-        if node.has_operand(4) {
-            p = body.binary(_::Add, &p, &body.extent(&node.inputs[4], 2));
-        } else if let Some(valid) = lengths {
+        let past = if node.has_operand(4) { Option::Some(node.inputs[4]) } else { Option::None };
+        let mut p = query_positions(body, q, &past);
+        if past matches { null } && let Some(valid) = lengths {
             let offset = body.binary(_::Sub, &valid, &body.extent(&q.tensor, 2));
             p = body.binary(_::Add, &p, &offset);
         }
@@ -279,152 +177,4 @@ fn lengthened(decomposed: &Decomposed, body: &mut FunctionBody, mask: &String, n
         return Result::Err(`${node.site()}: the mask has ${given} positions, and the keys ${total}`);
     }
     return Result::Ok(body.resized(mask, last, [0, short], none));
-}
-
-/// `RotaryEmbedding`, "real = (cos_cache * x1) - (sin_cache * x2)" and "imag =
-/// (sin_cache * x1) + (cos_cache * x2)" of the first `rotary_embedding_dim`
-/// elements of each head, `x1` and `x2` their halves, or their even and odd
-/// ones where `interleaved`.
-internal fn rotary_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let heads = by_head(decomposed, body, 0, "num_heads")?;
-    let mut placed: Option<String> = null;
-    if decomposed.node.has_operand(3) {
-        decomposed.ranked(3, 2)?;
-        one_for_each_token(decomposed, 3)?;
-        placed = Option::Some(decomposed.node.inputs[3]);
-    }
-    return turned_heads(decomposed, body, &heads, 1, &placed);
-}
-
-/// Owes that the first two axes of operand `index` are the batch and the
-/// sequence of operand 0.
-fn one_for_each_token(decomposed: &mut Decomposed, index: i32) -> Result<(), String> {
-    let sequence = decomposed.extents_of(0)?.len() - 2;
-    decomposed.fitted([index, 0], [0, 0], _::Equal)?;
-    return decomposed.fitted([index, 1], [0, sequence], _::Equal);
-}
-
-/// onnxruntime's `RotaryEmbedding`, `rotary_embedding` with the positions
-/// before the tables, "1D tensor with shape (1) or 2D tensor with shape
-/// (batch_size, sequence_length)": the first is where the sequence starts. The
-/// heads of a 3D input are as long as the tables turn where nothing counts them.
-internal fn contrib_rotary_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let extents = decomposed.extents_of(0)?;
-    let rank = extents.len();
-    // The documentation does not say what either changes of the output, and in
-    // `ContribRotaryScale` and `ContribRotaryRagged` onnxruntime changes nothing.
-    decomposed.float_attr("scale")?;
-    decomposed.int_attr("is_packed_batching")?;
-    let mut count = decomposed.int_attr("num_heads")?;
-    if rank == 3 && count == 0 {
-        let [hidden, half] = [
-            extents[2].poly().as_constant(),
-            decomposed.extents_of(2)?[1].poly().as_constant(),
-        ];
-        let [Some(hidden), Some(half)] = [hidden, half] else {
-            return Result::Err(`${site}: only the run knows how long a head is, and no num_heads counts them`);
-        };
-        count = hidden / (2 * half);
-    }
-    let heads = split_by_head(decomposed, body, 0, Option::Some(count))?;
-
-    let mut positions = node.inputs[1];
-    if decomposed.extents_of(1)?.len() != 1 {
-        decomposed.ranked(1, 2)?;
-        one_for_each_token(decomposed, 1)?;
-    } else {
-        decomposed.extent_is([1, 0], &Poly::constant(1))?;
-        let length = body.extents(&heads.tensor, 2, Option::Some(3));
-        let along = body.binary(_::Add, &body.counted_to(0, &length), &positions);
-        positions = body.binary(_::Unsqueeze, &along, &body.ints([0]));
-    }
-    return turned_heads(decomposed, body, &heads, 2, &Option::Some(positions));
-}
-
-/// `heads`, of operand 0, turned by the cosines and the sines, the operands from
-/// `tables`, at the positions `placed` gives, or each token by its own row.
-fn turned_heads(
-    decomposed: &mut Decomposed,
-    body: &mut FunctionBody,
-    heads: &Heads,
-    tables: i32,
-    placed: &Option<String>,
-) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let given = node.inputs[0];
-    let rank = decomposed.extents_of(0)?.len();
-    let { tensor, count, width } = *heads;
-    let asked = decomposed.int_attr("rotary_embedding_dim")?;
-    let turned = if asked == 0 { width } else { asked };
-    if !(0 < turned <= width) || turned % 2 != 0 {
-        return Result::Err(`${site}: rotates ${turned} elements of a head of ${width}, which must be even`);
-    }
-    let interleaved = decomposed.int_attr("interleaved")? != 0;
-    let half = turned / 2;
-    let table_rank = if placed matches { Some(_) } { 2 } else { 3 };
-    for let table of [tables, tables + 1] as List<i32> {
-        decomposed.ranked(table, table_rank)?;
-        decomposed.extent_is([table, table_rank - 1], &Poly::constant(half))?;
-        if placed matches { null } {
-            one_for_each_token(decomposed, table)?;
-        }
-    }
-
-    body.computes_in(ElementKind::F32);
-    let x = body.cast(tensor);
-    let read = if turned == width { x } else { body.sliced(&x, 3, 0, turned) };
-    let [x1, x2] = if interleaved {
-        let pairs = body.shaped(&read, [
-            body.extents(&x, 0, Option::Some(3)),
-            body.ints([half, 2]),
-        ]);
-        let mut of_pair = |at: i64| body.node(_::Gather, [pairs, body.whole(at)], [int_holder("axis", 4)]);
-        [
-            of_pair(0),
-            of_pair(1),
-        ];
-    } else {
-        [
-            body.sliced(&read, 3, 0, half),
-            body.sliced(&read, 3, half, turned),
-        ];
-    };
-    let mut cached = |index: i32| {
-        let given = node.inputs[index];
-        let table = match placed {
-            Some(positions) => body.looked_up(&given, positions),
-            null => body.cast(given),
-        };
-        return body.binary(_::Unsqueeze, &table, &body.ints([1]));
-    };
-    let [cos, sin] = [
-        cached(tables),
-        cached(tables + 1),
-    ];
-    let real = body.binary(_::Sub, &body.binary(_::Mul, &cos, &x1), &body.binary(_::Mul, &sin, &x2));
-    let imaginary = body.binary(_::Add, &body.binary(_::Mul, &sin, &x1), &body.binary(_::Mul, &cos, &x2));
-    let mut y = if interleaved {
-        let mut apart = |t: &String| body.binary(_::Unsqueeze, t, &body.ints([4]));
-        let pairs = body.node(_::Concat, [
-            apart(&real),
-            apart(&imaginary),
-        ], [int_holder("axis", 4)]);
-        body.shaped(&pairs, [
-            body.extents(&x, 0, Option::Some(3)),
-            body.ints([turned]),
-        ]);
-    } else {
-        body.node(_::Concat, [real, imaginary], [int_holder("axis", 3)]);
-    };
-    if turned != width {
-        y = body.node(_::Concat, [y, body.sliced(&x, 3, turned, width)], [int_holder("axis", 3)]);
-    }
-    if rank == 3 {
-        y = packed(body, &Heads { tensor: y, count, width });
-    }
-    body.output(body.binary(_::CastLike, &y, &given), &node);
-    return Result::Ok(());
 }

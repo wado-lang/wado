@@ -26,6 +26,7 @@
 mod algebra;
 mod attention;
 mod contrib;
+mod contrib_attention;
 mod contrib_quantization;
 mod gate;
 mod image;
@@ -1444,7 +1445,10 @@ fn families() -> Vec<Family> {
             arithmetic(&mut add);
             activations(&mut add);
         }),
-        Family::new("attention", |mut add| attention::cases(&mut add)),
+        Family::new("attention", |mut add| {
+            attention::cases(&mut add);
+            contrib_attention::cases(&mut add);
+        }),
         Family::new("contrib", |mut add| {
             contrib::cases(&mut add);
             gate::cases(&mut add);

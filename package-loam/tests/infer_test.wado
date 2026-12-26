@@ -2699,6 +2699,52 @@ test "onnxruntime's RotaryEmbedding needs a head's length to count its heads" {
     assert refused(turned("")) == "Y = com.microsoft.RotaryEmbedding: only the run knows how long a head is, and no num_heads counts them";
 }
 
+test "onnxruntime's Attention refuses a mask and a bias its tokens do not fit" {
+    let attended = |operand: String, inputs: String, attrs: String| `g (float[2, 3, 5] X, float[5, 12] W, ${operand} O) => (float[?, ?, ?] Y) { Y = com.microsoft.Attention <num_heads = 2 ${attrs}> (X, W, ${inputs}) }`;
+    let masked = `"", O`;
+    assert y_axes(attended("int32[4]", masked, "")).is_ok();
+    let length = refused(attended("int32[2, 4]", masked, ""));
+    assert length == "Y = com.microsoft.Attention: axis 1 of O must be 3, and it is not", length;
+    let batch = refused(attended("int32[1, 3]", masked, ""));
+    assert batch == "Y = com.microsoft.Attention: axis 0 of O must be axis 0 of X, and it is not", batch;
+    let ends = refused(attended("int32[8]", masked, ""));
+    assert ends == "Y = com.microsoft.Attention: axis 0 of O must be axis 0 of X, and it is not", ends;
+    let bias = refused(attended("float[1, 2, 1, 3]", `"", "", "", O`, ""));
+    assert bias == "Y = com.microsoft.Attention: axis 2 of O must be axis 1 of X, and it is not", bias;
+    let rotated = refused(attended("float[12]", "O", ", do_rotary = 1"));
+    assert rotated == "Y = com.microsoft.Attention: do_rotary is not compiled", rotated;
+    let sizes = refused(attended("float[12]", "O", ", qkv_hidden_sizes = [4, 4, 6]"));
+    assert sizes == "Y = com.microsoft.Attention: qkv_hidden_sizes [4, 4, 6] do not split the 12 columns of the weights", sizes;
+}
+
+test "a MultiHeadAttention refuses operands no form of it takes" {
+    let attended = |inputs: String, given: String| refused(
+        `g (float[2, 3, 4] X, ${inputs}) => (float[?, ?, ?] Y) { Y = com.microsoft.MultiHeadAttention <num_heads = 2> (${given}) }`,
+    );
+    let keyless = attended("float[2, 5, 4] K", "X");
+    assert keyless == "Y = com.microsoft.MultiHeadAttention: is given no key, which only a packed query holds", keyless;
+    let valueless = attended("float[2, 5, 4] K", "X, K");
+    assert valueless == "Y = com.microsoft.MultiHeadAttention: is given no value, which only a packed key holds", valueless;
+    let batch = attended("float[1, 5, 4] K", "X, K, K");
+    assert batch == "Y = com.microsoft.MultiHeadAttention: axis 0 of K must be axis 0 of X, and it is not", batch;
+    let past = attended("float[2, 5, 4] K, float[2, 2, 1, 2] P", `X, K, K, "", "", "", P`);
+    assert past == "Y = com.microsoft.MultiHeadAttention: is given one of past_key and past_value, which go together", past;
+    let heads = attended("float[2, 5, 4] K, float[2, 1, 1, 2] P", `X, K, K, "", "", "", P, P`);
+    assert heads == "Y = com.microsoft.MultiHeadAttention: axis 1 of P must be 2, and it is not", heads;
+}
+
+test "an MRotaryEmbedding refuses sections that do not share a head's pairs" {
+    let turned = |attrs: String| refused(
+        `g (float[2, 2, 3, 8] X, int64[3, 2, 3] P, float[6, 4] C) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.MRotaryEmbedding <${attrs}> (X, P, C, C) }`,
+    );
+    let short = turned("mrope_section = [1, 1, 1]");
+    assert short == "Y = com.microsoft.MRotaryEmbedding: mrope_section [1, 1, 1] does not share the 4 pairs of a head", short;
+    let two = turned("mrope_section = [2, 2]");
+    assert two == "Y = com.microsoft.MRotaryEmbedding: mrope_section [2, 2] is not 3 counts", two;
+    let layout = turned("mrope_section = [2, 1, 1], mrope_layout = 2");
+    assert layout == "Y = com.microsoft.MRotaryEmbedding: mrope_layout 2 is neither 0 nor 1", layout;
+}
+
 test "a mix refuses an extent of 1 its streams would repeat" {
     let mixed = |inputs: String, node: String| refused(
         `g (float[2, 3, 4] X, float[2, 12] F, ${inputs}) => (float[?, ?] Y) { Y = com.microsoft.${node} }`,

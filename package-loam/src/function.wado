@@ -7,7 +7,8 @@ use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
 use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
-use { attention, contrib_rotary_embedding, rotary_embedding } from "./function/attention.wado";
+use { attention } from "./function/attention.wado";
+use { multi_head_attention, projected_attention } from "./function/contrib_attention.wado";
 use {
     activation,
     bit_shift,
@@ -103,6 +104,7 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
+use { contrib_rotary_embedding, multimodal_rotary_embedding, rotary_embedding } from "./function/rotary.wado";
 use { cosine_window, dft, mel_weight_matrix, stft } from "./function/signal.wado";
 use {
     average_pool,
@@ -362,6 +364,9 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftHyperConnectionPreMix, needed: 2, stretched: [], write: hyper_connection_pre_mix },
     Function { op: _::ComMicrosoftHyperConnectionPostMix, needed: 3, stretched: [], write: hyper_connection_post_mix },
     Function { op: _::ComMicrosoftRotaryEmbedding, needed: 4, stretched: [], write: contrib_rotary_embedding },
+    Function { op: _::ComMicrosoftMRotaryEmbedding, needed: 4, stretched: [], write: multimodal_rotary_embedding },
+    Function { op: _::ComMicrosoftAttention, needed: 2, stretched: [], write: projected_attention },
+    Function { op: _::ComMicrosoftMultiHeadAttention, needed: 1, stretched: [], write: multi_head_attention },
     Function { op: _::ComMicrosoftExpandDims, needed: 2, stretched: [], write: expand_dims },
     Function { op: _::ComMicrosoftRange, needed: 2, stretched: [], write: number_range },
     Function { op: _::ComMicrosoftUnfoldTensor, needed: 1, stretched: [], write: unfold_tensor },

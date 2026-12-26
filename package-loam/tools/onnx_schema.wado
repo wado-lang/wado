@@ -339,6 +339,8 @@ fn forms_of(text: &String, out: &mut List<Form>) {
 global DEFAULTS: List<[String, String, String]> = [
     // "If set, input B is already prepacked ... 0 (default): not prepacked."
     ["com.microsoft.MatMulNBits", "weight_prepacked", "0"],
+    // "0 (default) for Sectioned/Chunked layout"
+    ["com.microsoft.MRotaryEmbedding", "mrope_layout", "0"],
     // "Activation function to use. ... Default is relu"
     ["com.microsoft.QMoE", "activation_type", "relu"],
     // "Quantization type: 'int' for integer quantization (default), ..."
@@ -349,6 +351,7 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.QMoE", "swiglu_limit", "inf"],
     // Unstated: the features these switch on are off where they are absent,
     // as every case leaving them absent runs.
+    ["com.microsoft.Attention", "past_present_share_buffer", "0"],
     ["com.microsoft.GroupQueryAttention", "smooth_softmax", "0"],
     ["com.microsoft.QMoE", "use_sparse_mixer", "0"],
     ["com.microsoft.QMoE", "weights_prepacked", "0"],
