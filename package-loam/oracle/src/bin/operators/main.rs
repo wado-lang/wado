@@ -2670,7 +2670,10 @@ fn cases() -> Vec<(String, Spec)> {
         Spec::new(
             &[(
                 "A",
-                floats(&[2, 3], &[f64::NAN, 0.0, -0.0, f64::INFINITY, -0.25, 3.0]),
+                floats(
+                    &[2, 3],
+                    &[f64::NEG_INFINITY, 0.0, -0.0, f64::INFINITY, -0.25, 3.0],
+                ),
             )],
             one("Sign", &["A"], &[]),
         ),

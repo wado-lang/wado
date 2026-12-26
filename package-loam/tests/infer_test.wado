@@ -2576,6 +2576,13 @@ test "a branchwise or gated norm splits a row the run sizes" {
     assert y_axes(groups).unwrap().ends_with("=12");
 }
 
+test "a branchwise norm refuses a row its branches do not divide" {
+    let uneven = refused(
+        `g (float[2, 12] X) => (float[?, ?] Y) { Y = com.microsoft.BranchwiseRMSNorm <num_branches = 5> (X) }`,
+    );
+    assert uneven.ends_with("Reshape: 24 elements cannot take the shape [2, 5, 2]"), uneven;
+}
+
 test "a gate refuses operands its definition does not take" {
     let gated = |inputs: String, node: String| refused(
         `g (float[2, 3] X, float[2, 3] Z, ${inputs}) => (float[?, ?] Y) { ${node} }`,

@@ -36,6 +36,7 @@ internal fn gated_add(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let node = decomposed.node;
     let mut gate = node.inputs[2];
     if node.has_operand(3) {
+        decomposed.ranked(3, 2)?;
         decomposed.extent_is([3, 1], &Poly::constant(1))?;
         body.computes_in(ElementKind::F32);
         let projected = body.binary(_::MatMul, &body.cast(gate), &body.cast(node.inputs[3]));
@@ -79,7 +80,8 @@ internal fn branchwise_rms_norm(decomposed: &mut Decomposed, body: &mut Function
     body.computes_in(ElementKind::F32);
     let mut x = body.cast(given);
     if branches != 0 {
-        x = body.rows_split(&x, &body.binary(_::Div, &body.extents(&given, -1, null), &body.ints([branches])));
+        let count = body.ints([branches]);
+        x = body.row_split(&x, [count, body.share_of_row(&x, &count)]);
     }
     let mut y = body.rms_normalized(&x, &body.ints([-1]), epsilon);
     if node.has_operand(1) {
@@ -87,9 +89,9 @@ internal fn branchwise_rms_norm(decomposed: &mut Decomposed, body: &mut Function
         let shape = decomposed.extents_of(1)?;
         if shape.len() == 1 {
             let rows = decomposed.extents_of(0)?;
-            let as_long = shape[0].poly() == rows[rows.len() - 1].poly();
-            // One for every element of all branches, rather than of one.
-            if as_long == (branches != 0) {
+            let last = rows[rows.len() - 1].poly();
+            let every = if branches != 0 { Option::Some(last) } else { rows[rows.len() - 2].poly().try_mul(&last) };
+            if every matches { Some(e) && e == shape[0].poly() } {
                 scale = body.shaped(&scale, [body.extents(&x, -2, null)]);
             }
         }
@@ -120,7 +122,8 @@ internal fn gated_rms_norm(decomposed: &mut Decomposed, body: &mut FunctionBody)
             return Result::Err(`${node.site()}: activation ${other} is none of silu, swish and sigmoid`);
         },
     };
-    let groups = body.rows_split(&body.cast(given), &body.unary(_::Shape, &node.inputs[1]));
+    let length = body.unary(_::Shape, &node.inputs[1]);
+    let groups = body.row_split(&body.cast(given), [body.share_of_row(&given, &length), length]);
     let normalized = body.rms_normalized(&groups, &body.ints([-1]), epsilon);
     let scaled = body.binary(_::Mul, &normalized, &body.cast(node.inputs[1]));
     let rows = body.shaped(&scaled, [body.unary(_::Shape, &given)]);
