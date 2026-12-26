@@ -1,0 +1,1532 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use AttentionGraph from "../Attention.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionCase {
+}
+
+impl OperatorCase for AttentionCase {
+    fn oracle() -> String {
+        return #include_str("../Attention.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionGraph::Model::new(AttentionGraph::Params::embedded(backend));
+        return Computed::floats(AttentionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionGraph::Params::embedded(cpu);
+        let output = AttentionGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionScaledGraph from "../AttentionScaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionScaledCase {
+}
+
+impl OperatorCase for AttentionScaledCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionScaled.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionScaledGraph::Model::new(AttentionScaledGraph::Params::embedded(backend));
+        return Computed::floats(AttentionScaledGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionScaledGraph::Params::embedded(cpu);
+        let output = AttentionScaledGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionSoftcapGraph from "../AttentionSoftcap.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionSoftcapCase {
+}
+
+impl OperatorCase for AttentionSoftcapCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionSoftcap.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionSoftcapGraph::Model::new(AttentionSoftcapGraph::Params::embedded(backend));
+        return Computed::floats(AttentionSoftcapGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionSoftcapGraph::Params::embedded(cpu);
+        let output = AttentionSoftcapGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionSoftmaxPrecisionGraph from "../AttentionSoftmaxPrecision.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionSoftmaxPrecisionCase {
+}
+
+impl OperatorCase for AttentionSoftmaxPrecisionCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionSoftmaxPrecision.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionSoftmaxPrecisionGraph::Model::new(AttentionSoftmaxPrecisionGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(AttentionSoftmaxPrecisionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionSoftmaxPrecisionGraph::Params::embedded(cpu);
+        let output = AttentionSoftmaxPrecisionGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionPackedGraph from "../AttentionPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionPackedCase {
+}
+
+impl OperatorCase for AttentionPackedCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionPackedGraph::Model::new(AttentionPackedGraph::Params::embedded(backend));
+        return Computed::floats(AttentionPackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionPackedGraph::Params::embedded(cpu);
+        let output = AttentionPackedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionGroupedGraph from "../AttentionGrouped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionGroupedCase {
+}
+
+impl OperatorCase for AttentionGroupedCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionGrouped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionGroupedGraph::Model::new(AttentionGroupedGraph::Params::embedded(backend));
+        return Computed::floats(AttentionGroupedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionGroupedGraph::Params::embedded(cpu);
+        let output = AttentionGroupedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionMultiQueryGraph from "../AttentionMultiQuery.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionMultiQueryCase {
+}
+
+impl OperatorCase for AttentionMultiQueryCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionMultiQuery.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionMultiQueryGraph::Model::new(AttentionMultiQueryGraph::Params::embedded(backend));
+        return Computed::floats(AttentionMultiQueryGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionMultiQueryGraph::Params::embedded(cpu);
+        let output = AttentionMultiQueryGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionF16Graph from "../AttentionF16.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionF16Case {
+}
+
+impl OperatorCase for AttentionF16Case {
+    fn oracle() -> String {
+        return #include_str("../AttentionF16.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionF16Graph::Model::new(AttentionF16Graph::Params::embedded(backend));
+        return Computed::floats(AttentionF16Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionF16Graph::Params::embedded(cpu);
+        let output = AttentionF16Graph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionCausalGraph from "../AttentionCausal.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionCausalCase {
+}
+
+impl OperatorCase for AttentionCausalCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionCausal.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionCausalGraph::Model::new(AttentionCausalGraph::Params::embedded(backend));
+        return Computed::floats(AttentionCausalGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionCausalGraph::Params::embedded(cpu);
+        let output = AttentionCausalGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionMaskGraph from "../AttentionMask.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionMaskCase {
+}
+
+impl OperatorCase for AttentionMaskCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionMask.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionMaskGraph::Model::new(AttentionMaskGraph::Params::embedded(backend));
+        return Computed::floats(AttentionMaskGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionMaskGraph::Params::embedded(cpu);
+        let output = AttentionMaskGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionMaskCausalGraph from "../AttentionMaskCausal.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionMaskCausalCase {
+}
+
+impl OperatorCase for AttentionMaskCausalCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionMaskCausal.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionMaskCausalGraph::Model::new(AttentionMaskCausalGraph::Params::embedded(backend));
+        return Computed::floats(AttentionMaskCausalGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionMaskCausalGraph::Params::embedded(cpu);
+        let output = AttentionMaskCausalGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionBiasGraph from "../AttentionBias.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionBiasCase {
+}
+
+impl OperatorCase for AttentionBiasCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionBias.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionBiasGraph::Model::new(AttentionBiasGraph::Params::embedded(backend));
+        return Computed::floats(AttentionBiasGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionBiasGraph::Params::embedded(cpu);
+        let output = AttentionBiasGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionScoresRawGraph from "../AttentionScoresRaw.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionScoresRawCase {
+}
+
+impl OperatorCase for AttentionScoresRawCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionScoresRaw.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionScoresRawGraph::Model::new(AttentionScoresRawGraph::Params::embedded(backend));
+        return Computed::floats(AttentionScoresRawGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionScoresRawGraph::Params::embedded(cpu);
+        let output = AttentionScoresRawGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionScoresCappedGraph from "../AttentionScoresCapped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionScoresCappedCase {
+}
+
+impl OperatorCase for AttentionScoresCappedCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionScoresCapped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionScoresCappedGraph::Model::new(AttentionScoresCappedGraph::Params::embedded(backend));
+        return Computed::floats(AttentionScoresCappedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionScoresCappedGraph::Params::embedded(cpu);
+        let output = AttentionScoresCappedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionScoresSoftmaxGraph from "../AttentionScoresSoftmax.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionScoresSoftmaxCase {
+}
+
+impl OperatorCase for AttentionScoresSoftmaxCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionScoresSoftmax.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionScoresSoftmaxGraph::Model::new(AttentionScoresSoftmaxGraph::Params::embedded(backend));
+        return Computed::floats(AttentionScoresSoftmaxGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionScoresSoftmaxGraph::Params::embedded(cpu);
+        let output = AttentionScoresSoftmaxGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionScoresBiasedGraph from "../AttentionScoresBiased.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionScoresBiasedCase {
+}
+
+impl OperatorCase for AttentionScoresBiasedCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionScoresBiased.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionScoresBiasedGraph::Model::new(AttentionScoresBiasedGraph::Params::embedded(backend));
+        return Computed::floats(AttentionScoresBiasedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionScoresBiasedGraph::Params::embedded(cpu);
+        let output = AttentionScoresBiasedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionShortMaskGraph from "../AttentionShortMask.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionShortMaskCase {
+}
+
+impl OperatorCase for AttentionShortMaskCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionShortMask.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionShortMaskGraph::Model::new(AttentionShortMaskGraph::Params::embedded(backend));
+        return Computed::floats(AttentionShortMaskGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionShortMaskGraph::Params::embedded(cpu);
+        let output = AttentionShortMaskGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionPaddedGraph from "../AttentionPadded.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionPaddedCase {
+}
+
+impl OperatorCase for AttentionPaddedCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionPadded.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionPaddedGraph::Model::new(AttentionPaddedGraph::Params::embedded(backend));
+        return Computed::floats(AttentionPaddedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionPaddedGraph::Params::embedded(cpu);
+        let output = AttentionPaddedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionPaddedCausalGraph from "../AttentionPaddedCausal.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionPaddedCausalCase {
+}
+
+impl OperatorCase for AttentionPaddedCausalCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionPaddedCausal.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionPaddedCausalGraph::Model::new(AttentionPaddedCausalGraph::Params::embedded(backend));
+        return Computed::floats(AttentionPaddedCausalGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionPaddedCausalGraph::Params::embedded(cpu);
+        let output = AttentionPaddedCausalGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionWindowGraph from "../AttentionWindow.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionWindowCase {
+}
+
+impl OperatorCase for AttentionWindowCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionWindow.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionWindowGraph::Model::new(AttentionWindowGraph::Params::embedded(backend));
+        return Computed::floats(AttentionWindowGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionWindowGraph::Params::embedded(cpu);
+        let output = AttentionWindowGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionWindowLeftGraph from "../AttentionWindowLeft.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionWindowLeftCase {
+}
+
+impl OperatorCase for AttentionWindowLeftCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionWindowLeft.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionWindowLeftGraph::Model::new(AttentionWindowLeftGraph::Params::embedded(backend));
+        return Computed::floats(AttentionWindowLeftGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionWindowLeftGraph::Params::embedded(cpu);
+        let output = AttentionWindowLeftGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionPastGraph from "../AttentionPast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionPastCase {
+}
+
+impl OperatorCase for AttentionPastCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionPast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionPastGraph::Model::new(AttentionPastGraph::Params::embedded(backend));
+        return Computed::floats(AttentionPastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionPastGraph::Params::embedded(cpu);
+        let output = AttentionPastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionPresentKeyGraph from "../AttentionPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionPresentKeyCase {
+}
+
+impl OperatorCase for AttentionPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionPresentKeyGraph::Model::new(AttentionPresentKeyGraph::Params::embedded(backend));
+        return Computed::floats(AttentionPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionPresentKeyGraph::Params::embedded(cpu);
+        let output = AttentionPresentKeyGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionPresentValueGraph from "../AttentionPresentValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionPresentValueCase {
+}
+
+impl OperatorCase for AttentionPresentValueCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionPresentValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionPresentValueGraph::Model::new(AttentionPresentValueGraph::Params::embedded(backend));
+        return Computed::floats(AttentionPresentValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionPresentValueGraph::Params::embedded(cpu);
+        let output = AttentionPresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RotaryEmbeddingGraph from "../RotaryEmbedding.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RotaryEmbeddingCase {
+}
+
+impl OperatorCase for RotaryEmbeddingCase {
+    fn oracle() -> String {
+        return #include_str("../RotaryEmbedding.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RotaryEmbeddingGraph::Model::new(RotaryEmbeddingGraph::Params::embedded(backend));
+        return Computed::floats(RotaryEmbeddingGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RotaryEmbeddingGraph::Params::embedded(cpu);
+        let output = RotaryEmbeddingGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RotaryEmbeddingInterleavedGraph from "../RotaryEmbeddingInterleaved.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RotaryEmbeddingInterleavedCase {
+}
+
+impl OperatorCase for RotaryEmbeddingInterleavedCase {
+    fn oracle() -> String {
+        return #include_str("../RotaryEmbeddingInterleaved.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RotaryEmbeddingInterleavedGraph::Model::new(RotaryEmbeddingInterleavedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(RotaryEmbeddingInterleavedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RotaryEmbeddingInterleavedGraph::Params::embedded(cpu);
+        let output = RotaryEmbeddingInterleavedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RotaryEmbeddingPartialGraph from "../RotaryEmbeddingPartial.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RotaryEmbeddingPartialCase {
+}
+
+impl OperatorCase for RotaryEmbeddingPartialCase {
+    fn oracle() -> String {
+        return #include_str("../RotaryEmbeddingPartial.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RotaryEmbeddingPartialGraph::Model::new(RotaryEmbeddingPartialGraph::Params::embedded(backend));
+        return Computed::floats(RotaryEmbeddingPartialGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RotaryEmbeddingPartialGraph::Params::embedded(cpu);
+        let output = RotaryEmbeddingPartialGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RotaryEmbeddingPackedGraph from "../RotaryEmbeddingPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RotaryEmbeddingPackedCase {
+}
+
+impl OperatorCase for RotaryEmbeddingPackedCase {
+    fn oracle() -> String {
+        return #include_str("../RotaryEmbeddingPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RotaryEmbeddingPackedGraph::Model::new(RotaryEmbeddingPackedGraph::Params::embedded(backend));
+        return Computed::floats(RotaryEmbeddingPackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RotaryEmbeddingPackedGraph::Params::embedded(cpu);
+        let output = RotaryEmbeddingPackedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RotaryEmbeddingPackedPartialGraph from "../RotaryEmbeddingPackedPartial.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RotaryEmbeddingPackedPartialCase {
+}
+
+impl OperatorCase for RotaryEmbeddingPackedPartialCase {
+    fn oracle() -> String {
+        return #include_str("../RotaryEmbeddingPackedPartial.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RotaryEmbeddingPackedPartialGraph::Model::new(
+            RotaryEmbeddingPackedPartialGraph::Params::embedded(backend),
+        );
+        return Computed::floats(RotaryEmbeddingPackedPartialGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RotaryEmbeddingPackedPartialGraph::Params::embedded(cpu);
+        let output = RotaryEmbeddingPackedPartialGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RotaryEmbeddingPlacedGraph from "../RotaryEmbeddingPlaced.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RotaryEmbeddingPlacedCase {
+}
+
+impl OperatorCase for RotaryEmbeddingPlacedCase {
+    fn oracle() -> String {
+        return #include_str("../RotaryEmbeddingPlaced.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RotaryEmbeddingPlacedGraph::Model::new(RotaryEmbeddingPlacedGraph::Params::embedded(backend));
+        return Computed::floats(RotaryEmbeddingPlacedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RotaryEmbeddingPlacedGraph::Params::embedded(cpu);
+        let output = RotaryEmbeddingPlacedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryGraph from "../ContribRotary.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryCase {
+}
+
+impl OperatorCase for ContribRotaryCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotary.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryGraph::Model::new(ContribRotaryGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryGraph::Params::embedded(cpu);
+        let output = ContribRotaryGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryStartGraph from "../ContribRotaryStart.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryStartCase {
+}
+
+impl OperatorCase for ContribRotaryStartCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryStart.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryStartGraph::Model::new(ContribRotaryStartGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryStartGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryStartGraph::Params::embedded(cpu);
+        let output = ContribRotaryStartGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryPackedGraph from "../ContribRotaryPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryPackedCase {
+}
+
+impl OperatorCase for ContribRotaryPackedCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryPackedGraph::Model::new(ContribRotaryPackedGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryPackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryPackedGraph::Params::embedded(cpu);
+        let output = ContribRotaryPackedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryPackedPartialGraph from "../ContribRotaryPackedPartial.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryPackedPartialCase {
+}
+
+impl OperatorCase for ContribRotaryPackedPartialCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryPackedPartial.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryPackedPartialGraph::Model::new(ContribRotaryPackedPartialGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribRotaryPackedPartialGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryPackedPartialGraph::Params::embedded(cpu);
+        let output = ContribRotaryPackedPartialGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryScaleGraph from "../ContribRotaryScale.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryScaleCase {
+}
+
+impl OperatorCase for ContribRotaryScaleCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryScale.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryScaleGraph::Model::new(ContribRotaryScaleGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryScaleGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryScaleGraph::Params::embedded(cpu);
+        let output = ContribRotaryScaleGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryRaggedGraph from "../ContribRotaryRagged.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryRaggedCase {
+}
+
+impl OperatorCase for ContribRotaryRaggedCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryRagged.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryRaggedGraph::Model::new(ContribRotaryRaggedGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryRaggedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryRaggedGraph::Params::embedded(cpu);
+        let output = ContribRotaryRaggedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryHalfGraph from "../ContribRotaryHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryHalfCase {
+}
+
+impl OperatorCase for ContribRotaryHalfCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryHalfGraph::Model::new(ContribRotaryHalfGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryHalfGraph::Params::embedded(cpu);
+        let output = ContribRotaryHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}

@@ -323,7 +323,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -732,7 +732,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"(handle, dat
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -952,6 +952,15 @@ fn "closure/./effect_handler_open_method_install.wado/$closure_wrapper_0"($env, 
 
 fn "closure/./effect_handler_open_method_install.wado/$closure_wrapper_1"($env, $p_0) {
     "./effect_handler_open_method_install.wado/./effect_handler_open_method_install.wado/$Closure_1::$call"(ref.cast "./effect_handler_open_method_install.wado//$Closure_1"($env), $p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effect_handler_open_method_install.wado//$Dispatch_./effect_handler_open_method_install.wado/Sink";
+    saved0 = global:./effect_handler_open_method_install.wado::$effect_./effect_handler_open_method_install.wado/Sink;
+    global:./effect_handler_open_method_install.wado::$effect_./effect_handler_open_method_install.wado/Sink = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effect_handler_open_method_install.wado::$effect_./effect_handler_open_method_install.wado/Sink = saved0;
+    return p0;
 }
 
 export fn "./effect_handler_open_method_install.wado/$cm_export__run" as "run"

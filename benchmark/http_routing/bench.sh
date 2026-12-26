@@ -126,6 +126,13 @@ if [ ${#SERVER_KEYS[@]} -eq 0 ]; then
   exit 1
 fi
 
+case " ${SERVER_KEYS[*]} " in
+  *" wado "*)
+    echo "=== Recording app.wado's profile ==="
+    WADO_BIN="$WADO_BIN" ../../tools/record-profile.sh app.wado
+    ;;
+esac
+
 server_name() {
   case "$1" in
     wado) echo "Wado (wado serve)" ;;

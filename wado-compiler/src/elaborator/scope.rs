@@ -4,7 +4,6 @@
 //! helpers in this file — every entry has exactly one panic-safe restore
 //! path (WEP 2026-05-26).
 
-use std::borrow::Borrow;
 use std::cell::RefCell;
 use std::hash::Hash;
 use std::mem::DropGuard;
@@ -18,11 +17,11 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::tir::{ResolvedType, TraitRef, TypeId, TypeParamId};
 use crate::trait_solver::param_runs;
-use crate::type_table::{DeclaredBound, DeclaredParam, TypeTable};
+use crate::type_table::{DeclaredBound, DeclaredMember, DeclaredParam, TypeTable};
 
 use super::coercion::PendingLiterals;
 use super::sem::decls::PendingBounds;
-use super::trait_env::{InheritedBound, ViaClause, written_binder};
+use super::trait_env::written_binder;
 use super::trait_query::SelfBinding;
 use super::type_resolution::ParamSpace;
 use super::types::TypeError;
@@ -195,15 +194,6 @@ impl BinderInScope {
         }
     }
 
-    /// Whether a site's argument is bound here, for a parameter declared
-    /// elsewhere.
-    fn stands_in(&self) -> bool {
-        match self.origin {
-            BinderOrigin::ArgForItem(_) | BinderOrigin::ArgForFamily(_) => true,
-            BinderOrigin::Undeclared | BinderOrigin::Written(_) => false,
-        }
-    }
-
     /// A name in scope that no parameter declares.
     pub(super) fn undeclared(index: u32, type_id: TypeId) -> Self {
         Self {
@@ -262,47 +252,6 @@ pub(super) struct FrameBinder<'a> {
     pub(super) type_id: TypeId,
     pub(super) is_affine: bool,
     pub(super) bounds: Vec<&'a ScopedBound>,
-}
-
-/// A bound a frame carries, with the chain it came through when it was reached
-/// through a supertrait clause rather than written here.
-///
-/// `inherited` names the trait the written bound resolved to and the clauses
-/// from there down to the one that declared `bound`. `bound`'s own types are
-/// written in that last trait's parameter space, so a reader resolves them
-/// through the chain instead of reading them here (WEP-2026-08-12).
-#[derive(Clone)]
-pub(super) struct ElaboratedBound {
-    pub(super) bound: ast::TraitBound,
-    pub(super) inherited: Option<(DefId, Vec<ViaClause>)>,
-    /// Whose `Self` this bound's written types mean.
-    pub(super) self_type: BoundSelf,
-    /// The [`ScopedBound::space`] of the bound this was reached from.
-    pub(super) space: ParamSpace,
-}
-
-/// Whose `Self` a bound's written types mean. The two cases are not the same
-/// type, so a reader that supplies one for the other resolves a projection off
-/// the wrong receiver (#2112).
-#[derive(Clone, Copy, Debug)]
-pub(super) enum BoundSelf {
-    /// The frame that wrote the bound; `None` where that frame binds no `Self`.
-    Frame(Option<SelfBinding>),
-    /// The type being bounded, as the trait that wrote the bound sees it. A
-    /// supertrait clause and a declared parameter default are both written in
-    /// a trait's own space, where `Self` is whichever type the bound is
-    /// standing on, and `Self::Item` is that trait's `Item`.
-    Bounded { writer: DefId },
-}
-
-impl BoundSelf {
-    /// The `Self` to resolve under, for a bound standing on `bounded`.
-    pub(super) fn at(self, bounded: TypeId) -> Option<SelfBinding> {
-        match self {
-            Self::Frame(binding) => binding,
-            Self::Bounded { writer } => Some(SelfBinding::of_static(bounded, Some(writer))),
-        }
-    }
 }
 
 /// What `Self::X` names in a frame: the bindings resolved so far, and the
@@ -368,12 +317,6 @@ pub(super) struct ScopedBound {
     /// What `Self` meant where the bound was written. `None` in a frame that
     /// binds none, where a `Self`-rooted spelling is rejected at the declaration.
     pub(super) self_binding: Option<SelfBinding>,
-    /// Names the bound's written types read that the frame reading it does
-    /// not bind: on a projection's declared bound, its trait's and its
-    /// family's parameters, at the arguments the projection gives them. Bound
-    /// for the bound's own types alone ([`Elaborator::in_bound_frame`]), so a
-    /// frame's parameter of the same name is untouched elsewhere.
-    pub(super) space: ParamSpace,
     /// The bound as types, which is how the solver reads it. `None` until the
     /// frame carrying it is complete ([`Elaborator::resolve_frame_bounds`]),
     /// and for one naming no trait, which is reported where it is written.
@@ -385,14 +328,8 @@ impl ScopedBound {
         Self {
             bound,
             self_binding,
-            space: ParamSpace::new(),
             resolved: None,
         }
-    }
-
-    /// This bound with its written types read in `space`.
-    pub(super) fn in_space(self, space: ParamSpace) -> Self {
-        Self { space, ..self }
     }
 
     /// What `param` declares, pinned to one frame's `Self`. An `fn` bound is left
@@ -415,18 +352,6 @@ impl ScopedBound {
             .cloned()
             .map(|bound| Self::new(bound, self_binding))
             .collect()
-    }
-
-    /// Whose `Self` this bound's written types mean. A bound written at a frame
-    /// means that frame, never the type it is standing on.
-    pub(super) fn scope(&self) -> BoundSelf {
-        BoundSelf::Frame(self.self_binding)
-    }
-}
-
-impl Borrow<ast::TraitBound> for ScopedBound {
-    fn borrow(&self) -> &ast::TraitBound {
-        &self.bound
     }
 }
 
@@ -453,19 +378,6 @@ pub(super) struct TraitParamFromImpl<'p, 'a, A> {
     /// The slot the parameter occupies in the trait's own numbering, counted
     /// from 1 since slot 0 is the trait's `Self`.
     pub(super) slot: u32,
-}
-
-impl<'a> TraitParamFromImpl<'_, 'a, ast::Type> {
-    /// What the site wrote for the parameter, a pack's run as one tuple.
-    pub(super) fn written(&self) -> Option<std::borrow::Cow<'a, ast::Type>> {
-        match self.arg {
-            Some(arg) => Some(std::borrow::Cow::Borrowed(arg)),
-            None if self.param.is_pack => {
-                Some(std::borrow::Cow::Owned(ast::Type::Tuple(self.run.to_vec())))
-            }
-            None => None,
-        }
-    }
 }
 
 impl TraitParamFromImpl<'_, '_, TypeId> {
@@ -602,12 +514,6 @@ impl TraitContext {
     pub(super) fn binder_declared_by(&self, decl: ast::AstId) -> Option<&BinderInScope> {
         self.every_binder()
             .find(|binder| binder.is_written_at(decl))
-    }
-
-    /// Whether every binder is the frame's own, none standing for a parameter
-    /// at a site's argument.
-    pub(super) fn stands_on_its_own(&self) -> bool {
-        !self.every_binder().any(BinderInScope::stands_in)
     }
 
     /// The binder whose type is `type_id`, shadowed or not.
@@ -886,17 +792,18 @@ pub(super) struct Scope {
     /// The impl bindings being resolved right now, since two may name each
     /// other.
     pub(super) impl_binding_stack: IndexSet<(ast::AstId, String)>,
-    /// The binders whose bound closure is being built right now, since
-    /// `T: Uses<T::Item>` asks for it again while it is built.
-    pub(super) bound_closure_stack: IndexSet<TypeId>,
-    /// The bounds, by the type they bound and the trait they name, whose
-    /// arguments are being read right now, since `T: Conv<T::Out>` asks for
-    /// them again while they are read.
-    pub(super) bound_args_stack: IndexSet<(TypeId, DefId)>,
-    /// The bounds being resolved ([`Elaborator::resolve_frame_bounds`]), by
-    /// the type each holds of and where it is written: a bound naming its own
-    /// family enters that family's frame again.
-    pub(super) resolving_bounds: IndexSet<(TypeId, ast::AstId)>,
+    /// The projections, by base, trait, its arguments and associated type,
+    /// whose binding the bounds are being asked for right now, since two may
+    /// each be pinned to the other (`I: Src<Item = J::Item>, J: Src<Item =
+    /// I::Item>`).
+    pub(super) frame_projection_stack: IndexSet<(TypeId, DefId, Option<Vec<TypeId>>, String)>,
+    /// The bounds, by where each is written, whose arguments are being
+    /// resolved right now, since `T: Conv<T::Out>` asks for them again.
+    pub(super) bound_args_stack: IndexSet<ast::AstId>,
+    /// The bounds, by where each is written, whose associated types are being
+    /// resolved right now, since `T: Pair<A = T::B, B = T::A>` asks for them
+    /// again.
+    pub(super) bound_members_stack: IndexSet<ast::AstId>,
     /// The projections, by base and associated type, being checked for
     /// ambiguity right now, since telling two bounds apart reads arguments
     /// that may project the same name.
@@ -1135,9 +1042,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn set_self_binding(&mut self, binding: SelfBinding) {
         self.annotate_ctx.trait_ctx.assoc_type_bindings.clear();
         self.annotate_ctx.trait_ctx.self_trait = binding.declaring_trait;
-        self.annotate_ctx.trait_ctx.self_trait_args = binding
-            .trait_args_in(&(*self.tysys.type_table).borrow())
-            .unwrap_or_default();
+        self.annotate_ctx.trait_ctx.self_trait_args.clear();
         self.annotate_ctx.trait_ctx.self_type = Some(binding.type_id);
         self.annotate_ctx.trait_ctx.abstract_selections = None;
     }
@@ -1169,16 +1074,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     ) -> R {
         let saved = self.annotate_ctx.take_self_frame();
         self.set_self_binding(binding);
-        // `Self` bound again to the instance the frame stood on, an impl
-        // reading a clause it owes, keeps what that impl binds.
-        let trait_ctx = &mut self.annotate_ctx.trait_ctx;
-        if binding.trait_args.is_some()
-            && saved.self_type == trait_ctx.self_type
-            && saved.self_trait == trait_ctx.self_trait
-            && saved.self_trait_args == trait_ctx.self_trait_args
-        {
-            trait_ctx.assoc_type_bindings = saved.assoc_type_bindings.clone();
-        }
         let mut bound = DropGuard::new(self, |e| e.annotate_ctx.restore_self_frame(saved));
         body(&mut bound)
     }
@@ -1205,94 +1100,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
         util::replaced(self, |e| &mut e.annotate_ctx.resolving_home, module, body).0
-    }
-
-    /// `bounds` expanded to include every bound's supertraits, so a declared
-    /// `T: Ord` also demands `Eq`. One declaration stays one bound however
-    /// spelled, so an alias never competes with its original.
-    pub(super) fn elaborate_bounds(&self, bounds: &[ScopedBound]) -> Vec<ElaboratedBound> {
-        // Each entry carries the declaration it merged on, so a bound that has
-        // none — a `fn(..)` bound — cannot shift the ones after it.
-        let mut out: Vec<(ElaboratedBound, Option<DefId>)> = Vec::with_capacity(bounds.len());
-        for scoped in bounds {
-            let bound = &scoped.bound;
-            self.merge_bound(&mut out, bound, None, scoped.scope(), &scoped.space);
-            if !bound.names_a_trait() {
-                continue;
-            }
-            let Some(root) = self.trait_decl_of(bound) else {
-                continue;
-            };
-            for inherited in self.supertraits_of(root) {
-                // A supertrait clause is written in the declaring trait's own
-                // space, not in the frame that wrote the bound reaching it.
-                self.merge_bound(
-                    &mut out,
-                    &inherited.bound,
-                    Some((root, inherited.via.clone())),
-                    BoundSelf::Bounded {
-                        writer: inherited.writer(root),
-                    },
-                    &scoped.space,
-                );
-            }
-        }
-        out.into_iter().map(|(bound, _)| bound).collect()
-    }
-
-    /// Add `bound` unless the list already holds its declaration, in which case
-    /// the merged bound carries what either spelling wrote — `T: Iterator +
-    /// Iterator<Item = i32>` is one bound, and it carries the associated type.
-    ///
-    /// A `fn(..)` bound names no trait, so it has no declaration to merge on
-    /// and falls back to merging on its own site: two bounds written at two
-    /// sites stay two bounds, and only a bound repeated at one site merges.
-    fn merge_bound(
-        &self,
-        out: &mut Vec<(ElaboratedBound, Option<DefId>)>,
-        bound: &ast::TraitBound,
-        inherited: Option<(DefId, Vec<ViaClause>)>,
-        self_type: BoundSelf,
-        space: &ParamSpace,
-    ) {
-        let entry = || ElaboratedBound {
-            bound: bound.clone(),
-            inherited: inherited.clone(),
-            self_type,
-            space: space.clone(),
-        };
-        if !bound.names_a_trait() {
-            if !out.iter().any(|(b, _)| b.bound.id == bound.id) {
-                out.push((entry(), None));
-            }
-            return;
-        }
-        let decl = self.trait_decl_of(bound);
-        // A bound that names no declaration falls back to its spelling, so an
-        // erroring program still reports one bound rather than one per mention.
-        // Only bounds that both write nothing are one bound. A written argument
-        // names an instantiation, and a bare bound names the declared default,
-        // so `Pick + Pick<String>` and `Add<String> + Add<StrSlice>` each ask for
-        // two impls. A repeat costs a second diagnostic and nothing else.
-        let mergeable = |b: &ast::TraitBound| b.type_args.is_empty() && bound.type_args.is_empty();
-        let duplicate = match decl {
-            Some(decl) => out
-                .iter_mut()
-                .find(|(b, d)| *d == Some(decl) && mergeable(&b.bound)),
-            None => out.iter_mut().find(|(b, d)| {
-                d.is_none() && b.bound.written_name() == bound.written_name() && mergeable(&b.bound)
-            }),
-        };
-        if let Some((existing, _)) = duplicate {
-            existing.bound.absorb_members(bound);
-            return;
-        }
-        out.push((entry(), decl));
-    }
-
-    /// The transitive supertraits of trait `decl`.
-    fn supertraits_of(&self, decl: DefId) -> &[InheritedBound] {
-        self.tysys.trait_env.supertrait_closure(&decl)
     }
 
     /// The parameters the enclosing generic scope owns: a slot bound to one of
@@ -1377,21 +1184,30 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn resolve_frame_bounds(&mut self) {
         for (by, scoped) in self.annotate_ctx.trait_ctx.unresolved_bounds() {
             let site = scoped.bound.id;
-            // The frame a bound's own family enters again numbers its binders
-            // anew, so the walk is told by the type.
-            let resolved = self.unless_on_walk(
-                |scope| &mut scope.resolving_bounds,
-                (by.type_id, site),
-                |e| {
-                    e.in_bound_frame(&scoped, &ParamSpace::new(), |e| {
-                        e.declared_bound(&scoped.bound)
-                    })
-                },
-            );
-            if let Some(resolved) = resolved {
+            // A bound naming its own family enters that family's frame again,
+            // whose reading of the bound leaves out what is still being read.
+            if self.is_reading_bound(site) {
+                continue;
+            }
+            if let Some(resolved) = self.bound_where_written(&scoped) {
                 (self.annotate_ctx.trait_ctx).give_resolved(by, site, &resolved);
             }
         }
+    }
+
+    /// `scoped` as types: what its frame resolved it to, or, asked for while
+    /// the frame is yet to resolve it, a reading of its own. Resolving one
+    /// bound asks for another in `T: Uses<T::Item> + Iterator<Item = i32>`.
+    pub(super) fn resolved_bound(&mut self, scoped: ScopedBound) -> Option<DeclaredBound> {
+        match scoped.resolved {
+            Some(resolved) => Some(resolved),
+            None => self.rereading_bound(|e| e.bound_where_written(&scoped)),
+        }
+    }
+
+    /// `scoped` resolved in this frame, under the `Self` it was written with.
+    fn bound_where_written(&mut self, scoped: &ScopedBound) -> Option<DeclaredBound> {
+        self.under_self_binding(scoped.self_binding, |e| e.declared_bound(&scoped.bound))
     }
 
     /// Record what each of `params` is declared to be bounded by, which
@@ -1416,10 +1232,59 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// `bound` resolved in this frame: the trait at the arguments it writes,
     /// and what it says of the trait's associated types. `None` for a bound
     /// naming no trait, which is reported where it is written.
+    ///
+    /// Its types may ask what it says while they are resolved. Inside one of
+    /// its arguments (`T: Conv<T::Out>`) it names the trait at arguments naming
+    /// no type, and inside what it says of an associated type
+    /// (`T: Pair<A = T::B, B = i32>`) it says nothing of any.
     pub(super) fn declared_bound(&mut self, bound: &ast::TraitBound) -> Option<DeclaredBound> {
-        let trait_ = self.trait_ref_of(bound)?;
+        if !bound.names_a_trait() {
+            return None;
+        }
+        let decl = self.tysys.resolutions.bound_decl(bound)?;
+        let args = self
+            .unless_on_walk(
+                |scope| &mut scope.bound_args_stack,
+                bound.id,
+                |e| {
+                    Some(
+                        (bound.type_args.iter())
+                            .map(|arg| e.resolve_type(arg))
+                            .collect(),
+                    )
+                },
+            )
+            .unwrap_or_else(|| vec![TypeTable::UNKNOWN; bound.type_args.len()]);
+        let members = self
+            .unless_on_walk(
+                |scope| &mut scope.bound_members_stack,
+                bound.id,
+                |e| Some(e.declared_members(decl, bound)),
+            )
+            .unwrap_or_default();
+        Some(DeclaredBound {
+            trait_: TraitRef::new(decl, args),
+            site: bound.id,
+            written: bound.written_name(),
+            members,
+        })
+    }
+
+    /// Whether `site`'s bound is being resolved, so a reading of it here says
+    /// less than the bound does ([`Self::declared_bound`]).
+    pub(super) fn is_reading_bound(&self, site: ast::AstId) -> bool {
+        self.annotate_ctx.bound_args_stack.contains(&site)
+            || self.annotate_ctx.bound_members_stack.contains(&site)
+    }
+
+    /// What `bound`, on `trait_`, says of the trait's associated types.
+    fn declared_members(
+        &mut self,
+        trait_: DefId,
+        bound: &ast::TraitBound,
+    ) -> Vec<DeclaredMember<TypeId, DeclaredBound>> {
         let trait_env = Arc::clone(&self.tysys.trait_env);
-        let members = (trait_env.asked_members(&trait_.decl, bound).iter())
+        (trait_env.asked_members(&trait_, bound).iter())
             .map(|member| {
                 member.read_in(
                     self,
@@ -1427,12 +1292,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     |e, bound| e.declared_bound(bound),
                 )
             })
-            .collect();
-        Some(DeclaredBound {
-            trait_,
-            written: bound.written_name(),
-            members,
-        })
+            .collect()
     }
 
     /// What `Self` means at this frame: the type it stands for and the trait

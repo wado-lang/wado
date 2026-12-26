@@ -1,0 +1,41 @@
+// A call argument settles a `_` of a trait taking a pack, wherever the pack
+// puts the argument it reads.
+
+trait Lead<A, ..R> with () { fn lead(a: A) -> i32; }
+trait Trail<..R, Z> with () { fn trail(z: Z) -> i32; }
+trait Run<A, ..R> with () { fn run_of(a: A, r: [..R]) -> i32; }
+trait Marked with () {}
+
+struct Wrap<T> { v: T }
+struct M {}
+struct S {}
+
+impl Marked for M {}
+
+impl<T> Lead<T, u8> for Wrap<T> { fn lead(_a: T) -> i32 { return 1; } }
+impl<T: Marked> Lead<List<u8>, u8> for T { fn lead(_a: List<u8>) -> i32 { return 2; } }
+impl<T> Trail<u8, bool, T> for Wrap<T> { fn trail(_z: T) -> i32 { return 3; } }
+impl<T> Run<i32, T, bool> for Wrap<T> { fn run_of(_a: i32, _r: [T, bool]) -> i32 { return 4; } }
+
+impl Lead<i32, u8> for S { fn lead(_a: i32) -> i32 { return 5; } }
+impl Lead<String, u8> for S { fn lead(_a: String) -> i32 { return 6; } }
+impl Run<i32, u8> for S { fn run_of(_a: i32, _r: [u8]) -> i32 { return 7; } }
+impl Run<i32, u8, bool> for S { fn run_of(_a: i32, _r: [u8, bool]) -> i32 { return 8; } }
+
+export fn run() {
+    let bytes: List<u8> = [1];
+    let n: i32 = 5;
+    assert Lead::<_, u8, Self = Wrap<i32>>::lead(5) == 1;
+    assert Lead::<_, u8, Self = M>::lead(bytes) == 2;
+    assert Trail::<u8, bool, _, Self = Wrap<i32>>::trail(5) == 3;
+    assert Run::<i32, _, bool, Self = Wrap<u8>>::run_of(5, [7, true]) == 4;
+
+    // The one impl of several the arguments select, its pack's width included.
+    assert Lead::<_, u8, Self = S>::lead(n) == 5;
+    assert Lead::<_, u8, Self = S>::lead("a") == 6;
+    assert Run::<_, _, Self = S>::run_of(n, [1]) == 7;
+    assert Run::<_, _, _, Self = S>::run_of(n, [1, true]) == 8;
+}
+
+__DATA__
+{}

@@ -2668,7 +2668,7 @@ fn "./type_pattern_narrowing_captured_handle.wado/./type_pattern_narrowing_captu
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -2934,6 +2934,19 @@ fn "closure/./type_pattern_narrowing_captured_handle.wado/$closure_wrapper_2"($e
 
 fn "closure/./type_pattern_narrowing_captured_handle.wado/$closure_wrapper_3"($env, $p_0) {
     return "./type_pattern_narrowing_captured_handle.wado/./type_pattern_narrowing_captured_handle.wado/$Closure_13::$call$dae[self#0,self#1]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./type_pattern_narrowing_captured_handle.wado//$Dispatch_./type_pattern_narrowing_captured_handle.wado/HtmlInputElement";
+    let saved1: ref null "./type_pattern_narrowing_captured_handle.wado//$Dispatch_./type_pattern_narrowing_captured_handle.wado/FileList";
+    saved0 = global:./type_pattern_narrowing_captured_handle.wado::$effect_./type_pattern_narrowing_captured_handle.wado/HtmlInputElement;
+    global:./type_pattern_narrowing_captured_handle.wado::$effect_./type_pattern_narrowing_captured_handle.wado/HtmlInputElement = ref.null none;
+    saved1 = global:./type_pattern_narrowing_captured_handle.wado::$effect_./type_pattern_narrowing_captured_handle.wado/FileList;
+    global:./type_pattern_narrowing_captured_handle.wado::$effect_./type_pattern_narrowing_captured_handle.wado/FileList = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./type_pattern_narrowing_captured_handle.wado::$effect_./type_pattern_narrowing_captured_handle.wado/HtmlInputElement = saved0;
+    global:./type_pattern_narrowing_captured_handle.wado::$effect_./type_pattern_narrowing_captured_handle.wado/FileList = saved1;
+    return p0;
 }
 
 export fn "./type_pattern_narrowing_captured_handle.wado/$cm_export__$test_0" as "$test_0"

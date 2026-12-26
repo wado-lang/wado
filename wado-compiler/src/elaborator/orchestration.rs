@@ -218,17 +218,18 @@ impl BoundBindingsChecked<'_> {
     ) -> Option<usize> {
         let name = &projection.name;
         let declares = |trait_: &DefId| self.trait_env.declares_assoc_type(trait_, name);
-        let (positions, on_base): (Vec<usize>, Vec<&ast::TraitBound>) = (bounds.iter().enumerate())
+        // A bound naming no trait answers for nothing.
+        let (positions, traits): (Vec<usize>, Vec<DefId>) = (bounds.iter().enumerate())
             .filter(|(_, (binder, _))| {
                 binder.binder == base && !binder.own.as_ref().is_some_and(declares)
             })
-            .map(|(at, &(_, bound))| (at, bound))
+            .filter_map(|(at, &(_, bound))| Some((at, self.resolutions.bound_decl(bound)?)))
             .unzip();
         let env = self.trait_env;
-        if let [_, _, ..] = env.bounds_on_declaring_trait(&on_base, name, self.resolutions)[..] {
+        if let [_, _, ..] = env.declaring_assoc_type(&traits, name)[..] {
             return None;
         }
-        env.bound_answering_assoc_type(&on_base, name, self.resolutions)
+        env.answering_assoc_type(&traits, name)
             .map(|(at, _)| positions[at])
     }
 }

@@ -621,9 +621,9 @@ holds a mangled spelling and has no site to give.
 
 Syntax means what the frame that wrote it says. A supertrait bound reached
 through `T: Derived` was written in `Derived`'s frame, so `Item = A` there is
-`Derived`'s `A`. An inherited bound carries its writer, and a right-hand side
-naming the writer's own parameters stays abstract rather than binding to a name
-the asking frame happens to share.
+`Derived`'s `A`. So a bound is resolved once, in the frame that wrote it, and
+every reader substitutes into that answer. It never binds a name the asking
+frame happens to share.
 
 `Self` is the other half of that frame, and it travels with the bound for the
 same reason its parameter space does. A bound written on a parameter means the

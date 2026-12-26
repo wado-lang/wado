@@ -1099,7 +1099,7 @@ fn "./effect_operation_import_call.wado/./effect_operation_import_call.wado/$Clo
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1174,6 +1174,15 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./effect_op
 
 fn "closure/./effect_operation_import_call.wado/$closure_wrapper_0"($env) {
     return "./effect_operation_import_call.wado/./effect_operation_import_call.wado/$Closure_0::$call$dae[self]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effect_operation_import_call.wado//$Dispatch_./sub/effect_operation_import_iface.wado/Greeting";
+    saved0 = global:./effect_operation_import_call.wado::$effect_./sub/effect_operation_import_iface.wado/Greeting;
+    global:./effect_operation_import_call.wado::$effect_./sub/effect_operation_import_iface.wado/Greeting = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effect_operation_import_call.wado::$effect_./sub/effect_operation_import_iface.wado/Greeting = saved0;
+    return p0;
 }
 
 export fn "./effect_operation_import_call.wado/$cm_export__$test_0_an_imported_operation_returns_its_declared_type" as "$test_0_an_imported_operation_returns_its_declared_type"

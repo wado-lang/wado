@@ -417,7 +417,7 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::clo
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(135)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from" = fn(ref "Array<core:prelude/async.wado/Resolution>") -> [ref "Array<core:prelude/async.wado/Resolution>", i32];  // TypeId(136)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<core:prelude/async.wado/Resolution>>::from" = fn(ref "Array<core:prelude/async.wado/Resolution>") -> [ref "Array<core:prelude/async.wado/Resolution>", i32];  // TypeId(136)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/format.wado/$tmpl$47518b5dd822a983,[i32]>" = fn(ref "core:prelude/format.wado//$tmpl$47518b5dd822a983") -> ref "core:prelude/string.wado//String";  // TypeId(137)
 
@@ -1395,7 +1395,7 @@ self.len(): "), used: 13 }), "core:prelude/string.wado/core:prelude/string.wado/
 fn "core:prelude/async.wado/$initialize_module"() {
     let $mv_repr_1: ref "Array<core:prelude/async.wado/Resolution>";
     let $mv_used_2: i32;
-    multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from"(array.new_fixed<ref "core:prelude/async.wado//Resolution">());
+    multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<core:prelude/async.wado/Resolution>>::from"(array.new_fixed<ref "core:prelude/async.wado//Resolution">());
     global:core:prelude/async.wado::DELIVERED = struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>" { repr: $mv_repr_1, used: $mv_used_2 };
 }
 
@@ -1746,7 +1746,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/optio
             $mv$$local_13$1;
         } else {
             "wasi/waitable-join"(returned, 0);
-            if local.tee returned("wasi/subtask-cancel"(if @unlikely(ref.is_null(subtask.backing) == 0) {
+            if local.tee returned("$suspend/wasi/subtask-cancel"(if @unlikely(ref.is_null(subtask.backing) == 0) {
                 unreachable;
             }; subtask.value)) == 0 -> "core:prelude/async.wado//enum:CallState" {
                 0;
@@ -1928,7 +1928,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core
     self.indent = self.indent + 1;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from"(elements) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<core:prelude/async.wado/Resolution>>::from"(elements) {
     return elements, builtin::array_len(elements);
 }
 
@@ -2052,7 +2052,7 @@ fn "./spec_effects_async_operation.wado/./spec_effects_async_operation.wado/$Clo
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -2072,7 +2072,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_call$sroa[
     $licm_arith_10 = self.value;
     b229: block {
         l230: loop {
-            break_if b229 (if ref.test "core:prelude/async.wado//ReadyEvent::Call"(local.tee $mv_event_1(multivalue_bind [$mv_event_1] = "core:rt/cm_wait_event"("wasi/waitable-set-wait"($licm_arith_10, local.tee out_ptr("mem/realloc"(0, 0, 4, 8))), out_ptr); $mv_event_1)) -> bool {
+            break_if b229 (if ref.test "core:prelude/async.wado//ReadyEvent::Call"(local.tee $mv_event_1(multivalue_bind [$mv_event_1] = "core:rt/cm_wait_event"("$suspend/wasi/waitable-set-wait"($licm_arith_10, local.tee out_ptr("mem/realloc"(0, 0, 4, 8))), out_ptr); $mv_event_1)) -> bool {
                 (0 | (local.tee out_ptr(ref.cast "core:prelude/async.wado//ReadyEvent::Call"($mv_event_1).payload_0) == 0)) | (out_ptr == 1);
             } else {
                 0;
@@ -2220,6 +2220,24 @@ fn "closure/./spec_effects_async_operation.wado/$closure_wrapper_2"($env, $p_0) 
 
 fn "closure/./spec_effects_async_operation.wado/$closure_wrapper_3"($env, $p_0) {
     return "./spec_effects_async_operation.wado/./spec_effects_async_operation.wado/$Closure_3::$call$dae[self]"($p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./spec_effects_async_operation.wado//$Dispatch_./spec_effects_async_operation.wado/Fetch";
+    saved0 = global:./spec_effects_async_operation.wado::$effect_./spec_effects_async_operation.wado/Fetch;
+    global:./spec_effects_async_operation.wado::$effect_./spec_effects_async_operation.wado/Fetch = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./spec_effects_async_operation.wado::$effect_./spec_effects_async_operation.wado/Fetch = saved0;
+    return p0;
+}
+
+fn "$suspend/wasi/subtask-cancel"(p0) {
+    let saved0: ref null "./spec_effects_async_operation.wado//$Dispatch_./spec_effects_async_operation.wado/Fetch";
+    saved0 = global:./spec_effects_async_operation.wado::$effect_./spec_effects_async_operation.wado/Fetch;
+    global:./spec_effects_async_operation.wado::$effect_./spec_effects_async_operation.wado/Fetch = ref.null none;
+    p0 = "wasi/subtask-cancel"(p0);
+    global:./spec_effects_async_operation.wado::$effect_./spec_effects_async_operation.wado/Fetch = saved0;
+    return p0;
 }
 
 export fn "./spec_effects_async_operation.wado/$cm_export__$test_0" as "$test_0"

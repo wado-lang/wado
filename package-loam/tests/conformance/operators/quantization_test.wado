@@ -1,0 +1,172 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/quantization.wado";
+
+test "QuantizeLinear rounds to the even, moves and saturates" {
+    agrees_on_cpu::<cases::QuantizeLinearCase>();
+    agrees_on_cpu::<cases::QuantizeLinearI8Case>();
+    agrees_on_cpu::<cases::QuantizeLinearConstantZeroPointCase>();
+    agrees_on_cpu::<cases::QuantizeLinearSaturatesCase>();
+    agrees_on_cpu::<cases::QuantizeLinearSaturatesI8Case>();
+    agrees_on_cpu::<cases::QuantizeLinearWithoutZeroPointCase>();
+    agrees_on_cpu::<cases::QuantizeLinearOutputDtypeCase>();
+}
+
+test "QuantizeLinear by a scale for each position along an axis, or block" {
+    agrees_on_cpu::<cases::QuantizeLinearListOfOneCase>();
+    agrees_on_cpu::<cases::QuantizeLinearAxisCase>();
+    agrees_on_cpu::<cases::QuantizeLinearAxisFromEndCase>();
+    agrees_on_cpu::<cases::QuantizeLinearOfRowCase>();
+    agrees_on_cpu::<cases::QuantizeLinearBlockedCase>();
+}
+
+test "QuantizeLinear divides in the scale's element or the one named" {
+    agrees_on_cpu::<cases::QuantizeLinearF16Case>();
+    agrees_on_cpu::<cases::QuantizeLinearPrecisionCase>();
+}
+
+test "DequantizeLinear of each integer" {
+    agrees_on_cpu::<cases::DequantizeLinearCase>();
+    agrees_on_cpu::<cases::DequantizeLinearI8Case>();
+    agrees_on_cpu::<cases::DequantizeLinearWithoutZeroPointCase>();
+    agrees_on_cpu::<cases::DequantizeLinearI32Case>();
+}
+
+test "DequantizeLinear by a scale for each position along an axis, or block" {
+    agrees_on_cpu::<cases::DequantizeLinearAxisCase>();
+    agrees_on_cpu::<cases::DequantizeLinearBlockedCase>();
+}
+
+test "DequantizeLinear multiplies in the output's element" {
+    agrees_on_cpu::<cases::DequantizeLinearF16Case>();
+    agrees_on_cpu::<cases::DequantizeLinearOutputDtypeCase>();
+}
+
+test "DynamicQuantizeLinear covers the range of its operand" {
+    agrees_on_cpu::<cases::DynamicQuantizeLinearCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeLinearScaleCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeLinearZeroPointCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeLinearAboveCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeLinearBelowCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeLinearZerosCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeLinearZerosScaleCase>();
+}
+
+test "MatMulInteger takes a zero point from each operand" {
+    agrees_on_cpu::<cases::MatMulIntegerCase>();
+    agrees_on_cpu::<cases::MatMulIntegerWithoutZeroPointsCase>();
+    agrees_on_cpu::<cases::MatMulIntegerColumnsCase>();
+    agrees_on_cpu::<cases::MatMulIntegerRowsCase>();
+    agrees_on_cpu::<cases::MatMulIntegerOfVectorsCase>();
+}
+
+test "a sum past the integers an f32 holds is exact" {
+    agrees_on_cpu::<cases::MatMulIntegerLongCase>();
+    agrees_on_cpu::<cases::MatMulIntegerLongestCase>();
+    agrees_on_cpu::<cases::ConvIntegerLongCase>();
+}
+
+test "QLinearMatMul scales the product to its output" {
+    agrees_on_cpu::<cases::QLinearMatMulCase>();
+    agrees_on_cpu::<cases::QLinearMatMulColumnsCase>();
+    agrees_on_cpu::<cases::QLinearMatMulByRowCase>();
+    agrees_on_cpu::<cases::QLinearMatMulByColumnCase>();
+}
+
+test "ConvInteger takes a zero point from each operand" {
+    agrees_on_cpu::<cases::ConvIntegerCase>();
+    agrees_on_cpu::<cases::ConvIntegerWithoutZeroPointsCase>();
+    agrees_on_cpu::<cases::ConvIntegerGroupedCase>();
+}
+
+test "QLinearConv scales the convolution to its output" {
+    agrees_on_cpu::<cases::QLinearConvCase>();
+    agrees_on_cpu::<cases::QLinearConvChannelsCase>();
+}
+
+test "onnxruntime's QuantizeLinear and DequantizeLinear take a list where they name its axis" {
+    agrees_on_cpu::<cases::ContribQuantizeLinearCase>();
+    agrees_on_cpu::<cases::ContribQuantizeLinearWithoutZeroPointCase>();
+    agrees_on_cpu::<cases::ContribQuantizeLinearAxisCase>();
+    agrees_on_cpu::<cases::ContribDequantizeLinearCase>();
+    agrees_on_cpu::<cases::ContribDequantizeLinearWithoutZeroPointCase>();
+    agrees_on_cpu::<cases::ContribDequantizeLinearAxisCase>();
+}
+
+test "onnxruntime's DequantizeLinear moves an int32 by its zero point" {
+    agrees_on_cpu::<cases::ContribDequantizeLinearI32Case>();
+}
+
+test "QLinearAdd and QLinearMul broadcast operands each of its own quantization" {
+    agrees_on_cpu::<cases::QLinearAddCase>();
+    agrees_on_cpu::<cases::QLinearAddI8Case>();
+    agrees_on_cpu::<cases::QLinearAddWithoutZeroPointsCase>();
+    agrees_on_cpu::<cases::QLinearMulCase>();
+    agrees_on_cpu::<cases::QLinearMulI8Case>();
+    agrees_on_cpu::<cases::QLinearMulWithoutZeroPointsCase>();
+}
+
+test "QLinearSigmoid and QLinearLeakyRelu compute the reals their bytes stand for" {
+    agrees_on_cpu::<cases::QLinearSigmoidCase>();
+    agrees_on_cpu::<cases::QLinearSigmoidI8Case>();
+    agrees_on_cpu::<cases::QLinearLeakyReluCase>();
+    agrees_on_cpu::<cases::QLinearLeakyReluI8Case>();
+    agrees_on_cpu::<cases::QLinearLeakyReluDefaultAlphaCase>();
+}
+
+test "QLinearWhere chooses between two quantizations" {
+    agrees_on_cpu::<cases::QLinearWhereCase>();
+}
+
+test "QLinearConcat joins operands each of its own quantization" {
+    agrees_on_cpu::<cases::QLinearConcatCase>();
+}
+
+test "MatMulIntegerToFloat and DynamicQuantizeMatMul scale a product of bytes to reals" {
+    agrees_on_cpu::<cases::MatMulIntegerToFloatCase>();
+    agrees_on_cpu::<cases::MatMulIntegerToFloatColumnsCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeMatMulCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeMatMulColumnsCase>();
+}
+
+test "QGemm quantizes its product where the output has a scale" {
+    agrees_on_cpu::<cases::QGemmDefaultsCase>();
+    agrees_on_cpu::<cases::QGemmTransposedCase>();
+    agrees_on_cpu::<cases::QGemmToFloatCase>();
+}
+
+test "onnxruntime's QLinearConv may hold its channels last" {
+    agrees_on_cpu::<cases::ContribQLinearConvCase>();
+    agrees_on_cpu::<cases::ContribQLinearConvChannelsLastCase>();
+}
+
+test "QLinearSoftmax reads its axis as the version of Softmax it names" {
+    agrees_on_cpu::<cases::QLinearSoftmaxCase>();
+    agrees_on_cpu::<cases::QLinearSoftmaxInnerCase>();
+    agrees_on_cpu::<cases::QLinearSoftmaxCoercedCase>();
+    agrees_on_cpu::<cases::QLinearSoftmaxDefaultAxis12Case>();
+    agrees_on_cpu::<cases::QLinearSoftmaxDefaultAxis13Case>();
+    agrees_on_cpu::<cases::QLinearSoftmaxScaledCase>();
+}
+
+test "QLinearAveragePool and QLinearGlobalAveragePool may hold their channels last" {
+    agrees_on_cpu::<cases::QLinearAveragePoolCase>();
+    agrees_on_cpu::<cases::QLinearAveragePoolCountedCase>();
+    agrees_on_cpu::<cases::QLinearAveragePoolCeilCase>();
+    agrees_on_cpu::<cases::QLinearAveragePoolCountedCeilCase>();
+    agrees_on_cpu::<cases::QLinearAveragePoolChannelsLastCase>();
+    agrees_on_cpu::<cases::QLinearGlobalAveragePoolCase>();
+    agrees_on_cpu::<cases::QLinearGlobalAveragePoolChannelsLastCase>();
+}
+
+test "QLinearReduceMean averages the reals along its axes" {
+    agrees_on_cpu::<cases::QLinearReduceMeanCase>();
+    agrees_on_cpu::<cases::QLinearReduceMeanDroppedCase>();
+}
+
+test "NhwcMaxPool takes the greatest byte of each window" {
+    agrees_on_cpu::<cases::NhwcMaxPoolCase>();
+    agrees_on_cpu::<cases::NhwcMaxPoolI8Case>();
+}

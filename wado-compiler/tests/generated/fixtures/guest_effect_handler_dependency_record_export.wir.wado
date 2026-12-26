@@ -282,7 +282,7 @@ fn "./guest_effect_handler_dependency_record_export.wado/./guest_effect_handler_
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -291,6 +291,15 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[
 
 fn "closure/./guest_effect_handler_dependency_record_export.wado/$closure_wrapper_0"($env) {
     return "./guest_effect_handler_dependency_record_export.wado/./guest_effect_handler_dependency_record_export.wado/$Closure_0::$call$dae[self]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./guest_effect_handler_dependency_record_export.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_record.wat/Host";
+    saved0 = global:./guest_effect_handler_dependency_record_export.wado::$effect_./sub/wasm_import_cm_guest_effect_record.wat/Host;
+    global:./guest_effect_handler_dependency_record_export.wado::$effect_./sub/wasm_import_cm_guest_effect_record.wat/Host = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./guest_effect_handler_dependency_record_export.wado::$effect_./sub/wasm_import_cm_guest_effect_record.wat/Host = saved0;
+    return p0;
 }
 
 export fn "./guest_effect_handler_dependency_record_export.wado/$cm_export__make" as "make"
