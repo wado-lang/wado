@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798287946949,
+  "lastUpdate": 1798289483468,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101741,6 +101741,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/72f67f4a6728554af0fa209d90252b3ee487a7e7"
         },
         "date": 1798287946305,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b6f905133bc9a5e5b6d1dfb0ca7eee6dff9c2338",
+          "message": "Merge pull request #3279 from wado-lang/loam-attention\n\nfeat(loam): compile the default domain's attention operators",
+          "timestamp": "2026-12-26T21:29:24+09:00",
+          "tree_id": "f0d6cc47f6540343d8354c7e869bf1babd56e148",
+          "url": "https://github.com/wado-lang/wado/commit/b6f905133bc9a5e5b6d1dfb0ca7eee6dff9c2338"
+        },
+        "date": 1798289483142,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
