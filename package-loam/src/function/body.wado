@@ -121,6 +121,15 @@ impl Decomposed {
         return held.map_err(|reason| `${site}: ${reason}`);
     }
 
+    /// Owes that axis `place.1` of operand `place.0` is `needed` long.
+    internal fn extent_is(&mut self, place: [i32, i32], needed: &Poly) -> Result<(), String> {
+        let site = self.node.site();
+        let [index, axis] = place;
+        let given = self.extents_of(index)?[axis].poly();
+        let condition = `axis ${axis} of ${self.node.inputs[index]} must be ${*needed}`;
+        return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(|reason| `${site}: ${reason}`);
+    }
+
     /// The axis attribute `name` gives, of `rank`, a negative one counted from
     /// the end.
     internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
@@ -427,6 +436,16 @@ impl FunctionBody {
         return self.node(_::Reshape, [*x, self.joined(extents)], [int_holder("allowzero", 1)]);
     }
 
+    /// `x`, of `rank` axes, with its axis `from` at `to` and the others in order.
+    internal fn moved(&mut self, x: &String, rank: i32, from: i32, to: i32) -> String {
+        if from == to {
+            return *x;
+        }
+        let mut order: List<i64> = (0..<rank as i64).into_iter().filter(|a| a != from as i64).collect();
+        order.insert(to, from as i64);
+        return self.node(_::Transpose, [*x], [ints_holder("perm", &order)]);
+    }
+
     /// The int64 scalar `value`.
     internal fn whole(&mut self, value: i64) -> String {
         return self.node(_::Constant, [], [int_holder("value_int", value)]);
@@ -694,6 +713,11 @@ impl FunctionBody {
         }
         let powers = self.binary(_::Pow, &magnitude, &self.constant(p));
         return self.binary(_::Pow, &summed(self, &powers), &self.constant(1.0 / p));
+    }
+
+    /// `x` reduced by `over` along `axes`, which it then lacks.
+    internal fn reduced_away(&mut self, over: OnnxOp, x: &String, axes: List<i64>) -> String {
+        return self.node(over, [*x, self.ints(axes)], [int_holder("keepdims", 0)]);
     }
 
     /// The polynomial of `x` whose coefficients are `terms`, the constant one

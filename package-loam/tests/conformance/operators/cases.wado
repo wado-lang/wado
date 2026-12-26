@@ -12289,6 +12289,36 @@ impl OperatorCase for TileOnceCase {
     }
 }
 
+use TileAlongAxisGraph from "./TileAlongAxis.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TileAlongAxisCase {
+}
+
+impl OperatorCase for TileAlongAxisCase {
+    fn oracle() -> String {
+        return #include_str("./TileAlongAxis.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TileAlongAxisGraph::Model::new(TileAlongAxisGraph::Params::embedded(backend));
+        return Computed::floats(TileAlongAxisGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TileAlongAxisGraph::Params::embedded(cpu);
+        let output = TileAlongAxisGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ResizeHalfPixelGraph from "./ResizeHalfPixel.onnx"
     with {
         type: "onnx",
@@ -16660,6 +16690,326 @@ impl OperatorCase for ReduceMinOfNoBoolsCase {
     }
 }
 
+use RoiAlignGraph from "./RoiAlign.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RoiAlignCase {
+}
+
+impl OperatorCase for RoiAlignCase {
+    fn oracle() -> String {
+        return #include_str("./RoiAlign.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RoiAlignGraph::Model::new(RoiAlignGraph::Params::embedded(backend));
+        return Computed::floats(RoiAlignGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RoiAlignGraph::Params::embedded(cpu);
+        let output = RoiAlignGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RoiAlignUnshiftedGraph from "./RoiAlignUnshifted.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RoiAlignUnshiftedCase {
+}
+
+impl OperatorCase for RoiAlignUnshiftedCase {
+    fn oracle() -> String {
+        return #include_str("./RoiAlignUnshifted.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RoiAlignUnshiftedGraph::Model::new(RoiAlignUnshiftedGraph::Params::embedded(backend));
+        return Computed::floats(RoiAlignUnshiftedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RoiAlignUnshiftedGraph::Params::embedded(cpu);
+        let output = RoiAlignUnshiftedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RoiAlignScaledGraph from "./RoiAlignScaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RoiAlignScaledCase {
+}
+
+impl OperatorCase for RoiAlignScaledCase {
+    fn oracle() -> String {
+        return #include_str("./RoiAlignScaled.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RoiAlignScaledGraph::Model::new(RoiAlignScaledGraph::Params::embedded(backend));
+        return Computed::floats(RoiAlignScaledGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RoiAlignScaledGraph::Params::embedded(cpu);
+        let output = RoiAlignScaledGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RoiAlignMaxGraph from "./RoiAlignMax.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RoiAlignMaxCase {
+}
+
+impl OperatorCase for RoiAlignMaxCase {
+    fn oracle() -> String {
+        return #include_str("./RoiAlignMax.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RoiAlignMaxGraph::Model::new(RoiAlignMaxGraph::Params::embedded(backend));
+        return Computed::floats(RoiAlignMaxGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RoiAlignMaxGraph::Params::embedded(cpu);
+        let output = RoiAlignMaxGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RoiAlignBefore16Graph from "./RoiAlignBefore16.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RoiAlignBefore16Case {
+}
+
+impl OperatorCase for RoiAlignBefore16Case {
+    fn oracle() -> String {
+        return #include_str("./RoiAlignBefore16.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RoiAlignBefore16Graph::Model::new(RoiAlignBefore16Graph::Params::embedded(backend));
+        return Computed::floats(RoiAlignBefore16Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RoiAlignBefore16Graph::Params::embedded(cpu);
+        let output = RoiAlignBefore16Graph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MaxRoiPoolGraph from "./MaxRoiPool.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxRoiPoolCase {
+}
+
+impl OperatorCase for MaxRoiPoolCase {
+    fn oracle() -> String {
+        return #include_str("./MaxRoiPool.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxRoiPoolGraph::Model::new(MaxRoiPoolGraph::Params::embedded(backend));
+        return Computed::floats(MaxRoiPoolGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxRoiPoolGraph::Params::embedded(cpu);
+        let output = MaxRoiPoolGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MaxRoiPoolScaledGraph from "./MaxRoiPoolScaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxRoiPoolScaledCase {
+}
+
+impl OperatorCase for MaxRoiPoolScaledCase {
+    fn oracle() -> String {
+        return #include_str("./MaxRoiPoolScaled.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxRoiPoolScaledGraph::Model::new(MaxRoiPoolScaledGraph::Params::embedded(backend));
+        return Computed::floats(MaxRoiPoolScaledGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxRoiPoolScaledGraph::Params::embedded(cpu);
+        let output = MaxRoiPoolScaledGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MaxRoiPoolLongGraph from "./MaxRoiPoolLong.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxRoiPoolLongCase {
+}
+
+impl OperatorCase for MaxRoiPoolLongCase {
+    fn oracle() -> String {
+        return #include_str("./MaxRoiPoolLong.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxRoiPoolLongGraph::Model::new(MaxRoiPoolLongGraph::Params::embedded(backend));
+        return Computed::floats(MaxRoiPoolLongGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxRoiPoolLongGraph::Params::embedded(cpu);
+        let output = MaxRoiPoolLongGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use MaxPoolGraph from "./MaxPool.onnx"
     with {
         type: "onnx",
@@ -17981,6 +18331,132 @@ impl OperatorCase for ConvTransposeHalfCase {
             cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DeformConvGraph from "./DeformConv.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DeformConvCase {
+}
+
+impl OperatorCase for DeformConvCase {
+    fn oracle() -> String {
+        return #include_str("./DeformConv.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DeformConvGraph::Model::new(DeformConvGraph::Params::embedded(backend));
+        return Computed::floats(DeformConvGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DeformConvGraph::Params::embedded(cpu);
+        let output = DeformConvGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DeformConvMaskGraph from "./DeformConvMask.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DeformConvMaskCase {
+}
+
+impl OperatorCase for DeformConvMaskCase {
+    fn oracle() -> String {
+        return #include_str("./DeformConvMask.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DeformConvMaskGraph::Model::new(DeformConvMaskGraph::Params::embedded(backend));
+        return Computed::floats(DeformConvMaskGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DeformConvMaskGraph::Params::embedded(cpu);
+        let output = DeformConvMaskGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DeformConvGroupedGraph from "./DeformConvGrouped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DeformConvGroupedCase {
+}
+
+impl OperatorCase for DeformConvGroupedCase {
+    fn oracle() -> String {
+        return #include_str("./DeformConvGrouped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DeformConvGroupedGraph::Model::new(DeformConvGroupedGraph::Params::embedded(backend));
+        return Computed::floats(DeformConvGroupedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DeformConvGroupedGraph::Params::embedded(cpu);
+        let output = DeformConvGroupedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
             &params,
         );
         return Computed::floats(cpu.download(&output));

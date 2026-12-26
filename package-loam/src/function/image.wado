@@ -3,7 +3,8 @@
 use { ElementKind } from "../runtime/tensor.wado";
 use { Poly } from "../poly.wado";
 use { axis_indices } from "../fold.wado";
-use { Decomposed, FunctionBody, int_holder, ints_holder } from "./body.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Kernel, Place, Taps, positions, sampled, taps } from "./sampling.wado";
 
 /// One axis a `Resize` samples.
 struct Resized {
@@ -14,20 +15,6 @@ struct Resized {
     scale: String,
     /// The scale, where the build knows it.
     known: Option<f32>,
-}
-
-/// How a sample between elements weighs the elements around it.
-variant Kernel {
-    Linear,
-    /// By the cubic polynomials whose coefficient `a` this is.
-    Cubic(f32),
-}
-
-/// The elements each sample reads along an axis, listed along an axis past the
-/// samples' own: the index of each, which may lie outside, and its weight.
-struct Taps {
-    at: String,
-    weight: String,
 }
 
 /// `Resize`, one axis at a time.
@@ -348,11 +335,6 @@ fn sized_axes(
     return Result::Ok(resized);
 }
 
-/// Each index along an axis of `length`, a list of one, in f32.
-fn positions(body: &mut FunctionBody, length: &String) -> String {
-    return body.cast(body.counted_to(0, length));
-}
-
 /// The index of the last of `length` elements, in f32.
 fn last_position(body: &mut FunctionBody, length: &String) -> String {
     return body.cast(body.binary(_::Sub, length, &body.ints([1])));
@@ -443,43 +425,6 @@ fn beyond(body: &mut FunctionBody, x: &String, before: &String) -> String {
     );
 }
 
-/// The elements each sample at `x` reads by `kernel`, and what each weighs. A
-/// filter `stretched` below 1 reaches as many times further as its inverse, and
-/// its weights then sum to no 1.
-fn taps(body: &mut FunctionBody, x: &String, kernel: &Kernel, stretched: f32) -> Taps {
-    let width: f32 = if kernel matches { Cubic(_) } { 2.0 } else { 1.0 };
-    let reach = f32::ceil(width / stretched) as i64;
-    let base = body.unary(_::Floor, x);
-    let mut listed = |t: String| body.binary(_::Unsqueeze, &t, &body.ints([-1]));
-    let past = listed(body.binary(_::Sub, x, &base));
-    let first = listed(body.cast_to(base, ElementKind::I64));
-    let steps = body.ints((1 - reach..=reach).into_iter().collect());
-    let mut away = body.unary(_::Abs, &body.binary(_::Sub, &body.cast(steps), &past));
-    if stretched < 1.0 {
-        away = body.binary(_::Mul, &away, &body.constant(stretched));
-    }
-    return Taps {
-        at: body.binary(_::Add, &first, &steps),
-        weight: weighed(body, &away, kernel),
-    };
-}
-
-/// The weight of each element `away` from a sample.
-fn weighed(body: &mut FunctionBody, away: &String, kernel: &Kernel) -> String {
-    let one = body.constant(1.0);
-    let Cubic(a) = *kernel else {
-        return body.unary(_::Relu, &body.binary(_::Sub, &one, away));
-    };
-    let near = body.polynomial(away, [1.0, 0.0, -(a + 3.0), a + 2.0]);
-    let far = body.polynomial(away, [-4.0 * a, 8.0 * a, -5.0 * a, a]);
-    let past = body.node(_::Where, [
-        body.binary(_::Less, away, &body.constant(2.0)),
-        far,
-        body.constant(0.0),
-    ], []);
-    return body.node(_::Where, [body.binary(_::Less, away, &one), near, past], []);
-}
-
 /// `read` with an element outside an axis of `before` weighing nothing.
 fn kept_inside(body: &mut FunctionBody, read: Taps, before: &String) -> Taps {
     let inside = body.binary(_::Equal, &read.at, &body.held_within(&read.at, before));
@@ -501,12 +446,7 @@ fn interpolated(body: &mut FunctionBody, y: &String, place: [i32, i32], before: 
         weight = body.binary(_::Unsqueeze, &weight, &body.ints((2..=(rank - axis) as i64).into_iter().collect()));
     }
     let parts = body.binary(_::Mul, &read_along(body, y, axis, &read.at, before), &weight);
-    return summed_away(body, &parts, [axis as i64 + 1]);
-}
-
-/// `x` summed over `axes`, which it then lacks.
-fn summed_away(body: &mut FunctionBody, x: &String, axes: List<i64>) -> String {
-    return body.node(_::ReduceSum, [*x, body.ints(axes)], [int_holder("keepdims", 0)]);
+    return body.reduced_away(_::ReduceSum, &parts, [axis as i64 + 1]);
 }
 
 /// `y` along `axis`, of `before` elements, at `at`, each past an end read there.
@@ -565,51 +505,6 @@ enum Around {
     Reflection,
 }
 
-/// What each sample reads along an axis of an image: where, whether that is
-/// inside where one outside reads 0, and what it weighs. Samples that weigh
-/// several elements list them along an axis past their own, as `Taps` does.
-struct Place {
-    at: String,
-    inside: Option<String>,
-    weight: Option<String>,
-}
-
-/// `x`, an image whose channels are its last axis, read for samples of `rank`
-/// axes: at `leading`, each of that rank, along its first axes, and by `read`
-/// along the rest, whose places all weigh what they read or none does. Each
-/// sample is a sum of what it weighs, `x`'s channels past the samples' axes.
-fn sampled(body: &mut FunctionBody, x: &String, leading: List<String>, rank: i32, read: List<Place>) -> String {
-    let weighs = read[0].weight matches { Some(_) };
-    let listed: List<i64> = (rank as i64..<(rank + if weighs { read.len() } else { 0 }) as i64).into_iter().collect();
-    // `t`, whose own list is the one of axis `own`, against the others' lists.
-    let mut across = |t: &String, own: i32| {
-        let others: List<i64> = listed.into_iter().filter(|a| a != (rank + own) as i64).collect();
-        return if others.is_empty() { *t } else { body.binary(_::Unsqueeze, t, &body.ints(others)) };
-    };
-    let mut channeled = |t: &String| body.binary(_::Unsqueeze, t, &body.ints([-1]));
-    let mut coordinates: List<String> = leading.into_iter().map(|t| across(&t, -1)).collect();
-    let mut inside: List<String> = [];
-    let mut weights: List<String> = [];
-    for let [i, place] of read.into_iter().enumerate() {
-        coordinates.push(across(&place.at, i));
-        if let Some(within) = place.inside {
-            inside.push(across(&within, i));
-        }
-        if let Some(weight) = place.weight {
-            weights.push(across(&weight, i));
-        }
-    }
-    let mut y = body.gathered_at(x, coordinates, []);
-    if !inside.is_empty() {
-        let zero = body.binary(_::CastLike, &body.constant(0.0), x);
-        y = body.node(_::Where, [channeled(&body.folded(_::And, inside)), y, zero], []);
-    }
-    if !weighs {
-        return y;
-    }
-    return summed_away(body, &body.binary(_::Mul, &y, &channeled(&body.folded(_::Mul, weights))), listed);
-}
-
 /// `GridSample`: `x` at each position of `grid`, whose last axis lists the
 /// innermost coordinate first. -1 and 1 are "the center points of the input's
 /// corner pixels" where `align_corners` is 1, and their "corner points" where it
@@ -625,9 +520,7 @@ internal fn grid_sample(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     }
     decomposed.ranked(1, rank)?;
     decomposed.fitted([1, 0], [0, 0], _::Equal)?;
-    if decomposed.extents_of(1)?[rank - 1].poly() != Poly::constant(spatial as i64) {
-        return Result::Err(`${site}: the last axis of ${grid} must hold ${spatial} coordinates`);
-    }
+    decomposed.extent_is([1, rank - 1], &Poly::constant(spatial as i64))?;
     let aligned = decomposed.int_attr("align_corners")? != 0;
     // Opset 20 renames the modes, which opset 16 calls bilinear and bicubic.
     let kernel = match decomposed.string_attr("mode")? {
@@ -666,15 +559,14 @@ internal fn grid_sample(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
         let length = body.extent(&given, i + 2);
         let [at, weight]: [String, Option<String>] = match &kernel {
             Some(k) => {
-                let read = taps(body, &x, k, 1.0);
-                [read.at, Option::Some(read.weight)];
+                let tapped = taps(body, &x, k, 1.0);
+                [tapped.at, Option::Some(tapped.weight)];
             },
             null => [body.cast_to(body.unary(_::Round, &x), ElementKind::I64), null],
         };
-        let held = body.held_within(&at, &length);
         read.push(match around {
-            _::Zeros => Place { at: held, inside: Option::Some(body.binary(_::Equal, &at, &held)), weight },
-            _::Border => Place { at: held, inside: null, weight },
+            _::Zeros => Place::or_nothing(body, &at, &length, weight),
+            _::Border => Place { at: body.held_within(&at, &length), inside: null, weight },
             _::Reflection => Place {
                 at: if aligned { body.reflected(&at, &length) } else { body.repeated_back(&at, &length) },
                 inside: null,
@@ -684,16 +576,11 @@ internal fn grid_sample(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     }
 
     // `[N, D1, ..., C]`, so that a position picks every channel at once.
-    let mut last: List<i64> = [0];
-    last.extend(&(2..<rank as i64).into_iter().collect::<List<i64>>());
-    last.push(1);
     let x = if kernel matches { Some(_) } { body.cast(given) } else { given };
-    let turned = body.node(_::Transpose, [x], [ints_holder("perm", &last)]);
+    let turned = body.moved(&x, rank, 1, rank - 1);
     let row = body.positions_along(&grid, 0, rank - 1);
     let samples = sampled(body, &turned, [row], rank - 1, read);
-    let mut first: List<i64> = [0, rank as i64 - 1];
-    first.extend(&(1..<rank as i64 - 1).into_iter().collect::<List<i64>>());
-    let mut y = body.node(_::Transpose, [samples], [ints_holder("perm", &first)]);
+    let mut y = body.moved(&samples, rank, rank - 1, 1);
     if kernel matches { Some(_) } {
         y = body.binary(_::CastLike, &y, &given);
     }
