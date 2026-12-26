@@ -23,18 +23,8 @@ use crate::name::{
     ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, Receiver, RefKind, TUPLE_TYPE_NAME,
     TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name, assoc_type_projection_name,
     display_assoc_type_projection, display_generic_name, display_tuple_type, format_type_name,
-<<<<<<< HEAD
-    mangle_builtin_array_type, mangle_declared, mangle_generic_name, mangle_local_item_name,
-    mangle_tuple_type, minted_name, pack_element_name, ref_type_name, template_shape_name,
-    type_pack_name,
-||||||| b57ed427c37e
-    mangle_builtin_array_type, mangle_declared, mangle_generic_name, mangle_local_item_name,
-    mangle_tuple_type, minted_name, pack_element_name, ref_type_name, repeated_element,
-    template_shape_name, type_pack_name,
-=======
     mangle_declared, mangle_generic_name, mangle_local_item_name, mangle_tuple_type, minted_name,
-    pack_element_name, ref_type_name, repeated_element, template_shape_name, type_pack_name,
->>>>>>> origin/main
+    pack_element_name, ref_type_name, template_shape_name, type_pack_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;

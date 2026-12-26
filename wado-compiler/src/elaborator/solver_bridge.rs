@@ -22,8 +22,7 @@ use crate::tir::{
 };
 use crate::trait_solver::{
     ArgDefault, Asked, Asking, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
-<<<<<<< HEAD
-    Declaration, DerivationRequest, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin,
+    Declaration, DerivationRequest, Env, Fact, ImplBinding, ImplDef, ImplId, ImplOrigin,
     MemberBound, MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef,
     Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef,
     TypeList, Var, Verdict, WrittenArgs, answering_link, args_at_members,
@@ -31,25 +30,6 @@ use crate::trait_solver::{
     cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
     instance_candidates, mark_rejected, member, members_refuted, names_unanswered, newtype_base,
     owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison, written_over,
-||||||| b57ed427c37e
-    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
-    MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
-    Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, TypeList, Var, Verdict,
-    WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
-    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
-    impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
-    newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
-    written_over,
-=======
-    Declaration, Env, Fact, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound, MemberRead,
-    MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule, Said,
-    Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, TypeList, Var, Verdict,
-    WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
-    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
-    impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
-    newtype_base, owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison,
-    written_over,
->>>>>>> origin/main
 };
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
@@ -498,26 +478,8 @@ impl Lowering {
             ),
             TypeHead::Unresolved(_) => return Err(Unsaid::Failed),
             TypeHead::Infer { .. } => return Err(Unsaid::Open),
-<<<<<<< HEAD
-            TypeHead::Function {
-                is_mut,
-                signature,
-                effects,
-            } => self.fn_type(
-                *is_mut,
-                said(signature.iter().map(|ty| self.named_arg(table, ty)))?,
-||||||| b57ed427c37e
-            TypeHead::Function {
-                is_mut,
-                signature,
-                effects,
-            } => self.fn_type(
-                *is_mut,
-                said(signature.iter().map(|ty| self.named_arg(table, ty, param)))?,
-=======
             TypeHead::Function { signature, effects } => self.fn_type(
-                said(signature.iter().map(|ty| self.named_arg(table, ty, param)))?,
->>>>>>> origin/main
+                said(signature.iter().map(|ty| self.named_arg(table, ty)))?,
                 self.effect_row(table, effects),
             ),
             TypeHead::Projection(_) => {

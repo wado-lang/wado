@@ -54,15 +54,7 @@ use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
-<<<<<<< HEAD
-use crate::source_place;
 use crate::tir::{StructDef, TraitRef};
-||||||| b57ed427c37e
-use crate::source_place;
-use crate::tir::StructDef;
-=======
-use crate::tir::StructDef;
->>>>>>> origin/main
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
 use std::cmp::Ordering;
