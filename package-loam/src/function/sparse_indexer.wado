@@ -242,9 +242,7 @@ impl Pending {
         let added = body.binary(_::Sub, &requests.ends, &requests.starts);
         let filled = body.binary(_::Add, &body.binary(_::Mul, &entries, &each), &rest);
         let is_valid = body.folded(_::And, [
-            body.binary(_::LessOrEqual, &zero, &requests.starts),
-            body.binary(_::LessOrEqual, &requests.starts, &requests.ends),
-            body.binary(_::LessOrEqual, &requests.ends, &count),
+            requests.covers(body, &count),
             body.binary(_::LessOrEqual, &zero, &entries),
             body.binary(_::LessOrEqual, &entries, &most),
             body.binary(_::LessOrEqual, &zero, &rest),
@@ -263,11 +261,7 @@ impl Pending {
         let start = body.binary(_::Gather, &requests.starts, &request);
         let tokens = Packed { request, start };
         let offset = body.binary(_::Sub, &token, &start);
-        let is_taken = body.folded(_::And, [
-            body.binary(_::Gather, &is_applied, &request),
-            body.binary(_::LessOrEqual, &zero, &offset),
-            body.binary(_::Less, &offset, &body.binary(_::Gather, &added, &request)),
-        ]);
+        let is_taken = body.binary(_::Gather, &is_applied, &request);
         let position = body.binary(_::Add, &body.binary(_::Gather, &filled, &request), &offset);
         return Pending {
             node: *node,

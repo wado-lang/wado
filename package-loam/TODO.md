@@ -209,8 +209,8 @@ beside the roadmap and holds no item up.
    `GatedDeltaNetMixer`, `GatedDeltaNetStateReplay`, `DynamicSparseAttention`,
    `SparseAttentionIndexer`, `PagedAttention`, `SparsePagedAttention` or
    `PackedSparseAttentionIndexer`, so the cases judge them by a definition
-   written from the documentation. It does not say what `qk_l2_norm` makes of a head of
-   zeros, which Loam leaves zeros, nor which row of a buffer
+   written from the documentation. It does not say what `qk_l2_norm` makes of a
+   head of zeros, which Loam leaves zeros, nor which row of a buffer
    `DynamicSparseAttention` starts an entry shorter than the longest at. Loam
    ends its new rows at the entry's own length, as a `GroupQueryAttention` does.
 

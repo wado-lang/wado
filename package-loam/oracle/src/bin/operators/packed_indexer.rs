@@ -51,6 +51,31 @@ fn rows(x: &Reals, r: usize) -> Vec<Vec<f64>> {
     own.chunks(WIDTH).map(<[f64]>::to_vec).collect()
 }
 
+/// Whether each token is of one request.
+fn covers(bounds: &[i64]) -> bool {
+    // "cumulative_sequence_lengths[0] must be 0 and
+    // cumulative_sequence_lengths[batch_size] must equal total_tokens".
+    bounds.is_sorted() && bounds.first() == Some(&0) && bounds.last() == Some(&TOKENS)
+}
+
+/// The status of a request that says it holds `own` complete blocks and tokens
+/// after them, `past` tokens in all, and is given `added` more, and `own` within
+/// what a state holds.
+fn judged(own: [i64; 2], past: i64, added: i64, [ratio, capacity]: [i64; 2]) -> (i64, [i64; 2]) {
+    let clamped = [own[0].clamp(0, capacity), own[1].clamp(0, ratio - 1)];
+    let [entries, rest] = own;
+    let status = if own != clamped || past != entries * ratio + rest {
+        1
+    } else {
+        2 * i64::from(entries + (rest + added) / ratio > capacity)
+    };
+    (status, clamped)
+}
+
+fn whole(x: &Reals) -> Vec<i64> {
+    x.data.iter().map(|v| *v as i64).collect()
+}
+
 fn packed_exact(c: &Spec, given: &Named) -> Values {
     let (n, is_half) = defined_node(c, INDEXER);
     let get = |at: usize| read(n, given, at).expect("the operand is given");
@@ -74,32 +99,30 @@ fn packed_exact(c: &Spec, given: &Named) -> Values {
     let captures = read(n, given, 16);
     let is_active = read(n, given, 17).is_none_or(|a| a.data[0] != 0.0);
     let line = budget + ratio - 1;
-    let mut run = Run::default();
-    for r in 0..past.data.len() {
-        let [start, end] = [bounds.data[r], bounds.data[r + 1]].map(|at| at as usize);
-        let [entries, rest] = [lengths.data[2 * r], lengths.data[2 * r + 1]].map(|v| v as usize);
+    let mut run = Run {
+        selected: vec![-1.0; TOKENS as usize * line],
+        counts: vec![0.0; TOKENS as usize],
+        ..Run::default()
+    };
+    let [bounds, pasts, lengths] = [&bounds, &past, &lengths].map(whole);
+    for r in 0..pasts.len() {
+        let own = [lengths[2 * r], lengths[2 * r + 1]];
+        let added = bounds[r + 1] - bounds[r];
+        let (status, clamped) = judged(own, pasts[r], added, [ratio, capacity].map(|v| v as i64));
+        let status = if covers(&bounds) { status } else { 1 };
         let mut keys = rows(&state, r);
         let mut held = rows(&buffer, r);
-        let is_valid =
-            entries <= capacity && rest < ratio && past.data[r] as usize == entries * ratio + rest;
-        let fits = entries + (rest + end - start) / ratio <= capacity;
-        let status = match (is_valid, fits) {
-            (false, _) => 1,
-            (true, false) => 2,
-            (true, true) => 0,
-        };
-        run.status.push(f64::from(status));
+        run.status.push(status as f64);
         let mut captured = vec![0.0; most * WIDTH];
         if status != 0 {
-            run.selected.extend(vec![-1.0; (end - start) * line]);
-            run.counts.extend(vec![0.0; end - start]);
-            run.lengths
-                .extend([entries.min(capacity) as f64, rest.min(ratio - 1) as f64]);
+            run.lengths.extend(clamped.map(|v| v as f64));
         } else {
+            let [start, end] = [bounds[r], bounds[r + 1]].map(|at| at as usize);
+            let [entries, rest] = clamped.map(|v| v as usize);
             let mut closed = entries;
             let mut pending = held[..rest].to_vec();
             for t in start..end {
-                let place = past.data[r] as usize + t - start;
+                let place = pasts[r] as usize + t - start;
                 pending.push(new_key(t));
                 let mut stored = new_key(t);
                 if pending.len() == ratio {
@@ -121,9 +144,8 @@ fn packed_exact(c: &Spec, given: &Named) -> Values {
                 let heads: Vec<_> = heads.map(|q| turned(q, &waves, r, place)).collect();
                 let mut chosen = selection(&heads, &keys[..closed], ratio, budget / ratio);
                 chosen.extend((closed * ratio..=place).map(|j| j as f64));
-                run.counts.push(chosen.len() as f64);
-                chosen.resize(line, -1.0);
-                run.selected.extend(chosen);
+                run.counts[t] = chosen.len() as f64;
+                run.selected[t * line..][..chosen.len()].copy_from_slice(&chosen);
             }
             run.lengths.extend([closed as f64, pending.len() as f64]);
             held.splice(..pending.len(), pending);
@@ -221,15 +243,31 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     let captures = [("C", int32(&[3], &[2, 1, 7])), ("A", int32(&[1], &[1]))];
     let captured = with(held.clone(), &captures);
     packed_as("StateUpdate", &captured, 6, [3, 6]);
+    let inactive = with(captured, &[("A", int32(&[1], &[0]))]);
+    packed_as("StateUpdateInactive", &inactive, 6, [3, 6]);
     packed_as("Status", &held, 8, [3, 6]);
 
     // The first request would close a block too many, and the last says it holds
-    // more than its past.
-    let refused = with(given.clone(), &state(4, 5, [4, 2, 1, 0, 1, 7], [14, 3, 1]));
+    // more than a block after its complete ones.
+    let refused = with(given.clone(), &state(4, 5, [4, 2, 1, 0, 1, 7], [14, 3, 10]));
     packed_as("Refused", &refused, 0, [3, 6]);
     packed_as("RefusedKeyState", &refused, 2, [3, 6]);
     packed_as("RefusedLengths", &refused, 5, [3, 6]);
     packed_as("RefusedStatus", &refused, 8, [3, 6]);
+    let beyond = with(
+        given.clone(),
+        &state(4, 5, [5, 0, -1, 0, 1, -1], [15, -3, 2]),
+    );
+    packed_as("OutOfRangeLengths", &beyond, 5, [3, 6]);
+    packed_as("OutOfRangeStatus", &beyond, 8, [3, 6]);
+    let mismatched = with(held.clone(), &[("N", int32(&[3], &[8, 2, 1]))]);
+    packed_as("MismatchedStatus", &mismatched, 8, [3, 6]);
+    let bounded = |bounds: [i64; 4]| with(held.clone(), &[("B", int32(&[4], &bounds))]);
+    packed_as("LateBoundsStatus", &bounded([1, 2, 2, 6]), 8, [3, 6]);
+    packed_as("CrossedBoundsStatus", &bounded([0, 4, 2, 6]), 8, [3, 6]);
+    let short = bounded([0, 2, 2, 5]);
+    packed_as("ShortBounds", &short, 0, [3, 6]);
+    packed_as("ShortBoundsStatus", &short, 8, [3, 6]);
 
     let single = with(given, &state(8, 1, [3, 0, 1, 0, 0, 0], [3, 1, 0]));
     packed_as("Tokens", &single, 0, [1, 3]);

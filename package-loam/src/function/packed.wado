@@ -98,6 +98,20 @@ impl Requests {
         });
     }
 
+    /// Whether each of `count` tokens is of one request, a scalar:
+    /// "cumulative_sequence_lengths[0] must be 0 and
+    /// cumulative_sequence_lengths[batch_size] must equal total_tokens".
+    internal fn covers(&self, body: &mut FunctionBody, count: &String) -> String {
+        let zero = body.whole(0);
+        let turns_back = body.binary(_::Less, &self.ends, &self.starts);
+        let turns = body.reduced_away(_::ReduceSum, &body.cast_to(turns_back, ElementKind::I64), [0]);
+        return body.folded(_::And, [
+            body.binary(_::Equal, &body.element(&self.starts, 0), &zero),
+            body.binary(_::Equal, &body.element(&self.ends, -1), count),
+            body.binary(_::Equal, &turns, &zero),
+        ]);
+    }
+
     /// The place of each of `positions`, one for each token.
     internal fn of_tokens(&self, body: &mut FunctionBody, positions: &String) -> Packed {
         let passed = body.binary(

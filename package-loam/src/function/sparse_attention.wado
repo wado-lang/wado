@@ -239,19 +239,25 @@ internal fn normalized_heads(
     return Result::Ok(Heads { ..heads, tensor });
 }
 
-/// Whether each query of `q` reads each position along axis 2 of `source`,
-/// `[batch, 1, sequence, positions]`: "The first `selected_counts[q]` entries in
-/// each selected-index row are valid; remaining entries must be -1."
-fn selected(decomposed: &mut Decomposed, body: &mut FunctionBody, q: &Heads, source: &String) -> Result<String, String> {
+/// The entries operand `index` lists in a row for each query, in i64, and whether
+/// each is one that the operand after it counts: "The first `selected_counts[q]`
+/// entries in each selected-index row are valid; remaining entries must be -1."
+internal fn listed(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32) -> Result<[String, String], String> {
     let node = decomposed.node;
-    decomposed.ranked(7, 2)?;
+    decomposed.ranked(index, 2)?;
+    decomposed.spans(index + 1, index, [0])?;
+    let rows = body.cast_to(node.inputs[index], ElementKind::I64);
+    let counts = body.binary(_::Unsqueeze, &body.cast_to(node.inputs[index + 1], ElementKind::I64), &body.ints([1]));
+    return Result::Ok([rows, body.binary(_::Less, &body.positions_along(&rows, 1, 2), &counts)]);
+}
+
+/// Whether each query of `q` reads each position along axis 2 of `source`,
+/// `[batch, 1, sequence, positions]`.
+fn selected(decomposed: &mut Decomposed, body: &mut FunctionBody, q: &Heads, source: &String) -> Result<String, String> {
+    let entries = listed(decomposed, body, 7)?;
     decomposed.extent_is([7, 0], &decomposed.elements_along(0, 0..<2)?)?;
-    decomposed.spans(8, 7, [0])?;
-    let rows = body.cast_to(node.inputs[7], ElementKind::I64);
-    let counts = body.binary(_::Unsqueeze, &body.cast_to(node.inputs[8], ElementKind::I64), &body.ints([1]));
-    let is_valid = body.binary(_::Less, &body.positions_along(&rows, 1, 2), &counts);
     let width = body.extents(source, 2, Option::Some(3));
-    let marks = marked(decomposed, body, [rows, is_valid], &width);
+    let marks = marked(decomposed, body, entries, &width);
     // Gathered rather than reshaped: the rows may lie on an axis of their own,
     // which only owes the product the reshape would have to know.
     let sequence = body.extents(&q.tensor, 2, Option::Some(3));

@@ -12,6 +12,7 @@ use {
     Reading,
     Rotation,
     grouped_heads,
+    listed,
     normalized_heads,
     projected,
     reads_beside_window,
@@ -187,16 +188,8 @@ internal fn sparse_paged_attention(decomposed: &mut Decomposed, body: &mut Funct
         return Result::Ok(());
     }
 
-    decomposed.ranked(9, 2)?;
+    let [entries, is_used] = listed(decomposed, body, 9)?;
     decomposed.fitted([9, 0], [0, 0], _::Equal)?;
-    decomposed.spans(10, 9, [0])?;
-    let entries = body.cast_to(node.inputs[9], ElementKind::I64);
-    let counts = body.binary(_::Unsqueeze, &body.cast_to(node.inputs[10], ElementKind::I64), &body.ints([1]));
-    let is_used = body.binary(
-        _::And,
-        &body.binary(_::Less, &body.positions_along(&entries, 1, 2), &counts),
-        &body.binary(_::LessOrEqual, &body.whole(0), &entries),
-    );
     let requests = body.binary(_::Unsqueeze, &paged.tokens.request, &body.ints([1]));
     let mut sources = [keys.heads, values.heads];
     let mut reads = "";
@@ -357,9 +350,8 @@ struct Paged {
     totals: String,
     /// `[requests, pages]`, in i64.
     table: String,
-    /// How many blocks and how many slots there are, a list of one each, and how
-    /// many slots a block has, a scalar.
-    blocks: String,
+    /// How many slots there are, a list of one, and how many a block has, a
+    /// scalar.
     length: String,
     size: String,
     /// The slot each token is stored in, a list, below 0 where it is in none.
@@ -418,7 +410,6 @@ impl Paged {
             positions,
             totals,
             table,
-            blocks,
             length,
             size,
             own: "",
@@ -434,17 +425,18 @@ impl Paged {
         return Result::Ok(paged);
     }
 
-    /// The slot that holds each of `positions`, at least 0, of the request beside
-    /// it, and -1 where no block does.
+    /// The slot that holds each of `positions` that is at least 0, of the request
+    /// beside it: -1 where the request has no block for it, and past the last slot
+    /// where the table names a block past the last.
     fn slots(&self, body: &mut FunctionBody, requests: &String, positions: &String) -> String {
         let pages = body.extent(&self.table, 1);
         let page = body.binary(_::Div, positions, &self.size);
         let block = body.gathered_at(&self.table, [*requests, body.held_within(&page, &pages)], []);
-        let is_mapped = body.folded(_::And, [
-            body.binary(_::Less, &page, &pages),
-            body.binary(_::LessOrEqual, &body.whole(0), &block),
-            body.binary(_::Less, &block, &self.blocks),
-        ]);
+        let is_mapped = body.binary(
+            _::And,
+            &body.binary(_::Less, &page, &pages),
+            &body.binary(_::LessOrEqual, &body.whole(0), &block),
+        );
         let within = body.binary(_::Mod, positions, &self.size);
         let slot = body.binary(_::Add, &body.binary(_::Mul, &block, &self.size), &within);
         return body.node(_::Where, [is_mapped, slot, body.whole(-1)], []);
@@ -592,11 +584,7 @@ impl Auxiliary {
     ) -> String {
         let [entries, is_used] = at;
         let filled = body.binary(_::Gather, &self.lengths, requests);
-        let is_filled = body.folded(_::And, [
-            is_used,
-            body.binary(_::Less, &entries, &filled),
-            body.binary(_::Less, &entries, &self.capacity),
-        ]);
+        let is_filled = body.binary(_::And, &is_used, &body.binary(_::Less, &entries, &filled));
         let slot = body.binary(_::Add, &body.binary(_::Mul, requests, &self.capacity), &entries);
         return marked(decomposed, body, [slot, is_filled], &self.slots);
     }

@@ -89,7 +89,8 @@ impl Definition<'_> {
         let pages = table.dims[1] as usize;
         let page = at / BLOCKS[1] as usize;
         let block = (page < pages).then(|| table.data[request * pages + page])?;
-        (block >= 0.0).then_some((block as usize * BLOCKS[1] as usize) + at % BLOCKS[1] as usize)
+        let is_mapped = (0..BLOCKS[0]).contains(&(block as i64));
+        is_mapped.then_some((block as usize * BLOCKS[1] as usize) + at % BLOCKS[1] as usize)
     }
 
     /// `rows` normalized by the weight operand `name` holds, and turned.
@@ -219,6 +220,7 @@ impl Definition<'_> {
         let window = number(self.n, "local_window_size", -1.0) as i64;
         let sinks = self.get("SK");
         let chosen = ["I", "C"].map(|name| self.get(name));
+        let filled = self.get("AL");
         let is_beside = text(self.n, "attention_mode", "") != "selected_only";
         let width = values[0][0].len();
         let mut data = Vec::new();
@@ -228,7 +230,9 @@ impl Definition<'_> {
                 [Some(rows), Some(counts)] => {
                     let row = rows.dims[1] as usize;
                     let own = &rows.data[t * row..][..counts.data[t] as usize];
-                    own.iter().map(|j| *j as usize).collect()
+                    let most = filled.as_ref().map_or(f64::INFINITY, |f| f.data[request]);
+                    let held = own.iter().filter(|j| **j < most);
+                    held.map(|j| *j as usize).collect()
                 }
                 _ => Vec::new(),
             };
@@ -474,6 +478,12 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     let both = [("is_causal", i(0)), windowed[0].clone()];
     paged_as("BothWays", &given, 0, &both);
 
+    // The second token is past the pages of its request, and the last request
+    // has none.
+    let table = int32(&[3, 1], &[2, 5, -1]);
+    let unmapped = with(given.clone(), &[("TB", table)]);
+    paged_as("Unmapped", &unmapped, 0, &[]);
+    paged_as("UnmappedPresentKey", &unmapped, 1, &[]);
     // The second token is stored nowhere, and the fourth where no request reads.
     let mapped = with(
         given.clone(),
@@ -584,6 +594,10 @@ fn sparse(add: &mut impl FnMut(&str, Spec)) {
     let sunk = with(given.clone(), &[("SK", apart(&[HEADS[0]], 5))]);
     let every = [&main[..], &[("is_causal", i(0))]].concat();
     sparse_as("BothWays", &sunk, 0, &every);
+    // "values below -1 or greater than or equal to num_blocks" are of no page.
+    let table = int32(&[3, 2], &[2, 9, 5, -1, -2, 4]);
+    let unmapped = with(given.clone(), &[("TB", table)]);
+    sparse_as("Unmapped", &unmapped, 0, &every);
 
     let auxiliary = |heads: i64, from: usize| apart(&[3, 5, heads, 4], from);
     let apart_too = with(
@@ -591,7 +605,8 @@ fn sparse(add: &mut impl FnMut(&str, Spec)) {
         &[
             ("AK", auxiliary(HEADS[1], 6)),
             ("AV", auxiliary(HEADS[1], 7)),
-            ("AL", int32(&[3], &[5, 0, 5])),
+            // The second token is given an entry past the ones its request has.
+            ("AL", int32(&[3], &[4, 0, 5])),
         ],
     );
     sparse_as("Auxiliary", &apart_too, 0, &beside);
