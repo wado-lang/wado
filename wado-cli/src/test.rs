@@ -287,7 +287,7 @@ impl Opt {
                 long: Some("parallel"),
                 short: Some('p'),
                 value: Some("<N>"),
-                desc: "Number of parallel workers (default: num CPUs; on Linux, fewer where three quarters of the machine's memory, or its cgroup's limit, holds less than 2 GiB each)",
+                desc: "Number of parallel workers (default: num CPUs; on Linux, fewer where three quarters of the machine's memory, or its cgroup's limit, holds less than 2 GiB each beside 4 GiB for the run)",
             },
             Self::Format => args::OptSpec {
                 long: Some("format"),
@@ -460,10 +460,12 @@ fn resolve_paths(paths: Vec<String>) -> Result<(Vec<String>, Vec<String>), CliEx
 /// under it.
 pub const MAX_JOBS: usize = 128;
 
-/// A worker's share of a run's peak RSS. `mise run test-wado` peaked at
-/// 12824 MiB with 4 workers, 15159 MiB with 8 and 20872 MiB with 14, so a
-/// share of the whole peak covers the part that does not grow with the
-/// workers too.
+/// What a run holds beside its workers: the generators, and the modules loaded
+/// and waiting. `mise run test-wado --no-cache` with 6 workers outgrew 14 GiB.
+const MEMORY_OF_RUN: u64 = 4 << 30;
+
+/// What a worker holds while it compiles one of the largest test files, such as
+/// a family of Loam's operators.
 const MEMORY_PER_JOB: u64 = 2 << 30;
 
 /// One worker per core, to saturate compile and execute, and no more than
@@ -471,10 +473,14 @@ const MEMORY_PER_JOB: u64 = 2 << 30;
 /// lower cap internally (Cranelift JIT is multi-threaded; see `run`). Two at
 /// least on a single-core machine, and one where memory holds no more.
 fn default_jobs() -> usize {
-    let by_memory = memory_limit().map_or(usize::MAX, |limit| {
-        usize::try_from(limit / MEMORY_PER_JOB).expect("a worker count fits in a usize")
-    });
+    let by_memory = memory_limit().map_or(usize::MAX, jobs_in);
     jobs_within(cores(), by_memory)
+}
+
+/// How many workers `memory` holds beside the run's own.
+fn jobs_in(memory: u64) -> usize {
+    usize::try_from(memory.saturating_sub(MEMORY_OF_RUN) / MEMORY_PER_JOB)
+        .expect("a worker count fits in a usize")
 }
 
 /// How many workers `cores` runs, at most `by_memory` and at least one.
@@ -2855,6 +2861,8 @@ mod tests {
         assert_eq!(jobs_within(8, 0), 1);
         assert_eq!(jobs_within(1, usize::MAX), 2);
         assert_eq!(jobs_within(8, 3), 3);
+        assert_eq!(jobs_in(12 << 30), 4);
+        assert_eq!(jobs_in(1 << 30), 0);
     }
 
     #[test]
