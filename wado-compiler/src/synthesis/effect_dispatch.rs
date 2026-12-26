@@ -32,8 +32,8 @@ use crate::tir::{
     CallArg, CaptureSource, EffectRef, ExitScope, FunctionKind, FunctionRef, GlobalInit,
     GlobalRole, InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId,
     TirBlock, TirCapture, TirEffectOp, TirExpr, TirExprKind, TirField, TirFunction, TirGlobal,
-    TirLocal, TirMatchArm, TirModule, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct,
-    TirStructField, TypeId, field_access, positional_substitution,
+    TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField,
+    TypeId, field_access, positional_substitution,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
@@ -2584,7 +2584,7 @@ fn rewrite_call_sites_to_wrappers(
     let (user_to_wrapper, resource_op_wrappers) = build_wrapper_indexes(project, plans);
     project.resource_wrappers.clone_from(&resource_op_wrappers);
 
-    for module in dispatching_modules(project) {
+    for module in project.tir_modules.values_mut() {
         let ctx = RewriteCtx {
             user_to_wrapper: &user_to_wrapper,
             resource_op_wrappers: &resource_op_wrappers,
@@ -2595,29 +2595,17 @@ fn rewrite_call_sites_to_wrappers(
     }
 }
 
-/// Whether an operation `module` performs reaches the installed handler.
-/// `core:rt` is what a handler runs on, and what reports its failure: a panic
-/// whose text went to a handled stream would say nothing.
-fn dispatches(module: &ModuleSource) -> bool {
-    !module.is_core_rt()
-}
-
-/// The modules whose calls dispatch. A function names its own module only once
-/// link has set it.
-fn dispatching_modules(project: &Package) -> impl Iterator<Item = &TirModule> {
-    project
-        .tir_modules
-        .values()
-        .filter(|module| dispatches(&module.module_source))
-}
-
 fn rewrite_calls_in_functions(
     functions: &[std::rc::Rc<std::cell::RefCell<TirFunction>>],
     ctx: &RewriteCtx<'_>,
 ) {
     for func_rc in functions {
         let mut func = func_rc.borrow_mut();
-        if func.is_dispatch_wrapper || !dispatches(&func.module_source) {
+        if func.is_dispatch_wrapper
+            || func
+                .compiler_item
+                .is_some_and(CompilerItem::bypasses_handlers)
+        {
             continue;
         }
         if let Some(body) = &mut func.body {
@@ -2673,7 +2661,7 @@ fn build_wrapper_indexes(
 /// drops `affine_drop` inserts after it: an installed handler sees a
 /// scope-exit drop as it sees one the user wrote (WEP: Affine Types).
 pub fn rewrite_resource_drops(project: &Package) {
-    for module in dispatching_modules(project) {
+    for module in project.tir_modules.values() {
         rewrite_resource_calls(
             &module.functions,
             &project.resource_wrappers,

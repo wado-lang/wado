@@ -62,9 +62,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(19)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(20)
 
-type "functype//./effect_interface_default_partial_handler.wado/run" = fn();  // TypeId(21)
+type "functype//./effect_interface_default_partial_handler.wado/$cm_export__run" = fn();  // TypeId(21)
 
-type "functype//./effect_interface_default_partial_handler.wado/$cm_export__run" = fn();  // TypeId(22)
+type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(22)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(23)
 
@@ -92,13 +92,13 @@ type "functype//./effect_interface_default_partial_handler.wado/./effect_interfa
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_interface_default_partial_handler.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(35)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(36)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(36)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(37)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(37)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(38)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(38)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(39)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(39)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(40)
 
@@ -112,10 +112,10 @@ import fn wasi/waitable-join from "wasi/waitable-join";
 import fn wasi/waitable-set-wait from "wasi/waitable-set-wait";
 import fn wasi/$wasi:cli/stdout@0.3.0#write-via-stream from "wasi/$wasi:cli/stdout@0.3.0#write-via-stream";
 import memory (1) from "mem/memory";
+import fn wasi/task-return from "wasi/task-return";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
-import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
@@ -127,122 +127,100 @@ global global:core:builtin::$shared$./effect_interface_default_partial_handler.w
 global global:core:builtin::$shared$canonical//CanonicalClosure_0$4: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./effect_interface_default_partial_handler.wado//$Closure_4" {}, func: ref.as_non_null(ref.func "closure/./effect_interface_default_partial_handler.wado/$closure_wrapper_4") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_1$5: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./effect_interface_default_partial_handler.wado//$Closure_5" {}, func: ref.as_non_null(ref.func "closure/./effect_interface_default_partial_handler.wado/$closure_wrapper_5") };
 
-fn "./effect_interface_default_partial_handler.wado/run"() with Stdout {
-    let $local_2_10: i32;
-    let $sroa_$pattern_temp_0_0_13_36: i32;
-    let $sroa_$pattern_temp_0_1_14_37: i32;
+fn "./effect_interface_default_partial_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "./effect_interface_default_partial_handler.wado/$cm_export__run"() {
     let $local_0_8: ref null "./effect_interface_default_partial_handler.wado//$Dispatch_./effect_interface_default_partial_handler.wado/Calc";
     let $save_./effect_interface_default_partial_handler.wado/Calc_3: ref null "./effect_interface_default_partial_handler.wado//$Dispatch_./effect_interface_default_partial_handler.wado/Calc";
-    let new_repr_42: ref Array<u8>;
-    let $mv$message_23$repr: ref Array<u8>;
+    let $local_2_10: i32;
     let $local_1_9: ref "./effect_interface_default_partial_handler.wado//$Dispatch_./effect_interface_default_partial_handler.wado/Calc";
-    let $cm_pair_7_30: i64;
     let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    let $mv_repr_2: ref Array<u8>;
     let $local_2_19: ref "core:prelude/string.wado//String";
     let o: ref "./effect_interface_default_partial_handler.wado//Only";
     let m: ref "./effect_interface_default_partial_handler.wado//Mock";
-    let $indirect_call_20: ref null "canonical//CanonicalClosure_1";
+    let $indirect_call_8: ref null "canonical//CanonicalClosure_1";
     o = global:core:builtin::$shared$./effect_interface_default_partial_handler.wado//Only$0;
     global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = struct.new "./effect_interface_default_partial_handler.wado//$Dispatch_./effect_interface_default_partial_handler.wado/Calc" { outer: local.tee $save_./effect_interface_default_partial_handler.wado/Calc_3(global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc), op_one: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./effect_interface_default_partial_handler.wado//$Closure_0" { $capture_0: o }, func: ref.func "closure/./effect_interface_default_partial_handler.wado/$closure_wrapper_0" }, op_two: global:core:builtin::$shared$canonical//CanonicalClosure_0$1, op_who: global:core:builtin::$shared$canonical//CanonicalClosure_1$2 };
-    multivalue_bind [$mv$message_23$repr, $local_2_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_interface_default_partial_handler.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_1: block -> i32 {
+    multivalue_bind [$mv_repr_2, $local_2_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_interface_default_partial_handler.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_1: block -> i32 {
         if ref.is_null(local.tee $local_0_8(global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc)) == 0 {
             global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = local.tee $local_1_9(ref.as_non_null($local_0_8)).outer;
             $local_2_10 = call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_1_9.op_one).env);
             global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = $local_0_8;
-            break $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_1: $local_2_10;
+            break $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_1: $local_2_10;
         } else {
-            break $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_1: 1;
+            break $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_1: 1;
         }
         unreachable;
     });
-    $sroa_$pattern_temp_0_0_13_36 = builtin::i32_wrap_i64(local.tee $cm_pair_7_30("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_14_37 = builtin::i32_wrap_i64($cm_pair_7_30 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_36 = "./effect_interface_default_partial_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_36);
-    builtin::array_copy<u8>(local.tee new_repr_42(builtin::array_new<u8>($local_2_10 + 1)), 0, $mv$message_23$repr, 0, $local_2_10);
-    builtin::array_set<u8>(new_repr_42, $local_2_10, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_37, new_repr_42, $local_2_10 + 1));
-    "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_37);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_36);
-    multivalue_bind [$mv$message_23$repr, $local_2_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_interface_default_partial_handler.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__two_2: block -> i32 {
+    "core:cli/println"($mv_repr_2, $local_2_10);
+    multivalue_bind [$mv_repr_2, $local_2_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_interface_default_partial_handler.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__two_2: block -> i32 {
         if ref.is_null(local.tee $local_0_8(global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc)) == 0 {
             global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = local.tee $local_1_9(ref.as_non_null($local_0_8)).outer;
             $local_2_10 = call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_1_9.op_two).env);
             global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = $local_0_8;
-            break $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__two_2: $local_2_10;
+            break $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__two_2: $local_2_10;
         } else {
-            break $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__two_2: $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_4: block -> i32 {
+            break $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__two_2: $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_4: block -> i32 {
                 if ref.is_null(local.tee $local_0_8(global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc)) == 0 {
                     global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = local.tee $local_1_9(ref.as_non_null($local_0_8)).outer;
                     $local_2_10 = call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_1_9.op_one).env);
                     global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = $local_0_8;
-                    break $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_4: $local_2_10;
+                    break $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_4: $local_2_10;
                 } else {
-                    break $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_4: 1;
+                    break $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_4: 1;
                 }
                 unreachable;
             } + 100;
         }
         unreachable;
     });
-    $sroa_$pattern_temp_0_0_13_36 = builtin::i32_wrap_i64(local.tee $cm_pair_7_30("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_14_37 = builtin::i32_wrap_i64($cm_pair_7_30 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_36 = "./effect_interface_default_partial_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_36);
-    builtin::array_copy<u8>(local.tee new_repr_42(builtin::array_new<u8>($local_2_10 + 1)), 0, $mv$message_23$repr, 0, $local_2_10);
-    builtin::array_set<u8>(new_repr_42, $local_2_10, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_37, new_repr_42, $local_2_10 + 1));
-    "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_37);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_36);
-    $local_2_19 = $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__who_5: block -> ref "core:prelude/string.wado//String" {
+    "core:cli/println"($mv_repr_2, $local_2_10);
+    "core:cli/println"(local.tee $local_2_19($inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__who_5: block -> ref "core:prelude/string.wado//String" {
         if ref.is_null(local.tee $local_0_8(global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc)) == 0 {
             global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = local.tee $local_1_9(ref.as_non_null($local_0_8)).outer;
-            $local_2_19 = call_ref "functype/$canonical_closure_fn_1"($indirect_call_20.func, local.tee $indirect_call_20($local_1_9.op_who).env);
+            $local_2_19 = call_ref "functype/$canonical_closure_fn_1"($indirect_call_8.func, local.tee $indirect_call_8($local_1_9.op_who).env);
             global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = $local_0_8;
-            break $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__who_5: $local_2_19;
+            break $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__who_5: $local_2_19;
         } else {
-            break $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__who_5: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Calc::who"), used: 9 };
+            break $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__who_5: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Calc::who"), used: 9 };
         }
         unreachable;
-    };
-    $local_2_10 = builtin::i32_wrap_i64(local.tee $cm_pair_7_30("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_0_13_36 = builtin::i32_wrap_i64($cm_pair_7_30 >> 32_i64);
-    $local_2_10 = "./effect_interface_default_partial_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($local_2_10);
-    builtin::array_copy<u8>(local.tee $mv$message_23$repr(builtin::array_new<u8>(local.tee $sroa_$pattern_temp_0_1_14_37($local_2_19.used) + 1)), 0, $local_2_19.repr, 0, $sroa_$pattern_temp_0_1_14_37);
-    builtin::array_set<u8>($mv$message_23$repr, $sroa_$pattern_temp_0_1_14_37, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_0_13_36, $mv$message_23$repr, $sroa_$pattern_temp_0_1_14_37 + 1));
-    "wasi/stream-drop-writable"($sroa_$pattern_temp_0_0_13_36);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($local_2_10);
+    }).repr, $local_2_19.used);
     global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = $save_./effect_interface_default_partial_handler.wado/Calc_3;
     m = global:core:builtin::$shared$./effect_interface_default_partial_handler.wado//Mock$3;
     global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = struct.new "./effect_interface_default_partial_handler.wado//$Dispatch_./effect_interface_default_partial_handler.wado/Calc" { outer: local.tee $save_./effect_interface_default_partial_handler.wado/Calc_3(global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc), op_one: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./effect_interface_default_partial_handler.wado//$Closure_3" { $capture_0: m }, func: ref.func "closure/./effect_interface_default_partial_handler.wado/$closure_wrapper_3" }, op_two: global:core:builtin::$shared$canonical//CanonicalClosure_0$4, op_who: global:core:builtin::$shared$canonical//CanonicalClosure_1$5 };
-    multivalue_bind [$mv$message_23$repr, $local_2_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_interface_default_partial_handler.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_7: block -> i32 {
+    multivalue_bind [$mv_repr_2, $local_2_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./effect_interface_default_partial_handler.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_7: block -> i32 {
         if ref.is_null(local.tee $local_0_8(global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc)) == 0 {
             global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = local.tee $local_1_9(ref.as_non_null($local_0_8)).outer;
             $local_2_10 = call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_1_9.op_one).env);
             global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = $local_0_8;
-            break $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_7: $local_2_10;
+            break $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_7: $local_2_10;
         } else {
-            break $inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_7: 1;
+            break $inline_run_0__$inline__effect_dispatch____effect_interface_default_partial_handler_wado_Calc__one_7: 1;
         }
         unreachable;
     });
-    $sroa_$pattern_temp_0_0_13_36 = builtin::i32_wrap_i64(local.tee $cm_pair_7_30("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_14_37 = builtin::i32_wrap_i64($cm_pair_7_30 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_36 = "./effect_interface_default_partial_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_36);
-    builtin::array_copy<u8>(local.tee new_repr_42(builtin::array_new<u8>($local_2_10 + 1)), 0, $mv$message_23$repr, 0, $local_2_10);
-    builtin::array_set<u8>(new_repr_42, $local_2_10, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_37, new_repr_42, $local_2_10 + 1));
-    "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_37);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_36);
+    "core:cli/println"($mv_repr_2, $local_2_10);
     global:./effect_interface_default_partial_handler.wado::$effect_./effect_interface_default_partial_handler.wado/Calc = $save_./effect_interface_default_partial_handler.wado/Calc_3;
-}
-
-fn "./effect_interface_default_partial_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "./effect_interface_default_partial_handler.wado/$cm_export__run"() {
-    "./effect_interface_default_partial_handler.wado/run"();
     "wasi/task-return"(0);
+}
+
+fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
+    let $sroa_$pattern_temp_0_0_26: i32;
+    let $sroa_$pattern_temp_0_1_27: i32;
+    let new_repr: ref Array<u8>;
+    let $cm_pair_7: i64;
+    $sroa_$pattern_temp_0_0_26 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_27 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$pattern_temp_0_0_26 = "./effect_interface_default_partial_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_26);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
+    builtin::array_set<u8>(new_repr, $mv$message$used, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_27, new_repr, $mv$message$used + 1));
+    "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_27);
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_26);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

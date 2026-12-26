@@ -187,7 +187,7 @@ signature is fixed, and which calls the dispatcher.
 
 `lower` writes calls that no TIR body names: `String`'s `==` in a pattern, wide
 integer arithmetic, and a panic. None of them may need the context, and the pass
-asserts that. A panic qualifies because `core:rt` reaches the host past every
+asserts that. A panic qualifies because `log_stderr` reaches the host past every
 handler.
 
 ### No restore, but the jump stays
