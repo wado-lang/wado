@@ -1,5 +1,6 @@
 //! A directory of cases an oracle writes, which holds what its last run wrote
-//! and what is written by hand, nothing else.
+//! and the modules written by hand. Every `.onnx` and `.txt` in it is the
+//! oracle's.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

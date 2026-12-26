@@ -70,7 +70,7 @@ pub struct EvalHost {
     /// a panic on one still ends the run.
     stranded: Mutex<Vec<CompileThread>>,
     /// What the compiles run on.
-    threads: Arc<CompileThreads>,
+    threads: CompileThreads,
 }
 
 impl Drop for EvalHost {
@@ -90,16 +90,11 @@ impl Drop for EvalHost {
 
 impl EvalHost {
     /// A host compiling at [`eval_opt_level`] and with the test's `-f` flags,
-    /// on `threads` under permits of `cpu`, which holds `parallelism` of them.
-    /// `--no-cache` skips reading the outcome cache.
+    /// on permits of `cpu`, which holds `parallelism` of them. `--no-cache`
+    /// skips reading the outcome cache.
     #[must_use]
-    pub(crate) fn new(
-        knobs: &CompileKnobs,
-        threads: Arc<CompileThreads>,
-        cpu: Arc<Semaphore>,
-        parallelism: usize,
-    ) -> Self {
-        let host = Self::unstarted(knobs, threads, cpu, parallelism);
+    pub fn new(knobs: &CompileKnobs, cpu: Arc<Semaphore>, parallelism: usize) -> Self {
+        let host = Self::unstarted(knobs, cpu, parallelism);
         host.compiler_digest.get_or_init(compiler_digest);
         host
     }
@@ -108,20 +103,10 @@ impl EvalHost {
     /// core.
     #[must_use]
     pub fn for_programs(knobs: &CompileKnobs) -> Self {
-        Self::unstarted(
-            knobs,
-            Arc::default(),
-            Arc::new(Semaphore::new(cores())),
-            cores(),
-        )
+        Self::unstarted(knobs, Arc::new(Semaphore::new(cores())), cores())
     }
 
-    fn unstarted(
-        knobs: &CompileKnobs,
-        threads: Arc<CompileThreads>,
-        cpu: Arc<Semaphore>,
-        parallelism: usize,
-    ) -> Self {
+    fn unstarted(knobs: &CompileKnobs, cpu: Arc<Semaphore>, parallelism: usize) -> Self {
         assert!(parallelism > 0, "a CPU budget of zero never runs anything");
         Self {
             compiler_digest: OnceLock::new(),
@@ -135,7 +120,7 @@ impl EvalHost {
             cpu,
             strandable: Arc::new(Semaphore::new(parallelism - 1)),
             stranded: Mutex::default(),
-            threads,
+            threads: CompileThreads::default(),
         }
     }
 
@@ -788,7 +773,7 @@ mod tests {
                 opt_level: test,
                 ..CompileKnobs::default()
             };
-            let host = EvalHost::new(&knobs, Arc::default(), Arc::new(Semaphore::new(1)), 1);
+            let host = EvalHost::new(&knobs, Arc::new(Semaphore::new(1)), 1);
             assert_eq!(host.knobs.opt_level, program, "{test:?}");
         }
     }

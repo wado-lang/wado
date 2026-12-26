@@ -1,4 +1,6 @@
-//! The threads a run's compiles share.
+//! The threads compiles of one kind share: a test run's files, or the programs
+//! `core:eval` compiles. The two stay apart, since a thread keeps the snapshot
+//! of one set of dependencies at a time.
 //!
 //! A compile leaves the stdlib and dependency snapshots on its thread, a few
 //! hundred MiB that the next one there seeds from. On the runtime's blocking
@@ -24,9 +26,10 @@ pub(crate) struct CompileThreads {
 impl Drop for CompileThreads {
     fn drop(&mut self) {
         let idle = std::mem::take(self.idle.get_mut().unwrap_or_else(PoisonError::into_inner));
-        for Worker { jobs, thread } in idle {
-            drop(jobs);
-            join_in_drop(thread.thread);
+        // Every queue closes first, so the threads free what they hold at once.
+        let ending: Vec<_> = idle.into_iter().map(Worker::abandoned).collect();
+        for CompileThread { thread, .. } in ending {
+            join_in_drop(thread);
         }
     }
 }

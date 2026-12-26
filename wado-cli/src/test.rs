@@ -287,7 +287,7 @@ impl Opt {
                 long: Some("parallel"),
                 short: Some('p'),
                 value: Some("<N>"),
-                desc: "Number of parallel workers (default: num CPUs; on Linux, fewer where three quarters of the machine's memory, or its cgroup's limit, holds less than 2 GiB each beside 4 GiB for the run)",
+                desc: "Number of parallel workers (default: num CPUs; on Linux, fewer where four fifths of the machine's memory, or its cgroup's limit, holds less than 2 GiB each beside up to 4 GiB for the run)",
             },
             Self::Format => args::OptSpec {
                 long: Some("format"),
@@ -460,9 +460,14 @@ fn resolve_paths(paths: Vec<String>) -> Result<(Vec<String>, Vec<String>), CliEx
 /// under it.
 pub const MAX_JOBS: usize = 128;
 
-/// What a run holds beside its workers: the generators, and the modules loaded
-/// and waiting. `mise run test-wado --no-cache` with 6 workers outgrew 14 GiB.
-const MEMORY_OF_RUN: u64 = 4 << 30;
+/// What a run of `files` files holds beside its workers: the generators, and
+/// the modules loaded and waiting. `mise run test-wado --no-cache`, of 518
+/// files, outgrew 14 GiB with 6 workers.
+fn memory_of_run(files: usize) -> u64 {
+    const PER_FILE: u64 = 64 << 20;
+    const MOST: u64 = 4 << 30;
+    MOST.min(files as u64 * PER_FILE)
+}
 
 /// What a worker holds while it compiles one of the largest test files, such as
 /// a family of Loam's operators.
@@ -472,14 +477,14 @@ const MEMORY_PER_JOB: u64 = 2 << 30;
 /// `memory_limit` carries, so the kernel does not kill the run. Load derives a
 /// lower cap internally (Cranelift JIT is multi-threaded; see `run`). Two at
 /// least on a single-core machine, and one where memory holds no more.
-fn default_jobs() -> usize {
-    let by_memory = memory_limit().map_or(usize::MAX, jobs_in);
+fn default_jobs(files: usize) -> usize {
+    let by_memory = memory_limit().map_or(usize::MAX, |memory| jobs_in(memory, files));
     jobs_within(cores(), by_memory)
 }
 
-/// How many workers `memory` holds beside the run's own.
-fn jobs_in(memory: u64) -> usize {
-    usize::try_from(memory.saturating_sub(MEMORY_OF_RUN) / MEMORY_PER_JOB)
+/// How many workers `memory` holds beside what a run of `files` files does.
+fn jobs_in(memory: u64, files: usize) -> usize {
+    usize::try_from(memory.saturating_sub(memory_of_run(files)) / MEMORY_PER_JOB)
         .expect("a worker count fits in a usize")
 }
 
@@ -667,7 +672,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         });
     }
 
-    let mut jobs = jobs.unwrap_or_else(default_jobs).min(MAX_JOBS);
+    let files: usize = package_runs.iter().map(|r| r.paths.len()).sum();
+    let mut jobs = jobs.unwrap_or_else(|| default_jobs(files)).min(MAX_JOBS);
 
     if on.is_some() && !matches!(profile, ProfileMode::None) {
         return Err(CliExit::error(
@@ -687,7 +693,6 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         // One profile, so one module: samples from two components would land in
         // one output with no way to tell them apart, and parallel workers would
         // interleave their stacks.
-        let files: usize = package_runs.iter().map(|r| r.paths.len()).sum();
         if files != 1 {
             return Err(CliExit::error(format!(
                 "--profile needs exactly one file to profile, found {files} — \
@@ -856,8 +861,8 @@ struct PipelineBudget {
     cpu: Arc<Semaphore>,
     files: Arc<Semaphore>,
     modules: Arc<Semaphore>,
-    /// What every compile of the run runs on, `core:eval`'s among them.
-    threads: Arc<CompileThreads>,
+    /// What the run's files compile on.
+    threads: CompileThreads,
 }
 
 impl PipelineBudget {
@@ -868,7 +873,7 @@ impl PipelineBudget {
             cpu,
             files: Arc::new(Semaphore::new(compile_jobs)),
             modules: Arc::new(Semaphore::new(compile_jobs + execute_jobs)),
-            threads: Arc::default(),
+            threads: CompileThreads::default(),
         }
     }
 }
@@ -2743,12 +2748,7 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         )),
     };
 
-    let eval_host = Arc::new(EvalHost::new(
-        &flags.knobs,
-        Arc::clone(&budget.threads),
-        Arc::clone(&budget.cpu),
-        jobs,
-    ));
+    let eval_host = Arc::new(EvalHost::new(&flags.knobs, Arc::clone(&budget.cpu), jobs));
     // `parse_args` admits one file under `--profile`, so this one slot holds
     // the run's only profiler and the write below happens once.
     let profiler_slot = matches!(profile, ProfileMode::Guest(_))
@@ -2861,8 +2861,9 @@ mod tests {
         assert_eq!(jobs_within(8, 0), 1);
         assert_eq!(jobs_within(1, usize::MAX), 2);
         assert_eq!(jobs_within(8, 3), 3);
-        assert_eq!(jobs_in(12 << 30), 4);
-        assert_eq!(jobs_in(1 << 30), 0);
+        assert_eq!(jobs_in(12 << 30, 500), 4);
+        assert_eq!(jobs_in(12 << 30, 1), 5);
+        assert_eq!(jobs_in(1 << 30, 500), 0);
     }
 
     #[test]
