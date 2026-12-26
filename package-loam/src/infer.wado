@@ -2228,7 +2228,7 @@ fn grouped_inputs(origin: &Origin, input: &Axis, per_group: &Axis, group: i32) -
             `is ${group}, and so many groups of ${per_group.extent} channels pass what an axis holds`,
         ));
     };
-    return Result::Ok(Axis { name: input.name, extent });
+    return Result::Ok(Axis { ..*input, extent });
 }
 
 internal fn operand_rank<L: Located>(node: &L, index: i32, rank: i32, needed: i32) -> InferError {
