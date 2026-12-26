@@ -5567,7 +5567,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -5687,7 +5687,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized3$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -5727,7 +5727,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized2$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -5767,7 +5767,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -5807,7 +5807,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -5991,7 +5991,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized4$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -6451,6 +6451,27 @@ fn "closure/./affine_matrix_drops.wado/$closure_wrapper_20"($env, $p_0) {
 
 fn "closure/./affine_matrix_drops.wado/$closure_wrapper_21"($env, $p_0) {
     return "./affine_matrix_drops.wado/./affine_matrix_drops.wado/$Closure_21::$call"(ref.cast "./affine_matrix_drops.wado//$Closure_21"($env), $p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./affine_matrix_drops.wado//$Dispatch_./affine_matrix_drops.wado/Ask";
+    let saved1: ref null "./affine_matrix_drops.wado//$Dispatch_./affine_matrix_drops.wado/SinkTok";
+    let saved2: ref null "./affine_matrix_drops.wado//$Dispatch_./affine_matrix_drops.wado/SinkShell";
+    let saved3: ref null "./affine_matrix_drops.wado//$Dispatch_./affine_matrix_drops.wado/SinkGuard";
+    saved0 = global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/Ask;
+    global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/Ask = ref.null none;
+    saved1 = global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/SinkTok;
+    global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/SinkTok = ref.null none;
+    saved2 = global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/SinkShell;
+    global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/SinkShell = ref.null none;
+    saved3 = global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/SinkGuard;
+    global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/SinkGuard = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/Ask = saved0;
+    global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/SinkTok = saved1;
+    global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/SinkShell = saved2;
+    global:./affine_matrix_drops.wado::$effect_./affine_matrix_drops.wado/SinkGuard = saved3;
+    return p0;
 }
 
 export fn "./affine_matrix_drops.wado/$cm_export__run" as "run"

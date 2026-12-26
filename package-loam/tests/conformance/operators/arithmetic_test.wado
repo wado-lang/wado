@@ -1,0 +1,413 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/arithmetic.wado";
+
+test "Add of two operands of one shape" {
+    agrees_on_cpu::<cases::AddSameCase>();
+}
+
+test "Add broadcasts a trailing operand" {
+    agrees_on_cpu::<cases::AddSuffixCase>();
+}
+
+test "Add broadcasts a leading operand" {
+    agrees_on_cpu::<cases::AddPrefixCase>();
+}
+
+test "Mul stretches the right operand's extent of 1" {
+    agrees_on_cpu::<cases::MulStretchRightCase>();
+}
+
+test "Sub stretches the left operand's extent of 1" {
+    agrees_on_cpu::<cases::SubStretchLeftCase>();
+}
+
+test "Add stretches an extent of 1 on each side" {
+    agrees_on_cpu::<cases::AddStretchBothCase>();
+}
+
+test "Mul stretches the left operand's last extent of 1" {
+    agrees_on_cpu::<cases::MulStretchLeftLastCase>();
+}
+
+test "Sub stretches an extent of 1, the operands of two ranks" {
+    agrees_on_cpu::<cases::SubStretchRanksCase>();
+}
+
+test "Div by 0 is an infinity, and 0 by 0 is NaN" {
+    agrees_on_cpu::<cases::DivByZeroCase>();
+}
+
+test "Mod of integers takes the divisor's sign" {
+    agrees_on_cpu::<cases::ModFloorIntsCase>();
+}
+
+test "Mod of integers with fmod takes the dividend's sign" {
+    agrees_on_cpu::<cases::ModTruncIntsCase>();
+}
+
+test "Mod of floats with fmod is C's fmod, exactly" {
+    agrees_on_cpu::<cases::ModTruncFloatsCase>();
+}
+
+test "Mod of floats takes the divisor's sign, a zero's too" {
+    agrees_on_cpu::<cases::ModFloorFloatsCase>();
+}
+
+test "Dropout copies the data" {
+    agrees_on_cpu::<cases::DropoutCase>();
+}
+
+test "Dropout not training copies the data, whatever its ratio" {
+    agrees_on_cpu::<cases::DropoutNotTrainingCase>();
+}
+
+test "Dropout's mask is all ones" {
+    agrees_on_cpu::<cases::DropoutMaskCase>();
+}
+
+test "Dropout at opset 7 copies the data, whatever its ratio" {
+    agrees_on_cpu::<cases::DropoutRatioCase>();
+}
+
+test "Size counts the elements" {
+    agrees_on_cpu::<cases::SizeCase>();
+}
+
+test "Size of a scalar is 1" {
+    agrees_on_cpu::<cases::SizeOfScalarCase>();
+}
+
+test "Size of no elements is 0" {
+    agrees_on_cpu::<cases::SizeOfEmptyCase>();
+}
+
+test "Pow of a tensor by a tensor" {
+    agrees_on_cpu::<cases::PowTensorCase>();
+}
+
+test "Pow by a folded 0.5 is NaN below 0" {
+    agrees_on_cpu::<cases::PowHalfCase>();
+}
+
+test "Sub from a folded scalar" {
+    agrees_on_cpu::<cases::SubFromScalarCase>();
+}
+
+test "Relu" {
+    agrees_on_cpu::<cases::ReluCase>();
+}
+
+test "Sigmoid" {
+    agrees_on_cpu::<cases::SigmoidCase>();
+}
+
+test "Tanh" {
+    agrees_on_cpu::<cases::TanhCase>();
+}
+
+test "Erf" {
+    agrees_on_cpu::<cases::ErfCase>();
+}
+
+test "Exp" {
+    agrees_on_cpu::<cases::ExpCase>();
+}
+
+test "Log is -inf at 0 and NaN below" {
+    agrees_on_cpu::<cases::LogCase>();
+}
+
+test "Sqrt is NaN below 0" {
+    agrees_on_cpu::<cases::SqrtCase>();
+}
+
+test "Neg" {
+    agrees_on_cpu::<cases::NegCase>();
+}
+
+test "Abs" {
+    agrees_on_cpu::<cases::AbsCase>();
+}
+
+test "Floor" {
+    agrees_on_cpu::<cases::FloorCase>();
+}
+
+test "Floor keeps a signed zero, NaN, the infinities and a whole f32" {
+    agrees_on_cpu::<cases::FloorEdgesCase>();
+}
+
+test "Ceil" {
+    agrees_on_cpu::<cases::CeilCase>();
+}
+
+test "Ceil keeps a signed zero, NaN, the infinities and a whole f32" {
+    agrees_on_cpu::<cases::CeilEdgesCase>();
+}
+
+test "Round sends a tie to the even neighbour" {
+    agrees_on_cpu::<cases::RoundCase>();
+}
+
+test "Round keeps a signed zero, NaN, the infinities and a whole f32" {
+    agrees_on_cpu::<cases::RoundEdgesCase>();
+}
+
+test "Sin" {
+    agrees_on_cpu::<cases::SinCase>();
+}
+
+test "Cos" {
+    agrees_on_cpu::<cases::CosCase>();
+}
+
+test "Tan" {
+    agrees_on_cpu::<cases::TanCase>();
+}
+
+test "Asin over [-1, 1] and NaN outside it" {
+    agrees_on_cpu::<cases::AsinBoundedCase>();
+}
+
+test "Acos over [-1, 1] and NaN outside it" {
+    agrees_on_cpu::<cases::AcosBoundedCase>();
+}
+
+test "Atan" {
+    agrees_on_cpu::<cases::AtanCase>();
+}
+
+test "Sinh" {
+    agrees_on_cpu::<cases::SinhCase>();
+}
+
+test "Cosh" {
+    agrees_on_cpu::<cases::CoshCase>();
+}
+
+test "Asinh" {
+    agrees_on_cpu::<cases::AsinhCase>();
+}
+
+test "Acosh from 1 up and NaN below it" {
+    agrees_on_cpu::<cases::AcoshAboveOneCase>();
+}
+
+test "Atanh over [-1, 1], infinite at its ends, and NaN outside it" {
+    agrees_on_cpu::<cases::AtanhBoundedCase>();
+}
+
+test "Identity" {
+    agrees_on_cpu::<cases::IdentityCase>();
+}
+
+test "Max broadcasts a trailing operand" {
+    agrees_on_cpu::<cases::MaxCase>();
+}
+
+test "Min broadcasts a unit axis" {
+    agrees_on_cpu::<cases::MinCase>();
+}
+
+test "Max of three operands" {
+    agrees_on_cpu::<cases::MaxOfThreeCase>();
+}
+
+test "Min of one operand" {
+    agrees_on_cpu::<cases::MinOfOneCase>();
+}
+
+test "Clip between two bounds" {
+    agrees_on_cpu::<cases::ClipCase>();
+}
+
+test "Clip with a lower bound alone" {
+    agrees_on_cpu::<cases::ClipBelowCase>();
+}
+
+test "Clip with an upper bound alone" {
+    agrees_on_cpu::<cases::ClipAboveCase>();
+}
+
+test "Clip with no bound" {
+    agrees_on_cpu::<cases::ClipUnboundedCase>();
+}
+
+test "Clip bounded by attributes, as before opset 11" {
+    agrees_on_cpu::<cases::ClipByAttributesCase>();
+}
+
+test "Clip's absent attributes are the float's greatest magnitude, before opset 11" {
+    agrees_on_cpu::<cases::ClipByDefaultAttributesCase>();
+}
+
+test "Clip whose lower bound passes its upper" {
+    agrees_on_cpu::<cases::ClipCrossedCase>();
+}
+
+test "LeakyRelu scales below 0" {
+    agrees_on_cpu::<cases::LeakyReluCase>();
+}
+
+test "LeakyRelu steeper than 1 below 0" {
+    agrees_on_cpu::<cases::LeakyReluSteepCase>();
+}
+
+test "LeakyRelu turns up below 0 at opset 6" {
+    agrees_on_cpu::<cases::LeakyReluNegativeCase>();
+}
+
+test "PRelu takes its slope from a broadcast operand" {
+    agrees_on_cpu::<cases::PReluCase>();
+}
+
+test "PRelu over an int32 slopes by an int32 weight" {
+    agrees_on_cpu::<cases::PReluInt32WeightCase>();
+}
+
+test "PRelu over int64 computes products past f32's mantissa exactly" {
+    agrees_on_cpu::<cases::PReluInt64Case>();
+}
+
+test "Elu" {
+    agrees_on_cpu::<cases::EluCase>();
+}
+
+test "Elu with a negative alpha" {
+    agrees_on_cpu::<cases::EluNegativeCase>();
+}
+
+test "Selu" {
+    agrees_on_cpu::<cases::SeluCase>();
+}
+
+test "Selu with its own alpha and gamma" {
+    agrees_on_cpu::<cases::SeluScaledCase>();
+}
+
+test "Celu" {
+    agrees_on_cpu::<cases::CeluCase>();
+}
+
+test "HardSigmoid" {
+    agrees_on_cpu::<cases::HardSigmoidCase>();
+}
+
+test "HardSigmoid with its own alpha and beta" {
+    agrees_on_cpu::<cases::HardSigmoidSteepCase>();
+}
+
+test "HardSwish" {
+    agrees_on_cpu::<cases::HardSwishCase>();
+}
+
+test "Softplus" {
+    agrees_on_cpu::<cases::SoftplusCase>();
+}
+
+test "Softplus stays finite where exp overflows" {
+    agrees_on_cpu::<cases::SoftplusFarCase>();
+}
+
+test "Softsign" {
+    agrees_on_cpu::<cases::SoftsignCase>();
+}
+
+test "Mish" {
+    agrees_on_cpu::<cases::MishCase>();
+}
+
+test "Reciprocal of 0 is an infinity of its sign" {
+    agrees_on_cpu::<cases::ReciprocalOfZeroCase>();
+}
+
+test "Swish" {
+    agrees_on_cpu::<cases::SwishCase>();
+}
+
+test "Swish scales its operand by alpha inside the sigmoid" {
+    agrees_on_cpu::<cases::SwishScaledCase>();
+}
+
+test "ThresholdedRelu keeps no element at its threshold" {
+    agrees_on_cpu::<cases::ThresholdedReluCase>();
+}
+
+test "ThresholdedRelu below 0" {
+    agrees_on_cpu::<cases::ThresholdedReluBelowZeroCase>();
+}
+
+test "Shrink" {
+    agrees_on_cpu::<cases::ShrinkCase>();
+}
+
+test "Shrink with a bias, at its bounds" {
+    agrees_on_cpu::<cases::ShrinkBiasedCase>();
+}
+
+test "Shrink of integers by a fractional bias truncates the result toward zero" {
+    agrees_on_cpu::<cases::ShrinkInt64Case>();
+}
+
+test "Sign of signed zeros and infinities" {
+    agrees_on_cpu::<cases::SignEdgesCase>();
+}
+
+test "Sign over int64" {
+    agrees_on_cpu::<cases::SignInt64Case>();
+}
+
+test "Sum of three broadcast operands" {
+    agrees_on_cpu::<cases::SumOfThreeCase>();
+}
+
+test "Sum of one operand" {
+    agrees_on_cpu::<cases::SumOfOneCase>();
+}
+
+test "Mean of three broadcast operands" {
+    agrees_on_cpu::<cases::MeanOfThreeCase>();
+}
+
+test "SwiGLU gates by a Swish" {
+    agrees_on_cpu::<cases::SwiGLUCase>();
+}
+
+test "SwiGLU with a scaled gate" {
+    agrees_on_cpu::<cases::SwiGLUScaledCase>();
+}
+
+test "GeGLU gates by the exact Gelu" {
+    agrees_on_cpu::<cases::GeGLUCase>();
+}
+
+test "GeGLU gates by the tanh approximation" {
+    agrees_on_cpu::<cases::GeGLUTanhCase>();
+}
+
+test "Expm1 on both sides of where its form changes, and at its limits" {
+    agrees_on_cpu::<cases::Expm1Case>();
+}
+
+test "Expm1 near 0 keeps what 1 would round away" {
+    agrees_on_cpu::<cases::Expm1TinyCase>();
+}
+
+test "Log1p on both sides of where its form changes, and at its limits" {
+    agrees_on_cpu::<cases::Log1pCase>();
+}
+
+test "Log1p near 0 keeps what 1 would round away" {
+    agrees_on_cpu::<cases::Log1pTinyCase>();
+}
+
+test "Dropout's mask before opset 12" {
+    agrees_on_cpu::<cases::DropoutMaskBefore12Case>();
+}
+
+test "Dropout's mask before opset 10" {
+    agrees_on_cpu::<cases::DropoutMaskBefore10Case>();
+}

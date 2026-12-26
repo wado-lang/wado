@@ -2065,7 +2065,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./spec_effe
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -2332,6 +2332,31 @@ fn "closure/./spec_effects_install.wado/$closure_wrapper_4"($env) {
 
 fn "closure/./spec_effects_install.wado/$closure_wrapper_5"($env) {
     return "./spec_effects_install.wado/./spec_effects_install.wado/$Closure_6::$call$dae[self]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./spec_effects_install.wado//$Dispatch_./spec_effects_install.wado/Stdin";
+    let saved1: ref null "./spec_effects_install.wado//$Dispatch_./spec_effects_install.wado/Stdout";
+    let saved2: ref null "./spec_effects_install.wado//$Dispatch_wasi:random/random.wado/Random";
+    let saved3: ref null "./spec_effects_install.wado//$Dispatch_./spec_effects_install.wado/A";
+    let saved4: ref null "./spec_effects_install.wado//$Dispatch_./spec_effects_install.wado/B";
+    saved0 = global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/Stdin;
+    global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/Stdin = ref.null none;
+    saved1 = global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/Stdout;
+    global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/Stdout = ref.null none;
+    saved2 = global:./spec_effects_install.wado::$effect_wasi:random/random.wado/Random;
+    global:./spec_effects_install.wado::$effect_wasi:random/random.wado/Random = ref.null none;
+    saved3 = global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/A;
+    global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/A = ref.null none;
+    saved4 = global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/B;
+    global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/B = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/Stdin = saved0;
+    global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/Stdout = saved1;
+    global:./spec_effects_install.wado::$effect_wasi:random/random.wado/Random = saved2;
+    global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/A = saved3;
+    global:./spec_effects_install.wado::$effect_./spec_effects_install.wado/B = saved4;
+    return p0;
 }
 
 export fn "./spec_effects_install.wado/$cm_export__$test_0_installing_handlers" as "$test_0_installing_handlers"

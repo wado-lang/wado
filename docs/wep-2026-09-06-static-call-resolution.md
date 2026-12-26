@@ -120,9 +120,11 @@ The rules run in this order, and the order is the design:
 1. The receiver's own declaration shadows the inherited candidates.
 2. Where several traits supply the name, the spelling names none of them, and
    that is reported.
-3. The arguments pick among what is left.
+3. The arguments pick among what is left, each candidate's parameters read at
+   the receiver's type arguments.
 4. The earlier origin outranks: the receiver's own, then a written body, then an
-   inherited one, among what the arguments admit.
+   inherited one, among what the arguments admit. Within one origin, the more
+   specific impl outranks, as it does for a method call.
 
 Every candidate is receiver-less. A receiver-taking declaration is the method
 call's: where no receiver-less one answers, `Type::method(recv, …)` selects what
@@ -131,6 +133,13 @@ before it is a receiver's.
 
 What remains is one declaration, or several of one trait that no argument
 separated: the overload.
+
+A call whose arguments are not typed yet skips step 4 where the parameter lists
+differ, which leaves the overload. Its arguments are then typed against the
+trait's own declaration, the trait's parameters open. The impls share that
+declaration, so what `make(3)` settles in `P::run(make(3), |y| y + 1)` types
+`y`, and the typed arguments select the impl. Where the trait declares no such
+static, only its impls, each argument is typed on its own.
 
 Steps 3 and 4 are in that order because a written body the argument rejects is
 not an answer. `impl Conv<i32> for M {}` beside
@@ -390,7 +399,10 @@ written for it, as the selection does. Reading argument zero alone shapes the
 first literal from the impl it picked and leaves the rest to their own defaults,
 so `M::make(0, 5)` types `5` as `i32` and matches no `Conv<i64>` impl. An
 argument whose type synthesis cannot produce admits every parameter, so one such
-argument among others does not stop the rest from deciding.
+argument among others does not stop the rest from deciding. A literal calls the
+impls ambiguous only where they take it at different types: one they take alike
+separates none, and the other arguments' types do. Impls that each leave the
+type to a slot of the method's own take the literal alike.
 
 A spelling several traits answer is reported for the same reason, and before the
 overload an argument settles. Whether each trait declares a body or leaves its

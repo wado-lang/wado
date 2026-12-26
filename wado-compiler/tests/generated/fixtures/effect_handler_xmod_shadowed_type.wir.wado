@@ -396,7 +396,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -445,6 +445,15 @@ fn "./effect_handler_xmod_shadowed_type.wado/./effect_handler_xmod_shadowed_type
 
 fn "closure/./effect_handler_xmod_shadowed_type.wado/$closure_wrapper_0"($env) {
     return "./effect_handler_xmod_shadowed_type.wado/./effect_handler_xmod_shadowed_type.wado/$Closure_0::$call"(ref.cast "./effect_handler_xmod_shadowed_type.wado//$Closure_0"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effect_handler_xmod_shadowed_type.wado//$Dispatch_./sub/effect_handler_xmod_shadowed_handler.wado/Log";
+    saved0 = global:./effect_handler_xmod_shadowed_type.wado::$effect_./sub/effect_handler_xmod_shadowed_handler.wado/Log;
+    global:./effect_handler_xmod_shadowed_type.wado::$effect_./sub/effect_handler_xmod_shadowed_handler.wado/Log = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effect_handler_xmod_shadowed_type.wado::$effect_./sub/effect_handler_xmod_shadowed_handler.wado/Log = saved0;
+    return p0;
 }
 
 export fn "./effect_handler_xmod_shadowed_type.wado/$cm_export__run" as "run"

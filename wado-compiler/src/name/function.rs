@@ -189,10 +189,11 @@ pub struct LocalMethodName {
     /// Whether the struct name is a type parameter that should be substituted directly
     /// during monomorphization (e.g., `T^Ord::cmp` where T should become i32).
     pub is_type_param_receiver: bool,
-    /// The type a receiver awaiting substitution is: a type parameter, or a
-    /// projection off one. Its spelling cannot say which: a method's own `T`
-    /// may shadow its impl's, and a trait argument holding no parameter
-    /// (`bool` in `T::X` off `Lift<bool>`) names no type.
+    /// The type a receiver awaiting substitution is: a type parameter, a
+    /// projection off one, or a reference to a type holding one. Its spelling
+    /// cannot say which: a method's own `T` may shadow its impl's, and a trait
+    /// argument holding no parameter (`bool` in `T::X` off `Lift<bool>`) names
+    /// no type.
     pub receiver_type: Option<tir::TypeId>,
     /// Whether this method came from an `impl Trait for &T` / `&mut T` block —
     /// a semantic flag (self-adjustment, codegen), distinct from the receiver's
@@ -567,6 +568,14 @@ impl LocalMethodName {
             is_ref_impl: false,
             cm_name: None,
         }
+    }
+
+    /// Record the trait's arguments, and `awaiting`: the receiver's type where
+    /// only substitution says which impl answers.
+    pub fn mark_receiver(&mut self, awaiting: Option<tir::TypeId>, trait_args: &[tir::TypeId]) {
+        self.is_type_param_receiver = awaiting.is_some();
+        self.receiver_type = awaiting;
+        self.trait_type_args = trait_args.to_vec();
     }
 
     /// Whether this names the method's `unchecked` twin, which a call marked

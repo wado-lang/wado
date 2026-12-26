@@ -1,0 +1,24 @@
+//! `tools/record-profile.sh` with `echo` as its compiler: what it prints is the
+//! command it would run.
+
+use { cmd, Process } from "core:process";
+
+/// The command the script runs for `program`, its paths from the repository.
+fn recorded(program: String) -> String with Process {
+    let script = #"root=$(pwd -P); WADO_BIN=echo tools/record-profile.sh "$1" | sed "s|$root/||""#;
+    let out = cmd`bash -euo pipefail -c ${script} bash ${program}`.read().unwrap();
+    return String::from_utf8_lossy(out).trim().to_string();
+}
+
+test "a program in no package is recorded by its file" {
+    assert recorded("benchmark/cbor/cbor_canada.wado") == "test --pgo benchmark/cbor/cbor_canada.wado";
+}
+
+test "a program in a package is recorded with the whole package" {
+    assert recorded("benchmark/gale_gen/gale_gen.wado") == "test --pgo benchmark/gale_gen";
+    assert recorded("package-gale-highlight-html/benchmark/gale_html.wado") == "test --pgo package-gale-highlight-html";
+}
+
+test "a program without a workload records nothing" {
+    assert recorded("example/hello.wado") == "";
+}

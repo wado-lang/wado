@@ -1,0 +1,265 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/layout.wado";
+
+test "DepthToSpace before opset 11 moves blocks depth first" {
+    agrees_on_cpu::<cases::DepthToSpaceCase>();
+}
+
+test "DepthToSpace in CRD mode" {
+    agrees_on_cpu::<cases::DepthToSpaceColumnFirstCase>();
+}
+
+test "SpaceToDepth before opset 28 moves blocks depth first" {
+    agrees_on_cpu::<cases::SpaceToDepthCase>();
+}
+
+test "SpaceToDepth in CRD mode" {
+    agrees_on_cpu::<cases::SpaceToDepthColumnFirstCase>();
+}
+
+test "Pad by the attributes it took before opset 11" {
+    agrees_on_cpu::<cases::PadByAttributesCase>();
+}
+
+test "Pad with zeros by default, around three axes" {
+    agrees_on_cpu::<cases::PadZerosCase>();
+}
+
+test "Pad with a value on the one axis it names" {
+    agrees_on_cpu::<cases::PadValueOnOneAxisCase>();
+}
+
+test "Pad by a negative count removes elements" {
+    agrees_on_cpu::<cases::PadCropsCase>();
+}
+
+test "Pad of int64" {
+    agrees_on_cpu::<cases::PadInt64Case>();
+}
+
+test "Pad by reflection repeats neither end" {
+    agrees_on_cpu::<cases::PadReflectCase>();
+}
+
+test "Pad by the edge values" {
+    agrees_on_cpu::<cases::PadEdgeCase>();
+}
+
+test "Pad wraps around more than once" {
+    agrees_on_cpu::<cases::PadWrapCase>();
+}
+
+test "Tile along every axis" {
+    agrees_on_cpu::<cases::TileCase>();
+}
+
+test "Tile along a middle axis alone" {
+    agrees_on_cpu::<cases::TileMiddleCase>();
+}
+
+test "Tile before opset 6 takes a count and an axis" {
+    agrees_on_cpu::<cases::TileAlongAxisCase>();
+}
+
+test "Tile once is the input" {
+    agrees_on_cpu::<cases::TileOnceCase>();
+}
+
+test "GatherElements by indices smaller than the data beside their axis" {
+    agrees_on_cpu::<cases::GatherElementsCase>();
+}
+
+test "GatherElements along the last axis" {
+    agrees_on_cpu::<cases::GatherElementsLastCase>();
+}
+
+test "GatherElements of a vector" {
+    agrees_on_cpu::<cases::GatherElementsVectorCase>();
+}
+
+test "GatherND by tuples that index every axis" {
+    agrees_on_cpu::<cases::GatherNDElementsCase>();
+}
+
+test "GatherND by tuples that leave an axis whole" {
+    agrees_on_cpu::<cases::GatherNDSlicesCase>();
+}
+
+test "GatherND by tuples of one" {
+    agrees_on_cpu::<cases::GatherNDRowsCase>();
+}
+
+test "GatherND by one tuple is a scalar" {
+    agrees_on_cpu::<cases::GatherNDOneTupleCase>();
+}
+
+test "GatherND within each batch" {
+    agrees_on_cpu::<cases::GatherNDBatchedCase>();
+}
+
+test "Pad in wrap mode after removing elements" {
+    agrees_on_cpu::<cases::PadWrapCropsCase>();
+}
+
+test "ScatterND by tuples that index every axis" {
+    agrees_on_cpu::<cases::ScatterNDElementsCase>();
+}
+
+test "ScatterND by tuples that leave an axis whole" {
+    agrees_on_cpu::<cases::ScatterNDSlicesCase>();
+}
+
+test "ScatterND by tuples of one" {
+    agrees_on_cpu::<cases::ScatterNDRowsCase>();
+}
+
+test "ScatterND by one tuple writes a scalar" {
+    agrees_on_cpu::<cases::ScatterNDOneTupleCase>();
+}
+
+test "ScatterND of int64" {
+    agrees_on_cpu::<cases::ScatterNDInt64Case>();
+}
+
+test "ScatterND adding two updates to one row" {
+    agrees_on_cpu::<cases::ScatterNDAddCase>();
+}
+
+test "ScatterND multiplying one row by two updates" {
+    agrees_on_cpu::<cases::ScatterNDMulCase>();
+}
+
+test "ScatterND keeping the greatest of a row and two updates" {
+    agrees_on_cpu::<cases::ScatterNDMaxCase>();
+}
+
+test "ScatterND keeping the least of a row and two updates" {
+    agrees_on_cpu::<cases::ScatterNDMinCase>();
+}
+
+test "ScatterND adding int64 updates" {
+    agrees_on_cpu::<cases::ScatterNDAddInt64Case>();
+}
+
+test "ScatterND averaging int64s rounds down" {
+    agrees_on_cpu::<cases::ScatterNDMeanInt64Case>();
+}
+
+test "ScatterND by tuples of none writes the whole of the data" {
+    agrees_on_cpu::<cases::ScatterNDWholeCase>();
+}
+
+test "ScatterElements by indices smaller than the data beside their axis" {
+    agrees_on_cpu::<cases::ScatterElementsCase>();
+}
+
+test "ScatterElements along the last axis" {
+    agrees_on_cpu::<cases::ScatterElementsLastCase>();
+}
+
+test "ScatterElements adding two updates to one element" {
+    agrees_on_cpu::<cases::ScatterElementsAddCase>();
+}
+
+test "ScatterElements averaging each element with its updates" {
+    agrees_on_cpu::<cases::ScatterElementsMeanCase>();
+}
+
+test "Scatter before opset 11" {
+    agrees_on_cpu::<cases::ScatterBefore11Case>();
+}
+
+test "TensorScatter from an index for each batch" {
+    agrees_on_cpu::<cases::TensorScatterCase>();
+}
+
+test "TensorScatter without indices writes at the start" {
+    agrees_on_cpu::<cases::TensorScatterFromStartCase>();
+}
+
+test "TensorScatter wrapping around the cache" {
+    agrees_on_cpu::<cases::TensorScatterCircularCase>();
+}
+
+test "TensorScatter along the last axis" {
+    agrees_on_cpu::<cases::TensorScatterLastCase>();
+}
+
+test "ReverseSequence of a length for each batch" {
+    agrees_on_cpu::<cases::ReverseSequenceCase>();
+}
+
+test "ReverseSequence with the batch axis first" {
+    agrees_on_cpu::<cases::ReverseSequenceBatchFirstCase>();
+}
+
+test "CenterCropPad cropping one axis and padding another" {
+    agrees_on_cpu::<cases::CenterCropPadCase>();
+}
+
+test "CenterCropPad over the axes it names" {
+    agrees_on_cpu::<cases::CenterCropPadAxesCase>();
+}
+
+test "CenterCropPad of int64" {
+    agrees_on_cpu::<cases::CenterCropPadInt64Case>();
+}
+
+test "OneHot of indices past either end" {
+    agrees_on_cpu::<cases::OneHotCase>();
+}
+
+test "OneHot along a first axis" {
+    agrees_on_cpu::<cases::OneHotFirstCase>();
+}
+
+test "OneHot of int64 values along a middle axis" {
+    agrees_on_cpu::<cases::OneHotMiddleInt64Case>();
+}
+
+test "OneHot truncates a float index" {
+    agrees_on_cpu::<cases::OneHotOfFloatsCase>();
+}
+
+test "OneHot before opset 11" {
+    agrees_on_cpu::<cases::OneHotBefore11Case>();
+}
+
+test "Trilu keeps each matrix's upper triangle" {
+    agrees_on_cpu::<cases::TriluCase>();
+}
+
+test "Trilu keeps the lower triangle" {
+    agrees_on_cpu::<cases::TriluLowerCase>();
+}
+
+test "Trilu above a diagonal past the main one" {
+    agrees_on_cpu::<cases::TriluAboveCase>();
+}
+
+test "Trilu below a diagonal under the main one" {
+    agrees_on_cpu::<cases::TriluLowerBelowCase>();
+}
+
+test "Trilu of int64" {
+    agrees_on_cpu::<cases::TriluInt64Case>();
+}
+
+test "Trilu by a diagonal the run computes" {
+    agrees_on_cpu::<cases::TriluByOperandCase>();
+}
+
+test "EyeLike of a float" {
+    agrees_on_cpu::<cases::EyeLikeCase>();
+}
+
+test "EyeLike above the main diagonal in a type of its own" {
+    agrees_on_cpu::<cases::EyeLikeAboveCase>();
+}
+
+test "EyeLike of int64 below the main diagonal" {
+    agrees_on_cpu::<cases::EyeLikeBelowCase>();
+}

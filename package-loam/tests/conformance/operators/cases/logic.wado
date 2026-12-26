@@ -1,0 +1,1654 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use EqualBroadcastGraph from "../EqualBroadcast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EqualBroadcastCase {
+}
+
+impl OperatorCase for EqualBroadcastCase {
+    fn oracle() -> String {
+        return #include_str("../EqualBroadcast.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EqualBroadcastGraph::Model::new(EqualBroadcastGraph::Params::embedded(backend));
+        return Computed::floats(EqualBroadcastGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EqualBroadcastGraph::Params::embedded(cpu);
+        let output = EqualBroadcastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GreaterBroadcastGraph from "../GreaterBroadcast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GreaterBroadcastCase {
+}
+
+impl OperatorCase for GreaterBroadcastCase {
+    fn oracle() -> String {
+        return #include_str("../GreaterBroadcast.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GreaterBroadcastGraph::Model::new(GreaterBroadcastGraph::Params::embedded(backend));
+        return Computed::floats(GreaterBroadcastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GreaterBroadcastGraph::Params::embedded(cpu);
+        let output = GreaterBroadcastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GreaterOrEqualBroadcastGraph from "../GreaterOrEqualBroadcast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GreaterOrEqualBroadcastCase {
+}
+
+impl OperatorCase for GreaterOrEqualBroadcastCase {
+    fn oracle() -> String {
+        return #include_str("../GreaterOrEqualBroadcast.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GreaterOrEqualBroadcastGraph::Model::new(
+            GreaterOrEqualBroadcastGraph::Params::embedded(backend),
+        );
+        return Computed::floats(GreaterOrEqualBroadcastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GreaterOrEqualBroadcastGraph::Params::embedded(cpu);
+        let output = GreaterOrEqualBroadcastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LessBroadcastGraph from "../LessBroadcast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LessBroadcastCase {
+}
+
+impl OperatorCase for LessBroadcastCase {
+    fn oracle() -> String {
+        return #include_str("../LessBroadcast.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LessBroadcastGraph::Model::new(LessBroadcastGraph::Params::embedded(backend));
+        return Computed::floats(LessBroadcastGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LessBroadcastGraph::Params::embedded(cpu);
+        let output = LessBroadcastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LessOrEqualBroadcastGraph from "../LessOrEqualBroadcast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LessOrEqualBroadcastCase {
+}
+
+impl OperatorCase for LessOrEqualBroadcastCase {
+    fn oracle() -> String {
+        return #include_str("../LessOrEqualBroadcast.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LessOrEqualBroadcastGraph::Model::new(LessOrEqualBroadcastGraph::Params::embedded(backend));
+        return Computed::floats(LessOrEqualBroadcastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LessOrEqualBroadcastGraph::Params::embedded(cpu);
+        let output = LessOrEqualBroadcastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use EqualEdgesGraph from "../EqualEdges.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EqualEdgesCase {
+}
+
+impl OperatorCase for EqualEdgesCase {
+    fn oracle() -> String {
+        return #include_str("../EqualEdges.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EqualEdgesGraph::Model::new(EqualEdgesGraph::Params::embedded(backend));
+        return Computed::floats(EqualEdgesGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EqualEdgesGraph::Params::embedded(cpu);
+        let output = EqualEdgesGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GreaterEdgesGraph from "../GreaterEdges.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GreaterEdgesCase {
+}
+
+impl OperatorCase for GreaterEdgesCase {
+    fn oracle() -> String {
+        return #include_str("../GreaterEdges.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GreaterEdgesGraph::Model::new(GreaterEdgesGraph::Params::embedded(backend));
+        return Computed::floats(GreaterEdgesGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GreaterEdgesGraph::Params::embedded(cpu);
+        let output = GreaterEdgesGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GreaterOrEqualEdgesGraph from "../GreaterOrEqualEdges.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GreaterOrEqualEdgesCase {
+}
+
+impl OperatorCase for GreaterOrEqualEdgesCase {
+    fn oracle() -> String {
+        return #include_str("../GreaterOrEqualEdges.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GreaterOrEqualEdgesGraph::Model::new(GreaterOrEqualEdgesGraph::Params::embedded(backend));
+        return Computed::floats(GreaterOrEqualEdgesGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GreaterOrEqualEdgesGraph::Params::embedded(cpu);
+        let output = GreaterOrEqualEdgesGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LessEdgesGraph from "../LessEdges.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LessEdgesCase {
+}
+
+impl OperatorCase for LessEdgesCase {
+    fn oracle() -> String {
+        return #include_str("../LessEdges.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LessEdgesGraph::Model::new(LessEdgesGraph::Params::embedded(backend));
+        return Computed::floats(LessEdgesGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LessEdgesGraph::Params::embedded(cpu);
+        let output = LessEdgesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LessOrEqualEdgesGraph from "../LessOrEqualEdges.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LessOrEqualEdgesCase {
+}
+
+impl OperatorCase for LessOrEqualEdgesCase {
+    fn oracle() -> String {
+        return #include_str("../LessOrEqualEdges.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LessOrEqualEdgesGraph::Model::new(LessOrEqualEdgesGraph::Params::embedded(backend));
+        return Computed::floats(LessOrEqualEdgesGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LessOrEqualEdgesGraph::Params::embedded(cpu);
+        let output = LessOrEqualEdgesGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use EqualInt64Graph from "../EqualInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EqualInt64Case {
+}
+
+impl OperatorCase for EqualInt64Case {
+    fn oracle() -> String {
+        return #include_str("../EqualInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EqualInt64Graph::Model::new(EqualInt64Graph::Params::embedded(backend));
+        return Computed::floats(EqualInt64Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EqualInt64Graph::Params::embedded(cpu);
+        let output = EqualInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GreaterInt64Graph from "../GreaterInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GreaterInt64Case {
+}
+
+impl OperatorCase for GreaterInt64Case {
+    fn oracle() -> String {
+        return #include_str("../GreaterInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GreaterInt64Graph::Model::new(GreaterInt64Graph::Params::embedded(backend));
+        return Computed::floats(GreaterInt64Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GreaterInt64Graph::Params::embedded(cpu);
+        let output = GreaterInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LessOrEqualInt64Graph from "../LessOrEqualInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LessOrEqualInt64Case {
+}
+
+impl OperatorCase for LessOrEqualInt64Case {
+    fn oracle() -> String {
+        return #include_str("../LessOrEqualInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LessOrEqualInt64Graph::Model::new(LessOrEqualInt64Graph::Params::embedded(backend));
+        return Computed::floats(LessOrEqualInt64Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LessOrEqualInt64Graph::Params::embedded(cpu);
+        let output = LessOrEqualInt64Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GreaterAtAxisGraph from "../GreaterAtAxis.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GreaterAtAxisCase {
+}
+
+impl OperatorCase for GreaterAtAxisCase {
+    fn oracle() -> String {
+        return #include_str("../GreaterAtAxis.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GreaterAtAxisGraph::Model::new(GreaterAtAxisGraph::Params::embedded(backend));
+        return Computed::floats(GreaterAtAxisGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GreaterAtAxisGraph::Params::embedded(cpu);
+        let output = GreaterAtAxisGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use OrAtAxisGraph from "../OrAtAxis.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OrAtAxisCase {
+}
+
+impl OperatorCase for OrAtAxisCase {
+    fn oracle() -> String {
+        return #include_str("../OrAtAxis.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OrAtAxisGraph::Model::new(OrAtAxisGraph::Params::embedded(backend));
+        return Computed::floats(OrAtAxisGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = OrAtAxisGraph::Params::embedded(cpu);
+        let output = OrAtAxisGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NotGraph from "../Not.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NotCase {
+}
+
+impl OperatorCase for NotCase {
+    fn oracle() -> String {
+        return #include_str("../Not.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NotGraph::Model::new(NotGraph::Params::embedded(backend));
+        return Computed::floats(NotGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NotGraph::Params::embedded(cpu);
+        let output = NotGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AndBroadcastGraph from "../AndBroadcast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AndBroadcastCase {
+}
+
+impl OperatorCase for AndBroadcastCase {
+    fn oracle() -> String {
+        return #include_str("../AndBroadcast.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AndBroadcastGraph::Model::new(AndBroadcastGraph::Params::embedded(backend));
+        return Computed::floats(AndBroadcastGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AndBroadcastGraph::Params::embedded(cpu);
+        let output = AndBroadcastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use OrBroadcastGraph from "../OrBroadcast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OrBroadcastCase {
+}
+
+impl OperatorCase for OrBroadcastCase {
+    fn oracle() -> String {
+        return #include_str("../OrBroadcast.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OrBroadcastGraph::Model::new(OrBroadcastGraph::Params::embedded(backend));
+        return Computed::floats(OrBroadcastGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = OrBroadcastGraph::Params::embedded(cpu);
+        let output = OrBroadcastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use XorBroadcastGraph from "../XorBroadcast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct XorBroadcastCase {
+}
+
+impl OperatorCase for XorBroadcastCase {
+    fn oracle() -> String {
+        return #include_str("../XorBroadcast.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = XorBroadcastGraph::Model::new(XorBroadcastGraph::Params::embedded(backend));
+        return Computed::floats(XorBroadcastGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = XorBroadcastGraph::Params::embedded(cpu);
+        let output = XorBroadcastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use EqualBoolsGraph from "../EqualBools.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EqualBoolsCase {
+}
+
+impl OperatorCase for EqualBoolsCase {
+    fn oracle() -> String {
+        return #include_str("../EqualBools.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EqualBoolsGraph::Model::new(EqualBoolsGraph::Params::embedded(backend));
+        return Computed::floats(EqualBoolsGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EqualBoolsGraph::Params::embedded(cpu);
+        let output = EqualBoolsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use BitwiseAndUint8Graph from "../BitwiseAndUint8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseAndUint8Case {
+}
+
+impl OperatorCase for BitwiseAndUint8Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseAndUint8.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseAndUint8Graph::Model::new(BitwiseAndUint8Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseAndUint8Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseAndUint8Graph::Params::embedded(cpu);
+        let output = BitwiseAndUint8Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseOrUint8Graph from "../BitwiseOrUint8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseOrUint8Case {
+}
+
+impl OperatorCase for BitwiseOrUint8Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseOrUint8.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseOrUint8Graph::Model::new(BitwiseOrUint8Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseOrUint8Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseOrUint8Graph::Params::embedded(cpu);
+        let output = BitwiseOrUint8Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseXorUint8Graph from "../BitwiseXorUint8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseXorUint8Case {
+}
+
+impl OperatorCase for BitwiseXorUint8Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseXorUint8.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseXorUint8Graph::Model::new(BitwiseXorUint8Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseXorUint8Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseXorUint8Graph::Params::embedded(cpu);
+        let output = BitwiseXorUint8Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseNotUint8Graph from "../BitwiseNotUint8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseNotUint8Case {
+}
+
+impl OperatorCase for BitwiseNotUint8Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseNotUint8.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseNotUint8Graph::Model::new(BitwiseNotUint8Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseNotUint8Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseNotUint8Graph::Params::embedded(cpu);
+        let output = BitwiseNotUint8Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use EqualBitsUint8Graph from "../EqualBitsUint8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EqualBitsUint8Case {
+}
+
+impl OperatorCase for EqualBitsUint8Case {
+    fn oracle() -> String {
+        return #include_str("../EqualBitsUint8.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EqualBitsUint8Graph::Model::new(EqualBitsUint8Graph::Params::embedded(backend));
+        return Computed::ints(EqualBitsUint8Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EqualBitsUint8Graph::Params::embedded(cpu);
+        let output = EqualBitsUint8Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseAndInt32Graph from "../BitwiseAndInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseAndInt32Case {
+}
+
+impl OperatorCase for BitwiseAndInt32Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseAndInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseAndInt32Graph::Model::new(BitwiseAndInt32Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseAndInt32Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseAndInt32Graph::Params::embedded(cpu);
+        let output = BitwiseAndInt32Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseOrInt32Graph from "../BitwiseOrInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseOrInt32Case {
+}
+
+impl OperatorCase for BitwiseOrInt32Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseOrInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseOrInt32Graph::Model::new(BitwiseOrInt32Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseOrInt32Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseOrInt32Graph::Params::embedded(cpu);
+        let output = BitwiseOrInt32Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseXorInt32Graph from "../BitwiseXorInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseXorInt32Case {
+}
+
+impl OperatorCase for BitwiseXorInt32Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseXorInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseXorInt32Graph::Model::new(BitwiseXorInt32Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseXorInt32Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseXorInt32Graph::Params::embedded(cpu);
+        let output = BitwiseXorInt32Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseNotInt32Graph from "../BitwiseNotInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseNotInt32Case {
+}
+
+impl OperatorCase for BitwiseNotInt32Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseNotInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseNotInt32Graph::Model::new(BitwiseNotInt32Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseNotInt32Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseNotInt32Graph::Params::embedded(cpu);
+        let output = BitwiseNotInt32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use EqualBitsInt32Graph from "../EqualBitsInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EqualBitsInt32Case {
+}
+
+impl OperatorCase for EqualBitsInt32Case {
+    fn oracle() -> String {
+        return #include_str("../EqualBitsInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EqualBitsInt32Graph::Model::new(EqualBitsInt32Graph::Params::embedded(backend));
+        return Computed::ints(EqualBitsInt32Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EqualBitsInt32Graph::Params::embedded(cpu);
+        let output = EqualBitsInt32Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseAndInt64Graph from "../BitwiseAndInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseAndInt64Case {
+}
+
+impl OperatorCase for BitwiseAndInt64Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseAndInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseAndInt64Graph::Model::new(BitwiseAndInt64Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseAndInt64Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseAndInt64Graph::Params::embedded(cpu);
+        let output = BitwiseAndInt64Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseOrInt64Graph from "../BitwiseOrInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseOrInt64Case {
+}
+
+impl OperatorCase for BitwiseOrInt64Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseOrInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseOrInt64Graph::Model::new(BitwiseOrInt64Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseOrInt64Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseOrInt64Graph::Params::embedded(cpu);
+        let output = BitwiseOrInt64Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseXorInt64Graph from "../BitwiseXorInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseXorInt64Case {
+}
+
+impl OperatorCase for BitwiseXorInt64Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseXorInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseXorInt64Graph::Model::new(BitwiseXorInt64Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseXorInt64Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseXorInt64Graph::Params::embedded(cpu);
+        let output = BitwiseXorInt64Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitwiseNotInt64Graph from "../BitwiseNotInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitwiseNotInt64Case {
+}
+
+impl OperatorCase for BitwiseNotInt64Case {
+    fn oracle() -> String {
+        return #include_str("../BitwiseNotInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitwiseNotInt64Graph::Model::new(BitwiseNotInt64Graph::Params::embedded(backend));
+        return Computed::ints(BitwiseNotInt64Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitwiseNotInt64Graph::Params::embedded(cpu);
+        let output = BitwiseNotInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use EqualBitsInt64Graph from "../EqualBitsInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EqualBitsInt64Case {
+}
+
+impl OperatorCase for EqualBitsInt64Case {
+    fn oracle() -> String {
+        return #include_str("../EqualBitsInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EqualBitsInt64Graph::Model::new(EqualBitsInt64Graph::Params::embedded(backend));
+        return Computed::ints(EqualBitsInt64Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EqualBitsInt64Graph::Params::embedded(cpu);
+        let output = EqualBitsInt64Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitShiftLUint8Graph from "../BitShiftLUint8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitShiftLUint8Case {
+}
+
+impl OperatorCase for BitShiftLUint8Case {
+    fn oracle() -> String {
+        return #include_str("../BitShiftLUint8.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitShiftLUint8Graph::Model::new(BitShiftLUint8Graph::Params::embedded(backend));
+        return Computed::ints(BitShiftLUint8Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitShiftLUint8Graph::Params::embedded(cpu);
+        let output = BitShiftLUint8Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitShiftRUint8Graph from "../BitShiftRUint8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitShiftRUint8Case {
+}
+
+impl OperatorCase for BitShiftRUint8Case {
+    fn oracle() -> String {
+        return #include_str("../BitShiftRUint8.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitShiftRUint8Graph::Model::new(BitShiftRUint8Graph::Params::embedded(backend));
+        return Computed::ints(BitShiftRUint8Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitShiftRUint8Graph::Params::embedded(cpu);
+        let output = BitShiftRUint8Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitShiftLUint8Opset28Graph from "../BitShiftLUint8Opset28.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitShiftLUint8Opset28Case {
+}
+
+impl OperatorCase for BitShiftLUint8Opset28Case {
+    fn oracle() -> String {
+        return #include_str("../BitShiftLUint8Opset28.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitShiftLUint8Opset28Graph::Model::new(BitShiftLUint8Opset28Graph::Params::embedded(backend));
+        return Computed::ints(
+            BitShiftLUint8Opset28Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitShiftLUint8Opset28Graph::Params::embedded(cpu);
+        let output = BitShiftLUint8Opset28Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitShiftLInt32Opset28Graph from "../BitShiftLInt32Opset28.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitShiftLInt32Opset28Case {
+}
+
+impl OperatorCase for BitShiftLInt32Opset28Case {
+    fn oracle() -> String {
+        return #include_str("../BitShiftLInt32Opset28.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitShiftLInt32Opset28Graph::Model::new(BitShiftLInt32Opset28Graph::Params::embedded(backend));
+        return Computed::ints(
+            BitShiftLInt32Opset28Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitShiftLInt32Opset28Graph::Params::embedded(cpu);
+        let output = BitShiftLInt32Opset28Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitShiftLInt64Opset28Graph from "../BitShiftLInt64Opset28.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitShiftLInt64Opset28Case {
+}
+
+impl OperatorCase for BitShiftLInt64Opset28Case {
+    fn oracle() -> String {
+        return #include_str("../BitShiftLInt64Opset28.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitShiftLInt64Opset28Graph::Model::new(BitShiftLInt64Opset28Graph::Params::embedded(backend));
+        return Computed::ints(
+            BitShiftLInt64Opset28Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitShiftLInt64Opset28Graph::Params::embedded(cpu);
+        let output = BitShiftLInt64Opset28Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitShiftRUint8Opset28Graph from "../BitShiftRUint8Opset28.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitShiftRUint8Opset28Case {
+}
+
+impl OperatorCase for BitShiftRUint8Opset28Case {
+    fn oracle() -> String {
+        return #include_str("../BitShiftRUint8Opset28.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitShiftRUint8Opset28Graph::Model::new(BitShiftRUint8Opset28Graph::Params::embedded(backend));
+        return Computed::ints(
+            BitShiftRUint8Opset28Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitShiftRUint8Opset28Graph::Params::embedded(cpu);
+        let output = BitShiftRUint8Opset28Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitShiftRInt32Opset28Graph from "../BitShiftRInt32Opset28.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitShiftRInt32Opset28Case {
+}
+
+impl OperatorCase for BitShiftRInt32Opset28Case {
+    fn oracle() -> String {
+        return #include_str("../BitShiftRInt32Opset28.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitShiftRInt32Opset28Graph::Model::new(BitShiftRInt32Opset28Graph::Params::embedded(backend));
+        return Computed::ints(
+            BitShiftRInt32Opset28Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitShiftRInt32Opset28Graph::Params::embedded(cpu);
+        let output = BitShiftRInt32Opset28Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitShiftRInt64Opset28Graph from "../BitShiftRInt64Opset28.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitShiftRInt64Opset28Case {
+}
+
+impl OperatorCase for BitShiftRInt64Opset28Case {
+    fn oracle() -> String {
+        return #include_str("../BitShiftRInt64Opset28.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitShiftRInt64Opset28Graph::Model::new(BitShiftRInt64Opset28Graph::Params::embedded(backend));
+        return Computed::ints(
+            BitShiftRInt64Opset28Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitShiftRInt64Opset28Graph::Params::embedded(cpu);
+        let output = BitShiftRInt64Opset28Graph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use IsNaNGraph from "../IsNaN.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsNaNCase {
+}
+
+impl OperatorCase for IsNaNCase {
+    fn oracle() -> String {
+        return #include_str("../IsNaN.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsNaNGraph::Model::new(IsNaNGraph::Params::embedded(backend));
+        return Computed::floats(IsNaNGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsNaNGraph::Params::embedded(cpu);
+        let output = IsNaNGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsInfGraph from "../IsInf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsInfCase {
+}
+
+impl OperatorCase for IsInfCase {
+    fn oracle() -> String {
+        return #include_str("../IsInf.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsInfGraph::Model::new(IsInfGraph::Params::embedded(backend));
+        return Computed::floats(IsInfGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsInfGraph::Params::embedded(cpu);
+        let output = IsInfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsInfPositiveGraph from "../IsInfPositive.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsInfPositiveCase {
+}
+
+impl OperatorCase for IsInfPositiveCase {
+    fn oracle() -> String {
+        return #include_str("../IsInfPositive.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsInfPositiveGraph::Model::new(IsInfPositiveGraph::Params::embedded(backend));
+        return Computed::floats(IsInfPositiveGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsInfPositiveGraph::Params::embedded(cpu);
+        let output = IsInfPositiveGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsInfNegativeGraph from "../IsInfNegative.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsInfNegativeCase {
+}
+
+impl OperatorCase for IsInfNegativeCase {
+    fn oracle() -> String {
+        return #include_str("../IsInfNegative.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsInfNegativeGraph::Model::new(IsInfNegativeGraph::Params::embedded(backend));
+        return Computed::floats(IsInfNegativeGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsInfNegativeGraph::Params::embedded(cpu);
+        let output = IsInfNegativeGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsInfNeitherGraph from "../IsInfNeither.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsInfNeitherCase {
+}
+
+impl OperatorCase for IsInfNeitherCase {
+    fn oracle() -> String {
+        return #include_str("../IsInfNeither.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsInfNeitherGraph::Model::new(IsInfNeitherGraph::Params::embedded(backend));
+        return Computed::floats(IsInfNeitherGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsInfNeitherGraph::Params::embedded(cpu);
+        let output = IsInfNeitherGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

@@ -1,0 +1,108 @@
+// The order a trait lists its supertraits in changes nothing: a clause reads
+// what a sibling pins, itself read off another sibling, wherever each stands.
+trait Src with () {
+    type Item;
+    fn get(&self) -> Self::Item;
+}
+
+trait Conv<X> with () {
+    fn conv(&self, x: X) -> i32;
+}
+
+trait Ka with () {
+    type K;
+}
+
+trait La with () {
+    type L;
+}
+
+trait PinnedFirst: Src<Item = Self::K> + Conv<Self::Item> + Ka<K = String> with () {}
+
+trait PinnedLast: Conv<Self::Item> + Ka<K = String> + Src<Item = Self::K> with () {}
+
+trait Chain: La<L = String> + Ka<K = Self::L> + Src<Item = Self::K> with () {}
+
+trait ChainBack: Src<Item = Self::K> + Ka<K = Self::L> + La<L = String> with () {}
+
+struct S {}
+
+impl Src for S {
+    type Item = String;
+    fn get(&self) -> String {
+        return "abc";
+    }
+}
+
+impl Conv<String> for S {
+    fn conv(&self, x: String) -> i32 {
+        return x.len();
+    }
+}
+
+impl Ka for S {
+    type K = String;
+}
+
+impl La for S {
+    type L = String;
+}
+
+impl PinnedFirst for S {}
+
+impl PinnedLast for S {}
+
+impl Chain for S {}
+
+impl ChainBack for S {}
+
+trait Uses with () {
+    type First: PinnedFirst;
+    type Last: PinnedLast;
+    type C: Chain;
+    type B: ChainBack;
+    fn first(&self) -> Self::First;
+    fn last(&self) -> Self::Last;
+    fn chain(&self) -> Self::C;
+    fn back(&self) -> Self::B;
+}
+
+struct U {}
+
+impl Uses for U {
+    type First = S;
+    type Last = S;
+    type C = S;
+    type B = S;
+    fn first(&self) -> S {
+        return S {};
+    }
+    fn last(&self) -> S {
+        return S {};
+    }
+    fn chain(&self) -> S {
+        return S {};
+    }
+    fn back(&self) -> S {
+        return S {};
+    }
+}
+
+fn off_projection<T: Uses>(t: &T) -> i32 {
+    return t.first().conv("a") + t.last().conv("ab") + t.chain().get().len()
+        + t.back().get().len();
+}
+
+fn off_param<A: PinnedFirst, B: PinnedLast, C: Chain, D: ChainBack>(
+    a: &A,
+    b: &B,
+    c: &C,
+    d: &D,
+) -> i32 {
+    return a.conv("a") + b.conv("ab") + c.get().len() + d.get().len();
+}
+
+test "each order reads the same" {
+    assert off_projection(&U {}) == 9;
+    assert off_param(&S {}, &S {}, &S {}, &S {}) == 9;
+}

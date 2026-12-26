@@ -161,7 +161,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_5: count_20;
             }
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_32 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -229,6 +229,15 @@ fn "./unused_variable.wado/./unused_variable.wado/$Closure_2::$call$dae[self,que
 
 fn "closure/./unused_variable.wado/$closure_wrapper_0"($env, $p_0, $p_1) {
     return "./unused_variable.wado/./unused_variable.wado/$Closure_2::$call$dae[self,question,unread_operation_param]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./unused_variable.wado//$Dispatch_./unused_variable.wado/Ask";
+    saved0 = global:./unused_variable.wado::$effect_./unused_variable.wado/Ask;
+    global:./unused_variable.wado::$effect_./unused_variable.wado/Ask = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./unused_variable.wado::$effect_./unused_variable.wado/Ask = saved0;
+    return p0;
 }
 
 export fn "./unused_variable.wado/$cm_export__run" as "run"

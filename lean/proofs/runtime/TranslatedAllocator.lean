@@ -710,6 +710,15 @@ theorem Heap.nil_blocks {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : He
     obtain ⟨b, hb, -⟩ := (h.live x.1 x.2).mp hx
     exact absurd hb List.not_mem_nil
 
+theorem nil_of_within {l : List (Nat × Nat)} (h : ∀ x ∈ l, x ∈ ([] : List (Nat × Nat))) : l = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun x hx => List.not_mem_nil (h x hx)
+
+/-- A block other than the one at `P` that a heap handed out after `l`'s is one
+of `l`'s. -/
+theorem mem_of_cons_ne {x : Nat × Nat} {P n : Nat} {l : List (Nat × Nat)} (h : x ∈ (P, n) :: l)
+    (hx : x.1 ≠ P) : x ∈ l :=
+  (List.mem_cons.mp h).resolve_left fun e => hx (by rw [e])
+
 theorem nth_lt {l : List Nat} {n : Nat} (h : n < l.length) : nth l n = l[n] := by
   simp [nth, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
 

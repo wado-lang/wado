@@ -150,6 +150,9 @@ pub enum Code {
     /// A generic type whose instances name ever larger instances of
     /// themselves, so a program would need infinitely many types
     ExpandingRecursion,
+    /// A generic function instantiated at a type argument deeper or larger
+    /// than the compiler takes
+    InstanceTypeLimit,
     /// Invalid type cast
     InvalidCast,
     /// Generic function reference cannot be typed at this position:
@@ -399,6 +402,7 @@ impl std::fmt::Display for Code {
             Code::ContractWrite => "CONTRACT_WRITE",
             Code::UnknownType => "UNKNOWN_TYPE",
             Code::ExpandingRecursion => "EXPANDING_RECURSION",
+            Code::InstanceTypeLimit => "INSTANCE_TYPE_LIMIT",
             Code::InvalidCast => "INVALID_CAST",
             Code::ModuleNotFound => "MODULE_NOT_FOUND",
             Code::CircularDependency => "CIRCULAR_DEPENDENCY",

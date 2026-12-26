@@ -4,7 +4,6 @@
 //! It provides O(1) lookup of trait implementations by type name and trait name,
 //! replacing linear scans across all modules.
 
-use std::borrow::Borrow;
 use std::cell::Cell;
 use std::sync::Arc;
 
@@ -20,7 +19,7 @@ use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::tir::{TemplateId, TypeId};
 use crate::token::Span;
 use crate::type_table::{DeclaredAsk, DeclaredMember, TypeTable};
-use crate::unparse::{unparse_generic_params_into, unparse_type_into};
+use crate::unparse::unparse_generic_params_into;
 
 /// Namespace-import alias (`use ns from "…"`) → the namespace's module.
 /// Drives `ns::Type` resolution (issue #1415).
@@ -555,7 +554,7 @@ pub(super) struct TraitDeclHeader {
     /// The trait's own type parameters (e.g. `<T, U>` in `trait Foo<T, U>`).
     pub(super) type_params: Vec<ast::GenericParam>,
     /// Direct supertraits as written (`trait Ord: Eq`). The transitive form
-    /// lives in [`TraitEnv::supertrait_closure`].
+    /// lives in [`TraitEnv::supertrait_decls`].
     pub(super) supertraits: Vec<ast::TraitBound>,
     pub(super) methods: Vec<ImplMethodHeader>,
     /// The trait's `type X: Bounds;` declarations, in order. Here rather than
@@ -696,42 +695,11 @@ impl DeclaredDefaults {
     }
 }
 
-/// A supertrait paired with the declaration it resolved to. The bound keeps the
-/// declaring module's spelling, which need not name the same trait elsewhere.
-#[derive(Clone, Debug)]
-pub(super) struct InheritedBound {
-    /// As the trait that listed it declared it, in that trait's own parameter
-    /// space: `trait Foo<A>: Bar<Item = A>` binds `Item` to `Foo`'s `A`.
-    pub(super) bound: ast::TraitBound,
-    pub(super) decl: DefId,
-    /// The clauses leading from the trait owning this closure down to the one
-    /// that declared `bound`, outermost first, each written in the previous
-    /// one's parameter space. A reader walks them in order, resolving each at
-    /// what the step before it answered — never collapsing them to a spelling.
-    pub(super) via: Vec<ViaClause>,
-}
-
-impl InheritedBound {
-    /// The trait that wrote [`Self::bound`], reached from `root`: its
-    /// `Self::X` is that trait's `X`.
-    pub(super) fn writer(&self, root: DefId) -> DefId {
-        self.via.last().map_or(root, |step| step.decl)
-    }
-}
-
-/// One step of an [`InheritedBound::via`] chain: the clause as its trait wrote
-/// it, and the trait it names.
-#[derive(Clone, Debug)]
-pub(super) struct ViaClause {
-    pub(super) bound: ast::TraitBound,
-    pub(super) decl: DefId,
-}
-
-/// Pre-built index: trait declaration → the transitive closure of its
-/// supertraits, deduplicated by declaration and excluding the trait itself. A
-/// declared bound `T: Sub` expands through this so `T: Ord` alone carries
-/// `Eq`.
-pub(super) type SupertraitClosureIndex = IndexMap<DefId, Vec<InheritedBound>>;
+/// Pre-built index: trait declaration → its transitive supertraits, the trait
+/// itself excluded. Which traits those are does not depend on the arguments a
+/// clause writes; a reader of the arguments asks
+/// [`Elaborator::inherited_at`](super::Elaborator::inherited_at).
+pub(super) type SupertraitClosureIndex = IndexMap<DefId, IndexSet<DefId>>;
 
 /// A method an impl block declares on a type, reachable by name.
 #[derive(Clone, Debug)]
@@ -1290,16 +1258,6 @@ impl TraitEnv {
         self.module_namespace_imports.get(module)
     }
 
-    /// The transitive supertraits of the trait `key` names, deduplicated by
-    /// declaration and excluding the trait itself. Empty for a trait with no
-    /// supertrait clause, and for a name that declares no trait.
-    ///
-    /// Written in `key`'s own parameter space, so a caller reading an argument
-    /// resolves it through [`InheritedBound::via`] rather than here.
-    pub(super) fn supertrait_closure(&self, key: &DefId) -> &[InheritedBound] {
-        self.supertrait_closures.get(key).map_or(&[], Vec::as_slice)
-    }
-
     /// Keys of every impl block on `type_key`, in global build order —
     /// inherent and trait alike.
     pub(super) fn all_impl_keys(&self, type_key: &ImplTargetKey) -> Vec<DefId> {
@@ -1375,27 +1333,14 @@ impl TraitEnv {
         fq.with_args(header.defaults.without_restated(written, Some(&target)))
     }
 
-    /// [`Self::fq_trait_named_by_impl`] for a bound, which writes its arguments
-    /// itself. Naming the two alike is what lets a bound reach its impl.
-    /// `projected` names the projection a site among the arguments writes.
-    pub(super) fn fq_trait_named_by_bound(
-        &self,
-        fq: name::FqTraitName,
-        bound: &ast::TraitBound,
-        resolutions: &Resolutions,
-        projected: &dyn Fn(ast::AstId) -> Option<name::FqTypeName>,
-    ) -> name::FqTraitName {
-        if bound.type_args.is_empty() {
-            return fq;
-        }
+    /// `fq`, the trait a bound names, as [`Self::fq_trait_named_by_impl`] names
+    /// one, each trailing argument that restates its default left out. Naming
+    /// the two alike is what lets a bound reach its impl.
+    pub(super) fn without_restated_defaults(&self, fq: name::FqTraitName) -> name::FqTraitName {
         let Some(header) = fq.canonical().and_then(|decl| self.decl_header_of(&decl)) else {
             return fq;
         };
-        let written = bound
-            .type_args
-            .iter()
-            .map(|arg| type_arg_named(arg, resolutions, projected))
-            .collect();
+        let written = fq.args().to_vec();
         fq.with_args(header.defaults.without_restated(written, None))
     }
 
@@ -1848,12 +1793,12 @@ impl TraitEnv {
             .find(|decl| self.declares_assoc_type(decl, assoc_name))
     }
 
-    /// Which traits `key`'s transitive supertraits are. The clause's arguments
-    /// do not change that, so no caller of this owes them.
+    /// Which traits `key`'s transitive supertraits are, `key` excluded. Empty
+    /// for a trait with no supertrait clause, and for what declares no trait.
     pub(crate) fn supertrait_decls(&self, key: &DefId) -> impl Iterator<Item = DefId> + '_ {
-        self.supertrait_closure(key)
-            .iter()
-            .map(|inherited| inherited.decl)
+        (self.supertrait_closures.get(key).into_iter())
+            .flatten()
+            .copied()
     }
 
     /// `key` or the supertrait of it declaring `assoc_name`, making
@@ -1907,48 +1852,30 @@ impl TraitEnv {
             .collect()
     }
 
-    /// Which of `bounds` declares `assoc_name`, making `T::assoc_name` mean
-    /// `<T as ThatTrait>::assoc_name`.
-    pub(super) fn bound_declaring_assoc_type<B: Borrow<ast::TraitBound>>(
-        &self,
-        bounds: &[B],
-        assoc_name: &str,
-        resolutions: &Resolutions,
-    ) -> Option<DefId> {
-        self.bound_answering_assoc_type(bounds, assoc_name, resolutions)
-            .map(|(_, declaring)| declaring)
+    /// Which of `traits` declare `assoc_name` themselves, by position: with
+    /// two of them, `T::assoc_name` is ambiguous.
+    pub(super) fn declaring_assoc_type(&self, traits: &[DefId], assoc_name: &str) -> Vec<usize> {
+        (0..traits.len())
+            .filter(|&at| self.declares_assoc_type(&traits[at], assoc_name))
+            .collect()
     }
 
-    /// Which of `bounds` name a trait declaring `assoc_name` itself, by
-    /// position: with two of them, `T::assoc_name` is ambiguous.
-    pub(super) fn bounds_on_declaring_trait<B: Borrow<ast::TraitBound>>(
+    /// Which of `traits`, those a type's bounds name, answers for
+    /// `assoc_name`, by its position, and the trait declaring the name: the
+    /// bound's own, or a supertrait of it.
+    pub(super) fn answering_assoc_type(
         &self,
-        bounds: &[B],
+        traits: &[DefId],
         assoc_name: &str,
-        resolutions: &Resolutions,
-    ) -> Vec<(usize, DefId)> {
-        let mut decls = bound_decls(bounds, resolutions);
-        decls.retain(|(_, decl)| self.declares_assoc_type(decl, assoc_name));
-        decls
-    }
-
-    /// Which of `bounds` answers for `assoc_name`, by its position, and the
-    /// trait declaring the name: the bound's own, or a supertrait of it.
-    pub(super) fn bound_answering_assoc_type<B: Borrow<ast::TraitBound>>(
-        &self,
-        bounds: &[B],
-        assoc_name: &str,
-        resolutions: &Resolutions,
     ) -> Option<(usize, DefId)> {
         // A trait declaring the name answers ahead of every trait inheriting
         // it, whatever order they are written in, so a trait redeclaring the
         // name still wins for itself.
-        let decls = bound_decls(bounds, resolutions);
-        (decls.iter().copied())
-            .find(|(_, decl)| self.declares_assoc_type(decl, assoc_name))
+        (self.declaring_assoc_type(traits, assoc_name).first())
+            .map(|&at| (at, traits[at]))
             .or_else(|| {
-                decls.iter().find_map(|(at, decl)| {
-                    Some((*at, self.supertrait_declaring_assoc_type(decl, assoc_name)?))
+                (traits.iter().enumerate()).find_map(|(at, decl)| {
+                    Some((at, self.supertrait_declaring_assoc_type(decl, assoc_name)?))
                 })
             })
     }
@@ -1965,16 +1892,6 @@ impl TraitEnv {
         env.synthesised = Some(synth_impls);
         Arc::new(env)
     }
-}
-
-/// The trait each of `bounds` names, by position. One naming none is left out.
-fn bound_decls<B: Borrow<ast::TraitBound>>(
-    bounds: &[B],
-    resolutions: &Resolutions,
-) -> Vec<(usize, DefId)> {
-    (bounds.iter().enumerate())
-        .filter_map(|(at, bound)| Some((at, resolutions.bound_decl(bound.borrow())?)))
-        .collect()
 }
 
 /// The receiver an impl-module query asks about, in the mangled namespace that
@@ -2191,63 +2108,6 @@ type ResolveTrait<'a> = &'a dyn Fn(&ast::TraitBound) -> Option<DefId>;
 type ResolveWritten<'a> =
     &'a dyn Fn(&ModuleSource, &ast::Type, &[ast::GenericParam]) -> ImplTargetKey;
 
-/// The arguments a bound writes, as written: the key two edges to one trait
-/// are the same edge at, so `D<X>` and `D<List<X>>` stay two.
-fn written_args_key(bound: &ast::TraitBound) -> String {
-    let mut out = String::new();
-    for arg in &bound.type_args {
-        unparse_type_into(arg, &mut out);
-        out.push(',');
-    }
-    out
-}
-
-/// Add an inherited bound unless the list already holds that supertrait at
-/// those arguments, reached by the same chain of clauses.
-///
-/// Two chains may write one clause alike and still reach different arguments,
-/// and a step's own trait supplies the defaults for what it leaves out.
-fn push_unique_inherited(bounds: &mut Vec<InheritedBound>, bound: &InheritedBound) {
-    let identity = |b: &InheritedBound| {
-        let chain: Vec<(DefId, String)> = b
-            .via
-            .iter()
-            .map(|step| (step.decl, written_args_key(&step.bound)))
-            .collect();
-        (written_args_key(&b.bound), chain)
-    };
-    let key = identity(bound);
-    let Some(existing) = bounds
-        .iter_mut()
-        .find(|b| b.decl == bound.decl && identity(b) == key)
-    else {
-        bounds.push(bound.clone());
-        return;
-    };
-    existing.bound.absorb_members(&bound.bound);
-}
-
-/// An inherited bound with `direct` prepended to the chain that reaches it:
-/// `trait A<X>: B<X>` over `trait B<Y>: C<Y>` records `B<X>` ahead of `C<Y>`,
-/// each staying in the space it was written in. `decl` is the trait `direct`
-/// names.
-fn through_clause(
-    inherited: &InheritedBound,
-    direct: &ast::TraitBound,
-    decl: DefId,
-) -> InheritedBound {
-    let step = ViaClause {
-        bound: direct.clone(),
-        decl,
-    };
-    InheritedBound {
-        via: std::iter::once(step)
-            .chain(inherited.via.iter().cloned())
-            .collect(),
-        ..inherited.clone()
-    }
-}
-
 /// Every written bound that reaches no trait declaration, at the bound. One
 /// walk answers for every position a bound can be written in.
 fn check_bounds_name_traits(
@@ -2331,16 +2191,16 @@ fn expand_supertraits(
     stack: &mut Vec<DefId>,
     reported: &mut IndexSet<DefId>,
     cycles: &mut Vec<(ModuleSource, TypeError)>,
-) -> Vec<InheritedBound> {
+) -> IndexSet<DefId> {
     if let Some(done) = closures.get(&loc) {
         return done.clone();
     }
     let Some(header) = headers.get(&loc) else {
-        return Vec::new();
+        return IndexSet::default();
     };
 
     stack.push(loc);
-    let mut closure: Vec<InheritedBound> = Vec::new();
+    let mut closure: IndexSet<DefId> = IndexSet::default();
     for direct in &header.supertraits {
         let Some(super_loc) = resolve(direct) else {
             continue;
@@ -2350,19 +2210,10 @@ fn expand_supertraits(
             report_supertrait_cycle(defs, pos, stack, headers, reported, cycles);
             continue;
         }
-        push_unique_inherited(
-            &mut closure,
-            &InheritedBound {
-                bound: direct.clone(),
-                decl: super_loc,
-                via: Vec::new(),
-            },
-        );
-        for inherited in expand_supertraits(
+        closure.insert(super_loc);
+        closure.extend(expand_supertraits(
             defs, super_loc, headers, resolve, closures, stack, reported, cycles,
-        ) {
-            push_unique_inherited(&mut closure, &through_clause(&inherited, direct, super_loc));
-        }
+        ));
     }
     stack.pop();
 
@@ -2749,17 +2600,7 @@ pub(super) fn written_binder(
 /// [`name::TypeHead::Unresolved`], and so does a function type whose `with`
 /// clause names an effect that reaches none.
 pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> name::FqTypeName {
-    type_arg_named(ty, resolutions, &|_| None)
-}
-
-/// [`written_type_arg`] with each projection named as `projected` answers for
-/// the site writing it.
-fn type_arg_named(
-    ty: &ast::Type,
-    resolutions: &Resolutions,
-    projected: &dyn Fn(ast::AstId) -> Option<name::FqTypeName>,
-) -> name::FqTypeName {
-    let named = |ty: &ast::Type| type_arg_named(ty, resolutions, projected);
+    let named = |ty: &ast::Type| written_type_arg(ty, resolutions);
     let nested = |args: &[ast::Type]| -> Vec<name::FqTypeName> { args.iter().map(named).collect() };
     match ty {
         ast::Type::Reference(inner) => {
@@ -2816,9 +2657,6 @@ fn type_arg_named(
                     let ast::Type::NamespacedGeneric(ns) = ty else {
                         unreachable!("only `base::Assoc` resolves to a projection");
                     };
-                    if let Some(answer) = projected(ns.id) {
-                        return answer;
-                    }
                     name::FqTypeName::written_projection(
                         written_binder(base, &ns.namespace, resolutions),
                         &ns.name,

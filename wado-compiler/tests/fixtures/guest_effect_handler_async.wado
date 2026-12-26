@@ -1,0 +1,35 @@
+// The handler installed where a dependency's `async` function is called answers
+// the calls it makes while the program waits for it. What that handler performs
+// reaches the next handler out, as it does outside a wait.
+use { println, Stdout } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
+use { Late, Tag } from "./sub/wasm_import_cm_guest_effect_async.wat" with { type: "wat" };
+
+interface Base {
+    fn base() -> u32;
+}
+
+struct Forty {}
+
+impl Base for Forty {
+    fn base(&self) -> u32 { resume 40 }
+}
+
+struct OneMore {}
+
+impl Tag for OneMore {
+    fn tag(&self) -> u32 with Base { resume Base::base() + 1 }
+}
+
+export fn run() with (Stdout, MonotonicClock) {
+    let forty = Forty {};
+    let tag = OneMore {};
+    with Base => &forty do {
+        with Tag => &tag do {
+            println(`${Late::stamp().wait()}`);
+        }
+    }
+}
+
+__DATA__
+{"stdout": "42\n"}
