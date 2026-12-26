@@ -14,6 +14,7 @@
 
 use { Request, Response, ErrorCode, FieldName, FieldValue, Headers, Trailers, StatusCode } from "wasi:http";
 use log from "core:log";
+use { JsonSink, Log } from "core:log";
 use { Preopens } from "core:fs";
 use fs from "core:fs";
 use { percent_decode, percent_encode } from "core:url";
@@ -114,7 +115,11 @@ fn failure(e: fs::FsError) -> Reply {
     if e.kind matches { _::NotFound } {
         return text(404, "not found");
     }
-    log::error(`${e}`);
+    // JSON escapes the path the client sent, so a request cannot forge a line.
+    let mut sink = JsonSink { seq: false };
+    with Log => &mut sink do {
+        log::error(`${e}`);
+    };
     return text(500, "internal server error");
 }
 
