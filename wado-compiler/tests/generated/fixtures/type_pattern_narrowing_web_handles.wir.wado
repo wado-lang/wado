@@ -265,9 +265,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>");  // TypeId(92)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from" = fn(ref "Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>") -> [ref "Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>", i32];  // TypeId(93)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/From<Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>>::from" = fn(ref "Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>") -> [ref "Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>", i32];  // TypeId(93)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from" = fn(ref Array<i32>) -> [ref Array<i32>, i32];  // TypeId(94)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<i32>>::from" = fn(ref Array<i32>) -> [ref Array<i32>, i32];  // TypeId(94)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(95)
 
@@ -321,7 +321,7 @@ global mut global:core:rt::FREE_EXTERN_SLOTS: ref null "core:prelude/list.wado//
 global mut global:./type_pattern_narrowing_web_handles.wado::$modules_initialized: bool = 0;
 
 fn "./type_pattern_narrowing_web_handles.wado/$cm_binding__wado-lang:web/global#document"() with Dom {
-    return "wasi/$wado-lang:web/global#document"();
+    return "$host_call/wasi/$wado-lang:web/global#document"();
 }
 
 fn "./type_pattern_narrowing_web_handles.wado/$cm_binding__wado-lang:web/document#create-element"(self, local_name, options) with Document {
@@ -367,7 +367,7 @@ fn "./type_pattern_narrowing_web_handles.wado/$cm_binding__wado-lang:web/documen
         ptr_42 = $local_10.discriminant;
     } else {
     }
-    self = "wasi/$wado-lang:web/document#create-element"(self, local.tee $local_name_owned_0(builtin::i32_wrap_i64($local_name_packed)), local.tee $local_name_owned_1(builtin::i32_wrap_i64($local_name_packed >> 32_i64)), self_43, ptr_42, $options_inner_1, $options_inner_2, $options_inner_3);
+    self = "$host_call/wasi/$wado-lang:web/document#create-element"(self, local.tee $local_name_owned_0(builtin::i32_wrap_i64($local_name_packed)), local.tee $local_name_owned_1(builtin::i32_wrap_i64($local_name_packed >> 32_i64)), self_43, ptr_42, $options_inner_1, $options_inner_2, $options_inner_3);
     if $local_name_owned_1 > 0 {
         drop("mem/realloc"($local_name_owned_0, $local_name_owned_1, 1, 0));
     }
@@ -395,7 +395,7 @@ fn "./type_pattern_narrowing_web_handles.wado/$cm_binding__wado-lang:web/documen
     let $raw_result: ref null extern;
     ptr_11 = "mem/realloc"(0, 0, 1, local.tee self_12(element_id.used));
     "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(element_id.repr, ptr_11, self_12);
-    $raw_result = "wasi/$wado-lang:web/document#get-element-by-id"(self, local.tee self_12(builtin::i32_wrap_i64(local.tee $element_id_packed(builtin::i64_extend_i32_u(ptr_11) | (builtin::i64_extend_i32_s(self_12) << 32_i64)))), local.tee ptr_11(builtin::i32_wrap_i64($element_id_packed >> 32_i64)));
+    $raw_result = "$host_call/wasi/$wado-lang:web/document#get-element-by-id"(self, local.tee self_12(builtin::i32_wrap_i64(local.tee $element_id_packed(builtin::i64_extend_i32_u(ptr_11) | (builtin::i64_extend_i32_s(self_12) << 32_i64)))), local.tee ptr_11(builtin::i32_wrap_i64($element_id_packed >> 32_i64)));
     if ptr_11 > 0 {
         drop("mem/realloc"(self_12, ptr_11, 1, 0));
     }
@@ -408,7 +408,7 @@ fn "./type_pattern_narrowing_web_handles.wado/$cm_binding__wado-lang:web/html-in
     let $str_ptr: i32;
     let $lifted_string: ref "core:prelude/string.wado//String";
     let arr_10: ref Array<u8>;
-    "wasi/$wado-lang:web/html-input-element#value"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    "$host_call/wasi/$wado-lang:web/html-input-element#value"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
     $str_ptr = builtin::load_i32($outptr);
     "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_10(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32($outptr + 4)))), $str_ptr, $str_len);
     $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_10, used: $str_len };
@@ -979,9 +979,9 @@ fn "core:rt/$initialize_module"() {
     let $mv_used_2: i32;
     let $mv_repr_1: ref "Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>";
     let $mv_repr_3: ref Array<i32>;
-    multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from"(array.new_fixed<ref null extern>());
+    multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/From<Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>>::from"(array.new_fixed<ref null extern>());
     global:core:rt::EXTERN_SLOTS = struct.new "core:prelude/list.wado//List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>" { repr: $mv_repr_1, used: $mv_used_2 };
-    multivalue_bind [$mv_repr_3, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from"(array.new_fixed<i32>());
+    multivalue_bind [$mv_repr_3, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<i32>>::from"(array.new_fixed<i32>());
     global:core:rt::FREE_EXTERN_SLOTS = struct.new "core:prelude/list.wado//List<i32>" { repr: $mv_repr_3, used: $mv_used_2 };
 }
 
@@ -1147,11 +1147,11 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/
     self.repr = new_repr;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from"(elements) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/From<Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>>::from"(elements) {
     return elements, builtin::array_len(elements);
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from"(elements) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<i32>>::from"(elements) {
     return elements, builtin::array_len(elements);
 }
 
@@ -1217,7 +1217,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1248,10 +1248,114 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
     return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/list.wado/$template_segment$core:prelude/list.wado/$tmpl$ebaa20f4a908b504"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
 }
 
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Dom";
+    let saved1: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Document";
+    let saved2: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/HtmlInputElement";
+    saved0 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = ref.null none;
+    saved1 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = ref.null none;
+    saved2 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = saved0;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = saved1;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = saved2;
+    return p0;
+}
+
+fn "$host_call/wasi/$wado-lang:web/document#create-element"(p0, p1, p2, p3, p4, p5, p6, p7) {
+    let saved0: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Dom";
+    let saved1: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Document";
+    let saved2: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/HtmlInputElement";
+    saved0 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom;
+    saved1 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document;
+    saved2 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement;
+    p0 = "wasi/$wado-lang:web/document#create-element"(p0, p1, p2, p3, p4, p5, p6, p7);
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = saved0;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = saved1;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = saved2;
+    return p0;
+}
+
+fn "$host_call/wasi/$wado-lang:web/document#get-element-by-id"(p0, p1, p2) {
+    let saved0: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Dom";
+    let saved1: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Document";
+    let saved2: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/HtmlInputElement";
+    let result: ref null extern;
+    saved0 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom;
+    saved1 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document;
+    saved2 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement;
+    result = "wasi/$wado-lang:web/document#get-element-by-id"(p0, p1, p2);
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = saved0;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = saved1;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = saved2;
+    return result;
+}
+
+fn "$host_call/wasi/$wado-lang:web/global#document"() {
+    let saved0: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Dom";
+    let saved1: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Document";
+    let saved2: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/HtmlInputElement";
+    let result: ref extern;
+    saved0 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom;
+    saved1 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document;
+    saved2 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement;
+    result = "wasi/$wado-lang:web/global#document"();
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = saved0;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = saved1;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = saved2;
+    return result;
+}
+
+fn "$host_call/wasi/$wado-lang:web/html-input-element#value"(p0, p1) {
+    let saved0: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Dom";
+    let saved1: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/Document";
+    let saved2: ref null "./type_pattern_narrowing_web_handles.wado//$Dispatch_../../../package-web/src/dom.wado/HtmlInputElement";
+    saved0 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom;
+    saved1 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document;
+    saved2 = global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement;
+    "wasi/$wado-lang:web/html-input-element#value"(p0, p1);
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = saved0;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = saved1;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = saved2;
+}
+
+fn "$callback/./type_pattern_narrowing_web_handles.wado/$cm_callback__call"(p0) {
+    "./type_pattern_narrowing_web_handles.wado/$cm_callback__call"(p0);
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = ref.null none;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = ref.null none;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = ref.null none;
+}
+
+fn "$callback/./type_pattern_narrowing_web_handles.wado/$cm_callback__call-f64"(p0, p1) {
+    "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-f64"(p0, p1);
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = ref.null none;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = ref.null none;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = ref.null none;
+}
+
+fn "$callback/./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle"(p0, p1) {
+    "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle"(p0, p1);
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = ref.null none;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = ref.null none;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = ref.null none;
+}
+
+fn "$callback/./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle-to-u16"(p0, p1) {
+    let result: u16;
+    result = "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle-to-u16"(p0, p1);
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Dom = ref.null none;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/Document = ref.null none;
+    global:./type_pattern_narrowing_web_handles.wado::$effect_../../../package-web/src/dom.wado/HtmlInputElement = ref.null none;
+    return result;
+}
+
 export fn "./type_pattern_narrowing_web_handles.wado/$cm_export__run" as "run"
-export fn "./type_pattern_narrowing_web_handles.wado/$cm_callback__call" as "$cm_callback__call"
-export fn "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-f64" as "$cm_callback__call-f64"
-export fn "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle" as "$cm_callback__call-handle"
-export fn "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle-to-u16" as "$cm_callback__call-handle-to-u16"
+export fn "$callback/./type_pattern_narrowing_web_handles.wado/$cm_callback__call" as "$cm_callback__call"
+export fn "$callback/./type_pattern_narrowing_web_handles.wado/$cm_callback__call-f64" as "$cm_callback__call-f64"
+export fn "$callback/./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle" as "$cm_callback__call-handle"
+export fn "$callback/./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle-to-u16" as "$cm_callback__call-handle-to-u16"
 export fn "./type_pattern_narrowing_web_handles.wado/$cm_extern_slot_put" as "$cm_extern_slot_put"
 export fn "./type_pattern_narrowing_web_handles.wado/$cm_extern_slot_get" as "$cm_extern_slot_get"

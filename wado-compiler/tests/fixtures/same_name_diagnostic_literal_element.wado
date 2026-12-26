@@ -1,0 +1,20 @@
+// A list literal's element of another module's same-named type names the
+// module of each side, as a mismatch does.
+
+use { Point } from "./sub/same_name_diagnostic_a.wado";
+use { Point as BPoint } from "./sub/same_name_diagnostic_b.wado";
+
+fn count(ps: List<Point>) -> i32 {
+    return ps.len();
+}
+
+test "a literal element of a same-named type names the module of each side" {
+    let b = BPoint { x: 1 };
+    assert count([b]) == 1;
+}
+
+__DATA__
+{
+  "test": {},
+  "compile_error": "cannot use `./sub/same_name_diagnostic_b.wado#Point` where `./sub/same_name_diagnostic_a.wado#Point` is expected: only a literal converts implicitly; write `Point::from(…)`"
+}

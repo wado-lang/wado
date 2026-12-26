@@ -1005,6 +1005,8 @@ with Counter => &outer do {
 
 Bindings on one `with` line install in source order, so a later binding for an effect sits inside an earlier one for the same effect. The later one answers, and the earlier one is the next handler out.
 
+A handler answers only the task that installed it. While its body waits, the instance may run another task, such as a second request to a service. That task finds none of the first one's handlers, and its own never answer the first.
+
 A `with` in a global initializer covers that initializer and nothing after it.
 
 ### Bundled Handlers

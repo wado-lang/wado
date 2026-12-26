@@ -1759,9 +1759,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if self.record_literal_conversion(element, found_type, slot_type) {
             return;
         }
-        let (found, slot) = {
+        let (slot, found, slot_written) = {
             let tt = self.tysys.type_table.borrow();
-            (tt.name(found_type), tt.name(slot_type))
+            let (slot, found) = tt.names_for_mismatch(slot_type, found_type);
+            (slot, found, tt.name(slot_type))
         };
         // `null`'s own type is what a target converts from to accept it, and
         // `Option<!>` reads badly in the message that says none was found.
@@ -1783,7 +1784,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let _ = self.emit(TypeError::InvalidLiteral {
             message: format!(
                 "cannot use `{found}` where `{slot}` is expected: {reason}; \
-                 write `{slot}::from(…)`"
+                 write `{slot_written}::from(…)`"
             ),
             span: element.span(),
         });

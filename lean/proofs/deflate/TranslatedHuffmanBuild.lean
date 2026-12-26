@@ -204,7 +204,7 @@ theorem clamped_depths_ok (leaves : Rows) (vs : List Row) (hr : RowsHold leaves 
       RowsHold rl (rankRows vs e vs.length)) ∧ Yields F («core:deflate/clamped_depths» leaves dl (Int32.ofNat m)) b H by
     obtain ⟨_, ⟨cl, rl, rfl, h1, h2⟩, hy⟩ := hs
     exact ⟨cl, rl, hy, h1, h2⟩
-  have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from» #[] =
+  have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<[i32,i32,i32]>>::from» #[] =
       pure ⟨#[], 0⟩ := rfl
   have hI0 : RowsHold ⟨#[], 0⟩ (rankRows vs e 0) :=
     ⟨rfl, by simp [rankRows], by simp [rankRows], fun k hk => absurd hk (by simp [rankRows])⟩

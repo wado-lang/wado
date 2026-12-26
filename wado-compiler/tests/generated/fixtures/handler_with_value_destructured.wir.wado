@@ -757,7 +757,7 @@ fn "./handler_with_value_destructured.wado/./handler_with_value_destructured.wad
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -794,6 +794,15 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
 
 fn "closure/./handler_with_value_destructured.wado/$closure_wrapper_0"($env) {
     return "./handler_with_value_destructured.wado/./handler_with_value_destructured.wado/$Closure_0::$call"(ref.cast "./handler_with_value_destructured.wado//$Closure_0"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./handler_with_value_destructured.wado//$Dispatch_./handler_with_value_destructured.wado/Tick";
+    saved0 = global:./handler_with_value_destructured.wado::$effect_./handler_with_value_destructured.wado/Tick;
+    global:./handler_with_value_destructured.wado::$effect_./handler_with_value_destructured.wado/Tick = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./handler_with_value_destructured.wado::$effect_./handler_with_value_destructured.wado/Tick = saved0;
+    return p0;
 }
 
 export fn "./handler_with_value_destructured.wado/$cm_export__$test_0_a_with_block_s_tuple_destructures" as "$test_0_a_with_block_s_tuple_destructures"

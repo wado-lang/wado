@@ -829,7 +829,7 @@ fn "./spec_effects_handler_scope.wado/./spec_effects_handler_scope.wado/$Closure
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -874,6 +874,15 @@ fn "closure/./spec_effects_handler_scope.wado/$closure_wrapper_1"($env) {
 
 fn "closure/./spec_effects_handler_scope.wado/$closure_wrapper_2"($env) {
     return "./spec_effects_handler_scope.wado/./spec_effects_handler_scope.wado/$Closure_2::$call"(ref.cast "./spec_effects_handler_scope.wado//$Closure_2"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./spec_effects_handler_scope.wado//$Dispatch_./spec_effects_handler_scope.wado/Counter";
+    saved0 = global:./spec_effects_handler_scope.wado::$effect_./spec_effects_handler_scope.wado/Counter;
+    global:./spec_effects_handler_scope.wado::$effect_./spec_effects_handler_scope.wado/Counter = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./spec_effects_handler_scope.wado::$effect_./spec_effects_handler_scope.wado/Counter = saved0;
+    return p0;
 }
 
 export fn "./spec_effects_handler_scope.wado/$cm_export__$test_0_the_innermost_handler_answers" as "$test_0_the_innermost_handler_answers"

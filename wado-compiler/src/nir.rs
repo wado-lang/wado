@@ -324,6 +324,7 @@ pub struct NirGlobal {
     /// remark can say *which* compile-time parameter failed to fold — a remark
     /// that cannot name it stays silent.
     pub param_name: Option<String>,
+    pub role: tir::GlobalRole,
 }
 
 /// A NIR function as the package holds it: shared by `Arc` so the optimizer's
