@@ -271,7 +271,8 @@ jobs:
       # they read has changed. A pass answers for no other binary, so the key
       # names the binary by its contents. A pull request restores its own
       # passes, else the base branch's. The digest is `sha256sum`'s because
-      # `hashFiles` sometimes hangs on the binary until its 120 seconds are up.
+      # `hashFiles` sometimes hangs on the binary until its 120 seconds are up
+      # (actions/runner#1840).
       - id: e2e-binary
         run: |
           digest="$(sha256sum target/debug/e2e)"
