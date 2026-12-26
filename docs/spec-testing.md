@@ -260,7 +260,13 @@ of the run in the same package imports it, directly or through other such files.
 The importer's compile reports what is wrong in it, and the summary counts it on
 an `imported:` line. Of files that only import each other, one compiles on its
 own. A `#![TODO]` module does not count as an importer, since its compile may
-fail.
+fail. A file that names its world by
+[`export(World::name)`](./spec-worlds.md#a-members-world) always compiles on its
+own.
+
+A compile under the `test` world checks every function of every module it loads
+from the file's own package, called or not. An error in a function no test calls
+therefore fails each file that imports it.
 
 ### `[test]` in `wado.toml`
 

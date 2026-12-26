@@ -39,6 +39,9 @@ pub(crate) enum LivenessScope {
     /// One compilation: the modules its entry reaches. Another module of the
     /// package may use an `internal` item unseen, so one counts as used.
     Compilation,
+    /// A compilation of a test run. The run compiles no module on its own that
+    /// another compile loads, so this one judges what it loads of the package.
+    TestRun,
     /// A whole package, loaded together.
     Package(Box<PackageScope>),
 }
@@ -85,6 +88,18 @@ impl ModuleRoots {
 }
 
 impl LivenessScope {
+    /// Whether every body of `source`, called or not, reaches the checks that
+    /// follow monomorphization.
+    pub(crate) fn judges_whole(&self, source: &ModuleSource) -> bool {
+        match self {
+            Self::Compilation => source.is_entry_point(),
+            Self::TestRun => source.is_entry_package(),
+            Self::Package(package) => {
+                source.is_entry_point() || package.judged_here.contains_key(source)
+            }
+        }
+    }
+
     fn module_roots(&self, source: &ModuleSource) -> ModuleRoots {
         let compilation = ModuleRoots {
             offers_pub: true,
@@ -94,7 +109,7 @@ impl LivenessScope {
         match self {
             // Another package's modules keep the compilation rules: only their
             // own package decides their roots.
-            Self::Compilation => compilation,
+            Self::Compilation | Self::TestRun => compilation,
             Self::Package(_) if !source.is_entry_package() => compilation,
             Self::Package(package) => ModuleRoots {
                 offers_pub: package.entries.contains(source),
@@ -162,9 +177,7 @@ pub(crate) fn compute(
 
     for (source, module) in modules {
         let roots = scope.module_roots(source);
-        // The entry module is judged whole, so its every body is emitted for
-        // the checks that follow, called or not.
-        let judged_whole = source.is_entry_point();
+        let judged_whole = scope.judges_whole(source);
         // Which candidates a lint reports is the emitter's to decide.
         let candidates = source.is_entry_package();
         // A file-level `#![allow(dead_code)]` waives the lint for every item in

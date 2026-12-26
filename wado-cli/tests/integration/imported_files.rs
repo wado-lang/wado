@@ -72,6 +72,47 @@ fn a_file_without_tests_compiles_with_the_file_importing_it() {
 }
 
 #[test]
+fn an_importer_judges_a_function_nothing_calls() {
+    // The pattern is out of range for `u8`, which only the instance shows.
+    let lib = "\
+fn check<T>(x: T) -> i32 {
+    return match x { 300 => 1, _ => 0 };
+}
+
+pub fn small(n: u8) -> i32 {
+    return check(n);
+}
+
+pub fn one() -> i32 {
+    return 1;
+}
+";
+    assert_eq!(
+        compiled(&[("src/lib.wado", lib), LIB_TEST], &[], false),
+        ["./tests/lib_test.wado"]
+    );
+}
+
+#[test]
+fn a_file_naming_its_world_is_compiled() {
+    // Only a compile entered at the file holds it to the world it names.
+    let tool = "\
+use { Command } from \"wasi:cli\";
+
+export(Command::absent) fn main() {
+}
+
+pub fn one() -> i32 {
+    return 1;
+}
+";
+    assert_eq!(
+        compiled(&[("src/lib.wado", tool), LIB_TEST], &[], false),
+        ["./src/lib.wado", "./tests/lib_test.wado"]
+    );
+}
+
+#[test]
 fn a_file_left_to_its_importer_is_reported() {
     let tmp = tempfile::tempdir().unwrap();
     write_package(tmp.path(), &[LIB, LIB_TEST]);

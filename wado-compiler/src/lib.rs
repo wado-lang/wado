@@ -2036,6 +2036,7 @@ fn build_after_load<H: CompilerHost>(
                 .defer_to_other_compiles(scope.judged_apart.keys().map(ModuleSource::source_path));
             LivenessScope::Package(Box::new(scope))
         }
+        None if is_test_world => LivenessScope::TestRun,
         None => LivenessScope::Compilation,
     };
     let mut sem = semantics::semantics_with_logger(
@@ -2123,7 +2124,7 @@ fn build_after_load<H: CompilerHost>(
                 reach: reach.clone(),
             })
             .collect(),
-        LivenessScope::Compilation => {
+        LivenessScope::Compilation | LivenessScope::TestRun => {
             let world = (options.lib_world.as_deref())
                 .or(options.target_world.as_deref())
                 .unwrap_or(DEFAULT_WORLD);
@@ -2667,8 +2668,9 @@ fn build_after_load<H: CompilerHost>(
     let instantiated = {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
-        let judged_whole = (import_bounds.iter())
-            .map(|bound| bound.entry.clone())
+        let judged_whole = (flat.functions.iter())
+            .map(|func| func.borrow().module_source.clone())
+            .filter(|source| liveness_scope.judges_whole(source))
             .collect();
         let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole);
         refuse_instances(mono.refused_templates(), logger)?;
@@ -2690,7 +2692,7 @@ fn build_after_load<H: CompilerHost>(
     let alone = IndexMap::default();
     let judged_apart = match &liveness_scope {
         LivenessScope::Package(package) => &package.judged_apart,
-        LivenessScope::Compilation => &alone,
+        LivenessScope::Compilation | LivenessScope::TestRun => &alone,
     };
     if !world_imports::check_world_imports(
         &flat,

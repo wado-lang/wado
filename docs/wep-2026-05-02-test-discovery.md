@@ -100,15 +100,22 @@ compile axis. A file with no test is no reason to skip an optimizer pass or
 Wasm validation.
 
 One that another file of the run imports is not compiled on its own. A compile
-checks every module it loads in full, so the importer reports what the file's
-own compile would, and compiling it again finds nothing new. The rule holds
-only while some compile does reach the file, which sets its conditions:
+otherwise instantiates every function of its entry and only the called ones of
+what it imports, so an error only an instance shows would pass unseen in an
+uncalled function. A compile for the test world therefore judges each module of
+its own package as it does its entry. The importer then reports what the file's
+own compile would, whichever file a run starts from.
+
+The rule holds only while some compile does answer for the file, which sets its
+conditions:
 
 - The importer is itself compiled, or reached from a file that is. Of files that
   only import each other, one is compiled.
 - The importer is in the same package.
 - The importer is not a `#![TODO]` module, whose expected failure would hide an
   error in what it imports.
+- The file names no world by `export(World::name)`, which only its own compile
+  holds it to.
 - The file was discovered, not named on the command line.
 
 ### Reporting

@@ -1,7 +1,8 @@
 //! Which of the files a `wado test` run found it compiles on their own.
 //!
-//! A compile checks every module it loads in full, so it answers for a file
-//! with no `test` block that it imports.
+//! A compile for the test world judges every module of the package it loads as
+//! it does its entry, so it answers for a file with no `test` block that it
+//! imports.
 
 use std::path::{Path, PathBuf};
 
@@ -15,8 +16,9 @@ use crate::run_cache::RunCache;
 /// What of a file decides whether it compiles on its own.
 struct Source {
     path: PathBuf,
-    /// It holds a test, or could not be read. So does a `#![TODO]` module,
-    /// whose own compile is expected to fail.
+    /// It holds a test, or names a world only its own compile holds it to, or
+    /// could not be read, or is a `#![TODO]` module, whose own compile is
+    /// expected to fail.
     needs_own_compile: bool,
     /// What it imports from its own package. A `#![TODO]` module's are left
     /// out: its expected failure would hide an error in one.
@@ -100,7 +102,8 @@ impl Source {
         if module.has_todo() {
             return source;
         }
-        source.needs_own_compile = module.items.iter().any(|i| matches!(i, Item::Test(_)));
+        source.needs_own_compile =
+            module.names_its_world() || module.items.iter().any(|i| matches!(i, Item::Test(_)));
         let dir = source.path.parent().expect("a file has a directory");
         let package = packages.holding(dir);
         for item in &module.items {
