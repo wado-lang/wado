@@ -295,6 +295,9 @@ example selectImpl
             [on("T: Show", "Tag", 0, everyType), on("T: Limit", "Tag", 0, everyType)]
         )
         -> AmbiguousImpls { impls = [ImplName("T: Show"), ImplName("T: Limit")] }
+    | "an unbounded blanket is ambiguous beside a bounded one"
+        : (TraitName("Tag"), [on("T", "Tag", 0, everyType), on("T: Show", "Tag", 0, everyType)])
+        -> AmbiguousImpls { impls = [ImplName("T"), ImplName("T: Show")] }
     | "`[i32, T]` runs, not `[..T]`"
         : (
             TraitName("Tag"),

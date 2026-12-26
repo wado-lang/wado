@@ -71,8 +71,13 @@ The visibility is the impl's, and the trait's does not cap it. A caller of
 
 A visibility goes only on an impl whose target is a type its own package
 defines. It is an error on an impl for another package's type and on a blanket
-`impl<T: Bound> Tr for T`. A method inside a trait impl takes no visibility of
-its own: one there means nothing today.
+`impl<T: Bound> Tr for T`.
+
+A trait impl holds what its trait declares and nothing else. A method the trait
+does not declare is an error there, and so is a visibility on one method. A
+helper of the impl goes in an inherent impl, private, or is a function. So a
+type's methods come from its inherent impls and from the traits its visible
+impls name, and a reader looks nowhere else.
 
 A written impl that replaces a derived one gives a method only where it says so.
 A type that writes its own `cmp` for callers writes `pub impl Ord for X`.
@@ -92,7 +97,10 @@ written impl wins over a derived one, applied to names. Without it a struct with
 its own `hash` would be an error.
 
 A method the call may not use still takes its name, and the call is an error.
-Visibility decides whether a call is allowed, and never what it means.
+Visibility decides whether a call is allowed, and never what it means. This
+holds for a newtype too: a private method on it hides its base's public one from
+every caller. Skipping the private one would give one call two meanings, inside
+the module and outside it.
 
 A type parameter has the methods its bounds declare. Where two bounds declare
 one name, the call is an error, and `x.Trait::m()` says which.
@@ -110,6 +118,30 @@ does not.
 
 Whether an impl has a visibility plays no part. So where `x.m()` means a method
 of `Trait`, it runs what `x.Trait::m()` runs.
+
+An unbounded `impl<T> Tr for T` is an impl like any other. Its target is every
+type, so an impl for a named type or a tuple is narrower and runs instead. A
+bounded `impl<T: Bound> Tr for T` has the same target, so where both apply the
+call is ambiguous, as it is for two bounded ones.
+
+### A generic body and its instances
+
+A call in a generic body is checked against the impl that applies there, and an
+instance runs the narrowest one that applies to it. The two agree on every type,
+because a narrower impl may not bind an associated type differently:
+
+> Where two impls of one trait apply to one type and one's target is narrower,
+> both give each associated type the same type there.
+
+Breaking this is an error at whichever impl sees the other. One always does. The
+orphan rule puts an impl in its trait's package or in a package of a type it
+names, and the packages of two impls that meet depend one on the other. A type
+that needs another associated type is a newtype.
+
+An instance may still be ambiguous where the body was not, when it meets the
+bounds of two impls and neither target is narrower. The error stands at the call
+that settles the instance, as one for an unmet bound does. An impl written for
+that type settles it.
 
 ### `x.Trait::m()`
 
@@ -153,21 +185,13 @@ Each step writes its rules into the specification in the same change.
   a call relies on the method.
 - [ ] A name is answered from the type's methods, and imports play no part. Two
   written methods of one name are an error at the definition.
-- [ ] A visibility on a method inside a trait impl is an error.
-- [ ] Impls are ordered by the narrower target alone.
-
-## Known gaps
-
-- An unbounded `impl<T> Tr for T` is rejected today, because no condition could
-  select it. The narrower target orders it last, so the reason is gone. Whether
-  the language accepts it is undecided.
-- A generic body is checked against one impl, and an instance may run a narrower
-  one. Where that one binds an associated type differently, the instance is an
-  error the generic body's author cannot see.
-- A private method on a newtype hides its base's public one, and a caller in
-  another package gets an error for a method it cannot see.
-- An impl block may declare a method its trait does not (wado-lang/wado#1959).
-  Whether a visibility on the impl gives that method too is undecided.
+- [ ] A trait impl that declares a method its trait does not, or writes a
+  visibility on a method, is an error. This closes wado-lang/wado#1959, and
+  `core:cbor` keeps its helpers in inherent impls.
+- [ ] Impls are ordered by the narrower target alone, and an unbounded
+  `impl<T> Tr for T` is accepted.
+- [ ] A narrower impl that binds an associated type differently is an error at
+  the impl, and the check at each instance is gone.
 
 ## Supersedes
 
