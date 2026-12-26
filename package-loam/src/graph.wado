@@ -596,8 +596,14 @@ impl ReadAtBuild {
         return read;
     }
 
+    /// A node reads only what comes before it, so the last goes first: an
+    /// `Identity` is reached once what reads its output has been.
     fn add(&mut self, nodes: &List<Node>) {
-        for let n of nodes {
+        for let back of 1..=nodes.len() {
+            let n = &nodes[nodes.len() - back];
+            if n.op matches { _::Identity } && self.shaping.contains(n.outputs[0]) {
+                self.shaping.insert(n.inputs[0]);
+            }
             for let i of shaping_operands(n.op) {
                 if n.has_operand(i) {
                     self.shaping.insert(n.inputs[i]);
