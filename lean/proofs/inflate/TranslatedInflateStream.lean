@@ -736,4 +736,54 @@ theorem read_header_zlib {input : Input} {data : ByteArray} {Pi F : Nat} (hpi : 
     simp only [hcast, hcast', hr1, pure_bind]
     rfl
 
+/-- The number RFC 1950 stores at `t`, most significant byte first. -/
+def u32v (data : ByteArray) (t : Nat) : Nat :=
+  ((data[t]!.toNat * 256 + data[t + 1]!.toNat) * 256 + data[t + 2]!.toNat) * 256 + data[t + 3]!.toNat
+
+theorem swap_bytes (a b c d : Nat) (ha : a < 256) (hb : b < 256) (hc : c < 256) :
+    (((a + b * 256 + c * 65536 + d * 16777216) % 256 * 256 + (a + b * 256 + c * 65536 + d * 16777216) / 256 % 256) *
+        256 + (a + b * 256 + c * 65536 + d * 16777216) / 65536 % 256) * 256 +
+      (a + b * 256 + c * 65536 + d * 16777216) / 16777216 = ((a * 256 + b) * 256 + c) * 256 + d := by
+  have e0 : (a + b * 256 + c * 65536 + d * 16777216) % 256 = a := by omega
+  have e1 : (a + b * 256 + c * 65536 + d * 16777216) / 256 % 256 = b := by omega
+  have e2 : (a + b * 256 + c * 65536 + d * 16777216) / 65536 % 256 = c := by omega
+  have e3 : (a + b * 256 + c * 65536 + d * 16777216) / 16777216 = d := by omega
+  rw [e0, e1, e2, e3]
+
+/-- `check_trailer` on a zlib stream at `q`: the trailer compared with the
+checksum where it is all in the input. -/
+theorem check_trailer_zlib {input : Input} {data : ByteArray} {Pi F : Nat} (hpi : input.block.ptr = Int32.ofNat Pi)
+    (hil : input.len = Int32.ofNat data.size) (z : IS) {q : Nat} (hf : z.format = .Zlib)
+    (hn : z.state.next = Int32.ofNat q) (he : z.state.«end» = Int32.ofNat data.size) (hq : q ≤ data.size)
+    (hds : data.size < 2 ^ 31) :
+    ∃ r, Yields F («core:deflate/core:deflate/InflateStream::check_trailer» z input) r (Holds Pi data 0 data.size) ∧
+      (q + 4 ≤ data.size →
+        r = (if z.checksum != UInt32.ofNat (u32v data q) then .Err .Adler32Mismatch else .Ok, skip z 4)) ∧
+      (data.size < q + 4 → r = (.Err .TruncatedDeflateData, z)) := by
+  have hfz : (z.format == .Zlib) = true := by rw [hf]; rfl
+  by_cases h4 : q + 4 ≤ data.size
+  · refine ⟨_, fun mem hm => ?_, fun _ => rfl, fun h => absurd h4 (by omega)⟩
+    have h0 := data[q]!.toNat_lt
+    have h1 := data[q + 1]!.toNat_lt
+    have h2 := data[q + 2]!.toNat_lt
+    have h3 := data[q + 3]!.toNat_lt
+    have hl : lev data q 4 < 2 ^ 32 := by rw [lev_four]; omega
+    have hsw : (UInt32.ofNat (lev data q 4) <<< (24 : UInt32) |||
+        (UInt32.ofNat (lev data q 4) &&& (65280 : UInt32)) <<< (8 : UInt32) |||
+        (UInt32.ofNat (lev data q 4) >>> (8 : UInt32)) &&& (65280 : UInt32) |||
+        UInt32.ofNat (lev data q 4) >>> (24 : UInt32)) = UInt32.ofNat (u32v data q) := by
+      rw [u32_bswap _ hl, lev_four, u32v, swap_bytes _ _ _ _ h0 h1 h2]
+    simp only [«core:deflate/core:deflate/InflateStream::check_trailer», hfz, ↓reduceIte]
+    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (take_u32 hpi hil z hn he h4 hds mem hm)]
+    dsimp only
+    rw [hsw]
+    simp only [skip]
+    by_cases hc : (z.checksum != UInt32.ofNat (u32v data q)) = true
+    · simp only [hc, ↓reduceIte]; rfl
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]; rfl
+  · refine ⟨_, fun mem _ => ?_, fun h => absurd h h4, fun _ => rfl⟩
+    simp only [«core:deflate/core:deflate/InflateStream::check_trailer», hfz, ↓reduceIte,
+      take_u32_short z hn he hq (by omega) hds, pure_bind]
+    rfl
+
 end TranslatedInflateStream
