@@ -581,6 +581,70 @@ theorem parts_terminated (hpi : input.block.ptr = Int32.ofNat Pi) (z0 : IS)
     refine Reads.bind (P := KP) ?_ fun x hx => Reads.of_yields (Yields.pure _ _ _) (.inr ⟨by omega, x, hx, rfl⟩)
     simpa only [hz, he] using hkf (by omega)
 
+/-! ## The header's stages -/
+
+/-- The header past FLG, MTIME and OS. -/
+def hdr1 (data : ByteArray) (t : Nat) (z0 : IS) : «core:deflate/GzipHeader» :=
+  if z0.keeps_header then withTime data (withFlags z0.header true data[t + 3]!) (t + 4) else z0.header
+
+/-- The member's fixed ten bytes: from `Header` to the fields FLG names, in two
+passes; or an error other than truncation where the spec's checks fail. -/
+theorem stage_head (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) {z0 : IS}
+    {t : Nat} (hf : z0.format = .Gzip) (hpt : z0.part = .Header) (hn : z0.state.next = Int32.ofNat t)
+    (he : z0.state.«end» = Int32.ofNat data.size) {m0 : Mem} (hm : Holds Pi data 0 data.size m0)
+    (ht : t + 10 ≤ data.size) (hds : data.size < 2 ^ 31) {G : Nat} (hG : 2 ≤ G) {Q : Nat × (IS × RU) → Mem → Prop}
+    (hok : MemberOk data t →
+      Reaches F (loopN (parts input) (G - 2) (hz z0 (t + 10) (.Fields data[t + 3]!) (hdr1 data t z0), default))
+        (· = m0) Q)
+    (herr : ∀ e, e ≠ .TruncatedDeflateData → ¬ MemberOk data t →
+      Q (1, (hz z0 (t + 4) .Header z0.header, .Err e)) m0) :
+    Reaches F (loopN (parts input) G (z0, default)) (· = m0) Q := by
+  obtain ⟨r, hy, hok1, hbad1⟩ := read_header_gzip (F := F) hpi hil z0 hf hn he (by omega) hds
+  have hs4 : skip z0 4 = hz z0 (t + 4) z0.part z0.header := by
+    rw [show (4 : Int32) = Int32.ofNat 4 from rfl]
+    simp only [skip, hz, hn, i32_add]
+  have hpass : ∀ s, nextPart default r = pure s →
+      Reads F (parts input (z0, default)) (Holds Pi data 0 data.size) (· = s) := fun s hs => by
+    rw [parts_header input z0 default hpt]
+    exact Reads.bind (Reads.of_yields (P := (· = r)) hy rfl) fun _ e => e ▸ hs ▸ Reads.of_yields (Yields.pure _ _ _) rfl
+  by_cases hmo : MemberOk data t
+  · obtain rfl := hok1 hmo
+    refine pass_reads (show 1 ≤ G by omega) hm (hpass _ rfl) fun _ e => ?_
+    subst e
+    have e1 : ({ { skip z0 4 with header := withFlags z0.header z0.keeps_header data[t + 3]! } with
+        part := .Counted (0, 6, data[t + 3]!) } : IS) =
+        hz z0 (t + 4) (.Counted (0, Int32.ofNat 6, data[t + 3]!)) (withFlags z0.header z0.keeps_header data[t + 3]!) := by
+      rw [hs4]; rfl
+    rw [e1]
+    have hc : Reads F (parts input (hz z0 (t + 4) (.Counted (0, Int32.ofNat 6, data[t + 3]!))
+        (withFlags z0.header z0.keeps_header data[t + 3]!), default)) (Holds Pi data 0 data.size)
+        (· = .next ({ (kept (hz z0 (t + 4 + 6) (.Counted (0, Int32.ofNat 6, data[t + 3]!))
+          (withFlags z0.header z0.keeps_header data[t + 3]!))
+          (withTime data (withFlags z0.header z0.keeps_header data[t + 3]!) (t + 4))) with
+            part := .Fields data[t + 3]! }, default)) := by
+      rw [parts_counted z0 he (show t + 4 ≤ data.size by omega) (by decide) hds]
+      simp only [show t + 4 + 6 ≤ data.size by omega, ↓reduceIte]
+      exact Reads.bind (Reads.of_yields (P := (· = _)) (keep_time hpi hil _ (by omega) hds _) rfl)
+        fun _ e => e ▸ Reads.of_yields (Yields.pure _ _ _) rfl
+    refine pass_reads (show 1 ≤ G - 1 by omega) hm hc fun _ e => ?_
+    subst e
+    have e2 : ({ (kept (hz z0 (t + 4 + 6) (.Counted (0, Int32.ofNat 6, data[t + 3]!))
+        (withFlags z0.header z0.keeps_header data[t + 3]!))
+        (withTime data (withFlags z0.header z0.keeps_header data[t + 3]!) (t + 4))) with
+          part := .Fields data[t + 3]! } : IS) = hz z0 (t + 10) (.Fields data[t + 3]!) (hdr1 data t z0) := by
+      rw [kept_hz]
+      unfold hdr1 withFlags
+      cases z0.keeps_header <;> rfl
+    dsimp only
+    rw [e2, show G - 1 - 1 = G - 2 by omega]
+    exact hok hmo
+  · obtain ⟨e, rfl, hne⟩ := hbad1 hmo
+    refine pass_reads (show 1 ≤ G by omega) hm (hpass _ rfl) fun _ e' => ?_
+    subst e'
+    dsimp only
+    rw [hs4, hpt]
+    exact herr e hne hmo
+
 end
 
 end TranslatedInflateGzip
