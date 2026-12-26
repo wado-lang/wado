@@ -2608,6 +2608,31 @@ test "a CDist refuses rows of two lengths, one of them 1" {
     assert refused(source) == "Y = com.microsoft.CDist: axis 1 of A must be axis 1 of B, and it is not";
 }
 
+test "an Inverse refuses a matrix that is not square, and one the run sizes" {
+    let source = |axes: String| `g (float[${axes}] X) => (float[?, ?] Y) { Y = com.microsoft.Inverse (X) }`;
+    assert y_axes(source("3, 3")).unwrap() == "Y0=3,Y1=3";
+    assert refused(source("3, 4")) == "Y = com.microsoft.Inverse: axis 0 of X must be 4, and it is not";
+    assert refused(source("N, N")) == "Y = com.microsoft.Inverse: only the run knows N, the extent of a matrix";
+}
+
+test "a MaxpoolWithMask needs a mask in the shape of its input" {
+    let source = `g (float[1, 1, 4, 4] X, int32[1, 1, 4, 3] M) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.MaxpoolWithMask <kernel_shape = [2, 2]> (X, M) }`;
+    assert refused(source) == "Y = com.microsoft.MaxpoolWithMask: axis 3 of M must be axis 3 of X, and it is not";
+}
+
+test "a WordConvEmbedding refuses a size its weight does not have" {
+    let source = |attrs: String| `g (int32[N, 6] S, float[8, 1, 3, 4] W, float[8] B, float[20, 4] C) => (float[?, ?] Y) { Y = com.microsoft.WordConvEmbedding <${attrs}> (S, W, B, C) }`;
+    assert y_axes(source("embedding_size = 8")).unwrap() == "N=N,W0=8";
+    assert refused(source("conv_window_size = 2")) == "Y = com.microsoft.WordConvEmbedding: conv_window_size is not 3, which W says";
+}
+
+test "an EmbedLayerNormalization needs its tables, and segments with their ids" {
+    let source = |operands: String| `g (int32[N, S] I, float[9, 4] W, float[6, 4] P, float[4] G) => (float[?, ?, ?] Y) { Y = com.microsoft.EmbedLayerNormalization (${operands}) }`;
+    assert y_axes(source(`I, "", W, P, "", G, G`)).unwrap() == "N=N,S=S,W1=4";
+    assert refused(source(`I, "", W, P, "", "", G`)) == "Y = com.microsoft.EmbedLayerNormalization: is not given operand 5";
+    assert refused(source(`I, I, W, P, "", G, G`)) == "Y = com.microsoft.EmbedLayerNormalization: is given one of segment_ids and segment_embedding, which go together";
+}
+
 test "a ConvTransposeWithDynamicPads needs pads for each side" {
     let source = `g (float[1, 1, N, 3] X, float[1, 1, 3, 3] W) => (float[?, ?, ?, ?] Y) <int64[2] P = {1, 1}> { Y = com.microsoft.ConvTransposeWithDynamicPads (X, W, P) }`;
     assert refused(source) == "Y = com.microsoft.ConvTransposeWithDynamicPads: axis 0 of P must be 4, and it is not";

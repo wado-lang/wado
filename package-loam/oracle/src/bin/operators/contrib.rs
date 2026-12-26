@@ -1,11 +1,12 @@
 //! The cases of the operators onnxruntime defines beyond ONNX that are functions
 //! of the core ones.
 
-use loam_oracle::model::{Attr, INT32, INT64};
+use loam_oracle::model::{Attr, FLOAT, INT32, INT64};
 
 use super::image::SAMPLED;
 use super::{
-    Oracle, Spec, T, f, float, floats, i, int64, integers, ints, node, one, over_halves, s, without,
+    Oracle, Spec, T, f, float, floats, halves, i, int64, integers, ints, node, one, over_halves, s,
+    to, without,
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -19,6 +20,187 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     paddings(add);
     distances(add);
     dynamic_pads(add);
+    masked_pools(add);
+    words(add);
+    inverses(add);
+    embed_layer_norms(add);
+}
+
+fn masked_pools(add: &mut impl FnMut(&str, Spec)) {
+    let pooled = |mask: &[i64], attrs: &[(&str, Attr)]| {
+        let mut all = vec![("kernel_shape", ints(&[2, 2]))];
+        all.extend_from_slice(attrs);
+        Spec::new(
+            &[(
+                "A",
+                floats(
+                    &[1, 1, 3, 4],
+                    &[
+                        1.0, 7.0, 3.0, 4.0, 9.0, 2.0, 8.0, 5.0, -6.0, -3.0, -2.0, -1.0,
+                    ],
+                ),
+            )],
+            one("com.microsoft.MaxpoolWithMask", &["A", "M"], &all),
+        )
+        .inits(&[("M", integers(INT32, &[1, 1, 3, 4], mask))])
+        .microsoft()
+    };
+    add("MaskedPool", pooled(&[1; 12], &[]));
+    // onnxruntime skips what follows a masked element in a row of the window, so
+    // each row's elements are masked from its end.
+    let ragged = [1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0];
+    add("MaskedPoolMasked", pooled(&ragged, &[]));
+    add(
+        "MaskedPoolPadded",
+        pooled(
+            &ragged,
+            &[("pads", ints(&[1, 1, 1, 1])), ("strides", ints(&[2, 2]))],
+        ),
+    );
+}
+
+fn words(add: &mut impl FnMut(&str, Spec)) {
+    let embedded = |dims: &[i64], letters: &[i64], attrs: &[(&str, Attr)]| {
+        Spec::new(
+            &[
+                (
+                    "W",
+                    floats(
+                        &[2, 1, 2, 3],
+                        &[
+                            0.5, -0.25, 0.75, 0.125, 0.5, -0.5, //
+                            -0.75, 0.25, 0.5, 0.375, -0.125, 0.25,
+                        ],
+                    ),
+                ),
+                ("B", floats(&[2], &[0.25, -0.5])),
+                // A 0 would win where a window past the word counted.
+                (
+                    "C",
+                    floats(
+                        &[4, 3],
+                        &[
+                            3.0, -3.0, 3.0, //
+                            0.5, 0.25, -0.5, //
+                            -1.0, 0.5, 0.25, //
+                            0.75, -0.25, 1.0,
+                        ],
+                    ),
+                ),
+            ],
+            one(
+                "com.microsoft.WordConvEmbedding",
+                &["S", "W", "B", "C"],
+                attrs,
+            ),
+        )
+        .inits(&[("S", integers(INT32, dims, letters))])
+        .microsoft()
+    };
+    add(
+        "WordConv",
+        embedded(&[2, 4], &[1, 2, 3, 2, 3, 1, 2, 2], &[]),
+    );
+    let sizes = [
+        ("embedding_size", i(2)),
+        ("conv_window_size", i(2)),
+        ("char_embedding_size", i(3)),
+    ];
+    add(
+        "WordConvShort",
+        embedded(&[3, 4], &[1, 2, 3, 0, 1, 2, 0, 0, 3, 0, 0, 0], &sizes),
+    );
+}
+
+/// `EmbedLayerNormalization` of two sequences of three words, whose words and
+/// positions `tables` embeds. `optional` lists the operands it is given past the
+/// ones it needs, and `output` names which result the case checks: the
+/// normalization, 0, the mask index, 1, or the sum the normalization reads, 2.
+fn embed_layer_norm(tables: [T; 2], optional: &[&str], output: usize) -> Spec {
+    let given = |name: &'static str| if optional.contains(&name) { name } else { "" };
+    let mut outputs = ["O", "K", "Sum"];
+    if output != 1 {
+        outputs[output] = "Y";
+    }
+    let ids = |dims: &[i64], values: &[i64]| integers(INT32, dims, values);
+    let [words, places] = tables;
+    let mut fed = vec![("W", words), ("P", places)];
+    let mut inits = vec![
+        ("I", ids(&[2, 3], &[4, 0, 2, 1, 1, 3])),
+        ("G", floats(&[4], &[1.0, -0.5, 2.0, 0.25])),
+        ("E", floats(&[4], &[0.1, 0.2, -3.0, 0.0])),
+    ];
+    if optional.contains(&"S") {
+        fed.push((
+            "T",
+            floats(&[2, 4], &[0.5, 1.0, -1.5, 2.0, -0.5, 0.25, 3.0, 1.0]),
+        ));
+        inits.push(("S", ids(&[2, 3], &[0, 1, 1, 0, 0, 1])));
+    }
+    if optional.contains(&"M") {
+        inits.push(("M", ids(&[2, 3], &[1, 1, 0, 1, 1, 1])));
+    }
+    if optional.contains(&"Q") {
+        inits.push(("Q", ids(&[2, 3], &[3, 1, 0, 0, 2, 2])));
+    }
+    let names = [
+        "I",
+        given("S"),
+        "W",
+        "P",
+        given("T"),
+        "G",
+        "E",
+        given("M"),
+        given("Q"),
+    ];
+    let mut nodes = vec![node(
+        "com.microsoft.EmbedLayerNormalization",
+        &names,
+        &outputs,
+        &[("epsilon", f(1e-5))],
+    )];
+    if output == 1 {
+        nodes.push(node("Cast", &["K"], &["Y"], &[to(FLOAT)]));
+    }
+    Spec::new(&fed, nodes).inits(&inits).microsoft()
+}
+
+fn embed_layer_norms(add: &mut impl FnMut(&str, Spec)) {
+    let all = ["S", "T", "M", "Q"];
+    let tables = || [float(&[5, 4]), float(&[4, 4])];
+    add("EmbedLayerNorm", embed_layer_norm(tables(), &[], 0));
+    add("EmbedLayerNormAll", embed_layer_norm(tables(), &all, 0));
+    add("EmbedLayerNormSum", embed_layer_norm(tables(), &all, 2));
+    add("EmbedLayerNormMask", embed_layer_norm(tables(), &all, 1));
+    add("EmbedLayerNormNoMask", embed_layer_norm(tables(), &[], 1));
+    // So small that the epsilon decides the deviation.
+    let words: Vec<f64> = halves(20).iter().map(|v| v * 1e-6).collect();
+    let tiny = [floats(&[5, 4], &words), floats(&[4, 4], &[0.0; 16])];
+    add(
+        "EmbedLayerNormDefaultEpsilon",
+        without(embed_layer_norm(tiny, &[], 0), &["epsilon"]),
+    );
+}
+
+fn inverses(add: &mut impl FnMut(&str, Spec)) {
+    let inverse = |x: T| over("Inverse", vec![x], &[]);
+    // The greatest element of each column is off the diagonal.
+    let pivoted = [
+        0.5, 2.0, -1.0, 3.0, //
+        4.0, 1.0, 0.5, -2.0, //
+        1.0, -3.0, 2.0, 0.0, //
+        2.0, 0.5, 5.0, 1.5,
+    ];
+    add("Inverse", inverse(floats(&[4, 4], &pivoted)));
+    add(
+        "InverseBatch",
+        inverse(floats(
+            &[2, 2, 2],
+            &[1.0, 2.0, 3.0, 4.0, 0.0, 2.0, 4.0, 1.0],
+        )),
+    );
+    add("InverseOfOne", inverse(floats(&[2, 1, 1], &[4.0, -2.5])));
 }
 
 /// One node of `op` over `fed`, named A, B and so on, as many as it is given.

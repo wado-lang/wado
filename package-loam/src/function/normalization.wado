@@ -179,13 +179,75 @@ internal fn skip_layer_normalization(decomposed: &mut Decomposed, body: &mut Fun
     if !node.has_output(0) {
         return Result::Ok(());
     }
-    let { centered, inverse, .. } = body.moments(&sum, &body.ints([-1]), epsilon);
-    let normalized = body.binary(_::Mul, &centered, &inverse);
-    let mut y = body.binary(_::Mul, &normalized, &body.cast(node.inputs[2]));
-    if node.has_operand(3) {
-        y = body.binary(_::Add, &y, &body.cast(node.inputs[3]));
-    }
+    let y = standardized_rows(&node, body, &sum, epsilon, 2);
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `x` standardized over its last axis, scaled by operand `gamma` and shifted by
+/// the one after it, where the node gives one.
+fn standardized_rows(node: &Node, body: &mut FunctionBody, x: &String, epsilon: f32, gamma: i32) -> String {
+    let { centered, inverse, .. } = body.moments(x, &body.ints([-1]), epsilon);
+    let normalized = body.binary(_::Mul, &centered, &inverse);
+    let y = body.binary(_::Mul, &normalized, &body.cast(node.inputs[gamma]));
+    if node.has_operand(gamma + 1) {
+        return body.binary(_::Add, &y, &body.cast(node.inputs[gamma + 1]));
+    }
+    return y;
+}
+
+/// onnxruntime's `EmbedLayerNormalization`: the ids "look up word_embedding,
+/// position_embedding, and segment_emedding; the embeddings are added then
+/// applied layer normalization using gamma and beta tensors", in f32 rounded
+/// once. A token without a position id is at its place in the sequence. The mask
+/// index of a sequence is how many words its mask keeps, or 0 without a mask.
+internal fn embed_layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let ids = node.inputs[0];
+    decomposed.ranked(0, 2)?;
+    for let [index, rank] of [[2, 2], [3, 2], [5, 1], [6, 1]] as List<[i32, i32]> {
+        if !node.has_operand(index) {
+            return Result::Err(`${node.site()}: is not given operand ${index}`);
+        }
+        decomposed.ranked(index, rank)?;
+    }
+    let words = node.inputs[2];
+    let epsilon = decomposed.float_attr("epsilon")?;
+    // Only onnxruntime's shape inference reads it.
+    decomposed.attr("mask_index_type");
+    if node.has_operand(1) != node.has_operand(4) {
+        return Result::Err(`${node.site()}: is given one of segment_ids and segment_embedding, which go together`);
+    }
+    body.computes_in(ElementKind::F32);
+    let places = if node.has_operand(8) {
+        node.inputs[8];
+    } else {
+        body.counted_to(0, &body.extents(&ids, 1, null));
+    };
+    let mut sum = body.binary(
+        _::Add,
+        &body.binary(_::Gather, &body.cast(words), &ids),
+        &body.binary(_::Gather, &body.cast(node.inputs[3]), &places),
+    );
+    if node.has_operand(1) {
+        let segments = body.binary(_::Gather, &body.cast(node.inputs[4]), &node.inputs[1]);
+        sum = body.binary(_::Add, &sum, &segments);
+    }
+    if node.has_output(1) {
+        let counted = if node.has_operand(7) {
+            body.reduced_away(_::ReduceSum, &node.inputs[7], [1]);
+        } else {
+            body.binary(_::Expand, &body.whole(0), &body.extents(&ids, 0, Option::Some(1)));
+        };
+        body.output_to(_::CastLike, [counted, ids], node.outputs[1]);
+    }
+    if node.has_output(2) {
+        body.output_to(_::CastLike, [sum, words], node.outputs[2]);
+    }
+    if node.has_output(0) {
+        let y = standardized_rows(&node, body, &sum, epsilon, 5);
+        body.output(body.binary(_::CastLike, &y, &words), &node);
+    }
     return Result::Ok(());
 }
 

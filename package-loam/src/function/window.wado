@@ -79,6 +79,60 @@ internal fn nhwc_max_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     return Result::Ok(());
 }
 
+/// onnxruntime's `MaxpoolWithMask`: a `MaxPool` of the elements the mask, "tensor
+/// (int32)" in the shape of `X`, does not hold 0 for, or the least f32 where a
+/// window has none.
+internal fn masked_max_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let rank = spatial_axes(decomposed)? + 2;
+    decomposed.ranked(1, rank)?;
+    for let axis of 0..<rank {
+        decomposed.fitted([1, axis], [0, axis], _::Equal)?;
+    }
+    let kept = body.cast_to(node.inputs[1], ElementKind::Bool);
+    let x = body.node(_::Where, [kept, node.inputs[0], body.constant(f32::MIN)], []);
+    body.output(body.node(_::MaxPool, [x], window_attrs(decomposed)), &node);
+    return Result::Ok(());
+}
+
+/// onnxruntime's `WordConvEmbedding`: a word's letters, embedded by `C`,
+/// convolved by `W` "from left to right" and shifted by `B`, then the greatest
+/// `tanh` of each filter. A 0 pads a word on the right, so a window past the
+/// last letter counts only where it is the word's first.
+internal fn word_conv_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let letters = node.inputs[0];
+    decomposed.ranked(0, 2)?;
+    decomposed.ranked(3, 2)?;
+    let weight = weight_extents(decomposed, 1, 2)?;
+    decomposed.extent_is([3, 1], &Poly::constant(weight[3]))?;
+    // Each only repeats an extent of the weight's.
+    for let [name, extent] of [
+        ["embedding_size", weight[0]],
+        ["conv_window_size", weight[2]],
+        ["char_embedding_size", weight[3]],
+    ] as List<[String, i64]> {
+        if decomposed.attr(name) matches { Some(_) } && decomposed.int_attr(name)? != extent {
+            return Result::Err(`${node.site()}: ${name} is not ${extent}, which ${node.inputs[1]} says`);
+        }
+    }
+    body.computes_in(ElementKind::F32);
+    let embedded = body.binary(_::Unsqueeze, &body.binary(_::Gather, &node.inputs[3], &letters), &body.ints([1]));
+    let convolved = body.node(_::Conv, [embedded, node.inputs[1], node.inputs[2]], []);
+    let y = body.binary(_::Squeeze, &convolved, &body.ints([3]));
+
+    let past = body.binary(_::Add, &body.positions_along(&letters, 1, 2), &body.whole(1));
+    let held = body.node(_::Where, [body.cast_to(letters, ElementKind::Bool), past, body.whole(0)], []);
+    let length = body.binary(_::Unsqueeze, &body.binary(_::ReduceMax, &held, &body.ints([1])), &body.ints([2]));
+    let places = body.positions_along(&y, 2, 3);
+    let first = body.binary(_::Equal, &places, &body.whole(0));
+    let within = body.binary(_::LessOrEqual, &body.binary(_::Add, &places, &body.whole(weight[2])), &length);
+    let counted = body.binary(_::Or, &first, &within);
+    let read = body.node(_::Where, [counted, y, body.constant(f32::NEG_INFINITY)], []);
+    body.output(body.unary(_::Tanh, &body.reduced_away(_::ReduceMax, &read, [2])), &node);
+    return Result::Ok(());
+}
+
 /// `LpPool`, "computing the Lp norm on all values of a subset of the input
 /// tensor", in f32 rounded once.
 internal fn lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
