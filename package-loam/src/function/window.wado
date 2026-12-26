@@ -158,52 +158,220 @@ internal fn lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
 /// P[:, :, L:L+H]`".
 internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
+    decomposed.ranked(0, 3)?;
+    let causal = Causal::of(decomposed, decomposed.since >= 29)?;
+    decomposed.fitted([1, 0], [0, 1], _::Equal)?;
+    let mut past: Option<String> = null;
+    if node.has_operand(3) {
+        decomposed.ranked(3, 3)?;
+        decomposed.extent_is([3, 2], &Poly::constant(causal.history))?;
+        past = Option::Some(node.inputs[3]);
+    }
+    let joined = causal.joined(body, &node.inputs[0], &past);
+    if node.has_output(1) {
+        body.output_to(_::Identity, [causal.state(body, &joined, 0)], node.outputs[1]);
+    }
+    let z = causal.convolved(decomposed, body, joined)?;
+    body.output(body.binary(_::CastLike, &z, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// The most states a `state_window` holds: "Valid range is [0, 8]."
+global MOST_STATES: i64 = 8;
+
+/// onnxruntime's `CausalConvWithState`, `causal_conv_with_state` that may keep
+/// its channels last, on any number of axes, and a window of its states.
+internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
     let site = node.site();
     let given = node.inputs[0];
-    decomposed.ranked(0, 3)?;
-    let weight = weight_extents(decomposed, 1, 1)?;
-    // "`weight` has shape `(C, 1, K)`".
-    decomposed.fitted([1, 0], [0, 1], _::Equal)?;
-    decomposed.extent_is([1, 1], &Poly::constant(1))?;
-    let dilation = if decomposed.since < 29 { 1 as i64 } else { decomposed.int_attr("dilation")? };
-    if dilation < 1 {
-        return Result::Err(`${site}: dilation ${dilation} is not positive`);
+    let axes = decomposed.int_attr("ndim")?;
+    if axes != 1 {
+        return Result::Err(`${site}: ndim ${axes} is not compiled, only 1`);
     }
-    let history = (weight[2] - 1) * dilation;
-    let past = if node.has_operand(3) {
-        decomposed.ranked(3, 3)?;
-        decomposed.extent_is([3, 2], &Poly::constant(history))?;
-        body.node(_::Concat, [node.inputs[3], given], [int_holder("axis", 2)]);
+    // The extended path, each beside the value that leaves it off.
+    let extended: List<[String, i64]> = [
+        ["input_channel_offset", 0],
+        ["input_channels", 0],
+        ["state_channels_last", -1],
+        ["state_length", 0],
+        ["state_update_capacity", 0],
+    ];
+    for let [name, off] of extended {
+        if decomposed.attr(name) matches { Some(_) } && decomposed.int_attr(name)? != off {
+            return Result::Err(`${site}: ${name} is not compiled`);
+        }
+    }
+    let last = decomposed.int_attr("channels_last")? != 0;
+    let rank = decomposed.extents_of(0)?.len();
+    if rank < 3 || !last && rank != 3 {
+        return Result::Err(`${site}: ${given} has rank ${rank}, which holds no batch of sequences of channels`);
+    }
+    let causal = Causal::of(decomposed, true)?;
+    let shape = decomposed.extents_of(0)?;
+    if last {
+        // "channels = d_1 * ... * d_n".
+        let mut channels = Poly::constant(1);
+        for let extent of shape.into_iter().skip(2) {
+            channels = channels
+                .try_mul(&extent.poly())
+                .ok_or(
+                    `${site}: the channels of ${given} leave i64`,
+                )?;
+        }
+        if channels != Poly::constant(causal.channels) {
+            return Result::Err(`${site}: ${given} has ${channels} channels, and the weight ${causal.channels}`);
+        }
     } else {
-        body.resized(&given, 2, [history, 0], &body.binary(_::CastLike, &body.constant(0.0), &given));
-    };
-    if node.has_output(1) {
-        // Without a history, `-0` would start at the first sample.
-        let [start, end] = if history == 0 { [0 as i64, 0 as i64] } else { [-history, i64::MAX] };
-        body.output_to(_::Identity, [body.sliced(&past, 2, start, end)], node.outputs[1]);
+        decomposed.fitted([1, 0], [0, 1], _::Equal)?;
+    }
+    let sequence = if last { 1 } else { 2 };
+    let window = decomposed.int_attr("state_window")?;
+    if !(0 <= window <= MOST_STATES) {
+        return Result::Err(`${site}: state_window ${window} is not in [0, ${MOST_STATES}]`);
     }
 
-    body.computes_in(ElementKind::F32);
-    let mut inputs = [
-        body.cast(past),
-        body.cast(node.inputs[1]),
-    ] as List<String>;
-    if node.has_operand(2) {
-        inputs.push(body.cast(node.inputs[2]));
+    let mut past: Option<String> = null;
+    if node.has_operand(3) {
+        // "both gain a LEADING axis of extent W", and "only slot W-1 is read".
+        let before = if window > 0 { 1 } else { 0 };
+        decomposed.ranked(3, rank + before)?;
+        for let axis of 0..<rank {
+            if axis == sequence {
+                decomposed.extent_is([3, axis + before], &Poly::constant(causal.history))?;
+            } else {
+                decomposed.fitted([3, axis + before], [0, axis], _::Equal)?;
+            }
+        }
+        let mut state = node.inputs[3];
+        if window > 0 {
+            decomposed.extent_is([3, 0], &Poly::constant(window))?;
+            state = body.binary(_::Gather, &state, &body.whole(window - 1));
+        }
+        past = Option::Some(if last { channels_second(body, &state, causal.channels) } else { state });
     }
-    let mut z = body.node(_::Conv, inputs, [
-        int_holder("group", weight[0]),
-        ints_holder("dilations", &[dilation]),
-    ]);
-    let activation = decomposed.string_attr("activation")?;
-    // "`z / (1 + exp(-z))` elementwise for 'silu' and its alias 'swish'."
-    if activation matches { "silu" | "swish" } {
-        z = body.silu(&z);
-    } else if activation != "none" {
-        return Result::Err(`${site}: activation ${activation} is none of none, silu and swish`);
+    let input = if last { channels_second(body, &given, causal.channels) } else { given };
+    let joined = causal.joined(body, &input, &past);
+    if node.has_output(1) {
+        let as_given = |body: &mut FunctionBody, left: i64| {
+            let state = causal.state(body, &joined, left);
+            return if last { channels_back(body, &state, &given) } else { state };
+        };
+        let newest = as_given(body, 0);
+        let state = if window == 0 {
+            newest;
+        } else {
+            // The run has a position at least, which is all one state needs.
+            let held = if window == 1 { 1 as i64 } else { decomposed.known_extent(0, sequence)? };
+            let mut slots: List<String> = [];
+            for let slot of 0..<window {
+                // "slot j is the state after position (seq_len - W + j)".
+                let left = window - 1 - slot;
+                // "Slots below max(0, W - seq_len) hold no position from this
+                // call and are filled with zeros."
+                let kept = if left == 0 {
+                    newest;
+                } else if left < held {
+                    as_given(body, left);
+                } else {
+                    let zero = body.binary(_::CastLike, &body.constant(0.0), &given);
+                    body.binary(_::Expand, &zero, &body.unary(_::Shape, &newest));
+                };
+                slots.push(body.binary(_::Unsqueeze, &kept, &body.ints([0])));
+            }
+            body.joined(slots);
+        };
+        body.output_to(_::Identity, [state], node.outputs[1]);
+    }
+    let mut z = causal.convolved(decomposed, body, joined)?;
+    if last {
+        z = channels_back(body, &z, &given);
     }
     body.output(body.binary(_::CastLike, &z, &given), &node);
     return Result::Ok(());
+}
+
+/// `x`, `[batch, sequence, d_1, ..., d_n]` whose last axes hold `channels`, as
+/// `[batch, channels, sequence]`.
+fn channels_second(body: &mut FunctionBody, x: &String, channels: i64) -> String {
+    let rows = body.shaped(x, [
+        body.extents(x, 0, Option::Some(2)),
+        body.ints([channels]),
+    ]);
+    return body.permuted(&rows, [0, 2, 1]);
+}
+
+/// `x`, `[batch, channels, sequence]`, with its channels on the last axes of
+/// `like`, which `channels_second` undoes.
+fn channels_back(body: &mut FunctionBody, x: &String, like: &String) -> String {
+    let rows = body.permuted(x, [0, 2, 1]);
+    return body.shaped(&rows, [
+        body.extents(&rows, 0, Option::Some(2)),
+        body.extents(like, 2, null),
+    ]);
+}
+
+/// A convolution of each channel by its own kernel over the samples up to each,
+/// which reads `history` of them before the first.
+struct Causal {
+    channels: i64,
+    dilation: i64,
+    history: i64,
+}
+
+impl Causal {
+    /// The convolution by operand 1, of which "`weight` has shape `(C, 1, K)`",
+    /// whose taps lie `dilation` apart where the node is `dilated`.
+    fn of(decomposed: &mut Decomposed, dilated: bool) -> Result<Causal, String> {
+        let weight = weight_extents(decomposed, 1, 1)?;
+        decomposed.extent_is([1, 1], &Poly::constant(1))?;
+        let dilation = if dilated { decomposed.int_attr("dilation")? } else { 1 as i64 };
+        if dilation < 1 {
+            return Result::Err(`${decomposed.node.site()}: dilation ${dilation} is not positive`);
+        }
+        return Result::Ok(Causal { channels: weight[0], dilation, history: (weight[2] - 1) * dilation });
+    }
+
+    /// `x`, `[batch, channels, sequence]`, after `past`, or after zeros.
+    fn joined(&self, body: &mut FunctionBody, x: &String, past: &Option<String>) -> String {
+        return match past {
+            Some(state) => body.node(_::Concat, [*state, *x], [int_holder("axis", 2)]),
+            null => body.resized(x, 2, [self.history, 0], &body.binary(_::CastLike, &body.constant(0.0), x)),
+        };
+    }
+
+    /// The samples of `joined` that the one after its last, but for `left` more,
+    /// reads.
+    fn state(&self, body: &mut FunctionBody, joined: &String, left: i64) -> String {
+        // Without a history, `-0` would start at the first sample.
+        if self.history == 0 {
+            return body.sliced(joined, 2, 0, 0);
+        }
+        return body.sliced(joined, 2, -self.history - left, if left == 0 { i64::MAX } else { -left });
+    }
+
+    /// `joined` convolved, and activated as the node says, in f32.
+    fn convolved(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, joined: String) -> Result<String, String> {
+        let node = decomposed.node;
+        body.computes_in(ElementKind::F32);
+        let mut inputs = [
+            body.cast(joined),
+            body.cast(node.inputs[1]),
+        ] as List<String>;
+        if node.has_operand(2) {
+            inputs.push(body.cast(node.inputs[2]));
+        }
+        let z = body.node(_::Conv, inputs, [
+            int_holder("group", self.channels),
+            ints_holder("dilations", &[self.dilation]),
+        ]);
+        // "`z / (1 + exp(-z))` elementwise for 'silu' and its alias 'swish'."
+        return match decomposed.string_attr("activation")? {
+            "none" => Result::Ok(z),
+            "silu" | "swish" => Result::Ok(body.silu(&z)),
+            other => Result::Err(`${node.site()}: activation ${other} is none of none, silu and swish`),
+        };
+    }
 }
 
 /// `ConvTranspose`, whose `auto_pad` of "VALID mean no padding".

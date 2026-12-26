@@ -4442,3 +4442,334 @@ impl OperatorCase for PostMixHalfCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use AttentionResidualGraph from "../AttentionResidual.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionResidualCase {
+}
+
+impl OperatorCase for AttentionResidualCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionResidual.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionResidualGraph::Model::new(AttentionResidualGraph::Params::embedded(backend));
+        return Computed::floats(AttentionResidualGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionResidualGraph::Params::embedded(cpu);
+        let output = AttentionResidualGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionResidualRawGraph from "../AttentionResidualRaw.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionResidualRawCase {
+}
+
+impl OperatorCase for AttentionResidualRawCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionResidualRaw.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionResidualRawGraph::Model::new(AttentionResidualRawGraph::Params::embedded(backend));
+        return Computed::floats(AttentionResidualRawGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionResidualRawGraph::Params::embedded(cpu);
+        let output = AttentionResidualRawGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionResidualFixedGraph from "../AttentionResidualFixed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionResidualFixedCase {
+}
+
+impl OperatorCase for AttentionResidualFixedCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionResidualFixed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionResidualFixedGraph::Model::new(AttentionResidualFixedGraph::Params::embedded(backend));
+        return Computed::floats(AttentionResidualFixedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionResidualFixedGraph::Params::embedded(cpu);
+        let output = AttentionResidualFixedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionResidualNormedGraph from "../AttentionResidualNormed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionResidualNormedCase {
+}
+
+impl OperatorCase for AttentionResidualNormedCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionResidualNormed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionResidualNormedGraph::Model::new(
+            AttentionResidualNormedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(AttentionResidualNormedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionResidualNormedGraph::Params::embedded(cpu);
+        let output = AttentionResidualNormedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionResidualNormedOnceGraph from "../AttentionResidualNormedOnce.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionResidualNormedOnceCase {
+}
+
+impl OperatorCase for AttentionResidualNormedOnceCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionResidualNormedOnce.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionResidualNormedOnceGraph::Model::new(AttentionResidualNormedOnceGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(AttentionResidualNormedOnceGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionResidualNormedOnceGraph::Params::embedded(cpu);
+        let output = AttentionResidualNormedOnceGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttentionResidualNormedEachGraph from "../AttentionResidualNormedEach.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttentionResidualNormedEachCase {
+}
+
+impl OperatorCase for AttentionResidualNormedEachCase {
+    fn oracle() -> String {
+        return #include_str("../AttentionResidualNormedEach.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttentionResidualNormedEachGraph::Model::new(AttentionResidualNormedEachGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(AttentionResidualNormedEachGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttentionResidualNormedEachGraph::Params::embedded(cpu);
+        let output = AttentionResidualNormedEachGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedRelativePositionBiasGraph from "../GatedRelativePositionBias.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedRelativePositionBiasCase {
+}
+
+impl OperatorCase for GatedRelativePositionBiasCase {
+    fn oracle() -> String {
+        return #include_str("../GatedRelativePositionBias.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedRelativePositionBiasGraph::Model::new(GatedRelativePositionBiasGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedRelativePositionBiasGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedRelativePositionBiasGraph::Params::embedded(cpu);
+        let output = GatedRelativePositionBiasGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedRelativePositionBiasHalfGraph from "../GatedRelativePositionBiasHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedRelativePositionBiasHalfCase {
+}
+
+impl OperatorCase for GatedRelativePositionBiasHalfCase {
+    fn oracle() -> String {
+        return #include_str("../GatedRelativePositionBiasHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedRelativePositionBiasHalfGraph::Model::new(
+            GatedRelativePositionBiasHalfGraph::Params::embedded(backend),
+        );
+        return Computed::floats(GatedRelativePositionBiasHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedRelativePositionBiasHalfGraph::Params::embedded(cpu);
+        let output = GatedRelativePositionBiasHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
