@@ -16764,6 +16764,570 @@ impl OperatorCase for ContribTriluLowerCase {
     }
 }
 
+use ContribQuantizeLinearGraph from "./ContribQuantizeLinear.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribQuantizeLinearCase {
+}
+
+impl OperatorCase for ContribQuantizeLinearCase {
+    fn oracle() -> String {
+        return #include_str("./ContribQuantizeLinear.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribQuantizeLinearGraph::Model::new(ContribQuantizeLinearGraph::Params::embedded(backend));
+        return Computed::ints(ContribQuantizeLinearGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribQuantizeLinearGraph::Params::embedded(cpu);
+        let output = ContribQuantizeLinearGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use ContribDequantizeLinearGraph from "./ContribDequantizeLinear.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribDequantizeLinearCase {
+}
+
+impl OperatorCase for ContribDequantizeLinearCase {
+    fn oracle() -> String {
+        return #include_str("./ContribDequantizeLinear.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribDequantizeLinearGraph::Model::new(
+            ContribDequantizeLinearGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribDequantizeLinearGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribDequantizeLinearGraph::Params::embedded(cpu);
+        let output = ContribDequantizeLinearGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribQuantizeLinearWithoutZeroPointGraph from "./ContribQuantizeLinearWithoutZeroPoint.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribQuantizeLinearWithoutZeroPointCase {
+}
+
+impl OperatorCase for ContribQuantizeLinearWithoutZeroPointCase {
+    fn oracle() -> String {
+        return #include_str("./ContribQuantizeLinearWithoutZeroPoint.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribQuantizeLinearWithoutZeroPointGraph::Model::new(
+            ContribQuantizeLinearWithoutZeroPointGraph::Params::embedded(backend),
+        );
+        return Computed::ints(ContribQuantizeLinearWithoutZeroPointGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribQuantizeLinearWithoutZeroPointGraph::Params::embedded(cpu);
+        let output = ContribQuantizeLinearWithoutZeroPointGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use ContribDequantizeLinearWithoutZeroPointGraph from "./ContribDequantizeLinearWithoutZeroPoint.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribDequantizeLinearWithoutZeroPointCase {
+}
+
+impl OperatorCase for ContribDequantizeLinearWithoutZeroPointCase {
+    fn oracle() -> String {
+        return #include_str("./ContribDequantizeLinearWithoutZeroPoint.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribDequantizeLinearWithoutZeroPointGraph::Model::new(
+            ContribDequantizeLinearWithoutZeroPointGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribDequantizeLinearWithoutZeroPointGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribDequantizeLinearWithoutZeroPointGraph::Params::embedded(cpu);
+        let output = ContribDequantizeLinearWithoutZeroPointGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribQuantizeLinearAxisGraph from "./ContribQuantizeLinearAxis.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribQuantizeLinearAxisCase {
+}
+
+impl OperatorCase for ContribQuantizeLinearAxisCase {
+    fn oracle() -> String {
+        return #include_str("./ContribQuantizeLinearAxis.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribQuantizeLinearAxisGraph::Model::new(ContribQuantizeLinearAxisGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(ContribQuantizeLinearAxisGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribQuantizeLinearAxisGraph::Params::embedded(cpu);
+        let output = ContribQuantizeLinearAxisGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use ContribDequantizeLinearAxisGraph from "./ContribDequantizeLinearAxis.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribDequantizeLinearAxisCase {
+}
+
+impl OperatorCase for ContribDequantizeLinearAxisCase {
+    fn oracle() -> String {
+        return #include_str("./ContribDequantizeLinearAxis.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribDequantizeLinearAxisGraph::Model::new(ContribDequantizeLinearAxisGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribDequantizeLinearAxisGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribDequantizeLinearAxisGraph::Params::embedded(cpu);
+        let output = ContribDequantizeLinearAxisGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QLinearAddGraph from "./QLinearAdd.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearAddCase {
+}
+
+impl OperatorCase for QLinearAddCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearAdd.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearAddGraph::Model::new(QLinearAddGraph::Params::embedded(backend));
+        return Computed::ints(QLinearAddGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearAddGraph::Params::embedded(cpu);
+        let output = QLinearAddGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearAddI8Graph from "./QLinearAddI8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearAddI8Case {
+}
+
+impl OperatorCase for QLinearAddI8Case {
+    fn oracle() -> String {
+        return #include_str("./QLinearAddI8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearAddI8Graph::Model::new(QLinearAddI8Graph::Params::embedded(backend));
+        return Computed::ints(QLinearAddI8Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearAddI8Graph::Params::embedded(cpu);
+        let output = QLinearAddI8Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearAddWithoutZeroPointsGraph from "./QLinearAddWithoutZeroPoints.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearAddWithoutZeroPointsCase {
+}
+
+impl OperatorCase for QLinearAddWithoutZeroPointsCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearAddWithoutZeroPoints.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearAddWithoutZeroPointsGraph::Model::new(QLinearAddWithoutZeroPointsGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(QLinearAddWithoutZeroPointsGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearAddWithoutZeroPointsGraph::Params::embedded(cpu);
+        let output = QLinearAddWithoutZeroPointsGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearMulGraph from "./QLinearMul.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearMulCase {
+}
+
+impl OperatorCase for QLinearMulCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearMul.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearMulGraph::Model::new(QLinearMulGraph::Params::embedded(backend));
+        return Computed::ints(QLinearMulGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearMulGraph::Params::embedded(cpu);
+        let output = QLinearMulGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearMulI8Graph from "./QLinearMulI8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearMulI8Case {
+}
+
+impl OperatorCase for QLinearMulI8Case {
+    fn oracle() -> String {
+        return #include_str("./QLinearMulI8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearMulI8Graph::Model::new(QLinearMulI8Graph::Params::embedded(backend));
+        return Computed::ints(QLinearMulI8Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearMulI8Graph::Params::embedded(cpu);
+        let output = QLinearMulI8Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearMulWithoutZeroPointsGraph from "./QLinearMulWithoutZeroPoints.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearMulWithoutZeroPointsCase {
+}
+
+impl OperatorCase for QLinearMulWithoutZeroPointsCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearMulWithoutZeroPoints.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearMulWithoutZeroPointsGraph::Model::new(QLinearMulWithoutZeroPointsGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(QLinearMulWithoutZeroPointsGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearMulWithoutZeroPointsGraph::Params::embedded(cpu);
+        let output = QLinearMulWithoutZeroPointsGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearSigmoidGraph from "./QLinearSigmoid.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearSigmoidCase {
+}
+
+impl OperatorCase for QLinearSigmoidCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearSigmoid.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearSigmoidGraph::Model::new(QLinearSigmoidGraph::Params::embedded(backend));
+        return Computed::ints(QLinearSigmoidGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearSigmoidGraph::Params::embedded(cpu);
+        let output = QLinearSigmoidGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearSigmoidI8Graph from "./QLinearSigmoidI8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearSigmoidI8Case {
+}
+
+impl OperatorCase for QLinearSigmoidI8Case {
+    fn oracle() -> String {
+        return #include_str("./QLinearSigmoidI8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearSigmoidI8Graph::Model::new(QLinearSigmoidI8Graph::Params::embedded(backend));
+        return Computed::ints(QLinearSigmoidI8Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearSigmoidI8Graph::Params::embedded(cpu);
+        let output = QLinearSigmoidI8Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearLeakyReluGraph from "./QLinearLeakyRelu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearLeakyReluCase {
+}
+
+impl OperatorCase for QLinearLeakyReluCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearLeakyRelu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearLeakyReluGraph::Model::new(QLinearLeakyReluGraph::Params::embedded(backend));
+        return Computed::ints(QLinearLeakyReluGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearLeakyReluGraph::Params::embedded(cpu);
+        let output = QLinearLeakyReluGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearLeakyReluI8Graph from "./QLinearLeakyReluI8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearLeakyReluI8Case {
+}
+
+impl OperatorCase for QLinearLeakyReluI8Case {
+    fn oracle() -> String {
+        return #include_str("./QLinearLeakyReluI8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearLeakyReluI8Graph::Model::new(QLinearLeakyReluI8Graph::Params::embedded(backend));
+        return Computed::ints(QLinearLeakyReluI8Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearLeakyReluI8Graph::Params::embedded(cpu);
+        let output = QLinearLeakyReluI8Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearLeakyReluDefaultAlphaGraph from "./QLinearLeakyReluDefaultAlpha.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearLeakyReluDefaultAlphaCase {
+}
+
+impl OperatorCase for QLinearLeakyReluDefaultAlphaCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearLeakyReluDefaultAlpha.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearLeakyReluDefaultAlphaGraph::Model::new(
+            QLinearLeakyReluDefaultAlphaGraph::Params::embedded(backend),
+        );
+        return Computed::ints(QLinearLeakyReluDefaultAlphaGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearLeakyReluDefaultAlphaGraph::Params::embedded(cpu);
+        let output = QLinearLeakyReluDefaultAlphaGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearWhereGraph from "./QLinearWhere.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearWhereCase {
+}
+
+impl OperatorCase for QLinearWhereCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearWhere.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearWhereGraph::Model::new(QLinearWhereGraph::Params::embedded(backend));
+        return Computed::ints(QLinearWhereGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearWhereGraph::Params::embedded(cpu);
+        let output = QLinearWhereGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use ResizeHalfPixelGraph from "./ResizeHalfPixel.onnx"
     with {
         type: "onnx",
