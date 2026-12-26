@@ -21,6 +21,7 @@ use {
     shrink,
     summed,
 } from "./function/elementwise.wado";
+use { affine_grid, grid_sample, resize, upsample } from "./function/image.wado";
 use {
     gather_elements,
     gather_nd,
@@ -61,7 +62,8 @@ use {
     log_softmax,
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
-use { average_pool, col2im, conv_transpose, lp_pool, max_unpool } from "./function/window.wado";
+use { max_roi_pool, roi_align } from "./function/region.wado";
+use { average_pool, col2im, conv_transpose, deform_conv, lp_pool, max_unpool } from "./function/window.wado";
 use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition } from "./poly.wado";
@@ -207,6 +209,13 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Trilu, needed: 1, stretched: [], write: trilu },
     Function { op: _::EyeLike, needed: 1, stretched: [], write: eye_like },
     Function { op: _::LRN, needed: 1, stretched: [], write: lrn },
+    Function { op: _::Resize, needed: 1, stretched: [], write: resize },
+    Function { op: _::Upsample, needed: 1, stretched: [], write: upsample },
+    Function { op: _::AffineGrid, needed: 2, stretched: [], write: affine_grid },
+    Function { op: _::GridSample, needed: 2, stretched: [], write: grid_sample },
+    Function { op: _::RoiAlign, needed: 3, stretched: [], write: roi_align },
+    Function { op: _::MaxRoiPool, needed: 2, stretched: [], write: max_roi_pool },
+    Function { op: _::DeformConv, needed: 3, stretched: [], write: deform_conv },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

@@ -1716,6 +1716,10 @@ test "Tile along a middle axis alone" {
     agrees_on_cpu::<cases::TileMiddleCase>();
 }
 
+test "Tile before opset 6 takes a count and an axis" {
+    agrees_on_cpu::<cases::TileAlongAxisCase>();
+}
+
 test "Tile once is the input" {
     agrees_on_cpu::<cases::TileOnceCase>();
 }
@@ -2038,4 +2042,150 @@ test "Dropout's mask before opset 12" {
 
 test "Dropout's mask before opset 10" {
     agrees_on_cpu::<cases::DropoutMaskBefore10Case>();
+}
+
+test "Resize places its samples as each coordinate transformation says" {
+    agrees_on_cpu::<cases::ResizeHalfPixelCase>();
+    agrees_on_cpu::<cases::ResizeHalfPixelSymmetricCase>();
+    agrees_on_cpu::<cases::ResizePytorchHalfPixelCase>();
+    agrees_on_cpu::<cases::ResizeAlignCornersCase>();
+    agrees_on_cpu::<cases::ResizeAsymmetricCase>();
+}
+
+test "Resize crops to a region, and fills what lies past the image" {
+    agrees_on_cpu::<cases::ResizeCropCase>();
+    agrees_on_cpu::<cases::ResizeCropWholeCase>();
+}
+
+test "Resize takes the nearest element by each rounding" {
+    agrees_on_cpu::<cases::ResizeNearestHalfDownCase>();
+    agrees_on_cpu::<cases::ResizeNearestHalfUpCase>();
+    agrees_on_cpu::<cases::ResizeNearestFloorCase>();
+    agrees_on_cpu::<cases::ResizeNearestCeilCase>();
+}
+
+test "Resize by cubic interpolation" {
+    agrees_on_cpu::<cases::ResizeCubicCase>();
+}
+
+test "Resize by cubic interpolation weighs nothing outside where asked" {
+    agrees_on_cpu::<cases::ResizeCubicExcludingCase>();
+}
+
+test "Resize stretches its filter over a shrinking axis" {
+    agrees_on_cpu::<cases::ResizeLinearAntialiasCase>();
+    agrees_on_cpu::<cases::ResizeCubicAntialiasCase>();
+}
+
+test "Resize stretches its filter over what is inside where asked" {
+    agrees_on_cpu::<cases::ResizeAntialiasExcludingCase>();
+}
+
+test "Resize along three axes" {
+    agrees_on_cpu::<cases::ResizeLinear3DCase>();
+}
+
+test "Resize of halves" {
+    agrees_on_cpu::<cases::ResizeHalfCase>();
+}
+
+test "Resize of integers interpolates in f32" {
+    agrees_on_cpu::<cases::ResizeIntegerCase>();
+}
+
+test "Resize along the axes it names" {
+    agrees_on_cpu::<cases::ResizeAxesCase>();
+}
+
+test "Resize keeps the aspect ratio by each policy" {
+    agrees_on_cpu::<cases::ResizeNotLargerCase>();
+    agrees_on_cpu::<cases::ResizeNotSmallerCase>();
+}
+
+test "Resize before opset 11 scales from the first element" {
+    agrees_on_cpu::<cases::ResizeBefore11Case>();
+    agrees_on_cpu::<cases::ResizeBefore11LinearCase>();
+    agrees_on_cpu::<cases::ResizeBefore11ShrinkingCase>();
+    agrees_on_cpu::<cases::ResizeBefore11ShrinkingLinearCase>();
+}
+
+test "Upsample by an operand, and by an attribute before opset 9" {
+    agrees_on_cpu::<cases::UpsampleCase>();
+    agrees_on_cpu::<cases::UpsampleLinearCase>();
+    agrees_on_cpu::<cases::UpsampleBefore9Case>();
+}
+
+test "AffineGrid over an image, by its pixels' edges and by their centers" {
+    agrees_on_cpu::<cases::AffineGridCase>();
+    agrees_on_cpu::<cases::AffineGridAlignedCase>();
+    agrees_on_cpu::<cases::AffineGridAlignedOneCase>();
+}
+
+test "AffineGrid over a volume" {
+    agrees_on_cpu::<cases::AffineGrid3DCase>();
+}
+
+test "GridSample interpolates linearly by each padding" {
+    agrees_on_cpu::<cases::GridSampleLinearCase>();
+    agrees_on_cpu::<cases::GridSampleLinearAlignedCase>();
+    agrees_on_cpu::<cases::GridSampleLinearBorderCase>();
+    agrees_on_cpu::<cases::GridSampleLinearBorderAlignedCase>();
+    agrees_on_cpu::<cases::GridSampleLinearReflectionCase>();
+    agrees_on_cpu::<cases::GridSampleLinearReflectionAlignedCase>();
+}
+
+test "GridSample takes the nearest element by each padding" {
+    agrees_on_cpu::<cases::GridSampleNearestCase>();
+    agrees_on_cpu::<cases::GridSampleNearestAlignedCase>();
+    agrees_on_cpu::<cases::GridSampleNearestBorderCase>();
+    agrees_on_cpu::<cases::GridSampleNearestBorderAlignedCase>();
+    agrees_on_cpu::<cases::GridSampleNearestReflectionCase>();
+    agrees_on_cpu::<cases::GridSampleNearestReflectionAlignedCase>();
+}
+
+/// A sample by cubics over an image sums 16 terms of either sign, in another
+/// order than onnxruntime's.
+global CUBIC_TOLERANCE: f32 = 3e-6;
+
+test "GridSample interpolates by cubics by each padding" {
+    agrees_on_cpu::<cases::GridSampleCubicCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicAlignedCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicBorderCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicBorderAlignedCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicReflectionCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicReflectionAlignedCase>(CUBIC_TOLERANCE);
+}
+
+test "GridSample of volumes" {
+    agrees_on_cpu::<cases::GridSample3DCase>();
+}
+
+test "RoiAlign averages the samples of each bin" {
+    agrees_on_cpu::<cases::RoiAlignCase>();
+    agrees_on_cpu::<cases::RoiAlignUnshiftedCase>();
+    agrees_on_cpu::<cases::RoiAlignScaledCase>();
+}
+
+test "RoiAlign takes the greatest sample of each bin" {
+    agrees_on_cpu::<cases::RoiAlignMaxCase>();
+}
+
+test "RoiAlign before opset 16 shifts no sample" {
+    agrees_on_cpu::<cases::RoiAlignBefore16Case>();
+}
+
+test "MaxRoiPool takes the greatest element of each bin" {
+    agrees_on_cpu::<cases::MaxRoiPoolCase>();
+    agrees_on_cpu::<cases::MaxRoiPoolScaledCase>();
+    agrees_on_cpu::<cases::MaxRoiPoolLongCase>();
+}
+
+test "DeformConv reads each element where its offset moves it" {
+    agrees_on_cpu::<cases::DeformConvCase>();
+    agrees_on_cpu::<cases::DeformConvMaskCase>();
+    agrees_on_cpu::<cases::DeformConvGroupedCase>();
+}
+
+test "GridSample before opset 20 calls its mode bilinear" {
+    agrees_on_cpu::<cases::GridSampleBefore20Case>();
 }

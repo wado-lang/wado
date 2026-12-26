@@ -761,3 +761,13 @@ test "an int32 cast to int64 is int64, and wraps no longer" {
     assert folded(convert(_::I64), k).stored == Stored::Computed;
     assert folded(convert(_::I32), k).stored == Stored::Int32;
 }
+
+test "a rounding folds, and what a float cannot hold exactly is left to the run" {
+    let k = knowns([
+        ["A", floats([4], [-1.5, 0.5, 2.5, 3.2])],
+    ]);
+    assert folded(elementwise(_::Floor, ["A"]), k) == floats([4], [-2.0, 0.0, 2.0, 3.0]);
+    assert folded(elementwise(_::Ceil, ["A"]), k) == floats([4], [-1.0, 1.0, 3.0, 4.0]);
+    assert folded(elementwise(_::Round, ["A"]), k) == floats([4], [-2.0, 0.0, 2.0, 3.0]);
+    assert folding(elementwise(_::Sqrt, ["A"]), &k).unwrap() matches { null };
+}

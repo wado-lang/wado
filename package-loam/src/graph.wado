@@ -530,6 +530,11 @@ impl Node {
         return self.attr_at(name, null)?.ints();
     }
 
+    /// `int_attr` for a list of floats.
+    pub fn floats_attr(&self, name: String) -> Result<List<f32>, AttrError> {
+        return self.attr_at(name, null)?.floats();
+    }
+
     /// `int_attr` for a float attribute.
     pub fn float_attr(&self, name: String) -> Result<f32, AttrError> {
         return self.attr_at(name, null)?.float();
@@ -575,6 +580,56 @@ internal fn default_holder(declared: &AttributeForm, values: List<String>) -> At
 /// its target shape. No kernel computes in these, so none is ever a weight.
 pub fn is_build_time(dtype: &String) -> bool {
     return *dtype == "int64" || *dtype == "int32" || *dtype == "bool";
+}
+
+/// Which of a graph's initializers the build reads. Any other is a weight.
+pub struct ReadAtBuild {
+    /// The operands that shape what an operator gives, of whatever type.
+    shaping: HashSet<String>,
+}
+
+impl ReadAtBuild {
+    /// Those `nodes` read, the graph's own, a branch's inside them included.
+    pub fn by(nodes: &List<Node>) -> ReadAtBuild {
+        let mut read = ReadAtBuild { shaping: HashSet::<String>::new() };
+        read.add(nodes);
+        return read;
+    }
+
+    fn add(&mut self, nodes: &List<Node>) {
+        for let n of nodes {
+            for let i of shaping_operands(n.op) {
+                if n.has_operand(i) {
+                    self.shaping.insert(n.inputs[i]);
+                }
+            }
+            for let a of &n.attrs {
+                if let Some(branch) = &a.graph {
+                    self.add(&branch.nodes);
+                }
+            }
+        }
+    }
+
+    /// Whether initializer `name`, of `dtype`, is one.
+    pub fn holds(&self, name: &String, dtype: &String) -> bool {
+        return is_build_time(dtype) || self.shaping.contains(*name);
+    }
+}
+
+/// Why the build stops at initializer `name`, which it reads, where it reads no
+/// elements of `dtype`.
+pub fn unread_element(name: &String, dtype: &String) -> String {
+    return `${*name}: a ${*dtype} tensor, and the build reads its values`;
+}
+
+/// The float operands of `op` that its output's extents follow from.
+fn shaping_operands(op: OnnxOp) -> List<i32> {
+    return match op {
+        _::Resize => [1, 2],
+        _::Upsample => [1],
+        _ => [],
+    };
 }
 
 /// A graph of `N`: the ONNX nodes a reader gives, or the core operations stage
