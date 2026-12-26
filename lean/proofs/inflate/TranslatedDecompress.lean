@@ -291,6 +291,20 @@ theorem decodeAt_least {fmt : Fmt} {data : ByteArray} {t : Nat} {out : ByteArray
   | Zlib => exact (zlibAt_bounds h).1
   | Gzip => exact (gzipAt_bounds h).1
 
+/-- The spec reads no member from an input shorter than the least it takes. -/
+theorem decodeAt_short {fmt : Fmt} {data : ByteArray} {t : Nat} (ht : t ≤ data.size)
+    (hsh : data.size < t + least fmt) (r) : decodeAt (specFmt fmt) data t ≠ .ok r := by
+  cases fmt <;> simp only [least] at hsh
+  · omega
+  · exact fun hr => by have := zlibAt_bounds hr; omega
+  · exact fun hr => by have := gzipAt_bounds hr; omega
+
+/-- The spec reads no raw stream from an empty input. -/
+theorem raw_none {data : ByteArray} (h0 : data.size = 0) (r) : decodeAt (specFmt .Raw) data 0 ≠ .ok r := by
+  intro hz
+  obtain ⟨e, st, he⟩ := blocks_short data 32768 (0 * 8) (data.size * 8) .empty (by omega)
+  simp only [specFmt, decodeAt, rawAt, inflateAt, inflateRun, he, bind, Except.bind, reduceCtorEq] at hz
+
 /-! ## `decode_whole` from a fresh stream -/
 
 /-- On an input shorter than the least a member takes from `t`, `decode_whole`
@@ -362,19 +376,15 @@ theorem member_reaches {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : O
     (L : Loop input data Pi mi Q o base s mx Lc 32768 F pre) {t : Nat} (hLc : s + runPeak fmt data t ≤ Lc)
     {z : IS} {bytes : Arr} {st : St} (fr : Fresh data Q fmt z o bytes s st) (hpart : z.part = firstPart fmt)
     (hw0 : z.keeps_header = true → z.header.extra.used = 0 ∧ z.header.name.used = 0 ∧ z.header.comment.used = 0)
-    (ht : t ≤ data.size) (hds : 4 * data.size + 8 < 2 ^ 30) (hs : s ≤ mx) (hFo : 2 ^ 31 < F) :
+    (ht : t ≤ data.size) (h31 : data.size < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
+    (hs : s ≤ mx) (hFo : 2 ^ 31 < F) :
     Reaches F («core:deflate/core:deflate/InflateStream::decode_whole» z input (Int32.ofNat t))
       (OutG base s pre (blks Pi mi Q) E (Kept data Pi Q st) bytes .empty)
       (WDone fmt data t Pi mi Q z o base s mx pre E (HdOf fmt data t z)) := by
   by_cases hsh : data.size < t + least fmt
-  · have hno : ∀ r, decodeAt (specFmt fmt) data t ≠ .ok r := by
-      cases fmt <;> simp only [least] at hsh
-      · omega
-      · exact fun r hr => by have := zlibAt_bounds hr; omega
-      · exact fun r hr => by have := gzipAt_bounds hr; omega
-    intro mem hO
-    refine ⟨_, mem, decode_whole_short z input mem F L.hil ht (by omega) (by rw [fr.hfmt]; exact hsh), ?_⟩
-    refine ⟨fun r hr => absurd hr (hno r), z.state, bytes, .empty, o.window, z.block,
+  · intro mem hO
+    refine ⟨_, mem, decode_whole_short z input mem F L.hil ht h31 (by rw [fr.hfmt]; exact hsh), ?_⟩
+    refine ⟨fun r hr => absurd hr (decodeAt_short ht hsh r), z.state, bytes, .empty, o.window, z.block,
       z.last_block, z.part, z.checksum, z.total, z.header, ?_, fr.hst ▸ fr.hB.hc, fr.hst ▸ fr.hB.hm,
       OutG.imp hO And.left⟩
     have ho : z.output = outWith (withWin o o.window) bytes (s + ByteArray.empty.size) := by
@@ -382,13 +392,13 @@ theorem member_reaches {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : O
     rw [← ho]
   cases fmt with
   | Raw =>
-    exact decode_whole_raw L (by simpa [CapOk, runPeak] using hLc) fr hpart ht (by omega) hs hFo
+    exact decode_whole_raw L (by simpa [CapOk, runPeak] using hLc) fr hpart ht h31 hs hFo
   | Zlib =>
     exact decode_whole_zlib L (by simpa [CapOk, runPeak] using hLc) fr hpart (by simp [least] at hsh; omega)
-      (by omega) hs hFo
+      h31 hs hFo
   | Gzip =>
     exact decode_whole_gzip L (fun h i hh => by simpa [CapOk, runPeak, hh] using hLc) fr hpart hw0
-      (by simp [least] at hsh; omega) hds hs hFo
+      (by simp [least] at hsh; omega) (hds rfl) hs hFo
 
 /-- A member the spec decodes writes no more than its output. -/
 theorem decodeAt_peak {fmt : Fmt} {data : ByteArray} {t : Nat} {out : ByteArray} {t' : Nat}
@@ -779,7 +789,8 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
   have fr : Fresh data Q .Gzip (nextOf z) { o with start := Int32.ofNat acc.size } bytes acc.size st :=
     { hfmt := hzf, hck := rfl, htot := rfl, hblk := hzb, hst := hzs, hB, hhold := hh0, hbits := hb0,
       hout := by simp only [nextOf, hzo, outWith], hwin := hzw }
-  refine Reaches.bind (member_reaches L hLc fr rfl (fun _ => ⟨rfl, rfl, rfl⟩) ht hds hacc hF4) ?_ mem hO
+  refine Reaches.bind (member_reaches L hLc fr rfl (fun _ => ⟨rfl, rfl, rfl⟩) ht (by omega) (fun _ => hds) hacc hF4) ?_
+    mem hO
   rintro ⟨r, z'⟩
   rcases r with k' | e
   · rintro m ⟨out, t', st', bytes', w', c, tt, h, lb, hz, rfl, hsm, rfl, hB', hh', hb', -, hO', hw', ht'⟩
