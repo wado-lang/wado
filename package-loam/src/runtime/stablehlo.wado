@@ -672,7 +672,10 @@ impl Writer {
     fn repeated(&mut self, id: i32, node: &RecordedNode, repeat: &Repeat) {
         let n = node_name(id);
         let i = "tensor<i64>";
-        let carried_types: List<String> = repeat.carried.into_iter().map(|c| self.type_at(c)).collect();
+        let mut carried_types: List<String> = [];
+        for let c of repeat.carried {
+            carried_types.push(self.type_at(c));
+        }
         let mut types: List<String> = [i];
         types.extend(&carried_types);
         let all = types.join(", ");
@@ -685,7 +688,9 @@ impl Writer {
         };
         self.scalar(`${n}z`, "0", i);
         let mut operands = [`${n}z`] as List<String>;
-        operands.extend(&carried_starts(node).into_iter().map(|s| self.name(s)).collect());
+        for let start of carried_starts(node) {
+            operands.push(self.name(start));
+        }
         self.text.push_str(`${n}:${types.len()} = "stablehlo.while"(${operands.join(", ")}) ({\n`);
         self.text.push_str(`^bb0(${arguments(`${n}c`)}):\n`);
         self.text.push_str(scalar_compared(`${n}l`, "LT", ElementKind::I64, `${n}cs`, self.name(node.operands[0])));
@@ -699,7 +704,9 @@ impl Writer {
         self.scalar(`${n}o`, "1", i);
         self.text.push_str(`${n}n = "stablehlo.add"(${n}bs, ${n}o) : (${i}, ${i}) -> ${i}\n`);
         let mut returned = [`${n}n`] as List<String>;
-        returned.extend(&repeat.body.results.into_iter().map(|r| self.name(r)).collect());
+        for let result of repeat.body.results {
+            returned.push(self.name(result));
+        }
         self.text.push_str(`"stablehlo.return"(${returned.join(", ")}) : (${all}) -> ()\n`);
         self.text.push_str(`}) : (${all}) -> (${all})\n`);
         for let [k, result] of repeat.body.results.into_iter().enumerate() {

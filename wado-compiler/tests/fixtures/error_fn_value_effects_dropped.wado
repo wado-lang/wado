@@ -3,17 +3,17 @@
 // pure function perform `Stdout` through it.
 use { println, Stdout } from "core:cli";
 
-fn each(mut f: fn mut(i32)) {
+fn each(f: &mut fn(i32)) {
     f(1);
 }
 
-fn pure_caller(g: fn mut(i32) with Stdout) {
+fn pure_caller(g: &mut fn(i32) with Stdout) {
     each(g);                                     // ERROR: `each` takes no `Stdout`
 }
 
 export fn run() with Stdout {
-    pure_caller(|x| println(`${x}`));
+    pure_caller(&mut |x| println(`${x}`));
 }
 
 __DATA__
-{"compile_error": ":11:10: analysis error: type mismatch: expected 'fn mut(i32) -> ()', found 'fn mut(i32) -> () with Stdout'"}
+{"compile_error": ":11:10: analysis error: type mismatch: expected '&mut fn(i32) -> ()', found '&mut fn(i32) -> () with Stdout'"}

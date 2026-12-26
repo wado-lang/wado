@@ -117,7 +117,7 @@ internal fn dft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
         decomposed.axis_attr("axis", rank)?;
     } else {
         let given = if node.has_operand(2) { decomposed.number_of(2)? } else { -2 };
-        axis_indices(&[given], rank).map_err(|reason| `${site}: ${reason}`)?[0];
+        axis_indices(&[given], rank).map_err(&|reason| `${site}: ${reason}`)?[0];
     };
     if axis == rank - 1 {
         return Result::Err(`${site}: axis ${axis} holds the real and imaginary parts, and no signal`);
@@ -159,7 +159,7 @@ internal fn dft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
     };
 
     let last = rank - 2;
-    let mut x = parted(body, &node.inputs[0], is_complex).each(|part| {
+    let mut x = parted(body, &node.inputs[0], is_complex).each(&mut |part| {
         let turned = body.moved(part, rank - 1, axis, last);
         return body.resized(&turned, last, [0, added], &body.constant(0.0));
     });
@@ -170,9 +170,9 @@ internal fn dft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
     let mut y = transformed(body, &x, rank - 1, &n, kept, inverse, halved);
     if inverse {
         let count = body.cast(n.list);
-        y = y.each(|part| body.binary(_::Div, part, &count));
+        y = y.each(&mut |part| body.binary(_::Div, part, &count));
     }
-    y = y.each(|part| body.moved(part, rank - 1, last, axis));
+    y = y.each(&mut |part| body.moved(part, rank - 1, last, axis));
     joined_output(body, &y, &node);
     return Result::Ok(());
 }
@@ -212,7 +212,7 @@ internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     };
     let slack = held.try_sub(&length).ok_or(`${site}: ${held} - ${length} leaves i64`)?;
     owe(&mut decomposed.owed, &site, &slack, `a frame of ${length} must be at most as long as ${signal}`).map_err(
-        |reason| `${site}: ${reason}`,
+        &|reason| `${site}: ${reason}`,
     )?;
 
     body.computes_in(ElementKind::F32);
@@ -224,7 +224,7 @@ internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
         body.listed(node.inputs[1]),
     ], []);
     let at = body.binary(_::Add, &body.followed(&starts, &body.ints([2])), &body.counted_to(0, &n.list));
-    let framed = parted(body, &signal, is_complex).each(|part| {
+    let framed = parted(body, &signal, is_complex).each(&mut |part| {
         let read = body.node(_::Gather, [*part, at], [int_holder("axis", 1)]);
         return if windowed { body.binary(_::Mul, &read, &body.cast(node.inputs[2])) } else { read };
     });
@@ -236,7 +236,7 @@ internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
 
 impl Complex {
     /// Each part as `f` gives it.
-    fn each(&self, mut f: fn mut(&String) -> String) -> Complex {
+    fn each(&self, f: &mut fn(&String) -> String) -> Complex {
         return Complex {
             re: f(&self.re),
             im: match &self.im {
@@ -305,8 +305,11 @@ fn mirrored(body: &mut FunctionBody, x: &Complex, n: &Length) -> Complex {
     let own = body.cast(body.binary(_::LessOrEqual, &bins, &opposite));
     // 1 where a bin is held, and -1 where its conjugate is.
     let sign = body.binary(_::Sub, &body.binary(_::Add, &own, &own), &body.constant(1.0));
-    let read = x.each(|part| body.node(_::Gather, [*part, at], [int_holder("axis", -1)]));
-    return Complex { re: read.re, im: read.im.map(|im: String| body.binary(_::Mul, &im, &sign)) };
+    let mut read = x.each(&mut |part| body.node(_::Gather, [*part, at], [int_holder("axis", -1)]));
+    if let Some(im) = read.im {
+        read.im = Option::Some(body.binary(_::Mul, &im, &sign));
+    }
+    return read;
 }
 
 /// The cosine and the sine of `2 π row column / n` turning as a transform does:
@@ -387,12 +390,12 @@ fn transformed(
     ];
     let leading = body.extents(&x.re, 0, Option::Some(rank as i64 - 1));
     let mut swapped = |t: &String| body.moved(t, rank + 1, rank - 1, rank);
-    let split = x.each(|part| swapped(&body.shaped(part, [leading, rows.list, columns.list])));
+    let split = x.each(&mut |part| swapped(&body.shaped(part, [leading, rows.list, columns.list])));
     let over_rows = transformed(body, &split, rank + 1, &rows, null, inverse, false);
     let turns = waves(body, &columns.list, &rows.list, &n.list, inverse);
-    let turned = product(body, _::Mul, &over_rows, &turns, false).each(|part| swapped(part));
+    let turned = product(body, _::Mul, &over_rows, &turns, false).each(&mut swapped);
     let over_columns = transformed(body, &turned, rank + 1, &columns, null, inverse, real);
-    return over_columns.each(|part| {
+    return over_columns.each(&mut |part| {
         let whole = body.shaped(&swapped(part), [leading, n.list]);
         return match &kept {
             Some(bins) => body.node(_::Slice, [

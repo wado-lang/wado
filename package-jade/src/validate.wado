@@ -75,7 +75,7 @@ impl SchemaSet {
     pub fn load<E, effect X>(
         &mut self,
         uri: &Uri,
-        mut fetch: fn mut(&Uri) -> Result<Schema, E> with X,
+        fetch: &mut fn(&Uri) -> Result<Schema, E> with X,
     ) -> Result<(), LoadError<E>> with X
         contract self.holds(uri), "`uri` must name a document the set holds"
     {
@@ -89,7 +89,7 @@ impl SchemaSet {
     fn load_into<E, effect X>(
         &mut self,
         c: &mut Compiler,
-        mut fetch: fn mut(&Uri) -> Result<Schema, E> with X,
+        fetch: &mut fn(&Uri) -> Result<Schema, E> with X,
     ) -> Result<(), LoadError<E>> with X {
         loop {
             let needed = match c.resolve_reached() {
@@ -118,7 +118,7 @@ impl SchemaSet {
 
     /// The document held under `uri`.
     internal fn get(&self, uri: &Uri) -> Option<Schema> {
-        return self.find(uri).map(|k| self.documents[k].1);
+        return self.find(uri).map(&|k| self.documents[k].1);
     }
 
     /// Where each `$ref` that the document under `uri` reaches points, by the
@@ -139,7 +139,7 @@ impl SchemaSet {
     }
 
     fn find(&self, uri: &Uri) -> Option<i32> {
-        return self.documents.iter_ref().position(|d| d.0 == *uri);
+        return self.documents.iter_ref().position(&|d| d.0 == *uri);
     }
 }
 
@@ -279,7 +279,7 @@ impl Validator {
     pub fn compile_loading<E, effect X>(
         set: &mut SchemaSet,
         uri: &Uri,
-        fetch: fn mut(&Uri) -> Result<Schema, E> with X,
+        fetch: &mut fn(&Uri) -> Result<Schema, E> with X,
         options: CompileOptions = CompileOptions {},
     ) -> Result<Validator, LoadError<E>> with X
         contract set.holds(uri), "`uri` must name a document the set holds"
@@ -381,11 +381,11 @@ impl Validator {
         }
         // Evaluating `t` answers alike wherever the dynamic scope binds each
         // anchor alike, so two references reaching it at one value share it.
-        let key = MemoKey {
-            target: t,
-            at: Document::position(inst),
-            anchors: self.dynamic_anchors.iter_ref().map(|a| self.outermost(a, &run.scope).unwrap_or(-1)).collect(),
-        };
+        let mut anchors: List<i32> = [];
+        for let a of &self.dynamic_anchors {
+            anchors.push(self.outermost(a, &run.scope).unwrap_or(-1));
+        }
+        let key = MemoKey { target: t, at: Document::position(inst), anchors };
         if let Some(k) = run.memo().get(key) {
             run.replay(k, out);
             return;
@@ -443,7 +443,7 @@ impl Validator {
         if let Some(c) = &n.const && *inst != c.root() {
             run.fail(ip, n, "const", "must equal the constant");
         }
-        if let Some(values) = &n.enum && !values.iter_ref().any(|v| *inst == v.root()) {
+        if let Some(values) = &n.enum && !values.iter_ref().any(&|v| *inst == v.root()) {
             run.fail(ip, n, "enum", "must equal one of the values");
         }
         if let Some(x) = inst.as_number() {

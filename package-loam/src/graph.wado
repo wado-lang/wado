@@ -227,7 +227,7 @@ impl Eq for Elements {
     fn eq(&self, other: &Elements) -> bool {
         return match [self, other] {
             [Floats(a), Floats(b)] => a.len() == b.len()
-                && (0..<a.len()).into_iter().all(|i| a[i].to_bits() == b[i].to_bits()),
+                && (0..<a.len()).into_iter().all(&|i| a[i].to_bits() == b[i].to_bits()),
             [Ints(a), Ints(b)] => *a == *b,
             [Symbolic(a), Symbolic(b)] => *a == *b,
             [Bools(a), Bools(b)] => *a == *b,
@@ -304,7 +304,7 @@ impl Attr {
     pub fn ints(&self) -> Result<List<i64>, AttrError> {
         let mut values: List<i64> = [];
         for let text of self.numbers()? {
-            values.push(int_of(&text).map_err(|reason| self.error(reason))?);
+            values.push(int_of(&text).map_err(&|reason| self.error(reason))?);
         }
         return Result::Ok(values);
     }
@@ -313,19 +313,19 @@ impl Attr {
     pub fn floats(&self) -> Result<List<f32>, AttrError> {
         let mut values: List<f32> = [];
         for let text of self.numbers()? {
-            values.push(float_of(&text).map_err(|reason| self.error(reason))?);
+            values.push(float_of(&text).map_err(&|reason| self.error(reason))?);
         }
         return Result::Ok(values);
     }
 
     /// The one value an operator reads as an integer.
     pub fn int(&self) -> Result<i64, AttrError> {
-        return int_of(&self.one_of(self.numbers()?)?).map_err(|reason| self.error(reason));
+        return int_of(&self.one_of(self.numbers()?)?).map_err(&|reason| self.error(reason));
     }
 
     /// `int` for a float attribute.
     pub fn float(&self) -> Result<f32, AttrError> {
-        return float_of(&self.one_of(self.numbers()?)?).map_err(|reason| self.error(reason));
+        return float_of(&self.one_of(self.numbers()?)?).map_err(&|reason| self.error(reason));
     }
 
     /// The one value an operator reads as a string.
@@ -478,7 +478,7 @@ impl Node {
     /// How many operands the node gives before the first it leaves absent,
     /// which ONNX writes as an empty name.
     pub fn leading_operands(&self) -> i32 {
-        return self.inputs.position(|input| input == "").unwrap_or(self.inputs.len());
+        return self.inputs.position(&|input| input == "").unwrap_or(self.inputs.len());
     }
 
     /// Whether the node was given operand `index`. ONNX writes an absent

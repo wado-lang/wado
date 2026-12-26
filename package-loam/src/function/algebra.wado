@@ -28,7 +28,7 @@ internal fn einsum(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
         ranks.push(decomposed.extents_of(i)?.len());
     }
     let written = decomposed.string_attr("equation")?;
-    let equation = Equation::parsed(&written, &ranks).map_err(|reason| `${site}: ${reason}`)?;
+    let equation = Equation::parsed(&written, &ranks).map_err(&|reason| `${site}: ${reason}`)?;
     equation.fitted(decomposed)?;
     let integers = decomposed.is_integer_operand(0);
     body.computes_widened(decomposed, 0);
@@ -104,11 +104,11 @@ impl Equation {
             output;
         };
         // As onnxruntime and NumPy refuse it.
-        if !elided_axes(hidden).into_iter().all(|a| output.contains(&a)) {
+        if !elided_axes(hidden).into_iter().all(&|a| output.contains(&a)) {
             return Result::Err(`equation ${text} outputs no ellipsis, which its operands have`);
         }
         for let [i, axis] of output.into_iter().enumerate() {
-            if !operands.into_iter().any(|axes| axes.contains(&axis)) {
+            if !operands.into_iter().any(&|axes| axes.contains(&axis)) {
                 return Result::Err(`equation ${text} outputs axis ${axis}, which no operand has`);
             }
             if output[0..<i].contains(&axis) {
@@ -170,7 +170,7 @@ fn is_elided(axis: &String) -> bool {
 fn diagonal(body: &mut FunctionBody, given: Named) -> Named {
     let mut held = given;
     for let mut j = 1; j < held.axes.len(); j += 1 {
-        let Some(i) = held.axes[0..<j].into_iter().position(|a| a == held.axes[j]) else {
+        let Some(i) = held.axes[0..<j].into_iter().position(&|a| a == held.axes[j]) else {
             continue;
         };
         let mut order: List<i64> = [i as i64, j as i64];
@@ -209,7 +209,7 @@ impl Named {
     fn ordered(&self, body: &mut FunctionBody, axes: &List<String>) -> String {
         let order: List<i64> = among(axes, &self.axes)
             .into_iter()
-            .map(|a| self.axes.into_iter().position(|b| b == a).unwrap() as i64)
+            .map(|a| self.axes.into_iter().position(&|b| b == a).unwrap() as i64)
             .collect();
         return body.permuted(&self.tensor, order);
     }

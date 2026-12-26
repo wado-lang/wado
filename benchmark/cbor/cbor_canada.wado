@@ -41,8 +41,8 @@ test "workload" {
 test "fuel" {
     let fc = json_from_bytes::<FeatureCollection, _>(#include_bytes("../json_canada/canada.json")).unwrap();
     let cbor = cbor_to_bytes::<FeatureCollection>(&fc).unwrap();
-    measure("serde/cbor/canada/ser", || cbor_to_bytes::<FeatureCollection>(&fc).unwrap().len());
-    let total_points = measure("serde/cbor/canada/de", || count_points(
+    measure("serde/cbor/canada/ser", &mut || cbor_to_bytes::<FeatureCollection>(&fc).unwrap().len());
+    let total_points = measure("serde/cbor/canada/de", &mut || count_points(
         &cbor_from_bytes::<FeatureCollection, _>(cbor).unwrap(),
     ));
     assert total_points == 55563;
@@ -61,8 +61,8 @@ export fn run() with (Stdout, MonotonicClock, Preopens) {
     };
     b.println(`${json_size} bytes JSON -> ${cbor.len()} bytes CBOR payload`);
 
-    b.run("ser", || cbor_to_bytes::<FeatureCollection>(&fc).unwrap().len());
-    let total_points = b.run("de", || count_points(&cbor_from_bytes::<FeatureCollection, _>(cbor).unwrap()));
+    b.run("ser", &mut || cbor_to_bytes::<FeatureCollection>(&fc).unwrap().len());
+    let total_points = b.run("de", &mut || count_points(&cbor_from_bytes::<FeatureCollection, _>(cbor).unwrap()));
     assert total_points == 55563;
     b.println(`round-tripped ${total_points} coordinate points`);
 }

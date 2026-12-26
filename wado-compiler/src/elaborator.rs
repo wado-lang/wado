@@ -408,7 +408,7 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
             self.annotate_ctx.trait_ctx.add_bounds(&param.name, bounds);
         }
         // Once every bound is in force, which a closure bound may project
-        // off: `F: fn mut(I::Item) -> U`.
+        // off: `F: fn(I::Item) -> U`.
         let ((), owed_by_bounds) = self.holding_bounds(|this| {
             this.resolve_frame_bounds();
             this.record_fn_bounds(&impl_block.type_params);

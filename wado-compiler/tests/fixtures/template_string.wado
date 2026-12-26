@@ -172,12 +172,12 @@ test "an escaped backtick beside the other template escapes" {
 
 test "a colon inside a closure parameter is not a format specifier" {
     let xs: List<i32> = [1, 2, 3];
-    assert `any big? ${xs.iter_value().any(|p: i32| p > 2)}` == "any big? true";
+    assert `any big? ${xs.iter_value().any(&|p: i32| p > 2)}` == "any big? true";
 }
 
 test "a specifier still applies after a closure-bearing expression" {
     let nums: List<i32> = [255];
-    assert `hex=${nums.iter_value().fold(0, |acc: i32, x: i32| acc + x):x}` == "hex=ff";
+    assert `hex=${nums.iter_value().fold(0, &|acc: i32, x: i32| acc + x):x}` == "hex=ff";
 }
 
 test "a bracket inside a char literal does not unbalance the nesting count" {

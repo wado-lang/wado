@@ -58,7 +58,7 @@ test {
     bench.work_per_iter = Option::Some(100.0);
     bench.unit = "numbers";
 
-    let total = bench.run("1..=100", || {
+    let total = bench.run("1..=100", &mut || {
         let mut n = 0;
         for let i of 1..=100 {
             n += i;
@@ -68,7 +68,7 @@ test {
     assert total == 5050;
 
     // One `run` per phase; each reports its own line.
-    let doubled = bench.run("double", || total * 2);
+    let doubled = bench.run("double", &mut || total * 2);
     assert doubled == 10100;
 }
 
@@ -119,7 +119,7 @@ impl Benchmark {
     ///
     /// `label` may be empty for an unlabeled single-phase benchmark. `f` may
     /// perform any effect, which the call then requires.
-    pub fn run<T, effect E>(&mut self, label: String, mut f: fn mut() -> T with E) -> T with (Stdout, MonotonicClock, E) {
+    pub fn run<T, effect E>(&mut self, label: String, f: &mut fn() -> T with E) -> T with (Stdout, MonotonicClock, E) {
         self.ensure_header();
         let [work, unit] = self.resolve_work();
         if self.iterations > 0 {

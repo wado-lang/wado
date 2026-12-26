@@ -144,7 +144,7 @@ The value already stored under `key`, or `value` inserted and returned.
 The shape of TC39's `Map.prototype.getOrInsert`; for whether it
 inserted, use `try_insert`.
 
-#### `pub fn update(&mut self, key: K, init: V, mut f: fn mut(&mut V) with _) with _`
+#### `pub fn update(&mut self, key: K, init: V, f: &fn(&mut V) with _) with _`
 
 Hands `f` the value stored under `key`, `init` inserted first where the
 key is absent, to write: one lookup for what Rust writes
@@ -389,7 +389,7 @@ The losing insert keeps the existing value, unlike `map[key] = value`.
 
 The value already stored under `key`, or `value` inserted and returned.
 
-#### `pub fn update(&mut self, key: K, init: V, mut f: fn mut(&mut V) with _) with _`
+#### `pub fn update(&mut self, key: K, init: V, f: &fn(&mut V) with _) with _`
 
 Hands `f` the value stored under `key`, `init` inserted first where the
 key is absent, to write: one lookup for what Rust writes
@@ -607,11 +607,11 @@ closes both.
 
 The number of rows indexed.
 
-#### `pub fn find(&self, hash: u64, is_row: fn(i32) -> bool) -> i32`
+#### `pub fn find(&self, hash: u64, is_row: &fn(i32) -> bool) -> i32`
 
 The row `is_row` accepts among those indexed under `hash`, or `-1`.
 
-#### `pub fn find_or_insert(&mut self, hash: u64, is_row: fn(i32) -> bool, row: i32) -> i32`
+#### `pub fn find_or_insert(&mut self, hash: u64, is_row: &fn(i32) -> bool, row: i32) -> i32`
 
 - `contract row >= 0`
 

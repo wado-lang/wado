@@ -22,7 +22,7 @@ global EXPERTS: i32 = 32;
 /// A weight of `kind` and `extents`, its bytes made up: the scales small f16.
 fn weight(kind: ElementKind, extents: List<i32>) -> HostWeight {
     let width = if kind matches { _::F16 } { 2 } else { 1 };
-    let n = extents.into_iter().fold(width, |n, e| n * e);
+    let n = extents.into_iter().fold(width, &|n, e| n * e);
     let mut bytes = LinearArray::<u8>::filled(n, 0);
     if kind matches { _::F16 } {
         for let i of 0..<n / 2 {

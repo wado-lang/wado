@@ -8,7 +8,7 @@ struct Mapped<I, F> {
     f: F,
 }
 
-impl<I: Iterator, U, effect E, F: fn mut(I::Item) -> U with E> Iterator for Mapped<I, F> {
+impl<I: Iterator, U, effect E, F: fn(I::Item) -> U with E> Iterator for Mapped<I, F> {
     type Item = U;
 
     fn next(&mut self) -> Option<U> with E {
@@ -19,7 +19,7 @@ impl<I: Iterator, U, effect E, F: fn mut(I::Item) -> U with E> Iterator for Mapp
     }
 }
 
-fn mapped<U, effect E, F: fn mut(i32) -> U with E>(f: F) -> Mapped<SliceValueIter<i32>, F> {
+fn mapped<U, effect E, F: fn(i32) -> U with E>(f: F) -> Mapped<SliceValueIter<i32>, F> {
     let xs: List<i32> = [1, 2];
     return Mapped { inner: xs.iter_value(), f };
 }
@@ -41,14 +41,14 @@ struct Src {
 }
 
 impl Src {
-    fn mapped<U, effect E, F: fn mut(i32) -> U with E>(&self, f: F) -> Mapped<SliceValueIter<i32>, F> {
+    fn mapped<U, effect E, F: fn(i32) -> U with E>(&self, f: F) -> Mapped<SliceValueIter<i32>, F> {
         let xs: List<i32> = [self.n, self.n + 1];
         return Mapped { inner: xs.iter_value(), f };
     }
 }
 
 fn loud_total() -> i32 with Stdout {
-    let mut loud: fn mut(i32) -> i32 with Stdout = |x| {
+    let mut loud: fn(i32) -> i32 with Stdout = |x| {
         println(`f ${x}`);
         return x * 10;
     };

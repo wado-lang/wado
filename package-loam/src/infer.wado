@@ -303,7 +303,7 @@ pub fn owed_presumed(extent: &Poly, checked: &Checked) -> Option<Poly> {
     let mut conditions: List<Condition> = [];
     let presumed = extent.presumed(&mut conditions)?;
     for let c of conditions {
-        if !checked.owed.into_iter().any(|o| o.slack == c.slack) {
+        if !checked.owed.into_iter().any(&|o| o.slack == c.slack) {
             return null;
         }
     }
@@ -317,7 +317,7 @@ internal fn owe<L: Located>(
     slack: Poly,
     condition: String,
 ) -> Result<(), InferError> {
-    return owe_at(owed, &node.origin().site(), &slack, condition).map_err(|reason| refusal(node, reason));
+    return owe_at(owed, &node.origin().site(), &slack, condition).map_err(&|reason| refusal(node, reason));
 }
 
 /// `owe_equal_at` the node.
@@ -328,7 +328,7 @@ internal fn owe_equal<L: Located>(
     b: &Poly,
     condition: String,
 ) -> Result<(), InferError> {
-    return owe_equal_at(owed, &node.origin().site(), a, b, condition).map_err(|reason| refusal(node, reason));
+    return owe_equal_at(owed, &node.origin().site(), a, b, condition).map_err(&|reason| refusal(node, reason));
 }
 
 /// A graph in the operations the run computes, and what checking it proved.
@@ -514,7 +514,10 @@ fn name_axes(
         }
     }
     for let [tensor, shape] of scope.shapes.entries() {
-        let named: List<Axis> = shape.axes.into_iter().map(|a| in_names(&axes.read(&a), &naming.names)).collect();
+        let mut named: List<Axis> = [];
+        for let a of &shape.axes {
+            named.push(in_names(&axes.read(a), &naming.names));
+        }
         scope.shapes[*tensor] = Shape { axes: named };
     }
     scope.axes = Axes {};
@@ -659,7 +662,7 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
             let Symbolic(p) = axis.extent else {
                 continue;
             };
-            if !p.symbols().into_iter().all(|s| bound.contains_str(s)) {
+            if !p.symbols().into_iter().all(&|s| bound.contains_str(s)) {
                 shapes[vi.name].axes[i] = Axis { ..axis, extent: Extent::symbol(&text) };
             }
         }
@@ -676,7 +679,7 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
         }
     }
     let body = function_body(node, opset, &scope.elements, &scope.known, &extents).map_err(
-        |e| InferError::Decomposition(e),
+        &|e| InferError::Decomposition(e),
     )?;
     let stretched = match &body {
         Some(b) => stretched_operands(node, &b.nodes),
@@ -760,7 +763,9 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
             hold_known(operation, shape_of(&operation.operands[0], span, &scope.known, &scope.shapes), scope);
         },
         Computed(op) => {
-            if let Some(k) = fold(operation, op, &scope.known, &scope.counts).map_err(|reason| refusal(&site, reason))? {
+            if let Some(k) = fold(operation, op, &scope.known, &scope.counts).map_err(
+                &|reason| refusal(&site, reason),
+            )? {
                 hold_known(operation, k, scope);
                 return Result::Ok(());
             }
@@ -1349,7 +1354,7 @@ fn index_operand(
 ) -> Result<(), InferError> {
     let input = operation.operands[index];
     return index_checked(&input, elements.get(input), operation.origin.op).map_err(
-        |reason| refusal(operation, reason),
+        &|reason| refusal(operation, reason),
     );
 }
 
@@ -1369,9 +1374,9 @@ fn packed_element(
         let Some(p) = elements.get(input) else {
             continue;
         };
-        let [wanted, why] = if weights.into_iter().any(|w| w.packed == index) {
+        let [wanted, why] = if weights.into_iter().any(&|w| w.packed == index) {
             [ElementKind::U8, "the weight is packed in"];
-        } else if weights.into_iter().any(|w| w.zero_points == index) {
+        } else if weights.into_iter().any(&|w| w.zero_points == index) {
             [ElementKind::U8, "zero points are packed in"];
         } else if gathers && index == GATHERED_INDICES {
             index_operand(operation, index, elements)?;
@@ -1475,7 +1480,7 @@ fn declare_dims(vi: &ValueInfo, shape: &Shape, owed: &mut List<Condition>, axes:
         let Some(word) = param_of(&dim) else {
             continue;
         };
-        if word.chars().any(|c| c.is_whitespace()) {
+        if word.chars().any(&|c| c.is_whitespace()) {
             continue;
         }
         let axis = &shape.axes[i];
@@ -1627,7 +1632,7 @@ fn sliced(operation: &CoreNode<CoreOp>, x: &Shape, cuts: &List<Cut>, scope: &mut
 pub fn slice_cuts<L: Located>(node: &L, bounds: &SliceBounds, x: &List<Extent>) -> Result<List<Cut>, InferError> {
     let SliceBounds { starts, ends, axes, steps } = *bounds;
     let mut cuts: List<Cut> = [];
-    let resolved = axis_indices(&axes, x.len()).map_err(|reason| refusal(node, reason))?;
+    let resolved = axis_indices(&axes, x.len()).map_err(&|reason| refusal(node, reason))?;
     for let [i, a] of resolved.into_iter().enumerate() {
         let step = steps[i];
         if step == 0 {
@@ -1688,7 +1693,7 @@ fn counted<L: Located>(node: &L, count: Poly) -> Result<Extent, InferError> {
 /// tensor listing them. Each extent owes that it is not negative, and every
 /// axis of `output` is new.
 fn filled(origin: &Origin, shape: &String, output: &String, scope: &mut Checked) -> Result<Shape, InferError> {
-    let written = known_polys(shape, &scope.known).map_err(|reason| refusal(origin, reason))?;
+    let written = known_polys(shape, &scope.known).map_err(&|reason| refusal(origin, reason))?;
     let mut axes: List<Axis> = [];
     for let [i, e] of written.into_iter().enumerate() {
         owe(origin, &mut scope.owed, e, `the shape's ${e} must not be negative`)?;
@@ -1703,7 +1708,7 @@ fn filled(origin: &Origin, shape: &String, output: &String, scope: &mut Checked)
 /// its own.
 fn expanded(operation: &CoreNode<CoreOp>, x: &Shape, scope: &mut Checked) -> Result<Shape, InferError> {
     let node = &operation.origin;
-    let target = known_polys(&operation.operands[1], &scope.known).map_err(|reason| refusal(node, reason))?;
+    let target = known_polys(&operation.operands[1], &scope.known).map_err(&|reason| refusal(node, reason))?;
     let rank = i32::max(x.rank(), target.len());
     let mut axes: List<Axis> = [];
     for let i of 0..<rank {
@@ -1922,7 +1927,7 @@ fn mixture(operation: &CoreNode<CoreOp>, m: &ExpertMixture, scope: &mut Checked)
 /// packing makes it.
 fn laid_out(operation: &CoreNode<CoreOp>, scope: &Checked, index: i32, extents: List<i32>) -> Result<(), InferError> {
     let own = scope.shapes[operation.operands[index]].extents();
-    if own.len() == extents.len() && (0..<own.len()).into_iter().all(|i| own[i].agrees(&Extent::Static(extents[i]))) {
+    if own.len() == extents.len() && (0..<own.len()).into_iter().all(&|i| own[i].agrees(&Extent::Static(extents[i]))) {
         return Result::Ok(());
     }
     let written: List<String> = own.into_iter().map(|e| `${e}`).collect();
@@ -1936,7 +1941,7 @@ fn laid_out(operation: &CoreNode<CoreOp>, scope: &Checked, index: i32, extents: 
 /// The first present cache an attention names, whose axis holds the positions
 /// both caches hold.
 pub fn named_present<Op>(operation: &CoreNode<Op>) -> Option<String> {
-    return operation.results.into_iter().skip(1).find(|o| o != "");
+    return operation.results.into_iter().skip(1).find(&|o| o != "");
 }
 
 /// An attention's outputs: the attended queries, of the queries' axes, then
@@ -2015,7 +2020,7 @@ fn attention(
             ] as List<Axis>,
         ];
     };
-    let given = |tensor: &String| known_polys(tensor, known).map_err(|reason| refusal(node, reason));
+    let given = |tensor: &String| known_polys(tensor, known).map_err(&|reason| refusal(node, reason));
     if let Some(stated) = &operands.total_length {
         for let t of given(stated)? {
             owe_equal(node, owed, &t, &total, "total_sequence_length must be the past and the sequence")?;
@@ -2155,7 +2160,7 @@ pub fn range_bounds(
     let mut bounds: List<Poly> = [];
     let names: List<String> = ["start", "limit", "delta"];
     for let [i, name] of names.into_iter().enumerate() {
-        let values = known_polys(&operands[i], known).map_err(|reason| refusal(origin, reason))?;
+        let values = known_polys(&operands[i], known).map_err(&|reason| refusal(origin, reason))?;
         if values.len() != 1 {
             return Result::Err(refusal(origin, `${name} is not one integer`));
         }

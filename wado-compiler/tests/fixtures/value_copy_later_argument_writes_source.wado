@@ -48,7 +48,7 @@ fn bump_global_held() {
 }
 
 #[inline("never")]
-fn call(f: fn()) {
+fn call(f: &mut fn()) {
     f();
 }
 
@@ -94,14 +94,10 @@ export fn run() {
     let mut v = pair();
     let mut bump_v = || { v.a += 1000; };
     assert two(v, then: { bump_v(); v }) == 1011;
-    let mut u = pair();
-    let mut bump_u: fn mut() = || {};
-    bump_u = || { u.a += 1000; };
-    assert two(u, then: { bump_u(); u }) == 1011;
     let mut w = pair();
     let rw = &mut w;
-    let bump_w = || { rw.a += 1000; };
-    assert two(w, then: { call(bump_w); w }) == 1011;
+    let mut bump_w = || { rw.a += 1000; };
+    assert two(w, then: { call(&mut bump_w); w }) == 1011;
     let mut h = pair();
     let held = Holder { w: &mut h };
     assert two(h, then: { bump_held(move held); h }) == 1011;
