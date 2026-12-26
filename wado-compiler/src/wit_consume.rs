@@ -425,7 +425,6 @@ impl Builder {
                 spelling: UseNameSpelling::Ident,
                 name_span: syn(),
                 alias: None,
-                local_span: syn(),
             }],
             items_span: Some(syn()),
             attributes: None,

@@ -1114,37 +1114,6 @@ fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut 
     return Result::Ok(block_ended);
 }
 
-/// Raw DEFLATE (RFC 1951 3.2.3) decoded from a slice of `input` onto `output`, and
-/// the input bytes it consumed. The limit is checked before each write, so a bomb
-/// never materializes.
-fn inflate_raw_ex(
-    input: &LinearArray<u8>,
-    input_offset: i32,
-    input_length: i32,
-    output: &mut Output,
-) -> Result<i32, DeflateError> {
-    let mut state = InflateState::new(input_offset, input_offset + input_length);
-    output.start = output.len;
-
-    loop {
-        let [last_block, stored] = open_block(&mut state, input)?;
-        if let Some(stored_len) = stored {
-            if stored_len > state.end - state.next {
-                builtin::cold_path();
-                return Result::Err(DeflateError::TruncatedDeflateData);
-            }
-            inflate_stored(&mut state, input, output, stored_len)?;
-        } else {
-            inflate_codes(&mut state, input, output)?;
-        }
-        if last_block {
-            break;
-        }
-    }
-    state.drop_to_byte_boundary();
-    return Result::Ok(state.next - input_offset);
-}
-
 // A block's header (RFC 1951 section 3.2.3): whether BFINAL is set, and LEN for
 // a stored block. The other types leave their tables in `state`.
 
@@ -1376,12 +1345,12 @@ pub struct Decoded {
 pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, DeflateError> {
     let bytes = input.as_byte_slice();
     let linear = LinearArray::<u8>::of_bytes(bytes, 0, bytes.len());
-    let mut output = Output::new(max_output);
-    let [end, header] = decode_at(bytes, &linear, 0, format, &mut output)?;
+    let mut stream = InflateStream::whole(format, max_output);
+    let end = stream.decode_whole(&linear, 0)?;
     return Ok(Decoded {
-        output: output.to_list(),
+        output: stream.output.to_list(),
         rest: bytes.slice(end, bytes.len()),
-        header,
+        header: if format == Format::Gzip { Some(stream.header) } else { null },
     });
 }
 
@@ -1396,40 +1365,17 @@ pub fn decompress<B: AsByteSlice>(
 ) -> Result<ByteList, DeflateError> {
     let bytes = input.as_byte_slice();
     let linear = LinearArray::<u8>::of_bytes(bytes, 0, bytes.len());
-    let mut output = Output::new(max_output);
-    let mut end = decode_at(bytes, &linear, 0, format, &mut output)?.0;
+    let mut stream = InflateStream::whole(format, max_output);
+    let mut end = stream.decode_whole(&linear, 0)?;
     while format == Format::Gzip && starts_gzip_member(bytes, end) {
-        end = decode_at(bytes, &linear, end, format, &mut output)?.0;
+        stream.next_member();
+        end = stream.decode_whole(&linear, end)?;
     }
     if end != bytes.len() {
         builtin::cold_path();
         return Err(DeflateError::TrailingData);
     }
-    return Ok(output.to_list());
-}
-
-// One stream of `format` at `start`, onto `output`: where it ends, and for gzip
-// the member's header.
-
-fn decode_at(
-    input: ByteSlice,
-    linear: &LinearArray<u8>,
-    start: i32,
-    format: Format,
-    output: &mut Output,
-) -> Result<[i32, Option<GzipHeader>], DeflateError> {
-    match format {
-        _::Raw => {
-            return Ok([start + inflate_raw_ex(linear, start, linear.len() - start, output)?, null]);
-        },
-        _::Zlib => {
-            return Ok([zlib_at(input, linear, start, output)?, null]);
-        },
-        _::Gzip => {
-            let [header, end] = gzip_member_at(input, linear, start, output)?;
-            return Ok([end, Some(header)]);
-        },
-    }
+    return Ok(stream.output.to_list());
 }
 
 // The window a zlib header's two bytes declare (RFC 1950 section 2.2).
@@ -1459,36 +1405,6 @@ fn zlib_window(cmf: u8, flg: u8) -> Result<i32, DeflateError> {
         return Result::Err(DeflateError::PresetDictionaryNotSupported);
     }
     return Result::Ok(1 << cinfo + 8);
-}
-
-// A zlib stream (RFC 1950 section 2.2) at `start`, and where it ends.
-
-fn zlib_at(input: ByteSlice, linear: &LinearArray<u8>, start: i32, output: &mut Output) -> Result<i32, DeflateError> {
-    // The 2-byte header and the 4-byte Adler-32 at least.
-    if input.len() - start < 6 {
-        builtin::cold_path();
-        return Result::Err(DeflateError::DataTooShort);
-    }
-
-    output.window = zlib_window(input[start], input[start + 1])?;
-
-    // ADLER32 follows the DEFLATE data, wherever that ends (RFC 1950 section 2.2).
-    let data_start = start + 2;
-    let trailer = data_start + inflate_raw_ex(linear, data_start, linear.len() - data_start, output)?;
-    if trailer + 4 > input.len() {
-        builtin::cold_path();
-        return Result::Err(DeflateError::TruncatedTrailer);
-    }
-
-    // The checksum stores s2 in the high 16 bits, big-endian (RFC 1950 section
-    // 2.2, ADLER32).
-    let computed = adler32(adler32_init(), &output.bytes, output.start, output.len - output.start);
-    let stored = input[trailer] as u32 << 24 | input[trailer + 1] as u32 << 16 | input[trailer + 2] as u32 << 8 | input[trailer + 3] as u32;
-    if computed != stored {
-        builtin::cold_path();
-        return Result::Err(DeflateError::Adler32Mismatch);
-    }
-    return Result::Ok(trailer + 4);
 }
 
 /// Compresses data into raw DEFLATE stored blocks (no actual compression).
@@ -2698,113 +2614,8 @@ fn check_member_start(id1: u8, id2: u8, method: u8, flags: u8) -> Result<(), Def
     return Result::Ok(());
 }
 
-// Parse the gzip member header (RFC 1952 section 2.3) at `start`, and the
-// position just past it.
-
-fn gzip_parse_header(input: ByteSlice, start: i32) -> Result<[GzipHeader, i32], DeflateError> {
-    // The fixed header is 10 bytes: ID1, ID2, CM, FLG, MTIME(4), XFL, OS.
-    if start + 10 > input.len() {
-        builtin::cold_path();
-        return Result::Err(DeflateError::DataTooShort);
-    }
-
-    let flags = input[start + 3];
-    check_member_start(input[start], input[start + 1], input[start + 2], flags)?;
-    let mut header = GzipHeader::new();
-    header.text = flags & GZIP_FTEXT != 0;
-    header.hcrc = flags & GZIP_FHCRC != 0;
-    header.time = u32::from_le_at(input, start + 4);
-    header.os = input[start + 9] as i32;
-    let mut pos = start + 10;
-
-    if flags & GZIP_FEXTRA != 0 {
-        if pos + 2 > input.len() {
-            builtin::cold_path();
-            return Result::Err(DeflateError::TruncatedExtraField);
-        }
-        let xlen = input[pos] as i32 | input[pos + 1] as i32 << 8;
-        pos += 2;
-        let extra_end = i32::min(pos + xlen, input.len());
-        header.extra = input.slice(pos, extra_end).to_list() as ByteList;
-        pos = extra_end;
-    }
-    if flags & GZIP_FNAME != 0 {
-        let [name, next] = read_header_string(input, pos);
-        header.name = name;
-        pos = next;
-    }
-    if flags & GZIP_FCOMMENT != 0 {
-        let [comment, next] = read_header_string(input, pos);
-        header.comment = comment;
-        pos = next;
-    }
-    if header.hcrc {
-        pos += 2;
-    }
-    return Result::Ok([header, pos]);
-}
-
-// A zero-terminated header field (FNAME, FCOMMENT) at `pos`, and the position
-// past its terminator, or the end of an input that has none.
-//
-// RFC 1952 specifies ISO-8859-1 for these fields, but we deliberately decode
-// as UTF-8 to match the bytes the compress side emits and to support
-// non-Latin-1 names. Invalid sequences are replaced with U+FFFD rather than
-// failing the parse, since these fields are best-effort metadata.
-
-fn read_header_string(input: ByteSlice, pos: i32) -> [String, i32] {
-    let mut end = pos;
-    while end < input.len() && input[end] != 0 {
-        end += 1;
-    }
-    return [
-        String::from_utf8_lossy(input.slice(pos, end)),
-        i32::min(end + 1, input.len()),
-    ];
-}
-
 fn starts_gzip_member(input: ByteSlice, start: i32) -> bool {
     return start + 2 <= input.len() && input[start] == GZIP_MAGIC1 && input[start + 1] == GZIP_MAGIC2;
-}
-
-// A gzip member (RFC 1952 section 2.3) at `start`: its header, and where it ends.
-
-fn gzip_member_at(
-    input: ByteSlice,
-    linear: &LinearArray<u8>,
-    start: i32,
-    output: &mut Output,
-) -> Result<[GzipHeader, i32], DeflateError> {
-    let [header, data_start] = gzip_parse_header(input, start)?;
-    if data_start >= input.len() {
-        builtin::cold_path();
-        return Result::Err(DeflateError::HeaderExtendsPastEnd);
-    }
-
-    // A malformed DEFLATE member fails here, before `consumed` locates the trailer.
-    let consumed = inflate_raw_ex(linear, data_start, input.len() - data_start, output)?;
-    let member_len = output.len - output.start;
-
-    // The gzip trailer (RFC 1952 section 2.3.1) is CRC32 then ISIZE, each a
-    // 4-byte little-endian value, immediately after the DEFLATE member.
-    let trailer_pos = data_start + consumed;
-    if trailer_pos + 8 > input.len() {
-        builtin::cold_path();
-        return Result::Err(DeflateError::TruncatedTrailer);
-    }
-
-    let computed_crc = crc32(crc32_init(), &output.bytes, output.start, member_len);
-    if computed_crc != linear.load_at::<u32>(trailer_pos) {
-        builtin::cold_path();
-        return Result::Err(DeflateError::Crc32Mismatch);
-    }
-
-    // ISIZE is the member's size mod 2^32.
-    if linear.load_at::<u32>(trailer_pos + 4) != member_len as u32 {
-        builtin::cold_path();
-        return Result::Err(DeflateError::IsizeMismatch);
-    }
-    return Result::Ok([header, trailer_pos + 8]);
 }
 
 /// A gzip header (RFC 1952): what `compress` writes for `Format::Gzip`, and
@@ -3316,6 +3127,14 @@ fn extend_checksum(format: Format, checksum: u32, bytes: &LinearArray<u8>, start
     };
 }
 
+fn header_text(input: &LinearArray<u8>, at: i32, len: i32) -> String {
+    if let Ok(text) = input.to_string_of(at, at + len) {
+        return text;
+    }
+    builtin::cold_path();
+    return String::from_utf8_lossy((input.to_list_of::<u8>(at, at + len) as ByteList).as_byte_slice());
+}
+
 fn first_part(format: Format) -> Part {
     return if format == Format::Raw { Part::Body } else { Part::Header };
 }
@@ -3351,6 +3170,9 @@ pub affine struct InflateStream {
     /// The output's length modulo 2^32.
     total: u32,
     failed: bool,
+    /// Whether the gzip header's fields are kept in `header` as they are read.
+    keeps_header: bool,
+    header: GzipHeader,
 }
 
 // How much input `InflateStream::update` copies at first: little beside the cost
@@ -3365,10 +3187,11 @@ variant Part {
     Header,
     /// The gzip header's fields that FLG, in these bits, says are still to come.
     Fields(u8),
-    /// The bytes left of a field no one reads, then those `Fields`.
-    Skipped([i32, u8]),
-    /// The rest of a zero-terminated field, then those `Fields`.
-    Terminated(u8),
+    /// A field of a length given beforehand, by its FLG bit (none for MTIME, XFL
+    /// and OS), the bytes left of it, and then those `Fields`.
+    Counted([u8, i32, u8]),
+    /// The rest of a zero-terminated field, by its FLG bit, then those `Fields`.
+    Terminated([u8, u8]),
     Body,
     Trailer,
     End,
@@ -3388,12 +3211,23 @@ impl InflateStream {
     pub fn new(format: Format, window_bits: i32 = MAX_WINDOW_BITS) -> InflateStream
         contract 8 <= window_bits <= MAX_WINDOW_BITS
     {
-        let window = 1 << window_bits;
         let mut output = Output::new(0);
-        output.window = window;
+        output.window = 1 << window_bits;
+        return InflateStream::opened(format, move output, false);
+    }
+
+    // A stream of `format` decoded from input all at hand, as `decode_whole`
+    // reads it: the output grows to `max_output` and keeps all of itself, and
+    // a gzip member's header is kept.
+
+    fn whole(format: Format, max_output: i32) -> InflateStream {
+        return InflateStream::opened(format, Output::new(max_output), format == Format::Gzip);
+    }
+
+    fn opened(format: Format, output: Output, keeps_header: bool) -> InflateStream {
         return InflateStream {
             format,
-            window,
+            window: output.window,
             state: InflateState::new(0, 0),
             output: move output,
             unread: [],
@@ -3403,7 +3237,60 @@ impl InflateStream {
             checksum: initial_checksum(format),
             total: 0,
             failed: false,
+            keeps_header,
+            header: GzipHeader::new(),
         };
+    }
+
+    // Decodes the stream at `start` of all the input there is, and returns
+    // where it ends. Where that input ends first, the error names the part it
+    // ends in.
+
+    fn decode_whole(&mut self, input: &LinearArray<u8>, start: i32) -> Result<i32, DeflateError> {
+        // The fixed header, and for zlib the 4-byte Adler-32 too.
+        let least = match self.format {
+            _::Raw => 0,
+            _::Zlib => 6,
+            _::Gzip => 10,
+        };
+        if input.len() - start < least {
+            builtin::cold_path();
+            return Err(DeflateError::DataTooShort);
+        }
+        self.state.next = start;
+        self.state.end = input.len();
+        match self.decode_parts(input) {
+            Ok(_) => {
+                return Ok(self.state.next);
+            },
+            Err(_::TruncatedDeflateData) => {
+                builtin::cold_path();
+                return Err(match self.part {
+                    // Only XLEN is taken in `Fields`.
+                    Fields(_) => DeflateError::TruncatedExtraField,
+                    Counted(_) | Terminated(_) => DeflateError::HeaderExtendsPastEnd,
+                    _::Body => DeflateError::TruncatedDeflateData,
+                    _::Trailer => DeflateError::TruncatedTrailer,
+                    _::Header | _::End => unreachable(),
+                });
+            },
+            Err(e) => {
+                return Err(e);
+            },
+        }
+    }
+
+    // Starts on the gzip member that follows this one, whose matches may not
+    // reach into the output before it.
+
+    fn next_member(&mut self)
+        contract self.is_finished() && self.format == Format::Gzip
+    {
+        self.output.start = self.output.len;
+        self.part = Part::Header;
+        self.checksum = initial_checksum(self.format);
+        self.total = 0;
+        self.header = GzipHeader::new();
     }
 
     /// Decodes as far as `input` allows. Output that would pass `max_output` in
@@ -3522,18 +3409,29 @@ impl InflateStream {
                 Fields(flags) => {
                     self.part = self.open_field(input, flags)?;
                 },
-                Skipped([len, flags]) => {
-                    let here = i32::min(len, self.state.end - self.state.next);
+                Counted([field, len, flags]) => {
+                    let at = self.state.next;
+                    let here = i32::min(len, self.state.end - at);
                     self.state.next += here;
                     if here < len {
-                        self.part = Part::Skipped([len - here, flags]);
+                        self.part = Part::Counted([field, len - here, flags]);
                         return Err(DeflateError::TruncatedDeflateData);
                     }
+                    self.keep_field(input, field, at, len);
                     self.part = Part::Fields(flags);
                 },
-                Terminated(flags) => {
-                    while self.take_field::<u8>(input)? != 0 {
+                Terminated([field, flags]) => {
+                    let at = self.state.next;
+                    let mut end = at;
+                    while end < self.state.end && vouched input.at(end) != 0 {
+                        end += 1;
                     }
+                    if end == self.state.end {
+                        self.state.next = end;
+                        return Err(DeflateError::TruncatedDeflateData);
+                    }
+                    self.state.next = end + 1;
+                    self.keep_field(input, field, at, end - at);
                     self.part = Part::Fields(flags);
                 },
                 _::Body => {
@@ -3574,8 +3472,11 @@ impl InflateStream {
         let start = self.take_field::<u32>(input)?;
         let flags = (start >> 24) as u8;
         check_member_start(start as u8, (start >> 8) as u8, (start >> 16) as u8, flags)?;
-        // MTIME, XFL and OS.
-        return Ok(Part::Skipped([6, flags]));
+        if self.keeps_header {
+            self.header.text = flags & GZIP_FTEXT != 0;
+            self.header.hcrc = flags & GZIP_FHCRC != 0;
+        }
+        return Ok(Part::Counted([0, 6, flags]));
     }
 
     // Starts on the first field `flags` names, in the order RFC 1952 section 2.3
@@ -3584,18 +3485,42 @@ impl InflateStream {
     fn open_field(&mut self, input: &LinearArray<u8>, flags: u8) -> Result<Part, DeflateError> {
         if flags & GZIP_FEXTRA != 0 {
             let xlen = self.take_field::<u16>(input)? as i32;
-            return Ok(Part::Skipped([xlen, flags & ~GZIP_FEXTRA]));
+            return Ok(Part::Counted([GZIP_FEXTRA, xlen, flags & ~GZIP_FEXTRA]));
         }
         if flags & GZIP_FNAME != 0 {
-            return Ok(Part::Terminated(flags & ~GZIP_FNAME));
+            return Ok(Part::Terminated([GZIP_FNAME, flags & ~GZIP_FNAME]));
         }
         if flags & GZIP_FCOMMENT != 0 {
-            return Ok(Part::Terminated(flags & ~GZIP_FCOMMENT));
+            return Ok(Part::Terminated([GZIP_FCOMMENT, flags & ~GZIP_FCOMMENT]));
         }
         if flags & GZIP_FHCRC != 0 {
-            return Ok(Part::Skipped([2, flags & ~GZIP_FHCRC]));
+            return Ok(Part::Counted([GZIP_FHCRC, 2, flags & ~GZIP_FHCRC]));
         }
         return Ok(Part::Body);
+    }
+
+    // Keeps the header field at `input[at..<at + len]`, where the header is
+    // kept. Only `decode_whole` keeps it, so the field is never cut.
+    //
+    // RFC 1952 specifies ISO-8859-1 for FNAME and FCOMMENT, but they are
+    // decoded as UTF-8, to match the bytes `compress` writes and to allow names
+    // outside Latin-1. An invalid sequence becomes U+FFFD rather than failing,
+    // since these fields are best-effort metadata.
+
+    fn keep_field(&mut self, input: &LinearArray<u8>, field: u8, at: i32, len: i32) {
+        if !self.keeps_header {
+            return;
+        }
+        if field == 0 {
+            self.header.time = input.load_at::<u32>(at);
+            self.header.os = input.at(at + 5) as i32;
+        } else if field == GZIP_FEXTRA {
+            self.header.extra = input.to_list_of::<u8>(at, at + len) as ByteList;
+        } else if field == GZIP_FNAME {
+            self.header.name = header_text(input, at, len);
+        } else if field == GZIP_FCOMMENT {
+            self.header.comment = header_text(input, at, len);
+        }
     }
 
     // The blocks, with what they decode counted for the trailer.

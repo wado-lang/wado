@@ -280,7 +280,7 @@ let evens = arr.into_iter().filter(|x| x % 2 == 0).collect();
 assert evens == [2, 4];
 
 // fold - reduce to single value
-let sum = arr.into_iter().fold(0, |acc, x| acc + x);
+let sum = arr.into_iter().fold(0, &|acc, x| acc + x);
 assert sum == 15;
 
 // Chaining combinators
@@ -333,7 +333,7 @@ pub trait Sequence with () {
         return self.get(self.len() - 1);
     }
 
-    fn position(&self, mut pred: fn mut(Self::Elem) -> bool with _) -> Option<i32> with _ {
+    fn position(&self, pred: &fn(Self::Elem) -> bool with _) -> Option<i32> with _ {
         for let mut i = 0; i < self.len(); i += 1 {
             if pred(vouched self.at(i)) {
                 return Option::Some(i);
@@ -394,7 +394,7 @@ A function that reads any of the three takes the trait by value:
 
 ```wado
 fn total<S: AsSlice<Elem = i32>>(xs: S) -> i32 {
-    return xs.iter_value().fold(0, |acc, x| acc + x);
+    return xs.iter_value().fold(0, &|acc, x| acc + x);
 }
 
 test {

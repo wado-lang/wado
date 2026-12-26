@@ -109,8 +109,8 @@ A callee may be handed such a value only where it cannot write through it: a
 `&mut T` bound to a `&T` parameter, where `T` holds none of them, or a closure
 the clause writes, whose body this rule covers. An argument written `&mut x`,
 where `x` is the clause's own, is handed on as well. Calling a function value
-follows the same rule: a `fn`, like a `fn mut`, may write through a `&mut` it
-captured, so only a closure the clause writes may be called.
+follows the same rule: it may write a cell it holds, so only a closure the clause
+writes may be called.
 
 > Not yet implemented: a function a clause calls may write a mutable global.
 

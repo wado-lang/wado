@@ -595,7 +595,7 @@ struct ReadByDisc<T> {
 impl<T: Deserialize> Deserialize for ReadByDisc<T> {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<ReadByDisc<T>, DeserializeError> {
         let mut by_disc = ByDisc { inner: d };
-        return T::deserialize(&mut by_disc).map(|value| ReadByDisc { value });
+        return T::deserialize(&mut by_disc).map(&|value| ReadByDisc { value });
     }
 }
 
@@ -652,7 +652,7 @@ struct Flaky<T> {
 
 impl<T: Deserialize> Deserialize for Flaky<T> {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Flaky<T>, DeserializeError> {
-        return T::deserialize(&mut FlakyDe { inner: d }).map(|value| Flaky { value });
+        return T::deserialize(&mut FlakyDe { inner: d }).map(&|value| Flaky { value });
     }
 }
 

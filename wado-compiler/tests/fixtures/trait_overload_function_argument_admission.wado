@@ -1,7 +1,6 @@
-// A function argument admits what its typecheck lets it fill: `fn` where
-// `fn mut` is taken, a row an effect parameter leaves open, and a row holding
-// its own. A closure admits only function types. Among those, the candidates
-// taking the row exactly win, and among those, the one taking the type exactly.
+// A function argument admits what its typecheck lets it fill: a row an effect
+// parameter leaves open, and a row holding its own. A closure admits only
+// function types. Among those, the candidates taking the row exactly win.
 use { println, Stdout, Stderr } from "core:cli";
 
 trait Wide<F> with _ {
@@ -44,40 +43,18 @@ impl Shape<fn() with Stdout> for S {
     }
 }
 
-trait Mutable<F> with _ {
-    fn mutable(&self, f: F) -> i32;
+trait Lent<F> with _ {
+    fn lent(&self, f: F) -> i32;
 }
 
-impl Mutable<fn mut()> for S {
-    fn mutable(&self, f: fn mut()) -> i32 {
+impl Lent<&fn()> for S {
+    fn lent(&self, f: &fn()) -> i32 {
         return 1;
     }
 }
 
-impl Mutable<i32> for S {
-    fn mutable(&self, f: i32) -> i32 {
-        return 0;
-    }
-}
-
-impl Mutable<fn() with Stdout> for S {
-    fn mutable(&self, f: fn() with Stdout) -> i32 {
-        return 2;
-    }
-}
-
-trait Kind<F> with _ {
-    fn kind(&self, f: F) -> i32;
-}
-
-impl Kind<fn mut()> for S {
-    fn kind(&self, f: fn mut()) -> i32 {
-        return 1;
-    }
-}
-
-impl Kind<fn()> for S {
-    fn kind(&self, f: fn()) -> i32 {
+impl Lent<fn()> for S {
+    fn lent(&self, f: fn()) -> i32 {
         return 2;
     }
 }
@@ -111,11 +88,9 @@ export fn run() with (Stdout, Stderr) {
     assert s.wide(|| { println("wide"); }) == 2;
     assert s.shape(|| {}) == 1;
     assert s.shape(|| { println("shape"); }) == 2;
-    // The exact row wins over a row holding it, whatever the mutability.
-    assert s.mutable(quiet) == 1;
-    assert s.mutable(loud) == 2;
-    // Between two exact rows, the exact type wins.
-    assert s.kind(quiet) == 2;
+    // A function and a lend of one are apart.
+    assert s.lent(&quiet) == 1;
+    assert s.lent(quiet) == 2;
     assert s.open(loud) == 1;
 }
 

@@ -1,7 +1,11 @@
 //! A set of locations. Most sets hold a few locations, but one a
 //! context-insensitive parameter gathers from every caller holds thousands,
 //! and the solver unions such sets along every copy: words of 64 locations make
-//! that a merge of words rather than a hash insert per location.
+//! that a merge of words rather than a hash insert per location. Thousands of
+//! nodes such a parameter flows into end with its very set, so equal sets can
+//! hold one allocation of words, copied when one of them grows.
+
+use std::sync::Arc;
 
 /// The size past which a set holds words.
 const SMALL_MAX: usize = 32;
@@ -22,7 +26,10 @@ enum Repr {
     Small(Vec<u32>),
     /// The non-empty words, by ascending index: word `i` holds locations
     /// `64 * i ..< 64 * (i + 1)`.
-    Words { words: Vec<(u32, u64)>, len: usize },
+    Words {
+        words: Arc<Vec<(u32, u64)>>,
+        len: usize,
+    },
 }
 
 impl Default for LocSet {
@@ -78,7 +85,9 @@ impl LocSet {
             (&mut self.repr, &other.repr)
             && theirs.len() > SMALL_MAX
         {
-            *len += merge_words(ours, theirs, added);
+            if !Arc::ptr_eq(ours, theirs) {
+                *len += merge_words(Arc::make_mut(ours), theirs, added);
+            }
             return;
         }
         for (i, w) in other.words() {
@@ -87,6 +96,19 @@ impl LocSet {
                 added.insert_word(i, new);
             }
         }
+    }
+
+    /// Whether the two sets are equal, holding `other`'s words from then on
+    /// where they are.
+    pub fn share(&mut self, other: &LocSet) -> bool {
+        let equal = self == other;
+        if equal
+            && let (Repr::Words { words: ours, .. }, Repr::Words { words: theirs, .. }) =
+                (&mut self.repr, &other.repr)
+        {
+            *ours = Arc::clone(theirs);
+        }
+        equal
     }
 
     /// The non-empty words, by ascending index.
@@ -141,7 +163,10 @@ impl LocSet {
                             _ => words.push((loc / 64, 1 << (loc % 64))),
                         }
                     }
-                    self.repr = Repr::Words { words, len };
+                    self.repr = Repr::Words {
+                        words: Arc::new(words),
+                        len,
+                    };
                 }
                 new
             }
@@ -149,11 +174,13 @@ impl LocSet {
                 let new = match words.binary_search_by_key(&at, |&(i, _)| i) {
                     Ok(k) => {
                         let new = bits & !words[k].1;
-                        words[k].1 |= new;
+                        if new != 0 {
+                            Arc::make_mut(words)[k].1 |= new;
+                        }
                         new
                     }
                     Err(k) => {
-                        words.insert(k, (at, bits));
+                        Arc::make_mut(words).insert(k, (at, bits));
                         bits
                     }
                 };
@@ -239,7 +266,7 @@ impl PartialEq for LocSet {
         match (&self.repr, &other.repr) {
             (Repr::Small(a), Repr::Small(b)) => a == b,
             (Repr::Words { words: a, len: m }, Repr::Words { words: b, len: n }) => {
-                m == n && a == b
+                m == n && (Arc::ptr_eq(a, b) || a == b)
             }
             _ => false,
         }
@@ -321,6 +348,22 @@ mod tests {
             expected.dedup();
             assert_eq!(indices(&out), expected);
             assert_eq!(out.len(), expected.len());
+        }
+    }
+
+    #[test]
+    fn a_shared_set_grows_apart() {
+        for end in [20, 1000] {
+            let from = set(0..end);
+            let mut to = set(0..end);
+            assert!(to.share(&from));
+            assert!(to.insert(Loc(end)));
+            assert_eq!(indices(&from), (0..end).collect::<Vec<u32>>());
+            assert_eq!(indices(&to), (0..=end).collect::<Vec<u32>>());
+            assert!(!to.share(&from));
+            to.union_into(&set(end + 1..2 * end), &mut LocSet::default());
+            assert_eq!(indices(&from), (0..end).collect::<Vec<u32>>());
+            assert_eq!(indices(&to), (0..2 * end).collect::<Vec<u32>>());
         }
     }
 

@@ -179,7 +179,7 @@ pub fn equalities(conditions: &List<Condition>) -> List<Poly> {
     let mut zero: List<Poly> = [];
     for let c of conditions {
         let negated = Poly::constant(0).try_sub(&c.slack);
-        if conditions.into_iter().any(|d| Option::Some(d.slack) == negated) {
+        if conditions.into_iter().any(&|d| Option::Some(d.slack) == negated) {
             zero.push(c.slack);
         }
     }
@@ -328,7 +328,7 @@ fn quoted(name: &String) -> String {
     let mut chars = name.chars();
     let identifier = match chars.next() {
         Some(first) => (first.is_ascii_alphabetic() || first == '_')
-            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_'),
+            && chars.all(&|c| c.is_ascii_alphanumeric() || c == '_'),
         null => false,
     };
     if identifier {
@@ -606,10 +606,10 @@ impl Poly {
             if reading.is_empty() {
                 continue;
             }
-            if t.coefficient < 0 || !reading.into_iter().all(|s| s.grows_with(name)) {
+            if t.coefficient < 0 || !reading.into_iter().all(&|s| s.grows_with(name)) {
                 return false;
             }
-            if t.symbols.len() > 1 && !t.symbols.into_iter().all(|s| s.range[0] >= 0) {
+            if t.symbols.len() > 1 && !t.symbols.into_iter().all(&|s| s.range[0] >= 0) {
                 return false;
             }
         }
@@ -626,7 +626,7 @@ impl Poly {
                 coefficient = t.coefficient;
                 continue;
             }
-            if t.symbols.into_iter().any(|s| s.reads(name)) {
+            if t.symbols.into_iter().any(&|s| s.reads(name)) {
                 return null;
             }
             rest.push(*t);
@@ -753,7 +753,7 @@ impl Poly {
     /// `terms` summed into canonical form, or `None` where a sum leaves `i64`.
     fn collected(terms: List<Term>) -> Option<Poly> {
         let mut sorted = terms;
-        sorted.sort_by(|a, b| order(a, b));
+        sorted.sort_by(&|a, b| order(a, b));
         let mut out: List<Term> = [];
         for let t of sorted {
             let last = out.len() - 1;
@@ -795,12 +795,12 @@ impl Term {
     /// has a term dividing this one.
     fn range_within(&self, counts: &List<Poly>) -> [i128, i128] {
         let [mut low, mut high] = self.range();
-        if self.symbols.into_iter().any(|s| s.range[0] < 0) {
+        if self.symbols.into_iter().any(&|s| s.range[0] < 0) {
             return [low, high];
         }
         for let count of *counts {
             // A term is at most the whole only where no other is negative.
-            if !count.terms.into_iter().all(|t| t.range()[0] >= 0) {
+            if !count.terms.into_iter().all(&|t| t.range()[0] >= 0) {
                 continue;
             }
             for let t of count.terms {
@@ -895,7 +895,7 @@ fn order(a: &Term, b: &Term) -> Ordering {
 fn without(whole: &List<Symbol>, part: &List<Symbol>) -> Option<List<Symbol>> {
     let mut rest = *whole;
     for let s of *part {
-        rest.remove(rest.position(|r| r == s)?);
+        rest.remove(rest.position(&|r| r == s)?);
     }
     return Option::Some(rest);
 }
@@ -974,7 +974,10 @@ impl Poly {
             for let s of &t.symbols {
                 let factor = match s.derivation {
                     Some(d) => {
-                        let operands: List<String> = d.operands.into_iter().map(|o| o.lowered(to)).collect();
+                        let mut operands: List<String> = [];
+                        for let o of &d.operands {
+                            operands.push(o.lowered(to));
+                        }
                         to.derived(d.op, operands);
                     },
                     null => to.symbol(&s.name),

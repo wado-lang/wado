@@ -242,7 +242,7 @@ fn object_key(scalar: Value) -> Result<String, DeserializeError> {
     let mut text = String::new();
     scalar
         .serialize(&mut TextKeySerializer { out: &mut text })
-        .map_err(|_: SerializeError| DeserializeError::non_scalar_key(-1))?;
+        .map_err(&|_: SerializeError| DeserializeError::non_scalar_key(-1))?;
     return Result::Ok(text);
 }
 
@@ -777,7 +777,7 @@ impl DeserializeMap for ValueObjectAccess {
 
 impl DeserializeStruct for ValueObjectAccess {
     fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError> {
-        return Result::Ok(self.advance().map(|key| S::lookup(key.as_bytes()).unwrap_or(-1)));
+        return Result::Ok(self.advance().map(&|key| S::lookup(key.as_bytes()).unwrap_or(-1)));
     }
 
     fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {

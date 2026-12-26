@@ -73,7 +73,7 @@ impl<K: Eq> ReduceTree<K> {
             }
             stack.extend(&self.nodes[d].children);
         }
-        found.sort_by(|a, b| self.size(*b).cmp(&self.size(*a)));
+        found.sort_by(&|a, b| self.size(*b).cmp(&self.size(*a)));
         return found;
     }
 }
@@ -87,7 +87,7 @@ type Cut = [i32, i32];
 pub fn reduce<K: Eq>(
     text: String,
     tree_of: fn(&String) -> ReduceTree<K> with _,
-    mut interesting: fn mut(&String) -> bool with _,
+    interesting: &mut fn(&String) -> bool with _,
 ) -> String with _ {
     assert interesting(&text), "the text to reduce must be interesting";
     let mut seen: HashMap<String, bool> = HashMap::new();
@@ -114,7 +114,7 @@ fn gap_cuts<K: Eq>(base: &String, tree: &ReduceTree<K>) -> List<Cut> {
         .filter(|n| tree.nodes[n].kind matches { null })
         .map(|n| tree.span(n))
         .collect();
-    leaves.sort_by(|a, b| a.0.cmp(&b.0));
+    leaves.sort_by(&|a, b| a.0.cmp(&b.0));
     let bytes = base.as_bytes();
     let mut cuts: List<Cut> = [];
     let mut at = 0;
@@ -143,14 +143,14 @@ fn gap_cuts<K: Eq>(base: &String, tree: &ReduceTree<K>) -> List<Cut> {
 fn pass<K: Eq>(
     base: &String,
     tree: &ReduceTree<K>,
-    mut interesting: fn mut(&String) -> bool with _,
+    interesting: &mut fn(&String) -> bool with _,
     seen: &mut HashMap<String, bool>,
 ) -> List<Cut> with _ {
     let mut order: List<i32> = (0..<tree.nodes.len())
         .into_iter()
         .filter(|n| tree.nodes[n].kind matches { Some(_) })
         .collect();
-    order.sort_by(|a, b| tree.size(*b).cmp(&tree.size(*a)));
+    order.sort_by(&|a, b| tree.size(*b).cmp(&tree.size(*a)));
     let mut cuts: List<Cut> = [];
     for let n of order {
         if is_cut(&cuts, tree.span(n)) {
@@ -181,7 +181,7 @@ fn pass<K: Eq>(
 /// Whether one of `cuts` covers `span`. A hoist and a ddmin only cut whole
 /// nodes or the text around one, so a node inside a cut lies inside one.
 fn is_cut(cuts: &List<Cut>, span: Cut) -> bool {
-    return cuts.iter_ref().any(|c| c.0 <= span.0 && span.1 <= c.1);
+    return cuts.iter_ref().any(&|c| c.0 <= span.0 && span.1 <= c.1);
 }
 
 /// The most of `items` that can be cut beside `cuts`, by ddmin (Zeller and
@@ -190,10 +190,10 @@ fn ddmin_cuts(
     base: &String,
     cuts: &List<Cut>,
     items: List<Cut>,
-    mut interesting: fn mut(&String) -> bool with _,
+    interesting: &mut fn(&String) -> bool with _,
     seen: &mut HashMap<String, bool>,
 ) -> List<Cut> with _ {
-    let keeps = |keep: &List<Cut>| accepts(base, &joined(cuts, &without(&items, keep)), interesting, seen);
+    let mut keeps = |keep: &List<Cut>| accepts(base, &joined(cuts, &without(&items, keep)), interesting, seen);
     if items.is_empty() || keeps(&[]) {
         return items;
     }
@@ -258,7 +258,7 @@ fn joined(a: &List<Cut>, b: &List<Cut>) -> List<Cut> {
 fn accepts(
     base: &String,
     cuts: &List<Cut>,
-    mut interesting: fn mut(&String) -> bool with _,
+    interesting: &mut fn(&String) -> bool with _,
     seen: &mut HashMap<String, bool>,
 ) -> bool with _ {
     let text = render(base, cuts);
@@ -272,7 +272,7 @@ fn accepts(
 
 /// `base` with the union of `cuts` removed.
 fn render(base: &String, cuts: &List<Cut>) -> String {
-    let sorted = cuts.sorted_by(|a, b| a.0.cmp(&b.0));
+    let sorted = cuts.sorted_by(&|a, b| a.0.cmp(&b.0));
     let mut out = String::with_capacity(base.len());
     let mut at = 0;
     for let [start, end] of sorted {

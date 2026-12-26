@@ -30,7 +30,7 @@ assert tr.uppercase("istanbul") == "İSTANBUL";
 
 let swedish = Collator::new(&Locale::from("sv"));
 let mut words: List<String> = ["ö", "z", "a"];
-words.sort_by(|a, b| swedish.compare(*a, *b));
+words.sort_by(&|a, b| swedish.compare(*a, *b));
 assert words == ["a", "z", "ö"];
 
 assert grapheme_count("🇯🇵") == 1;
