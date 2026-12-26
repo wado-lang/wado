@@ -1314,39 +1314,39 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<core:prelude/string
 fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:prelude/string.wado/String>::insert"(self, key, value) {
     let i: i32;
     let e_6: i32;
-    let b_24: i32;
+    let b_23: i32;
     let $v_1: i32;
     let $v_2: i32;
-    let e_86: i32;
+    let e_88: i32;
     let $licm_used_30: i32;
     let $licm_repr_25: ref Array<u8>;
     let $licm_repr_31: ref Array<u8>;
-    let $load_114: ref Array<i32>;
+    let $load_116: ref Array<i32>;
     let $licm_fps_28: ref Array<i32>;
     let $licm_log_29: ref "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,core:prelude/string.wado/String>";
-    let h_28: ref "core:collections/hashmap.wado//SeededHasher";
+    let h_27: ref "core:collections/hashmap.wado//SeededHasher";
     let lo: i64;
     let hi: i64;
-    let self_26: ref "core:collections/hashmap.wado//HashSeed";
-    let self_94: ref "core:prelude/string.wado//String";
+    let self_25: ref "core:collections/hashmap.wado//HashSeed";
+    let self_96: ref "core:prelude/string.wado//String";
     let $licm_keys_32: ref "Array<core:prelude/string.wado/String>";
-    if ((local.tee e_6(self.log.count) + 1) * 2) > builtin::array_len(local.tee $load_114(self.table)) {
-        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:prelude/string.wado/String>::rebuild_table$unchecked"(self, $v_1 = local.tee b_24(select i32(8 > b_24, 8, local.tee b_24(builtin::array_len($load_114) * 2))) - 1; if @unlikely((local.tee $v_2(b_24 & $v_1) == 0) == 0) {
+    if ((local.tee e_6(self.log.count) + 1) * 2) > builtin::array_len(local.tee $load_116(self.table)) {
+        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:prelude/string.wado/String>::rebuild_table$unchecked"(self, $v_1 = local.tee b_23(select i32(8 > b_23, 8, local.tee b_23(builtin::array_len($load_116) * 2))) - 1; if @unlikely((local.tee $v_2(b_23 & $v_1) == 0) == 0) {
             cold_path;
-            "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:prelude/string.wado/String>::rebuild_table$contract_report0"($v_2, b_24, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:225"), used: 33 });
+            "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:prelude/string.wado/String>::rebuild_table$contract_report0"($v_2, b_23, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:254"), used: 33 });
             unreachable;
-        }; b_24);
+        }; b_23);
     }
-    "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^core:prelude/traits.wado/Hasher::write_bytes"(local.tee h_28(struct.new "core:collections/hashmap.wado//SeededHasher" { state: local.tee self_26(self.seed).k0, key: (self_26.k1 ^ -7046029254386353131_i64) | 1_i64, words: 0 }), key.repr, key.used);
-    b_24 = builtin::i32_wrap_i64($inline_core_collections_hashmap_wado_SeededHasher__finish_8: block -> u64 {
-        if h_28.words == 1 {
-            break $inline_core_collections_hashmap_wado_SeededHasher__finish_8: h_28.state;
+    "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^core:prelude/traits.wado/Hasher::write_bytes"(local.tee h_27(struct.new "core:collections/hashmap.wado//SeededHasher" { state: local.tee self_25(self.seed).k0, key: (self_25.k1 ^ -7046029254386353131_i64) | 1_i64, words: 0 }), key.repr, key.used);
+    b_23 = builtin::i32_wrap_i64($inline_core_collections_hashmap_wado_SeededHasher__finish_8: block -> u64 {
+        if h_27.words == 1 {
+            break $inline_core_collections_hashmap_wado_SeededHasher__finish_8: h_27.state;
         }
-        multivalue_bind [lo, hi] = i64.mul_wide_u(h_28.state, -4658895280553007687_i64);
+        multivalue_bind [lo, hi] = i64.mul_wide_u(h_27.state, -4658895280553007687_i64);
         break $inline_core_collections_hashmap_wado_SeededHasher__finish_8: lo ^ hi;
     } >>u 32_i64);
-    $v_1 = builtin::array_len(local.tee $load_114(self.table)) - 1;
-    $v_2 = b_24 >>u self.shift;
+    $v_1 = builtin::array_len(local.tee $load_116(self.table)) - 1;
+    $v_2 = b_23 >>u self.shift;
     $licm_fps_28 = self.fps;
     $licm_log_29 = self.log;
     $licm_used_30 = key.used;
@@ -1355,19 +1355,19 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:pre
         if local.tee $v_1($inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_core_prelude_string_wado_String___find_slot_0: block -> i32 {
             $licm_keys_32 = $licm_log_29.keys;
             l150: loop {
-                if local.tee e_86(builtin::array_get_value<i32>($load_114, $v_2)) == -1 {
+                if local.tee e_88(builtin::array_get_value<i32>($load_116, $v_2)) == -1 {
                     break $inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_core_prelude_string_wado_String___find_slot_0: -1 - $v_2;
                 }
-                if builtin::array_get_value<i32>($licm_fps_28, e_86) == b_24 {
+                if builtin::array_get_value<i32>($licm_fps_28, e_88) == b_23 {
                     if $inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_core_prelude_string_wado_String___find_slot_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: block -> bool {
-                        if local.tee e_86(local.tee self_94(builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_keys_32, e_86)).used) != $licm_used_30 {
+                        if local.tee e_88(local.tee self_96(builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_keys_32, e_88)).used) != $licm_used_30 {
                             break $inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_core_prelude_string_wado_String___find_slot_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                         }
                         i = 0;
-                        $licm_repr_25 = self_94.repr;
+                        $licm_repr_25 = self_96.repr;
                         b155: block {
                             l156: loop {
-                                break_if b155 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(e_86);
+                                break_if b155 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(e_88);
                                 if builtin::array_get_value<u8>($licm_repr_25, i) != builtin::array_get_value<u8>($licm_repr_31, i) {
                                     break $inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_core_prelude_string_wado_String___find_slot_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                                 }
@@ -1386,7 +1386,7 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:pre
                         };
                         b161: block {
                             l162: loop {
-                                break_if b161 i >= e_86;
+                                break_if b161 i >= e_88;
                                 if builtin::array_get_value<u8>($licm_repr_25, i) != builtin::array_get_value<u8>($licm_repr_31, i) {
                                     break $inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_core_prelude_string_wado_String___find_slot_0__$inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                                 }
@@ -1404,18 +1404,18 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:pre
             };
             unreachable;
         }) >= 0 {
-            if builtin::array_get_value<bool>(self.log.alive, local.tee $v_2(builtin::array_get_value<i32>(local.tee $load_114(self.table), $v_1))) {
+            if builtin::array_get_value<bool>(self.log.alive, local.tee $v_2(builtin::array_get_value<i32>(local.tee $load_116(self.table), $v_1))) {
                 break $inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_core_prelude_string_wado_String___place_0: $v_2;
             }
-            builtin::array_set<i32>($load_114, $v_1, e_6);
+            builtin::array_set<i32>($load_116, $v_1, e_6);
         } else {
             builtin::array_set<i32>(self.table, -1 - $v_1, e_6);
         }
-        if e_6 == builtin::array_len(local.tee $load_114(self.fps)) {
-            builtin::array_copy<i32>(local.tee $licm_fps_28(builtin::array_new<i32>(select i32(4 > $v_1, 4, local.tee $v_1(e_6 * 2)))), 0, $load_114, 0, e_6);
+        if e_6 == builtin::array_len(local.tee $load_116(self.fps)) {
+            builtin::array_copy<i32>(local.tee $licm_fps_28(builtin::array_new<i32>(select i32(4 > $v_1, 4, local.tee $v_1(e_6 * 2)))), 0, $load_116, 0, self.log.count);
             self.fps = $licm_fps_28;
         }
-        builtin::array_set<i32>(self.fps, e_6, b_24);
+        builtin::array_set<i32>(self.fps, e_6, b_23);
         break $inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_core_prelude_string_wado_String___place_0: -1;
     }) >= 0 {
         builtin::array_set<ref "core:prelude/string.wado//String">(self.log.values, e_6, value);
@@ -1423,7 +1423,7 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:pre
     }
     if @unlikely(local.tee e_6(local.tee $licm_log_29(self.log).count) == builtin::array_len($licm_log_29.keys)) {
         cold_path;
-        "core:collections/entries.wado/core:collections/entries.wado/EntryLog<core:prelude/string.wado/String,core:prelude/string.wado/String>::grow"($licm_log_29, select i32(4 > b_24, 4, local.tee b_24(e_6 * 2)));
+        "core:collections/entries.wado/core:collections/entries.wado/EntryLog<core:prelude/string.wado/String,core:prelude/string.wado/String>::grow"($licm_log_29, select i32(4 > b_23, 4, local.tee b_23(e_6 * 2)));
     }
     builtin::array_set<ref "core:prelude/string.wado//String">($licm_log_29.keys, e_6, key);
     builtin::array_set<ref "core:prelude/string.wado//String">($licm_log_29.values, e_6, value);

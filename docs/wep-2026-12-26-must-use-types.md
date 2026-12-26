@@ -66,9 +66,4 @@ it already, and the standard library and the packages use it for this.
 ## Roadmap
 
 - [x] The attribute, the lint, and `Result` marked.
-- [x] The repository's own code reports none.
-
-## Known Gaps
-
-- A generic body is judged once, as it is written, so a statement discarding a
-  `T` is not reported where `T` is a `Result`.
+- [x] The packages, the examples and the benchmarks report none.

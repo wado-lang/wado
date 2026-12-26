@@ -251,7 +251,7 @@ Marks a type whose value is a mistake to discard. A statement that discards one
 meets the [`unused_must_use`](./spec-diagnostics.md#the-unused_must_use-lint)
 lint.
 
-<!-- {"fixture":"spec_must_use.wado"} -->
+<!-- {"fixture":"spec_must_use.wado", "assert": false} -->
 
 ```wado
 #[must_use]

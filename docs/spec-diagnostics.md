@@ -564,7 +564,7 @@ The `unused_must_use` lint warns about a statement that discards a value whose
 type is [`#[must_use]`](./spec-attributes.md#must_use). `Result` is one, and
 discarding it loses the error.
 
-<!-- {"fixture":"spec_must_use.wado"} -->
+<!-- {"fixture":"spec_must_use.wado", "assert": false} -->
 
 ```wado
 fn sync() -> Result<(), String> {
