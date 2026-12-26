@@ -1,16 +1,55 @@
 // Test: indirect call should check effects from the function type
 // Calling a closure that requires Stdout without having Stdout should fail
 
-use { Stdout } from "core:cli";
+use { println, Stdout } from "core:cli";
 
 // This function receives a fn with Stdout effect but doesn't declare Stdout
 fn pure_caller(f: fn() with Stdout) {
     f();  // ERROR: f requires Stdout but pure_caller has no effects
 }
 
+// A function lent, or named by a newtype, performs what its type declares too.
+fn lent(f: &fn() with Stdout) {
+    f();  // ERROR
+}
+
+fn lent_mut(f: &mut fn() with Stdout) {
+    f();  // ERROR
+}
+
+type Job = fn() with Stdout;
+
+fn named(job: Job) {
+    job();  // ERROR
+}
+
+fn open(f: &fn() with _) {
+    f();  // ERROR
+}
+
+fn local() {
+    let greet = || println("no `Stdout` here");
+    let r = &greet;
+    r();  // ERROR
+}
+
 export fn run() with Stdout {
     pure_caller(|| { });
+    lent(&|| { });
+    lent_mut(&mut || { });
+    named(|| { });
+    open(&|| { });
+    local();
 }
 
 __DATA__
-{"compile_error": "missing effect"}
+{
+    "compile_error": ":8:5: analysis error: missing effect 'Stdout' required by '(indirect call)'",
+    "compile_errors_contains": [
+        ":13:5: analysis error: missing effect 'Stdout' required by '(indirect call)'",
+        ":17:5: analysis error: missing effect 'Stdout' required by '(indirect call)'",
+        ":23:5: analysis error: missing effect 'Stdout' required by '(indirect call)'",
+        ":27:5: analysis error: missing effects required by '(indirect call)'",
+        ":33:5: analysis error: missing effect 'Stdout' required by '(indirect call)'"
+    ]
+}

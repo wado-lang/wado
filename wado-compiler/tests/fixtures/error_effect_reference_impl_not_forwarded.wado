@@ -1,0 +1,67 @@
+// An impl on `&T` or `&mut T` answers for a reference alone: a caller passing on
+// its own type parameter still holds what the parameter's impl performs, and one
+// passing a reference holds what the reference's impl does.
+use { println, Stdout } from "core:cli";
+
+fn advance<I: Iterator<Item = String>>(it: &mut I) -> Option<String> with _ {
+    return it.next();
+}
+
+fn passes_an_iterator_on<I: Iterator<Item = String>>(it: &mut I) -> Option<String> {
+    return advance(it);
+}
+
+affine trait Say with _ {
+    fn say(&self);
+}
+
+struct Quiet {}
+
+impl Say for Quiet {
+    fn say(&self) {}
+}
+
+impl<T> Say for &T {
+    fn say(&self) with Stdout {
+        println("through a reference");
+    }
+}
+
+fn say<affine S: Say>(s: S) with _ {
+    s.say();
+}
+
+fn passes_a_parameter_on<S: Say>(s: S) {
+    say(s);
+}
+
+fn lends_a_parameter<T>(s: &T) {
+    say(s);
+}
+
+fn turned(q: &mut Quiet) {
+    say::<&mut Quiet>(move q);
+}
+
+export fn run() {
+    let mut names = (["a"] as List<String>).into_iter();
+    passes_an_iterator_on(&mut names);
+    say(Quiet {});
+    say(&Quiet {});
+    passes_a_parameter_on(Quiet {});
+    lends_a_parameter(&Quiet {});
+    turned(&mut Quiet {});
+}
+
+__DATA__
+{
+    "compile_error": ":11:12: analysis error: missing effects required by 'advance': its trait leaves them to the impl, so declare `with _`",
+    "compile_errors_contains": [
+        ":35:5: analysis error: missing effects required by 'say': its trait leaves them to the impl, so declare `with _`",
+        ":39:5: analysis error: missing effect 'Stdout' required by 'say'",
+        ":43:5: analysis error: missing effect 'Stdout' required by 'say'",
+        ":50:5: analysis error: missing effect 'Stdout' required by 'say'"
+    ],
+    "compile_errors_not_contains": [":48:5: ", ":49:5: "],
+    "compile_error_codes": ["MISSING_EFFECT"]
+}

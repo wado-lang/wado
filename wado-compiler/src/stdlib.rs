@@ -1,6 +1,8 @@
 //! Standard library sources: `core:*` is the Wado library (`core:cli`'s
 //! `println`, …), `wasi:*` the raw WASI packages keyed by interface.
 
+use std::sync::OnceLock;
+
 #[cfg(all(not(feature = "dist"), not(target_arch = "wasm32")))]
 use crate::hashmap::IndexMap;
 
@@ -12,7 +14,7 @@ pub const DEV_STDLIB_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/lib");
 /// What the host handed over, keyed by the file's path under
 /// [`DEV_STDLIB_ROOT`].
 #[cfg(all(not(feature = "dist"), not(target_arch = "wasm32")))]
-static INSTALLED: std::sync::OnceLock<IndexMap<String, &'static str>> = std::sync::OnceLock::new();
+static INSTALLED: OnceLock<IndexMap<String, &'static str>> = OnceLock::new();
 
 /// Hand a dev build the stdlib: each file of [`dev_stdlib_files`], named
 /// relative to [`DEV_STDLIB_ROOT`], paired with its source. The first install
@@ -104,8 +106,7 @@ macro_rules! stdlib_table {
         $(#[$meta])*
         #[cfg(all(not(feature = "dist"), not(target_arch = "wasm32")))]
         $vis fn $name() -> &'static [(&'static str, &'static str)] {
-            static TABLE: std::sync::OnceLock<Vec<(&'static str, &'static str)>> =
-                std::sync::OnceLock::new();
+            static TABLE: OnceLock<Vec<(&'static str, &'static str)>> = OnceLock::new();
             TABLE.get_or_init(|| vec![$(($import, installed_source($file)),)*])
         }
     };
@@ -365,14 +366,22 @@ pub const ALL_CORE_WASM_ASSETS: &[(&str, &[u8])] = &[
     ("core:icu.wat", CORE_ICU_WAT),
 ];
 
-/// A bundled `.wat`/`.wasm` asset by canonical path. A user-supplied path
-/// (`./foo.wat`) goes through `CompilerHost::load_source` instead.
+/// A bundled wasm asset by canonical path, as the binary its text parses to,
+/// once per process. A user-supplied path (`./foo.wat`) goes through
+/// `CompilerHost::load_source` instead.
 #[must_use]
 pub fn get_stdlib_wasm_asset(import_path: &str) -> Option<&'static [u8]> {
-    ALL_CORE_WASM_ASSETS
+    static BINARIES: [OnceLock<Vec<u8>>; ALL_CORE_WASM_ASSETS.len()] =
+        [const { OnceLock::new() }; ALL_CORE_WASM_ASSETS.len()];
+    let ((path, text), binary) = ALL_CORE_WASM_ASSETS
         .iter()
-        .find(|(path, _)| *path == import_path)
-        .map(|(_, bytes)| *bytes)
+        .zip(&BINARIES)
+        .find(|((path, _), _)| *path == import_path)?;
+    Some(binary.get_or_init(|| {
+        wat::parse_bytes(text)
+            .unwrap_or_else(|e| panic!("the bundled {path} parses: {e}"))
+            .into_owned()
+    }))
 }
 
 /// The stdlib modules a program imports by name, the ones `wado doc`

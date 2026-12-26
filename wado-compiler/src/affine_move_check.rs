@@ -253,10 +253,7 @@ impl From<AffineMoveError> for Diagnostic {
 pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
     let drops = Drops::of(sem);
     let mut out = Vec::new();
-    for (src, module) in &sem.modules {
-        if sem.snapshot_modules.contains(src) {
-            continue;
-        }
+    for (src, module) in sem.judged_modules() {
         let mut checker = Checker {
             sem,
             module: src,

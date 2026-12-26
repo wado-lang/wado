@@ -14,6 +14,7 @@ use crate::ast::{
     Module, SelfKind, UseDecl, Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
+use crate::body_checks::Findings;
 use crate::compiler_host::{
     Code, CompilerHost, Diagnostic, DiagnosticSpan, ErasedHost, LocalBoxFuture, LogLevel, Severity,
 };
@@ -21,7 +22,7 @@ use crate::compiler_trace;
 use crate::component_model::{CmInterfaceRegistry, UserCmError, declares_cm_binding};
 use crate::coverage::{CoverageMap, CoverageScope, plan_module, render_plan};
 use crate::defs::DefId;
-use crate::effect_check::BodyFacts;
+use crate::effect_check::{BodyFacts, CheckedBodies};
 use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
 use crate::elaborator::liveness::{Liveness, LivenessScope, PackageScope};
@@ -141,6 +142,9 @@ pub struct Semantics {
     /// The modules served from the stdlib snapshot, whose own build checked
     /// them: a user's code cannot change what a check finds in one.
     pub(crate) snapshot_modules: IndexSet<ModuleSource>,
+    /// What the effect check found of the bodies of `snapshot_modules`. A
+    /// snapshot holds its own modules' too, for the compiles it seeds.
+    pub(crate) checked: Rc<CheckedBodies>,
     /// The CM interfaces a provider component supplies, whose effects the
     /// program needs no handler for.
     pub(crate) provided_import_fqs: IndexSet<String>,
@@ -203,6 +207,27 @@ impl TirMutVisitor for EffectRowWriter<'_> {
 }
 
 impl Semantics {
+    /// The modules a check of the program judges: all but those a snapshot
+    /// serves.
+    pub(crate) fn judged_modules(&self) -> impl Iterator<Item = (&ModuleSource, &Module)> {
+        self.modules
+            .iter()
+            .filter(|(source, _)| !self.snapshot_modules.contains(*source))
+    }
+
+    /// Keep what [`check_bodies`] found of a snapshot's modules, for the
+    /// compiles it seeds.
+    ///
+    /// [`check_bodies`]: crate::body_checks::check_bodies
+    pub(crate) fn record_checked(&mut self, found: Findings) {
+        let mut reached = self.checked.reached.clone();
+        reached.extend(found.reached);
+        self.checked = Rc::new(CheckedBodies {
+            rows: found.rows,
+            reached,
+        });
+    }
+
     /// Write the row the effect check solved each effect variable to into every
     /// type the TIR holds, so no TIR type names a variable from here on.
     pub fn write_back_effect_rows(&mut self, solved: &EffectRows) {
@@ -394,6 +419,7 @@ impl Semantics {
             coverage: None,
             marks: None,
             snapshot_modules: IndexSet::default(),
+            checked: Rc::default(),
             provided_import_fqs: IndexSet::default(),
         }
     }
@@ -2007,6 +2033,10 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             .filter(|source| load_result.modules.contains_key(source))
             .collect()
     });
+    let checked = snapshot
+        .as_deref()
+        .map(|snap| Rc::clone(&snap.checked))
+        .unwrap_or_default();
     Semantics {
         entry_module_source: load_result.entry_module_source,
         modules: load_result.modules,
@@ -2028,6 +2058,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         coverage,
         marks,
         snapshot_modules,
+        checked,
         provided_import_fqs: provided_import_fqs.clone(),
     }
 }
@@ -2242,8 +2273,11 @@ mod tests {
     use futures::executor::block_on;
 
     use super::*;
+    use crate::Lints;
     use crate::affine_move_check::check_affine_moves_semantic;
+    use crate::body_checks::check_bodies;
     use crate::compiler_host::InMemoryCompilerHost;
+    use crate::effect_check::check_semantics;
     use crate::hashmap;
     use crate::load;
     use crate::pgo;
@@ -2850,6 +2884,65 @@ mod tests {
                 .any(|e| format!("{e:?}").contains("UseAfterMove")),
             "{errors:?}"
         );
+    }
+
+    /// What `check_bodies` reports of `source`, as a compile's own entry and as
+    /// a module a snapshot serves.
+    fn found_as_entry_and_as_served(source: &str) -> [Vec<Code>; 2] {
+        let host = InMemoryCompilerHost::new();
+        let logger = Logger::new(&host, LogLevel::default());
+        let mut sem = analyzed(source, None, None);
+        let found = |sem: &Semantics| {
+            check_bodies(sem, None, Lints::Off, &logger)
+                .errors
+                .into_iter()
+                .map(|error| error.code)
+                .collect()
+        };
+        let as_entry = found(&sem);
+        let entry = sem.entry_module_source.clone();
+        sem.snapshot_modules.insert(entry);
+        [as_entry, found(&sem)]
+    }
+
+    /// A snapshot's build put its modules through every check, so a compile
+    /// it seeds walks none of their bodies again.
+    #[test]
+    fn a_served_module_is_not_checked_again() {
+        for source in [
+            // Effects.
+            "use { println } from \"core:cli\";
+             fn f() { println(\"\"); }",
+            // Purity.
+            "use { args } from \"core:cli\";
+             fn f(n: List<String> = args()) {}",
+            // Moves.
+            "affine struct Tok { id: i32 }
+             fn eat(t: Tok) {}
+             fn f() { let t = Tok { id: 1 }; eat(move t); eat(move t); }",
+            // Writes.
+            "struct P { x: i32 }
+             fn f(p: &P) { p.x = 1; }",
+            // Scoped places.
+            "fn f(x: &mut Option<i32>) { if let Some(n) = &mut *x { *x = null; *n = 1; } }",
+        ] {
+            let [as_entry, as_served] = found_as_entry_and_as_served(source);
+            assert!(!as_entry.is_empty(), "the checks refuse {source}");
+            assert!(as_served.is_empty(), "{as_served:?} in {source}");
+        }
+    }
+
+    /// The rows a served module's bodies solved reach the compile that skips
+    /// their check.
+    #[test]
+    fn a_compile_takes_the_rows_its_snapshot_solved() {
+        let snap = get_or_init_snapshot(None, None).expect("not re-entering the builder");
+        assert!(!snap.checked.rows.is_empty());
+        let sem = analyzed("fn main() {}", None, None);
+        let rows = check_semantics(&sem, None, Lints::Off).rows;
+        for (var, row) in &snap.checked.rows {
+            assert_eq!(rows.get(var), Some(row));
+        }
     }
 
     /// Each instance of an expanding declaration holds a larger one, so the
