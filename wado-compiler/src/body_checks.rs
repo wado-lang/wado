@@ -6,6 +6,7 @@
 //! Each skips the modules a snapshot serves, which the snapshot's own build
 //! puts through all of them.
 
+use crate::Lints;
 use crate::affine_move_check::check_affine_moves_semantic;
 use crate::ast::Function;
 use crate::compiler_host::{CompilerHost, Diagnostic, Severity};
@@ -17,7 +18,6 @@ use crate::scoped_places::scoped_place_diagnostics;
 use crate::semantics::Semantics;
 use crate::tir::EffectRows;
 use crate::write_check::check_writes;
-use crate::Lints;
 
 /// What [`check_bodies`] found.
 pub(crate) struct Findings {

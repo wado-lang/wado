@@ -624,9 +624,9 @@ fn run_effect_checks(
         sem.types
             .early_effect_rows()
             .iter()
+            .chain(&*sem.checked_rows)
             .map(|(var, row)| (*var, row.clone())),
     );
-    solved.extend(sem.checked_rows.iter().map(|(var, row)| (*var, row.clone())));
     // A call into a served module reads what its callee declares, having no
     // walk of the body. The two differ only over an `extends` family, and no
     // snapshot serves a module declaring one.
