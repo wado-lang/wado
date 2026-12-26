@@ -458,7 +458,7 @@ impl FunctionBody {
 
     /// `x` with its axes in `order`.
     internal fn permuted(&mut self, x: &String, order: List<i64>) -> String {
-        if (0..<order.len()).into_iter().all(|i| order[i] == i as i64) {
+        if (0..<order.len()).into_iter().all(&|i| order[i] == i as i64) {
             return *x;
         }
         return self.node(_::Transpose, [*x], [ints_holder("perm", &order)]);
