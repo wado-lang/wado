@@ -121,6 +121,21 @@ impl Decomposed {
         return held.map_err(&|reason| `${site}: ${reason}`);
     }
 
+    /// Owes that operand `index` has the shape of operand `whole`.
+    internal fn shaped_as(&mut self, index: i32, whole: i32) -> Result<(), String> {
+        return self.spans(index, whole, (0..<self.extents_of(whole)?.len()).into_iter().collect());
+    }
+
+    /// Owes that the axes of operand `index` are, in order, the axes `axes` of
+    /// operand `whole`.
+    internal fn spans(&mut self, index: i32, whole: i32, axes: List<i32>) -> Result<(), String> {
+        self.ranked(index, axes.len())?;
+        for let [own, axis] of axes.into_iter().enumerate() {
+            self.fitted([index, own], [whole, axis], _::Equal)?;
+        }
+        return Result::Ok(());
+    }
+
     /// Owes that axis `place.1` of operand `place.0` is `needed` long.
     internal fn extent_is(&mut self, place: [i32, i32], needed: &Poly) -> Result<(), String> {
         let site = self.node.site();
@@ -348,6 +363,11 @@ impl FunctionBody {
     /// An int64 constant of `values`.
     internal fn ints(&mut self, values: List<i64>) -> String {
         return self.node(_::Constant, [], [ints_holder("value_ints", &values)]);
+    }
+
+    /// `alpha * x` where `x < 0`, and `x` elsewhere.
+    internal fn leaky_relu(&mut self, x: &String, alpha: f32) -> String {
+        return self.below_zero(x, &self.binary(_::Mul, x, &self.constant(alpha)));
     }
 
     /// `max(0, min(1, alpha * x + beta))`.
@@ -731,6 +751,38 @@ impl FunctionBody {
         return Moments { mean, centered, inverse };
     }
 
+    /// `x` over the root of its mean square over `axes` plus `epsilon`.
+    internal fn rms_normalized(&mut self, x: &String, axes: &String, epsilon: f32) -> String {
+        let mean = self.binary(_::ReduceMean, &self.binary(_::Mul, x, x), axes);
+        return self.binary(_::Div, x, &self.unary(_::Sqrt, &self.binary(_::Add, &mean, &self.constant(epsilon))));
+    }
+
+    /// How many times `length` goes into the last axis of `x`, each a list of
+    /// one, rounded down.
+    internal fn share_of_row(&mut self, x: &String, length: &String) -> String {
+        return self.binary(_::Div, &self.extents(x, -1, null), length);
+    }
+
+    /// `x` with its last axis split into two of `extents`, each a list of one.
+    internal fn row_split(&mut self, x: &String, extents: [String, String]) -> String {
+        return self.shaped(x, [self.extents(x, 0, Option::Some(-1)), extents.0, extents.1]);
+    }
+
+    /// 1 where `x > 0`, -1 where `x < 0`, and 0 elsewhere.
+    internal fn sign(&mut self, x: &String) -> String {
+        let zero = self.constant(0.0);
+        let below = self.node(_::Where, [
+            self.binary(_::Less, x, &zero),
+            self.constant(-1.0),
+            zero,
+        ], []);
+        return self.node(_::Where, [
+            self.binary(_::Greater, x, &zero),
+            self.constant(1.0),
+            below,
+        ], []);
+    }
+
     /// The `p` norm of `x` over what `summed` adds up.
     internal fn lp_norm(&mut self, x: &String, p: f32, summed: &fn(&mut FunctionBody, &String) -> String) -> String {
         if p == 2.0 {
@@ -829,6 +881,16 @@ impl FunctionBody {
             return;
         }
         self.output_to(_::Identity, [y], name);
+    }
+
+    /// Names `values` the outputs of `function` past its first, in order, each
+    /// where the node names it.
+    internal fn outputs_after(&mut self, function: &Node, values: List<String>) {
+        for let [i, value] of values.into_iter().enumerate() {
+            if function.has_output(i + 1) {
+                self.output_to(_::Identity, [value], function.outputs[i + 1]);
+            }
+        }
     }
 
     /// A node computing the function's output `name`.
