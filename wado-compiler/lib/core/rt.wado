@@ -3,7 +3,7 @@
 // Wado Core Runtime Support Module (core:rt)
 //
 // Runtime helpers the compiler lowers to (panic, assert, CM ABI glue,
-// ambient logging). Implemented in Wado itself rather than as inline Wasm
+// debugging output). Implemented in Wado itself rather than as inline Wasm
 // instructions, keeping codegen simpler and the compiler more maintainable.
 
 use { String } from "core:prelude/string.wado";
@@ -169,7 +169,7 @@ pub fn debug_eprintln(message: String) {
     (move written).drop();
 }
 
-/// Logs a message to stderr and traps.
+/// Writes a message to stderr and traps.
 pub fn panic(message: String) -> ! {
     debug_eprintln(message);
     builtin::unreachable();

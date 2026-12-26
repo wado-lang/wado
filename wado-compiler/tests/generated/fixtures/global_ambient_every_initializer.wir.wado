@@ -92,7 +92,7 @@ type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32); 
 
 type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(29)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(30)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(30)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(31)
 
@@ -437,7 +437,7 @@ fn "core:rt/line_bytes"($mv$message$repr, $mv$message$used) {
     return line;
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_13: i32;
     let tx: i32;
     let $cm_pair_7: i64;
@@ -514,7 +514,7 @@ self.len(): "), used: 13 }), "core:prelude/string.wado/core:prelude/string.wado/
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     unreachable;
 }
 

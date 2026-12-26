@@ -902,7 +902,7 @@ internal fn extern_handle_host_same<R>(a: R, b: R) -> bool;
 internal fn extern_promise_wait<R>(promise: R, buffer: i32);
 
 /// Calls stdout's write_via_stream indirectly (ambient, no effect required).
-/// Internal only: used by core:rt for ambient logging (panic, assert).
+/// Internal only: `core:rt`'s `debug_println` writes with it.
 /// Public API should use Stdout::write_via_stream() through the effect system.
 /// It calls the Component Model import, so it may suspend as one does.
 #[storage(none)]
@@ -910,7 +910,7 @@ internal fn extern_promise_wait<R>(promise: R, buffer: i32);
 pub fn call_indirect_stdout_write_via_stream<T>(rx: Stream<u8>) -> Future<T>;
 
 /// Calls stderr's write_via_stream indirectly (ambient, no effect required).
-/// Internal only: used by core:rt for ambient logging (panic, assert).
+/// Internal only: `core:rt`'s `debug_eprintln` writes with it.
 /// Public API should use Stderr::write_via_stream() through the effect system.
 /// It calls the Component Model import, so it may suspend as one does.
 #[storage(none)]

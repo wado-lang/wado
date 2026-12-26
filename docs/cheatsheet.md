@@ -1758,7 +1758,7 @@ interface Log {
         debug_eprintln(message);   // no handler installed: degrade, don't trap
     }
 
-    fn level() -> i32;         // no default: unhandled dispatch traps
+    fn level() -> i32;             // no default: unhandled dispatch traps
 }
 ```
 

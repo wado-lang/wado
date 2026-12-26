@@ -260,7 +260,7 @@ type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32); 
 
 type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(71)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(72)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(72)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(73)
 
@@ -425,7 +425,7 @@ fn "./extern_handle_async_import.wado/$cm_lift__example:demo/global#load"($outpt
     return (if builtin::load_u8($outptr) == 0 -> ref "core:prelude/option.wado//Result<./extern_handle_async_import.wado/Node,./extern_handle_async_import.wado/Rejection>" {
         struct.new "core:prelude/option.wado//Result<./extern_handle_async_import.wado/Node,./extern_handle_async_import.wado/Rejection>::Ok" { discriminant: 0, payload_0: $outptr = builtin::load_i32($outptr + 4); self_12 = global:core:rt::EXTERN_SLOTS; if @unlikely($outptr >=u local.tee self_18(global:core:rt::EXTERN_SLOTS.used)) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($outptr, self_18, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:rt:390"), used: 11 });
+            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($outptr, self_18, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:rt:391"), used: 11 });
             unreachable;
         }; handle_4 = $inline_core_prelude_option_wado_Option_core_prelude_async_wado_ExternObject___unwrap_2: block -> ref extern {
             if @likely(ref.is_null(local.tee self_10(builtin::array_get_value<ref null extern>(self_12.repr, $outptr))) == 0) {
@@ -446,7 +446,7 @@ fn "./extern_handle_async_import.wado/$cm_lift__example:demo/global#load"($outpt
     } else {
         struct.new "core:prelude/option.wado//Result<./extern_handle_async_import.wado/Node,./extern_handle_async_import.wado/Rejection>::Err" { discriminant: 1, payload_0: $outptr = builtin::load_i32($outptr + 4); self_12 = global:core:rt::EXTERN_SLOTS; if @unlikely($outptr >=u local.tee self_18(global:core:rt::EXTERN_SLOTS.used)) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($outptr, self_18, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:rt:390"), used: 11 });
+            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($outptr, self_18, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:rt:391"), used: 11 });
             unreachable;
         }; handle_4 = $inline_core_prelude_option_wado_Option_core_prelude_async_wado_ExternObject___unwrap_13: block -> ref extern {
             if @likely(ref.is_null(local.tee self_10(builtin::array_get_value<ref null extern>(self_12.repr, $outptr))) == 0) {
@@ -517,7 +517,7 @@ fn "./extern_handle_async_import.wado/$cm_extern_slot_get"(a0) {
     self_8 = global:core:rt::EXTERN_SLOTS;
     if @unlikely(a0 >=u local.tee self_14(global:core:rt::EXTERN_SLOTS.used)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(a0, self_14, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:rt:390"), used: 11 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(a0, self_14, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:rt:391"), used: 11 });
         unreachable;
     }
     return $inline_core_prelude_option_wado_Option_core_prelude_async_wado_ExternObject___unwrap_2: block -> ref extern {
@@ -970,7 +970,7 @@ fn "core:rt/line_bytes"($mv$message$repr, $mv$message$used) {
     return line;
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_13: i32;
     let tx: i32;
     let $cm_pair_7: i64;
@@ -1117,7 +1117,7 @@ fn "core:rt/$initialize_module"() {
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     unreachable;
 }
 

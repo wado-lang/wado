@@ -42,7 +42,7 @@ type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  /
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(15)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(16)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(16)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(17)
 
@@ -92,19 +92,19 @@ fn "./affine_spread_overrides_every_affine_field.wado/run"() {
     let $sroa_d_a_1933: ref null "./affine_spread_overrides_every_affine_field.wado//Tok";
     let $mv_repr_6: ref Array<u8>;
     let $mv_used_7: i32;
-    "core:rt/log_stdout"(local.tee $mv_arg_1(global:./affine_spread_overrides_every_affine_field.wado::$const_obj_4).repr, $mv_arg_1.used);
+    "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_spread_overrides_every_affine_field.wado::$const_obj_4).repr, $mv_arg_1.used);
     $sroa_d_a_1933 = struct.new "./affine_spread_overrides_every_affine_field.wado//Tok" { n: 2 };
-    "core:rt/log_stdout"(local.tee $mv_arg_1(global:./affine_spread_overrides_every_affine_field.wado::$const_obj_3).repr, $mv_arg_1.used);
+    "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_spread_overrides_every_affine_field.wado::$const_obj_3).repr, $mv_arg_1.used);
     if ref.is_null(local.tee $moved_8(struct.new "./affine_spread_overrides_every_affine_field.wado//Pair" { a: struct.new "./affine_spread_overrides_every_affine_field.wado//Tok" { n: 3 }, n: 6 })) == 0 {
         drop($moved_8.a);
-        "core:rt/log_stdout"(local.tee $mv_arg_1(global:./affine_spread_overrides_every_affine_field.wado::$const_obj_2).repr, $mv_arg_1.used);
+        "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_spread_overrides_every_affine_field.wado::$const_obj_2).repr, $mv_arg_1.used);
         $moved_8.a = ref.null none;
     }
-    "core:rt/log_stdout"(local.tee $mv_arg_1(global:./affine_spread_overrides_every_affine_field.wado::$const_obj_1).repr, $mv_arg_1.used);
-    "core:rt/log_stdout"(local.tee $mv_arg_1(global:./affine_spread_overrides_every_affine_field.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_spread_overrides_every_affine_field.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_spread_overrides_every_affine_field.wado::$const_obj_0).repr, $mv_arg_1.used);
     if ref.is_null($sroa_d_a_1933) == 0 {
         multivalue_bind [$mv_repr_6, $mv_used_7] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_spread_overrides_every_affine_field.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(2);
-        "core:rt/log_stdout"($mv_repr_6, $mv_used_7);
+        "core:rt/debug_println"($mv_repr_6, $mv_used_7);
     }
 }
 
@@ -239,7 +239,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;

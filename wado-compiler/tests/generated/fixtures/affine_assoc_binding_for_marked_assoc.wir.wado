@@ -41,7 +41,7 @@ type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(13)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(14)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(14)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(15)
 
@@ -93,10 +93,10 @@ fn "./affine_assoc_binding_for_marked_assoc.wado/$cm_export__run"() {
         t = ref.cast "core:prelude/option.wado//Option<./affine_assoc_binding_for_marked_assoc.wado/Tok>::Some"($temp_2).payload_0;
         $temp_2 = global:core:builtin::$shared$core:prelude/option.wado//Option<./affine_assoc_binding_for_marked_assoc.wado/Tok>$0;
         multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_assoc_binding_for_marked_assoc.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t.n);
-        "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+        "core:rt/debug_println"($mv_repr_1, $mv_used_2);
         if ref.is_null(t) == 0 {
             multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_assoc_binding_for_marked_assoc.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"(t.n);
-            "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+            "core:rt/debug_println"($mv_repr_1, $mv_used_2);
         }
     } else {
     }
@@ -104,7 +104,7 @@ fn "./affine_assoc_binding_for_marked_assoc.wado/$cm_export__run"() {
         if $temp_2.discriminant == 0 {
         } else {
             multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_assoc_binding_for_marked_assoc.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"(ref.cast "core:prelude/option.wado//Option<./affine_assoc_binding_for_marked_assoc.wado/Tok>::Some"($temp_2).payload_0.n);
-            "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+            "core:rt/debug_println"($mv_repr_1, $mv_used_2);
         }
     }
     "wasi/task-return"(0);
@@ -154,7 +154,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;
