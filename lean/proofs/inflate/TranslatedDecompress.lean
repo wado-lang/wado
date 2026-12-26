@@ -390,6 +390,141 @@ theorem member_reaches {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : O
     exact decode_whole_gzip L (fun h i hh => by simpa [CapOk, runPeak, hh] using hLc) fr hpart hw0
       (by simp [least] at hsh; omega) hds hs hFo
 
+/-- A member the spec decodes writes no more than its output. -/
+theorem decodeAt_peak {fmt : Fmt} {data : ByteArray} {t : Nat} {out : ByteArray} {t' : Nat}
+    (h : decodeAt (specFmt fmt) data t = .ok (out, t')) : runPeak fmt data t = out.size := by
+  cases fmt with
+  | Raw =>
+    simp only [specFmt, decodeAt, rawAt, inflateAt, bind, Except.bind] at h
+    rcases hR : inflateRun data t 32768 with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> simp only [hR, reduceCtorEq] at h
+    cases h
+    simp [runPeak, hR]
+  | Zlib =>
+    have hb := zlibAt_bounds h
+    have h2 : t + 2 ≤ data.size := by omega
+    by_cases hh : HdrOk data[t]!.toNat data[t + 1]!.toNat
+    · change zlibAt data t = _ at h
+      rw [zlibAt_run data t h2 hh] at h
+      rcases hR : inflateRun data (t + 2) (2 ^ (data[t]!.toNat / 16 + 8)) with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;>
+        simp only [hR, reduceCtorEq] at h
+      simp only [bind, Except.bind] at h
+      rcases hu : u32be data ((st.pos + 7) / 8) with e | v <;> simp only [hu, reduceCtorEq] at h
+      split at h
+      · cases h
+      · cases h
+        simp [runPeak, hR]
+    · exact absurd h (zlibAt_bad data t h2 hh _)
+  | Gzip =>
+    change gzipAt data t = _ at h
+    rcases hh : gzipHeader data t with e | ⟨hd, i⟩
+    · simp [gzipAt, gzipHeaderEnd_eq, hh, bind, Except.bind] at h
+    by_cases hi : i ≤ data.size
+    · rw [gzipAt_run data t hh hi] at h
+      rcases hR : inflateRun data i with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> simp only [hR, reduceCtorEq] at h
+      simp only [bind, Except.bind] at h
+      rcases hu : u32le data ((st.pos + 7) / 8) with e | v <;> simp only [hu, reduceCtorEq] at h
+      split at h
+      · cases h
+      rcases hu' : u32le data ((st.pos + 7) / 8 + 4) with e | v' <;> simp only [hu', reduceCtorEq] at h
+      split at h
+      · cases h
+      · cases h
+        simp [runPeak, hh, hR]
+    · exact absurd h (gzipAt_past data t (fun hd' i' h' => by rw [hh] at h'; cases h'; omega) _)
+
+/-! ## The spec's gzip members -/
+
+theorem starts_eq {input : Bytes} {data : ByteArray} (hr : Rep input data) (i : Nat) (hi : i + 2 < 2 ^ 31) :
+    «core:deflate/starts_gzip_member» (sliceOf input) (Int32.ofNat i) = pure (startsGzipMember data i) := by
+  have := hr.hsz
+  have := hr.h30
+  by_cases h : i + 1 < data.size
+  · wado_step [«core:deflate/starts_gzip_member», sliceOf, hr.hu, hr.hd, Nat.zero_add, startsGzipMember, h,
+      Zlib.get!_eq]
+  · wado_step [«core:deflate/starts_gzip_member», sliceOf, hr.hu, startsGzipMember, h]
+
+/-- The most output `decompress.members` holds while it decodes a member,
+reading from `i` with `fuel` and `acc` bytes of output ahead. -/
+def gzRun (data : ByteArray) (acc i : Nat) : Nat → Nat
+  | 0 => acc
+  | f + 1 =>
+    if startsGzipMember data i then
+      match gzipAt data i with
+      | .ok (more, next) => gzRun data (acc + more.size) next f
+      | .error _ => acc + runPeak .Gzip data i
+    else acc
+
+theorem gzRun_ge (data : ByteArray) : ∀ f acc i, acc ≤ gzRun data acc i f
+  | 0, _, _ => Nat.le_refl _
+  | f + 1, acc, i => by
+    simp only [gzRun]
+    split
+    · split
+      · exact Nat.le_trans (Nat.le_add_right _ _) (gzRun_ge data f _ _)
+      · exact Nat.le_add_right _ _
+    · exact Nat.le_refl _
+
+theorem gzRun_ok (data : ByteArray) (acc i f : Nat) {more : ByteArray} {next : Nat}
+    (hs : startsGzipMember data i = true) (hg : gzipAt data i = .ok (more, next)) :
+    gzRun data acc i (f + 1) = gzRun data (acc + more.size) next f := by
+  simp only [gzRun, hs, ↓reduceIte, hg]
+
+/-- A member ahead holds what came before it and what it decodes. -/
+theorem gzRun_starts (data : ByteArray) (acc i f : Nat) (hs : startsGzipMember data i = true) :
+    acc + runPeak .Gzip data i ≤ gzRun data acc i (f + 1) := by
+  rcases hg : gzipAt data i with e | ⟨more, next⟩
+  · simp only [gzRun, hs, ↓reduceIte, hg]
+    exact Nat.le_refl _
+  · rw [gzRun_ok data acc i f hs hg, decodeAt_peak (fmt := .Gzip) hg]
+    exact gzRun_ge data f _ _
+
+/-- What `decompress.members` returns holds the output it started from, and
+is as long as `gzRun` says. -/
+theorem members_grow (data : ByteArray) : ∀ f (acc : ByteArray) i out n,
+    Zlib.decompress.members data acc i f = .ok (out, n) → acc.size ≤ out.size ∧ gzRun data acc.size i f = out.size
+  | 0, acc, i, out, n, h => by
+    simp only [Zlib.decompress.members, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨Nat.le_refl _, rfl⟩
+  | f + 1, acc, i, out, n, h => by
+    rcases hs : startsGzipMember data i with _ | _
+    · simp only [Zlib.decompress.members, hs, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      refine ⟨Nat.le_refl _, ?_⟩
+      simp only [gzRun, hs, Bool.false_eq_true, ↓reduceIte]
+    · simp only [Zlib.decompress.members, hs, ↓reduceIte] at h
+      rcases hg : gzipAt data i with e | ⟨more, next⟩ <;> rw [hg] at h
+      · cases h
+      · simp only [bind, Except.bind] at h
+        obtain ⟨h1, h2⟩ := members_grow data f _ next out n h
+        rw [ByteArray.size_append] at h1 h2
+        rw [gzRun_ok data _ i f hs hg]
+        exact ⟨by omega, h2⟩
+
+/-- The members `decompress .gzip` decodes, before its check for trailing data. -/
+abbrev gzWhole (data : ByteArray) : Except Error (ByteArray × Nat) :=
+  gzipAt data 0 >>= fun (out, t) => Zlib.decompress.members data out t data.size
+
+/-- The most output there is while a gzip member decodes. -/
+def gzTail (data : ByteArray) : Nat :=
+  match gzipAt data 0 with
+  | .ok (out, t) => gzRun data out.size t data.size
+  | .error _ => runPeak .Gzip data 0
+
+theorem gzTail_peak (data : ByteArray) : runPeak .Gzip data 0 ≤ gzTail data := by
+  rcases hg : gzipAt data 0 with e | ⟨out, t⟩
+  · simp only [gzTail, hg, Nat.le_refl]
+  · simp only [gzTail, hg, decodeAt_peak (fmt := .Gzip) hg]
+    exact gzRun_ge data _ _ _
+
+theorem gzWhole_peak (data : ByteArray) (r : ByteArray × Nat) (hW : gzWhole data = .ok r) :
+    r.1.size ≤ gzTail data := by
+  rcases hg : gzipAt data 0 with e | ⟨out, t⟩ <;> simp only [gzWhole, hg, bind, Except.bind] at hW
+  · cases hW
+  · simp only [gzTail, hg]
+    rw [(members_grow data _ out t r.1 r.2 hW).2]
+    exact Nat.le_refl _
+
 /-! ## The frame `decode_whole` starts from, and the drops after it -/
 
 /-- Dropping three blocks the heap owns leaves only the blocks `E` it holds
@@ -421,6 +556,32 @@ theorem drops3 {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} 
   · exact absurd h hxP2
   · exact absurd h hx3
   · exact h
+
+/-- Dropping the table block, the output's and the input's leaves only the
+blocks `E`, the only others `OutG` lets the heap hold. -/
+theorem outG_drops3 {base s Pi mi Q : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {Fr : Mem → Prop}
+    {bytes : Arr} {out : ByteArray} {mem : Mem} (h : OutG base s pre (blks Pi mi Q) E Fr bytes out mem)
+    (hPQ : Pi ≠ Q) (F : Nat) :
+    ∃ P B, bytes.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧ bytes.«$moved» = false ∧
+      ∀ {α : Type} (v : α), ∃ mem', («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+          { ptr := Int32.ofNat Q, bytes := Int32.ofNat 5800 } >>= fun _ =>
+        «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+          { ptr := Int32.ofNat P, bytes := Int32.ofNat B } >>= fun _ =>
+        «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+          { ptr := Int32.ofNat Pi, bytes := Int32.ofNat mi } >>= fun _ => pure v) mem F = .ok (v, mem') ∧
+        ∀ x ∈ mem'.blocks, x ∈ E := by
+  obtain ⟨P, B, cap, hb, -, -, -, -, -, hmv, ⟨-, -, -, -, -, hoP, hS, hA, bs, bins, fr, -, hh, -, -⟩, -⟩ := h
+  obtain ⟨hQ, hQP⟩ := hS (Q, 5800) (by simp [blks])
+  obtain ⟨hp, hpP⟩ := hS (Pi, mi) (by simp [blks])
+  refine ⟨P, B, hb, hmv, fun v => drops3 v mem F Q 5800 P B Pi mi hh (Or.inl hQ) hoP (Or.inl hp)
+    (fun _ => fun e => hQP e.symm) (fun _ => hPQ) (fun _ => hpP) fun x hx => ?_⟩
+  rcases hA x hx with h | h | h
+  · exact .inr (.inl h)
+  · simp only [blks, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl
+    · exact .inl rfl
+    · exact .inr (.inr (.inl rfl))
+  · exact .inr (.inr (.inr h))
 
 /-- Once `whole` has made the table block at `Q` beside the input's at `p`, the
 loop's frame holds for an empty output. -/
