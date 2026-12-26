@@ -4,8 +4,8 @@
 use loam_oracle::model::{Attr, node};
 
 use super::{
-    Elements, Named, Oracle, Spec, Values, float, floats, i, int64, ints, named, one, only_operand,
-    operand, over_halves, s,
+    Elements, Named, Oracle, Spec, Values, count, float, floats, i, int64, ints, named, one,
+    only_operand, operand, over_halves, s,
 };
 
 /// A pool by 2 over 5 by 5 with `auto_pad = VALID` and `ceil_mode`: its extents are
@@ -104,9 +104,9 @@ fn convolved(
 /// does not keep: the convolution by the last of them, and the samples before
 /// each position.
 fn windowed(x: &[i64], past: &[i64], outputs: &[&str], layout: &[(&'static str, Attr)]) -> Spec {
-    let count = past[0];
+    let held = past[0];
     let axis = if layout.is_empty() { 2 } else { 1 };
-    let mut inits = vec![("N".to_string(), int64(&[], &[count - 1]))];
+    let mut inits = vec![("N".to_string(), int64(&[], &[held - 1]))];
     let mut nodes = vec![node("Gather", &["P", "N"], &["Q"], &[])];
     if outputs[0] == "Y" {
         let names = ["A", "W", "B", "Q"];
@@ -126,15 +126,15 @@ fn windowed(x: &[i64], past: &[i64], outputs: &[&str], layout: &[(&'static str, 
         inits.push(("X".into(), int64(&[1], &[axis as i64])));
         inits.push(("U".into(), int64(&[1], &[0])));
         let mut slots = Vec::new();
-        for slot in 0..count {
+        for slot in 0..held {
             let [from, to, slice, whole] = ["F", "T", "S", "K"].map(|n| format!("{n}{slot}"));
-            let start = x[axis] - (count - 1 - slot);
+            let start = x[axis] - (held - 1 - slot);
             if start > 0 {
                 inits.push((from.clone(), int64(&[1], &[start])));
                 inits.push((to.clone(), int64(&[1], &[start + 2])));
                 nodes.push(node("Slice", &["J", &from, &to, "X"], &[&slice], &[]));
             } else {
-                let zeros = vec![0.0; super::count(&past[1..])];
+                let zeros = vec![0.0; count(&past[1..])];
                 inits.push((slice.clone(), floats(&past[1..], &zeros)));
             }
             nodes.push(node("Unsqueeze", &[&slice, "U"], &[&whole], &[]));
