@@ -356,10 +356,18 @@ internal fn latent_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     return Result::Ok(());
 }
 
-/// Where the rows of each batch entry of a cache lie, whose length the run
-/// computes: "the new rows in 'key' are written at rows [seqlens_k + 1 -
+/// The row from which `sequence` new rows of a batch entry fill its cache up to
+/// row `until`: "the new rows in 'key' are written at rows [seqlens_k + 1 -
 /// sequence_length, seqlens_k + 1) of each batch entry", and a first prompt's
-/// "from row 0". A `GroupQueryAttention` appends them after the whole past
+/// "from row 0".
+internal fn first_row(body: &mut FunctionBody, until: &String, sequence: &String) -> String {
+    let zero = body.whole(0);
+    let before = body.binary(_::Sub, until, sequence);
+    return body.node(_::Where, [body.binary(_::Less, &before, &zero), zero, before], []);
+}
+
+/// Where the rows of each batch entry of a cache lie, whose length the run
+/// computes. A `GroupQueryAttention` appends them after the whole past
 /// instead. A latent row carries its rotation, so an entry's result is the same
 /// in either order once the rows that are not its own are hidden.
 struct OwnRows {
@@ -381,9 +389,7 @@ impl OwnRows {
         let total = body.binary(_::Add, &held, &sequence);
         let last = body.binary(_::Unsqueeze, &body.cast_to(*lengths, ElementKind::I64), &body.ints([1]));
         let until = body.binary(_::Add, &last, &body.whole(1));
-        let zero = body.whole(0);
-        let before = body.binary(_::Sub, &until, &sequence);
-        let first = body.node(_::Where, [body.binary(_::Less, &before, &zero), zero, before], []);
+        let first = first_row(body, &until, &sequence);
         let places = body.counted_to(0, &total);
         return OwnRows { first, until, held, total, places };
     }

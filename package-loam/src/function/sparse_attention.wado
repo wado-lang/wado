@@ -1,0 +1,296 @@
+//! Attention over a cache that reads only some of the keys before a query, and
+//! the operator that picks them, as onnxruntime's `ContribOperators.md` defines
+//! each.
+
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { first_row } from "./contrib_attention.wado";
+use { Heads, by_group, packed, scored, split, width_of } from "./heads.wado";
+use { single } from "./quantization.wado";
+use { Turn } from "./rotary.wado";
+
+/// `SparseAttention`: "Block Sparse Attention used in Phi-3-small", whose
+/// "block_row_indices and block_col_indices are the CSR representation of block
+/// mask". It "only supports unidirectional attention with cache of past key and
+/// value in linear buffers".
+internal fn sparse_attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let block = decomposed.count_attr("sparse_block_size")?;
+    let scale = decomposed.asked_scale()?;
+    let rotates = decomposed.int_attr("do_rotary")? != 0;
+    let interleaved = decomposed.int_attr("rotary_interleaved")? != 0;
+    for let index of 3..<9 {
+        decomposed.required(index)?;
+    }
+    let [q, mut k, v] = projected(decomposed, body)?;
+    fits_cache(decomposed, 3, &k)?;
+    decomposed.shaped_as(4, 3)?;
+    decomposed.spans(8, 0, [0])?;
+    // "The num_heads is divisible by num_layout, and max_blocks is
+    // max_sequence_length / sparse_block_size."
+    decomposed.ranked(5, 2)?;
+    decomposed.ranked(6, 2)?;
+    let layouts = decomposed.known_extent(5, 0)?;
+    if layouts < 1 || q.count % layouts != 0 {
+        return Result::Err(`${site}: ${layouts} layouts do not divide the ${q.count} heads`);
+    }
+    decomposed.extent_is([6, 0], &Poly::constant(layouts))?;
+    let blocks = decomposed.known_extent(5, 1)? - 1;
+    let capacity = decomposed.extent_of(3, 2)?.poly();
+    let held = `the ${capacity} keys of the cache must lie in ${blocks} blocks of ${block}`;
+    decomposed.at_most(&capacity, &Poly::constant(blocks * block), held)?;
+
+    // The longest of the entries' lengths, each of which operand 8 gives.
+    single(decomposed, body, 7)?;
+    let lengths = body.binary(_::Unsqueeze, &body.cast_to(node.inputs[8], ElementKind::I64), &body.ints([1]));
+    let sequence = body.extents(&q.tensor, 2, Option::Some(3));
+    let first = first_row(body, &lengths, &sequence);
+    let own = body.binary(_::Add, &first, &body.counted_to(0, &sequence));
+    body.computes_in(ElementKind::F32);
+    let mut turned = q;
+    if rotates {
+        let turn = Rotation {
+            tables: [9, 10],
+            start: 0,
+            interleaved,
+        };
+        turned = turn.applied(decomposed, body, &q, &own)?;
+        k = turn.applied(decomposed, body, &k, &own)?;
+    }
+    let keys = written(body, &node.inputs[3], &k, &first);
+    let values = written(body, &node.inputs[4], &v, &first);
+    body.outputs_after(&node, [keys, values]);
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+
+    let places = body.positions_along(&keys, 2, 3);
+    let of_block = body.whole(block);
+    let mut in_blocks = |table: &String, positions: &String, axis: i64| {
+        return body.node(_::Gather, [*table, body.binary(_::Div, positions, &of_block)], [int_holder("axis", axis)]);
+    };
+    // `[layouts, batch, sequence, keys]`.
+    let by_query = in_blocks(&block_mask(decomposed, body, blocks), &own, 1);
+    let mut in_layout = in_blocks(&by_query, &places, 3);
+    if layouts > 1 {
+        // "Different layouts are used cyclically."
+        let of_heads: List<i64> = (0..<q.count).into_iter().map(|h| h % layouts).collect();
+        in_layout = body.binary(_::Gather, &in_layout, &body.ints(of_heads));
+    }
+    let reads = body.folded(_::And, [
+        body.permuted(&in_layout, [1, 0, 2, 3]),
+        body.binary(_::LessOrEqual, &places, &body.binary(_::Unsqueeze, &own, &body.ints([1, 3]))),
+        body.binary(_::Less, &places, &body.binary(_::Unsqueeze, &lengths, &body.ints([2, 3]))),
+    ]);
+    let k = Heads { ..k, tensor: keys };
+    let v = Heads { ..v, tensor: values };
+    let y = Reading { q: turned, k, v, reads, sink: null }.read(body, scale);
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// Whether each block of keys takes part for each block of queries, `[layouts,
+/// blocks, blocks]`, of the rows and the columns operands 5 and 6 list. "The
+/// block_col_indices might contain paddings at the right side."
+fn block_mask(decomposed: &Decomposed, body: &mut FunctionBody, blocks: i64) -> String {
+    let mut whole = |index: i32| body.cast_to(decomposed.node.inputs[index], ElementKind::I64);
+    let [bounds, columns] = [
+        whole(5),
+        whole(6),
+    ];
+    let ends = body.binary(_::Unsqueeze, &body.sliced(&bounds, 1, 1, i64::MAX), &body.ints([1]));
+    let passed = body.binary(_::LessOrEqual, &ends, &body.positions_along(&columns, 1, 3));
+    let row = body.reduced_away(_::ReduceSum, &body.cast_to(passed, ElementKind::I64), [2]);
+    let is_block = body.binary(_::Less, &row, &body.whole(blocks));
+    let zero = body.whole(0);
+    let mut kept = |at: &String| body.node(_::Where, [is_block, *at, zero], []);
+    let coordinates: List<String> = [
+        body.positions_along(&columns, 0, 2),
+        kept(&row),
+        kept(&columns),
+    ];
+    let blank = body.binary(_::Expand, &zero, &body.joined([
+        body.extents(&columns, 0, Option::Some(1)),
+        body.ints([blocks, blocks]),
+    ]));
+    let marks = body.scattered_at(
+        decomposed,
+        &blank,
+        coordinates,
+        [],
+        &body.cast_to(is_block, ElementKind::I64),
+        "add",
+    );
+    return body.binary(_::Less, &zero, &marks);
+}
+
+/// The queries, the keys and the values of the first three operands, `[batch,
+/// sequence, heads * head_size]` each, or beside each other in the first alone.
+/// The attributes count the heads, of which each of the keys' serves a group of
+/// the queries'.
+fn projected(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[Heads, Heads, Heads], String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let count = decomposed.count_attr("num_heads")?;
+    let groups = decomposed.count_attr("kv_num_heads")?;
+    if count % groups != 0 {
+        return Result::Err(`${site}: ${groups} key heads do not divide the ${count} query heads`);
+    }
+    if node.has_operand(1) != node.has_operand(2) {
+        return Result::Err(`${site}: is given one of key and value, which go together`);
+    }
+    decomposed.ranked(0, 3)?;
+    let given = node.inputs[0];
+    let hidden = decomposed.known_extent(0, 2)?;
+    if !node.has_operand(1) {
+        let width = width_of(decomposed, &given, hidden, count + 2 * groups)?;
+        let mut start = 0 as i64;
+        let mut next = |heads: i64| {
+            let rows = body.sliced(&given, 2, start, start + heads * width);
+            start += heads * width;
+            return split(decomposed, body, &rows, heads * width, heads);
+        };
+        return Result::Ok([
+            next(count)?,
+            next(groups)?,
+            next(groups)?,
+        ]);
+    }
+    let q = split(decomposed, body, &given, hidden, count)?;
+    let mut one = |index: i32| -> Result<Heads, String> {
+        decomposed.ranked(index, 3)?;
+        decomposed.fitted([index, 0], [0, 0], _::Equal)?;
+        decomposed.fitted([index, 1], [0, 1], _::Equal)?;
+        decomposed.extent_is([index, 2], &Poly::constant(groups * q.width))?;
+        return split(decomposed, body, &node.inputs[index], groups * q.width, groups);
+    };
+    return Result::Ok([
+        q,
+        one(1)?,
+        one(2)?,
+    ]);
+}
+
+/// Owes that operand `index` holds the rows of the heads `heads` has, for the
+/// batch of operand 0, `[batch, heads, length, head_size]`.
+fn fits_cache(decomposed: &mut Decomposed, index: i32, heads: &Heads) -> Result<(), String> {
+    decomposed.ranked(index, 4)?;
+    decomposed.fitted([index, 0], [0, 0], _::Equal)?;
+    decomposed.extent_is([index, 1], &Poly::constant(heads.count))?;
+    return decomposed.extent_is([index, 3], &Poly::constant(heads.width));
+}
+
+/// `cache`, `[batch, heads, length, head_size]`, with the rows of `heads` written
+/// from `first` on, a position for each batch entry or one for all, `[batch, 1]`.
+/// They take the element of the cache.
+fn written(body: &mut FunctionBody, cache: &String, heads: &Heads, first: &String) -> String {
+    let rows = body.binary(_::CastLike, &heads.tensor, cache);
+    let extent = body.extent(&rows, 2);
+    let places = body.counted_to(0, &body.extents(cache, 2, Option::Some(3)));
+    let place = body.binary(_::Sub, &places, first);
+    let is_new = body.binary(
+        _::And,
+        &body.binary(_::LessOrEqual, &body.whole(0), &place),
+        &body.binary(_::Less, &place, &extent),
+    );
+    let read = body.gathered_at(
+        &rows,
+        [
+            body.positions_along(&rows, 0, 3),
+            body.positions_along(&rows, 1, 3),
+            body.binary(_::Unsqueeze, &body.held_within(&place, &extent), &body.ints([1])),
+        ],
+        [],
+    );
+    return body.node(_::Where, [body.binary(_::Unsqueeze, &is_new, &body.ints([1, 3])), read, *cache], []);
+}
+
+/// The rotation of the heads of a query and a key by two operands, "cos cache"
+/// and "sin cache", `[positions, pairs]`, from element `start` of a head on.
+struct Rotation {
+    tables: [i32, i32],
+    start: i64,
+    interleaved: bool,
+}
+
+impl Rotation {
+    /// `heads`, each row turned to its place among `positions`, `[batch,
+    /// sequence]`, in f32.
+    fn applied(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        heads: &Heads,
+        positions: &String,
+    ) -> Result<Heads, String> {
+        let [cos, sin] = self.tables;
+        let site = decomposed.node.site();
+        for let table of [cos, sin] as List<i32> {
+            decomposed.required(table)?;
+            decomposed.ranked(table, 2)?;
+        }
+        decomposed.fitted([sin, 1], [cos, 1], _::Equal)?;
+        let count = 2 * decomposed.known_extent(cos, 1)?;
+        if self.start < 0 || self.start + count > heads.width {
+            return Result::Err(
+                `${site}: turns ${count} elements from ${self.start} of a head of ${heads.width}`,
+            );
+        }
+        let mut by = |table: i32| {
+            let rows = body.looked_up(&decomposed.node.inputs[table], positions);
+            return body.binary(_::Unsqueeze, &rows, &body.ints([1]));
+        };
+        let waves = [
+            by(cos),
+            by(sin),
+        ];
+        let turn = Turn { start: self.start, count, width: heads.width, interleaved: self.interleaved };
+        return Result::Ok(Heads { ..*heads, tensor: turn.applied(body, &body.cast(heads.tensor), waves) });
+    }
+}
+
+/// An attention whose queries read the keys `reads` says.
+struct Reading {
+    q: Heads,
+    k: Heads,
+    v: Heads,
+    /// Whether each query reads each key, broadcast against `[batch, heads,
+    /// sequence, keys]`.
+    reads: String,
+    /// The logit of each head that "participates in the shared softmax
+    /// denominator" and "has no value vector", `[heads]`.
+    sink: Option<String>,
+}
+
+impl Reading {
+    /// The values each query reads, `[batch, sequence, heads * head_size]`, in
+    /// f32. "A row with no entries and no sink produces zero output."
+    fn read(&self, body: &mut FunctionBody, scale: Option<f32>) -> String {
+        let { q, k, v, .. } = *self;
+        let none = body.constant(f32::NEG_INFINITY);
+        let mut scores = body.node(_::Where, [self.reads, scored(body, &q, &k, scale), none], []);
+        let mut values = body.cast(v.tensor);
+        if let Some(sink) = &self.sink {
+            let column = body.binary(_::Unsqueeze, &body.cast(*sink), &body.ints([1, 2]));
+            let of_rows = body.joined([
+                body.extents(&q.tensor, 0, Option::Some(3)),
+                body.ints([1]),
+            ]);
+            let logits = body.binary(_::Expand, &column, &of_rows);
+            scores = body.node(_::Concat, [scores, logits], [int_holder("axis", 3)]);
+            let of_values = body.joined([
+                body.extents(&values, 0, Option::Some(2)),
+                body.ints([1, v.width]),
+            ]);
+            let nothing = body.binary(_::Expand, &body.constant(0.0), &of_values);
+            values = body.node(_::Concat, [values, nothing], [int_holder("axis", 2)]);
+        }
+        let softened = body.node(_::Softmax, [scores], [int_holder("axis", -1)]);
+        let barred = body.binary(_::Equal, &scores, &none);
+        let chances = body.node(_::Where, [barred, body.constant(0.0), softened], []);
+        let y = by_group(body, &Heads { ..q, tensor: chances }, k.count, &values);
+        return packed(body, &Heads { tensor: y, count: q.count, width: v.width });
+    }
+}

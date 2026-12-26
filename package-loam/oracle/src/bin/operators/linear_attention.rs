@@ -57,7 +57,7 @@ fn operands(heads: [i64; 3], given: &str) -> Given {
 
 /// Floats of at most a half, from the `from`th on, so that no two operands of a
 /// case hold the same.
-fn apart(dims: &[i64], from: usize) -> T {
+pub(super) fn apart(dims: &[i64], from: usize) -> T {
     let all = halves(from + count(dims));
     let values: Vec<f64> = all[from..].iter().map(|v| v / 6.0).collect();
     floats(dims, &values)

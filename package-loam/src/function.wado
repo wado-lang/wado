@@ -165,6 +165,7 @@ use {
 use { scan } from "./function/scan.wado";
 use { merged_selections } from "./function/selection.wado";
 use { cosine_window, dft, mel_weight_matrix, rfft, stft } from "./function/signal.wado";
+use { sparse_attention } from "./function/sparse_attention.wado";
 use {
     average_pool,
     causal_conv_with_state,
@@ -346,6 +347,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Scatter, needed: 3, stretched: [], write: scatter_elements },
     Function { op: _::TensorScatter, needed: 2, stretched: [], write: tensor_scatter },
     Function { op: _::TopK, needed: 1, stretched: [], write: top_k },
+    Function { op: _::ComMicrosoftSparseAttention, needed: 1, stretched: [], write: sparse_attention },
     Function { op: _::ReverseSequence, needed: 2, stretched: [], write: reverse_sequence },
     Function { op: _::CenterCropPad, needed: 2, stretched: [], write: center_crop_pad },
     Function { op: _::OneHot, needed: 3, stretched: [], write: one_hot },

@@ -1,0 +1,41 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/sparse_attention.wado";
+
+test "SparseAttention, whose heads take two layouts in turn" {
+    agrees_on_cpu::<cases::SparseAttentionCase>();
+}
+
+test "SparseAttention after the tokens of a cache" {
+    agrees_on_cpu::<cases::SparseAttentionCachedCase>();
+}
+
+test "SparseAttention writes its turned keys into the cache" {
+    agrees_on_cpu::<cases::SparseAttentionPresentKeyCase>();
+}
+
+test "SparseAttention writes its values into the cache" {
+    agrees_on_cpu::<cases::SparseAttentionPresentValueCase>();
+}
+
+test "SparseAttention, its queries and keys turned" {
+    agrees_on_cpu::<cases::SparseAttentionRotaryCase>();
+}
+
+test "SparseAttention of a query that holds the key and the value, scaled" {
+    agrees_on_cpu::<cases::SparseAttentionPackedCase>();
+}
+
+test "SparseAttention of entries of two lengths" {
+    agrees_on_cpu::<cases::SparseAttentionLengthsCase>();
+}
+
+test "SparseAttention of one token after entries of two lengths" {
+    agrees_on_cpu::<cases::SparseAttentionLengthsNextCase>();
+}
+
+test "SparseAttention writes the last rows of each of two lengths" {
+    agrees_on_cpu::<cases::SparseAttentionLengthsPresentKeyCase>();
+}

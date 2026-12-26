@@ -1,0 +1,378 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use SparseAttentionGraph from "../SparseAttention.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionCase {
+}
+
+impl OperatorCase for SparseAttentionCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttention.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionGraph::Model::new(SparseAttentionGraph::Params::embedded(backend));
+        return Computed::floats(SparseAttentionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionGraph::Params::embedded(cpu);
+        let output = SparseAttentionGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionCachedGraph from "../SparseAttentionCached.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionCachedCase {
+}
+
+impl OperatorCase for SparseAttentionCachedCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionCached.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionCachedGraph::Model::new(SparseAttentionCachedGraph::Params::embedded(backend));
+        return Computed::floats(SparseAttentionCachedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionCachedGraph::Params::embedded(cpu);
+        let output = SparseAttentionCachedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionPresentKeyGraph from "../SparseAttentionPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionPresentKeyCase {
+}
+
+impl OperatorCase for SparseAttentionPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionPresentKeyGraph::Model::new(SparseAttentionPresentKeyGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(SparseAttentionPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionPresentKeyGraph::Params::embedded(cpu);
+        let output = SparseAttentionPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionPresentValueGraph from "../SparseAttentionPresentValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionPresentValueCase {
+}
+
+impl OperatorCase for SparseAttentionPresentValueCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionPresentValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionPresentValueGraph::Model::new(SparseAttentionPresentValueGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(SparseAttentionPresentValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionPresentValueGraph::Params::embedded(cpu);
+        let output = SparseAttentionPresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionRotaryGraph from "../SparseAttentionRotary.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionRotaryCase {
+}
+
+impl OperatorCase for SparseAttentionRotaryCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionRotary.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionRotaryGraph::Model::new(SparseAttentionRotaryGraph::Params::embedded(backend));
+        return Computed::floats(SparseAttentionRotaryGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionRotaryGraph::Params::embedded(cpu);
+        let output = SparseAttentionRotaryGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionPackedGraph from "../SparseAttentionPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionPackedCase {
+}
+
+impl OperatorCase for SparseAttentionPackedCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionPackedGraph::Model::new(SparseAttentionPackedGraph::Params::embedded(backend));
+        return Computed::floats(SparseAttentionPackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionPackedGraph::Params::embedded(cpu);
+        let output = SparseAttentionPackedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionLengthsGraph from "../SparseAttentionLengths.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionLengthsCase {
+}
+
+impl OperatorCase for SparseAttentionLengthsCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionLengths.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionLengthsGraph::Model::new(SparseAttentionLengthsGraph::Params::embedded(backend));
+        return Computed::floats(SparseAttentionLengthsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionLengthsGraph::Params::embedded(cpu);
+        let output = SparseAttentionLengthsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionLengthsNextGraph from "../SparseAttentionLengthsNext.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionLengthsNextCase {
+}
+
+impl OperatorCase for SparseAttentionLengthsNextCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionLengthsNext.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionLengthsNextGraph::Model::new(SparseAttentionLengthsNextGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(SparseAttentionLengthsNextGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionLengthsNextGraph::Params::embedded(cpu);
+        let output = SparseAttentionLengthsNextGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionLengthsPresentKeyGraph from "../SparseAttentionLengthsPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionLengthsPresentKeyCase {
+}
+
+impl OperatorCase for SparseAttentionLengthsPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionLengthsPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionLengthsPresentKeyGraph::Model::new(
+            SparseAttentionLengthsPresentKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparseAttentionLengthsPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionLengthsPresentKeyGraph::Params::embedded(cpu);
+        let output = SparseAttentionLengthsPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
