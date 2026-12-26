@@ -647,4 +647,97 @@ theorem stage_head (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = I
 
 end
 
+/-! ## The spec's optional fields -/
+
+theorem extra_on (data : ByteArray) (p : Nat) (h : p + 2 ≤ data.size) :
+    extraField data true p = .ok (some (data.extract (p + 2) (p + 2 + lev data p 2)), p + 2 + lev data p 2) := by
+  simp [extraField, byteAt, show p < data.size by omega, show p + 1 < data.size by omega, bind, Except.bind, pure,
+    Except.pure, lev_two]
+
+theorem extra_short (data : ByteArray) (p : Nat) (h : data.size < p + 2) (x) : extraField data true p ≠ .ok x := by
+  by_cases h0 : p < data.size
+  · simp [extraField, byteAt, h0, show ¬ p + 1 < data.size by omega, bind, Except.bind]
+  · simp [extraField, byteAt, h0, bind, Except.bind]
+
+theorem skip_go_lt (data : ByteArray) : ∀ fuel i j, skipZeroTerminated.go data i fuel = .ok j → i < j := by
+  intro fuel
+  induction fuel with
+  | zero => intro i j h; cases h
+  | succ n ih =>
+    intro i j h
+    simp only [skipZeroTerminated.go, byteAt] at h
+    split at h
+    · simp only [bind, Except.bind] at h
+      split at h
+      · cases h; omega
+      · have := ih _ _ h; omega
+    · cases h
+
+theorem zt_le (data : ByteArray) (on : Bool) (p : Nat) {v j} (h : zeroTerminated data on p = .ok (v, j)) : p ≤ j := by
+  cases on
+  · simp only [zeroTerminated, Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
+      Prod.mk.injEq] at h
+    omega
+  · simp only [zeroTerminated, ↓reduceIte, bind, Except.bind] at h
+    rcases hs : skipZeroTerminated data p with _ | j' <;> simp only [hs] at h
+    · cases h
+    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      have := skip_go_lt data _ _ _ hs
+      omega
+
+/-- FNAME or FCOMMENT from `p`, where the first zero byte from there is `k`. -/
+theorem zt_on (data : ByteArray) {p k : Nat} (hpk : p ≤ k) (hk : k ≤ data.size)
+    (hz : ∀ i, p ≤ i → i < k → data[i]!.toNat ≠ 0) (hend : k < data.size → data[k]!.toNat = 0) :
+    (k < data.size → zeroTerminated data true p = .ok (some (data.extract p k), k + 1)) ∧
+      (k = data.size → ∀ x, zeroTerminated data true p ≠ .ok x) := by
+  obtain ⟨h1, h2⟩ := skip_eq data p k hpk hk hz hend
+  refine ⟨fun hlt => ?_, fun heq x => ?_⟩
+  · simp [zeroTerminated, h1 hlt, bind, Except.bind, pure, Except.pure]
+  · obtain ⟨e, he⟩ := h2 heq
+    simp [zeroTerminated, he, bind, Except.bind]
+
+theorem zt_past (data : ByteArray) {p : Nat} (hp : data.size < p) (x) : zeroTerminated data true p ≠ .ok x := by
+  simp [zeroTerminated, skipZeroTerminated, skipZeroTerminated.go, byteAt, show ¬ p < data.size by omega,
+    bind, Except.bind]
+
+/-- The spec's fields from FNAME on, from `p`. -/
+def fromName (data : ByteArray) (flg p : Nat) : Except Error (Option ByteArray × Option ByteArray × Nat) := do
+  let name ← zeroTerminated data (flg &&& 0x08 != 0) p
+  let comment ← zeroTerminated data (flg &&& 0x10 != 0) name.2
+  return (name.1, comment.1, if flg &&& 0x02 != 0 then comment.2 + 2 else comment.2)
+
+theorem gzipHeader_eq (data : ByteArray) (t : Nat) : gzipHeader data t = do
+    let flg ← gzipFlags data t
+    let extra ← extraField data (flg &&& 0x04 != 0) (t + 10)
+    let r ← fromName data flg extra.2
+    let h : GzipHeader :=
+      { text := flg &&& 0x01 != 0, hcrc := flg &&& 0x02 != 0, mtime := le32At data (t + 4),
+        os := (data.get! (t + 9)).toNat, extra := extra.1, name := r.1, comment := r.2.1 }
+    return (h, r.2.2) := by
+  simp only [gzipHeader, fromName, bind, Except.bind]
+  rcases gzipFlags data t with _ | flg
+  · rfl
+  dsimp only
+  rcases extraField data (flg &&& 4 != 0) (t + 10) with _ | ⟨e, i⟩
+  · rfl
+  dsimp only
+  rcases zeroTerminated data (flg &&& 8 != 0) i with _ | ⟨n, j⟩
+  · rfl
+  dsimp only
+  rcases zeroTerminated data (flg &&& 16 != 0) j with _ | ⟨c, k⟩ <;> rfl
+
+theorem fromName_ge (data : ByteArray) (flg p : Nat) {r} (h : fromName data flg p = .ok r) : p ≤ r.2.2 := by
+  simp only [fromName, bind, Except.bind] at h
+  rcases h1 : zeroTerminated data (flg &&& 0x08 != 0) p with _ | ⟨n, j⟩ <;> rw [h1] at h
+  · cases h
+  dsimp only at h
+  rcases h2 : zeroTerminated data (flg &&& 0x10 != 0) j with _ | ⟨c, k⟩ <;> rw [h2] at h
+  · cases h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  have := zt_le data _ _ h1
+  have := zt_le data _ _ h2
+  dsimp only
+  split <;> omega
+
 end TranslatedInflateGzip
