@@ -52,7 +52,7 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
     if node.has_operand(2) {
         decomposed.ranked(2, 1)?;
         decomposed.fitted([2, 0], [0, 1], _::Equal)?;
-        weight = Option::Some(body.binary(_::Gather, &body.cast(node.inputs[2]), &class));
+        weight = Option::Some(body.looked_up(&node.inputs[2], &class));
     }
     let mut coordinates: List<String> = [];
     for let i of 0..<rank - 1 {

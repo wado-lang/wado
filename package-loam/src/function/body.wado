@@ -145,6 +145,16 @@ impl Decomposed {
         return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(&|reason| `${site}: ${reason}`);
     }
 
+    /// The extent of axis `axis` of operand `index`, which the build must know.
+    internal fn known_extent(&self, index: i32, axis: i32) -> Result<i64, String> {
+        return self.extents_of(index)?[axis]
+            .poly()
+            .as_constant()
+            .ok_or(
+                `${self.node.site()}: only the run knows axis ${axis} of ${self.node.inputs[index]}, and the build reads it`,
+            );
+    }
+
     /// The axis attribute `name` gives, of `rank`, a negative one counted from
     /// the end.
     internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
@@ -227,6 +237,11 @@ impl Decomposed {
 
     internal fn float_attr(&mut self, name: String) -> Result<f32, String> {
         return self.noted(name, self.node.float_attr(name));
+    }
+
+    /// `Node::asked_scale`.
+    internal fn asked_scale(&mut self) -> Result<Option<f32>, String> {
+        return self.noted("scale", self.node.asked_scale());
     }
 
     internal fn ints_attr(&mut self, name: String) -> Result<List<i64>, String> {
@@ -855,6 +870,12 @@ impl FunctionBody {
     /// `given` in `element`.
     internal fn cast_to(&mut self, given: String, element: ElementKind) -> String {
         return self.node(_::Cast, [given], [int_holder("to", element.number())]);
+    }
+
+    /// The rows of `table` that `indices` name, in the element the body computes
+    /// in. Only the rows read are cast, since a table may hold many more.
+    internal fn looked_up(&mut self, table: &String, indices: &String) -> String {
+        return self.cast(self.binary(_::Gather, table, indices));
     }
 
     /// Operand `index` in the element the body then computes in.

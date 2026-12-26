@@ -147,6 +147,9 @@ pub(crate) trait TestReporter: Send + Sync {
     /// `path` went as `tally` says before, and nothing it read has changed, so
     /// it neither compiles nor runs.
     fn on_cached(&self, path: &str, tally: Tally);
+    /// `path` has no `test` block, and the compile of a file importing it
+    /// answers for it.
+    fn on_imported(&self, path: &str);
     fn on_package_done(&self, args: PackageDoneArgs);
     fn on_run_done(&self, grand: &PackageTotals, multi_pkg: bool, wall: Duration);
     /// The last output of the run, after every summary.
@@ -232,6 +235,10 @@ impl TestReporter for VerboseReporter {
 
     fn on_cached(&self, path: &str, tally: Tally) {
         println!("[{}] Cached {path} ({})", self.elapsed(), tally.describe());
+    }
+
+    fn on_imported(&self, path: &str) {
+        println!("[{}] Imported {path}", self.elapsed());
     }
 
     fn on_package_done(&self, args: PackageDoneArgs) {
@@ -518,6 +525,10 @@ impl TestReporter for HeartbeatReporter {
         state
             .todo_pending
             .fetch_add(tally.todo_pending, Ordering::Relaxed);
+    }
+
+    fn on_imported(&self, _path: &str) {
+        // The final summary counts it.
     }
 
     fn on_package_done(&self, _args: PackageDoneArgs) {
@@ -844,6 +855,12 @@ impl TestReporter for TapReporter {
     fn on_cached(&self, path: &str, tally: Tally) {
         self.doc()
             .register_standalone(format!("ok - {path} # SKIP cached: {}", tally.describe()));
+    }
+
+    fn on_imported(&self, path: &str) {
+        self.doc().register_standalone(format!(
+            "ok - {path} # SKIP no test blocks; compiled with a file that imports it"
+        ));
     }
 
     fn on_package_done(&self, _args: PackageDoneArgs) {
