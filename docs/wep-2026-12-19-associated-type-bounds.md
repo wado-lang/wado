@@ -79,20 +79,6 @@ report against a `where` clause.
 The bound adds to `Assoc`'s declared bounds and never removes one. A subtrait
 narrows its supertrait's associated type this way, and does not redeclare it.
 
-### A pinned parameter has the associated type's bounds
-
-`H: Holder<Item = A>` says that `A` and `H::Item` are one type, so what holds of
-one holds of the other. `A` has the bounds the trait declares on `Item`, and
-those a bound in scope asks of `Item`, as in `H: Holder<Item = A, Item: Mark>`.
-Without this, pinning a projection would take away methods the projection has.
-
-Rust has half of it. It reads `Item: Mark` in a bound as `A: Mark`, and drops
-the bound the trait declares: under `trait Holder { type Item: Mark; }`, the
-method `h.get().mark()` compiles for `H: Holder` and not for
-`H: Holder<Item = A>`, where the writer repeats `A: Mark`. Taking both halves
-means that removing a bound from an associated type's declaration can break a
-body that pins the type. It can already break one that does not.
-
 ### Affinity: a mark where a type is introduced
 
 A type's affinity is said where the type is introduced: on a type parameter, on
@@ -196,17 +182,16 @@ settle `K`, which a type implementing `Holder` twice leaves to a turbofish.
   and implied in each of the three positions. Done when e2e fixtures state each
   position, an impl that fails the bound, and a body that relies on the implied
   bound. The rule is in `docs/spec-traits.md`.
-- [ ] A parameter a pin names has the associated type's bounds. Done when e2e
-  fixtures state a body relying on a bound the trait declares and on one a bound
-  asks, through a method call and through a call that owes the bound, and the
-  note in `docs/spec-traits.md` is gone.
 
 ## Known gaps
 
-- A pin to a type built over a parameter, `H: Holder<Item = List<A>>`, equates
-  the two as well. What the associated type's bounds then say of `List<A>` in
-  the body is not settled. An impl may answer for `List<A>` too, and it may say
-  more than the bound, such as what `List<A>`'s own associated types are, or ask
-  something of `A` the body does not know. Today only the impl answers, so
-  under `type Item: Mark` and `impl<T: Mark> Mark for List<T>` the body cannot
-  call `mark` on the item without writing `A: Mark`.
+- What an associated type's bounds say of the type it is pinned to is not
+  settled. Under `type Item: Mark`, the body of `H: Holder` calls `mark` on an
+  `H::Item`, and the body of `H: Holder<Item = A>` cannot without writing
+  `A: Mark`. A bound that asks it at the use, `H: Holder<Item = A, Item: Mark>`,
+  does not help. Rust takes the bound asked at the use and drops the declared
+  one.
+- The same is open for a pin to a type built over a parameter,
+  `H: Holder<Item = List<A>>`. There an impl may answer for `List<A>` as well.
+  It may say more than the bound, such as what `List<A>`'s own associated types
+  are, or ask something of `A` the body does not know.
