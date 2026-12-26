@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798243000073,
+  "lastUpdate": 1798244135467,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101081,6 +101081,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/88652a58b709ae6ed9e31c9e6c6792be08589afe"
         },
         "date": 1798242998934,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b06b694cdd45dc6a7041a7aa4a537def4deb1906",
+          "message": "Merge pull request #3259 from wado-lang/loam-windows\n\nfeat(loam): compile every pool with one output, ConvTranspose, MaxUnpool and Col2Im",
+          "timestamp": "2026-12-26T08:57:01+09:00",
+          "tree_id": "d35221ae630dbd72732f6710652ba9056857729e",
+          "url": "https://github.com/wado-lang/wado/commit/b06b694cdd45dc6a7041a7aa4a537def4deb1906"
+        },
+        "date": 1798244134533,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
