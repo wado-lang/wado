@@ -2,13 +2,15 @@
 //! the operator that picks them, as onnxruntime's `ContribOperators.md` defines
 //! each.
 
-use { Poly } from "../poly.wado";
+use { Poly, owe_equal } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { first_row } from "./contrib_attention.wado";
 use { Heads, by_group, packed, scored, split, width_of } from "./heads.wado";
-use { single } from "./quantization.wado";
+use { rms_scaled } from "./normalization.wado";
+use { quantized, single } from "./quantization.wado";
 use { Turn } from "./rotary.wado";
+use { marked } from "./selection.wado";
 
 /// `SparseAttention`: "Block Sparse Attention used in Phi-3-small", whose
 /// "block_row_indices and block_col_indices are the CSR representation of block
@@ -89,6 +91,237 @@ internal fn sparse_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     let y = Reading { q: turned, k, v, reads, sink: null }.read(body, scale);
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
+}
+
+/// `DynamicSparseAttention`: "Model-neutral sparse grouped-query attention with
+/// a contiguous main KV cache", which reads the entries `selected_indices` gives
+/// each query. "The operator never computes selection scores or TopK indices."
+internal fn dynamic_sparse_attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    if node.has_operand(17) || node.has_output(3) {
+        return Result::Err(`${site}: the validation of committed_length and validation_status is not compiled`);
+    }
+    let window = local_window(decomposed)?;
+    let shared = decomposed.int_attr("auxiliary_kv_shared")? != 0;
+    let to_bf16 = decomposed.int_attr("output_bf16")? != 0;
+    if to_bf16 && decomposed.element_of(0)? != ElementKind::F16 {
+        return Result::Err(`${site}: output_bf16 rounds the result of a float16 query alone`);
+    }
+    // Its default is not documented, and only a norm reads it.
+    decomposed.attr("qk_norm_epsilon");
+    let smooths = decomposed.int_attr("smooth_softmax")? != 0;
+    let scale = decomposed.asked_scale()?;
+    let rotates = decomposed.int_attr("do_rotary")? != 0;
+    let turn = Rotation {
+        tables: [11, 12],
+        start: decomposed.int_attr("rotary_offset")?,
+        interleaved: decomposed.int_attr("rotary_interleaved")? != 0,
+    };
+    if turn.start % 8 != 0 {
+        return Result::Err(`${site}: rotary_offset ${turn.start} is no multiple of 8`);
+    }
+    for let index of 7..<11 {
+        decomposed.required(index)?;
+    }
+    let [mut q, mut k, v] = projected(decomposed, body)?;
+    decomposed.spans(9, 0, [0])?;
+    let lengths = body.binary(_::Add, &body.cast_to(node.inputs[9], ElementKind::I64), &body.whole(1));
+    let sequence = body.extents(&q.tensor, 2, Option::Some(3));
+    let first = first_row(body, &body.binary(_::Unsqueeze, &lengths, &body.ints([1])), &sequence);
+    let own = body.binary(_::Add, &first, &body.counted_to(0, &sequence));
+
+    body.computes_in(ElementKind::F32);
+    q = normalized_heads(decomposed, body, q, 14)?;
+    k = normalized_heads(decomposed, body, k, 15)?;
+    if rotates {
+        let mut positions = own;
+        if node.has_operand(13) {
+            decomposed.spans(13, 0, [0, 1])?;
+            positions = node.inputs[13];
+        }
+        q = turn.applied(decomposed, body, &q, &positions)?;
+        k = turn.applied(decomposed, body, &k, &positions)?;
+    }
+    let keys = MainCache::of(decomposed, body, 3, &k, &first)?;
+    let values = MainCache::of(decomposed, body, 4, &v, &first)?;
+    body.outputs_after(&node, [keys.present, values.present]);
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+
+    let mut sources = [keys.rows, values.rows] as List<String>;
+    let mut reads = "";
+    if let Some(length) = window {
+        let auxiliary = decomposed.required(5)?;
+        fits_cache(decomposed, 5, &k)?;
+        if node.has_operand(6) {
+            decomposed.shaped_as(6, 5)?;
+        } else if !shared {
+            return Result::Err(`${site}: is given no auxiliary_value, and auxiliary_kv_shared is 0`);
+        }
+        let also = [auxiliary, if node.has_operand(6) { node.inputs[6] } else { auxiliary }] as List<String>;
+        for let mut i = 0; i < 2; i += 1 {
+            sources[i] = body.node(_::Concat, [sources[i], body.cast(also[i])], [int_holder("axis", 2)]);
+        }
+        let places = body.positions_along(&keys.rows, 2, 3);
+        let at = body.binary(_::Unsqueeze, &own, &body.ints([1, 3]));
+        let is_local = body.binary(
+            _::And,
+            &body.binary(_::LessOrEqual, &places, &at),
+            &body.binary(_::Less, &body.binary(_::Sub, &at, &body.whole(length)), &places),
+        );
+        let is_selected = selected(decomposed, body, &q, &auxiliary)?;
+        reads = body.node(_::Concat, [is_local, is_selected], [int_holder("axis", 3)]);
+    } else {
+        reads = selected(decomposed, body, &q, &keys.rows)?;
+    }
+    let mut sink: Option<String> = if smooths { Option::Some(body.constant(0.0)) } else { null };
+    if node.has_operand(16) {
+        decomposed.lists(16, q.count)?;
+        sink = Option::Some(body.binary(_::Unsqueeze, &body.cast(node.inputs[16]), &body.ints([1, 2])));
+    }
+    let reading = Reading {
+        q,
+        k: Heads { ..k, tensor: sources[0] },
+        v: Heads { ..v, tensor: sources[1] },
+        reads,
+        sink,
+    };
+    let y = reading.read(body, scale);
+    body.output(
+        if to_bf16 { body.cast_to(y, ElementKind::BF16) } else { body.binary(_::CastLike, &y, &node.inputs[0]) },
+        &node,
+    );
+    return Result::Ok(());
+}
+
+/// How many of the main cache's last entries a query reads beside the selected
+/// auxiliary ones, or none where it reads the selected main ones alone: the two
+/// "supported mode/source combinations".
+fn local_window(decomposed: &mut Decomposed) -> Result<Option<i64>, String> {
+    let site = decomposed.node.site();
+    let mode = decomposed.string_attr("attention_mode")?;
+    let source = decomposed.string_attr("selected_kv_source")?;
+    decomposed.attr("local_window_size");
+    if decomposed.int_attr("is_causal")? != 1 {
+        return Result::Err(`${site}: is_causal must be 1`);
+    }
+    if mode == "selected_only" && source == "main" {
+        return Result::Ok(null);
+    }
+    if mode != "local_plus_selected" || source != "auxiliary" {
+        return Result::Err(`${site}: attention_mode ${mode} does not read the selected_kv_source ${source}`);
+    }
+    return Result::Ok(Option::Some(decomposed.count_attr("local_window_size")?));
+}
+
+/// `heads` normalized by the root of their mean square and scaled by operand
+/// `index`, `[head_size]`, where the node has it.
+fn normalized_heads(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    heads: Heads,
+    index: i32,
+) -> Result<Heads, String> {
+    if !decomposed.node.has_operand(index) {
+        return Result::Ok(heads);
+    }
+    let epsilon = decomposed.float_attr("qk_norm_epsilon")?;
+    decomposed.lists(index, heads.width)?;
+    let weight = body.cast(decomposed.node.inputs[index]);
+    let tensor = rms_scaled(body, &body.cast(heads.tensor), &body.ints([-1]), epsilon, &weight);
+    return Result::Ok(Heads { ..heads, tensor });
+}
+
+/// Whether each query of `q` reads each position along axis 2 of `source`,
+/// `[batch, 1, sequence, positions]`: "The first `selected_counts[q]` entries in
+/// each selected-index row are valid; remaining entries must be -1."
+fn selected(decomposed: &mut Decomposed, body: &mut FunctionBody, q: &Heads, source: &String) -> Result<String, String> {
+    let node = decomposed.node;
+    decomposed.ranked(7, 2)?;
+    decomposed.extent_is([7, 0], &decomposed.elements_along(0, 0..<2)?)?;
+    decomposed.spans(8, 7, [0])?;
+    let rows = body.cast_to(node.inputs[7], ElementKind::I64);
+    let counts = body.binary(_::Unsqueeze, &body.cast_to(node.inputs[8], ElementKind::I64), &body.ints([1]));
+    let is_valid = body.binary(_::Less, &body.positions_along(&rows, 1, 2), &counts);
+    let width = body.extents(source, 2, Option::Some(3));
+    let marks = marked(decomposed, body, [rows, is_valid], &width);
+    return Result::Ok(body.shaped(&marks, [
+        body.extents(&q.tensor, 0, Option::Some(1)),
+        body.ints([1]),
+        body.extents(&q.tensor, 2, Option::Some(3)),
+        width,
+    ]));
+}
+
+/// The keys or the values of a `DynamicSparseAttention`'s cache after this run's.
+struct MainCache {
+    /// As the operator returns it.
+    present: String,
+    /// As the queries read it, in f32.
+    rows: String,
+}
+
+impl MainCache {
+    /// Operand `index` with the rows of `heads` written from `first` on. A past
+    /// at least as long as `total_sequence_length` is a buffer the rows lie in,
+    /// and any other is the rows before them.
+    fn of(
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        index: i32,
+        heads: &Heads,
+        first: &String,
+    ) -> Result<MainCache, String> {
+        let node = decomposed.node;
+        let site = node.site();
+        let scales = index + 15;
+        let has_past = node.has_operand(index);
+        let is_whole = has_past && decomposed.element_of(index)? == ElementKind::I8;
+        if is_whole != node.has_operand(scales) {
+            return Result::Err(`${site}: an int8 cache and its scales go together`);
+        }
+        let mut heads = *heads;
+        let mut step = "";
+        if is_whole {
+            decomposed.lists(scales, heads.count * heads.width)?;
+            step = body.shaped(&node.inputs[scales], [body.ints([heads.count, 1, heads.width])]);
+            let steps = body.binary(_::Div, &body.cast(heads.tensor), &step);
+            heads.tensor = quantized(body, &steps, null, ElementKind::I8);
+        }
+        let total = decomposed.polys_of(10)?[0];
+        let mut held = Poly::constant(0);
+        if has_past {
+            fits_cache(decomposed, index, &heads)?;
+            held = decomposed.extent_of(index, 2)?.poly();
+        }
+        let is_buffer = held.try_sub(&total) matches { Some(slack) && slack.is_nonnegative() };
+        if !is_buffer {
+            let joined = held
+                .try_add(&decomposed.extent_of(0, 1)?.poly())
+                .ok_or(`${site}: the past and the sequence are longer than i64`)?;
+            let condition = "total_sequence_length must be the past and the sequence";
+            owe_equal(&mut decomposed.owed, &site, &joined, &total, condition).map_err(&|reason| `${site}: ${reason}`)?;
+        }
+        let present = if has_past {
+            let past = node.inputs[index];
+            let cache = if is_buffer {
+                past;
+            } else {
+                let rows = body.binary(_::CastLike, &heads.tensor, &past);
+                body.node(_::Concat, [past, rows], [int_holder("axis", 2)]);
+            };
+            written(body, &cache, &heads, first);
+        } else {
+            body.binary(_::CastLike, &heads.tensor, &node.inputs[0]);
+        };
+        let mut rows = body.cast(present);
+        if is_whole {
+            rows = body.binary(_::Mul, &rows, &step);
+        }
+        return Result::Ok(MainCache { present, rows });
+    }
 }
 
 /// Whether each block of keys takes part for each block of queries, `[layouts,
@@ -260,7 +493,8 @@ struct Reading {
     /// sequence, keys]`.
     reads: String,
     /// The logit of each head that "participates in the shared softmax
-    /// denominator" and "has no value vector", `[heads]`.
+    /// denominator" and "has no value vector", broadcast against `[batch, heads,
+    /// sequence, 1]`.
     sink: Option<String>,
 }
 
@@ -273,12 +507,11 @@ impl Reading {
         let mut scores = body.node(_::Where, [self.reads, scored(body, &q, &k, scale), none], []);
         let mut values = body.cast(v.tensor);
         if let Some(sink) = &self.sink {
-            let column = body.binary(_::Unsqueeze, &body.cast(*sink), &body.ints([1, 2]));
             let of_rows = body.joined([
                 body.extents(&q.tensor, 0, Option::Some(3)),
                 body.ints([1]),
             ]);
-            let logits = body.binary(_::Expand, &column, &of_rows);
+            let logits = body.binary(_::Expand, sink, &of_rows);
             scores = body.node(_::Concat, [scores, logits], [int_holder("axis", 3)]);
             let of_values = body.joined([
                 body.extents(&values, 0, Option::Some(2)),

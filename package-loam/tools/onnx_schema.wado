@@ -554,6 +554,15 @@ global DEFAULTS: List<[String, String, String]> = [
     // onnxruntime's CPU kernel refuses a SwiGLU without it, as it does one
     // whose `swiglu_fusion` is not 1: "Please set swiglu_fusion=1."
     ["com.microsoft.QMoE", "swiglu_fusion", "0"],
+    // "Must be 1." Unstated of the rest: what each switches on is off where it is
+    // absent, and a rotation covers a head from its first channel.
+    ["com.microsoft.DynamicSparseAttention", "is_causal", "1"],
+    ["com.microsoft.DynamicSparseAttention", "auxiliary_kv_shared", "0"],
+    ["com.microsoft.DynamicSparseAttention", "do_rotary", "0"],
+    ["com.microsoft.DynamicSparseAttention", "output_bf16", "0"],
+    ["com.microsoft.DynamicSparseAttention", "rotary_interleaved", "0"],
+    ["com.microsoft.DynamicSparseAttention", "rotary_offset", "0"],
+    ["com.microsoft.DynamicSparseAttention", "smooth_softmax", "0"],
 ];
 
 /// onnxruntime's `SimplifiedLayerNormalization`, which it defines in ONNX's

@@ -106,7 +106,8 @@ fn placements(add: &mut impl FnMut(&str, Spec)) {
             ),
         )
         .inits(&[("Z", int64(&[4], &[1, 1, 1, 5]))])
-        .opset(19),
+        .opset(19)
+        .decided_by_rounding(),
     );
     for rounding in ["round_prefer_floor", "round_prefer_ceil", "floor", "ceil"] {
         add(

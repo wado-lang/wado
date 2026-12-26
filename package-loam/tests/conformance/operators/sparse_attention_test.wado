@@ -39,3 +39,63 @@ test "SparseAttention of one token after entries of two lengths" {
 test "SparseAttention writes the last rows of each of two lengths" {
     agrees_on_cpu::<cases::SparseAttentionLengthsPresentKeyCase>();
 }
+
+test "DynamicSparseAttention reads the entries selected for each token, and none for one" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionCase>();
+}
+
+test "DynamicSparseAttention appends its keys to the cache" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionPresentKeyCase>();
+}
+
+test "DynamicSparseAttention over halves" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionHalfCase>();
+}
+
+test "DynamicSparseAttention of halves rounds to bfloat16" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionOutputBf16Case>();
+}
+
+test "DynamicSparseAttention over a buffer two lengths fill, beside a sink" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionBufferCase>();
+}
+
+test "DynamicSparseAttention writes its values into a buffer" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionBufferValueCase>();
+}
+
+test "DynamicSparseAttention of a query that holds the key and the value, without a past" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionPackedCase>();
+}
+
+test "DynamicSparseAttention of a window and an auxiliary key that is the value too" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionLocalCase>();
+}
+
+test "DynamicSparseAttention of a window past the first token, and auxiliary values" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionLocalValueCase>();
+}
+
+test "DynamicSparseAttention, its queries and keys normalized and turned in part" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionTurnedCase>();
+}
+
+test "DynamicSparseAttention caches the turned keys, their pairs interleaved" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionTurnedKeyCase>();
+}
+
+test "DynamicSparseAttention turns each token by its position id" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionPlacedCase>();
+}
+
+test "DynamicSparseAttention reads an int8 cache" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionInt8Case>();
+}
+
+test "DynamicSparseAttention rounds its keys into an int8 cache" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionInt8KeyCase>();
+}
+
+test "DynamicSparseAttention rounds its values into an int8 cache" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionInt8ValueCase>();
+}

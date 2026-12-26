@@ -376,3 +376,646 @@ impl OperatorCase for SparseAttentionLengthsPresentKeyCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use DynamicSparseAttentionGraph from "../DynamicSparseAttention.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttention.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionGraph::Model::new(DynamicSparseAttentionGraph::Params::embedded(backend));
+        return Computed::floats(DynamicSparseAttentionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionPresentKeyGraph from "../DynamicSparseAttentionPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionPresentKeyCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionPresentKeyGraph::Model::new(
+            DynamicSparseAttentionPresentKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionPresentKeyGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionHalfGraph from "../DynamicSparseAttentionHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionHalfCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionHalfCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionHalfGraph::Model::new(DynamicSparseAttentionHalfGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(DynamicSparseAttentionHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionHalfGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionOutputBf16Graph from "../DynamicSparseAttentionOutputBf16.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionOutputBf16Case {
+}
+
+impl OperatorCase for DynamicSparseAttentionOutputBf16Case {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionOutputBf16.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionOutputBf16Graph::Model::new(
+            DynamicSparseAttentionOutputBf16Graph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionOutputBf16Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionOutputBf16Graph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionOutputBf16Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionBufferGraph from "../DynamicSparseAttentionBuffer.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionBufferCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionBufferCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionBuffer.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionBufferGraph::Model::new(
+            DynamicSparseAttentionBufferGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionBufferGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionBufferGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionBufferGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionBufferValueGraph from "../DynamicSparseAttentionBufferValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionBufferValueCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionBufferValueCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionBufferValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionBufferValueGraph::Model::new(
+            DynamicSparseAttentionBufferValueGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionBufferValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionBufferValueGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionBufferValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionPackedGraph from "../DynamicSparseAttentionPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionPackedCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionPackedCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionPackedGraph::Model::new(
+            DynamicSparseAttentionPackedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionPackedGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionPackedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionLocalGraph from "../DynamicSparseAttentionLocal.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionLocalCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionLocalCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionLocal.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionLocalGraph::Model::new(DynamicSparseAttentionLocalGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(DynamicSparseAttentionLocalGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionLocalGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionLocalGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionLocalValueGraph from "../DynamicSparseAttentionLocalValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionLocalValueCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionLocalValueCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionLocalValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionLocalValueGraph::Model::new(
+            DynamicSparseAttentionLocalValueGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionLocalValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionLocalValueGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionLocalValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionTurnedGraph from "../DynamicSparseAttentionTurned.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionTurnedCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionTurnedCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionTurned.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionTurnedGraph::Model::new(
+            DynamicSparseAttentionTurnedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionTurnedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionTurnedGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionTurnedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionTurnedKeyGraph from "../DynamicSparseAttentionTurnedKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionTurnedKeyCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionTurnedKeyCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionTurnedKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionTurnedKeyGraph::Model::new(
+            DynamicSparseAttentionTurnedKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionTurnedKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionTurnedKeyGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionTurnedKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionPlacedGraph from "../DynamicSparseAttentionPlaced.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionPlacedCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionPlacedCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionPlaced.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionPlacedGraph::Model::new(
+            DynamicSparseAttentionPlacedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionPlacedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionPlacedGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionPlacedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionInt8Graph from "../DynamicSparseAttentionInt8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionInt8Case {
+}
+
+impl OperatorCase for DynamicSparseAttentionInt8Case {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionInt8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionInt8Graph::Model::new(DynamicSparseAttentionInt8Graph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(DynamicSparseAttentionInt8Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionInt8Graph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionInt8Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionInt8KeyGraph from "../DynamicSparseAttentionInt8Key.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionInt8KeyCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionInt8KeyCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionInt8Key.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionInt8KeyGraph::Model::new(
+            DynamicSparseAttentionInt8KeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionInt8KeyGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionInt8KeyGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionInt8KeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicSparseAttentionInt8ValueGraph from "../DynamicSparseAttentionInt8Value.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicSparseAttentionInt8ValueCase {
+}
+
+impl OperatorCase for DynamicSparseAttentionInt8ValueCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicSparseAttentionInt8Value.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicSparseAttentionInt8ValueGraph::Model::new(
+            DynamicSparseAttentionInt8ValueGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicSparseAttentionInt8ValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicSparseAttentionInt8ValueGraph::Params::embedded(cpu);
+        let output = DynamicSparseAttentionInt8ValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

@@ -122,6 +122,15 @@ fn placed(
     ], []);
 }
 
+/// Whether each position of a row of `width`, a list of one, is among those
+/// `at.0` gives and `at.1` keeps in the same row. Comparing each pair would hold
+/// the product of the two widths for every row.
+internal fn marked(decomposed: &Decomposed, body: &mut FunctionBody, at: [String, String], width: &String) -> String {
+    let zero = body.whole(0);
+    let ones = body.binary(_::Expand, &body.whole(1), &body.unary(_::Shape, &at.0));
+    return body.binary(_::Less, &zero, &placed(decomposed, body, &ones, at, width, &zero));
+}
+
 /// Distinct indices in rows, in int64.
 struct Selection {
     entries: String,
@@ -169,14 +178,9 @@ impl Selection {
         let first = body.binary(_::Unsqueeze, &starts, &column);
         let entries = body.binary(_::Add, &first, &body.counted_to(0, cut));
         let zero = body.whole(0);
-
-        // A mark at each of the range's positions that `base` holds. Comparing
-        // each pair would hold the product of the two widths for every query.
         let position = body.binary(_::Sub, &base.entries, &first);
         let is_past = body.binary(_::And, &base.present, &body.binary(_::LessOrEqual, &zero, &position));
-        let ones = body.binary(_::Expand, &body.whole(1), &body.unary(_::Shape, &position));
-        let marks = placed(decomposed, body, &ones, [position, is_past], cut, &zero);
-        let is_new = body.binary(_::Equal, &marks, &zero);
+        let is_new = body.negated(&marked(decomposed, body, [position, is_past], cut));
         let is_in = body.binary(_::Less, &entries, &body.binary(_::Unsqueeze, &ends, &column));
         return Selection {
             entries,

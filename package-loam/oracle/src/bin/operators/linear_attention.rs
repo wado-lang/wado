@@ -5,14 +5,21 @@
 
 use loam_oracle::model::{Attr, BFLOAT16, FLOAT, FLOAT16, INT32, Node, node};
 
+use super::definition::Given;
+use super::definition::apart;
+use super::definition::asked;
+use super::definition::defined_node;
+use super::definition::number;
+use super::definition::placed;
+use super::definition::read;
+use super::definition::rounded;
+use super::definition::scale_of;
+use super::definition::text;
+use super::definition::with;
 use super::{
-    Elements, Named, Oracle, Reals, Spec, T, Values, count, f, floats, halves, held_in, i, int64,
-    integers, named, narrowed, operand, s,
+    Elements, Named, Oracle, Reals, Spec, T, Values, count, f, floats, held_in, i, int64, integers,
+    named, narrowed, operand, s,
 };
-use half::f16;
-
-/// Operands by name, in no order.
-type Given = Vec<(&'static str, T)>;
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     attention(add);
@@ -53,21 +60,6 @@ fn operands(heads: [i64; 3], given: &str) -> Given {
         .filter(|(_, (name, _))| "QKV".contains(name) || given.contains(name))
         .map(|(from, (name, dims))| (name, apart(&dims, from)))
         .collect()
-}
-
-/// Floats of at most a half, from the `from`th on, so that no two operands of a
-/// case hold the same.
-pub(super) fn apart(dims: &[i64], from: usize) -> T {
-    let all = halves(from + count(dims));
-    let values: Vec<f64> = all[from..].iter().map(|v| v / 6.0).collect();
-    floats(dims, &values)
-}
-
-/// `given`, with `more` in the place of what it holds of the same names.
-fn with(mut given: Given, more: &[(&'static str, T)]) -> Given {
-    given.retain(|(n, _)| !more.iter().any(|(m, _)| m == n));
-    given.extend_from_slice(more);
-    given
 }
 
 /// `op` over `inputs`, called by their names in the order of `operands`.
@@ -313,53 +305,6 @@ fn trajectories(add: &mut impl FnMut(&str, Spec)) {
     }
 }
 
-/// Operand `at` of `n`, which `given` holds: its elements as the node reads
-/// them, rounded to a half where the case casts it to one, named `H` and its own
-/// name.
-fn read(n: &Node, given: &Named, at: usize) -> Option<Reals> {
-    let name = n.inputs.get(at).filter(|name| !name.is_empty())?;
-    let is_own = given.iter().any(|(own, _)| own == name);
-    let own = if is_own { name } else { &name[1..] };
-    let (t, elements) = operand(given, own);
-    let data = elements.reals().into_iter();
-    Some(Reals {
-        dims: t.dims.clone(),
-        data: data.map(|v| rounded(v, !is_own)).collect(),
-    })
-}
-
-/// `v` as an f32, or as the half of it.
-fn rounded(v: f64, is_half: bool) -> f64 {
-    let single = v as f32;
-    if is_half {
-        f64::from(f16::from_f32(single))
-    } else {
-        f64::from(single)
-    }
-}
-
-/// The node of `c` that `definition` computes, and whether it does over halves.
-fn defined_node<'a>(c: &'a Spec, op: &str) -> (&'a Node, bool) {
-    let n = c.nodes.iter().find(|n| n.op == op);
-    let n = n.expect("the case holds the node");
-    (n, n.inputs[0].len() > 1)
-}
-
-fn number(n: &Node, name: &str, fallback: f64) -> f64 {
-    match n.attr(name) {
-        Some(Attr::Float(v)) => *v,
-        Some(Attr::Int(v)) => *v as f64,
-        _ => fallback,
-    }
-}
-
-fn text<'a>(n: &'a Node, name: &str, fallback: &'a str) -> &'a str {
-    match n.attr(name) {
-        Some(Attr::Str(v)) => v,
-        _ => fallback,
-    }
-}
-
 /// What `GatedDeltaNet` computes from, its tokens one after another.
 struct Net {
     /// The tokens of each request.
@@ -496,34 +441,6 @@ fn softplus_gate(a_log: f64, raw: f64) -> f64 {
     -a_log.exp() * raw.exp().ln_1p()
 }
 
-/// The `scale` of `n`: "When 0.0 (default) uses `1/sqrt(head_size_qk)`".
-fn scale_of(n: &Node, width: usize) -> f64 {
-    match number(n, "scale", 0.0) {
-        0.0 => 1.0 / (width as f64).sqrt(),
-        scale => scale,
-    }
-}
-
-/// The one of its `outputs` that `n` calls `Y`, or `U` where the case shows only
-/// what its mask keeps of it.
-fn asked(n: &Node, given: &Named, outputs: Vec<Reals>) -> Values {
-    let at = n.outputs.iter().rposition(|o| !o.starts_with('Z'));
-    let y = outputs
-        .into_iter()
-        .nth(at.expect("the case asks for an output"))
-        .expect("the node gives the output");
-    let mut data = y.data;
-    if n.outputs.iter().any(|o| o == "U") {
-        for (v, m) in data.iter_mut().zip(operand(given, "MASK").1.floats()) {
-            *v *= m;
-        }
-    }
-    Values {
-        dims: y.dims,
-        data: Elements::Float(data.iter().map(|v| rounded(*v, false)).collect()),
-    }
-}
-
 const NET: &str = "com.microsoft.GatedDeltaNet";
 
 /// `GatedDeltaNet`, from its documentation.
@@ -638,31 +555,6 @@ fn gates(n: &Node, given: &Named, states: usize, total: usize) -> Vec<f64> {
         .collect()
 }
 
-/// `op` of the operands `given`, each in the place `order` gives its name, whose
-/// output `at` is `Y`.
-fn placed(
-    op: &str,
-    order: &[&str],
-    given: &[(&'static str, T)],
-    at: usize,
-    attrs: &[(&'static str, Attr)],
-) -> Spec {
-    let is_given = |name: &str| given.iter().any(|(n, _)| *n == name);
-    let names: Vec<&str> = order
-        .iter()
-        .map(|name| if is_given(name) { *name } else { "" })
-        .collect();
-    let required = if op == MIXER { 3 } else { 1 };
-    let outputs: Vec<String> = (0..required.max(at + 1))
-        .map(|o| if o == at { "Y".into() } else { format!("Z{o}") })
-        .collect();
-    let outputs: Vec<&str> = outputs.iter().map(String::as_str).collect();
-    let (fed, held): (Given, Given) = given.iter().cloned().partition(|(_, t)| t.ty == FLOAT);
-    Spec::new(&fed, vec![node(op, &names, &outputs, attrs)])
-        .inits(&held)
-        .microsoft()
-}
-
 /// The case `c`, whose `Y` is an update of `capacity` tokens a request, showing
 /// only the `captured` ones of each: "consumers must read only the captured
 /// prefix". Each section holds as many elements a token as `sizes` says.
@@ -689,7 +581,7 @@ fn counts(n: &[i64]) -> (&'static str, T) {
 /// `GatedDeltaNet` of the operands `given`, whose output `at` is `Y`.
 fn net(given: &[(&'static str, T)], at: usize, attrs: &[(&'static str, Attr)]) -> Spec {
     let order = ["Q", "K", "V", "C", "D", "B", "P", "A", "T", "N", "O"];
-    placed(NET, &order, given, at, attrs).exact(net_exact)
+    placed(NET, &order, given, [at, 1], attrs).exact(net_exact)
 }
 
 /// The tokens of a `GatedDeltaNet`, whose first axes are `lead`: two heads of 2
@@ -940,7 +832,7 @@ fn convolved(
 fn mixers(add: &mut impl FnMut(&str, Spec)) {
     let mixer = |given: &Given, at: usize, attrs: &[(&'static str, Attr)]| {
         let order = ["X", "Z", "D", "B", "W", "I", "C", "P", "A", "T", "R", "N"];
-        placed(MIXER, &order, given, at, attrs).exact(mixer_exact)
+        placed(MIXER, &order, given, [at, 3], attrs).exact(mixer_exact)
     };
     let joined: Given = vec![
         ("X", apart(&[2, 3, 32], 0)),

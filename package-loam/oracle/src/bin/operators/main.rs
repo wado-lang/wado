@@ -30,6 +30,8 @@ mod block_product;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
+mod definition;
+mod dynamic_sparse_attention;
 mod experts;
 mod fused_activation;
 mod gate;
