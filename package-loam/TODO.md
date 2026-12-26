@@ -62,8 +62,9 @@ beside the roadmap and holds no item up.
      whether it crops or pads, which it refuses.
    - Convolution, pooling and images: `NonMaxSuppression`, `ImageDecoder`,
      `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
-     each region is long, and `MaxRoiPool` over an image whose height or width
-     only the run knows. Loam refuses the last two.
+     each region is long, `MaxRoiPool` over an image whose height or width only
+     the run knows, and `CausalConvWithState` over a sequence of no samples.
+     Loam refuses the last three.
    - Attention: `LinearAttention` with each of its update rules, with and
      without a past state.
    - Quantization: `DequantizePacked`. A `DequantizeLinear` with a `block_size`

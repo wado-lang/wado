@@ -109,6 +109,9 @@ internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut Funct
     let given = node.inputs[0];
     decomposed.ranked(0, 3)?;
     let weight = weight_extents(decomposed, 1, 1)?;
+    // "`weight` has shape `(C, 1, K)`".
+    decomposed.fitted([1, 0], [0, 1], _::Equal)?;
+    decomposed.extent_is([1, 1], &Poly::constant(1))?;
     let dilation = if decomposed.since < 29 { 1 as i64 } else { decomposed.int_attr("dilation")? };
     if dilation < 1 {
         return Result::Err(`${site}: dilation ${dilation} is not positive`);
