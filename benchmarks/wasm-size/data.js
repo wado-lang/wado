@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798264533689,
+  "lastUpdate": 1798268198301,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101477,6 +101477,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/071e3895d6cf86aa69f307a9c9bbc9af4bbfdb86"
         },
         "date": 1798264533205,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "38535f007ce3daae8942bb73f36dd2113d613839",
+          "message": "Merge pull request #3269 from wado-lang/gfx/intelligent-albattani-trldge\n\nperf(emi): spend no nightly time on generated sources",
+          "timestamp": "2026-12-26T15:37:48+09:00",
+          "tree_id": "1d05d82e49fdc4df13ae657d569d475219d9bd79",
+          "url": "https://github.com/wado-lang/wado/commit/38535f007ce3daae8942bb73f36dd2113d613839"
+        },
+        "date": 1798268197094,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
