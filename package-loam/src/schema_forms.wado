@@ -6622,8 +6622,8 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftBranchwiseRMSNorm,
         since: 1,
         attributes: [
-            AttributeForm { name: "epsilon", kind: AttributeKind::Float },
-            AttributeForm { name: "num_branches", kind: AttributeKind::Int },
+            AttributeForm { name: "epsilon", kind: AttributeKind::Float, default: Option::Some(["1e-5"]) },
+            AttributeForm { name: "num_branches", kind: AttributeKind::Int, default: Option::Some(["0"]) },
         ],
         inputs: [1, 2],
         outputs: [1, 1],
@@ -6981,8 +6981,8 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftGatedRMSNorm,
         since: 1,
         attributes: [
-            AttributeForm { name: "activation", kind: AttributeKind::String },
-            AttributeForm { name: "epsilon", kind: AttributeKind::Float },
+            AttributeForm { name: "activation", kind: AttributeKind::String, default: Option::Some(["silu"]) },
+            AttributeForm { name: "epsilon", kind: AttributeKind::Float, default: Option::Some(["1e-5"]) },
         ],
         inputs: [3, 3],
         outputs: [1, 1],
@@ -8043,7 +8043,7 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftScaledSiLU,
         since: 1,
         attributes: [
-            AttributeForm { name: "alpha", kind: AttributeKind::Float },
+            AttributeForm { name: "alpha", kind: AttributeKind::Float, default: Option::Some(["1.0"]) },
         ],
         inputs: [1, 2],
         outputs: [1, 1],

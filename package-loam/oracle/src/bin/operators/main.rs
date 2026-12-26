@@ -27,6 +27,7 @@ mod algebra;
 mod attention;
 mod contrib;
 mod contrib_quantization;
+mod gate;
 mod image;
 mod indexing;
 mod layout;
@@ -1462,7 +1463,10 @@ fn families() -> Vec<Family> {
             activations(&mut add);
         }),
         Family::new("attention", |mut add| attention::cases(&mut add)),
-        Family::new("contrib", |mut add| contrib::cases(&mut add)),
+        Family::new("contrib", |mut add| {
+            contrib::cases(&mut add);
+            gate::cases(&mut add);
+        }),
         Family::new("core", |mut add| core(&mut add)),
         Family::new("image", |mut add| {
             image::cases(&mut add);
@@ -2758,7 +2762,10 @@ fn activations(add: &mut impl FnMut(&str, Spec)) {
         Spec::new(
             &[(
                 "A",
-                floats(&[2, 3], &[f64::NAN, 0.0, -0.0, f64::INFINITY, -0.25, 3.0]),
+                floats(
+                    &[2, 3],
+                    &[f64::NEG_INFINITY, 0.0, -0.0, f64::INFINITY, -0.25, 3.0],
+                ),
             )],
             one("Sign", &["A"], &[]),
         ),
