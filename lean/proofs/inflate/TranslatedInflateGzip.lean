@@ -293,4 +293,102 @@ theorem read_header_gzip {input : Input} {data : ByteArray} {Pi F : Nat} (hpi : 
   · obtain ⟨e, rfl, hne⟩ := hbad hm
     exact ⟨_, fun mem h => (hstart mem h).trans rfl, fun h => absurd h hm, fun _ => ⟨e, rfl, hne⟩⟩
 
+/-! ## A field kept -/
+
+section
+variable {input : Input} {data : ByteArray} {Pi F : Nat}
+
+/-- MTIME and OS, from the six bytes at `p`. -/
+def withTime (data : ByteArray) (w : «core:deflate/GzipHeader») (p : Nat) : «core:deflate/GzipHeader» :=
+  { w with time := UInt32.ofNat (lev data p 4), os := Int32.ofNat data[p + 5]!.toNat }
+
+/-- The stream with its header changed where it keeps one. -/
+def kept (z : IS) (w : «core:deflate/GzipHeader») : IS := if z.keeps_header then { z with header := w } else z
+
+theorem keep_off (z : IS) (hk : z.keeps_header = false) (f : UInt8) (a l : Int32) :
+    «core:deflate/core:deflate/InflateStream::keep_field» z input f a l = pure ((), z) := by
+  simp [«core:deflate/core:deflate/InflateStream::keep_field», hk]
+
+theorem keep_time (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
+    {p : Nat} (hp : p + 6 ≤ data.size) (hds : data.size < 2 ^ 31) (l : Int32) :
+    Yields F («core:deflate/core:deflate/InflateStream::keep_field» z input 0 (Int32.ofNat p) l)
+      ((), kept z (withTime data z.header p)) (Holds Pi data 0 data.size) := by
+  cases hk : z.keeps_header
+  · simp only [keep_off z hk, kept, hk, Bool.false_eq_true, ↓reduceIte]; exact Yields.pure _ _ _
+  have e : «core:linear/core:linear/LinearArray<u8>::load_at<u32>» input (Int32.ofNat p) =
+      Builtin.load (Int32.ofNat Pi + Int32.ofNat p) := by
+    wado_step [«core:linear/core:linear/LinearArray<u8>::load_at<u32>»,
+      «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u32>», «core:linear/core:linear/LinearArray<u8>::len»,
+      Builtin.size_of, hil, hpi, show Bits.width UInt32 = 4 from rfl]
+  simp only [«core:deflate/core:deflate/InflateStream::keep_field», hk, Bool.not_true, Bool.false_eq_true,
+    ↓reduceIte, show ((0 : UInt8) == 0) = true from rfl, e,
+    show Int32.ofNat p + 5 = Int32.ofNat (p + 5) from i32_add p 5]
+  refine Yields.bind (load_yields (α := UInt32) Pi p data 0 data.size F (Nat.zero_le _)
+    (by rw [show Bits.width UInt32 = 4 from rfl]; omega) (by decide)) ?_
+  refine Yields.bind (at_ok input Pi data (p + 5) F hpi hil hds (by omega)) ?_
+  simp only [kept, hk, ↓reduceIte, withTime, cast_u8_i32]
+  exact Yields.pure _ _ _
+
+theorem keep_extra (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
+    {p len : Nat} (hp : p + len ≤ data.size) (hds : data.size < 2 ^ 30) (hF : data.size < F) :
+    Yields F («core:deflate/core:deflate/InflateStream::keep_field» z input 4 (Int32.ofNat p) (Int32.ofNat len))
+      ((), kept z { z.header with extra := { repr := (data.extract p (p + len)).data, used := Int32.ofNat len } })
+      (Holds Pi data 0 data.size) := by
+  cases hk : z.keeps_header
+  · simp only [keep_off z hk, kept, hk, Bool.false_eq_true, ↓reduceIte]; exact Yields.pure _ _ _
+  simp only [«core:deflate/core:deflate/InflateStream::keep_field», hk, Bool.not_true, Bool.false_eq_true,
+    ↓reduceIte, show ((4 : UInt8) == 0) = false from rfl, «core:deflate/GZIP_FEXTRA», pure_bind,
+    show ((4 : UInt8) == 4) = true from rfl, i32_add]
+  have h := to_list_of_yields (F := F) hpi hil (Nat.le_add_right p len) hp hds hF
+  rw [Nat.add_sub_cancel_left] at h
+  refine Yields.bind h ?_
+  simp only [kept, hk, ↓reduceIte]
+  exact Yields.pure _ _ _
+
+/-- FNAME or FCOMMENT kept: the header's text at `p` where it is UTF-8. -/
+def TextKept (data : ByteArray) (z : IS) (p len : Nat) (set : «core:prelude/string.wado/String» → IS) (z' : IS) :
+    Prop :=
+  if z.keeps_header then ∃ s, z' = set s ∧ (Utf8.ValidAll (data.extract p (p + len)) → s = textOf data p len)
+  else z' = z
+
+theorem keep_name (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
+    {p len : Nat} (hp : p + len ≤ data.size) (hds : 4 * data.size + 8 < 2 ^ 30) (hF : data.size + 4 < F) :
+    Reads F («core:deflate/core:deflate/InflateStream::keep_field» z input 8 (Int32.ofNat p) (Int32.ofNat len))
+      (Holds Pi data 0 data.size)
+      fun r => TextKept data z p len (fun s => { z with header := { z.header with name := s } }) r.2 := by
+  cases hk : z.keeps_header
+  · simp only [keep_off z hk, TextKept, hk, Bool.false_eq_true, ↓reduceIte]
+    exact Reads.of_yields (Yields.pure _ _ _) rfl
+  simp only [«core:deflate/core:deflate/InflateStream::keep_field», hk, Bool.not_true, Bool.false_eq_true,
+    ↓reduceIte, show ((8 : UInt8) == 0) = false from rfl, «core:deflate/GZIP_FEXTRA», «core:deflate/GZIP_FNAME»,
+    pure_bind, show ((8 : UInt8) == 4) = false from rfl, show ((8 : UInt8) == 8) = true from rfl]
+  refine Reads.bind (header_text_reads hpi hil hp hds hF) fun s hs => ?_
+  simp only [TextKept, hk, ↓reduceIte]
+  exact Reads.of_yields (Yields.pure _ _ _) ⟨s, rfl, hs⟩
+
+theorem keep_comment (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
+    {p len : Nat} (hp : p + len ≤ data.size) (hds : 4 * data.size + 8 < 2 ^ 30) (hF : data.size + 4 < F) :
+    Reads F («core:deflate/core:deflate/InflateStream::keep_field» z input 16 (Int32.ofNat p) (Int32.ofNat len))
+      (Holds Pi data 0 data.size)
+      fun r => TextKept data z p len (fun s => { z with header := { z.header with comment := s } }) r.2 := by
+  cases hk : z.keeps_header
+  · simp only [keep_off z hk, TextKept, hk, Bool.false_eq_true, ↓reduceIte]
+    exact Reads.of_yields (Yields.pure _ _ _) rfl
+  simp only [«core:deflate/core:deflate/InflateStream::keep_field», hk, Bool.not_true, Bool.false_eq_true,
+    ↓reduceIte, show ((16 : UInt8) == 0) = false from rfl, «core:deflate/GZIP_FEXTRA», «core:deflate/GZIP_FNAME»,
+    «core:deflate/GZIP_FCOMMENT», pure_bind, show ((16 : UInt8) == 4) = false from rfl,
+    show ((16 : UInt8) == 8) = false from rfl, show ((16 : UInt8) == 16) = true from rfl]
+  refine Reads.bind (header_text_reads hpi hil hp hds hF) fun s hs => ?_
+  simp only [TextKept, hk, ↓reduceIte]
+  exact Reads.of_yields (Yields.pure _ _ _) ⟨s, rfl, hs⟩
+
+theorem keep_crc (z : IS) (a l : Int32) :
+    «core:deflate/core:deflate/InflateStream::keep_field» z input 2 a l = pure ((), z) := by
+  cases hk : z.keeps_header
+  · exact keep_off z hk 2 a l
+  · simp [«core:deflate/core:deflate/InflateStream::keep_field», hk, «core:deflate/GZIP_FEXTRA»,
+      «core:deflate/GZIP_FNAME», «core:deflate/GZIP_FCOMMENT»]
+
+end
+
 end TranslatedInflateGzip
