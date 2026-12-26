@@ -26,6 +26,7 @@ mod algebra;
 mod attention;
 mod contrib;
 mod contrib_quantization;
+mod gate;
 mod image;
 mod indexing;
 mod layout;
@@ -3599,6 +3600,7 @@ fn cases() -> Vec<(String, Spec)> {
     attention::cases(&mut add);
     contrib::cases(&mut add);
     contrib_quantization::cases(&mut add);
+    gate::cases(&mut add);
     image::cases(&mut add);
     indexing::cases(&mut add);
     layout::cases(&mut add);

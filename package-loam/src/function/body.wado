@@ -736,6 +736,39 @@ impl FunctionBody {
         return Moments { mean, centered, inverse };
     }
 
+    /// `x` over the root of its mean square over `axes` plus `epsilon`.
+    internal fn rms_normalized(&mut self, x: &String, axes: &String, epsilon: f32) -> String {
+        let mean = self.binary(_::ReduceMean, &self.binary(_::Mul, x, x), axes);
+        return self.binary(_::Div, x, &self.unary(_::Sqrt, &self.binary(_::Add, &mean, &self.constant(epsilon))));
+    }
+
+    /// `x` with its last axis split in two, the second `length` long, a list of
+    /// one. The reshape refuses a length that does not divide the axis.
+    internal fn rows_split(&mut self, x: &String, length: &String) -> String {
+        return self.shaped(x, [
+            self.extents(x, 0, Option::Some(-1)),
+            self.binary(_::Div, &self.extents(x, -1, null), length),
+            *length,
+        ]);
+    }
+
+    /// 1 where `x > 0`, -1 where `x < 0`, 0 where it is either zero, and a NaN
+    /// where it is one.
+    internal fn sign(&mut self, x: &String) -> String {
+        let zero = self.constant(0.0);
+        let zeroed = self.node(_::Where, [self.binary(_::Equal, x, &zero), zero, *x], []);
+        let below = self.node(_::Where, [
+            self.binary(_::Less, x, &zero),
+            self.constant(-1.0),
+            zeroed,
+        ], []);
+        return self.node(_::Where, [
+            self.binary(_::Greater, x, &zero),
+            self.constant(1.0),
+            below,
+        ], []);
+    }
+
     /// The `p` norm of `x` over what `summed` adds up.
     internal fn lp_norm(&mut self, x: &String, p: f32, summed: fn(&mut FunctionBody, &String) -> String) -> String {
         if p == 2.0 {

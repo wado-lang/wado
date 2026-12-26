@@ -213,10 +213,8 @@ fn skipped(node: &Node, body: &mut FunctionBody, bias: i32) -> Result<String, St
 /// `x` normalized by the root of its mean square over `axes`, then scaled by
 /// `scale`, whose element the result takes.
 fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, axes: &String, epsilon: f32, scale: String) {
-    let mean = body.binary(_::ReduceMean, &body.binary(_::Mul, x, x), axes);
-    let root = body.unary(_::Sqrt, &body.binary(_::Add, &mean, &body.constant(epsilon)));
     // The result takes the scale's element, which may differ from the input's.
-    let normalized = body.binary(_::CastLike, &body.binary(_::Div, x, &root), &scale);
+    let normalized = body.binary(_::CastLike, &body.rms_normalized(x, axes, epsilon), &scale);
     body.output(body.binary(_::Mul, &normalized, &scale), node);
 }
 

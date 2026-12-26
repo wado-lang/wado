@@ -24,6 +24,14 @@ use {
     summed,
 } from "./function/elementwise.wado";
 use { fused_conv, fused_gemm, fused_mat_mul } from "./function/fused.wado";
+use {
+    branchwise_rms_norm,
+    engram_gate,
+    gated_add,
+    gated_rms_norm,
+    linear_attention_gate,
+    scaled_silu,
+} from "./function/gate.wado";
 use { affine_grid, grid_sample, resize, upsample } from "./function/image.wado";
 use {
     gather_elements,
@@ -315,6 +323,32 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftQLinearGlobalAveragePool, needed: 5, stretched: [], write: q_linear_pool },
     Function { op: _::ComMicrosoftQLinearReduceMean, needed: 2, stretched: [], write: q_linear_reduce_mean },
     Function { op: _::ComMicrosoftNhwcMaxPool, needed: 1, stretched: [], write: nhwc_max_pool },
+    Function { op: _::ComMicrosoftScaledSiLU, needed: 1, stretched: [], write: scaled_silu },
+    Function {
+        op: _::ComMicrosoftGatedAdd,
+        needed: 3,
+        stretched: [1],
+        write: gated_add,
+    },
+    Function {
+        op: _::ComMicrosoftLinearAttentionGate,
+        needed: 3,
+        stretched: [1, 2],
+        write: linear_attention_gate,
+    },
+    Function { op: _::ComMicrosoftBranchwiseRMSNorm, needed: 1, stretched: [], write: branchwise_rms_norm },
+    Function {
+        op: _::ComMicrosoftGatedRMSNorm,
+        needed: 3,
+        stretched: [2],
+        write: gated_rms_norm,
+    },
+    Function {
+        op: _::ComMicrosoftEngramGate,
+        needed: 5,
+        stretched: [1, 3, 4],
+        write: engram_gate,
+    },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

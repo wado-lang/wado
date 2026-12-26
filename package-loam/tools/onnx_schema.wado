@@ -383,6 +383,14 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.QLinearSoftmax", "axis", "-1"],
     // Unstated: `QLinearGlobalAveragePool` shows it.
     ["com.microsoft.QLinearGlobalAveragePool", "channels_last", "0"],
+    // Unstated: `ScaledSiLUDefaultAlpha`, `BranchwiseRMSNormDefault` and
+    // `GatedRMSNormDefaults` show these.
+    ["com.microsoft.ScaledSiLU", "alpha", "1.0"],
+    ["com.microsoft.BranchwiseRMSNorm", "epsilon", "1e-5"],
+    ["com.microsoft.GatedRMSNorm", "activation", "silu"],
+    ["com.microsoft.GatedRMSNorm", "epsilon", "1e-5"],
+    // "Omit or set to zero for grouped input."
+    ["com.microsoft.BranchwiseRMSNorm", "num_branches", "0"],
     // Unstated: a fused product without these is a `MatMul`, as `FusedMatMul`
     // and `TransposeMatMulDefaults` show.
     ["com.microsoft.FusedMatMul", "alpha", "1.0"],

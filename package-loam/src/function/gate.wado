@@ -1,0 +1,165 @@
+//! onnxruntime's gates, and the RMS normalizations that go with them, as
+//! `ContribOperators.md` defines each. Each computes in f32 and rounds where its
+//! definition rounds.
+
+use { ElementKind } from "../runtime/tensor.wado";
+use { Poly } from "../poly.wado";
+use { Decomposed, FunctionBody } from "./body.wado";
+
+/// `ScaledSiLU`: "Z_T = cast_T(effective_scale * X), S_T =
+/// cast_T(sigmoid(Z_T)), and Y = cast_T(Z_T * S_T). effective_scale is the scalar
+/// input when present, otherwise it is the alpha attribute."
+internal fn scaled_silu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let alpha = decomposed.float_attr("alpha")?;
+    body.computes_in(ElementKind::F32);
+    let scale = if node.has_operand(1) {
+        body.binary(_::Reshape, &body.cast(node.inputs[1]), &body.ints([]));
+    } else {
+        body.constant(alpha);
+    };
+    let z = body.binary(_::CastLike, &body.binary(_::Mul, &body.cast(given), &scale), &given);
+    body.output(silu(body, &z), &node);
+    return Result::Ok(());
+}
+
+/// `z * sigmoid(z)`.
+fn silu(body: &mut FunctionBody, z: &String) -> String {
+    return body.binary(_::Mul, z, &body.unary(_::Sigmoid, z));
+}
+
+/// `GatedAdd`: "output = X + round_to_T(Y * gate)", where a `gate_weight`
+/// projects `gate` to a row's own, "sigmoid(p)" of "p = sum_k(gate[..., k] *
+/// gate_weight[k])", each step rounded to `T`.
+internal fn gated_add(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let mut gate = node.inputs[2];
+    if node.has_operand(3) {
+        decomposed.extent_is([3, 1], &Poly::constant(1))?;
+        body.computes_in(ElementKind::F32);
+        let projected = body.binary(_::MatMul, &body.cast(gate), &body.cast(node.inputs[3]));
+        gate = body.unary(_::Sigmoid, &body.binary(_::CastLike, &projected, &node.inputs[0]));
+    } else {
+        decomposed.extent_is([2, decomposed.extents_of(2)?.len() - 1], &Poly::constant(1))?;
+    }
+    let scaled = body.binary(_::Mul, &node.inputs[1], &gate);
+    body.output(body.binary(_::Add, &node.inputs[0], &scaled), &node);
+    return Result::Ok(());
+}
+
+/// `LinearAttentionGate`: "decay = decay_scale * Softplus(a + dt_bias)", and
+/// "beta = Sigmoid(b)".
+internal fn linear_attention_gate(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    if node.has_output(1) {
+        if !node.has_operand(3) {
+            return Result::Err(`${node.site()}: gives beta, which it reads b for, and is given none`);
+        }
+        body.output_to(_::Sigmoid, [node.inputs[3]], node.outputs[1]);
+    }
+    if node.has_output(0) {
+        body.computes_in(ElementKind::F32);
+        let softened = body.softplus(&body.binary(_::Add, &body.cast(given), &node.inputs[1]));
+        body.output(body.binary(_::CastLike, &body.binary(_::Mul, &softened, &node.inputs[2]), &given), &node);
+    }
+    return Result::Ok(());
+}
+
+/// `BranchwiseRMSNorm`: "Applies RMS normalization independently to each branch.
+/// X may use grouped shape (..., C, H), or flattened shape (..., C * H) when
+/// num_branches is specified. The optional scale may have shape (C * H), (C, H),
+/// or (H)."
+internal fn branchwise_rms_norm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let branches = decomposed.int_attr("num_branches")?;
+    let epsilon = decomposed.float_attr("epsilon")?;
+    body.computes_in(ElementKind::F32);
+    let mut x = body.cast(given);
+    if branches != 0 {
+        x = body.rows_split(&x, &body.binary(_::Div, &body.extents(&given, -1, null), &body.ints([branches])));
+    }
+    let mut y = body.rms_normalized(&x, &body.ints([-1]), epsilon);
+    if node.has_operand(1) {
+        let mut scale = body.cast(node.inputs[1]);
+        let shape = decomposed.extents_of(1)?;
+        if shape.len() == 1 {
+            let rows = decomposed.extents_of(0)?;
+            let as_long = shape[0].poly() == rows[rows.len() - 1].poly();
+            // One for every element of all branches, rather than of one.
+            if as_long == (branches != 0) {
+                scale = body.shaped(&scale, [body.extents(&x, -2, null)]);
+            }
+        }
+        y = body.binary(_::Mul, &y, &scale);
+    }
+    if branches != 0 {
+        y = body.shaped(&y, [body.unary(_::Shape, &given)]);
+    }
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
+
+/// `GatedRMSNorm`: "Y = X * rsqrt(mean(X^2) + epsilon) * scale *
+/// gate_activation(gate)", where "The mean of squares is taken over the trailing
+/// `C` elements of each row, where `C` is the length of `scale`; the input's last
+/// dimension must be a multiple of `C`".
+internal fn gated_rms_norm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let epsilon = decomposed.float_attr("epsilon")?;
+    decomposed.ranked(1, 1)?;
+    body.computes_in(ElementKind::F32);
+    let gate = body.cast(node.inputs[2]);
+    let gate = match decomposed.string_attr("activation")? {
+        "silu" | "swish" => silu(body, &gate),
+        "sigmoid" => body.unary(_::Sigmoid, &gate),
+        other => {
+            return Result::Err(`${node.site()}: activation ${other} is none of silu, swish and sigmoid`);
+        },
+    };
+    let groups = body.rows_split(&body.cast(given), &body.unary(_::Shape, &node.inputs[1]));
+    let normalized = body.rms_normalized(&groups, &body.ints([-1]), epsilon);
+    let scaled = body.binary(_::Mul, &normalized, &body.cast(node.inputs[1]));
+    let rows = body.shaped(&scaled, [body.unary(_::Shape, &given)]);
+    body.output(body.binary(_::CastLike, &body.binary(_::Mul, &rows, &gate), &given), &node);
+    return Result::Ok(());
+}
+
+/// `EngramGate`: "gate = sigmoid(sign(dot) * sqrt(max(abs(dot), 1e-6))) where dot
+/// = sum(RMSNorm(key) * RMSNorm(query)) / sqrt(hidden_size). The output is gate *
+/// value, broadcast across the hyper-connections. The optional gated_value_normed
+/// output applies RMSNorm to gate * value with conv_norm_scale", which
+/// onnxruntime reads as the first output holds it, rounded.
+internal fn engram_gate(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let value = node.inputs[2];
+    let epsilon = decomposed.float_attr("epsilon")?;
+    if node.has_output(1) && !node.has_operand(5) {
+        return Result::Err(`${node.site()}: gives gated_value_normed, and is given no conv_norm_scale`);
+    }
+    body.computes_in(ElementKind::F32);
+    let last = body.ints([-1]);
+    let normed = |body: &mut FunctionBody, x: &String, scale: i32| body.binary(
+        _::Mul,
+        &body.rms_normalized(x, &last, epsilon),
+        &body.cast(node.inputs[scale]),
+    );
+    let key = normed(body, &body.cast(node.inputs[0]), 3);
+    let query = normed(body, &body.cast(node.inputs[1]), 4);
+    let sum = body.binary(_::ReduceSum, &body.binary(_::Mul, &key, &query), &last);
+    let dot = body.binary(_::Div, &sum, &body.unary(_::Sqrt, &body.cast(body.extents(&value, -1, null))));
+    let root = body.unary(_::Sqrt, &body.binary(_::Max, &body.unary(_::Abs, &dot), &body.constant(1e-6)));
+    let gate = body.unary(_::Sigmoid, &body.binary(_::Mul, &body.sign(&dot), &root));
+    let product = body.binary(_::Mul, &gate, &body.binary(_::Unsqueeze, &body.cast(value), &body.ints([2])));
+    let gated = body.binary(_::CastLike, &product, &value);
+    if node.has_output(1) {
+        body.output_to(_::CastLike, [normed(body, &body.cast(gated), 5), value], node.outputs[1]);
+    }
+    if node.has_output(0) {
+        body.output_to(_::Identity, [gated], node.outputs[0]);
+    }
+    return Result::Ok(());
+}

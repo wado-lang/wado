@@ -2647,3 +2647,48 @@ test "NhwcMaxPool takes the greatest byte of each window" {
     agrees_on_cpu::<cases::NhwcMaxPoolCase>();
     agrees_on_cpu::<cases::NhwcMaxPoolI8Case>();
 }
+
+test "ScaledSiLU scales by its operand or by alpha" {
+    agrees_on_cpu::<cases::ScaledSiLUCase>();
+    agrees_on_cpu::<cases::ScaledSiLUDefaultAlphaCase>();
+    agrees_on_cpu::<cases::ScaledSiLUGivenCase>();
+    agrees_on_cpu::<cases::ScaledSiLUHalfCase>();
+}
+
+test "GatedAdd takes a gate or projects one" {
+    agrees_on_cpu::<cases::GatedAddCase>();
+    agrees_on_cpu::<cases::GatedAddHalfCase>();
+    agrees_on_cpu::<cases::GatedAddProjectedCase>();
+}
+
+test "LinearAttentionGate gives a decay and a rate" {
+    agrees_on_cpu::<cases::LinearAttentionGateCase>();
+    agrees_on_cpu::<cases::LinearAttentionGateBetaCase>();
+    agrees_on_cpu::<cases::LinearAttentionGateHalfCase>();
+}
+
+test "BranchwiseRMSNorm takes its branches grouped or flat, and a scale of either" {
+    agrees_on_cpu::<cases::BranchwiseRMSNormDefaultCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormByBranchCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormByElementCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormFlatCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormFlatByBranchCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormFlatByElementCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormHalfCase>();
+}
+
+test "GatedRMSNorm normalizes each group its scale is as long as" {
+    agrees_on_cpu::<cases::GatedRMSNorm_siluCase>();
+    agrees_on_cpu::<cases::GatedRMSNorm_swishCase>();
+    agrees_on_cpu::<cases::GatedRMSNorm_sigmoidCase>();
+    agrees_on_cpu::<cases::GatedRMSNormDefaultsCase>();
+    agrees_on_cpu::<cases::GatedRMSNormHalfCase>();
+}
+
+test "EngramGate gates a value by how its keys meet its queries" {
+    agrees_on_cpu::<cases::EngramGateCase>();
+    agrees_on_cpu::<cases::EngramGateNormedCase>();
+    agrees_on_cpu::<cases::EngramGateDefaultEpsilonCase>();
+    agrees_on_cpu::<cases::EngramGateHalfCase>();
+}
