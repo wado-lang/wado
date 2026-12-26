@@ -1281,4 +1281,132 @@ theorem decompress_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (st
     (heap_copies start mem F hfirst h hr hpos (Nat.lt_of_le_of_lt (show 2 ^ 30 ≤ 2 ^ 31 + data.size * 16 by omega) hF)
       (by omega)) hmx hds (by omega) hF
 
+/-! ## `decode` -/
+
+abbrev HdrOpt := «core:prelude/option.wado/Option<core:deflate/GzipHeader>»
+
+abbrev DecRes := «core:prelude/option.wado/Result<core:deflate/Decoded,core:deflate/DeflateError>»
+
+theorem decode_spec (fmt : Zlib.Format) (data : ByteArray) :
+    Zlib.decode fmt data = match decodeAt fmt data 0 with
+      | .ok (out, t) => .ok (out, data.extract t data.size)
+      | .error e => .error e := by
+  simp only [Zlib.decode, bind, Except.bind]
+  rcases decodeAt fmt data 0 with e | ⟨out, t⟩ <;> rfl
+
+/-- The header `decode` returns: for gzip one whose fields agree with the
+spec's, otherwise none. -/
+def HeaderOf : Fmt → ByteArray → HdrOpt → Prop
+  | .Gzip, data, hdr => ∃ w, hdr = .Some w ∧ ∀ h q, gzipHeader data 0 = .ok (h, q) → HeaderAgrees w h
+  | .Raw, _, hdr => hdr = .None
+  | .Zlib, _, hdr => hdr = .None
+
+/-- What `decode` of `input`, whose bytes are `data`, must return for the
+spec's result: the output, the input after the stream as a view of the input's
+last bytes, and the header `HeaderOf` states; an output past `max` as
+`OutputExceedsMax`; and an error where the spec errs. -/
+def Decodes (fmt : Fmt) (input : Bytes) (data : ByteArray) (mx : Nat) (r : DecRes) : Prop :=
+  match Zlib.decode (specFmt fmt) data with
+  | .ok (out, rest) => if out.size ≤ mx then ∃ h, r = .Ok {
+        output := { repr := out.data, used := Int32.ofNat out.size },
+        rest := { repr := input.repr, start := Int32.ofNat (data.size - rest.size), «end» := input.used },
+        header := h } ∧ HeaderOf fmt data h
+      else r = .Err .OutputExceedsMax
+  | .error _ => ∃ e, r = .Err e
+
+/-- The error `decode` returns where the member fails. -/
+theorem decode_exceeds {fmt : Fmt} {input : Bytes} {data : ByteArray} {mx : Nat} {e : «core:deflate/DeflateError»}
+    (hb : min (clampMax mx) (runPeak fmt data 0) < 2 ^ 29)
+    (hE : ∀ r, decodeAt (specFmt fmt) data 0 = .ok r → clampMax mx < r.1.size ∧ e = .OutputExceedsMax) :
+    Decodes fmt input data mx (.Err e) := by
+  unfold Decodes
+  rw [decode_spec]
+  rcases hz : decodeAt (specFmt fmt) data 0 with e' | ⟨out, t⟩
+  · exact ⟨_, rfl⟩
+  · obtain ⟨hlt, rfl⟩ := hE _ hz
+    have hp := decodeAt_peak hz
+    dsimp only at hlt
+    simp only [show ¬ out.size ≤ mx by unfold clampMax at hlt hb; omega, ↓reduceIte]
+
+/-- From `start`, where it copies the input as `Copies` says, `decode` returns
+what the spec asks for and leaves only the blocks `E`. -/
+theorem decode_copied {input : Bytes} {data : ByteArray} (hr : Rep input data) (fmt : Fmt) (mx F : Nat)
+    {E : List (Nat × Nat)} {frB : Nat} (start : Mem) (hc : Copies input data start F E frB)
+    (hmx : mx < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
+    (hroom : frB + 8 * min mx (runPeak fmt data 0) + 2 ^ 15 < 2 ^ 32) (hF16 : 2 ^ 31 + data.size * 16 < F) :
+    ∃ r mem', «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
+        start F = .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ E) ∧ Decodes fmt input data mx r := by
+  obtain ⟨p, mem2, bs, bins, fr, hob, hH, hfr, hhold, hin, hp0, hall, hp32⟩ := hc
+  have h30 := hr.h30
+  have hF : 2 ^ 31 + data.size * 8 < F := Nat.lt_of_le_of_lt (by omega) hF16
+  have hcm : min (clampMax mx) (runPeak fmt data 0) ≤ min mx (runPeak fmt data 0) := by unfold clampMax; omega
+  have hroom' : fr + wide 5800 + 8 * (min (clampMax mx) (runPeak fmt data 0) + 273) + 1024 < 2 ^ 32 :=
+    Nat.lt_of_le_of_lt (show _ ≤ frB + 8 * min mx (runPeak fmt data 0) + 2 ^ 15 by
+      rw [show wide 5800 = 5824 from rfl]; omega) hroom
+  have hb29 : min (clampMax mx) (runPeak fmt data 0) < 2 ^ 29 := by
+    have h8 := Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_add_left _ _) (Nat.le_add_right _ _)) hroom'
+    clear hF hF16 hroom hroom' h30 hcm
+    omega
+  obtain ⟨Q, base, mem3, r, mem4, hw, hdw, hpQ, -, hpost⟩ := first_member hr fmt mx (runPeak fmt data 0) F mem2
+    hH hhold hin hp0 hall hp32 hmx hds (Nat.le_refl _) hroom' hF16
+  simp only [«core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
+    wado_default]
+  have hdw' : «core:deflate/core:deflate/InflateStream::decode_whole» (newStream fmt Q (newOut (clampMax mx)))
+      (linAt p data.size) 0 mem3 F = .ok (r, mem4) := hdw
+  rw [sliceOf_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hw, bind_ok _ _ _ _ _ _ hdw']
+  obtain ⟨r1, z1⟩ := r
+  rcases r1 with k | e
+  · obtain ⟨out, t, hz, hHd, hM⟩ := hpost
+    obtain ⟨hzm, hsm, hom, hbm, Q', P, B, hc, hb, hd⟩ := hM.dropped hpQ F
+    obtain ⟨-, rfl, ht, hacc, -, -, -, -, -, -, st, bytes, o, -, -, -, -, hzo, -, -, -, hO⟩ := hM
+    have hpk := decodeAt_peak hz
+    have h29 : out.size < 2 ^ 29 := by omega
+    dsimp only
+    rw [hzo, bind_ok _ _ _ _ _ _ (to_list_ok (outWith o bytes out.size) out mem4 F rfl (by omega)
+      (Nat.lt_of_le_of_lt (show out.size ≤ 2 ^ 31 + data.size * 8 by omega) hF) (OutG.unshift rfl hO)), ← hzo,
+      pure_bind, slice_rest hr t ht, pure_bind]
+    simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
+    refine ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, ?_⟩
+    unfold Decodes
+    rw [decode_spec, hz]
+    simp only [show out.size ≤ mx by unfold clampMax at hacc; omega, ↓reduceIte, ByteArray.size_extract]
+    refine ⟨_, by rw [show data.size - (min data.size data.size - t) = t by omega], ?_⟩
+    cases fmt
+    · rfl
+    · rfl
+    · exact ⟨_, rfl, fun h q hh => (hHd h q hh).1 rfl⟩
+  · obtain ⟨hE, hzm, hsm, hom, hbm, Q', P, B, hc, hb, hd⟩ := hpost
+    dsimp only
+    simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
+    exact ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, decode_exceeds hb29 hE⟩
+
+/-- `decode`, run after `init` from a fresh instance, returns what
+`Zlib.decode` does, as `Decodes` says, leaving no block in the heap. -/
+theorem decode_eq {input : Bytes} {data : ByteArray} (hr : Rep input data) (fmt : Fmt) (mx F : Nat)
+    (hmx : mx < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
+    (hmem : data.size + 8 * min mx (runPeak fmt data 0) + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 31 + data.size * 16 < F) :
+    ∃ r mem', (init *> «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» input fmt
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧ Decodes fmt input data mx r := by
+  have h30 := hr.h30
+  obtain ⟨hi, hc⟩ := fresh_copies hr F (Nat.lt_of_le_of_lt (show 2 ^ 30 ≤ 2 ^ 31 + data.size * 16 by omega) hF)
+  show ∃ r mem', (init >>= fun _ => _) default F = _ ∧ _
+  rw [bind_ok _ _ _ _ _ _ hi]
+  obtain ⟨r, mem', h, hbl, hd⟩ := decode_copied hr fmt mx F default hc hmx hds (by omega) hF
+  exact ⟨r, mem', h, nil_of_within hbl, hd⟩
+
+/-- `decode` of a nonempty input, run from `start`, whose `realloc` does what
+the heap `mem`'s does, returns what the spec asks for, given room below 4 GiB
+for the input beside the heap and the output, leaving no block but those `mem`
+held. -/
+theorem decode_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (start mem : Mem) (F : Nat)
+    (hfirst : ReallocsAs start mem F) (h : Heap bs bins fr mem) {input : Bytes} {data : ByteArray}
+    (hr : Rep input data) (hpos : 0 < data.size) (fmt : Fmt) (mx : Nat) (hmx : mx < 2 ^ 31)
+    (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
+    (hmem : fr + data.size + 8 * min mx (runPeak fmt data 0) + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 31 + data.size * 16 < F) :
+    ∃ r mem', «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
+        start F = .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ mem.blocks) ∧ Decodes fmt input data mx r :=
+  decode_copied hr fmt mx F start
+    (heap_copies start mem F hfirst h hr hpos (Nat.lt_of_le_of_lt (show 2 ^ 30 ≤ 2 ^ 31 + data.size * 16 by omega) hF)
+      (by omega)) hmx hds (by omega) hF
+
 end TranslatedDecompress
