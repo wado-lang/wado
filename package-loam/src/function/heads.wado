@@ -41,25 +41,15 @@ internal fn split_by_head(
     if rank != 3 && rank != 4 {
         return Result::Err(`${site}: ${given} has rank ${rank}, and is read by heads at rank 3 or 4`);
     }
-    let last = known_extent(decomposed, index, rank - 1)?;
+    let last = decomposed.known_extent(index, rank - 1)?;
     if rank == 3 {
         return split(decomposed, body, &given, last, counted.unwrap());
     }
-    let count = known_extent(decomposed, index, 1)?;
+    let count = decomposed.known_extent(index, 1)?;
     if count <= 0 {
         return Result::Err(`${site}: reads ${given} by ${count} heads`);
     }
     return Result::Ok(Heads { tensor: given, count, width: last });
-}
-
-/// The extent of axis `axis` of operand `index`, which the build must know.
-internal fn known_extent(decomposed: &Decomposed, index: i32, axis: i32) -> Result<i64, String> {
-    return decomposed.extents_of(index)?[axis]
-        .poly()
-        .as_constant()
-        .ok_or(
-            `${decomposed.node.site()}: only the run knows axis ${axis} of ${decomposed.node.inputs[index]}, which its heads share`,
-        );
 }
 
 /// `rows`, `[batch, sequence, hidden]`, split into `count` heads.

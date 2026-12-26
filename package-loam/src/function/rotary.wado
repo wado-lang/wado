@@ -1,5 +1,6 @@
 //! The rotation that gives attention's queries and keys their positions.
 
+use { OnnxOp } from "../onnx_op.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
@@ -92,6 +93,44 @@ internal fn multimodal_rotary_embedding(decomposed: &mut Decomposed, body: &mut 
     };
     let placed = Placed::Sectioned(Sections { positions: decomposed.node.inputs[1], taken });
     return turned_heads(decomposed, body, &heads, 2, &placed);
+}
+
+/// `GemmaRotaryEmbedding`: "q_embed = (q * casted_cos) + (q_rot * casted_sin)"
+/// and the same of `k`, the cosine and the sine of the angles, operand 0,
+/// rounded to the element of `q` first and each step after them.
+internal fn gemma_rotary_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    decomposed.ranked(0, 3)?;
+    for let index of [1, 2, 3, 4] as List<i32> {
+        decomposed.ranked(index, 4)?;
+        for let [own, axis] of [
+            [0, 0],
+            [2, 1],
+            [3, 2],
+        ] as List<[i32, i32]> {
+            decomposed.fitted([index, own], [0, axis], _::Equal)?;
+        }
+        decomposed.fitted([index, 1], [1, 1], _::Equal)?;
+    }
+    let mut rounded = |op: OnnxOp| {
+        let wave = body.binary(_::CastLike, &body.unary(op, &node.inputs[0]), &node.inputs[1]);
+        return body.binary(_::Unsqueeze, &wave, &body.ints([1]));
+    };
+    let [sin, cos] = [
+        rounded(_::Sin),
+        rounded(_::Cos),
+    ];
+    for let [output, x] of [
+        [0, 1],
+        [1, 3],
+    ] as List<[i32, i32]> {
+        if node.has_output(output) {
+            let real = body.binary(_::Mul, &node.inputs[x], &cos);
+            let turned = body.binary(_::Mul, &node.inputs[x + 1], &sin);
+            body.output_to(_::Add, [real, turned], node.outputs[output]);
+        }
+    }
+    return Result::Ok(());
 }
 
 /// 1 for each of the first `count` pairs that `chosen` picks, and 0 for each

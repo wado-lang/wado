@@ -151,3 +151,33 @@ test "MRotaryEmbedding turns each pair by one of three positions" {
     agrees_on_cpu::<cases::MRotaryPackedCase>();
     agrees_on_cpu::<cases::MRotaryHalfCase>();
 }
+
+test "QAttention projects bytes" {
+    agrees_on_cpu::<cases::QAttentionCase>();
+    agrees_on_cpu::<cases::QAttentionColumnsCase>();
+    agrees_on_cpu::<cases::QAttentionPastCase>();
+    agrees_on_cpu::<cases::QAttentionPresentCase>();
+}
+
+test "DecoderMaskedSelfAttention is the Attention of one token" {
+    agrees_on_cpu::<cases::DecoderSelfCase>();
+    agrees_on_cpu::<cases::DecoderSelfPresentCase>();
+    agrees_on_cpu::<cases::DecoderSelfMaskedCase>();
+}
+
+test "DecoderMaskedMultiHeadAttention over a cache it extends" {
+    agrees_on_cpu::<cases::DecoderMultiHeadCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadPresentCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadMaskedCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadScoresCase>();
+}
+
+test "DecoderMaskedMultiHeadAttention over a cross attention and a packed query" {
+    agrees_on_cpu::<cases::DecoderMultiHeadCrossCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadPackedCase>();
+}
+
+test "GemmaRotaryEmbedding turns queries and keys in f16" {
+    agrees_on_cpu::<cases::GemmaRotaryQueriesCase>();
+    agrees_on_cpu::<cases::GemmaRotaryKeysCase>();
+}

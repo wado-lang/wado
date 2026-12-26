@@ -1,10 +1,11 @@
 //! The cases of the attentions onnxruntime's transformer optimizer writes.
 
-use loam_oracle::model::{Attr, INT32, node};
+use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, INT32, UINT8, node};
 
+use super::quantization::{below_half, byte, over, scale};
 use super::{
     Oracle, Spec, T, count, f, float, floats, halves, i, int64, integers, ints, named, one,
-    over_halves,
+    over_halves, to,
 };
 
 /// What a masked score takes where a case shows how it is taken: of the size of
@@ -13,13 +14,17 @@ const FILL: f64 = -1.5;
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     projected(add);
+    quantized(add);
+    projected_one(add);
     given_apart(add);
+    given_one(add);
     multimodal_rotations(add);
+    gemma_rotations(add);
 }
 
 /// Floats of at most a half, whose scores a softmax takes without magnifying
 /// how each was rounded.
-fn small(dims: &[i64]) -> T {
+pub(super) fn small(dims: &[i64]) -> T {
     let values: Vec<f64> = halves(count(dims)).iter().map(|v| v / 6.0).collect();
     floats(dims, &values)
 }
@@ -137,6 +142,169 @@ fn projected(add: &mut impl FnMut(&str, Spec)) {
         "ContribAttentionPastMask",
         projecting(&["A", "W", "B", "M", "P"], &["Y", "R"], &[causal])
             .inits(&mask(&[2, 5], &[0, 1, 1, 1, 1, 1, 1, 1, 1, 0])),
+    );
+}
+
+/// `QAttention` of 2 heads, 2 batches and 3 tokens. Its bytes are few enough for
+/// the 16 bits onnxruntime adds two products of them in.
+fn quantized(add: &mut impl FnMut(&str, Spec)) {
+    let of = |rest: &[(&str, T)], scale_of_weight: T, attrs: &[(&str, Attr)]| {
+        let weight: Vec<i64> = (0..48).map(|k| (k * 37 + 11) % 121 - 60).collect();
+        let first = [
+            ("B", integers(INT8, &[4, 12], &weight)),
+            ("D", small(&[12])),
+            ("SA", scale(0.0066)),
+            ("SB", scale_of_weight),
+        ];
+        over(
+            "com.microsoft.QAttention",
+            &[("A", below_half(&[2, 3, 4]))],
+            &[&first, rest].concat(),
+            &[attrs, &[("num_heads", i(2))]].concat(),
+            FLOAT,
+        )
+        .microsoft()
+    };
+    add("QAttention", of(&[], scale(0.0051), &[]));
+    let zeros: Vec<i64> = (0..12).map(|k| k * 5 % 9 - 4).collect();
+    let scales: Vec<f64> = (0..12).map(|k| f64::from(k % 5 + 2) / 1000.0).collect();
+    let [ends] = mask(&[2], &[2, 3]);
+    add(
+        "QAttentionColumns",
+        of(
+            &[
+                ends,
+                ("ZA", byte(UINT8, 53)),
+                ("ZB", integers(INT8, &[12], &zeros)),
+            ],
+            floats(&[12], &scales),
+            &[("unidirectional", i(1))],
+        ),
+    );
+    let mut past = of(
+        &[
+            ("", scale(0.0)),
+            ("ZA", byte(UINT8, 53)),
+            ("ZB", byte(INT8, 5)),
+            ("P", small(&[2, 2, 2, 2, 2])),
+        ],
+        scale(0.0051),
+        &[],
+    );
+    // onnxruntime gives the present state wherever it is given the past one.
+    for (name, outputs) in [("Past", ["R", "O"]), ("Present", ["O", "R"])] {
+        past.nodes[1].outputs = outputs.map(String::from).to_vec();
+        add(&format!("QAttention{name}"), past.clone());
+    }
+}
+
+/// `DecoderMaskedSelfAttention` of 2 batches, which onnxruntime computes on CUDA
+/// alone, as `Attention` does of one token.
+fn projected_one(add: &mut impl FnMut(&str, Spec)) {
+    let of = |operands: &[&str], outputs: &[&str], attrs: &[(&str, Attr)]| {
+        let shapes: [(&str, &[i64]); 4] = [
+            ("A", &[2, 1, 5]),
+            ("W", &[5, 12]),
+            ("B", &[12]),
+            ("P", &[2, 2, 2, 3, 2]),
+        ];
+        let on_cpu = attending("com.microsoft.Attention", &shapes, operands, outputs, attrs);
+        let operands = [operands, &["L"]].concat();
+        let [mask] = mask(&[2, 4], &[1, 0, 1, 1, 0, 1, 1, 1]);
+        Spec {
+            oracle: Some(Oracle {
+                nodes: Some(on_cpu.nodes),
+                ..Oracle::default()
+            }),
+            ..attending(
+                "com.microsoft.DecoderMaskedSelfAttention",
+                &shapes,
+                &operands,
+                outputs,
+                attrs,
+            )
+        }
+        .inits(&[mask, ("L", integers(INT32, &[1], &[3]))])
+    };
+    let plain = ["A", "W", "B", "", "P", ""];
+    add("DecoderSelf", of(&plain, &["Y", "R"], &[]));
+    add("DecoderSelfPresent", of(&plain, &["R", "Y"], &[]));
+    add(
+        "DecoderSelfMasked",
+        of(
+            &["A", "W", "B", "M", "P", ""],
+            &["Y", "R"],
+            &[("mask_filter_value", f(FILL)), ("scale", f(0.25))],
+        ),
+    );
+}
+
+/// `DecoderMaskedMultiHeadAttention` of 2 batches, which onnxruntime's CPU
+/// computes only in a shared buffer, as `MultiHeadAttention` does of one query.
+fn given_one(add: &mut impl FnMut(&str, Spec)) {
+    let of = |operands: &[&str], outputs: &[&str], attrs: &[(&str, Attr)]| {
+        let shapes: [(&str, &[i64]); 10] = [
+            ("A", &[2, 1, 4]),
+            ("K", &[2, 1, 4]),
+            ("V", &[2, 1, 4]),
+            ("E", &[2, 1, 1, 4]),
+            ("PK", &[2, 2, 3, 2]),
+            ("PV", &[2, 2, 3, 2]),
+            ("B", &[12]),
+            ("KH", &[2, 2, 5, 2]),
+            ("VH", &[2, 2, 5, 2]),
+            ("QKV", &[2, 1, 12]),
+        ];
+        let op = "com.microsoft.DecoderMaskedMultiHeadAttention";
+        let mut spec = attending(op, &shapes, operands, outputs, attrs);
+        let held = |at: usize| operands.get(at).copied().unwrap_or("");
+        let packed = held(1).is_empty();
+        let [q, k, v] = if packed {
+            ["A", "K", "V"]
+        } else {
+            [held(0), held(1), held(2)]
+        };
+        let mut nodes = Vec::new();
+        if packed {
+            nodes.push(node(
+                "Split",
+                &[held(0)],
+                &["A", "K", "V"],
+                &[("axis", i(2))],
+            ));
+        }
+        nodes.push(node(
+            "com.microsoft.MultiHeadAttention",
+            &[q, k, v, held(10), held(3), held(4), held(5), held(6)],
+            outputs,
+            &[attrs, &[("num_heads", i(2))]].concat(),
+        ));
+        spec.oracle = Some(Oracle {
+            nodes: Some(nodes),
+            ..Oracle::default()
+        });
+        spec
+    };
+    let past = ["A", "K", "V", "", "", "PK", "PV"];
+    let outputs = ["Y", "RK", "RV"];
+    add("DecoderMultiHead", of(&past, &outputs, &[]));
+    add(
+        "DecoderMultiHeadPresent",
+        of(&past, &["R", "RK", "Y"], &[("scale", f(0.25))]),
+    );
+    let whole = ["A", "K", "V", "M", "E", "PK", "PV", "", "", "", "B"];
+    add(
+        "DecoderMultiHeadMasked",
+        of(&whole, &outputs, &[("mask_filter_value", f(FILL))])
+            .inits(&mask(&[2, 4], &[1, 0, 1, 1, 0, 1, 1, 1])),
+    );
+    let mut scores = of(&past, &["R", "RK", "RV", "Y"], &[]);
+    scores.nodes[0].attrs.push(("output_qk".into(), i(1)));
+    add("DecoderMultiHeadScores", scores);
+    add("DecoderMultiHeadCross", of(&["A", "KH", "VH"], &["Y"], &[]));
+    add(
+        "DecoderMultiHeadPacked",
+        of(&["QKV", "", "", "", "", "PK", "PV"], &outputs, &[]),
     );
 }
 
@@ -301,4 +469,47 @@ fn multimodal_rotations(add: &mut impl FnMut(&str, Spec)) {
         "MRotaryHalf",
         over_halves(turned(by_head(8), 4, [2, 1, 1], &[]), &["A", "B", "C"]),
     );
+}
+
+/// `GemmaRotaryEmbedding` of 2 batches, 2 heads and 3 tokens, which onnxruntime
+/// computes on CUDA alone, by the script its documentation defines it with.
+fn gemma_rotations(add: &mut impl FnMut(&str, Spec)) {
+    let turned = ["B", "C", "D", "E"];
+    let mut inputs = vec![("A", float(&[2, 3, 4]))];
+    inputs.extend(turned.map(|n| (n, small(&[2, 2, 3, 4]))));
+    for (name, outputs, [x, across]) in [
+        ("GemmaRotaryQueries", ["Y", "R"], ["HB", "HC"]),
+        ("GemmaRotaryKeys", ["R", "Y"], ["HD", "HE"]),
+    ] {
+        let one = node(
+            "com.microsoft.GemmaRotaryEmbedding",
+            &["A", "B", "C", "D", "E"],
+            &outputs,
+            &[],
+        );
+        let mut case = over_halves(Spec::new(&inputs, vec![one]).microsoft(), &turned);
+        let oracle = case.oracle.as_mut().expect("over_halves states a graph");
+        oracle.inits = Some(named(&[("U", int64(&[1], &[1]))]));
+        let nodes = oracle.nodes.as_mut().expect("over_halves states its nodes");
+        nodes.pop();
+        // onnxruntime multiplies halves in f32 and keeps the product as it is
+        // where an addition follows, so each step is written with its rounding.
+        for (wave, x, product) in [("Cos", x, "P"), ("Sin", across, "Q")] {
+            let names = ["", "H", "F", "U", "W", "M", "R"].map(|step| format!("{wave}{step}"));
+            let [real, half, wide, rows, given, exact, rounded] = names.each_ref();
+            nodes.extend([
+                node(wave, &["A"], &[real], &[]),
+                node("Cast", &[real], &[half], &[to(FLOAT16)]),
+                node("Cast", &[half], &[wide], &[to(FLOAT)]),
+                node("Unsqueeze", &[wide, "U"], &[rows], &[]),
+                node("Cast", &[x], &[given], &[to(FLOAT)]),
+                node("Mul", &[given, rows], &[exact], &[]),
+                node("Cast", &[exact], &[rounded], &[to(FLOAT16)]),
+                node("Cast", &[rounded], &[product], &[to(FLOAT)]),
+            ]);
+        }
+        nodes.push(node("Add", &["P", "Q"], &["S"], &[]));
+        nodes.push(node("Cast", &["S"], &["Y"], &[to(FLOAT16)]));
+        add(name, case);
+    }
 }

@@ -115,7 +115,14 @@ beside the roadmap and holds no item up.
    - `Attention` and `MultiHeadAttention`, without a buffer the past and the
      present share, or a mask of `(3 * batch_size + 2)` or of rank 4;
      `Attention` without `do_rotary`, and `MultiHeadAttention` without a bias
-     beside operands split by heads already.
+     beside operands split by heads already. `QAttention`,
+     `DecoderMaskedSelfAttention` and `DecoderMaskedMultiHeadAttention`, which
+     are such attentions, lack the same.
+   - `GatedRelativePositionBias`, without tokens packed by a `token_offset`.
+
+   Of `RelativePositionBias`, the documentation leaves open which bucket a
+   distance falls in, and onnxruntime computes it on CUDA alone, where the
+   oracle does not run.
 
    Finished when the operator tests hold every operator of onnxruntime's
    `docs/ContribOperators.md` to onnxruntime in each form it documents.

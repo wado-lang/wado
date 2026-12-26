@@ -208,3 +208,20 @@ test "ExpandDims, onnxruntime's Range and UnfoldTensor lay elements out" {
     agrees_on_cpu::<cases::UnfoldTensorCase>();
     agrees_on_cpu::<cases::UnfoldTensorStepCase>();
 }
+
+test "AttentionResidual mixes sources by attention" {
+    agrees_on_cpu::<cases::AttentionResidualCase>();
+    agrees_on_cpu::<cases::AttentionResidualRawCase>();
+}
+
+test "AttentionResidual mixes sources by fixed weights" {
+    agrees_on_cpu::<cases::AttentionResidualFixedCase>();
+    agrees_on_cpu::<cases::AttentionResidualNormedCase>();
+    agrees_on_cpu::<cases::AttentionResidualNormedOnceCase>();
+    agrees_on_cpu::<cases::AttentionResidualNormedEachCase>();
+}
+
+test "GatedRelativePositionBias gates a bias by the queries" {
+    agrees_on_cpu::<cases::GatedRelativePositionBiasCase>();
+    agrees_on_cpu::<cases::GatedRelativePositionBiasHalfCase>();
+}

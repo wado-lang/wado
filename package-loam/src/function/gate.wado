@@ -1,10 +1,11 @@
-//! onnxruntime's gates, and the RMS normalizations that go with them, as
-//! `ContribOperators.md` defines each. Each computes in f32 and rounds where its
-//! definition rounds.
+//! onnxruntime's gates and mixes, and the RMS normalizations that go with them,
+//! as `ContribOperators.md` defines each. Each computes in f32 and rounds where
+//! its definition rounds.
 
 use { ElementKind } from "../runtime/tensor.wado";
 use { Poly } from "../poly.wado";
-use { Decomposed, FunctionBody } from "./body.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { split } from "./heads.wado";
 
 /// `ScaledSiLU`: "Z_T = cast_T(effective_scale * X), S_T =
 /// cast_T(sigmoid(Z_T)), and Y = cast_T(Z_T * S_T). effective_scale is the scalar
@@ -281,6 +282,88 @@ internal fn gated_rms_norm(decomposed: &mut Decomposed, body: &mut FunctionBody)
     return Result::Ok(());
 }
 
+/// `AttentionResidual`: "Mixes N source activations into one output per query
+/// row": "p[i, n] = softmax over n of scale * dot(query[i], x_hat[n])" and "y[i]
+/// = sum over n of p[i, n] * v[n]", or by the fixed weights a `query` of
+/// `static_weights` holds. "outputs[i] = y[i] / sqrt(mean(y[i]^2) +
+/// output_norm_epsilon) * w[i]" where the node gives a weight.
+internal fn attention_residual(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let first = node.inputs[2];
+    let sources = node.inputs.len() - 2;
+    let rank = decomposed.extents_of(2)?.len();
+    if rank < 1 {
+        return Result::Err(`${site}: ${first} has no axis to hold its elements`);
+    }
+    for let source of 1..<sources {
+        decomposed.shaped_as(source + 2, 2)?;
+    }
+    let fixed = decomposed.int_attr("static_weights")? != 0;
+    let epsilon = decomposed.float_attr("epsilon")?;
+    let asked = decomposed.float_attr("scale")?;
+    let normed = decomposed.int_attr("normalize_values")? != 0;
+    let output_epsilon = decomposed.float_attr("output_norm_epsilon")?;
+    decomposed.ranked(0, 2)?;
+    if fixed {
+        decomposed.extent_is([0, 1], &Poly::constant(sources as i64))?;
+    } else {
+        decomposed.fitted([0, 1], [2, rank - 1], _::Equal)?;
+    }
+    let queries = decomposed.known_extent(0, 0)?;
+    if node.outputs.len() as i64 > queries {
+        return Result::Err(`${site}: gives ${node.outputs.len()} outputs of ${queries} query rows`);
+    }
+
+    body.computes_in(ElementKind::F32);
+    let mut each: List<String> = [];
+    for let source of 0..<sources {
+        each.push(body.binary(_::Unsqueeze, &body.cast(node.inputs[source + 2]), &body.ints([-2])));
+    }
+    // `[..., N, D]`.
+    let raw = body.node(_::Concat, each, [int_holder("axis", -2)]);
+    let query = body.cast(node.inputs[0]);
+    let mut y = if fixed {
+        body.binary(_::MatMul, &query, &raw);
+    } else {
+        let keys = body.rms_normalized(&raw, &body.ints([-1]), epsilon);
+        let across = body.moved(&keys, rank + 1, rank, rank - 1);
+        let dots = body.binary(_::MatMul, &query, &across);
+        let scores = if asked != 0.0 {
+            body.binary(_::Mul, &dots, &body.constant(asked));
+        } else {
+            body.binary(_::Div, &dots, &root_of_width(body, &first));
+        };
+        let shares = body.node(_::Softmax, [scores], [int_holder("axis", -1)]);
+        body.binary(_::MatMul, &shares, if normed { &keys } else { &raw });
+    };
+    if node.has_operand(1) {
+        // "shape (D), (1, D) or (Q, D)".
+        let shape = decomposed.extents_of(1)?;
+        if shape.len() != 1 {
+            decomposed.ranked(1, 2)?;
+            if !shape[0].is_one() {
+                decomposed.fitted([1, 0], [0, 0], _::Equal)?;
+            }
+        }
+        decomposed.fitted([1, shape.len() - 1], [2, rank - 1], _::Equal)?;
+        let unit = body.rms_normalized(&y, &body.ints([-1]), output_epsilon);
+        y = body.binary(_::Mul, &unit, &body.cast(node.inputs[1]));
+    }
+    for let index of 0..<node.outputs.len() {
+        if node.has_output(index) {
+            let row = body.node(_::Gather, [y, body.whole(index as i64)], [int_holder("axis", -2)]);
+            body.output_to(_::CastLike, [row, first], node.outputs[index]);
+        }
+    }
+    return Result::Ok(());
+}
+
+/// The square root of how many elements a row of `x` has.
+fn root_of_width(body: &mut FunctionBody, x: &String) -> String {
+    return body.unary(_::Sqrt, &body.cast(body.extents(x, -1, null)));
+}
+
 /// `EngramGate`: "gate = sigmoid(sign(dot) * sqrt(max(abs(dot), 1e-6))) where dot
 /// = sum(RMSNorm(key) * RMSNorm(query)) / sqrt(hidden_size). The output is gate *
 /// value, broadcast across the hyper-connections. The optional gated_value_normed
@@ -313,7 +396,7 @@ internal fn engram_gate(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let key = normed(body, &body.cast(node.inputs[0]), 3);
     let query = normed(body, &body.cast(node.inputs[1]), 4);
     let sum = body.binary(_::ReduceSum, &body.binary(_::Mul, &key, &query), &last);
-    let dot = body.binary(_::Div, &sum, &body.unary(_::Sqrt, &body.cast(body.extents(&value, -1, null))));
+    let dot = body.binary(_::Div, &sum, &root_of_width(body, &value));
     let root = body.unary(_::Sqrt, &body.binary(_::Max, &body.unary(_::Abs, &dot), &body.constant(1e-6)));
     let gate = body.unary(_::Sigmoid, &body.binary(_::Mul, &body.sign(&dot), &root));
     let product = body.binary(_::Mul, &gate, &body.binary(_::Unsqueeze, &body.cast(value), &body.ints([2])));
@@ -324,5 +407,68 @@ internal fn engram_gate(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     if node.has_output(0) {
         body.output_to(_::Identity, [gated], node.outputs[0]);
     }
+    return Result::Ok(());
+}
+
+/// `GatedRelativePositionBias`: "gate_u, gate_r = torch.sigmoid(
+/// self.gate_ur_linear(query_layer).view(batch_size, num_head, seq_len, 2,
+/// D/2).sum(-1, keepdim=False)).chunk(2, dim=-1)", and "rel_pos_bias = (gate_u *
+/// (gate_r * self.eco_a - 1.0) + 2.0) * rel_pos".
+internal fn gated_relative_position_bias(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let given = node.inputs[0];
+    if node.has_operand(6) {
+        return Result::Err(`${site}: token_offset, which packs the tokens of the batch, is not compiled`);
+    }
+    decomposed.ranked(0, 3)?;
+    let hidden = decomposed.known_extent(0, 2)?;
+    let count = decomposed.int_attr("num_heads")?;
+    decomposed.spans(1, 0, [2])?;
+    body.computes_in(ElementKind::F32);
+    let rows = body.binary(_::Add, &body.cast(given), &body.cast(node.inputs[1]));
+    let heads = split(decomposed, body, &rows, hidden, count)?;
+
+    // "tensor with shape (1, num_head, seq_len, seq_len)".
+    decomposed.ranked(2, 4)?;
+    decomposed.extent_is([2, 0], &Poly::constant(1))?;
+    decomposed.extent_is([2, 1], &Poly::constant(count))?;
+    decomposed.fitted([2, 2], [0, 1], _::Equal)?;
+    decomposed.fitted([2, 3], [0, 1], _::Equal)?;
+    // "shape (head_size, D), D is divisible by 2", and "(D)".
+    decomposed.ranked(3, 2)?;
+    decomposed.extent_is([3, 0], &Poly::constant(heads.width))?;
+    let gated = decomposed.known_extent(3, 1)?;
+    if gated % 2 != 0 {
+        return Result::Err(`${site}: ${gated} columns of the weight are not one half for each gate`);
+    }
+    decomposed.spans(4, 3, [1])?;
+    // "tensor of shape (1, num_heads, 1, 1)".
+    decomposed.ranked(5, 4)?;
+    for let [axis, extent] of [
+        [0, 1],
+        [1, count],
+        [2, 1],
+        [3, 1],
+    ] as List<[i32, i64]> {
+        decomposed.extent_is([5, axis], &Poly::constant(extent))?;
+    }
+
+    let product = body.binary(_::MatMul, &heads.tensor, &body.cast(node.inputs[3]));
+    let line = body.binary(_::Add, &product, &body.cast(node.inputs[4]));
+    let halves = body.row_split(&line, [
+        body.ints([2]),
+        body.ints([gated / 2]),
+    ]);
+    let gates = body.unary(_::Sigmoid, &body.reduced_away(_::ReduceSum, &halves, [-1]));
+    let mut gate = |which: i64| body.node(_::Gather, [gates, body.ints([which])], [int_holder("axis", -1)]);
+    let [u, r] = [
+        gate(0),
+        gate(1),
+    ];
+    let scaled = body.binary(_::Sub, &body.binary(_::Mul, &r, &body.cast(node.inputs[5])), &body.constant(1.0));
+    let factor = body.binary(_::Add, &body.binary(_::Mul, &u, &scaled), &body.constant(2.0));
+    let y = body.binary(_::Mul, &factor, &body.cast(node.inputs[2]));
+    body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
 }

@@ -46,6 +46,14 @@ internal fn mat_mul_integer_to_float(decomposed: &mut Decomposed, body: &mut Fun
     return Result::Ok(());
 }
 
+/// The product a `QAttention` projects its input by, in f32, with its bias. The
+/// input's scale and zero point are each "a scalar".
+internal fn real_projection(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<String, String> {
+    let a = Centered::of(decomposed, body, [0, 6], |d, b| single(d, b, 6))?;
+    let scale = single(decomposed, body, 3)?;
+    return real_product(decomposed, body, &a, &scale, [4, 7], 2);
+}
+
 /// `DynamicQuantizeMatMul`: `A` quantized as `DynamicQuantizeLinear` does, and
 /// `MatMulIntegerToFloat` of it.
 internal fn dynamic_quantize_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {

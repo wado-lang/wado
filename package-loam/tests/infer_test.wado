@@ -2813,3 +2813,52 @@ test "a zero point given as a Constant quantizes as an initializer does" {
     }`;
     assert y_axes(source).unwrap() == "X0=2,X1=3";
 }
+
+test "a decoder's attention takes one token, and no buffer the past shares" {
+    let own = |length: i32, rest: String| refused(
+        `g (float[2, ${length}, 5] X, float[5, 12] W, float[12] B, float[2, 2, 2, 3, 2] P, int32[1] L) => (float[?, ?, ?] Y) { Y, R = com.microsoft.DecoderMaskedSelfAttention <num_heads = 2> (X, W, B, "", P, "", L ${rest}) }`,
+    );
+    let tokens = own(3, "");
+    assert tokens == "Y = com.microsoft.DecoderMaskedSelfAttention: axis 1 of X must be 1, and it is not", tokens;
+    let beams = own(1, ", L");
+    assert beams == "Y = com.microsoft.DecoderMaskedSelfAttention: beam_width, which a shared buffer reads, is not compiled", beams;
+
+    let packed = |width: i32, past: String| `g (float[2, 1, ${width}] X, float[2, 2, 3, 2] K, float[2, 2, 3, 3] V) => (float[?, ?, ?] Y) { Y = com.microsoft.DecoderMaskedMultiHeadAttention <num_heads = 2> (X ${past}) }`;
+    let past = `, "", "", "", "", K, V`;
+    let axes = y_axes(packed(14, past)).unwrap();
+    assert axes == "X0=2,X1=1,Merged<[K1, V3]>=6", axes;
+    let short = refused(packed(8, past));
+    assert short == "Y = com.microsoft.DecoderMaskedMultiHeadAttention: the 8 elements of the query are no Q, K and V of 4", short;
+    let uneven = refused(packed(14, ""));
+    assert uneven == "Y = com.microsoft.DecoderMaskedMultiHeadAttention: the 14 elements of the query are no Q, K and V of 4", uneven;
+}
+
+test "an AttentionResidual refuses sources and rows that do not fit" {
+    let mixed = |query: String, source: String, outputs: String, attrs: String| refused(
+        `g (float[${query}] Q, bfloat16[2, 4] X, bfloat16[${source}] Z) => (bfloat16[?, ?] Y) { ${outputs} = com.microsoft.AttentionResidual ${attrs} (Q, "", X, Z) }`,
+    );
+    let source = mixed("2, 4", "1, 4", "Y", "");
+    assert source == "Y = com.microsoft.AttentionResidual: axis 0 of Z must be axis 0 of X, and it is not", source;
+    let rows = mixed("1, 4", "2, 4", "Y, O", "");
+    assert rows == "Y = com.microsoft.AttentionResidual: gives 2 outputs of 1 query rows", rows;
+    let weights = mixed("2, 4", "2, 4", "Y", "<static_weights = 1>");
+    assert weights == "Y = com.microsoft.AttentionResidual: axis 1 of Q must be 2, and it is not", weights;
+}
+
+test "a GatedRelativePositionBias refuses halves and positions that do not fit" {
+    let gated = |positions: String, gates: i32, rest: String| refused(
+        `g (float[2, 3, 4] X, float[4] B, float[${positions}] P, float[2, ${gates}] W, float[${gates}] C, float[1, 2, 1, 1] E, int32[2, 3] T) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.GatedRelativePositionBias <num_heads = 2> (X, B, P, W, C, E ${rest}) }`,
+    );
+    let odd = gated("1, 2, 3, 3", 5, "");
+    assert odd == "Y = com.microsoft.GatedRelativePositionBias: 5 columns of the weight are not one half for each gate", odd;
+    let keys = gated("1, 2, 3, 1", 6, "");
+    assert keys == "Y = com.microsoft.GatedRelativePositionBias: axis 3 of P must be axis 1 of X, and it is not", keys;
+    let packed = gated("1, 2, 3, 3", 6, ", T");
+    assert packed == "Y = com.microsoft.GatedRelativePositionBias: token_offset, which packs the tokens of the batch, is not compiled", packed;
+}
+
+test "a GemmaRotaryEmbedding refuses angles of another batch" {
+    let source = "g (float[1, 3, 4] A, float16[2, 2, 3, 4] Q) => (float16[?, ?, ?, ?] Y) { Y, K = com.microsoft.GemmaRotaryEmbedding (A, Q, Q, Q, Q) }";
+    let batch = refused(source);
+    assert batch == "Y = com.microsoft.GemmaRotaryEmbedding: axis 0 of Q must be axis 0 of A, and it is not", batch;
+}
