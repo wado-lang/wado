@@ -63,6 +63,7 @@ pub enum Lowered {
     Operation,
     Alias,
     Branch,
+    Loop,
 }
 
 /// One region of a node, by the attribute holding it.
@@ -126,7 +127,7 @@ pub fn render_dump(model: &Model) -> String {
     }
     w.blank();
     w.line(
-        `${tally.operations} operations, ${tally.aliases} aliases, ${tally.branches} branches`,
+        `${tally.operations} operations, ${tally.aliases} aliases, ${tally.branches} branches, ${tally.loops} loops`,
     );
     return w.to_string();
 }
@@ -181,6 +182,7 @@ fn reported(lowering: &Lowering) -> Lowered {
     return match lowering {
         _::Alias => Lowered::Alias,
         Branch(_) => Lowered::Branch,
+        Loop(_) => Lowered::Loop,
         Computed(_) | Attention(_) => Lowered::Operation,
     };
 }
@@ -191,6 +193,7 @@ fn label(lowering: &Lowered) -> String {
         _::Operation => "operation",
         _::Alias => "alias",
         _::Branch => "branch",
+        _::Loop => "loop",
     };
 }
 
@@ -244,6 +247,7 @@ struct Tally {
     operations: i32 = 0,
     aliases: i32 = 0,
     branches: i32 = 0,
+    loops: i32 = 0,
 }
 
 fn write_scope(w: &mut CodeWriter, s: &ScopeReport, tally: &mut Tally) {
@@ -265,6 +269,7 @@ fn write_scope(w: &mut CodeWriter, s: &ScopeReport, tally: &mut Tally) {
             _::Operation => tally.operations += 1,
             _::Alias => tally.aliases += 1,
             _::Branch => tally.branches += 1,
+            _::Loop => tally.loops += 1,
         }
         let outputs: List<String> = node.outputs.into_iter().map(|t| t.name).collect();
         // As wide as `operation`, the longest label.

@@ -17,7 +17,6 @@ use {
     Origin,
     Rank,
     ValueInfo,
-    absent,
     dims_of,
     operands_short,
     rank_apart,
@@ -107,7 +106,7 @@ pub struct AttributeConflict {
     pub reason: String,
 }
 
-/// Every operator Loam carries but `Split` and `If` produces one value, so a node naming
+/// Every operator Loam carries but `Split`, `If` and `Scan` produces one value, so a node naming
 /// any other number of outputs has nowhere to put them.
 pub struct OutputCountConflict {
     pub node: String,
@@ -373,6 +372,7 @@ fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<C
         let output = operation.results[0];
         let op = match operation.op {
             _::If => RunOp::If,
+            Scan(states) => RunOp::Scan(states),
             Attention(options) => RunOp::Attention(options),
             Computed(c) && !checked.known.contains_key(output) => RunOp::Computed(c),
             Computed(_) | Constant(_) | ShapeOf(_) => {
@@ -399,6 +399,7 @@ fn lifted(graph: &Graph<CoreNode<RunOp>>) -> Graph<CoreNode<CoreOp>> {
                 Computed(c) => CoreOp::Computed(c),
                 Attention(options) => CoreOp::Attention(options),
                 _::If => CoreOp::If,
+                Scan(states) => CoreOp::Scan(states),
             },
             operation.regions.into_iter().map(|r| lifted(&r)).collect(),
         ))
@@ -576,6 +577,12 @@ fn in_names(axis: &Axis, names: &HashMap<String, String>) -> Axis {
 /// and what it owes.
 fn checked_graph(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNode<CoreOp>>, InferError> {
     opened(&graph, scope)?;
+    return checked_nodes(graph, scope);
+}
+
+/// `checked_graph` where `scope` holds what `graph` declares before its first
+/// node.
+fn checked_nodes(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNode<CoreOp>>, InferError> {
     let mut core: List<CoreNode<CoreOp>> = [];
     for let node of graph.nodes {
         core.extend(&checked_node(&node, scope, graph.opset)?);
@@ -588,18 +595,28 @@ fn checked_graph(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNo
 /// `checked_graph` for a graph already in core operations.
 fn rechecked_graph(graph: &Graph<CoreNode<CoreOp>>, scope: &mut Checked) -> Result<(), InferError> {
     opened(graph, scope)?;
+    return rechecked_nodes(graph, scope);
+}
+
+/// `checked_nodes` for a graph already in core operations.
+fn rechecked_nodes(graph: &Graph<CoreNode<CoreOp>>, scope: &mut Checked) -> Result<(), InferError> {
     for let operation of &graph.nodes {
         interpret(operation, scope)?;
     }
     return closed(graph, scope);
 }
 
-/// `scope` given what `graph` declares before its first node.
-fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
+/// `scope` given `graph`'s constants.
+fn hold_constants<N>(graph: &Graph<N>, scope: &mut Checked) {
     for let [name, k] of graph.constants.entries() {
         scope.known[*name] = *k;
         scope.elements[*name] = k.element();
     }
+}
+
+/// `scope` given what `graph` declares before its first node.
+fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
+    hold_constants(graph, scope);
     for let declared of [&graph.inputs, &graph.initializers] {
         for let vi of *declared {
             scope.shapes[vi.name] = declared_shape(&vi, &mut scope.axes)?;
@@ -627,19 +644,26 @@ fn closed(graph: &Graph<CoreNode<CoreOp>>, scope: &mut Checked) -> Result<(), In
             builtin::cold_path();
             return Result::Err(InferError::Undefined(vi.name));
         };
-        scope.shapes[vi.name] = held(&vi.name, merge_declared(vi, &produced, &mut scope.owed, &mut scope.axes)?)?;
-        if let Some(element) = kind_of_dtype(&vi.dtype)
-            && let Some(computed) = scope.elements.get(vi.name)
-            && element != computed {
-            builtin::cold_path();
-            return Result::Err(InferError::DeclaredElement(DeclaredElementConflict {
-                tensor: vi.name,
-                declared: vi.dtype,
-                produced: computed,
-            }));
-        }
+        hold_declared(vi, &produced, scope)?;
     }
     scope.owed = distinct(scope.owed);
+    return Result::Ok(());
+}
+
+/// `scope` given `vi`, of `shape` and the element `scope` holds, as `vi`
+/// declares them too.
+fn hold_declared(vi: &ValueInfo, shape: &Shape, scope: &mut Checked) -> Result<(), InferError> {
+    scope.shapes[vi.name] = held(&vi.name, merge_declared(vi, shape, &mut scope.owed, &mut scope.axes)?)?;
+    if let Some(element) = kind_of_dtype(&vi.dtype)
+        && let Some(computed) = scope.elements.get(vi.name)
+        && element != computed {
+        builtin::cold_path();
+        return Result::Err(InferError::DeclaredElement(DeclaredElementConflict {
+            tensor: vi.name,
+            declared: vi.dtype,
+            produced: computed,
+        }));
+    }
     return Result::Ok(());
 }
 
@@ -699,6 +723,10 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
             core.push(branched(&written, scope)?);
             continue;
         }
+        if written.op == OnnxOp::Scan {
+            core.push(scanned(&written, &node.origin(), scope)?);
+            continue;
+        }
         for let operation of decomposed(&written, &node.origin(), scope, opset)? {
             let before = scope.owed.len();
             interpret(&operation, scope)?;
@@ -755,6 +783,9 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
     match &operation.op {
         _::If => {
             return rebranched(operation, scope);
+        },
+        Scan(states) => {
+            return rescanned(operation, *states, scope);
         },
         // Neither reads an operand's elements, so each folds whatever the
         // build knows of its operands.
@@ -1297,17 +1328,9 @@ fn branch_condition<L: Located>(node: &L, condition: &String, scope: &Checked) -
 /// The graph an `If` attribute holds, checked in a copy of `scope` that owes
 /// nothing yet.
 fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph<CoreNode<CoreOp>>, Checked], InferError> {
-    let Some(a) = node.attr(attr) else {
-        return attr_read(node, Result::Err(absent(attr)));
-    };
-    let Some(graph) = a.graph else {
-        return Result::Err(attribute_error(node, attr, "holds no graph, and If branches into one"));
-    };
+    let graph = attr_read(node, node.graph_attr(attr))?;
     if !graph.inputs.is_empty() {
         return Result::Err(refusal(node, `${attr} declares inputs, and a branch reads only the scope around it`));
-    }
-    if !graph.initializers.is_empty() {
-        return Result::Err(refusal(node, `${attr} declares weights, and a branch reads those of the graph around it`));
     }
     if graph.outputs.len() != node.outputs.len() {
         return Result::Err(refusal(
@@ -1327,6 +1350,126 @@ fn rechecked_region(graph: &Graph<CoreNode<CoreOp>>, scope: &Checked) -> Result<
     rechecked_graph(graph, &mut inner)?;
     inner.axes.depth -= 1;
     return Result::Ok(inner);
+}
+
+/// A `Scan` its function wrote over first axes, forward, as its core operation
+/// for `origin`, its body checked in a scope of its own.
+fn scanned(node: &Node, origin: &Origin, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferError> {
+    let body = attr_read(node, node.graph_attr("body"))?;
+    let states = node.inputs.len() - attr_read(node, node.int_attr("num_scan_inputs"))? as i32;
+    let before = scope.owed.len();
+    let mut inner = scan_scope(origin, states, &node.inputs, &body, scope)?;
+    let region = checked_nodes(body, &mut inner)?;
+    joined_scan(origin, states, [&node.inputs, &node.outputs], &region, inner, scope)?;
+    return Result::Ok(CoreNode {
+        op: CoreOp::Scan(states),
+        operands: node.inputs,
+        results: node.outputs,
+        origin: *origin,
+        owed: scope.owed[before..<scope.owed.len()].to_list(),
+        regions: [region],
+    });
+}
+
+/// `scanned` for a scan of `states` already in core operations.
+fn rescanned(operation: &CoreNode<CoreOp>, states: i32, scope: &mut Checked) -> Result<(), InferError> {
+    let origin = &operation.origin;
+    let region = &operation.regions[0];
+    let mut inner = scan_scope(origin, states, &operation.operands, region, scope)?;
+    rechecked_nodes(region, &mut inner)?;
+    return joined_scan(origin, states, [&operation.operands, &operation.results], region, inner, scope);
+}
+
+/// The scope a scan's `body` is checked in: its first inputs the `states`
+/// operands, and each of the rest a slice of a sequence along its first axis.
+/// The sequences are as long as one another.
+fn scan_scope<N>(
+    origin: &Origin,
+    states: i32,
+    operands: &List<String>,
+    body: &Graph<N>,
+    scope: &mut Checked,
+) -> Result<Checked, InferError> {
+    let mut given: List<Shape> = [];
+    for let [i, operand] of (*operands).into_iter().enumerate() {
+        materialize(&operand, &scope.known, &mut scope.shapes, &mut scope.axes)?;
+        let shape = scope.shapes[operand];
+        if i < states {
+            given.push(shape);
+            continue;
+        }
+        if shape.rank() == 0 {
+            return Result::Err(refusal(origin, `operand ${operand} is a scalar, which has no axis to scan`));
+        }
+        let steps = scope.shapes[operands[states]].axes[0];
+        agree_at(origin, &steps, &shape.axes[0], &mut scope.owed, &mut scope.axes)?;
+        given.push(Shape { axes: shape.axes[1..<shape.rank()].to_list() });
+    }
+    let names: List<String> = body.inputs.into_iter().map(|vi| vi.name).collect();
+    fresh(origin, &names, &[], scope)?;
+    let mut inner = region_scope(scope);
+    hold_constants(body, &mut inner);
+    for let [i, vi] of body.inputs.into_iter().enumerate() {
+        if let Some(e) = scope.elements.get(operands[i]) {
+            inner.elements[vi.name] = e;
+        }
+        hold_declared(&vi, &given[i], &mut inner)?;
+    }
+    return Result::Ok(inner);
+}
+
+/// Each of a scan's results its axes and element: a state's, which `body`,
+/// checked in `inner`, returns as it took it, and a slice's of each output,
+/// after the axis the scan runs along. What the body owes, a scan owes before
+/// it runs, since every slice has one shape.
+fn joined_scan(
+    origin: &Origin,
+    states: i32,
+    tensors: [&List<String>, &List<String>],
+    body: &Graph<CoreNode<CoreOp>>,
+    checked: Checked,
+    scope: &mut Checked,
+) -> Result<(), InferError> {
+    let [operands, results] = tensors;
+    let mut inner = checked;
+    inner.axes.depth -= 1;
+    scope.axes = inner.axes;
+    scope.owed.extend(&inner.owed);
+    inner.owed = [];
+    hoist_constants(origin, scope, &inner)?;
+    for let [i, output] of (*results).into_iter().enumerate() {
+        let returned = body.outputs[i].name;
+        let element = inner.elements.get(returned);
+        let mut shape = inner.shapes[returned];
+        if i < states {
+            let carried = scope.shapes[operands[i]];
+            if carried.rank() != shape.rank() {
+                return Result::Err(refusal(
+                    origin,
+                    `state ${operands[i]} has rank ${carried.rank()}, and the body returns it at rank ${shape.rank()}`,
+                ));
+            }
+            let held = scope.elements.get(operands[i]);
+            if held != element {
+                return Result::Err(refusal(
+                    origin,
+                    `state ${operands[i]} is ${held_name(&held)}, and the body returns it as ${held_name(&element)}`,
+                ));
+            }
+            for let j of 0..<shape.rank() {
+                agree_at(origin, &carried.axes[j], &shape.axes[j], &mut scope.owed, &mut scope.axes)?;
+            }
+            shape = carried;
+        } else {
+            shape.axes.insert(0, scope.shapes[operands[states]].axes[0]);
+        }
+        scope.shapes[output] = held(&output, shape)?;
+        if let Some(e) = element {
+            scope.elements[output] = e;
+        }
+    }
+    scope.regions[results[0]] = [inner];
+    return Result::Ok(());
 }
 
 /// A copy of `scope` that owes nothing yet, a region deeper.

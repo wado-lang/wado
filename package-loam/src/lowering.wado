@@ -18,6 +18,8 @@ pub variant Lowering {
     /// A conditional over the condition, each of the branches a block of its
     /// own.
     Branch([Region, Region]),
+    /// A loop carrying this many states, its body a block of its own.
+    Loop([i32, Region]),
     /// The operations of `Graph` that compute its output.
     Computed(ComputedOp),
     /// The operations of `Graph` that compute an attention's outputs.
@@ -490,6 +492,7 @@ pub fn lowering_of(operation: &CoreNode, checked: &Checked) -> Lowering {
             let within = regions(operation, checked);
             Lowering::Branch([within[0], within[1]]);
         },
+        Scan(states) => Lowering::Loop([*states, regions(operation, checked)[0]]),
     };
 }
 

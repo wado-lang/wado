@@ -29,6 +29,13 @@ pub variant CoreOp {
     /// What the first of its two regions returns where the operand is true, and
     /// what the second does where it is false.
     If,
+    /// Its one region run once for each slice of its sequences along their
+    /// first axis, in order. The operands are this many states, each as the
+    /// first run takes it, then the sequences. The region takes the states and
+    /// a slice of each sequence, and returns the next run's states, then a
+    /// slice of each output, which the results stack along a new first axis
+    /// after the last states.
+    Scan(i32),
 }
 
 /// A core operation the run computes: what is left of a `CoreOp` once stage 0
@@ -37,6 +44,7 @@ pub variant RunOp {
     Computed(ComputedOp),
     Attention(AttentionOptions),
     If,
+    Scan(i32),
 }
 
 /// A core operation the build computes as one call, each carrying its
@@ -471,6 +479,7 @@ impl Display for CoreOp {
             ShapeOf(_) => f.write_str("ShapeOf"),
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
+            Scan(_) => f.write_str("Scan"),
         }
     }
 }
@@ -481,6 +490,7 @@ impl Display for RunOp {
             Computed(c) => c.fmt(f),
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
+            Scan(_) => f.write_str("Scan"),
         }
     }
 }
@@ -607,7 +617,7 @@ impl RunOp {
         return match self {
             Computed(c) => c.facts(),
             Attention(_) => ATTENTION_FACTS,
-            _::If => OpFacts {},
+            _::If | Scan(_) => OpFacts {},
         };
     }
 
@@ -615,6 +625,7 @@ impl RunOp {
     pub fn region_attrs(&self) -> List<String> {
         return match self {
             _::If => ["then_branch", "else_branch"],
+            Scan(_) => ["body"],
             Computed(_) | Attention(_) => [],
         };
     }

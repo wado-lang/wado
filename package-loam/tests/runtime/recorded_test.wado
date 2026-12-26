@@ -35,6 +35,9 @@ use {
     quantizing,
     repeating,
     repeating_inputs,
+    scanning,
+    scanning_inputs,
+    scanning_pass,
     windowed,
     windowed_input,
     written_pools,
@@ -242,6 +245,33 @@ test "a loop's body runs on the values the run before returned" {
     let got = repeating(&mut CpuBackend {}, &CpuTensor::Value(count), &CpuTensor::Value(x), &CpuTensor::Value(ids));
     assert got.0.value().data == [8.0, 648.0] as List<f32>;
     assert got.1.value().data == [8, 10] as List<i64>;
+}
+
+test "a scan stacks what each step gives, after the states of the last" {
+    let [x, xs, ids] = scanning_inputs(3);
+    let got = scanning(&mut CpuBackend {}, &CpuTensor::Value(x), &CpuTensor::Value(xs), &CpuTensor::Value(ids));
+    // x + 2x · each row of xs, summed: 1 + 2·(0 + 2 + 4), -2 - 4·(1 + 3 + 5)
+    assert got.0.value().data == [13.0, -38.0] as List<f32>;
+    assert got.1.value().data == [1.0, -6.0, 5.0, -18.0, 13.0, -38.0] as List<f32>;
+    assert got.1.value().extents == [3, 2] as List<i32>;
+    assert got.2.value().data == [0, 20, 40] as List<i64>;
+}
+
+test "a recorded scan run on the CPU computes what the CPU computes, of no step too" {
+    for let steps of [0, 1, 3] as List<i32> {
+        let [x, xs, ids] = scanning_inputs(steps);
+        let cpu = &mut CpuBackend {};
+        let want = scanning(cpu, &CpuTensor::Value(x), &CpuTensor::Value(xs), &CpuTensor::Value(ids));
+        assert run(cpu, &scanning_pass(&mut Recorder::new(), steps), &[
+            host_of(&x),
+            host_of(&xs),
+            host_of(&ids),
+        ]) == [
+            any_of(&want.0),
+            any_of(&want.1),
+            any_of(&want.2),
+        ] as List<Any<CpuBackend>>;
+    }
 }
 
 #[expect_trap]

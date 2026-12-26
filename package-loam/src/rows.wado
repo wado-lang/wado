@@ -7,7 +7,7 @@ use { Extent } from "./extent.wado";
 use { AttentionOperands, ComputedOp, CoreNode, Cut, RightMatrix } from "./core.wado";
 use { Graph, settled } from "./graph.wado";
 use { Checked, named_present, range_bounds } from "./infer.wado";
-use { lowering_of } from "./lowering.wado";
+use { lowering_of, regions } from "./lowering.wado";
 use { Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 
@@ -212,7 +212,7 @@ fn lifted_read(lifted: &HashSet<String>, tensor: &String) -> Option<String> {
 impl Judge {
     /// Each node of `graph`, `lifted` the tensors each row's lengths computed,
     /// and what the scope returns, how `build` writes each joining `plan`.
-    /// `around` is the `If` whose branch it is, and `enclosing` the scopes
+    /// `around` is the operation whose region it is, and `enclosing` the scopes
     /// around it, whose folded tensors it may read.
     fn scope(
         &self,
@@ -238,29 +238,33 @@ impl Judge {
                         lifted.insert(operation.results[0]);
                     }
                 },
-                Branch(pair) => {
-                    refused_at(operation, lifted_read(lifted, &operands[0]))?;
+                Branch(_) | Loop(_) => {
+                    for let tensor of *operands {
+                        refused_at(operation, lifted_read(lifted, &tensor))?;
+                    }
                     let mut planned: List<RowScope> = [];
-                    for let b of pair {
+                    for let [i, region] of regions(operation, checked).into_iter().enumerate() {
                         let mut inner = *lifted;
-                        let mut branch_plan = RowScope {};
+                        let mut region_plan = RowScope {};
                         self.scope(
-                            &b.graph,
-                            &b.checked,
+                            &region.graph,
+                            &region.checked,
                             &mut inner,
-                            &mut branch_plan,
+                            &mut region_plan,
                             Option::Some(named_at(operation)),
                             &scopes,
                         )?;
-                        for let vi of &b.graph.outputs {
+                        for let vi of &region.graph.outputs {
                             if inner.contains(vi.name) {
                                 return refused_at(
                                     operation,
-                                    Option::Some(`its branch yields ${vi.name}, which each row's lengths computed`),
+                                    Option::Some(
+                                        `its ${operation.op.region_attrs()[i]} yields ${vi.name}, which each row's lengths computed`,
+                                    ),
                                 );
                             }
                         }
-                        planned.push(branch_plan);
+                        planned.push(region_plan);
                     }
                     plan.regions[operation.results[0]] = planned;
                 },

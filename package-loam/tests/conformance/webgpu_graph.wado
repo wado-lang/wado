@@ -858,6 +858,23 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         println(`repeated ${times} tally ${apart(&mut gpu, &ran.1, &want_repeated.1)}`);
     }
 
+    for let steps of [0, 1, 3] as List<i32> {
+        let [x, xs, ids] = cases::scanning_inputs(steps);
+        let scanning = cases::compiled_from(&mut gpu, |r| cases::scanning_pass(r, steps), &[], &[]);
+        let ran = gpu.executed(&scanning, &[
+            Any::F32(gpu.relabeled::<f32, [cases::B], Untyped>(&gpu.upload(&x))),
+            Any::F32(gpu.relabeled::<f32, [cases::A, cases::B], Untyped>(&gpu.upload(&xs))),
+            Any::I64(gpu.relabeled::<i64, [cases::A], Untyped>(&gpu.upload(&ids))),
+        ], &[]);
+        let want_scanned = cases::scanning(cpu, &cpu.upload(&x), &cpu.upload(&xs), &cpu.upload(&ids));
+        let state = typed::<WebGpuBackend, f32, [cases::B]>(&gpu, &ran[0]);
+        let sums = typed::<WebGpuBackend, f32, [cases::A, cases::B]>(&gpu, &ran[1]);
+        let doubled = typed::<WebGpuBackend, i64, [cases::A]>(&gpu, &ran[2]);
+        println(`scanned ${steps} state ${apart(&mut gpu, &state, &want_scanned.0)}`);
+        println(`scanned ${steps} sums ${apart(&mut gpu, &sums, &want_scanned.1)}`);
+        println(`scanned ${steps} ids ${apart(&mut gpu, &doubled, &want_scanned.2)}`);
+    }
+
     let square = Tensor::<f32, [cases::A, cases::A]> {
         data: [1.0, 2.0, 3.0, 4.0],
         extents: [2, 2],

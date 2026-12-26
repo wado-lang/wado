@@ -1,0 +1,207 @@
+//! A loop over the first axis of its sequences: how `Graph::scanned` is
+//! decomposed for a device, and how `CpuBackend` runs it.
+
+use { GatherDims, Graph, ScatterDims, full, scalar } from "./hlo.wado";
+use { Any, Erasable, Untyped, assert_carries, extents_of_any, kind_of } from "./recorded.wado";
+use { CpuBackend, CpuTensor, Element, ElementKind, Tensor, element_count } from "./tensor.wado";
+
+/// `Graph::scanned` over `repeated`: each output is a buffer of every step's
+/// slice, which the loop carries beside the states and each step writes into.
+pub fn scanned_by_repeating<affine G: Graph>(
+    g: &mut G,
+    initial: &List<Any<G>>,
+    sequences: &List<Any<G>>,
+    outputs: &List<[ElementKind, List<i32>]>,
+    body: &mut fn(&List<Any<G>>, &List<Any<G>>) -> List<Any<G>> with _,
+) -> List<Any<G>> with _ {
+    let steps = steps_of(g, sequences);
+    let states = initial.len();
+    let mut carried = *initial;
+    for let [kind, extents] of outputs {
+        carried.push(zeros(g, *kind, stack_of(steps, extents)));
+    }
+    if steps == 0 {
+        return carried;
+    }
+    let count = scalar(g, steps as i64);
+    return g.repeated(&count, &carried, &mut |step, held| {
+        let slices = slices_at(g, sequences, step);
+        let returned = body(&held[0..<states].to_list(), &slices);
+        assert_stacks(g, outputs, &returned, states);
+        let mut next = returned[0..<states].to_list();
+        for let k of states..<held.len() {
+            next.push(with_slice(g, &held[k], step, &returned[k]));
+        }
+        return next;
+    });
+}
+
+/// `Graph::scanned` on the host, each output's slices joined once at the end.
+pub fn scanned_on_host(
+    cpu: &mut CpuBackend,
+    initial: &List<Any<CpuBackend>>,
+    sequences: &List<Any<CpuBackend>>,
+    outputs: &List<[ElementKind, List<i32>]>,
+    body: &mut fn(&List<Any<CpuBackend>>, &List<Any<CpuBackend>>) -> List<Any<CpuBackend>> with _,
+) -> List<Any<CpuBackend>> with _ {
+    let steps = steps_of(cpu, sequences);
+    let states = initial.len();
+    let mut state = *initial;
+    let mut stacks: List<List<Any<CpuBackend>>> = [];
+    for let _ of outputs {
+        stacks.push([]);
+    }
+    for let at of 0..<steps {
+        let step = scalar(cpu, at as i64);
+        let slices = slices_at(cpu, sequences, &step);
+        let returned = body(&state, &slices);
+        assert_stacks(cpu, outputs, &returned, states);
+        let next = returned[0..<states].to_list();
+        assert_carries(cpu, &state, &next);
+        state = next;
+        for let k of 0..<outputs.len() {
+            stacks[k].push(returned[states + k]);
+        }
+    }
+    for let [k, [kind, extents]] of outputs.into_iter().enumerate() {
+        state.push(stacked(cpu, *kind, stack_of(steps, extents), &stacks[k]));
+    }
+    return state;
+}
+
+/// The extents of `count` slices of `slice` along a new first axis.
+fn stack_of(count: i32, slice: &List<i32>) -> List<i32> {
+    let mut extents = *slice;
+    extents.insert(0, count);
+    return extents;
+}
+
+/// The steps `sequences` run for: the first extent, which they all share.
+fn steps_of<affine G: Graph>(g: &G, sequences: &List<Any<G>>) -> i32 with _ {
+    assert !sequences.is_empty(), "a scan runs once for each slice of a sequence";
+    let steps = extents_of_any(g, &sequences[0])[0];
+    for let s of sequences {
+        assert extents_of_any(g, s)[0] == steps, "the sequences of a scan are as long as one another";
+    }
+    return steps;
+}
+
+/// Holds what a scan's body `returned` past its `states` to the slices of
+/// `outputs`.
+fn assert_stacks<affine G: Graph>(
+    g: &G,
+    outputs: &List<[ElementKind, List<i32>]>,
+    returned: &List<Any<G>>,
+    states: i32,
+) with _ {
+    assert returned.len() == states + outputs.len(), "a scan's body returns its states and a slice of each output";
+    for let [k, [kind, extents]] of outputs.into_iter().enumerate() {
+        let slice = &returned[states + k];
+        assert kind_of(slice) == *kind && extents_of_any(g, slice) == *extents, "a slice is of the output it is stacked in";
+    }
+}
+
+/// Slice `at` of each sequence along its first axis.
+fn slices_at<affine G: Graph>(g: &mut G, sequences: &List<Any<G>>, at: &G::Tensor<i64, []>) -> List<Any<G>> with _ {
+    let mut slices: List<Any<G>> = [];
+    for let s of sequences {
+        slices.push(match s {
+            F32(t) => Any::F32(slice_at::<G, f32>(g, t, at)),
+            F16(t) => Any::F16(slice_at::<G, f16>(g, t, at)),
+            BF16(t) => Any::BF16(slice_at::<G, bf16>(g, t, at)),
+            U8(t) => Any::U8(slice_at::<G, u8>(g, t, at)),
+            I8(t) => Any::I8(slice_at::<G, i8>(g, t, at)),
+            I64(t) => Any::I64(slice_at::<G, i64>(g, t, at)),
+            I32(t) => Any::I32(slice_at::<G, i32>(g, t, at)),
+            Bool(t) => Any::Bool(slice_at::<G, bool>(g, t, at)),
+        });
+    }
+    return slices;
+}
+
+fn slice_at<affine G: Graph, E: Element>(
+    g: &mut G,
+    x: &G::Tensor<E, Untyped>,
+    at: &G::Tensor<i64, []>,
+) -> G::Tensor<E, Untyped> with _ {
+    let extents = g.extents_of(x);
+    let slice = extents[1..<extents.len()].to_list();
+    let dims = GatherDims {
+        offset_dims: (0..<slice.len()).into_iter().collect(),
+        collapsed_slice_dims: [0],
+        start_index_map: [0],
+        index_vector_dim: 0,
+        slice_sizes: stack_of(1, &slice),
+    };
+    return g.gather(x, at, &dims);
+}
+
+/// `buffer` with `slice` written at `at` along its first axis.
+fn with_slice<affine G: Graph>(g: &mut G, buffer: &Any<G>, at: &G::Tensor<i64, []>, slice: &Any<G>) -> Any<G> with _ {
+    return match kind_of(buffer) {
+        _::F32 => written_at::<G, f32>(g, buffer, at, slice),
+        _::F16 => written_at::<G, f16>(g, buffer, at, slice),
+        _::BF16 => written_at::<G, bf16>(g, buffer, at, slice),
+        _::U8 => written_at::<G, u8>(g, buffer, at, slice),
+        _::I8 => written_at::<G, i8>(g, buffer, at, slice),
+        _::I64 => written_at::<G, i64>(g, buffer, at, slice),
+        _::I32 => written_at::<G, i32>(g, buffer, at, slice),
+        _::Bool => written_at::<G, bool>(g, buffer, at, slice),
+    };
+}
+
+fn written_at<affine G: Graph, E: Erasable>(
+    g: &mut G,
+    buffer: &Any<G>,
+    at: &G::Tensor<i64, []>,
+    slice: &Any<G>,
+) -> Any<G> with _ {
+    let updates = E::of_any::<G>(slice);
+    let dims = ScatterDims {
+        update_window_dims: (0..<g.extents_of(&updates).len()).into_iter().collect(),
+        inserted_window_dims: [0],
+        scatter_dims_to_operand_dims: [0],
+        index_vector_dim: 0,
+    };
+    return E::any::<G>(g.scatter(&E::of_any::<G>(buffer), at, &updates, null, &dims));
+}
+
+/// Zeros of `kind` and `extents`.
+fn zeros<affine G: Graph>(g: &mut G, kind: ElementKind, extents: List<i32>) -> Any<G> with _ {
+    return match kind {
+        _::F32 => zeros_as::<G, f32>(g, extents),
+        _::F16 => zeros_as::<G, f16>(g, extents),
+        _::BF16 => zeros_as::<G, bf16>(g, extents),
+        _::U8 => zeros_as::<G, u8>(g, extents),
+        _::I8 => zeros_as::<G, i8>(g, extents),
+        _::I64 => zeros_as::<G, i64>(g, extents),
+        _::I32 => zeros_as::<G, i32>(g, extents),
+        _::Bool => zeros_as::<G, bool>(g, extents),
+    };
+}
+
+fn zeros_as<affine G: Graph, E: Erasable>(g: &mut G, extents: List<i32>) -> Any<G> with _ {
+    return E::any::<G>(full::<G, E, Untyped>(g, E::from_i64(0), extents));
+}
+
+/// `slices` of `kind`, one after another along a new first axis: `extents`.
+fn stacked(cpu: &CpuBackend, kind: ElementKind, extents: List<i32>, slices: &List<Any<CpuBackend>>) -> Any<CpuBackend> {
+    return match kind {
+        _::F32 => stacked_as::<f32>(cpu, extents, slices),
+        _::F16 => stacked_as::<f16>(cpu, extents, slices),
+        _::BF16 => stacked_as::<bf16>(cpu, extents, slices),
+        _::U8 => stacked_as::<u8>(cpu, extents, slices),
+        _::I8 => stacked_as::<i8>(cpu, extents, slices),
+        _::I64 => stacked_as::<i64>(cpu, extents, slices),
+        _::I32 => stacked_as::<i32>(cpu, extents, slices),
+        _::Bool => stacked_as::<bool>(cpu, extents, slices),
+    };
+}
+
+fn stacked_as<E: Erasable>(cpu: &CpuBackend, extents: List<i32>, slices: &List<Any<CpuBackend>>) -> Any<CpuBackend> {
+    let mut data = List::<E>::with_capacity(element_count(&extents));
+    for let s of slices {
+        data.extend(&cpu.held(&E::of_any::<CpuBackend>(s)).data);
+    }
+    return E::any::<CpuBackend>(CpuTensor::Value(Tensor { data, extents }));
+}

@@ -154,6 +154,7 @@ use {
     rms_norm_rotary,
     rotary_embedding,
 } from "./function/rotary.wado";
+use { scan } from "./function/scan.wado";
 use { merged_selections } from "./function/selection.wado";
 use { cosine_window, dft, mel_weight_matrix, rfft, stft } from "./function/signal.wado";
 use {
@@ -539,6 +540,8 @@ global FUNCTIONS: List<Function> = [
         stretched: [],
         write: conv_transpose_with_dynamic_pads,
     },
+    // The body checks its operands, of which opset 8 may leave the first out.
+    Function { op: _::Scan, needed: 0, stretched: [], write: scan },
     Function { op: _::ComMicrosoftInverse, needed: 1, stretched: [], write: inverse },
     Function { op: _::ComMicrosoftMaxpoolWithMask, needed: 2, stretched: [], write: masked_max_pool },
     Function { op: _::ComMicrosoftWordConvEmbedding, needed: 4, stretched: [], write: word_conv_embedding },

@@ -166,6 +166,11 @@ global READ: HashMap<String, List<String>> = {
     GatherND: ["batch_dims"],
     ScatterND: ["reduction"],
     ScatterElements: ["axis", "reduction"],
+    // Refused at opset 8, which alone declares `directions`.
+    Scan: [
+        "body", "directions", "num_scan_inputs", "scan_input_axes", "scan_input_directions", "scan_output_axes",
+        "scan_output_directions",
+    ],
     Scatter: ["axis"],
     TensorScatter: ["axis", "mode"],
     ReverseSequence: ["batch_axis", "time_axis"],

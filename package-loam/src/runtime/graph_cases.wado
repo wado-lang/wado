@@ -1080,6 +1080,79 @@ pub fn repeating<affine G: Graph>(
     ];
 }
 
+/// A scan of `xs` and `ids`: its state sums the slices of `xs` scaled by a value
+/// from outside the loop, and each step stacks the sum so far and its element of
+/// `ids` doubled.
+pub fn scanning<affine G: Graph>(
+    g: &mut G,
+    x: &G::Tensor<f32, [B]>,
+    xs: &G::Tensor<f32, [A, B]>,
+    ids: &G::Tensor<i64, [A]>,
+) -> [G::Tensor<f32, [B]>, G::Tensor<f32, [A, B]>, G::Tensor<i64, [A]>] with _ {
+    let scale = g.binary(Binary::Add, x, x);
+    let start: List<Any<G>> = [Any::F32(g.relabeled::<f32, [B], Untyped>(x))];
+    let sequences: List<Any<G>> = [
+        Any::F32(g.relabeled::<f32, [A, B], Untyped>(xs)),
+        Any::I64(g.relabeled::<i64, [A], Untyped>(ids)),
+    ];
+    let last = g.scanned(
+        &start,
+        &sequences,
+        &[
+            [ElementKind::F32, g.extents_of(x)],
+            [ElementKind::I64, []],
+        ],
+        &mut |state, slices| {
+            let row = typed::<G, f32, [B]>(g, &slices[0]);
+            let id = typed::<G, i64, []>(g, &slices[1]);
+            let sum = g.binary(Binary::Add, &typed::<G, f32, [B]>(g, &state[0]), &g.binary(
+                Binary::Multiply,
+                &row,
+                &scale,
+            ));
+            let doubled = g.binary(Binary::Add, &id, &id);
+            return [
+                Any::F32(g.relabeled::<f32, [B], Untyped>(&sum)),
+                Any::F32(g.relabeled::<f32, [B], Untyped>(&sum)),
+                Any::I64(g.relabeled::<i64, [], Untyped>(&doubled)),
+            ];
+        },
+    );
+    return [
+        typed::<G, f32, [B]>(g, &last[0]),
+        typed::<G, f32, [A, B]>(g, &last[1]),
+        typed::<G, i64, [A]>(g, &last[2]),
+    ];
+}
+
+/// `scanning` recorded, for `steps` steps.
+pub fn scanning_pass(r: &mut Recorder, steps: i32) -> Recorded {
+    let [x, xs, ids] = scanning_inputs(steps);
+    let rx = r.parameter::<f32, [B]>(x.extents);
+    let rxs = r.parameter::<f32, [A, B]>(xs.extents);
+    let rids = r.parameter::<i64, [A]>(ids.extents);
+    let [last, sums, doubled] = scanning(r, &rx, &rxs, &rids);
+    return r.finished([last.id, sums.id, doubled.id]);
+}
+
+/// `scanning`'s arguments, for `steps` steps.
+pub fn scanning_inputs(steps: i32) -> [Tensor<f32, [B]>, Tensor<f32, [A, B]>, Tensor<i64, [A]>] {
+    return [
+        Tensor {
+            data: [1.0, -2.0],
+            extents: [2],
+        },
+        Tensor {
+            data: (0..<steps * 2).into_iter().map(|i| i as f32).collect(),
+            extents: [steps, 2],
+        },
+        Tensor {
+            data: (0..<steps).into_iter().map(|i| i as i64 * 10).collect(),
+            extents: [steps],
+        },
+    ];
+}
+
 /// A loop of `count` runs, each carrying its value doubled and transposed, so
 /// what it carries is a view.
 pub fn repeating_view<affine G: Graph>(

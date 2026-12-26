@@ -1,10 +1,11 @@
 //! What a function's body is written with: the node it stands for, as its
 //! writer reads it, and the nodes written so far.
 
+use { HashMap } from "core:collections";
 use { Named, index_checked, kind_of_number } from "../element.wado";
 use { Extent } from "../extent.wado";
 use { axis_indices, known_at_run_time, polys_of } from "../fold.wado";
-use { Attr, AttrError, Known, Node, at_node, rank_apart } from "../graph.wado";
+use { Attr, AttrError, Graph, Known, Node, Rank, ValueInfo, at_node, rank_apart } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { Condition, Poly, owe, owe_equal } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
@@ -1063,6 +1064,59 @@ impl FunctionBody {
     /// Whether the body computes in an integer.
     internal fn computes_integers(&self) -> bool {
         return self.element == Option::Some(ElementKind::I64);
+    }
+
+    /// A scan along the first axis of `sequences` from the states `initial`,
+    /// whose body `step` writes from the states and a slice of each sequence:
+    /// the next states, then a slice of each of its `stacks` outputs. The last
+    /// states, then each output's slices stacked.
+    internal fn scanned(
+        &mut self,
+        initial: List<String>,
+        sequences: List<String>,
+        stacks: i32,
+        step: &fn(&mut FunctionBody, List<String>, List<String>) -> List<String>,
+    ) -> List<String> {
+        let prefix = `${self.prefix}/Scan_${self.nodes.len()}`;
+        let named = |what: String, count: i32| -> List<String> {
+            return (0..<count).into_iter().map(|i| `${prefix}/${what}_${i}`).collect();
+        };
+        let [states, slices] = [
+            named("state", initial.len()),
+            named("slice", sequences.len()),
+        ];
+        let mut inner = FunctionBody { prefix, operand: self.operand, element: self.element };
+        let returned = step(&mut inner, states, slices);
+        assert returned.len() == initial.len() + stacks, "a scan's body returns its states and a slice of each output";
+        let unranked = |names: List<String>| -> List<ValueInfo> {
+            return names.into_iter().map(|name| ValueInfo { name, dtype: "", rank: Rank::Unranked }).collect();
+        };
+        let mut given = states;
+        given.extend(&slices);
+        let graph = Graph::<Node> {
+            name: prefix,
+            inputs: unranked(given),
+            outputs: unranked(returned),
+            initializers: [],
+            constants: HashMap::new(),
+            nodes: inner.nodes,
+            opset: null,
+            in_place: null,
+        };
+        let mut inputs = initial;
+        inputs.extend(&sequences);
+        let mut outputs = named("last", initial.len());
+        outputs.extend(&named("stack", stacks));
+        self.nodes.push(Node {
+            op: _::Scan,
+            inputs,
+            outputs,
+            attrs: [
+                Attr { name: "body", values: [], is_list: false, graph: Option::Some(graph) },
+                int_holder("num_scan_inputs", sequences.len() as i64),
+            ],
+        });
+        return outputs;
     }
 
     /// Names `y` the function's output, the body's last act: the node that
