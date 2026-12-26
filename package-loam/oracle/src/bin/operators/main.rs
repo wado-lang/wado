@@ -230,7 +230,14 @@ fn wgsl_admits(node: &Node) -> Option<f32> {
         // An absolute 1e-5 for `tanh`, which `Mish` multiplies by up to 3. The
         // rest inherit from `exp` and `log`, an `asinh` below 0 from the `log`
         // of a difference.
-        "Tanh" | "Mish" | "Sinh" | "Cosh" | "Asinh" | "Acosh" | "Atanh" => Some(5e-5),
+        "Tanh"
+        | "Mish"
+        | "Sinh"
+        | "Cosh"
+        | "Asinh"
+        | "Acosh"
+        | "Atanh"
+        | "com.microsoft.FastGelu" => Some(5e-5),
         "Gelu" if matches!(node.attr("approximate"), Some(Attr::Str(a)) if a == "tanh") => {
             Some(5e-5)
         }
@@ -315,10 +322,13 @@ impl Spec {
         self.nodes.iter().all(rounds_nothing)
     }
     /// How far `device` may sit from the output, where that is past the
-    /// conformance tests' `TOLERANCE`.
+    /// conformance tests' `TOLERANCE`. The nodes onnxruntime runs in a case's
+    /// place count too, as they may write out what an operator computes.
     fn tolerance_on(&self, device: Device) -> Option<f32> {
+        let written_out = self.oracle.iter().filter_map(|o| o.nodes.as_ref());
         self.nodes
             .iter()
+            .chain(written_out.flatten())
             .filter_map(|n| device.admitted(n))
             .chain(self.summed_within)
             .reduce(f32::max)
