@@ -56,7 +56,7 @@ pub(super) enum ArgClass {
 
 /// What the impls a subscript may dispatch to make of a key whose own type is
 /// open, a numeric literal's among them.
-enum LiteralKey {
+enum OpenKey {
     /// Every impl admitting it takes this key.
     Settled(TypeId),
     /// None admits it, or only impls leaving the key open do: a literal keeps
@@ -1167,7 +1167,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<TypeId> {
         let (key_type, ambiguous) = self.index_key(container, key, access);
         if let Some(candidates) = ambiguous {
-            self.report_ambiguous_literal_key(&candidates, key, span);
+            self.report_ambiguous_key(&candidates, key, span);
         }
         key_type
     }
@@ -1194,13 +1194,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .waiting_literals_class(key)
             .unwrap_or(ArgClass::Opaque(OpaqueReason::Inference));
         match self.key_among_impls(container, &class, access) {
-            LiteralKey::Settled(settled) => {
+            OpenKey::Settled(settled) => {
                 self.equate(key, settled);
                 settled
             }
-            LiteralKey::Unsettled => resolved,
-            LiteralKey::Ambiguous(candidates) => {
-                self.report_ambiguous_literal_key(&candidates, &class, expr.span());
+            OpenKey::Unsettled => resolved,
+            OpenKey::Ambiguous(candidates) => {
+                self.report_ambiguous_key(&candidates, &class, expr.span());
                 TypeTable::ERROR
             }
         }
@@ -1214,17 +1214,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         key: &ArgClass,
         span: Span,
     ) {
-        if let LiteralKey::Ambiguous(candidates) = self.settle_literal_key(candidates, key) {
-            self.report_ambiguous_literal_key(&candidates, key, span);
+        if let OpenKey::Ambiguous(candidates) = self.settle_open_key(candidates, key) {
+            self.report_ambiguous_key(&candidates, key, span);
         }
     }
 
-    fn report_ambiguous_literal_key(
-        &self,
-        candidates: &[KeyCandidate],
-        key: &ArgClass,
-        span: Span,
-    ) {
+    fn report_ambiguous_key(&self, candidates: &[KeyCandidate], key: &ArgClass, span: Span) {
         let _ = self.emit(TypeError::AmbiguousTraitArguments {
             method: candidates[0].method.to_string(),
             traits: candidates
@@ -1257,16 +1252,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             ArgClass::Head(_) | ArgClass::NullLit | ArgClass::Opaque(_) => {
                 let key = match self.key_among_impls(container, key, access) {
-                    LiteralKey::Settled(key) => Some(key),
-                    LiteralKey::Unsettled | LiteralKey::Ambiguous(_) => None,
+                    OpenKey::Settled(key) => Some(key),
+                    OpenKey::Unsettled | OpenKey::Ambiguous(_) => None,
                 };
                 return (key, None);
             }
         };
         match self.key_among_impls(container, key, access) {
-            LiteralKey::Settled(key) => (Some(key), None),
-            LiteralKey::Unsettled => (Some(default), None),
-            LiteralKey::Ambiguous(candidates) => (Some(default), Some(candidates)),
+            OpenKey::Settled(key) => (Some(key), None),
+            OpenKey::Unsettled => (Some(default), None),
+            OpenKey::Ambiguous(candidates) => (Some(default), Some(candidates)),
         }
     }
 
@@ -1276,10 +1271,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         container: TypeId,
         key: &ArgClass,
         access: KeyedAccess,
-    ) -> LiteralKey {
+    ) -> OpenKey {
         let base = self.tysys.get_base_type(container);
         if !self.tysys.has_struct_head(base) {
-            return LiteralKey::Unsettled;
+            return OpenKey::Unsettled;
         }
         let mut candidates = self.index_key_candidates(base, access);
         // A newtype dispatches each trait at each key to its own impl, else to
@@ -1297,18 +1292,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect();
             candidates.extend(inherited);
         }
-        self.settle_literal_key(candidates, key)
+        self.settle_open_key(candidates, key)
     }
 
     /// The key an open `key` takes among the indexing methods `candidates`.
-    fn settle_literal_key(&self, mut candidates: Vec<KeyCandidate>, key: &ArgClass) -> LiteralKey {
+    fn settle_open_key(&self, mut candidates: Vec<KeyCandidate>, key: &ArgClass) -> OpenKey {
         candidates.retain(|c| c.key.is_none_or(|k| self.class_admits(k, key)));
         match candidates.as_slice() {
-            [] => LiteralKey::Unsettled,
+            [] => OpenKey::Unsettled,
             [first, ..] if candidates.iter().all(|c| c.key == first.key) => {
-                first.key.map_or(LiteralKey::Unsettled, LiteralKey::Settled)
+                first.key.map_or(OpenKey::Unsettled, OpenKey::Settled)
             }
-            [_, _, ..] => LiteralKey::Ambiguous(candidates),
+            [_, _, ..] => OpenKey::Ambiguous(candidates),
             [_] => unreachable!("one candidate agrees with itself"),
         }
     }

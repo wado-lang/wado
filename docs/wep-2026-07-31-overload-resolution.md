@@ -687,9 +687,9 @@ Trade-offs:
   argument's body, so a pair differing only in the closure's row is reported
   ambiguous.
 - A method call in argument position whose own arguments do not select among
-  its trait's argument lists is synthesized as the first of them, and reported
-  ambiguous there. With `Source<String>` and `Source<bool>` on the receiver,
-  `sink.accept(two.first())` is refused though `Accept<bool>` is the one
+  its trait's argument lists tells the outer call nothing. With `Source<String>`
+  and `Source<bool>` on the receiver, `sink.accept(two.first())` beside
+  `Accept<bool>` and `Accept<i32>` is ambiguous, though `Accept<bool>` is the one
   argument list of `accept` either result fits.
 
 ## See Also
