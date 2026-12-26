@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798308683375,
+  "lastUpdate": 1798311008877,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102137,6 +102137,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/cfe1709fc27dbe91de2c33af1586830775361830"
         },
         "date": 1798308682071,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac95b2f4cb8889a5157274cfd39f31601951b3fe",
+          "message": "Merge pull request #3290 from wado-lang/loam-gates\n\nfeat(loam): compile onnxruntime's gates and gated norms",
+          "timestamp": "2026-12-27T03:33:19+09:00",
+          "tree_id": "59a3522d224b44dc208504afd3c0f0a32da77492",
+          "url": "https://github.com/wado-lang/wado/commit/ac95b2f4cb8889a5157274cfd39f31601951b3fe"
+        },
+        "date": 1798311008281,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
