@@ -1984,6 +1984,11 @@ test "a gzip header running past the end of the input is rejected" {
     assert decompress(&crc_past_end, Format::Gzip) matches { Err(DeflateError::HeaderExtendsPastEnd) };
 }
 
+test "a gzip header with no body after it is truncated data" {
+    let header_only: ByteList = [0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 0xFF];
+    assert decompress(&header_only, Format::Gzip) matches { Err(DeflateError::TruncatedDeflateData) };
+}
+
 test "bytes after the last gzip member are left to the caller" {
     let data = make_wordy(300);
     let mut one_byte_more = compress(&data, Format::Gzip);
