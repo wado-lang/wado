@@ -7,7 +7,8 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
-use { dtype_name, kind_of_dtype } from "./element.wado";
+use { dtype_name, kind_of_dtype, kind_of_number } from "./element.wado";
+use { ElementKind } from "./runtime/tensor.wado";
 use {
     Attr,
     Dim,
@@ -44,31 +45,26 @@ pub fn read_tensor<S: AsByteSlice>(bytes: S) -> Result<onnx::TensorProto, String
 pub fn known_tensor(t: &onnx::TensorProto) -> Result<Option<Known>, String> {
     let name = name_of(t);
     let raw = t.raw_data.unwrap_or(b"");
-    let Some(element) = onnx::TensorProtoDataType::from_number(t.data_type.unwrap_or(0)) else {
+    let Some(element) = kind_of_number(t.data_type.unwrap_or(0) as i64) else {
         return Result::Ok(null);
     };
-    let [width, stored] = match element {
-        _::Float => [4, Stored::Computed],
-        _::Int32 => [4, Stored::Int32],
-        _::Int64 => [8, Stored::Computed],
-        _::Bool => [1, Stored::Computed],
-        _::Float16 => [2, Stored::Float16],
-        _::Bfloat16 => [2, Stored::BFloat16],
-        _ => {
-            return Result::Ok(null);
-        },
-    };
+    let width = element.width();
+    let stored = Stored::of(element);
     if raw.len() % width != 0 {
         return Result::Err(`${name}: ${raw.len()} raw bytes is not whole elements of ${width} bytes`);
     }
     let typed = raw.is_empty();
     let elements = match element {
-        _::Float => Elements::Floats(if typed { t.float_data } else { List::<f32>::from_le_bytes(raw) }),
-        _::Int32 => {
+        _::F32 => Elements::Floats(if typed { t.float_data } else { List::<f32>::from_le_bytes(raw) }),
+        _::I32 => {
             let values = if typed { t.int32_data } else { List::<i32>::from_le_bytes(raw) };
             Elements::Ints(values.into_iter().map(|v| v as i64).collect());
         },
-        _::Int64 => Elements::Ints(if typed { t.int64_data } else { List::<i64>::from_le_bytes(raw) }),
+        _::I64 => Elements::Ints(if typed { t.int64_data } else { List::<i64>::from_le_bytes(raw) }),
+        _::U8 | _::I8 => {
+            let bytes = if typed { narrow_bytes(t, &name, element)? } else { raw };
+            Elements::Ints(bytes.into_iter().map(|b| stored.wrapped(b as i64)).collect());
+        },
         _::Bool => {
             let values = if typed {
                 t.int32_data;
@@ -77,19 +73,10 @@ pub fn known_tensor(t: &onnx::TensorProto) -> Result<Option<Known>, String> {
             };
             Elements::Bools(values.into_iter().map(|v| v != 0).collect());
         },
-        _::Float16 | _::Bfloat16 => {
-            let mut bits: List<u16> = [];
-            if typed {
-                let dtype = dtype_name(element.number()).unwrap();
-                for let v of t.int32_data {
-                    bits.push(bit_pattern(&name, &dtype, v, width)? as u16);
-                }
-            } else {
-                bits = List::<u16>::from_le_bytes(raw);
-            }
-            Elements::Floats(bits.into_iter().map(|b| stored.widened(b)).collect());
+        _::F16 | _::BF16 => {
+            let bytes = if typed { narrow_bytes(t, &name, element)? } else { raw };
+            Elements::Floats(List::<u16>::from_le_bytes(bytes).into_iter().map(|b| stored.widened(b)).collect());
         },
-        _ => unreachable(),
     };
     let known = Known { extents: extents_of(t, &name)?, elements, stored };
     if known.len() == 0 && check_element_count(&name, 0, &known.extents).is_err() {
@@ -97,6 +84,17 @@ pub fn known_tensor(t: &onnx::TensorProto) -> Result<Option<Known>, String> {
     }
     check_element_count(&name, known.len(), &known.extents)?;
     return Result::Ok(Option::Some(known));
+}
+
+/// The bytes `raw_data` would hold of the `element`s, each narrower than an
+/// int32, in `int32_data`.
+fn narrow_bytes(t: &onnx::TensorProto, name: &String, element: ElementKind) -> Result<ByteList, String> {
+    let width = element.width();
+    let mut bytes = ByteList::with_capacity(t.int32_data.len() * width);
+    for let v of t.int32_data {
+        push_element(&mut bytes, bit_pattern(name, element, v)? as u64, width);
+    }
+    return Result::Ok(bytes);
 }
 
 fn name_of(t: &onnx::TensorProto) -> String {
@@ -256,7 +254,7 @@ fn external_payload(
 }
 
 /// A tensor's elements as little-endian bytes: `raw_data` as it stands, or the
-/// typed field re-encoded. A 16-bit element sits in the low half of an `int32`.
+/// typed field re-encoded.
 fn payload(
     t: &onnx::TensorProto,
     name: &String,
@@ -274,9 +272,7 @@ fn payload(
                 push_element(&mut bytes, v.to_bits() as u64, width);
             }
         } else {
-            for let v of t.int32_data {
-                push_element(&mut bytes, bit_pattern(name, dtype, v, width)? as u64, width);
-            }
+            bytes = narrow_bytes(t, name, element)?;
         }
     }
     // No value field at all, on a shape that has elements: the checkpoint

@@ -1,6 +1,8 @@
 //! The cases of the operators of linear quantization.
 
-use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, INT32, INT64, Node, UINT8, node};
+use loam_oracle::model::{
+    Attr, FLOAT, FLOAT16, INT8, INT32, INT64, Node, UINT8, node, tensor_attr,
+};
 
 use half::f16;
 
@@ -104,6 +106,14 @@ fn quantized(add: &mut impl FnMut(&str, Spec)) {
         run(x(), &of_one(byte(UINT8, 3)), &[]).opset(10),
     );
     add("QuantizeLinearI8", run(x(), &of_one(byte(INT8, -3)), &[]));
+    let zero = tensor_attr("z", INT8, &[], vec![0xfd]);
+    let mut constant = run(x(), &of_one(byte(INT8, 0))[..1], &[]);
+    constant.nodes = vec![
+        node("Constant", &[], &["Z"], &[("value", zero)]),
+        node("QuantizeLinear", &["A", "S", "Z"], &["R"], &[]),
+        node("Cast", &["R"], &["Y"], &[to(INT64)]),
+    ];
+    add("QuantizeLinearConstantZeroPoint", constant);
     add(
         "QuantizeLinearSaturates",
         run(far.clone(), &of_one(byte(UINT8, 1)), &[]),
@@ -445,6 +455,63 @@ fn matrix_products(add: &mut impl FnMut(&str, Spec)) {
             ],
         ),
     );
+    matrix_products_by_vectors(add);
+}
+
+/// A `QLinearMatMul` by a vector, whose scale for each row or column has an axis
+/// the product lacks. onnxruntime takes neither: the operands are dequantized
+/// and the product quantized.
+fn matrix_products_by_vectors(add: &mut impl FnMut(&str, Spec)) {
+    for (name, a, b, left, right) in [
+        ("Row", vec![4], vec![4, 3], vec![], vec![1, 3]),
+        ("Column", vec![3, 4], vec![4], vec![3, 1], vec![]),
+    ] {
+        let scales = |dims: &[i64]| floats(dims, &[0.0066, 0.02, 0.001][..count(dims)]);
+        let mut case = over(
+            "QLinearMatMul",
+            &[("A", bytes(UINT8, &a))],
+            &[
+                ("SA", scales(&left)),
+                ("ZA", byte(UINT8, 113)),
+                ("B", bytes(UINT8, &b)),
+                ("SB", scales(&right)),
+                ("ZB", byte(UINT8, 114)),
+                ("SY", scale(0.0307)),
+                ("ZY", byte(UINT8, 118)),
+            ],
+            &[],
+            INT64,
+        );
+        // A scale for each row lies along the product's one axis once it is a list.
+        let scaled = |dims: &[i64]| T {
+            dims: dims.iter().copied().filter(|n| *n != 1).collect(),
+            ..scales(dims)
+        };
+        case.oracle = Some(Oracle {
+            inits: Some(named(&[
+                ("SA", scaled(&left)),
+                ("ZA", scale(113.0)),
+                ("B", bytes(UINT8, &b)),
+                ("SB", scaled(&right)),
+                ("ZB", scale(114.0)),
+                ("SY", scale(0.0307)),
+                ("ZY", byte(UINT8, 118)),
+            ])),
+            nodes: Some(vec![
+                node("Cast", &["A"], &["FA"], &[to(FLOAT)]),
+                node("Cast", &["B"], &["FB"], &[to(FLOAT)]),
+                node("Sub", &["FA", "ZA"], &["DA"], &[]),
+                node("Sub", &["FB", "ZB"], &["DB"], &[]),
+                node("MatMul", &["DA", "DB"], &["P"], &[]),
+                node("Mul", &["P", "SA"], &["PA"], &[]),
+                node("Mul", &["PA", "SB"], &["PB"], &[]),
+                node("QuantizeLinear", &["PB", "SY", "ZY"], &["R"], &[]),
+                node("Cast", &["R"], &["Y"], &[to(INT64)]),
+            ]),
+            ..Oracle::default()
+        });
+        add(&format!("QLinearMatMulBy{name}"), case);
+    }
 }
 
 fn convolutions(add: &mut impl FnMut(&str, Spec)) {

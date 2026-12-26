@@ -274,11 +274,11 @@ pub fn stretched_operands(node: &Node, body: &List<Node>) -> List<i32> {
 /// Every operator Loam lowers: the core ones and the functions of them. Each
 /// reads every attribute its forms declare, or refuses a value it does not
 /// compute, except those that change nothing it computes: `consumed_inputs`, a
-/// hint before opset 6; `Cast`'s `saturate` and `round_mode` and `MaxPool`'s
-/// `storage_order`, which only an f8 type or a second output reads, each
-/// refused; `accuracy_level`, which only permits a coarser product; and
-/// `GroupQueryAttention`'s norm epsilons and cache width, which only operands it
-/// refuses read.
+/// hint before opset 6; `Cast`'s `saturate` and `round_mode`,
+/// `QuantizeLinear`'s `saturate` and `MaxPool`'s `storage_order`, which only an
+/// f8 type or a second output reads, each refused; `accuracy_level`, which only
+/// permits a coarser product; and `GroupQueryAttention`'s norm epsilons and
+/// cache width, which only operands it refuses read.
 pub global LOWERED: List<OnnxOp> = lowered_operators();
 
 fn lowered_operators() -> List<OnnxOp> {

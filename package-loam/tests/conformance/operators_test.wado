@@ -2406,6 +2406,7 @@ test "CausalConvWithState hands on its last samples" {
 test "QuantizeLinear rounds to the even, moves and saturates" {
     agrees_on_cpu::<cases::QuantizeLinearCase>();
     agrees_on_cpu::<cases::QuantizeLinearI8Case>();
+    agrees_on_cpu::<cases::QuantizeLinearConstantZeroPointCase>();
     agrees_on_cpu::<cases::QuantizeLinearSaturatesCase>();
     agrees_on_cpu::<cases::QuantizeLinearSaturatesI8Case>();
     agrees_on_cpu::<cases::QuantizeLinearWithoutZeroPointCase>();
@@ -2469,6 +2470,8 @@ test "a sum past the integers an f32 holds is exact" {
 test "QLinearMatMul scales the product to its output" {
     agrees_on_cpu::<cases::QLinearMatMulCase>();
     agrees_on_cpu::<cases::QLinearMatMulColumnsCase>();
+    agrees_on_cpu::<cases::QLinearMatMulByRowCase>();
+    agrees_on_cpu::<cases::QLinearMatMulByColumnCase>();
 }
 
 test "ConvInteger takes a zero point from each operand" {

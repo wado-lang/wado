@@ -100,3 +100,17 @@ test "an attribute with no text form stops the print, naming it" {
     };
     assert `${print(&broken).unwrap_err()}` == "Y = Identity: attribute body has no text form";
 }
+
+test "a byte tensor prints each element, signed where its type is" {
+    let g = read(
+        `g (float[3] X) => (int8[3] Y)
+        <int8[3] W = {-128, -1, 127}, uint8[3] U = {0, 200, 255}>
+        {
+            S = Constant <value = float {0.5}> ()
+            Z = Constant <value = int8 {-3}> ()
+            Y = QuantizeLinear(X, S, Z)
+        }`,
+    ).unwrap();
+    assert g.initializers[0].data == Option::Some(b"\x80\xff\x7f");
+    assert round_trip(&g) == g;
+}

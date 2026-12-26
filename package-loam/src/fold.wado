@@ -4,8 +4,7 @@
 use { HashMap } from "core:collections";
 use { Extent } from "./extent.wado";
 use { ComputedOp, CoreNode, Cut, Span } from "./core.wado";
-use { Named } from "./element.wado";
-use { AttrError, Elements, Known, Node, Stored, data_type } from "./graph.wado";
+use { AttrError, Elements, Known, Node, Stored } from "./graph.wado";
 use { Binary, Comparison, binary_i64, compared_f32, compared_i64 } from "./runtime/hlo.wado";
 use { Condition, Poly, owe } from "./poly.wado";
 use {
@@ -51,7 +50,7 @@ pub fn fold<Op>(
             if x.element() == to {
                 return Result::Ok(Option::Some(*x));
             }
-            cast(x, to.number())?;
+            cast(x, to);
         },
         _::Range => range(x, &operands[1], &operands[2])?,
         Fill(value) => constant_of_shape(&value, x)?,
@@ -97,7 +96,7 @@ fn elements_agree(op: &ComputedOp, operands: &List<Known>) -> bool {
     };
 }
 
-/// `k` as its ONNX element holds it: an int32 keeps the low 32 bits of each
+/// `k` as its ONNX element holds it: an integer keeps the low bits of each
 /// value, which the run derives where only it knows the value, as `operation`
 /// computes it, and a half rounds each value to one it holds.
 pub fn in_width<Op>(k: Known, operation: &CoreNode<Op>) -> Known {
@@ -105,7 +104,7 @@ pub fn in_width<Op>(k: Known, operation: &CoreNode<Op>) -> Known {
         [_::Computed, _] => {
             return k;
         },
-        [_::Int32, Ints(v)] => Elements::Ints(v.into_iter().map(|c| c as i32 as i64).collect()),
+        [integer, Ints(v)] => Elements::Ints(v.into_iter().map(|c| integer.wrapped(c)).collect()),
         [_::Int32, Symbolic(v)] => {
             let site = operation.site();
             Elements::integers(v.into_iter().map(|p| Poly::wrapped32(&p, &site)).collect());
@@ -502,55 +501,45 @@ fn slice(x: &Known, cuts: &List<Cut>) -> Option<Known> {
 /// truncation toward zero, `in_width` takes an int32's low 32 bits and rounds
 /// a float to the half it is cast to, and anything nonzero becomes `true`. A
 /// symbolic integer stays one. The run converts one to anything else.
-fn cast(x: &Known, to: i64) -> Result<Option<Known>, String> {
-    let target = data_type(to);
-    let stored = match target {
-        Some(_::Int32) => Stored::Int32,
-        Some(_::Float16) => Stored::Float16,
-        Some(_::Bfloat16) => Stored::BFloat16,
-        _ => Stored::Computed,
-    };
+fn cast(x: &Known, to: ElementKind) -> Option<Known> {
+    let stored = Stored::of(to);
     if x.elements matches { Symbolic(_) } {
-        return Result::Ok(if target matches { Some(_::Int32 | _::Int64) } {
-            Option::Some(Known { ..*x, stored });
-        } else {
-            null;
-        });
-    }
-    // An integer would round to f32 and then to the half; the run rounds once.
-    // The build holds no byte.
-    if target matches { Some(_::Float16 | _::Bfloat16) } && !x.elements matches { Floats(_) }
-        || target matches { Some(_::Uint8 | _::Int8) } {
-        return Result::Ok(null);
+        return if to matches { _::I32 | _::I64 } { Option::Some(Known { ..*x, stored }) } else { null };
     }
     let count = x.len();
-    let elements = match target {
-        Some(_::Float | _::Float16 | _::Bfloat16) => {
+    let elements = match to {
+        // An integer would round to f32 and then to the half; the run rounds
+        // once.
+        _::F16 | _::BF16 && !x.elements matches { Floats(_) } => {
+            return null;
+        },
+        // `in_width` would wrap a float past a byte, which the run saturates.
+        _::U8 | _::I8 => {
+            return null;
+        },
+        _::F32 | _::F16 | _::BF16 => {
             let mut out = List::<f32>::with_capacity(count);
             for let i of 0..<count {
                 out.push(as_float(&x.elements, i));
             }
             Elements::Floats(out);
         },
-        Some(_::Int32 | _::Int64) => {
+        _::I32 | _::I64 => {
             let mut out = List::<i64>::with_capacity(count);
             for let i of 0..<count {
                 out.push(as_int(&x.elements, i));
             }
             Elements::Ints(out);
         },
-        Some(_::Bool) => {
+        _::Bool => {
             let mut out = List::<bool>::with_capacity(count);
             for let i of 0..<count {
                 out.push(as_float(&x.elements, i) != 0.0);
             }
             Elements::Bools(out);
         },
-        _ => {
-            return Result::Err(`\`to\` is element type ${to}, which the build does not compute in`);
-        },
     };
-    return Result::Ok(Option::Some(Known { extents: x.extents, elements, stored }));
+    return Option::Some(Known { extents: x.extents, elements, stored });
 }
 
 /// Element `i` as a float. `cast` has taken the symbolic case already.

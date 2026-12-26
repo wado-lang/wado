@@ -18859,6 +18859,38 @@ impl OperatorCase for QuantizeLinearI8Case {
     }
 }
 
+use QuantizeLinearConstantZeroPointGraph from "./QuantizeLinearConstantZeroPoint.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QuantizeLinearConstantZeroPointCase {
+}
+
+impl OperatorCase for QuantizeLinearConstantZeroPointCase {
+    fn oracle() -> String {
+        return #include_str("./QuantizeLinearConstantZeroPoint.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QuantizeLinearConstantZeroPointGraph::Model::new(
+            QuantizeLinearConstantZeroPointGraph::Params::embedded(backend),
+        );
+        return Computed::ints(QuantizeLinearConstantZeroPointGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QuantizeLinearConstantZeroPointGraph::Params::embedded(cpu);
+        let output = QuantizeLinearConstantZeroPointGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use QuantizeLinearSaturatesGraph from "./QuantizeLinearSaturates.onnx"
     with {
         type: "onnx",
@@ -20000,6 +20032,66 @@ impl OperatorCase for QLinearMatMulColumnsCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = QLinearMatMulColumnsGraph::Params::embedded(cpu);
         let output = QLinearMatMulColumnsGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearMatMulByRowGraph from "./QLinearMatMulByRow.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearMatMulByRowCase {
+}
+
+impl OperatorCase for QLinearMatMulByRowCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearMatMulByRow.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearMatMulByRowGraph::Model::new(QLinearMatMulByRowGraph::Params::embedded(backend));
+        return Computed::ints(QLinearMatMulByRowGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearMatMulByRowGraph::Params::embedded(cpu);
+        let output = QLinearMatMulByRowGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearMatMulByColumnGraph from "./QLinearMatMulByColumn.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearMatMulByColumnCase {
+}
+
+impl OperatorCase for QLinearMatMulByColumnCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearMatMulByColumn.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearMatMulByColumnGraph::Model::new(QLinearMatMulByColumnGraph::Params::embedded(backend));
+        return Computed::ints(QLinearMatMulByColumnGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearMatMulByColumnGraph::Params::embedded(cpu);
+        let output = QLinearMatMulByColumnGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
