@@ -1451,7 +1451,7 @@ fn "./effect_handler_value_form.wado/./effect_handler_value_form.wado/$Closure_5
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1561,6 +1561,15 @@ fn "closure/./effect_handler_value_form.wado/$closure_wrapper_4"($env) {
 
 fn "closure/./effect_handler_value_form.wado/$closure_wrapper_5"($env) {
     return "./effect_handler_value_form.wado/./effect_handler_value_form.wado/$Closure_5::$call"(ref.cast "./effect_handler_value_form.wado//$Closure_5"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effect_handler_value_form.wado//$Dispatch_./effect_handler_value_form.wado/Counter";
+    saved0 = global:./effect_handler_value_form.wado::$effect_./effect_handler_value_form.wado/Counter;
+    global:./effect_handler_value_form.wado::$effect_./effect_handler_value_form.wado/Counter = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effect_handler_value_form.wado::$effect_./effect_handler_value_form.wado/Counter = saved0;
+    return p0;
 }
 
 export fn "./effect_handler_value_form.wado/$cm_export__$test_0_value_form_with_do_yields_the_block_value" as "$test_0_value_form_with_do_yields_the_block_value"

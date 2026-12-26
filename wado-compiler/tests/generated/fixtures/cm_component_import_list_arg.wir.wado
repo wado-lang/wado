@@ -3663,7 +3663,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:linear
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -3998,6 +3998,15 @@ fn "closure/./cm_component_import_list_arg.wado/$closure_wrapper_0"($env, $p_0) 
 
 fn "closure/./cm_component_import_list_arg.wado/$closure_wrapper_1"($env, $p_0, $p_1, $p_2, $p_3, $p_4, $p_5, $p_6, $p_7, $p_8, $p_9, $p_10, $p_11, $p_12, $p_13, $p_14, $p_15, $p_16) {
     return "./cm_component_import_list_arg.wado/./cm_component_import_list_arg.wado/$Closure_3::$call$dae[self,a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,data]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./cm_component_import_list_arg.wado//$Dispatch_./sub/wasm_import_cm_list_sum.wat/Lists";
+    saved0 = global:./cm_component_import_list_arg.wado::$effect_./sub/wasm_import_cm_list_sum.wat/Lists;
+    global:./cm_component_import_list_arg.wado::$effect_./sub/wasm_import_cm_list_sum.wat/Lists = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./cm_component_import_list_arg.wado::$effect_./sub/wasm_import_cm_list_sum.wat/Lists = saved0;
+    return p0;
 }
 
 export fn "./cm_component_import_list_arg.wado/$cm_export__$test_0_a_list_u8__parameter_takes_a_list__a_bytelist_or_a_lineararray" as "$test_0_a_list_u8__parameter_takes_a_list__a_bytelist_or_a_lineararray"

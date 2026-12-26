@@ -159,7 +159,9 @@ test {
   what the closure does. The component lifts none of them, so `wado wit` lists
   none.
 - The host may call a callback during an import call, which reenters the
-  component, or while `run` is suspended.
+  component, or while `run` is suspended. During the call, it reaches the effect
+  handlers installed around the call. While `run` is suspended, it reaches none.
+  A callback that waits keeps the handlers it reached, and the caller its own.
 - A callback runs outside any Component Model task. It may perform an effect a
   synchronously lowered world import backs.
 - Where a Wado handler answers the `#[cm]` interface instead of the host, the

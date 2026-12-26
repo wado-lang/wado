@@ -416,7 +416,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -475,6 +475,19 @@ fn "closure/./resource_without_cm_generic_op_per_instance.wado/$closure_wrapper_
 
 fn "closure/./resource_without_cm_generic_op_per_instance.wado/$closure_wrapper_1"($env, $p_0) {
     return "./resource_without_cm_generic_op_per_instance.wado/./resource_without_cm_generic_op_per_instance.wado/$Closure_1::$call$dae[self]"($p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./resource_without_cm_generic_op_per_instance.wado//$Dispatch_./resource_without_cm_generic_op_per_instance.wado/Tally<i32>";
+    let saved1: ref null "./resource_without_cm_generic_op_per_instance.wado//$Dispatch_./resource_without_cm_generic_op_per_instance.wado/Tally<i64>";
+    saved0 = global:./resource_without_cm_generic_op_per_instance.wado::$effect_./resource_without_cm_generic_op_per_instance.wado/Tally<i32>;
+    global:./resource_without_cm_generic_op_per_instance.wado::$effect_./resource_without_cm_generic_op_per_instance.wado/Tally<i32> = ref.null none;
+    saved1 = global:./resource_without_cm_generic_op_per_instance.wado::$effect_./resource_without_cm_generic_op_per_instance.wado/Tally<i64>;
+    global:./resource_without_cm_generic_op_per_instance.wado::$effect_./resource_without_cm_generic_op_per_instance.wado/Tally<i64> = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./resource_without_cm_generic_op_per_instance.wado::$effect_./resource_without_cm_generic_op_per_instance.wado/Tally<i32> = saved0;
+    global:./resource_without_cm_generic_op_per_instance.wado::$effect_./resource_without_cm_generic_op_per_instance.wado/Tally<i64> = saved1;
+    return p0;
 }
 
 export fn "./resource_without_cm_generic_op_per_instance.wado/$cm_export__run" as "run"

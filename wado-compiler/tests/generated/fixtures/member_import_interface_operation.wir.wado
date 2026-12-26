@@ -378,7 +378,7 @@ fn "./member_import_interface_operation.wado/$cm_future_read_core:prelude/option
             break $inline_cm_await_blocked_0: packed_9;
         }
         "wasi/waitable-join"(handle, local.tee packed_9("wasi/waitable-set-new"()));
-        drop("wasi/waitable-set-wait"(packed_9, local.tee record("mem/realloc"(0, 0, 4, 8))));
+        drop("$suspend/wasi/waitable-set-wait"(packed_9, local.tee record("mem/realloc"(0, 0, 4, 8))));
         packed_16 = builtin::load_i32(record + 4);
         drop("mem/realloc"(record, 8, 4, 0));
         "wasi/waitable-join"(handle, 0);
@@ -630,7 +630,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -776,7 +776,7 @@ fn "core:prelude/async.wado/settled_copy$sroa[set.value]"(handle, packed, set) w
         unreachable;
     }; set_4.value);
     packed = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(if @unlikely(ref.is_null(set_4.backing) == 0) {
+    drop("$suspend/wasi/waitable-set-wait"(if @unlikely(ref.is_null(set_4.backing) == 0) {
         unreachable;
     }; set_4.value, packed));
     self_44 = builtin::load_i32(packed + 4);
@@ -1314,6 +1314,15 @@ fn "closure/./member_import_interface_operation.wado/$closure_wrapper_0"($env, $
 
 fn "closure/./member_import_interface_operation.wado/$closure_wrapper_1"($env) {
     return "./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_1::$call$dae[self]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./member_import_interface_operation.wado//$Dispatch_./sub/member_import_op_iface.wado/Greeting";
+    saved0 = global:./member_import_interface_operation.wado::$effect_./sub/member_import_op_iface.wado/Greeting;
+    global:./member_import_interface_operation.wado::$effect_./sub/member_import_op_iface.wado/Greeting = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./member_import_interface_operation.wado::$effect_./sub/member_import_op_iface.wado/Greeting = saved0;
+    return p0;
 }
 
 export fn "./member_import_interface_operation.wado/$cm_export__run" as "run"
