@@ -2469,6 +2469,31 @@ test "a CausalConvWithState refuses a past of another length" {
     assert refused(source) == "Y = CausalConvWithState: axis 2 of P must be 4, and it is not";
 }
 
+test "a CausalConvWithState refuses a weight that is not one kernel a channel" {
+    let source = |weight: String| `<ir_version: 11, opset_import: ["" : 29]> g (float[1, 4, 5] X, float[${weight}] W) => (float[?, ?, ?] Y) { Y, S = CausalConvWithState (X, W) }`;
+    assert y_axes(source("4, 1, 3")) matches { Ok(_) };
+    assert refused(source("2, 1, 3")) == "Y = CausalConvWithState: axis 0 of W must be axis 1 of X, and it is not";
+    assert refused(source("4, 2, 3")) == "Y = CausalConvWithState: axis 1 of W must be 1, and it is not";
+}
+
+test "an Attention refuses operands of another batch, one of 1 among them" {
+    let source = |k: i32, v: i32, lengths: i32| `<ir_version: 11, opset_import: ["" : 25]> g (float[2, 1, 3, 4] Q, float[${k}, 1, 5, 4] K, float[${v}, 1, 5, 4] V, int64[${lengths}] N) => (float[?, ?, ?, ?] Y) { Y = Attention (Q, K, V, "", "", "", N) }`;
+    assert y_axes(source(2, 2, 2)) matches { Ok(_) };
+    assert refused(source(1, 2, 2)) == "Y = Attention: axis 0 of K must be axis 0 of Q, and it is not";
+    assert refused(source(2, 1, 2)) == "Y = Attention: axis 0 of V must be axis 0 of Q, and it is not";
+    assert refused(source(2, 2, 1)) == "Y = Attention: axis 0 of N must be axis 0 of Q, and it is not";
+}
+
+test "a RotaryEmbedding refuses a row for another batch or sequence" {
+    let read = |table: String| `<ir_version: 11, opset_import: ["" : 23]> g (float[2, 3, 5, 4] X, float[${table}] C) => (float[?, ?, ?, ?] Y) { Y = RotaryEmbedding (X, C, C) }`;
+    assert y_axes(read("2, 5, 2")) matches { Ok(_) };
+    assert refused(read("1, 5, 2")) == "Y = RotaryEmbedding: axis 0 of C must be axis 0 of X, and it is not";
+    assert refused(read("2, 1, 2")) == "Y = RotaryEmbedding: axis 1 of C must be axis 2 of X, and it is not";
+    let placed = |places: String| `<ir_version: 11, opset_import: ["" : 23]> g (float[2, 3, 5, 4] X, float[9, 2] C, int64[${places}] P) => (float[?, ?, ?, ?] Y) { Y = RotaryEmbedding (X, C, C, P) }`;
+    assert y_axes(placed("2, 5")) matches { Ok(_) };
+    assert refused(placed("2, 1")) == "Y = RotaryEmbedding: axis 1 of P must be axis 2 of X, and it is not";
+}
+
 test "an Attention takes a mask whose length names an axis of its own" {
     let source = `<ir_version: 11, opset_import: ["" : 23]> g (float[B, 2, S, 4] Q, float[B, 2, S, 4] K, float[B, 2, P, 4] PK, bool[B, 1, S, T] M) => (float[?, ?, ?, ?] Y) {
         Y = Attention (Q, K, K, M, PK, PK)
