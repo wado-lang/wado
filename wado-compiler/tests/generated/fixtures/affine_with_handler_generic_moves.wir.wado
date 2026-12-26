@@ -316,7 +316,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -626,6 +626,15 @@ fn "closure/./affine_with_handler_generic_moves.wado/$closure_wrapper_0"($env, $
 
 fn "closure/./affine_with_handler_generic_moves.wado/$closure_wrapper_1"($env, $p_0) {
     return "./affine_with_handler_generic_moves.wado/./affine_with_handler_generic_moves.wado/$Closure_1::$call"(ref.cast "./affine_with_handler_generic_moves.wado//$Closure_1"($env), $p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./affine_with_handler_generic_moves.wado//$Dispatch_./affine_with_handler_generic_moves.wado/Sink";
+    saved0 = global:./affine_with_handler_generic_moves.wado::$effect_./affine_with_handler_generic_moves.wado/Sink;
+    global:./affine_with_handler_generic_moves.wado::$effect_./affine_with_handler_generic_moves.wado/Sink = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./affine_with_handler_generic_moves.wado::$effect_./affine_with_handler_generic_moves.wado/Sink = saved0;
+    return p0;
 }
 
 export fn "./affine_with_handler_generic_moves.wado/$cm_export__run" as "run"

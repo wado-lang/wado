@@ -41,7 +41,7 @@ use crate::optimize::mod_ref::compute_fn_effects;
 use crate::optimize::shared_escape::SharedEscape;
 use crate::primitive::PrimitiveType;
 use crate::rarity::Rarity;
-use crate::tir::GlobalInit;
+use crate::tir::{GlobalInit, GlobalRole};
 use crate::token::Span;
 use crate::wir_build::packed_array_is_eager;
 use crate::wir_optimize::array::{ARRAY_NEW_FIXED_LIMIT, ConstOperand, data_promotion_pays};
@@ -129,17 +129,17 @@ impl CandidateKind {
     }
 }
 
-/// `live` holds the store positions of the functions the program reaches.
+/// `entries` holds the functions the program enters, by store position.
 pub fn globalize_const_objects(
     project: &mut NirPackage,
-    live: &IndexSet<usize>,
+    entries: &IndexSet<usize>,
     exec: &Executor,
 ) -> bool {
     // A global is built at instantiation by the start function, which wasmtime
     // compiles as one body whose cost grows faster than its length. A cold
     // object is built when its path runs, rarely, so it stays where it is.
     let markers = MarkerBuiltins::of(project);
-    let cold_functions = cold_functions_of(project, live, markers);
+    let cold_functions = cold_functions_of(project, entries, markers);
     // One id serves every instantiation — the hoisted type rides the call node.
     let is_uninitialized = project.intern_extern(&nir::FunctionRef {
         module_source: ModuleSource::builtin(),
@@ -287,6 +287,7 @@ pub fn globalize_const_objects(
             prefer_fixed_string_repr: true,
             // Synthesized storage for a hoisted literal, not a user parameter.
             param_name: None,
+            role: GlobalRole::Persistent,
         });
     }
     true

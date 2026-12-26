@@ -8,7 +8,7 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::tir::{EffectParam, EffectRows, RowVar, TemplateId, TypeArgMap, TypeId, TypeParamId};
-use crate::type_table::{DeclaredBound, TypeTable};
+use crate::type_table::TypeTable;
 
 use super::sem::decls::FunctionSig;
 use crate::Span;
@@ -396,20 +396,6 @@ pub(super) fn own_params_of(type_params: &[GenericParam]) -> Vec<GenericParam> {
 }
 
 impl MethodSig {
-    /// Read the declaring block's parameters in `slots` as what they stand
-    /// for: a spelling wrote the trait arguments that settle them.
-    pub(super) fn settle_slots(&mut self, table: &mut TypeTable, slots: &TypeArgMap) {
-        let types = self
-            .decl
-            .param_types
-            .iter_mut()
-            .chain(&mut self.decl.return_type)
-            .chain(self.trait_frame.values_mut());
-        for ty in types {
-            *ty = table.substitute_type_params(*ty, slots);
-        }
-    }
-
     /// Index of the first non-receiver parameter in `decl.param_types`.
     pub(crate) fn first_value_param(&self) -> usize {
         usize::from(self.self_kind != SelfKind::None)
@@ -618,8 +604,6 @@ pub(crate) struct TraitSig {
     pub(crate) module: ModuleSource,
     /// The trait's methods, in declaration order, by name.
     pub(crate) methods: IndexMap<String, TraitMethod>,
-    /// The supertraits the trait lists itself, resolved in its own frame.
-    pub(crate) supertraits: Vec<DeclaredBound>,
 }
 
 /// One method of a `trait` declaration.

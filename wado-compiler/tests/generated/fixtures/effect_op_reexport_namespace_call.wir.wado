@@ -719,7 +719,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -752,6 +752,15 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./effect_op
 
 fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$ebaa20f4a908b504,i32>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
     return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/string.wado/$template_segment$core:prelude/string.wado/$tmpl$ebaa20f4a908b504"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effect_op_reexport_namespace_call.wado//$Dispatch_./sub/effect_op_reexport_counter.wado/Counter";
+    saved0 = global:./effect_op_reexport_namespace_call.wado::$effect_./sub/effect_op_reexport_counter.wado/Counter;
+    global:./effect_op_reexport_namespace_call.wado::$effect_./sub/effect_op_reexport_counter.wado/Counter = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effect_op_reexport_namespace_call.wado::$effect_./sub/effect_op_reexport_counter.wado/Counter = saved0;
+    return p0;
 }
 
 export fn "./effect_op_reexport_namespace_call.wado/$cm_export__$test_0" as "$test_0"

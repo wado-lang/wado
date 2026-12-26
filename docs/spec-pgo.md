@@ -1,8 +1,9 @@
 # Profile-Guided Optimization
 
-A package records how often its code runs under its real workload, commits the
-record as a profile, and a build of it compiles by the profile. A profile
-changes only what a program costs, never what it computes.
+A package records how often its code runs under its real workload, and a build of
+it compiles by the record, its profile. A package that is released commits its
+profile, so the release is built by it. A profile changes only what a program
+costs, never what it computes.
 
 ## Recording a Profile
 

@@ -103,11 +103,12 @@ instant carrying sub-second nanoseconds, and `get-resolution` a bare duration.
 
 ## Benchmarking on Node
 
-`mise run jco-bench <program.wado> [runs]` compiles with `-f no-wide-arithmetic`,
-transpiles via the released pipeline, and runs the program self-timed `runs`
-times (default 3; keep the best). The benchmark programs already self-time via
-`core:benchmark` + `MonotonicClock` and print their own
-throughput line, so no host timing is needed.
+`mise run jco-bench <program.wado> [runs]` records the program's profile if it
+has a `#[workload]`, compiles with `-f no-wide-arithmetic`, transpiles via the
+released pipeline, and runs the program self-timed `runs` times (default 3; keep
+the best). The benchmark programs already self-time via `core:benchmark` +
+`MonotonicClock` and print their own throughput line, so no host timing is
+needed.
 
 `JCO_PREOPEN` names the host directory granted as the program's `.` (default:
 the repository root). The benchmarks read their data relative to `benchmark/`:
@@ -126,8 +127,7 @@ JCO_PREOPEN=benchmark mise run jco-bench benchmark/zlib/zlib_bench.wado
 | zlib decompress | ~220 MB/s          | —                       |
 
 The Node column is `mise run jco-bench <program.wado>` as above; the wasmtime
-column is `wado run -O2 <program.wado>` from `benchmark/`, as
-`benchmark/mise.toml` runs it.
+column is `mise run -C benchmark all-wado <name>`.
 
 Compute throughput on V8 lands within ~5–10% of wasmtime (sieve is much faster
 on V8). Numbers are indicative on a noisy cloud VM; keep best-of-3.

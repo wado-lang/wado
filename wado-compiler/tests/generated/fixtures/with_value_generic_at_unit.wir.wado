@@ -265,7 +265,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -428,6 +428,15 @@ fn "closure/./with_value_generic_at_unit.wado/$closure_wrapper_0"($env) {
 
 fn "closure/./with_value_generic_at_unit.wado/$closure_wrapper_1"($env) {
     return "./with_value_generic_at_unit.wado/./with_value_generic_at_unit.wado/$Closure_3::$call$dae[self]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./with_value_generic_at_unit.wado//$Dispatch_./with_value_generic_at_unit.wado/Ask";
+    saved0 = global:./with_value_generic_at_unit.wado::$effect_./with_value_generic_at_unit.wado/Ask;
+    global:./with_value_generic_at_unit.wado::$effect_./with_value_generic_at_unit.wado/Ask = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./with_value_generic_at_unit.wado::$effect_./with_value_generic_at_unit.wado/Ask = saved0;
+    return p0;
 }
 
 export fn "./with_value_generic_at_unit.wado/$cm_export__run" as "run"

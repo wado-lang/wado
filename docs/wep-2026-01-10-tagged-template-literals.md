@@ -583,6 +583,8 @@ serial advances on read, so a template nested inside a hole mints its own
 - `solver_bridge`: `ReflectTemplate` joins `REFLECT`; every template shape
   lowers under the one `DeclKey::TemplateShape` head with its hole types as
   the arguments, and `state_reflect_facts` states it visible from every module.
+  A hole its field holds by `&` is written under `DeclKey::HoleByRef`, so each
+  hole is written once and a nest of templates stays as large as its source.
 - `trait_query`: `OnBoundTrait::ReflectTemplate`, `on_bound_of`, and
   `reflect_members_visible` answering true.
 - The seal list in `orchestration.rs` names `ReflectTemplate`.

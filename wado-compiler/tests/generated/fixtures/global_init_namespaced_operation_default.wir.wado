@@ -429,7 +429,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -487,6 +487,15 @@ fn "closure/./global_init_namespaced_operation_default.wado/$closure_wrapper_0"(
 
 fn "closure/./global_init_namespaced_operation_default.wado/$closure_wrapper_1"($env, $p_0) {
     return "./global_init_namespaced_operation_default.wado/./global_init_namespaced_operation_default.wado/$Closure_1::$call"(ref.cast "./global_init_namespaced_operation_default.wado//$Closure_1"($env), $p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./global_init_namespaced_operation_default.wado//$Dispatch_./sub/ns_stepper.wado/Stepper";
+    saved0 = global:./global_init_namespaced_operation_default.wado::$effect_./sub/ns_stepper.wado/Stepper;
+    global:./global_init_namespaced_operation_default.wado::$effect_./sub/ns_stepper.wado/Stepper = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./global_init_namespaced_operation_default.wado::$effect_./sub/ns_stepper.wado/Stepper = saved0;
+    return p0;
 }
 
 export fn "./global_init_namespaced_operation_default.wado/$cm_export__run" as "run"
