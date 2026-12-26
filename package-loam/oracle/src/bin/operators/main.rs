@@ -3548,6 +3548,20 @@ fn cases() -> Vec<(String, Spec)> {
     add("Tile", tiled(float(&[2, 3]), &[2, 3]));
     add("TileMiddle", tiled(float(&[2, 3, 2]), &[1, 2, 1]));
     add("TileOnce", tiled(float(&[2, 3]), &[1, 1]));
+    // onnxruntime runs no `Tile` before opset 6.
+    let mut along = Spec::new(
+        &[("A", float(&[2, 3, 2]))],
+        one("Tile", &["A", "N", "X"], &[]),
+    )
+    .inits(&[("N", int64(&[], &[2])), ("X", int64(&[], &[1]))])
+    .opset(1);
+    along.oracle = Some(Oracle {
+        inits: Some(named(&[("R", int64(&[3], &[1, 2, 1]))])),
+        nodes: Some(one("Tile", &["A", "R"], &[])),
+        opset: Some(13),
+        ..Oracle::default()
+    });
+    add("TileAlongAxis", along);
 
     algebra::cases(&mut add);
     attention::cases(&mut add);

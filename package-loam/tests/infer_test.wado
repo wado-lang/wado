@@ -1057,6 +1057,14 @@ test "a Pad, a Tile and a gather keep the symbolic axes they do not touch" {
     }
 }
 
+test "a Tile before opset 6 repeats the axis it names, which the build must know" {
+    let source = |axis: String| `<ir_version: 3, opset_import: ["" : 1]> agraph (float[2, 3] X, int64 N) => (float[?, ?] Y) <int64 T = {2}, int64 One = {1}, int64 Two = {2}> { Y = Tile(X, T, ${axis}) }`;
+    let y = y_axes(source("One")).unwrap();
+    assert y.starts_with("X0=2,") && y.ends_with("=6");
+    assert refused(source("Two")) == "Y = Tile: axis 2 is outside rank 2";
+    assert refused(source("N")) == "Y = Tile: operand N is computed at run time, and the build reads it";
+}
+
 test "a Pad, a Tile or a gather its operands do not fit stops the build" {
     let inputs = "float[2, 3] X, int64[3] I, int64[2, 3] J, int64[1, 4] K, int64[1, 1] L, float[1, 2] F, int64[4] P";
     for let [node, reason] of [
