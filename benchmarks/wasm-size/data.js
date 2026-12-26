@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798256246322,
+  "lastUpdate": 1798257483068,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101345,6 +101345,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2fe0cea3c9d6d6f93a16b83d9dc0d6b2d5796dd2"
         },
         "date": 1798256245451,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "77dd58cf68d4a5524ba10b7745003498b715dc36",
+          "message": "Merge pull request #3266 from wado-lang/gfx/instance-limit-diagnostic\n\nfix(compiler): tell a type past the instance limit from a recursion that never ends",
+          "timestamp": "2026-12-26T12:16:57+09:00",
+          "tree_id": "94b87bbc9dea39a11a84ef9433702b5aa228a685",
+          "url": "https://github.com/wado-lang/wado/commit/77dd58cf68d4a5524ba10b7745003498b715dc36"
+        },
+        "date": 1798257482358,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
