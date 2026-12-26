@@ -1,35 +1,49 @@
 //! Keeps each task's effect handlers its own.
 //!
-//! A `with` holds its handler in a global, which every task of the instance
-//! shares. So a task takes its handlers with it while it is suspended: a call
-//! that may suspend goes through a wrapper that saves the slots, empties them,
-//! and puts them back once the call returns. The task that runs meanwhile, and
-//! any task the host starts then, finds the slots as the program began.
+//! A `with` holds its handler in a global, a slot, which every task of the
+//! instance shares. So a task takes its handlers with it while it is suspended:
+//! a call that may suspend goes through a wrapper that saves the slots, empties
+//! them, and puts them back once the call returns. The task that runs meanwhile,
+//! and any task the host starts then, finds the slots as the program began.
+//!
+//! A callback the host runs during a call of the program's is a task of its own
+//! that begins with the caller's handlers. Where it waits, the host returns to
+//! the caller, with the slots emptied by that wait. Where it ends after such a
+//! wait, no caller is left to take the slots over. So a call that may run a
+//! callback puts the caller's slots back, and a callback empties them as it
+//! ends.
 //!
 //! A dependency's call back into the program is a task the host starts too, and
 //! the handlers of the task waiting for the dependency answer it. Nothing tells
 //! the program which task that is, so where a dependency may call during a wait
 //! the slots stay filled.
 
-use super::context::WirContext;
+use super::context::{DEFINED_FUNC_BASE, WirContext};
 use crate::hashmap::IndexMap;
-use crate::name::{ExternHostQuery, MangledName, global_name, suspension_wrapper_name};
+use crate::name::{
+    EXTERN_IMPORT_MODULE, ExternHostQuery, MangledName, callback_wrapper_name, global_name,
+    host_call_wrapper_name, is_cm_callback_func_name, suspension_wrapper_name,
+};
 use crate::tir::GlobalRole;
 use crate::wir::{
-    WirFuncId, WirFunction, WirGlobal, WirImportDesc, WirInstr, WirLocalId, WirLocals, WirMeta,
-    WirName, WirType,
+    WirExportDesc, WirFuncId, WirFunction, WirGlobal, WirImportDesc, WirInstr, WirLocalId,
+    WirLocals, WirMeta, WirName, WirType, WirTypeId,
 };
 use crate::wir_visitor::WirMutVisitor;
 
-/// What the slots hold while the task that filled them waits.
+/// What a wrapper does with the slots around the call it makes.
 #[derive(Clone, Copy)]
-enum DuringWait {
-    Emptied,
-    Filled,
+enum Slots {
+    /// Empties them for the call, and puts them back after it.
+    EmptyDuring,
+    /// Leaves them as they are for the call, and puts them back after it.
+    FilledDuring,
+    /// Leaves them as they are for the call, and empties them after it.
+    EmptyAfter,
 }
 
-/// Send every call of a suspending import through its wrapper. A program with
-/// no handler slot has nothing to keep, and calls the imports as they are.
+/// Send what crosses between a task and the host through its wrapper. A program
+/// with no handler slot has nothing to keep, and crosses as it is.
 pub fn suspend_with_handlers(ctx: &mut WirContext<'_>) {
     let slots: Vec<WirGlobal> = ctx
         .package
@@ -45,52 +59,115 @@ pub fn suspend_with_handlers(ctx: &mut WirContext<'_>) {
         return;
     }
 
-    let during_wait = if ctx.package.answers_while_waiting() {
-        DuringWait::Filled
+    let answers_while_waiting = ctx.package.answers_while_waiting();
+    let during_wait = if answers_while_waiting {
+        Slots::FilledDuring
     } else {
-        DuringWait::Emptied
+        Slots::EmptyDuring
     };
     let body_count = ctx.functions.len();
-    let wrappers = suspending_imports(ctx)
-        .into_iter()
-        .map(|import| {
-            let wrapper = register_wrapper(ctx, &import, &slots, during_wait);
-            (import.index(), wrapper)
-        })
-        .collect();
+    let mut wrappers = IndexMap::default();
+    for (import, type_id) in suspending_imports(ctx) {
+        let name = suspension_wrapper_name(import.fq());
+        let wrapper = register_wrapper(ctx, &import, type_id, name, &slots, during_wait);
+        wrappers.insert(import.index(), wrapper);
+    }
+
+    let callbacks = callback_exports(ctx);
+    if !callbacks.is_empty() {
+        for (import, type_id) in web_imports(ctx) {
+            let name = host_call_wrapper_name(import.fq());
+            let wrapper =
+                register_wrapper(ctx, &import, type_id, name, &slots, Slots::FilledDuring);
+            wrappers.insert(import.index(), wrapper);
+        }
+    }
+    // Emptying them would take a waiting task's handlers from the dependency.
+    if !answers_while_waiting {
+        for export in callbacks {
+            let WirExportDesc::Func { func_id } = &ctx.exports[export].desc else {
+                unreachable!("a callback export is a function");
+            };
+            let callback = func_id.clone();
+            let type_id =
+                ctx.func_type_ids[(callback.index() - DEFINED_FUNC_BASE) as usize].clone();
+            let name = callback_wrapper_name(callback.fq());
+            let func_id =
+                register_wrapper(ctx, &callback, type_id, name, &slots, Slots::EmptyAfter);
+            ctx.exports[export].desc = WirExportDesc::Func { func_id };
+        }
+    }
+
     let mut redirect = Redirect { wrappers };
     for function in &mut ctx.functions[..body_count] {
         redirect.visit_body(&mut function.body);
     }
 }
 
-fn suspending_imports(ctx: &WirContext<'_>) -> Vec<WirFuncId> {
-    let promise_wait = MangledName::wasi_import(&ExternHostQuery::PromiseWait.import_name());
-    ctx.needed_canonicals
+/// Each function import, with the module and the field it names.
+fn function_imports<'a>(
+    ctx: &'a WirContext<'_>,
+) -> impl Iterator<Item = (WirFuncId, &'a WirTypeId, &'a str, &'a str)> {
+    ctx.imports.iter().filter_map(|import| match &import.desc {
+        WirImportDesc::Func { type_id, name } => Some((
+            ctx.func_map[&MangledName::new(name.fq.clone())].clone(),
+            type_id,
+            import.module.as_str(),
+            import.field.as_str(),
+        )),
+        WirImportDesc::Memory { .. } => None,
+    })
+}
+
+fn suspending_imports(ctx: &WirContext<'_>) -> Vec<(WirFuncId, WirTypeId)> {
+    let promise_wait = ExternHostQuery::PromiseWait.import_name();
+    let canonicals: Vec<u32> = ctx
+        .needed_canonicals
         .iter()
         .filter(|(intrinsic, _)| intrinsic.suspends())
-        .map(|(_, import)| import)
-        .chain(ctx.func_map.get(&promise_wait))
-        .cloned()
+        .map(|(_, import)| import.index())
+        .collect();
+    function_imports(ctx)
+        .filter(|(import, _, module, field)| {
+            canonicals.contains(&import.index())
+                || (*module == EXTERN_IMPORT_MODULE && *field == promise_wait)
+        })
+        .map(|(import, type_id, ..)| (import, type_id.clone()))
+        .collect()
+}
+
+/// The web imports, any of which may have the page run a listener before it
+/// returns. What the guest asks of its own objects has none run.
+fn web_imports(ctx: &WirContext<'_>) -> Vec<(WirFuncId, WirTypeId)> {
+    let queries = [
+        ExternHostQuery::ClassOf,
+        ExternHostQuery::Same,
+        ExternHostQuery::PromiseWait,
+    ]
+    .map(ExternHostQuery::import_name);
+    function_imports(ctx)
+        .filter(|(_, _, module, field)| {
+            *module == EXTERN_IMPORT_MODULE && !queries.iter().any(|query| query == field)
+        })
+        .map(|(import, type_id, ..)| (import, type_id.clone()))
+        .collect()
+}
+
+/// The positions in `ctx.exports` of what the host calls closures back through.
+fn callback_exports(ctx: &WirContext<'_>) -> Vec<usize> {
+    (0..ctx.exports.len())
+        .filter(|&i| is_cm_callback_func_name(&ctx.exports[i].name))
         .collect()
 }
 
 fn register_wrapper(
     ctx: &mut WirContext<'_>,
-    import: &WirFuncId,
+    callee: &WirFuncId,
+    type_id: WirTypeId,
+    name: String,
     slots: &[WirGlobal],
-    during_wait: DuringWait,
+    around: Slots,
 ) -> WirFuncId {
-    let type_id = ctx
-        .imports
-        .iter()
-        .filter_map(|import| match &import.desc {
-            WirImportDesc::Func { type_id, .. } => Some(type_id.clone()),
-            WirImportDesc::Memory { .. } => None,
-        })
-        .nth(import.index() as usize)
-        .expect("`register_import_func` numbers the function imports in order");
-    let name = suspension_wrapper_name(import.fq());
     let signature = ctx.types[type_id.index() as usize].expect_func();
     let params = signature.params.clone();
     let results = signature.results.clone();
@@ -102,8 +179,16 @@ fn register_wrapper(
             .map(|(i, ty)| (format!("p{i}"), ty.clone())),
     );
     let mut body = Vec::new();
-    let mut restore = Vec::new();
+    let mut after = Vec::new();
     for (i, slot) in slots.iter().enumerate() {
+        let empty = WirInstr::GlobalSet {
+            name: slot.name.clone(),
+            value: Box::new(slot.init.clone()),
+        };
+        if let Slots::EmptyAfter = around {
+            after.push(empty);
+            continue;
+        }
         let saved = locals.add(format!("saved{i}"), slot.ty.clone());
         body.push(WirInstr::LocalSet {
             local: saved,
@@ -112,20 +197,16 @@ fn register_wrapper(
                 result_ty: slot.ty.clone(),
             }),
         });
-        match during_wait {
-            DuringWait::Emptied => body.push(WirInstr::GlobalSet {
-                name: slot.name.clone(),
-                value: Box::new(slot.init.clone()),
-            }),
-            DuringWait::Filled => {}
+        if let Slots::EmptyDuring = around {
+            body.push(empty);
         }
-        restore.push(WirInstr::GlobalSet {
+        after.push(WirInstr::GlobalSet {
             name: slot.name.clone(),
             value: Box::new(local_get(saved, &slot.ty)),
         });
     }
     let call = WirInstr::Call {
-        func_id: import.clone(),
+        func_id: callee.clone(),
         args: params
             .iter()
             .enumerate()
@@ -135,7 +216,7 @@ fn register_wrapper(
     match results.as_slice() {
         [] => {
             body.push(call);
-            body.extend(restore);
+            body.extend(after);
         }
         [ty] => {
             let result = locals.add("result", ty.clone());
@@ -143,12 +224,12 @@ fn register_wrapper(
                 local: result,
                 value: Box::new(call),
             });
-            body.extend(restore);
+            body.extend(after);
             body.push(WirInstr::Return {
                 value: Some(Box::new(local_get(result, ty))),
             });
         }
-        [_, _, ..] => unreachable!("a suspending import answers one value at most"),
+        [_, _, ..] => unreachable!("a function crossing to the host answers one value at most"),
     }
 
     ctx.register_function(
