@@ -157,7 +157,7 @@ impl Discards<'_> {
             Stmt::Match(m) => self.settle_match(m, value),
             Stmt::LabeledBlock(s) => {
                 self.settle_block(&s.block, value);
-                self.labels.push((s.label.clone(), value));
+                self.labels.push((s.label.name.clone(), value));
                 walk_stmt(self, stmt);
                 self.labels.pop();
                 return;
@@ -169,8 +169,11 @@ impl Discards<'_> {
             }
             Stmt::Break(s) => {
                 if let (Some(label), Some(given)) = (&s.label, &s.value)
-                    && let Some((_, value)) =
-                        self.labels.iter().rev().find(|(name, _)| name == label)
+                    && let Some((_, value)) = self
+                        .labels
+                        .iter()
+                        .rev()
+                        .find(|(name, _)| *name == label.name)
                 {
                     self.settle_expr(given, *value);
                 }
@@ -228,7 +231,7 @@ impl AstVisitor<'_> for Discards<'_> {
             Expr::WithHandler(w) => self.settle_block(&w.body, value),
             Expr::LabeledBlock(labeled) => {
                 self.settle_block(&labeled.block, value);
-                self.labels.push((labeled.label.clone(), value));
+                self.labels.push((labeled.label.name.clone(), value));
                 walk_expr(self, expr);
                 self.labels.pop();
                 return;
