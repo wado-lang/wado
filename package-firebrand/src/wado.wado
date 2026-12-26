@@ -41,6 +41,6 @@ fn grammar() -> Grammar<NodeKind> {
 /// The declarations of a Wado file, or its first syntax error.
 pub fn wado_decls(path: &String, source: &String) -> Result<List<Decl>, String> {
     let result = parse(source);
-    let error = result.diagnostics.first().map(|d| `${d.message}`);
-    return decls(path, source, error, |o, c, t| result.walk(o, c, t), &grammar());
+    let error = result.diagnostics.first().map(&|d| `${d.message}`);
+    return decls(path, source, error, &|o, c, t| result.walk(o, c, t), &grammar());
 }

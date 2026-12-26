@@ -473,8 +473,8 @@ export fn generate(req: Request) -> Result<Response, Error> with Stream {
         },
     };
     let runtime = runtime_of(&req.module)?;
-    let file = read(&source).map_err(|e| at(&path, EmitError::Invalid(e)))?;
-    let generated = emit(&file, &module, runtime).map_err(|e| at(&path, e))?;
+    let file = read(&source).map_err(&|e| at(&path, EmitError::Invalid(e)))?;
+    let generated = emit(&file, &module, runtime).map_err(&|e| at(&path, e))?;
     let files: List<OutputFile> = [
         OutputFile {
             path: `${stem(&path)}.wado`,

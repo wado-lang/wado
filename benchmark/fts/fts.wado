@@ -40,7 +40,7 @@ test "smoke" {
 }
 
 test "fuel" {
-    measure("compute/fts", || fts_run(1000000));
+    measure("compute/fts", &mut || fts_run(1000000));
 }
 
 export fn run() with (Stdout, MonotonicClock) {
@@ -51,6 +51,6 @@ export fn run() with (Stdout, MonotonicClock) {
         unit: "conversions",
     };
     b.println(`${n} f64 conversions (%.6f)`);
-    let r = b.run("", || fts_run(n));
+    let r = b.run("", &mut || fts_run(n));
     b.println(`total bytes = ${r.total_bytes}, byte sum = ${r.byte_sum}`);
 }

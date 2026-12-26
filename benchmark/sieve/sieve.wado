@@ -65,7 +65,7 @@ test "smoke" {
 test "fuel" {
     let limit = 2000000;
     let mut is_prime = List::<bool>::filled(limit + 1, true);
-    measure("compute/sieve", || sieve_count(&mut is_prime, limit));
+    measure("compute/sieve", &mut || sieve_count(&mut is_prime, limit));
 }
 
 export fn run() with (Stdout, MonotonicClock) {
@@ -78,6 +78,6 @@ export fn run() with (Stdout, MonotonicClock) {
         unit: "numbers",
     };
     b.println(`up to ${limit}`);
-    let count = b.run("", || sieve_count(&mut is_prime, limit));
+    let count = b.run("", &mut || sieve_count(&mut is_prime, limit));
     b.println(`count = ${count}`);
 }

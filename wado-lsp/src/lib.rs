@@ -648,8 +648,8 @@ impl Engine {
 
     /// The name a rename at `position` of the open document `uri` replaces:
     /// its range and its text. `None` where nothing there is renamable: no
-    /// name, one reached through an alias, or a declaration outside the
-    /// package. Only the document's own analysis answers, so a rename this
+    /// name, one that can be no other, such as `self`, or a declaration outside
+    /// the package. Only the document's own analysis answers, so a rename this
     /// admits can still be refused once the whole package is read.
     pub async fn prepare_rename<H: CompilerHost>(
         &self,

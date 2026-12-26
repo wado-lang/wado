@@ -117,7 +117,7 @@ impl ExpertsOnHost {
 
     /// The picks `seen` kept of the layers `mine` names, oldest first, each
     /// with its layer; it keeps them no longer.
-    pub fn taken_seen(&mut self, mine: fn(HostLayer) -> bool) -> List<[HostLayer, List<i64>]> {
+    pub fn taken_seen(&mut self, mine: &fn(HostLayer) -> bool) -> List<[HostLayer, List<i64>]> {
         let mut taken: List<[HostLayer, List<i64>]> = [];
         let mut kept: List<[HostLayer, List<i64>]> = [];
         for let entry of self.seen {
@@ -211,10 +211,11 @@ impl ExpertsOnHost {
         let down = self.sent(Stage::Down, layer, down_at, down_shape, experts, move inner, inner_width, picks);
         let out = self.gathered(move down, Stage::Down, down_shape, picks.len());
         let hidden = down_shape.rows;
-        return (0..<picks.len())
-            .into_iter()
-            .map(|i| out.to_list_of::<f32>(4 * hidden * i, 4 * hidden * (i + 1)))
-            .collect();
+        let mut computed: List<List<f32>> = [];
+        for let i of 0..<picks.len() {
+            computed.push(out.to_list_of::<f32>(4 * hidden * i, 4 * hidden * (i + 1)));
+        }
+        return computed;
     }
 
     /// Each worker asked for its values of `stage` for each of the rows of

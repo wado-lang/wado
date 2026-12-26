@@ -1444,16 +1444,16 @@ fn a_callback_is_a_closure_the_host_calls_back_with_scalars_and_handles() {
         code.contains(
             "\
 #[cm(\"wado-lang:web/types#event-listener\")]
-pub type EventListener = fn mut(Node) with Dom;
+pub type EventListener = fn(Node) with Dom;
 "
         ),
         "{code}"
     );
     assert!(
-        code.contains("callback: fn mut(f64) with Dom) -> u32;"),
+        code.contains("callback: fn(f64) with Dom) -> u32;"),
         "{code}"
     );
-    assert!(code.contains("fn filter(&self, filter: fn mut("), "{code}");
+    assert!(code.contains("fn filter(&self, filter: fn("), "{code}");
     assert_eq!(
         skipped,
         [
@@ -1525,7 +1525,7 @@ fn a_callback_interface_is_a_named_function_type_holding_its_constants() {
         code.contains(
             "\
 #[cm(\"wado-lang:web/types#node-filter\")]
-pub type NodeFilter = fn mut(Node) -> u16 with Dom;
+pub type NodeFilter = fn(Node) -> u16 with Dom;
 
 impl NodeFilter {
     pub const FILTER_ACCEPT: u16 = 1;

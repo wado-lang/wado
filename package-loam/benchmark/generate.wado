@@ -46,7 +46,7 @@ pub fn timed_by<affine G: Generator>(
         work_per_iter: Option::Some(STEPS as f64),
         unit: "tokens",
     };
-    let generated = b.run("generate", || {
+    let generated = b.run("generate", &mut || {
         model.reset();
         return generate(model, &ids);
     });

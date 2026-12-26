@@ -8,7 +8,7 @@ struct core:prelude//$BackedHandle {  // TypeId(0)
 }
 
 struct ./cm_callback_handler_path.wado//Mock {  // TypeId(1)
-    mut listeners: ref "core:prelude/list.wado//List<fn mut(i32)->()>",
+    mut listeners: ref "core:prelude/list.wado//List<fn(i32)->()>",
 }
 
 struct ./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Demo {  // TypeId(2)
@@ -44,8 +44,8 @@ struct core:prelude/list.wado//List<i32> {  // TypeId(6)
     mut used: i32,
 }
 
-struct core:prelude/list.wado//List<fn mut(i32)->()> {  // TypeId(7)
-    mut repr: ref "Array<fn mut(i32)->()>",
+struct core:prelude/list.wado//List<fn(i32)->()> {  // TypeId(7)
+    mut repr: ref Array<fn(i32)->()>,
     mut used: i32,
 }
 
@@ -73,7 +73,7 @@ array Array<u8> (mut u8);  // TypeId(14)
 
 array Array<i32> (mut i32);  // TypeId(15)
 
-array Array<fn mut(i32)->()> (mut ref "canonical//CanonicalClosure_0");  // TypeId(16)
+array Array<fn(i32)->()> (mut ref "canonical//CanonicalClosure_0");  // TypeId(16)
 
 struct core:prelude//$Cell<extern> {  // TypeId(17)
     mut value: ref extern,
@@ -149,7 +149,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(46)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<fn mut(i32)->()>::grow" = fn(ref "core:prelude/list.wado//List<fn mut(i32)->()>");  // TypeId(47)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<fn(i32)->()>::grow" = fn(ref "core:prelude/list.wado//List<fn(i32)->()>");  // TypeId(47)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(48)
 
@@ -216,19 +216,19 @@ fn "./cm_callback_handler_path.wado/$cm_callback__call-i32"(closure, a0) {
 }
 
 fn "./cm_callback_handler_path.wado/$cm_export__run"() {
-    let $local_2_18: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Target";
+    let $local_2_19: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Target";
     let $save_./cm_callback_handler_path.wado/Target: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Target";
     let $sroa_$pattern_temp_0_0_13: i32;
-    let self_145: i32;
+    let self_154: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
-    let self_16: ref "core:prelude//$Cell<extern>";
-    let $local_3_19: ref "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Target";
+    let self_17: ref "core:prelude//$Cell<extern>";
+    let $local_3_20: ref "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Target";
     let $local_0: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Demo";
     let $save_./cm_callback_handler_path.wado/Demo: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Demo";
-    let $local_2_15: ref extern;
-    let out_46: ref "core:prelude/string.wado//String";
+    let $local_2_16: ref extern;
+    let out_47: ref "core:prelude/string.wado//String";
     let mock: ref "./cm_callback_handler_path.wado//Mock";
-    let seen: ref "core:prelude/list.wado//List<i32>";
+    let $held_1: ref "core:prelude/list.wado//List<i32>";
     let $indirect_call_3: ref null "canonical//CanonicalClosure_3";
     let listener: ref "./cm_callback_handler_path.wado//$Closure_3";
     let new_repr: ref Array<u8>;
@@ -236,65 +236,65 @@ fn "./cm_callback_handler_path.wado/$cm_export__run"() {
     let $cm_pair_7: i64;
     let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
     let $indirect_call_2: ref null "canonical//CanonicalClosure_2";
-    mock = struct.new "./cm_callback_handler_path.wado//Mock" { listeners: struct.new "core:prelude/list.wado//List<fn mut(i32)->()>" { repr: array.new_fixed<ref "canonical//CanonicalClosure_0">(), used: 0 } };
-    seen = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
+    mock = struct.new "./cm_callback_handler_path.wado//Mock" { listeners: struct.new "core:prelude/list.wado//List<fn(i32)->()>" { repr: array.new_fixed<ref "canonical//CanonicalClosure_0">(), used: 0 } };
+    $held_1 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
     global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo = struct.new "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Demo" { outer: local.tee $save_./cm_callback_handler_path.wado/Demo(global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo), op_target: struct.new "canonical//CanonicalClosure_1" { env: struct.new "./cm_callback_handler_path.wado//$Closure_0" { $capture_0: mock }, func: ref.func "closure/./cm_callback_handler_path.wado/$closure_wrapper_0" } };
     global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = struct.new "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Target" { outer: local.tee $save_./cm_callback_handler_path.wado/Target(global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target), op_listen: struct.new "canonical//CanonicalClosure_2" { env: struct.new "./cm_callback_handler_path.wado//$Closure_1" { $capture_0: mock }, func: ref.func "closure/./cm_callback_handler_path.wado/$closure_wrapper_1" }, op_fire: struct.new "canonical//CanonicalClosure_3" { env: struct.new "./cm_callback_handler_path.wado//$Closure_2" { $capture_0: mock }, func: ref.func "closure/./cm_callback_handler_path.wado/$closure_wrapper_2" } };
-    self_16 = struct.new "core:prelude//$Cell<extern>" { value: local.tee $local_2_15($inline__effect_dispatch____cm_callback_handler_path_wado_Demo__target_5: block -> ref extern {
+    self_17 = struct.new "core:prelude//$Cell<extern>" { value: local.tee $local_2_16($inline__effect_dispatch____cm_callback_handler_path_wado_Demo__target_6: block -> ref extern {
         if ref.is_null(local.tee $local_0(global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo)) == 0 {
             global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo = local.tee $local_1(ref.as_non_null($local_0)).outer;
-            $local_2_15 = call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_target).env);
+            $local_2_16 = call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_target).env);
             global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo = $local_0;
-            break $inline__effect_dispatch____cm_callback_handler_path_wado_Demo__target_5: $local_2_15;
+            break $inline__effect_dispatch____cm_callback_handler_path_wado_Demo__target_6: $local_2_16;
         } else {
-            break $inline__effect_dispatch____cm_callback_handler_path_wado_Demo__target_5: "./cm_callback_handler_path.wado/$cm_binding__example:demo/global#target"();
+            break $inline__effect_dispatch____cm_callback_handler_path_wado_Demo__target_6: "./cm_callback_handler_path.wado/$cm_binding__example:demo/global#target"();
         }
         unreachable;
     }) };
-    listener = struct.new "./cm_callback_handler_path.wado//$Closure_3" { $capture_0: seen };
-    $inline__effect_dispatch____cm_callback_handler_path_wado_Target__listen__Closure_3_6: block {
-        if ref.is_null(local.tee $local_2_18(global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target)) == 0 {
-            global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = local.tee $local_3_19(ref.as_non_null($local_2_18)).outer;
-            call_ref "functype/$canonical_closure_fn_2"($indirect_call_2.func, local.tee $indirect_call_2($local_3_19.op_listen).env, self_16, struct.new "canonical//CanonicalClosure_0" { env: listener, func: ref.func "closure/./cm_callback_handler_path.wado/$closure_wrapper_3" });
-            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__listen__Closure_3_6: global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = $local_2_18;
+    listener = struct.new "./cm_callback_handler_path.wado//$Closure_3" { $capture_0: $held_1 };
+    $inline__effect_dispatch____cm_callback_handler_path_wado_Target__listen__Closure_3_7: block {
+        if ref.is_null(local.tee $local_2_19(global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target)) == 0 {
+            global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = local.tee $local_3_20(ref.as_non_null($local_2_19)).outer;
+            call_ref "functype/$canonical_closure_fn_2"($indirect_call_2.func, local.tee $indirect_call_2($local_3_20.op_listen).env, self_17, struct.new "canonical//CanonicalClosure_0" { env: listener, func: ref.func "closure/./cm_callback_handler_path.wado/$closure_wrapper_3" });
+            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__listen__Closure_3_7: global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = $local_2_19;
         } else {
-            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__listen__Closure_3_6: "./cm_callback_handler_path.wado/$cm_binding__example:demo/target#listen"(self_16.value, extern.externalize(struct.new "canonical//CanonicalClosure_0" { env: listener, func: ref.func "closure/./cm_callback_handler_path.wado/$closure_wrapper_3" }));
+            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__listen__Closure_3_7: "./cm_callback_handler_path.wado/$cm_binding__example:demo/target#listen"(self_17.value, extern.externalize(struct.new "canonical//CanonicalClosure_0" { env: listener, func: ref.func "closure/./cm_callback_handler_path.wado/$closure_wrapper_3" }));
         }
     };
-    self_16 = struct.new "core:prelude//$Cell<extern>" { value: $local_2_15 };
-    $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_7: block {
-        if ref.is_null(local.tee $local_2_18(global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target)) == 0 {
-            global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = local.tee $local_3_19(ref.as_non_null($local_2_18)).outer;
-            call_ref "functype/$canonical_closure_fn_3"($indirect_call_3.func, local.tee $indirect_call_3($local_3_19.op_fire).env, self_16, 1);
-            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_7: global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = $local_2_18;
-        } else {
-            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_7: "./cm_callback_handler_path.wado/$cm_binding__example:demo/target#fire$specialized0"(self_16.value, 1);
-        }
-    };
-    self_16 = struct.new "core:prelude//$Cell<extern>" { value: $local_2_15 };
+    self_17 = struct.new "core:prelude//$Cell<extern>" { value: $local_2_16 };
     $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_8: block {
-        if ref.is_null(local.tee $local_2_18(global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target)) == 0 {
-            global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = local.tee $local_3_19(ref.as_non_null($local_2_18)).outer;
-            call_ref "functype/$canonical_closure_fn_3"($indirect_call_3.func, local.tee $indirect_call_3($local_3_19.op_fire).env, self_16, 2);
-            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_8: global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = $local_2_18;
+        if ref.is_null(local.tee $local_2_19(global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target)) == 0 {
+            global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = local.tee $local_3_20(ref.as_non_null($local_2_19)).outer;
+            call_ref "functype/$canonical_closure_fn_3"($indirect_call_3.func, local.tee $indirect_call_3($local_3_20.op_fire).env, self_17, 1);
+            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_8: global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = $local_2_19;
         } else {
-            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_8: "./cm_callback_handler_path.wado/$cm_binding__example:demo/target#fire$specialized1"(self_16.value, 2);
+            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_8: "./cm_callback_handler_path.wado/$cm_binding__example:demo/target#fire$specialized0"(self_17.value, 1);
+        }
+    };
+    self_17 = struct.new "core:prelude//$Cell<extern>" { value: $local_2_16 };
+    $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_9: block {
+        if ref.is_null(local.tee $local_2_19(global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target)) == 0 {
+            global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = local.tee $local_3_20(ref.as_non_null($local_2_19)).outer;
+            call_ref "functype/$canonical_closure_fn_3"($indirect_call_3.func, local.tee $indirect_call_3($local_3_20.op_fire).env, self_17, 2);
+            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_9: global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = $local_2_19;
+        } else {
+            break $inline__effect_dispatch____cm_callback_handler_path_wado_Target__fire_9: "./cm_callback_handler_path.wado/$cm_binding__example:demo/target#fire$specialized1"(self_17.value, 2);
         }
     };
     global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Target = $save_./cm_callback_handler_path.wado/Target;
     global:./cm_callback_handler_path.wado::$effect_./cm_callback_handler_path.wado/Demo = $save_./cm_callback_handler_path.wado/Demo;
-    local.tee out_46(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(21), used: 0 }).used = 5;
-    builtin::array_copy<u8>(out_46.repr, 0, global:./cm_callback_handler_path.wado::$const_obj_0, 0, 5);
-    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized0$dae[start,marker]"(seen.repr, seen.used, struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_46 }, 256);
+    local.tee out_47(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(21), used: 0 }).used = 5;
+    builtin::array_copy<u8>(out_47.repr, 0, global:./cm_callback_handler_path.wado::$const_obj_0, 0, 5);
+    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized0$dae[start,marker]"($held_1.repr, $held_1.used, struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_47 }, 256);
     $inline_core_prelude_string_wado_String__format___cm_callback_handler_path_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_36: block {
         break $inline_core_prelude_string_wado_String__format___cm_callback_handler_path_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_36;
     };
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_13 = "./cm_callback_handler_path.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee self_145(out_46.used) + 1)), 0, out_46.repr, 0, self_145);
-    builtin::array_set<u8>(new_repr, self_145, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, self_145 + 1));
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee self_154(out_47.used) + 1)), 0, out_47.repr, 0, self_154);
+    builtin::array_set<u8>(new_repr, self_154, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, self_154 + 1));
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
     "wasi/task-return"(0);
@@ -359,43 +359,43 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
-    let count_20: i32;
+    let count_19: i32;
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
-    let packed_32: i32;
+    let packed_31: i32;
     if $mv$data$end == 0 {
         return 0;
     }
     ptr_13 = builtin::i32_wrap_i64("core:rt/gc_array_to_memory"($mv$data$repr, 0, local.tee ptr_13("mem/realloc"(0, 0, 1, $mv$data$end)), $mv$data$end); builtin::i64_extend_i32_u(ptr_13) | (builtin::i64_extend_i32_s($mv$data$end) << 32_i64));
     taken = 0;
     l12: loop {
-        record = local.tee count_20($inline_cm_stream_write_once_5: block -> i32 {
-            if local.tee count_20("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_20 < 268435455, local.tee count_20($mv$data$end - taken), 268435455))) != -1 {
-                break $inline_cm_stream_write_once_5: count_20;
+        record = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
+            if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19($mv$data$end - taken), 268435455))) != -1 {
+                break $inline_cm_stream_write_once_4: count_19;
             }
-            "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
-            drop("$suspend/wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
-            packed_32 = builtin::load_i32(record + 4);
+            "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            if (count_20 == 0) == 0 {
-                "wasi/waitable-set-drop"(count_20);
+            if (count_19 == 0) == 0 {
+                "wasi/waitable-set-drop"(count_19);
             }
-            break $inline_cm_stream_write_once_5: packed_32;
+            break $inline_cm_stream_write_once_4: packed_31;
         }) >>u 4;
-        if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+        if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
-        } else if count_20 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
+        } else if count_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
             1;
-        } else if @likely(count_20 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
+        } else if @likely(count_19 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
             2;
         } else {
             "core:rt/unreachable"();
             unreachable;
         })) != 0) | (record <= 0)) | (local.tee taken(taken + record) >= $mv$data$end) {
             drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
-            return count_20;
+            return count_19;
         }
         continue l12;
     };
@@ -604,9 +604,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<fn mut(i32)->()>::grow"(self) {
-    let new_repr: ref "Array<fn mut(i32)->()>";
-    let $load_5: ref "Array<fn mut(i32)->()>";
+fn "core:prelude/list.wado/core:prelude/list.wado/List<fn(i32)->()>::grow"(self) {
+    let new_repr: ref Array<fn(i32)->()>;
+    let $load_5: ref Array<fn(i32)->()>;
     builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee new_repr(builtin::array_new<ref "canonical//CanonicalClosure_0">("core:prelude/array.wado/grown_capacity"(builtin::array_len(local.tee $load_5(self.repr)), 4))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
@@ -623,11 +623,11 @@ fn "./cm_callback_handler_path.wado/./cm_callback_handler_path.wado/$Closure_0::
 }
 
 fn "./cm_callback_handler_path.wado/./cm_callback_handler_path.wado/$Closure_1::$call$dae[self#1]"(self, listener) {
-    let self_5: ref "core:prelude/list.wado//List<fn mut(i32)->()>";
+    let self_5: ref "core:prelude/list.wado//List<fn(i32)->()>";
     let used: i32;
     if @unlikely(local.tee used(local.tee self_5(self.$capture_0.listeners).used) >= builtin::array_len(self_5.repr)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<fn mut(i32)->()>::grow"(self_5);
+        "core:prelude/list.wado/core:prelude/list.wado/List<fn(i32)->()>::grow"(self_5);
     }
     builtin::array_set<ref "canonical//CanonicalClosure_0">(self_5.repr, used, listener);
     self_5.used = used + 1;
@@ -637,8 +637,8 @@ fn "./cm_callback_handler_path.wado/./cm_callback_handler_path.wado/$Closure_2::
     let $sroa_$iter_0_index_14: i32;
     let end: i32;
     let item: ref "canonical//CanonicalClosure_0";
-    let $sroa_$iter_0_repr_13: ref "Array<fn mut(i32)->()>";
-    let $load_15: ref "core:prelude/list.wado//List<fn mut(i32)->()>";
+    let $sroa_$iter_0_repr_13: ref Array<fn(i32)->()>;
+    let $load_15: ref "core:prelude/list.wado//List<fn(i32)->()>";
     end = local.tee $load_15(self.$capture_0.listeners).used;
     $sroa_$iter_0_repr_13 = $load_15.repr;
     $sroa_$iter_0_index_14 = 0;

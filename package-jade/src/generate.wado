@@ -84,9 +84,9 @@ pub fn generate_in(
 ) -> Result<String, GenerateError>
     contract set.holds(uri), "`uri` must name a document the set holds"
 {
-    let targets = set.reference_targets(uri).map_err(|e| GenerateError::Invalid(e))?;
+    let targets = set.reference_targets(uri).map_err(&|e| GenerateError::Invalid(e))?;
     let mut gen = Gen { set: *set, targets };
-    gen.start(uri, &options).map_err(|e| GenerateError::Unsupported(e))?;
+    gen.start(uri, &options).map_err(&|e| GenerateError::Unsupported(e))?;
     let mut w = CodeWriter::new();
     module.emit(&mut w);
     for let line of gen.imports.sorted() {
@@ -119,7 +119,7 @@ fn root_name(root: &SchemaObject, uri: &Uri, root_option: &Option<String>) -> Re
 /// `a/b/api.schema.json` as `api`.
 internal fn file_stem(path: &String) -> String {
     let view = path.as_str_slice();
-    let name = view.slice(view.rfind("/").map(|i| i + 1).unwrap_or(0), view.len());
+    let name = view.slice(view.rfind("/").map(&|i| i + 1).unwrap_or(0), view.len());
     return name.slice(0, name.find(".").unwrap_or(name.len())).to_string();
 }
 
@@ -223,7 +223,7 @@ impl Gen {
         let [uri, at] = Gen::split(place);
         let s = self.schema_at(place).unwrap();
         self.doc = uri;
-        return self.declare(name, &s, &at, doc_of(&s.into_object())).map_err(|e| {
+        return self.declare(name, &s, &at, doc_of(&s.into_object())).map_err(&|e| {
             if e.uri matches { null } && `${uri}` != DEFAULT_BASE {
                 return SchemaError { ..e, uri: Option::Some(uri) };
             }
@@ -243,7 +243,7 @@ impl Gen {
     /// The namespace `module` is imported under: its last segment.
     fn namespace(&mut self, module: String) -> String {
         let view = module.as_str_slice();
-        let start = view.rfind(":").map(|i| i + 1).unwrap_or(0);
+        let start = view.rfind(":").map(&|i| i + 1).unwrap_or(0);
         let ns = view.slice(start, view.len()).to_string();
         let line = wado`use ${ns} from "${module}";`;
         if !self.imports.contains_str(&line) {
@@ -593,7 +593,7 @@ impl Gen {
             return false;
         }
         let [policy, names] = wire_policy(&pairs);
-        if !names.iter_ref().all(|n| n matches { null }) {
+        if !names.iter_ref().all(&|n| n matches { null }) {
             return false;
         }
         let mut spec = FlagsSpec::new(name, Vis::Pub);
@@ -924,7 +924,7 @@ fn is_enum(o: &SchemaObject) -> bool {
         return false;
     };
     return (o.type == JsonTypes::String || o.type == JsonTypes::none())
-        && values.iter_ref().all(|v| v.root().as_str() matches { Some(_) });
+        && values.iter_ref().all(&|v| v.root().as_str() matches { Some(_) });
 }
 
 fn enum_names(o: &SchemaObject) -> List<String> {
@@ -1013,7 +1013,7 @@ fn constant_string(o: &SchemaObject) -> Option<String> {
     let Some(c) = &o.const else {
         return null;
     };
-    return c.root().as_str().map(|s| s.to_string());
+    return c.root().as_str().map(&|s| s.to_string());
 }
 
 // ── Names ──
@@ -1037,7 +1037,7 @@ fn wire_policy(pairs: &List<[String, String]>) -> [Option<String>, List<Option<S
     let mut fits = false;
     let mut policy: Option<String> = null;
     for let [style, name] of &POLICIES {
-        if !fits && pairs.iter_ref().all(|p| apply_case(*style, p.0) == p.1) {
+        if !fits && pairs.iter_ref().all(&|p| apply_case(*style, p.0) == p.1) {
             fits = true;
             if !name.is_empty() {
                 policy = Option::Some(wado`wire(name_policy = "${*name}")`);
@@ -1149,5 +1149,5 @@ fn is_identifier<S: AsStrSlice>(name: S) -> bool {
     if view.is_empty() || view.byte_at(0).is_ascii_digit() {
         return false;
     }
-    return view.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    return view.bytes().all(&|b| b.is_ascii_alphanumeric() || b == b'_');
 }

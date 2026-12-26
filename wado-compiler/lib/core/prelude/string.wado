@@ -889,7 +889,7 @@ impl String {
     }
 
     /// Returns the byte index of the first character matching the predicate, or None.
-    pub fn find_char(&self, pred: fn mut(char) -> bool with _) -> Option<i32> with _ {
+    pub fn find_char(&self, pred: &fn(char) -> bool with _) -> Option<i32> with _ {
         return self.as_str_slice().find_char(pred);
     }
 
@@ -1684,7 +1684,7 @@ impl StrSlice {
         return false;
     }
 
-    pub fn find_char(&self, mut pred: fn mut(char) -> bool with _) -> Option<i32> with _ {
+    pub fn find_char(&self, pred: &fn(char) -> bool with _) -> Option<i32> with _ {
         let mut iter = self.chars();
         for let mut byte_index = 0; let Some(c) = iter.next(); byte_index += c.len_utf8() {
             if pred(c) {
@@ -1942,7 +1942,7 @@ pub trait AsStrSlice: Display with () {
         return self.as_str_slice().contains_char(ch);
     }
 
-    fn find_char(&self, pred: fn mut(char) -> bool with _) -> Option<i32> with _ {
+    fn find_char(&self, pred: &fn(char) -> bool with _) -> Option<i32> with _ {
         return self.as_str_slice().find_char(pred);
     }
 

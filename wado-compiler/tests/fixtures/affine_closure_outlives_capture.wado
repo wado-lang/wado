@@ -1,5 +1,5 @@
-// A closure captures by reference, so one called after the scope of an affine
-// capture ended reads a dropped value.
+// A variable of an affine type has no copy, so a closure naming one is lent it
+// and cannot be kept past the variable's scope.
 affine struct Tok {
     id: i32,
 }
@@ -19,4 +19,4 @@ test {
 }
 
 __DATA__
-{"test": {}, "compile_error": ":18:12: analysis error: `f` refers into `t`, which dropped as its scope ended"}
+{"test": {}, "compile_error": ":16:13: analysis error: cannot store, return or pass by value a closure that is lent `t`: `t` is of an affine type, which has no copy"}
