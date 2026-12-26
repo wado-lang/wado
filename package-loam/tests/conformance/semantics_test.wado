@@ -213,7 +213,7 @@ fn w<Axes>() -> Tensor<f32, Axes> {
 
 /// The tensor of `extents` whose elements count up from `first`.
 fn counted<Axes>(first: f32, extents: List<i32>) -> Tensor<f32, Axes> {
-    let count = extents.into_iter().fold(1, |count, e| count * e);
+    let count = extents.into_iter().fold(1, &|count, e| count * e);
     return Tensor { data: (0..<count).into_iter().map(|at| first + at as f32).collect(), extents };
 }
 
@@ -245,22 +245,23 @@ fn agrees(got: &String, want: &String) -> bool {
     if lines.len() != wanted.len() {
         return false;
     }
-    for let [i, line] of lines.into_iter().enumerate() {
-        if line == wanted[i] {
+    for let [at, line] of lines.into_iter().enumerate() {
+        if line == wanted[at] {
             continue;
         }
         let [Some([head, data]), Some([want_head, want_data])] = [
             data_of(&line),
-            data_of(&wanted[i]),
+            data_of(&wanted[at]),
         ] else {
             return false;
         };
         if head != want_head || data.len() != want_data.len() {
             return false;
         }
-        for let [j, v] of data.into_iter().enumerate() {
-            let w = want_data[j];
-            if f64::abs(v - w) > TOLERANCE as f64 * f64::max(1.0, f64::abs(w)) {
+        for let [j, element] of data.into_iter().enumerate() {
+            let want_element = want_data[j];
+            let bound = TOLERANCE as f64 * f64::max(1.0, f64::abs(want_element));
+            if f64::abs(element - want_element) > bound {
                 return false;
             }
         }
