@@ -35,6 +35,14 @@ fn silu(body: &mut FunctionBody, z: &String) -> String {
 internal fn gated_add(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let mut gate = node.inputs[2];
+    // "The leading dimensions of gate must match the leading dimensions of X
+    // (there is no broadcasting over them)".
+    decomposed.shaped_as(1, 0)?;
+    let rank = decomposed.extents_of(0)?.len();
+    decomposed.ranked(2, rank)?;
+    for let axis of 0..<rank - 1 {
+        decomposed.fitted([2, axis], [0, axis], _::Equal)?;
+    }
     if node.has_operand(3) {
         decomposed.ranked(3, 2)?;
         decomposed.extent_is([3, 1], &Poly::constant(1))?;
@@ -42,7 +50,7 @@ internal fn gated_add(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
         let projected = body.binary(_::MatMul, &body.cast(gate), &body.cast(node.inputs[3]));
         gate = body.unary(_::Sigmoid, &body.binary(_::CastLike, &projected, &node.inputs[0]));
     } else {
-        decomposed.extent_is([2, decomposed.extents_of(2)?.len() - 1], &Poly::constant(1))?;
+        decomposed.extent_is([2, rank - 1], &Poly::constant(1))?;
     }
     let scaled = body.binary(_::Mul, &node.inputs[1], &gate);
     body.output(body.binary(_::Add, &node.inputs[0], &scaled), &node);
@@ -54,10 +62,15 @@ internal fn gated_add(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
 internal fn linear_attention_gate(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
+    if node.has_output(1) && !node.has_operand(3) {
+        return Result::Err(`${node.site()}: gives beta, which it reads b for, and is given none`);
+    }
+    // `a` is "(B, T, H)", and the bias and the scale "(H)".
+    decomposed.ranked(0, 3)?;
+    decomposed.spans(1, 0, [2])?;
+    decomposed.spans(2, 0, [2])?;
     if node.has_output(1) {
-        if !node.has_operand(3) {
-            return Result::Err(`${node.site()}: gives beta, which it reads b for, and is given none`);
-        }
+        decomposed.shaped_as(3, 0)?;
         body.output_to(_::Sigmoid, [node.inputs[3]], node.outputs[1]);
     }
     if node.has_output(0) {
@@ -86,14 +99,8 @@ internal fn branchwise_rms_norm(decomposed: &mut Decomposed, body: &mut Function
     let mut y = body.rms_normalized(&x, &body.ints([-1]), epsilon);
     if node.has_operand(1) {
         let mut scale = body.cast(node.inputs[1]);
-        let shape = decomposed.extents_of(1)?;
-        if shape.len() == 1 {
-            let rows = decomposed.extents_of(0)?;
-            let last = rows[rows.len() - 1].poly();
-            let every = if branches != 0 { Option::Some(last) } else { rows[rows.len() - 2].poly().try_mul(&last) };
-            if every matches { Some(e) && e == shape[0].poly() } {
-                scale = body.shaped(&scale, [body.extents(&x, -2, null)]);
-            }
+        if scales_every_element(decomposed, branches)? {
+            scale = body.shaped(&scale, [body.extents(&x, -2, null)]);
         }
         y = body.binary(_::Mul, &y, &scale);
     }
@@ -102,6 +109,38 @@ internal fn branchwise_rms_norm(decomposed: &mut Decomposed, body: &mut Function
     }
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
+}
+
+/// Whether the scale of a `BranchwiseRMSNorm`, operand 1, is "(C * H)", and not
+/// "(C, H), or (H)", which it owes to be otherwise. `branches` is `C`, or 0
+/// where `X` holds each branch on an axis of its own.
+fn scales_every_element(decomposed: &mut Decomposed, branches: i64) -> Result<bool, String> {
+    let shape = decomposed.extents_of(1)?;
+    let row = decomposed.extents_of(0)?;
+    let last = row.len() - 1;
+    let length = row[last].poly();
+    if shape.len() == 1 {
+        let every = if branches != 0 { Option::Some(length) } else { row[last - 1].poly().try_mul(&length) };
+        if every matches { Some(e) && e == shape[0].poly() } {
+            return Result::Ok(true);
+        }
+    }
+    if branches == 0 {
+        decomposed.spans(1, 0, if shape.len() == 1 { [last] } else { [last - 1, last] })?;
+        return Result::Ok(false);
+    }
+    if shape.len() != 1 {
+        decomposed.ranked(1, 2)?;
+        decomposed.extent_is([1, 0], &Poly::constant(branches))?;
+    }
+    let one = shape[shape.len() - 1].poly();
+    let whole = one
+        .try_mul(&Poly::constant(branches))
+        .ok_or(
+            `${decomposed.node.site()}: ${branches} branches of ${one} leave i64`,
+        )?;
+    decomposed.extent_is([0, last], &whole)?;
+    return Result::Ok(false);
 }
 
 /// `GatedRMSNorm`: "Y = X * rsqrt(mean(X^2) + epsilon) * scale *
@@ -113,6 +152,7 @@ internal fn gated_rms_norm(decomposed: &mut Decomposed, body: &mut FunctionBody)
     let given = node.inputs[0];
     let epsilon = decomposed.float_attr("epsilon")?;
     decomposed.ranked(1, 1)?;
+    decomposed.shaped_as(2, 0)?;
     body.computes_in(ElementKind::F32);
     let gate = body.cast(node.inputs[2]);
     let gate = match decomposed.string_attr("activation")? {
@@ -142,6 +182,16 @@ internal fn engram_gate(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let epsilon = decomposed.float_attr("epsilon")?;
     if node.has_output(1) && !node.has_operand(5) {
         return Result::Err(`${node.site()}: gives gated_value_normed, and is given no conv_norm_scale`);
+    }
+    // The keys are "(batch_size, sequence_length, hc_mult, hidden_size)", the
+    // value has no `hc_mult`, and each scale only the last two.
+    decomposed.ranked(0, 4)?;
+    decomposed.shaped_as(1, 0)?;
+    decomposed.spans(2, 0, [0, 1, 3])?;
+    for let scale of [3, 4, 5] as List<i32> {
+        if node.has_operand(scale) {
+            decomposed.spans(scale, 0, [2, 3])?;
+        }
     }
     body.computes_in(ElementKind::F32);
     let last = body.ints([-1]);

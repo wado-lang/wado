@@ -2608,6 +2608,28 @@ test "a branchwise norm refuses a row its branches do not divide" {
     assert uneven.ends_with("Reshape: 24 elements cannot take the shape [2, 5, 2]"), uneven;
 }
 
+test "a gate refuses an extent of 1 its rows would repeat" {
+    let gated = |inputs: String, node: String| refused(
+        `g (float[2, 3, 4] X, float[1] O, ${inputs}) => (float[?, ?, ?] Y) { Y = com.microsoft.${node} }`,
+    );
+    let added = gated("float[2, 3, 4] Z, float[2, 1, 1] G", "GatedAdd (X, Z, G)");
+    assert added == "Y = com.microsoft.GatedAdd: axis 1 of G must be axis 1 of X, and it is not", added;
+    let addend = gated("float[2, 3, 1] Z, float[2, 3, 1] G", "GatedAdd (X, Z, G)");
+    assert addend == "Y = com.microsoft.GatedAdd: axis 2 of Z must be axis 2 of X, and it is not", addend;
+    let decayed = gated("float[4] S", "LinearAttentionGate (X, O, S)");
+    assert decayed == "Y = com.microsoft.LinearAttentionGate: axis 0 of O must be axis 2 of X, and it is not", decayed;
+    let normed = gated("float[4] S, float[2, 3, 1] G", "GatedRMSNorm (X, S, G)");
+    assert normed == "Y = com.microsoft.GatedRMSNorm: axis 2 of G must be axis 2 of X, and it is not", normed;
+    let branch = gated("float[4] S", "BranchwiseRMSNorm (X, O)");
+    assert branch == "Y = com.microsoft.BranchwiseRMSNorm: axis 0 of O must be axis 2 of X, and it is not", branch;
+    let flat = gated("float[4] S", "BranchwiseRMSNorm <num_branches = 2> (X, O)");
+    assert flat == "Y = com.microsoft.BranchwiseRMSNorm: axis 2 of X must be 2, and it is not", flat;
+    let engram = refused(
+        `g (float[2, 3, 2, 4] K, float[2, 3, 4] V, float[2, 4] S, float[1, 4] O) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.EngramGate (K, K, V, S, O) }`,
+    );
+    assert engram == "Y = com.microsoft.EngramGate: axis 0 of O must be axis 2 of K, and it is not", engram;
+}
+
 test "a gate refuses operands its definition does not take" {
     let gated = |inputs: String, node: String| refused(
         `g (float[2, 3] X, float[2, 3] Z, ${inputs}) => (float[?, ?] Y) { ${node} }`,

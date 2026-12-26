@@ -121,6 +121,21 @@ impl Decomposed {
         return held.map_err(&|reason| `${site}: ${reason}`);
     }
 
+    /// Owes that operand `index` has the shape of operand `whole`.
+    internal fn shaped_as(&mut self, index: i32, whole: i32) -> Result<(), String> {
+        return self.spans(index, whole, (0..<self.extents_of(whole)?.len()).into_iter().collect());
+    }
+
+    /// Owes that the axes of operand `index` are, in order, the axes `axes` of
+    /// operand `whole`.
+    internal fn spans(&mut self, index: i32, whole: i32, axes: List<i32>) -> Result<(), String> {
+        self.ranked(index, axes.len())?;
+        for let [own, axis] of axes.into_iter().enumerate() {
+            self.fitted([index, own], [whole, axis], _::Equal)?;
+        }
+        return Result::Ok(());
+    }
+
     /// Owes that axis `place.1` of operand `place.0` is `needed` long.
     internal fn extent_is(&mut self, place: [i32, i32], needed: &Poly) -> Result<(), String> {
         let site = self.node.site();
