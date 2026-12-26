@@ -585,8 +585,7 @@ serial advances on read, so a template nested inside a hole mints its own
   the arguments, and `state_reflect_facts` states it visible from every module.
   A hole its field holds by `&` is written under `DeclKey::HoleByRef`, so each
   hole is written once and a nest of templates stays as large as its source.
-- `trait_query`: `OnBoundTrait::ReflectTemplate`, `on_bound_of`, and
-  `reflect_members_visible` answering true.
+- `trait_query`: `OnBoundTrait::ReflectTemplate` and `on_bound_of`.
 - The seal list in `orchestration.rs` names `ReflectTemplate`.
 
 ### Synthesis (`synthesis/traits.rs`, `synthesis/template.rs`)

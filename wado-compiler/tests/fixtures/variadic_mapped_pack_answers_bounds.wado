@@ -1,0 +1,56 @@
+// A tuple comprehension over a pack builds the pack mapped through its element,
+// `[..Option<F>]`. A bound on it holds where each step's type meets it, and a
+// value of it goes wherever a tuple does.
+
+fn need<T: Eq>(t: T) -> bool { return t == t; }
+
+fn eq_of_mapped<..F: Eq>(t: [..F]) -> bool {
+    return need([for let v of t { Option::Some(v) }]);
+}
+
+fn eq_of_repeated(values: [..i32]) -> bool {
+    return need(values);
+}
+
+fn id<T>(t: T) -> T { return t; }
+
+fn kept<..F: Eq>(t: [..F]) -> bool {
+    let once = id([for let v of t { Option::Some(v) }]);
+    let twice = [for let v of once { Option::Some(v) }];
+    let settled = [for let v of t { id(v) }];
+    return once == once && twice == twice && settled == t;
+}
+
+fn walked_inside<..F: Eq>(t: [..F]) -> i32 {
+    let mut n = 0;
+    for let v of t {
+        let inner = [for let w of t { Option::Some(w) }];
+        let paired = [for let w of t { [v, w] }];
+        if inner == inner && paired == paired { n += 1; }
+    }
+    return n;
+}
+
+trait Out with () {
+    type O;
+    fn out(self) -> Self::O;
+}
+
+impl<..T> Out for [..T] {
+    type O = [i32, ..T];
+    fn out(self) -> [i32, ..T] { return [1, ..self]; }
+}
+
+fn run<X: Out>(x: X) -> X::O { return x.out(); }
+
+fn spliced<..F: Eq>(t: [..F]) -> bool {
+    let plain = run(t);
+    let mapped = run([for let v of t { Option::Some(v) }]);
+    return plain == plain && mapped == mapped;
+}
+
+test "a bound on a mapped pack" { assert eq_of_mapped([1, "a"]); }
+test "a bound on a repeated element" { assert eq_of_repeated([1, 2, 3]); }
+test "a mapped pack held and mapped again" { assert kept([1, "a"]); }
+test "a comprehension inside a walk" { assert walked_inside([1, "a"]) == 2; }
+test "an associated type splicing the pack" { assert spliced([1, "a"]); }

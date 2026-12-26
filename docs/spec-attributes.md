@@ -32,7 +32,7 @@ test {
 
 ### `#[ambient(E, ...)]`
 
-Lets a function perform the listed effects without declaring them, and stops them from propagating to callers. On a global, it lets the initializer perform them. Only the named effects are admitted, and the world import of each is still required. [Ambient Functions](./spec-effects.md#ambient-functions) states the rule.
+Lets a function perform the listed effects without declaring them, and stops them from propagating to callers. On a global, it lets the initializer perform them. Only the named effects are admitted, and the world import of each is still required. An effect is named bare, as in a `with` clause; a string is an error. [Ambient Functions](./spec-effects.md#ambient-functions) states the rule.
 
 <!-- {"fixture":"spec_attributes_user.wado","assert":false} -->
 

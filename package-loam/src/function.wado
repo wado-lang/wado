@@ -6,7 +6,8 @@ use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
-use { det, einsum } from "./function/algebra.wado";
+use { det, einsum, grouped_mat_mul, pair_distances } from "./function/algebra.wado";
+use { attention, contrib_rotary_embedding, rotary_embedding } from "./function/attention.wado";
 use {
     activation,
     bit_shift,
@@ -22,6 +23,17 @@ use {
     shrink,
     summed,
 } from "./function/elementwise.wado";
+use { fused_conv, fused_gemm, fused_mat_mul } from "./function/fused.wado";
+use {
+    branchwise_rms_norm,
+    engram_gate,
+    gated_add,
+    gated_rms_norm,
+    hyper_connection_post_mix,
+    hyper_connection_pre_mix,
+    linear_attention_gate,
+    scaled_silu,
+} from "./function/gate.wado";
 use { affine_grid, grid_sample, resize, upsample } from "./function/image.wado";
 use {
     gather_elements,
@@ -32,15 +44,28 @@ use {
     tensor_scatter,
 } from "./function/indexing.wado";
 use {
+    conv_integer,
+    dynamic_quantize_mat_mul,
+    mat_mul_integer,
+    mat_mul_integer_to_float,
+    q_gemm,
+    q_linear_conv,
+    q_linear_mat_mul,
+} from "./function/integer_product.wado";
+use {
     center_crop_pad,
+    contrib_pad,
     depth_to_space,
+    expand_dims,
     eye_like,
+    number_range,
     one_hot,
     pad,
     size,
     space_to_depth,
     tile,
     trilu,
+    unfold_tensor,
 } from "./function/layout.wado";
 use { likelihood_loss } from "./function/loss.wado";
 use {
@@ -52,8 +77,20 @@ use {
     lrn,
     mean_variance_normalization,
     rms_normalization,
+    skip_layer_normalization,
     skip_rms_normalization,
 } from "./function/normalization.wado";
+use {
+    q_linear_activation,
+    q_linear_add,
+    q_linear_concat,
+    q_linear_mul,
+    q_linear_pool,
+    q_linear_reduce_mean,
+    q_linear_softmax,
+    q_linear_where,
+} from "./function/qlinear.wado";
+use { dequantize_linear, dynamic_quantize_linear, quantize_linear } from "./function/quantization.wado";
 use {
     arg_extreme,
     composite_reduction,
@@ -64,9 +101,19 @@ use {
     log_softmax,
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
-use { max_roi_pool, roi_align } from "./function/region.wado";
+use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
 use { cosine_window, dft, mel_weight_matrix, stft } from "./function/signal.wado";
-use { average_pool, col2im, conv_transpose, deform_conv, lp_pool, max_unpool } from "./function/window.wado";
+use {
+    average_pool,
+    causal_conv_with_state,
+    col2im,
+    conv_transpose,
+    conv_transpose_with_dynamic_pads,
+    deform_conv,
+    lp_pool,
+    max_unpool,
+    nhwc_max_pool,
+} from "./function/window.wado";
 use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition } from "./poly.wado";
@@ -110,9 +157,35 @@ global FUNCTIONS: List<Function> = [
     Function {
         op: _::ComMicrosoftSkipSimplifiedLayerNormalization,
         needed: 3,
-        stretched: [],
+        stretched: [1, 2, 3],
         write: skip_rms_normalization,
     },
+    Function {
+        op: _::ComMicrosoftSkipLayerNormalization,
+        needed: 3,
+        stretched: [1, 2, 3, 4],
+        write: skip_layer_normalization,
+    },
+    Function { op: _::ComMicrosoftGelu, needed: 1, stretched: [], write: gelu },
+    Function {
+        op: _::ComMicrosoftBiasGelu,
+        needed: 2,
+        stretched: [1],
+        write: gelu,
+    },
+    Function {
+        op: _::ComMicrosoftFastGelu,
+        needed: 1,
+        stretched: [1],
+        write: gelu,
+    },
+    Function { op: _::ComMicrosoftQuickGelu, needed: 1, stretched: [], write: activation },
+    Function { op: _::ComMicrosoftFusedMatMul, needed: 2, stretched: [], write: fused_mat_mul },
+    Function { op: _::ComMicrosoftTransposeMatMul, needed: 2, stretched: [], write: fused_mat_mul },
+    Function { op: _::ComMicrosoftFusedMatMulActivation, needed: 2, stretched: [], write: fused_mat_mul },
+    Function { op: _::ComMicrosoftFusedGemm, needed: 2, stretched: [], write: fused_gemm },
+    Function { op: _::ComMicrosoftFusedConv, needed: 2, stretched: [], write: fused_conv },
+    Function { op: _::ComMicrosoftTrilu, needed: 1, stretched: [], write: trilu },
     Function { op: _::Max, needed: 1, stretched: [], write: pairwise },
     Function { op: _::Min, needed: 1, stretched: [], write: pairwise },
     Function { op: _::Clip, needed: 1, stretched: [], write: clip },
@@ -227,8 +300,80 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::STFT, needed: 2, stretched: [], write: stft },
     Function { op: _::Einsum, needed: 1, stretched: [], write: einsum },
     Function { op: _::Det, needed: 1, stretched: [], write: det },
+    Function { op: _::GroupedMatMul, needed: 3, stretched: [], write: grouped_mat_mul },
+    Function { op: _::CausalConvWithState, needed: 2, stretched: [], write: causal_conv_with_state },
+    Function { op: _::Attention, needed: 3, stretched: [], write: attention },
+    Function { op: _::RotaryEmbedding, needed: 3, stretched: [], write: rotary_embedding },
     Function { op: _::NegativeLogLikelihoodLoss, needed: 2, stretched: [], write: likelihood_loss },
     Function { op: _::SoftmaxCrossEntropyLoss, needed: 2, stretched: [], write: likelihood_loss },
+    Function { op: _::QuantizeLinear, needed: 2, stretched: [], write: quantize_linear },
+    Function { op: _::DequantizeLinear, needed: 2, stretched: [], write: dequantize_linear },
+    Function { op: _::DynamicQuantizeLinear, needed: 1, stretched: [], write: dynamic_quantize_linear },
+    Function { op: _::MatMulInteger, needed: 2, stretched: [], write: mat_mul_integer },
+    Function { op: _::ConvInteger, needed: 2, stretched: [], write: conv_integer },
+    Function { op: _::QLinearMatMul, needed: 8, stretched: [], write: q_linear_mat_mul },
+    Function { op: _::QLinearConv, needed: 8, stretched: [], write: q_linear_conv },
+    Function { op: _::ComMicrosoftQuantizeLinear, needed: 2, stretched: [], write: quantize_linear },
+    Function { op: _::ComMicrosoftDequantizeLinear, needed: 2, stretched: [], write: dequantize_linear },
+    Function { op: _::ComMicrosoftQLinearAdd, needed: 2, stretched: [], write: q_linear_add },
+    Function { op: _::ComMicrosoftQLinearMul, needed: 2, stretched: [], write: q_linear_mul },
+    Function { op: _::ComMicrosoftQLinearSigmoid, needed: 2, stretched: [], write: q_linear_activation },
+    Function { op: _::ComMicrosoftQLinearLeakyRelu, needed: 2, stretched: [], write: q_linear_activation },
+    Function { op: _::ComMicrosoftQLinearWhere, needed: 3, stretched: [], write: q_linear_where },
+    Function { op: _::ComMicrosoftQLinearConcat, needed: 4, stretched: [], write: q_linear_concat },
+    Function { op: _::ComMicrosoftQLinearConv, needed: 8, stretched: [], write: q_linear_conv },
+    Function { op: _::ComMicrosoftMatMulIntegerToFloat, needed: 4, stretched: [], write: mat_mul_integer_to_float },
+    Function { op: _::ComMicrosoftDynamicQuantizeMatMul, needed: 3, stretched: [], write: dynamic_quantize_mat_mul },
+    Function { op: _::ComMicrosoftQGemm, needed: 6, stretched: [], write: q_gemm },
+    Function { op: _::ComMicrosoftQLinearSoftmax, needed: 2, stretched: [], write: q_linear_softmax },
+    Function { op: _::ComMicrosoftQLinearAveragePool, needed: 2, stretched: [], write: q_linear_pool },
+    Function { op: _::ComMicrosoftQLinearGlobalAveragePool, needed: 5, stretched: [], write: q_linear_pool },
+    Function { op: _::ComMicrosoftQLinearReduceMean, needed: 2, stretched: [], write: q_linear_reduce_mean },
+    Function { op: _::ComMicrosoftNhwcMaxPool, needed: 1, stretched: [], write: nhwc_max_pool },
+    Function { op: _::ComMicrosoftScaledSiLU, needed: 1, stretched: [], write: scaled_silu },
+    Function {
+        op: _::ComMicrosoftGatedAdd,
+        needed: 3,
+        stretched: [1],
+        write: gated_add,
+    },
+    Function {
+        op: _::ComMicrosoftLinearAttentionGate,
+        needed: 3,
+        stretched: [1, 2],
+        write: linear_attention_gate,
+    },
+    Function { op: _::ComMicrosoftBranchwiseRMSNorm, needed: 1, stretched: [], write: branchwise_rms_norm },
+    Function {
+        op: _::ComMicrosoftGatedRMSNorm,
+        needed: 3,
+        stretched: [2],
+        write: gated_rms_norm,
+    },
+    Function {
+        op: _::ComMicrosoftEngramGate,
+        needed: 5,
+        stretched: [1, 3, 4, 5],
+        write: engram_gate,
+    },
+    Function { op: _::ComMicrosoftHyperConnectionPreMix, needed: 2, stretched: [], write: hyper_connection_pre_mix },
+    Function { op: _::ComMicrosoftHyperConnectionPostMix, needed: 3, stretched: [], write: hyper_connection_post_mix },
+    Function { op: _::ComMicrosoftRotaryEmbedding, needed: 4, stretched: [], write: contrib_rotary_embedding },
+    Function { op: _::ComMicrosoftExpandDims, needed: 2, stretched: [], write: expand_dims },
+    Function { op: _::ComMicrosoftRange, needed: 2, stretched: [], write: number_range },
+    Function { op: _::ComMicrosoftUnfoldTensor, needed: 1, stretched: [], write: unfold_tensor },
+    Function { op: _::ComMicrosoftGatherND, needed: 2, stretched: [], write: gather_nd },
+    Function { op: _::ComMicrosoftGridSample, needed: 2, stretched: [], write: grid_sample },
+    Function { op: _::ComMicrosoftCropAndResize, needed: 4, stretched: [], write: crop_and_resize },
+    Function { op: _::ComMicrosoftPad, needed: 2, stretched: [], write: contrib_pad },
+    Function { op: _::ComMicrosoftCDist, needed: 2, stretched: [], write: pair_distances },
+    // onnxruntime: "Dynamic pads tensor is required."
+    Function {
+        op: _::ComMicrosoftConvTransposeWithDynamicPads,
+        needed: 3,
+        stretched: [],
+        write: conv_transpose_with_dynamic_pads,
+    },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
@@ -245,11 +390,11 @@ pub fn stretched_operands(node: &Node, body: &List<Node>) -> List<i32> {
 /// Every operator Loam lowers: the core ones and the functions of them. Each
 /// reads every attribute its forms declare, or refuses a value it does not
 /// compute, except those that change nothing it computes: `consumed_inputs`, a
-/// hint before opset 6; `Cast`'s `saturate` and `round_mode` and `MaxPool`'s
-/// `storage_order`, which only an f8 type or a second output reads, each
-/// refused; `accuracy_level`, which only permits a coarser product; and
-/// `GroupQueryAttention`'s norm epsilons and cache width, which only operands it
-/// refuses read.
+/// hint before opset 6; `Cast`'s `saturate` and `round_mode`,
+/// `QuantizeLinear`'s `saturate` and `MaxPool`'s `storage_order`, which only an
+/// f8 type or a second output reads, each refused; `accuracy_level`, which only
+/// permits a coarser product; and `GroupQueryAttention`'s norm epsilons and
+/// cache width, which only operands it refuses read.
 pub global LOWERED: List<OnnxOp> = lowered_operators();
 
 fn lowered_operators() -> List<OnnxOp> {
@@ -281,7 +426,8 @@ pub fn is_lowered(op: OnnxOp) -> bool {
 ///   last axis: `x / √(mean(x²) + epsilon) · scale`, the function ONNX's
 ///   `RMSNormalization` (opset 23) defines.
 /// - `com.microsoft.SkipSimplifiedLayerNormalization` is that normalization
-///   of a sum, which it also gives.
+///   of a sum, which it also gives. `com.microsoft.SkipLayerNormalization`
+///   standardizes the sum, and scales and shifts it before it rounds.
 /// - `Max` and `Min` take any number of operands, two at a time.
 /// - `Clip` is `Min(Max(x, min), max)`, as ONNX defines it, each bound an
 ///   optional operand, or before opset 11 an optional attribute.

@@ -13,25 +13,39 @@ global WINDOW: List<String> = ["auto_pad", "ceil_mode", "dilations", "kernel_sha
 
 /// `AveragePool`: "The output of each pooling window is divided by the number of
 /// elements (exclude pad when attribute count_include_pad is zero)", in f32
-/// rounded once. The core pool divides by all the kernel holds, so where a
-/// window may hold less, its mean is divided by the mean of the ones it holds.
-/// The padding of a window that `ceil_mode` takes past `pads` is counted by
-/// neither.
+/// rounded once.
 internal fn average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
-    let spatial = spatial_axes(decomposed)?;
-    let window = window_attrs(decomposed);
-    let explicit = decomposed.string_attr("auto_pad")? == "NOTSET";
-    let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
     // Opset 7 adds the one and opset 10 the other.
     let counted = decomposed.since >= 7 && decomposed.int_attr("count_include_pad")? != 0;
     let past = decomposed.since >= 10 && decomposed.int_attr("ceil_mode")? != 0;
     body.computes_in(ElementKind::F32);
-    let mut y = body.node(_::AveragePool, [body.cast(given)], window);
+    let y = window_means(decomposed, body, &body.cast(given), counted, past)?;
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
+
+/// The mean of each window the node slides over `x`, whose channels are second.
+/// `counted` says whether the padding counts, and `past` whether `ceil_mode` may
+/// take a window past it, which never counts. The core pool divides by all the
+/// kernel holds, so where a window may hold less, its mean is divided by the
+/// mean of the ones it holds.
+internal fn window_means(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    x: &String,
+    counted: bool,
+    past: bool,
+) -> Result<String, String> {
+    let spatial = spatial_axes(decomposed)?;
+    let window = window_attrs(decomposed);
+    let explicit = decomposed.string_attr("auto_pad")? == "NOTSET";
+    let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+    let mut y = body.node(_::AveragePool, [*x], window);
     let padded = !explicit || pads.into_iter().any(&|n| n != 0);
     if explicit && past || padded && !counted {
-        let mut held = body.extents(&given, 2, null);
+        let mut held = body.extents(x, 2, null);
         let mut around = window;
         if counted {
             let both: List<i64> = (0..<spatial).into_iter().map(|i| pads[i] + pads[spatial + i]).collect();
@@ -49,6 +63,18 @@ internal fn average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -
         }
         y = body.binary(_::Div, &y, &share);
     }
+    return Result::Ok(y);
+}
+
+/// `NhwcMaxPool`: a `MaxPool` of bytes, which f32 holds exactly, whose channels
+/// are last.
+internal fn nhwc_max_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let rank = spatial_axes(decomposed)? + 2;
+    body.computes_in(ElementKind::F32);
+    let x = body.moved(&body.cast(given), rank, rank - 1, 1);
+    let y = body.moved(&body.node(_::MaxPool, [x], window_attrs(decomposed)), rank, 1, rank - 1);
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
 }
@@ -73,20 +99,93 @@ internal fn lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
     return Result::Ok(());
 }
 
-/// `ConvTranspose`, as the convolution whose gradient it is: over the input with
-/// `strides - 1` zeros after each element, by the weight reversed along each
-/// spatial axis and its two channel axes exchanged, padded to where the kernel
-/// reaches one element. "output_shape[i] = stride[i] * (input_size[i] - 1) +
-/// output_padding[i] + ((kernel_shape[i] - 1) * dilations[i] + 1) -
-/// pads[start_i] - pads[end_i]".
+/// `CausalConvWithState`: "Form `P` by concatenating `past_state` and `input`
+/// along axis 2; use a zero tensor of shape `(B, C, H)` when `past_state` is
+/// absent", convolved a channel at a time. "The next state is `present_state =
+/// P[:, :, L:L+H]`".
+internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let given = node.inputs[0];
+    decomposed.ranked(0, 3)?;
+    let weight = weight_extents(decomposed, 1, 1)?;
+    // "`weight` has shape `(C, 1, K)`".
+    decomposed.fitted([1, 0], [0, 1], _::Equal)?;
+    decomposed.extent_is([1, 1], &Poly::constant(1))?;
+    let dilation = if decomposed.since < 29 { 1 as i64 } else { decomposed.int_attr("dilation")? };
+    if dilation < 1 {
+        return Result::Err(`${site}: dilation ${dilation} is not positive`);
+    }
+    let history = (weight[2] - 1) * dilation;
+    let past = if node.has_operand(3) {
+        decomposed.ranked(3, 3)?;
+        decomposed.extent_is([3, 2], &Poly::constant(history))?;
+        body.node(_::Concat, [node.inputs[3], given], [int_holder("axis", 2)]);
+    } else {
+        body.resized(&given, 2, [history, 0], &body.binary(_::CastLike, &body.constant(0.0), &given));
+    };
+    if node.has_output(1) {
+        // Without a history, `-0` would start at the first sample.
+        let [start, end] = if history == 0 { [0 as i64, 0 as i64] } else { [-history, i64::MAX] };
+        body.output_to(_::Identity, [body.sliced(&past, 2, start, end)], node.outputs[1]);
+    }
+
+    body.computes_in(ElementKind::F32);
+    let mut inputs = [
+        body.cast(past),
+        body.cast(node.inputs[1]),
+    ] as List<String>;
+    if node.has_operand(2) {
+        inputs.push(body.cast(node.inputs[2]));
+    }
+    let mut z = body.node(_::Conv, inputs, [
+        int_holder("group", weight[0]),
+        ints_holder("dilations", &[dilation]),
+    ]);
+    let activation = decomposed.string_attr("activation")?;
+    // "`z / (1 + exp(-z))` elementwise for 'silu' and its alias 'swish'."
+    if activation matches { "silu" | "swish" } {
+        z = body.silu(&z);
+    } else if activation != "none" {
+        return Result::Err(`${site}: activation ${activation} is none of none, silu and swish`);
+    }
+    body.output(body.binary(_::CastLike, &z, &given), &node);
+    return Result::Ok(());
+}
+
+/// `ConvTranspose`, whose `auto_pad` of "VALID mean no padding".
 internal fn conv_transpose(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let mut pads = listed(decomposed, "pads", 2 * spatial_axes(decomposed)?, 0)?;
+    if decomposed.string_attr("auto_pad")? == "VALID" {
+        pads = List::<i64>::filled(pads.len(), 0);
+    }
+    return transposed(decomposed, body, pads, 2);
+}
+
+/// onnxruntime's `ConvTransposeWithDynamicPads`: a `ConvTranspose` whose pads
+/// are operand 2, which the build must know, before its bias. onnxruntime reads
+/// them where `auto_pad` is `VALID` too.
+internal fn conv_transpose_with_dynamic_pads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    decomposed.ranked(2, 1)?;
+    decomposed.extent_is([2, 0], &Poly::constant(2 * spatial_axes(decomposed)? as i64))?;
+    return transposed(decomposed, body, decomposed.numbers_of(2)?, 3);
+}
+
+/// The `ConvTranspose` of operands 0 and 1 whose pads are `given` and whose
+/// bias, where it has one, is operand `bias`, as the convolution whose gradient
+/// it is: over the input with `strides - 1` zeros after each element, by the
+/// weight reversed along each spatial axis and its two channel axes exchanged,
+/// padded to where the kernel reaches one element. "output_shape[i] =
+/// stride[i] * (input_size[i] - 1) + output_padding[i] +
+/// ((kernel_shape[i] - 1) * dilations[i] + 1) - pads[start_i] - pads[end_i]".
+fn transposed(decomposed: &mut Decomposed, body: &mut FunctionBody, given: List<i64>, bias: i32) -> Result<(), String> {
     let node = decomposed.node;
     let spatial = spatial_axes(decomposed)?;
-    let weight = weight_extents(decomposed, spatial)?;
+    let weight = weight_extents(decomposed, 1, spatial)?;
     let group = grouping(decomposed, "group", weight[0], "input")?;
     let strides = listed(decomposed, "strides", spatial, 1)?;
     let dilations = listed(decomposed, "dilations", spatial, 1)?;
-    let cuts = transposed_pads(decomposed, &weight, &strides, &dilations)?;
+    let cuts = transposed_pads(decomposed, given, &weight, &strides, &dilations)?;
 
     let zero = body.constant(0.0);
     let mut x = node.inputs[0];
@@ -119,8 +218,8 @@ internal fn conv_transpose(decomposed: &mut Decomposed, body: &mut FunctionBody)
     }
     let kernel = exchanged(body, &node.inputs[1], &weight, group);
     let mut inputs = [x, kernel] as List<String>;
-    if node.has_operand(2) {
-        inputs.push(node.inputs[2]);
+    if node.has_operand(bias) {
+        inputs.push(node.inputs[bias]);
     }
     body.output(body.node(_::Conv, inputs, [
         int_holder("group", group),
@@ -130,14 +229,15 @@ internal fn conv_transpose(decomposed: &mut Decomposed, body: &mut FunctionBody)
     return Result::Ok(());
 }
 
-/// How many elements a `ConvTranspose` drops before each spatial axis and then
-/// after each, `output_padding` taken off the second: a negative count adds as
-/// many zeros. "total_padding[i] = stride[i] * (input_size[i] - 1) +
-/// output_padding[i] + ((kernel_shape[i] - 1) * dilations[i] + 1) -
-/// output_shape[i]", where `output_shape` is given or `auto_pad` makes it
-/// "input_shape[i] * strides[i]".
+/// How many elements a `ConvTranspose` of the pads `given` drops before each
+/// spatial axis and then after each, `output_padding` taken off the second: a
+/// negative count adds as many zeros. Where `output_shape` is given, or `auto_pad`
+/// makes it "input_shape[i] * strides[i]", "total_padding[i] = stride[i] *
+/// (input_size[i] - 1) + output_padding[i] + ((kernel_shape[i] - 1) *
+/// dilations[i] + 1) - output_shape[i]" stands in for `given`.
 fn transposed_pads(
     decomposed: &mut Decomposed,
+    given: List<i64>,
     weight: &List<i64>,
     strides: &List<i64>,
     dilations: &List<i64>,
@@ -145,7 +245,7 @@ fn transposed_pads(
     let site = decomposed.node.site();
     let spatial = strides.len();
     let extents = decomposed.extents_of(0)?;
-    let mut cuts = listed(decomposed, "pads", 2 * spatial, 0)?;
+    let mut cuts = given;
     let added = listed(decomposed, "output_padding", spatial, 0)?;
     let mode = decomposed.string_attr("auto_pad")?;
     let shape = match decomposed.attr("output_shape") {
@@ -164,9 +264,9 @@ fn transposed_pads(
             let past = added[i] + (weight[i + 2] - 1) * dilations[i] + 1 - strides[i];
             let total = match shape {
                 Some(out) => {
-                    let given = extents[i + 2].poly();
-                    let Some(n) = given.as_constant() else {
-                        return Result::Err(`${site}: only the run knows how output_shape pads ${given}`);
+                    let extent = extents[i + 2].poly();
+                    let Some(n) = extent.as_constant() else {
+                        return Result::Err(`${site}: only the run knows how output_shape pads ${extent}`);
                     };
                     strides[i] * n + past - out[i];
                 },
@@ -175,9 +275,6 @@ fn transposed_pads(
             let half = total / 2;
             cuts[i] = if (mode == "SAME_UPPER") != reversed { half } else { total - half };
             cuts[spatial + i] = total - cuts[i];
-        } else if mode == "VALID" {
-            cuts[i] = 0;
-            cuts[spatial + i] = 0;
         }
         cuts[spatial + i] -= added[i];
     }
@@ -213,7 +310,7 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let site = node.site();
     let [given, offset] = [node.inputs[0], node.inputs[2]];
     let spatial = spatial_axes(decomposed)?;
-    let weight = weight_extents(decomposed, spatial)?;
+    let weight = weight_extents(decomposed, 1, spatial)?;
     let group = grouping(decomposed, "group", weight[0], "output")?;
     let channels = group * weight[1];
     let moved = grouping(decomposed, "offset_group", channels, "input")?;
@@ -422,24 +519,27 @@ fn grouping(decomposed: &mut Decomposed, name: String, channels: i64, side: Stri
     return Result::Ok(groups);
 }
 
-/// The extents of a convolution's weight, operand 1, over `spatial` axes, which
-/// the build must know.
-fn weight_extents(decomposed: &mut Decomposed, spatial: i32) -> Result<List<i64>, String> {
+/// The extents of a convolution's weight, operand `index`, over `spatial` axes,
+/// which the build must know.
+internal fn weight_extents(decomposed: &mut Decomposed, index: i32, spatial: i32) -> Result<List<i64>, String> {
     let node = decomposed.node;
-    decomposed.ranked(1, spatial + 2)?;
+    decomposed.ranked(index, spatial + 2)?;
     // The kernel's extents are read off the weight, as `Conv` reads them.
     decomposed.attr("kernel_shape");
     let mut extents: List<i64> = [];
-    for let extent of decomposed.extents_of(1)? {
+    for let extent of decomposed.extents_of(index)? {
         extents.push(
-            extent.poly().as_constant().ok_or(`${node.site()}: only the run knows the extents of ${node.inputs[1]}`)?,
+            extent
+                .poly()
+                .as_constant()
+                .ok_or(`${node.site()}: only the run knows the extents of ${node.inputs[index]}`)?,
         );
     }
     return Result::Ok(extents);
 }
 
 /// How many axes operand 0 has past its first two, which a window slides over.
-fn spatial_axes(decomposed: &Decomposed) -> Result<i32, String> {
+internal fn spatial_axes(decomposed: &Decomposed) -> Result<i32, String> {
     let rank = decomposed.extents_of(0)?.len();
     if rank < 3 {
         return Result::Err(
@@ -447,6 +547,13 @@ fn spatial_axes(decomposed: &Decomposed) -> Result<i32, String> {
         );
     }
     return Result::Ok(rank - 2);
+}
+
+/// Whether operand 0 and the output hold their channels on the last axis rather
+/// than the second, as an attribute only some of onnxruntime's operators have
+/// says.
+internal fn channels_last(decomposed: &mut Decomposed) -> Result<bool, String> {
+    return Result::Ok(decomposed.node.declares("channels_last") && decomposed.int_attr("channels_last")? != 0);
 }
 
 /// The node's attributes that place its window, as the core pool reads them.

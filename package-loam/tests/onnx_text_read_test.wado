@@ -193,8 +193,8 @@ test "an operator no specification defines stops the read" {
 
 test "an attribute is read as the text the operator's schema types" {
     let g = read(
-        `agraph (float[1, 3, 8, 8] X, float[4, 3, 3, 3] W) => (float[1, 4, 8, 8] Y) {
-            Y = com.microsoft.FusedConv <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X, W)
+        `agraph (float[2] X) => (float[2] Y) {
+            Y = com.microsoft.SampleOp <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X)
         }`,
     ).unwrap();
     let a = &g.nodes[0].attrs;

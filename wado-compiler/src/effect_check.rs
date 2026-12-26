@@ -29,7 +29,7 @@ use crate::type_table::{TypeSet, TypeTable};
 
 use crate::ast::{
     self, AstId, AstVisitor, Attribute, Block, CmImport, EffectHandlerBinding, Expr, Function,
-    ImplBlock, Item, Pattern, RestClause, Stmt, TestDecl, ambient_args, cm_import_of,
+    ImplBlock, Item, Pattern, RestClause, Stmt, TestDecl, ambient_names, cm_import_of,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::{DefId, DefKind};
@@ -2320,25 +2320,19 @@ fn admitted_effects(
     out: &mut Vec<EffectError>,
 ) -> Vec<EffectRef> {
     let mut admitted = Vec::new();
-    for (name, span) in ambient_effect_names(attrs).filter(|(name, _)| *name != AMBIENT_EVERY) {
-        match effect_named_in(name, module, index) {
+    for name in ambient_names(attrs).filter(|name| name.name != AMBIENT_EVERY) {
+        match effect_named_in(&name.name, module, index) {
             Some(effect) => admitted.push(effect),
             None => out.push(EffectError {
                 callee: owner.to_string(),
-                missing_effect: name.to_string(),
+                missing_effect: name.name.clone(),
                 fault: EffectFault::UnknownAmbient,
-                span,
+                span: name.span,
                 module: module.source_path(),
             }),
         }
     }
     admitted
-}
-
-/// The effect names `#[ambient(E, F)]` lists on an item, each with the
-/// attribute's span.
-fn ambient_effect_names(attrs: &[Attribute]) -> impl Iterator<Item = (&str, Span)> {
-    ambient_args(attrs).map(|(arg, attr)| (arg.as_str(), attr.span))
 }
 
 /// The `#[ambient]` argument admitting every effect.
@@ -2349,7 +2343,7 @@ const RESOURCE_DROP: &str = "drop";
 
 /// Whether `#[ambient(_)]` waives every effect the item performs.
 fn ambient_admits_every(attrs: &[Attribute]) -> bool {
-    ambient_effect_names(attrs).any(|(name, _)| name == AMBIENT_EVERY)
+    ambient_names(attrs).any(|name| name.name == AMBIENT_EVERY)
 }
 
 /// Best-effort display name for a call's callee, for the diagnostic message.
@@ -4039,8 +4033,8 @@ fn run_purity_checks(sem: &Semantics, index: &EffectIndex, out: &mut Vec<PurityE
                 }
                 Item::Global(global) => {
                     // An unknown name is the effect check's to report.
-                    walker.granted = ambient_effect_names(&global.attributes)
-                        .filter_map(|(name, _)| effect_named_in(name, src, index))
+                    walker.granted = ambient_names(&global.attributes)
+                        .filter_map(|name| effect_named_in(&name.name, src, index))
                         .collect();
                     walker.grants_every = ambient_admits_every(&global.attributes);
                     walker.check(PureContext::GlobalInitializer, &global.initializer);

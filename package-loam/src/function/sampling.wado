@@ -24,6 +24,62 @@ internal fn positions(body: &mut FunctionBody, length: &String) -> String {
     return body.cast(body.counted_to(0, length));
 }
 
+/// The index of the last of `length` elements, in f32.
+internal fn last_position(body: &mut FunctionBody, length: &String) -> String {
+    return body.cast(body.binary(_::Sub, length, &body.ints([1])));
+}
+
+/// How many steps lead from the first of `length` elements to the last, in f32,
+/// and 1 where there are none to take.
+internal fn gaps(body: &mut FunctionBody, length: &String) -> String {
+    let one = body.ints([1]);
+    return body.cast(where_several(body, length, &body.binary(_::Sub, length, &one), &one));
+}
+
+/// `several` where `length` is above 1, and `alone` elsewhere.
+internal fn where_several(body: &mut FunctionBody, length: &String, several: &String, alone: &String) -> String {
+    return body.node(_::Where, [body.binary(_::Less, &body.ints([1]), length), *several, *alone], []);
+}
+
+/// Where the samples `x`, of `length` in all, lie along an axis of `before`
+/// elements, spread corner to corner over the part of it from `start` to `end`,
+/// in which 1 is the last element: "length_resized > 1 ? start_x *
+/// (length_original - 1) + x_resized * (end_x - start_x) * (length_original - 1)
+/// / (length_resized - 1) : 0.5 * (start_x + end_x) * (length_original - 1)".
+internal fn cropped_position(
+    body: &mut FunctionBody,
+    x: &String,
+    before: &String,
+    length: &String,
+    start: &String,
+    end: &String,
+) -> String {
+    let last = last_position(body, before);
+    let [first, final] = [
+        body.binary(_::Mul, start, &last),
+        body.binary(_::Mul, end, &last),
+    ];
+    let along = body.binary(_::Mul, x, &body.binary(_::Sub, &final, &first));
+    let placed = body.binary(_::Add, &first, &body.binary(_::Div, &along, &gaps(body, length)));
+    // Rounding would carry the last sample past the end, and so out of an image
+    // the part ends with.
+    let before_end = body.binary(_::Min, &placed, &body.binary(_::Max, &first, &final));
+    let held = body.binary(_::Max, &before_end, &body.binary(_::Min, &first, &final));
+    let middle = body.binary(_::Mul, &body.constant(0.5), &body.binary(_::Add, &first, &final));
+    return where_several(body, length, &held, &middle);
+}
+
+/// Whether each of the samples `x` is "outside the range [0, length_original -
+/// 1]", for an axis of `before` elements.
+internal fn beyond(body: &mut FunctionBody, x: &String, before: &String) -> String {
+    let last = last_position(body, before);
+    return body.binary(
+        _::Or,
+        &body.binary(_::Less, x, &body.constant(0.0)),
+        &body.binary(_::Less, &last, x),
+    );
+}
+
 /// The elements each sample at `x` reads by `kernel`, and what each weighs. A
 /// filter `stretched` below 1 reaches as many times further as its inverse, and
 /// its weights then sum to no 1.

@@ -1,0 +1,132 @@
+//! onnxruntime's products and convolutions with what follows them, which its
+//! graph optimizer fuses. Each computes in f32 and rounds once.
+
+use { OnnxOp } from "../onnx_op.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody } from "./body.wado";
+use { named_activation } from "./elementwise.wado";
+
+/// `FusedMatMul` and `TransposeMatMul`, "Duplicate of FusedMatMul": the product
+/// of two operands, each transposed as its attributes say, times `alpha`. And
+/// `FusedMatMulActivation`, which "also has an activation function fused to its
+/// output".
+internal fn fused_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    body.computes_in(ElementKind::F32);
+    let left = rearranged(decomposed, body, 0, "A")?;
+    let right = rearranged(decomposed, body, 1, "B")?;
+    let mut y = body.binary(_::MatMul, &left, &right);
+    let alpha = decomposed.float_attr("alpha")?;
+    if alpha != 1.0 {
+        y = body.binary(_::Mul, &y, &body.constant(alpha));
+    }
+    if node.op == OnnxOp::ComMicrosoftFusedMatMulActivation {
+        let parameters = named_parameters(decomposed)?;
+        y = activated(decomposed, body, &y, parameters)?;
+    }
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// Operand `index`, "transposed on the 1st dimension and batch dimensions (dim-1
+/// to dim-rank-2)" where `transBatch` and its `side` say, and then "on the last
+/// two dimensions" where `trans` does. A vector has neither to exchange.
+fn rearranged(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32, side: String) -> Result<String, String> {
+    let node = decomposed.node;
+    let rank = decomposed.extents_of(index)?.len();
+    // `TransposeMatMul` leaves the batches where they are.
+    let batches = node.declares(`transBatch${side}`) && decomposed.int_attr(`transBatch${side}`)? != 0;
+    let matrix = decomposed.int_attr(`trans${side}`)? != 0;
+    let mut order: List<i64> = (0..<rank as i64).into_iter().collect();
+    if batches && rank > 2 {
+        for let i of 0..<rank - 2 {
+            order[i] = i as i64 + 1;
+        }
+        order[rank - 2] = 0;
+    }
+    if matrix && rank > 1 {
+        [order[rank - 2], order[rank - 1]] = [order[rank - 1], order[rank - 2]];
+    }
+    return Result::Ok(body.permuted(&body.cast(node.inputs[index]), order));
+}
+
+/// `FusedGemm`, "the same as Gemm besides it includes attributes activation".
+/// An integer stays one, for the core `Gemm` to refuse.
+internal fn fused_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    body.computes_widened(decomposed, 0);
+    let product = unfused(decomposed, body, _::Gemm);
+    let parameters = named_parameters(decomposed)?;
+    let y = activated(decomposed, body, &product, parameters)?;
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `FusedConv`, "the same as Conv besides it includes an attribute activation".
+/// Its fourth operand, which the documentation leaves unsaid, is added to the
+/// convolution before the activation, as `FusedConvSum` shows.
+internal fn fused_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    body.computes_in(ElementKind::F32);
+    let mut y = unfused(decomposed, body, _::Conv);
+    if node.has_operand(3) {
+        y = body.binary(_::Add, &y, &body.cast(node.inputs[3]));
+    }
+    let mut parameters: [Option<f32>, Option<f32>] = [null, null];
+    if decomposed.attr("activation_params") matches { Some(_) } {
+        let given = decomposed.floats_attr("activation_params")?;
+        let at = |i: i32| if i < given.len() { Option::Some(given[i]) } else { null };
+        parameters = [
+            at(0),
+            at(1),
+        ];
+    }
+    let activation = activated(decomposed, body, &y, parameters)?;
+    body.output(body.binary(_::CastLike, &activation, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// The operator `op` that the node fuses, over its operands but a fourth, and
+/// with its attributes but the activation's.
+fn unfused(decomposed: &mut Decomposed, body: &mut FunctionBody, op: OnnxOp) -> String {
+    let node = decomposed.node;
+    let mut operands: List<String> = [];
+    for let i of 0..<3 {
+        operands.push(if node.has_operand(i) { body.cast(node.inputs[i]) } else { "" });
+    }
+    let attrs = node.attrs.into_iter().filter(|a| !a.name.starts_with("activation")).collect();
+    for let a of &attrs {
+        decomposed.attr(a.name);
+    }
+    return body.node(op, operands, attrs);
+}
+
+/// The activation's parameters, where the node gives them by name.
+fn named_parameters(decomposed: &mut Decomposed) -> Result<[Option<f32>, Option<f32>], String> {
+    let mut stated = |name: String| -> Result<Option<f32>, String> {
+        if decomposed.attr(name) matches { null } {
+            return Result::Ok(null);
+        }
+        return Result::Ok(Option::Some(decomposed.float_attr(name)?));
+    };
+    return Result::Ok([
+        stated("activation_alpha")?,
+        stated("activation_beta")?,
+    ]);
+}
+
+/// `x` through the activation the node names, where it names one.
+fn activated(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    x: &String,
+    parameters: [Option<f32>, Option<f32>],
+) -> Result<String, String> {
+    if decomposed.attr("activation") matches { null } {
+        return Result::Ok(*x);
+    }
+    let name = decomposed.string_attr("activation")?;
+    return named_activation(body, x, &name, parameters).ok_or(
+        `${decomposed.node.site()}: activation ${name} is not one Loam computes`,
+    );
+}
