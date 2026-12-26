@@ -10,14 +10,15 @@ at once. A `Selector` waits on many calls and copies, and hands back the first
 that is ready. The program then has to be written around that one wait.
 
 Some work does not fit that shape. A script starts a virtual machine, works on
-it, and deletes it. While it works, it should also notice a request to end. The
-work is ordinary code: loops, calls, waits several functions deep. To watch for
-the request in one `Selector`, every wait in that work would have to know about
-it, including the waits inside libraries.
+it, and deletes it. While it works, it should also notice a request to end, and
+stop the work. The work is ordinary code: loops, calls, waits several functions
+deep. To watch for the request in one `Selector`, every wait in that work would
+have to know about it, including the waits inside libraries.
 
-What is missing is a second line of execution that waits on its own.
-[Termination Requests](./wep-2026-12-25-termination.md) is the first design
-built on it.
+What is missing is a second line of execution that waits on its own, and that
+can be cancelled. [Termination Requests](./wep-2026-12-25-termination.md) is the
+first design built on it: the compiler runs the work on a thread, and cancels it
+on a request.
 
 ### What the Component Model provides
 
@@ -32,7 +33,10 @@ Cooperative threads are the 🧵 part of the Component Model, described in
 - A thread made this way does not keep its instance alive. The specification
   clears its "keep-alive" flag by default.
 
-They are planned for a WASI 0.3 minor release. wasmtime 52 implements them
+[WASI 0.3.3](https://github.com/WebAssembly/WASI/releases/tag/v0.3.3) includes
+them, after a
+[vote of the subgroup](https://github.com/WebAssembly/meetings/blob/main/wasi/2026/WASI-12-03.md).
+A runtime needs them to be compatible with that version. wasmtime 52 has them
 behind `wasm_component_model_threading`, which is off by default and documented
 as very incomplete.
 
@@ -129,7 +133,8 @@ Wasm exceptions are the candidate for that.
 Only a call that may suspend can be where a thread is cancelled. The compiler
 therefore adds code for this only where all three hold:
 
-- the program spawns a thread;
+- the program spawns a thread, or its `run`
+  [has to be told of a request to end](./wep-2026-12-25-termination.md#how-it-compiles);
 - the function holds a value with something to drop;
 - while it holds that value, it makes a call that may suspend. A call of a
   function value counts as one unless the compiler knows the function.
@@ -166,8 +171,9 @@ says how.
 stores the closure in a table of references and passes its index. The function
 every thread starts in takes the closure out, frees the slot, and calls it.
 
-A program that never calls `spawn` imports none of this, and runs on a host
-without cooperative threads.
+A program that never calls `spawn`, and whose `run` has nothing to clean up on a
+request to end, imports none of this. It runs on a host without cooperative
+threads.
 
 ### Alternatives
 
@@ -209,6 +215,8 @@ without cooperative threads.
   ended.
 - A closure that is kept cannot hold a variable of an affine type, so a
   resource cannot be handed to a thread.
-- A host without cooperative threads refuses to load a program that spawns.
+- A host without cooperative threads refuses to load a program that spawns, or
+  one that holds a value with an `impl Drop` while its `run` waits. The second
+  would run there today.
   The browser and Node, through jco, have not been tried.
 - What one thread costs, in memory and time, has not been measured.
