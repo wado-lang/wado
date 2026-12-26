@@ -33,7 +33,7 @@ use {
     shrink,
     summed,
 } from "./function/elementwise.wado";
-use { fused_conv, fused_gemm, fused_mat_mul } from "./function/fused.wado";
+use { fused_conv, fused_gemm, fused_mat_mul, gemm_float8 } from "./function/fused.wado";
 use {
     bias_add,
     bias_softmax,
@@ -138,7 +138,7 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
-use { moe_group_router } from "./function/routing.wado";
+use { moe, moe_group_router } from "./function/routing.wado";
 use {
     contrib_rotary_embedding,
     gemma_rotary_embedding,
@@ -146,12 +146,14 @@ use {
     rms_norm_rotary,
     rotary_embedding,
 } from "./function/rotary.wado";
+use { merged_selections } from "./function/selection.wado";
 use { cosine_window, dft, mel_weight_matrix, rfft, stft } from "./function/signal.wado";
 use {
     average_pool,
     causal_conv_with_state,
     col2im,
     contrib_causal_conv_with_state,
+    conv_state_replay,
     conv_transpose,
     conv_transpose_with_dynamic_pads,
     deform_conv,
@@ -454,6 +456,16 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftMatMulNBitsQkv, needed: 1, stretched: [], write: mat_mul_qkv },
     Function { op: _::ComMicrosoftMatMulNBitsQLoRAQkv, needed: 1, stretched: [], write: mat_mul_qkv },
     Function { op: _::ComMicrosoftMoEGroupRouter, needed: 2, stretched: [], write: moe_group_router },
+    // Its first bias is optional, and its second weight follows it.
+    Function { op: _::ComMicrosoftMoE, needed: 3, stretched: [], write: moe },
+    Function { op: _::ComMicrosoftConvStateReplay, needed: 4, stretched: [], write: conv_state_replay },
+    Function { op: _::ComMicrosoftGemmFloat8, needed: 2, stretched: [], write: gemm_float8 },
+    Function {
+        op: _::ComMicrosoftPackedSparseAttentionIndexerMerge,
+        needed: 3,
+        stretched: [],
+        write: merged_selections,
+    },
     // Its cache is optional, and the lengths follow it.
     Function { op: _::ComMicrosoftMultiHeadLatentAttention, needed: 2, stretched: [], write: latent_attention },
     Function { op: _::ComMicrosoftNGramRepeatBlock, needed: 2, stretched: [], write: ngram_repeat_block },

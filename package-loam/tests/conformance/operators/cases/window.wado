@@ -2182,3 +2182,171 @@ impl OperatorCase for ContribCausalConvWindowLastCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use ConvStateReplayGraph from "../ConvStateReplay.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConvStateReplayCase {
+}
+
+impl OperatorCase for ConvStateReplayCase {
+    fn oracle() -> String {
+        return #include_str("../ConvStateReplay.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConvStateReplayGraph::Model::new(ConvStateReplayGraph::Params::embedded(backend));
+        return Computed::floats(ConvStateReplayGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ConvStateReplayGraph::Params::embedded(cpu);
+        let output = ConvStateReplayGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ConvStateReplayPastGraph from "../ConvStateReplayPast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConvStateReplayPastCase {
+}
+
+impl OperatorCase for ConvStateReplayPastCase {
+    fn oracle() -> String {
+        return #include_str("../ConvStateReplayPast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConvStateReplayPastGraph::Model::new(ConvStateReplayPastGraph::Params::embedded(backend));
+        return Computed::floats(ConvStateReplayPastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ConvStateReplayPastGraph::Params::embedded(cpu);
+        let output = ConvStateReplayPastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ConvStateReplayNoneGraph from "../ConvStateReplayNone.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConvStateReplayNoneCase {
+}
+
+impl OperatorCase for ConvStateReplayNoneCase {
+    fn oracle() -> String {
+        return #include_str("../ConvStateReplayNone.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConvStateReplayNoneGraph::Model::new(ConvStateReplayNoneGraph::Params::embedded(backend));
+        return Computed::floats(ConvStateReplayNoneGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ConvStateReplayNoneGraph::Params::embedded(cpu);
+        let output = ConvStateReplayNoneGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ConvStateReplayHalfGraph from "../ConvStateReplayHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConvStateReplayHalfCase {
+}
+
+impl OperatorCase for ConvStateReplayHalfCase {
+    fn oracle() -> String {
+        return #include_str("../ConvStateReplayHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConvStateReplayHalfGraph::Model::new(ConvStateReplayHalfGraph::Params::embedded(backend));
+        return Computed::floats(ConvStateReplayHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ConvStateReplayHalfGraph::Params::embedded(cpu);
+        let output = ConvStateReplayHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}

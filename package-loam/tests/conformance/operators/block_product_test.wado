@@ -75,3 +75,22 @@ test "MultiHeadLatentAttention writes each entry's rows after its own" {
     agrees_on_cpu::<cases::LatentAttentionPastPaddedCase>();
     agrees_on_cpu::<cases::LatentAttentionPastPaddedPresentCase>();
 }
+
+test "MoE runs the experts of each token through its activation" {
+    agrees_on_cpu::<cases::MoECase>();
+    agrees_on_cpu::<cases::MoEGeluCase>();
+    agrees_on_cpu::<cases::MoESiluCase>();
+    agrees_on_cpu::<cases::MoEIdentityCase>();
+    agrees_on_cpu::<cases::MoERelu2Case>();
+    agrees_on_cpu::<cases::MoENormalizedCase>();
+}
+
+test "MoE gates one half of a projection by the other" {
+    agrees_on_cpu::<cases::MoESwigluDefaultsCase>();
+    agrees_on_cpu::<cases::MoESwigluCase>();
+    agrees_on_cpu::<cases::MoESwigluHalfCase>();
+    agrees_on_cpu::<cases::MoESwigluBesideCase>();
+    agrees_on_cpu::<cases::MoESwigluLimitAfterCase>();
+    agrees_on_cpu::<cases::MoESwigluApartCase>();
+    agrees_on_cpu::<cases::MoEGegluCase>();
+}

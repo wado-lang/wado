@@ -1,0 +1,178 @@
+//! The indices a sparse attention reads for each query, as onnxruntime's
+//! `ContribOperators.md` defines them.
+
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+
+/// `PackedSparseAttentionIndexerMerge`: the "stable union of a mapped base
+/// selection and either [range_start, range_end) or an additional selection
+/// prefix", which "preserve[s] first-occurrence order" and is "padded with -1".
+internal fn merged_selections(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let most = decomposed.count_attr("max_output_entries")?;
+    let policy = decomposed.string_attr("policy_mode")?;
+    let ranged = match policy {
+        "append_range" => true,
+        "append_indices" => false,
+        other => {
+            return Result::Err(`${site}: policy_mode ${other} is neither append_range nor append_indices`);
+        },
+    };
+    let after: [i32, i32] = if ranged { [3, 4] } else { [5, 6] };
+    for let index of 3..<7 {
+        let read = index == after.0 || index == after.1;
+        if read {
+            decomposed.required(index)?;
+        } else if node.has_operand(index) {
+            return Result::Err(`${site}: ${policy} is given operand ${index}, which it does not read`);
+        }
+    }
+    decomposed.ranked(0, 2)?;
+    decomposed.spans(1, 0, [0])?;
+    decomposed.ranked(2, 1)?;
+    decomposed.ranked(after.0, if ranged { 1 } else { 2 })?;
+    decomposed.fitted([after.0, 0], [2, 0], _::Equal)?;
+    decomposed.spans(after.1, 2, [0])?;
+
+    let mut whole = |index: i32| body.cast_to(node.inputs[index], ElementKind::I64);
+    let [table, counts, rows, first, second] = [
+        whole(0),
+        whole(1),
+        whole(2),
+        whole(after.0),
+        whole(after.1),
+    ];
+    let row = body.held_within(&rows, &body.extent(&table, 0));
+    let base = Selection::prefix(body, body.binary(_::Gather, &table, &row), &body.binary(_::Gather, &counts, &row));
+    let more = if ranged {
+        // The base repeats at most its own width of a range, so a range cut
+        // here still overflows wherever the whole one would.
+        let cut = body.binary(_::Add, &body.extents(&table, 1, null), &body.ints([most + 1]));
+        Selection::range(body, &first, &second, &cut);
+    } else {
+        Selection::prefix(body, first, &second);
+    };
+    let mut is_new = body.binary(_::And, &more.present, &body.negated(&more.repeats(body, &base, false)));
+    if !ranged {
+        is_new = body.binary(_::And, &is_new, &body.negated(&more.repeats(body, &more, true)));
+    }
+    let own = body.binary(_::And, &base.present, &body.negated(&base.repeats(body, &base, true)));
+    let is_mapped = body.binary(_::Equal, &rows, &row);
+    let valid = body.folded(_::And, [is_mapped, base.valid, more.valid]);
+
+    let mut beside = |a: String, b: String| body.node(_::Concat, [a, b], [int_holder("axis", 1)]);
+    let entries = beside(base.entries, more.entries);
+    let kept = body.cast_to(beside(own, is_new), ElementKind::I64);
+    let total = body.reduced_away(_::ReduceSum, &kept, [1]);
+    let [zero, one, width, none] = [
+        body.whole(0),
+        body.whole(1),
+        body.whole(most),
+        body.whole(-1),
+    ];
+    let overflows = body.binary(_::Less, &width, &total);
+    let status = body.node(_::Where, [valid, body.node(_::Where, [overflows, body.whole(2), zero], []), one], []);
+
+    // One slot past the last takes every entry that is not kept.
+    let place = body.binary(_::Sub, &body.binary(_::CumSum, &kept, &one), &one);
+    let is_placed = body.binary(_::And, &body.cast_to(kept, ElementKind::Bool), &body.binary(_::Less, &place, &width));
+    let slots = body.node(_::Where, [is_placed, place, width], []);
+    let queries = body.extents(&entries, 0, Option::Some(1));
+    let blank = body.binary(_::Expand, &none, &body.joined([queries, body.ints([most + 1])]));
+    let placed = body.scattered_at(
+        decomposed,
+        &blank,
+        [body.positions_along(&entries, 0, 2), slots],
+        [],
+        &entries,
+        "none",
+    );
+    let merged = body.sliced(&placed, 1, 0, most);
+
+    let succeeded = body.binary(_::Equal, &status, &zero);
+    let column = body.binary(_::Unsqueeze, &succeeded, &body.ints([1]));
+    let mut written = |value: String| body.cast_to(value, ElementKind::I32);
+    body.outputs_after(&node, [
+        written(body.node(_::Where, [succeeded, total, zero], [])),
+        written(status),
+    ]);
+    if node.has_output(0) {
+        body.output(written(body.node(_::Where, [column, merged, none], [])), &node);
+    }
+    return Result::Ok(());
+}
+
+/// Indices for each query, a row of them each, in int64.
+struct Selection {
+    entries: String,
+    /// Whether each entry is one of the query's rather than padding.
+    present: String,
+    /// Whether each query's own bounds and entries are ones it may give.
+    valid: String,
+}
+
+impl Selection {
+    /// The first of each of `rows`, as many as `counts` says. "Valid prefixes
+    /// contain nonnegative indices."
+    fn prefix(body: &mut FunctionBody, rows: String, counts: &String) -> Selection {
+        let zero = body.whole(0);
+        let width = body.extents(&rows, 1, null);
+        let present = body.binary(
+            _::Less,
+            &body.counted_to(0, &width),
+            &body.binary(_::Unsqueeze, counts, &body.ints([1])),
+        );
+        let is_negative = body.binary(_::And, &present, &body.binary(_::Less, &rows, &zero));
+        let negatives = body.reduced_away(_::ReduceSum, &body.cast_to(is_negative, ElementKind::I64), [1]);
+        let valid = body.folded(_::And, [
+            body.binary(_::LessOrEqual, &zero, counts),
+            body.binary(_::LessOrEqual, counts, &width),
+            body.binary(_::Equal, &negatives, &zero),
+        ]);
+        return Selection { entries: rows, present, valid };
+    }
+
+    /// The indices from each of `starts`, "inclusive nonnegative", to its one of
+    /// `ends`, "exclusive ends not less than starts", but for those `cut`, a
+    /// list of one, or more past the start.
+    fn range(body: &mut FunctionBody, starts: &String, ends: &String, cut: &String) -> Selection {
+        let column = body.ints([1]);
+        let entries = body.binary(
+            _::Add,
+            &body.binary(_::Unsqueeze, starts, &column),
+            &body.counted_to(0, cut),
+        );
+        return Selection {
+            entries,
+            present: body.binary(_::Less, &entries, &body.binary(_::Unsqueeze, ends, &column)),
+            valid: body.binary(
+                _::And,
+                &body.binary(_::LessOrEqual, &body.whole(0), starts),
+                &body.binary(_::LessOrEqual, starts, ends),
+            ),
+        };
+    }
+
+    /// Whether each entry is one `other` has for the query, or only before the
+    /// entry's own position where `before`.
+    fn repeats(&self, body: &mut FunctionBody, other: &Selection, before: bool) -> String {
+        let row = body.ints([1]);
+        let mut same = body.binary(
+            _::And,
+            &body.binary(
+                _::Equal,
+                &body.binary(_::Unsqueeze, &self.entries, &body.ints([2])),
+                &body.binary(_::Unsqueeze, &other.entries, &row),
+            ),
+            &body.binary(_::Unsqueeze, &other.present, &row),
+        );
+        if before {
+            let places = body.counted_to(0, &body.extents(&other.entries, 1, null));
+            let earlier = body.binary(_::Less, &places, &body.binary(_::Unsqueeze, &places, &row));
+            same = body.binary(_::And, &same, &earlier);
+        }
+        let times = body.reduced_away(_::ReduceSum, &body.cast_to(same, ElementKind::I64), [2]);
+        return body.binary(_::Less, &body.whole(0), &times);
+    }
+}

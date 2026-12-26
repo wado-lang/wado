@@ -364,6 +364,21 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.QMoE", "swiglu_limit_after_activation", "0"],
     // "It is infinite when limit is not provided."
     ["com.microsoft.QMoE", "swiglu_limit", "inf"],
+    // The same of `MoE`: "Default is relu", "The default 0 preserves input
+    // clipping", "No clamp when limit is not provided" and "0: not fused". The
+    // others switch on what is off where they are absent.
+    ["com.microsoft.MoE", "activation_type", "relu"],
+    ["com.microsoft.MoE", "swiglu_limit_after_activation", "0"],
+    ["com.microsoft.MoE", "swiglu_limit", "inf"],
+    ["com.microsoft.MoE", "swiglu_fusion", "0"],
+    ["com.microsoft.MoE", "normalize_routing_weights", "0"],
+    ["com.microsoft.MoE", "use_sparse_mixer", "0"],
+    // Unstated: `MoE` and `MoESwigluDefaults` show these.
+    ["com.microsoft.MoE", "k", "1"],
+    ["com.microsoft.MoE", "activation_alpha", "1.0"],
+    ["com.microsoft.MoE", "activation_beta", "0.0"],
+    // "Activation function, RELU or GELU or NONE (default)."
+    ["com.microsoft.GemmFloat8", "activation", "NONE"],
     // "1 if the input and output are in the NHWC layout ... Defaults to 1."
     ["com.microsoft.GroupNorm", "channels_last", "1"],
     ["com.microsoft.SkipGroupNorm", "channels_last", "1"],

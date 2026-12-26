@@ -3165,6 +3165,74 @@ test "a MoEGroupRouter refuses groups and outputs that do not go together" {
     assert grouped == "Y = com.microsoft.MoEGroupRouter: n_group is not 1, which the full scores require", grouped;
 }
 
+/// A graph of an `MoE` of 4 experts over tokens of 3 elements in the shape
+/// `tokens`, its `router` rows given and its first weights of 10 rows.
+fn mixture(tokens: String, router: String, operands: String, attrs: String) -> String {
+    return `g (float[${tokens}, 3] X, float[${router}] R, float[4, 10, 3] U, float[4, 3, 5] D) => (float[${tokens}, 3] Y) {
+        F = Flatten <axis = -1> (R)
+        Y = com.microsoft.MoE <${attrs}> (X, F, ${operands})
+    }`;
+}
+
+test "a MoE takes tokens the run counts, and refuses a router of others" {
+    let gated = `activation_type = "swiglu", swiglu_fusion = 1`;
+    let y = y_axes(mixture("B, S", "B, S, 4", `U, "", D`, gated));
+    assert y matches { Ok(_) }, `${y:?}`;
+    let rows = refused(mixture("6", "5, 4", `U, "", D`, gated));
+    assert rows == "Y = com.microsoft.MoE: axis 0 of F must be 6, and it is not", rows;
+    let few = refused(mixture("6", "6, 4", `U, "", D`, `${gated}, k = 5`));
+    assert few == "Y = com.microsoft.MoE: 5 experts must be among those of F, and it is not", few;
+}
+
+test "a MoE refuses a form no expert has" {
+    let expert = |operands: String, attrs: String| refused(mixture("6", "6, 4", operands, attrs));
+    let apart = expert(`U, "", D`, `activation_type = "swiglu"`);
+    assert apart == "Y = com.microsoft.MoE: is given no operand 6, which it needs", apart;
+    let geglu = expert(`U, "", D`, `activation_type = "geglu"`);
+    assert geglu == "Y = com.microsoft.MoE: geglu requires its gate fused, by a swiglu_fusion of 1 or 2", geglu;
+    let third = expert(`U, "", D, "", U`, `activation_type = "relu"`);
+    assert third == "Y = com.microsoft.MoE: gives a third product, which only an unfused swiglu has", third;
+    let clipped = expert(`U, "", D`, `activation_type = "silu", swiglu_limit_after_activation = 1`);
+    assert clipped == "Y = com.microsoft.MoE: swiglu_limit_after_activation requires swiglu, not silu", clipped;
+    let unknown = expert(`U, "", D`, `activation_type = "tanh"`);
+    assert unknown == "Y = com.microsoft.MoE: activation_type tanh is not one it defines", unknown;
+}
+
+test "a PackedSparseAttentionIndexerMerge takes the operands of its policy" {
+    let merged = |policy: String, operands: String| y_axes(
+        `g (int32[R, C] X, int32[R] N, int32[Q] M, int32[Q] S, int32[Q, A] T) => (int32[?, ?] Y) {
+            Y, K, E = com.microsoft.PackedSparseAttentionIndexerMerge <max_output_entries = 6, policy_mode = "${policy}"> (X, N, M, ${operands})
+        }`,
+    );
+    let range = merged("append_range", "S, S");
+    assert range matches { Ok(_) }, `${range:?}`;
+    let indices = merged("append_indices", `"", "", T, S`);
+    assert indices matches { Ok(_) }, `${indices:?}`;
+    let both = merged("append_range", "S, S, T, S");
+    assert both matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: append_range is given operand 5, which it does not read") }, `${both:?}`;
+    let missing = merged("append_range", "S");
+    assert missing matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: is given no operand 4, which it needs") }, `${missing:?}`;
+    let policy = merged("append", "S, S");
+    assert policy matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: policy_mode append is neither append_range nor append_indices") }, `${policy:?}`;
+}
+
+test "a ConvStateReplay takes allocations and metadata the run holds" {
+    let y = y_axes(
+        `g (float[S] X, float[C] K, float[D] T, int64[8] M) => (float[?] Y) { Y = com.microsoft.ConvStateReplay (X, K, T, M) }`,
+    );
+    assert y == Result::Ok("Y0=D"), `${y:?}`;
+}
+
+test "a GemmFloat8 refuses a scale and an activation left open" {
+    let gemm = |operands: String, attrs: String| refused(
+        `g (float[2, 3] X, float[3, 4] W, float[1] S) => (float[?, ?] Y) { Y = com.microsoft.GemmFloat8 <${attrs}> (X, W${operands}) }`,
+    );
+    let scaled = gemm(`, "", S`, "dtype = 1");
+    assert scaled == "Y = com.microsoft.GemmFloat8: scales a float 8, which no tensor holds", scaled;
+    let gelu = gemm("", `dtype = 1, activation = "GELU"`);
+    assert gelu == "Y = com.microsoft.GemmFloat8: activation GELU is not one Loam computes", gelu;
+}
+
 test "a MultiHeadLatentAttention refuses channels past its rows" {
     let latent = |attrs: String| refused(
         `g (float[1, 2, 8] Q, float[1, 2, 4] K) => (float[?, ?, ?] Y) {

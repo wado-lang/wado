@@ -339,7 +339,7 @@ fn fused(add: &mut impl FnMut(&str, Spec)) {
 /// The nodes that give `y`: `Exp` of each of the `k` greatest of a row of `x`
 /// where it lies, else 0. So `y` is 0 at one of them that `x` masks by a value
 /// `Exp` rounds to 0.
-fn greatest(x: &str, k: &str, y: &str) -> [Node; 5] {
+pub(super) fn greatest(x: &str, k: &str, y: &str) -> [Node; 5] {
     let [values, at, shape, none, ones] = ["V", "I", "S", "N", "O"].map(|n| format!("{y}{n}"));
     [
         node("TopK", &[x, k], &[&values, &at], &[]),

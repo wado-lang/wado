@@ -366,6 +366,70 @@ impl Causal {
     }
 }
 
+/// `ConvStateReplay`: a causal convolution's history "after retaining a prefix
+/// of captured inputs". "destination[b,c,p] = source[b,c,p+k] if p+k < W =
+/// capture[b,p+k-W,c] otherwise", in a view of operand 2, whose other elements
+/// "are preserved". Each of the three is a whole allocation, which the metadata,
+/// operand 3, says where to read.
+internal fn conv_state_replay(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    for let index of 0..<3 {
+        decomposed.ranked(index, 1)?;
+    }
+    decomposed.lists(3, 8)?;
+    // "Two bytes for FP16, four for FP32".
+    let bytes = body.whole(if decomposed.element_of(0)? == ElementKind::F16 { 2 } else { 4 });
+    let metadata = body.cast_to(node.inputs[3], ElementKind::I64);
+    let mut field = |at: i32| body.element(&metadata, at);
+    let mut offset = |at: i32| body.binary(_::Div, &field(at), &bytes);
+    let [source, destination, capture] = [
+        offset(0),
+        offset(1),
+        offset(2),
+    ];
+    let [batch, channels, history, capacity, kept] = [
+        field(3),
+        field(4),
+        field(5),
+        field(6),
+        field(7),
+    ];
+    let [zero, one] = [
+        body.whole(0),
+        body.whole(1),
+    ];
+    // Every element of the result is one of the three allocations' put end to
+    // end: of the last, where it is outside the view.
+    let every = body.joined([node.inputs[0], node.inputs[1], node.inputs[2]]);
+    let captured = body.extent(&node.inputs[0], 0);
+    let held = body.binary(_::Add, &captured, &body.extent(&node.inputs[1], 0));
+    let own = body.counted_to(0, &body.unary(_::Shape, &node.inputs[2]));
+
+    let place = body.binary(_::Sub, &own, &destination);
+    let count = body.folded(_::Mul, [batch, channels, history]);
+    let is_replayed = body.binary(
+        _::And,
+        &body.binary(_::LessOrEqual, &zero, &place),
+        &body.binary(_::Less, &place, &count),
+    );
+    // "Zero batch size, history width, or capture capacity is valid."
+    let width = body.node(_::Where, [body.binary(_::Less, &history, &one), one, history], []);
+    let row = body.binary(_::Div, &place, &width);
+    let channel = body.wrapped(&row, &channels);
+    let entry = body.binary(_::Div, &row, &channels);
+    let after = body.binary(_::Add, &body.wrapped(&place, &width), &kept);
+    let from_source = body.folded(_::Add, [source, place, kept]);
+    let sample = body.folded(_::Add, [
+        body.binary(_::Mul, &entry, &capacity),
+        body.binary(_::Sub, &after, &history),
+    ]);
+    let from_capture = body.folded(_::Add, [captured, capture, body.binary(_::Mul, &sample, &channels), channel]);
+    let replayed = body.node(_::Where, [body.binary(_::Less, &after, &history), from_source, from_capture], []);
+    let at = body.node(_::Where, [is_replayed, replayed, body.binary(_::Add, &held, &own)], []);
+    body.output(body.binary(_::Gather, &every, &at), &node);
+    return Result::Ok(());
+}
+
 /// `z` through the `activation` a causal convolution names: "`z / (1 + exp(-z))`
 /// elementwise for 'silu' and its alias 'swish'."
 internal fn activated(

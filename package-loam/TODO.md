@@ -113,6 +113,11 @@ beside the roadmap and holds no item up.
      total.
    - `MoEGroupRouter`, only with every attribute of its routing given, whose
      defaults the documentation does not state.
+   - `MoE`, without a sparse mixer. It runs every expert on every token, so a
+     token pays for the experts it does not pick, which `QMoE` skips.
+   - `GemmFloat8`, only of floats, since no tensor of Loam holds a float 8, with
+     its `dtype` given, and without its `GELU`: the documentation says neither
+     what an absent `dtype` means nor which of the two forms that is.
    - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
      quantized along its columns.
    - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
@@ -164,6 +169,12 @@ beside the roadmap and holds no item up.
    number. Nor does it say whether `Irfft`, "the inverse" of a transform whose
    normalization is "not supported", divides by the length. onnxruntime computes
    the four on CUDA alone, where the oracle does not run.
+
+   It leaves open too what the local tokens of `LongformerAttention` read of the
+   global ones, by which weights, and what `DecoderAttention` keeps of its cache
+   under each of its four flags. onnxruntime computes both on CUDA alone.
+   `SpeculativePrefixCommit` writes its result through an address of the host's
+   memory, which a graph of Loam has not.
 
    `GatherPacked`, `MatMulPacked`, `MoEPacked` and `PackedAttentionProjection`
    read weights in the formats of onnxruntime's `docs/PackedWeightFormats.md`,

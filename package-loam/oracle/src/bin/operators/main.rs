@@ -29,6 +29,7 @@ mod block_product;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
+mod experts;
 mod fused_activation;
 mod gate;
 mod image;
@@ -1528,6 +1529,7 @@ fn families() -> Vec<Family> {
         }),
         Family::new("block_product", |mut add| {
             block_product::cases(&mut add);
+            experts::cases(&mut add);
         }),
         Family::new("contrib", |mut add| contrib::cases(&mut add)),
         Family::new("core", |mut add| core(&mut add)),

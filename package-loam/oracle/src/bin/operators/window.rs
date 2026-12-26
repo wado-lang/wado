@@ -4,8 +4,8 @@
 use loam_oracle::model::{Attr, node};
 
 use super::{
-    Elements, Named, Oracle, Spec, Values, count, float, floats, i, int64, ints, named, one,
-    only_operand, operand, over_halves, s,
+    Elements, Named, Oracle, Spec, Values, count, defined, float, floats, i, int64, ints, named,
+    one, only_operand, operand, over_halves, s,
 };
 
 /// A pool by 2 over 5 by 5 with `auto_pad = VALID` and `ceil_mode`: its extents are
@@ -76,6 +76,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     images(add);
     causal(add);
     contrib_causal(add);
+    replays(add);
 }
 
 /// onnxruntime's `CausalConvWithState` of 2 batches of 4 channels, each by its
@@ -591,4 +592,74 @@ fn causal(add: &mut impl FnMut(&str, Spec)) {
         "CausalConvWithStateEmpty",
         causal([4, 1, 1], false, false, true),
     );
+}
+
+/// `ConvStateReplay` of 2 batches of 3 channels, a history of 4 and 5 captured
+/// samples, of which `kept` are retained, which onnxruntime computes on WebGPU
+/// alone. `Y` is the destination with its view written over.
+fn replayed(kept: i64, half: bool) -> Spec {
+    let bytes = if half { 2 } else { 4 };
+    let given = Spec::new(
+        &[
+            ("A", float(&[27])),
+            ("B", float(&[31])),
+            ("C", float(&[30])),
+        ],
+        one("com.microsoft.ConvStateReplay", &["A", "B", "C", "M"], &[]),
+    )
+    .inits(&[(
+        "M",
+        int64(&[8], &[2 * bytes, 5 * bytes, bytes, 2, 3, 4, 5, kept]),
+    )])
+    .microsoft();
+    let part = |x: &str, from: &str, to: &str, y: &str| {
+        let flat = format!("F{y}");
+        [
+            node("Slice", &[x, from, to], &[&flat], &[]),
+            node("Reshape", &[&flat, &format!("D{y}")], &[y], &[]),
+        ]
+    };
+    let mut nodes = [part("WA", "TWO", "SE", "SV"), part("WB", "ONE", "CE", "CV")].concat();
+    nodes.extend([
+        node("Transpose", &["CV"], &["CT"], &[("perm", ints(&[0, 2, 1]))]),
+        node("Slice", &["CT", "ZERO", "KEPT", "TWO"], &["CK"], &[]),
+        node("Concat", &["SV", "CK"], &["J"], &[("axis", i(2))]),
+        node("Slice", &["J", "TAIL", "END", "TWO"], &["JT"], &[]),
+        node("Reshape", &["JT", "FLAT"], &["V"], &[]),
+        node("Slice", &["WC", "ZERO", "FIVE"], &["PRE"], &[]),
+        node("Slice", &["WC", "AFTER", "END"], &["POST"], &[]),
+        node("Concat", &["PRE", "V", "POST"], &["M"], &[("axis", i(0))]),
+    ]);
+    defined(
+        given,
+        half,
+        &[
+            ("ZERO", int64(&[1], &[0])),
+            ("ONE", int64(&[1], &[1])),
+            ("TWO", int64(&[1], &[2])),
+            ("FIVE", int64(&[1], &[5])),
+            ("SE", int64(&[1], &[26])),
+            ("CE", int64(&[1], &[31])),
+            ("AFTER", int64(&[1], &[29])),
+            ("KEPT", int64(&[1], &[kept])),
+            ("TAIL", int64(&[1], &[-4])),
+            ("END", int64(&[1], &[i64::MAX])),
+            ("FLAT", int64(&[1], &[-1])),
+            ("DSV", int64(&[3], &[2, 3, 4])),
+            ("DCV", int64(&[3], &[2, 5, 3])),
+        ],
+        &nodes,
+    )
+}
+
+fn replays(add: &mut impl FnMut(&str, Spec)) {
+    // More samples than the history holds, and none.
+    for (name, kept, half) in [
+        ("", 3, false),
+        ("Past", 5, false),
+        ("None", 0, false),
+        ("Half", 3, true),
+    ] {
+        add(&format!("ConvStateReplay{name}"), replayed(kept, half));
+    }
 }

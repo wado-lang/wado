@@ -1,6 +1,7 @@
 //! onnxruntime's products and convolutions with what follows them, which its
 //! graph optimizer fuses. Each computes in f32 and rounds once.
 
+use { Attr } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody } from "./body.wado";
@@ -108,11 +109,37 @@ fn unfused(decomposed: &mut Decomposed, body: &mut FunctionBody, op: OnnxOp, fir
     for let i of 1..<3 {
         operands.push(if node.has_operand(i) { body.cast(node.inputs[i]) } else { "" });
     }
-    let attrs = node.attrs.into_iter().filter(|a| !a.name.starts_with("activation")).collect();
+    let own = |a: Attr| !a.name.starts_with("activation") && a.name != "dtype";
+    let attrs = node.attrs.into_iter().filter(own).collect();
     for let a of &attrs {
         decomposed.attr(a.name);
     }
     return body.node(op, operands, attrs);
+}
+
+/// `GemmFloat8`: "Generic Gemm for float and float 8", of floats alone, since no
+/// tensor holds a float 8, in the element `dtype` names.
+internal fn gemm_float8(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let element = decomposed.element_attr("dtype")?;
+    for let index of 3..<6 {
+        if node.has_operand(index) {
+            return Result::Err(`${site}: scales a float 8, which no tensor holds`);
+        }
+    }
+    body.computes_in(ElementKind::F32);
+    let product = unfused(decomposed, body, _::Gemm, body.cast(node.inputs[0]));
+    // "Activation function, RELU or GELU or NONE (default)."
+    let y = match decomposed.string_attr("activation")? {
+        "NONE" => product,
+        "RELU" => body.unary(_::Relu, &product),
+        other => {
+            return Result::Err(`${site}: activation ${other} is not one Loam computes`);
+        },
+    };
+    body.output(body.cast_to(y, element), &node);
+    return Result::Ok(());
 }
 
 /// The activation's parameters, where the node gives them by name.

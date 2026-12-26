@@ -1082,3 +1082,453 @@ impl OperatorCase for LatentAttentionPastPaddedPresentCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use MoEGraph from "../MoE.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoECase {
+}
+
+impl OperatorCase for MoECase {
+    fn oracle() -> String {
+        return #include_str("../MoE.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoEGraph::Model::new(MoEGraph::Params::embedded(backend));
+        return Computed::floats(MoEGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoEGraph::Params::embedded(cpu);
+        let output = MoEGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoEGeluGraph from "../MoEGelu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoEGeluCase {
+}
+
+impl OperatorCase for MoEGeluCase {
+    fn oracle() -> String {
+        return #include_str("../MoEGelu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoEGeluGraph::Model::new(MoEGeluGraph::Params::embedded(backend));
+        return Computed::floats(MoEGeluGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoEGeluGraph::Params::embedded(cpu);
+        let output = MoEGeluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoESiluGraph from "../MoESilu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoESiluCase {
+}
+
+impl OperatorCase for MoESiluCase {
+    fn oracle() -> String {
+        return #include_str("../MoESilu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoESiluGraph::Model::new(MoESiluGraph::Params::embedded(backend));
+        return Computed::floats(MoESiluGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoESiluGraph::Params::embedded(cpu);
+        let output = MoESiluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoEIdentityGraph from "../MoEIdentity.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoEIdentityCase {
+}
+
+impl OperatorCase for MoEIdentityCase {
+    fn oracle() -> String {
+        return #include_str("../MoEIdentity.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoEIdentityGraph::Model::new(MoEIdentityGraph::Params::embedded(backend));
+        return Computed::floats(MoEIdentityGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoEIdentityGraph::Params::embedded(cpu);
+        let output = MoEIdentityGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoENormalizedGraph from "../MoENormalized.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoENormalizedCase {
+}
+
+impl OperatorCase for MoENormalizedCase {
+    fn oracle() -> String {
+        return #include_str("../MoENormalized.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoENormalizedGraph::Model::new(MoENormalizedGraph::Params::embedded(backend));
+        return Computed::floats(MoENormalizedGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoENormalizedGraph::Params::embedded(cpu);
+        let output = MoENormalizedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoESwigluDefaultsGraph from "../MoESwigluDefaults.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoESwigluDefaultsCase {
+}
+
+impl OperatorCase for MoESwigluDefaultsCase {
+    fn oracle() -> String {
+        return #include_str("../MoESwigluDefaults.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoESwigluDefaultsGraph::Model::new(MoESwigluDefaultsGraph::Params::embedded(backend));
+        return Computed::floats(MoESwigluDefaultsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoESwigluDefaultsGraph::Params::embedded(cpu);
+        let output = MoESwigluDefaultsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoESwigluGraph from "../MoESwiglu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoESwigluCase {
+}
+
+impl OperatorCase for MoESwigluCase {
+    fn oracle() -> String {
+        return #include_str("../MoESwiglu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoESwigluGraph::Model::new(MoESwigluGraph::Params::embedded(backend));
+        return Computed::floats(MoESwigluGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoESwigluGraph::Params::embedded(cpu);
+        let output = MoESwigluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoESwigluHalfGraph from "../MoESwigluHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoESwigluHalfCase {
+}
+
+impl OperatorCase for MoESwigluHalfCase {
+    fn oracle() -> String {
+        return #include_str("../MoESwigluHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoESwigluHalfGraph::Model::new(MoESwigluHalfGraph::Params::embedded(backend));
+        return Computed::floats(MoESwigluHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoESwigluHalfGraph::Params::embedded(cpu);
+        let output = MoESwigluHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoESwigluBesideGraph from "../MoESwigluBeside.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoESwigluBesideCase {
+}
+
+impl OperatorCase for MoESwigluBesideCase {
+    fn oracle() -> String {
+        return #include_str("../MoESwigluBeside.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoESwigluBesideGraph::Model::new(MoESwigluBesideGraph::Params::embedded(backend));
+        return Computed::floats(
+            MoESwigluBesideGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoESwigluBesideGraph::Params::embedded(cpu);
+        let output = MoESwigluBesideGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoESwigluLimitAfterGraph from "../MoESwigluLimitAfter.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoESwigluLimitAfterCase {
+}
+
+impl OperatorCase for MoESwigluLimitAfterCase {
+    fn oracle() -> String {
+        return #include_str("../MoESwigluLimitAfter.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoESwigluLimitAfterGraph::Model::new(MoESwigluLimitAfterGraph::Params::embedded(backend));
+        return Computed::floats(MoESwigluLimitAfterGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoESwigluLimitAfterGraph::Params::embedded(cpu);
+        let output = MoESwigluLimitAfterGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoESwigluApartGraph from "../MoESwigluApart.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoESwigluApartCase {
+}
+
+impl OperatorCase for MoESwigluApartCase {
+    fn oracle() -> String {
+        return #include_str("../MoESwigluApart.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoESwigluApartGraph::Model::new(MoESwigluApartGraph::Params::embedded(backend));
+        return Computed::floats(MoESwigluApartGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoESwigluApartGraph::Params::embedded(cpu);
+        let output = MoESwigluApartGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoEGegluGraph from "../MoEGeglu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoEGegluCase {
+}
+
+impl OperatorCase for MoEGegluCase {
+    fn oracle() -> String {
+        return #include_str("../MoEGeglu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoEGegluGraph::Model::new(MoEGegluGraph::Params::embedded(backend));
+        return Computed::floats(MoEGegluGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoEGegluGraph::Params::embedded(cpu);
+        let output = MoEGegluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MoERelu2Graph from "../MoERelu2.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MoERelu2Case {
+}
+
+impl OperatorCase for MoERelu2Case {
+    fn oracle() -> String {
+        return #include_str("../MoERelu2.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MoERelu2Graph::Model::new(MoERelu2Graph::Params::embedded(backend));
+        return Computed::floats(MoERelu2Graph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MoERelu2Graph::Params::embedded(cpu);
+        let output = MoERelu2Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

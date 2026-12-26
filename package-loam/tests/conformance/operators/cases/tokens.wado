@@ -1281,3 +1281,267 @@ impl OperatorCase for QEmbedLayerNormDefaultEpsilonCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use MergedRangeGraph from "../MergedRange.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MergedRangeCase {
+}
+
+impl OperatorCase for MergedRangeCase {
+    fn oracle() -> String {
+        return #include_str("../MergedRange.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MergedRangeGraph::Model::new(MergedRangeGraph::Params::embedded(backend));
+        return Computed::ints(MergedRangeGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MergedRangeGraph::Params::embedded(cpu);
+        let output = MergedRangeGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &cpu.upload(&inputs.ints(4)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MergedRangeCountsGraph from "../MergedRangeCounts.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MergedRangeCountsCase {
+}
+
+impl OperatorCase for MergedRangeCountsCase {
+    fn oracle() -> String {
+        return #include_str("../MergedRangeCounts.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MergedRangeCountsGraph::Model::new(MergedRangeCountsGraph::Params::embedded(backend));
+        return Computed::ints(MergedRangeCountsGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MergedRangeCountsGraph::Params::embedded(cpu);
+        let output = MergedRangeCountsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &cpu.upload(&inputs.ints(4)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MergedRangeStatusGraph from "../MergedRangeStatus.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MergedRangeStatusCase {
+}
+
+impl OperatorCase for MergedRangeStatusCase {
+    fn oracle() -> String {
+        return #include_str("../MergedRangeStatus.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MergedRangeStatusGraph::Model::new(MergedRangeStatusGraph::Params::embedded(backend));
+        return Computed::ints(MergedRangeStatusGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MergedRangeStatusGraph::Params::embedded(cpu);
+        let output = MergedRangeStatusGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &cpu.upload(&inputs.ints(4)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MergedIndicesGraph from "../MergedIndices.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MergedIndicesCase {
+}
+
+impl OperatorCase for MergedIndicesCase {
+    fn oracle() -> String {
+        return #include_str("../MergedIndices.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MergedIndicesGraph::Model::new(MergedIndicesGraph::Params::embedded(backend));
+        return Computed::ints(MergedIndicesGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MergedIndicesGraph::Params::embedded(cpu);
+        let output = MergedIndicesGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &cpu.upload(&inputs.ints(4)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MergedIndicesCountsGraph from "../MergedIndicesCounts.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MergedIndicesCountsCase {
+}
+
+impl OperatorCase for MergedIndicesCountsCase {
+    fn oracle() -> String {
+        return #include_str("../MergedIndicesCounts.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MergedIndicesCountsGraph::Model::new(MergedIndicesCountsGraph::Params::embedded(backend));
+        return Computed::ints(MergedIndicesCountsGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &inputs.ints(3), &inputs.ints(4), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MergedIndicesCountsGraph::Params::embedded(cpu);
+        let output = MergedIndicesCountsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &cpu.upload(&inputs.ints(4)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MergedIndicesStatusGraph from "../MergedIndicesStatus.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MergedIndicesStatusCase {
+}
+
+impl OperatorCase for MergedIndicesStatusCase {
+    fn oracle() -> String {
+        return #include_str("../MergedIndicesStatus.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MergedIndicesStatusGraph::Model::new(MergedIndicesStatusGraph::Params::embedded(backend));
+        return Computed::ints(MergedIndicesStatusGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &inputs.ints(3), &inputs.ints(4), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MergedIndicesStatusGraph::Params::embedded(cpu);
+        let output = MergedIndicesStatusGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &cpu.upload(&inputs.ints(3)),
+            &cpu.upload(&inputs.ints(4)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}

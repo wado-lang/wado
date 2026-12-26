@@ -1,10 +1,13 @@
 //! The cases of onnxruntime's operators over runs of token ids, its hash of
-//! integers, and the paddings of a batch of sequences.
+//! integers, the paddings of a batch of sequences, and the merge of the indices
+//! a sparse attention reads.
 
 use loam_oracle::model::{Attr, FLOAT, INT32, INT64, UINT8, node};
 
 use super::quantization::{byte, scale};
-use super::{Spec, T, defined, f, float, floats, i, int64, integers, to};
+use super::{
+    Elements, Named, Spec, T, Values, defined, f, float, floats, i, int64, integers, operand, s, to,
+};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     repeats(add);
@@ -13,6 +16,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     murmurs(add);
     paddings(add);
     quantized_embeddings(add);
+    merges(add);
 }
 
 /// onnxruntime's `op` over int64 tensors `fed`, each held in the element beside
@@ -293,5 +297,125 @@ fn quantized_embeddings(add: &mut impl FnMut(&str, Spec)) {
             &format!("QEmbedLayerNorm{name}"),
             Spec::new(&[("A", ids)], nodes).inits(&held).microsoft(),
         );
+    }
+}
+
+/// `PackedSparseAttentionIndexerMerge`, which onnxruntime computes on CUDA
+/// alone: the "stable union of a mapped base selection" and a range or a second
+/// selection. "Status is 0 for success, 1 for invalid device metadata, or 2 for
+/// capacity overflow; failures return count 0 and all -1."
+fn merged_exact(c: &Spec, given: &Named) -> Values {
+    let merge = c
+        .nodes
+        .iter()
+        .find(|n| n.op.ends_with("IndexerMerge"))
+        .expect("the case merges");
+    let Some(&Attr::Int(most)) = merge.attr("max_output_entries") else {
+        panic!("max_output_entries is an int")
+    };
+    let of = |name: &str| {
+        let (t, elements) = operand(given, name);
+        let width = *t.dims.last().expect("a selection has an axis");
+        (usize::try_from(width).expect("an extent"), elements.ints())
+    };
+    let [(width, table), (rows, counts), (queries, mapped)] = ["A", "B", "C"].map(of);
+    let [first, second] = if merge.inputs.len() == 5 {
+        ["D", "E"]
+    } else {
+        ["F", "G"]
+    }
+    .map(of);
+    let prefix = |row: usize, width: usize, table: &[i64], count: i64| {
+        let count = usize::try_from(count).ok().filter(|n| *n <= width)?;
+        let kept = &table[row * width..][..count];
+        kept.iter().all(|v| *v >= 0).then(|| kept.to_vec())
+    };
+    let union = |query: usize| {
+        let row = usize::try_from(mapped[query]).ok().filter(|r| *r < rows)?;
+        let mut merged: Vec<i64> = Vec::new();
+        let more = if merge.inputs.len() == 5 {
+            let [start, end] = [first.1[query], second.1[query]];
+            (0 <= start && start <= end).then(|| (start..end).collect())?
+        } else {
+            prefix(query, first.0, first.1, second.1[query])?
+        };
+        for v in prefix(row, width, table, counts[row])?
+            .into_iter()
+            .chain(more)
+        {
+            if !merged.contains(&v) {
+                merged.push(v);
+            }
+        }
+        Some(merged)
+    };
+    let checked = merge.outputs.iter().position(|o| o == "R");
+    let mut data = Vec::new();
+    for query in 0..queries {
+        let merged = union(query);
+        let (mut kept, status) = match merged {
+            None => (Vec::new(), 1),
+            Some(m) if m.len() as i64 > most => (Vec::new(), 2),
+            Some(m) => (m, 0),
+        };
+        match checked {
+            Some(0) => {
+                kept.resize(usize::try_from(most).expect("a width"), -1);
+                data.extend(kept);
+            }
+            Some(1) => data.push(kept.len() as i64),
+            _ => data.push(status),
+        }
+    }
+    let mut dims = vec![8];
+    if checked == Some(0) {
+        dims.push(most);
+    }
+    Values {
+        dims,
+        data: Elements::Int(data),
+    }
+}
+
+fn merges(add: &mut impl FnMut(&str, Spec)) {
+    // The third row holds a negative index in its prefix, and the fifth query
+    // maps to a row that is not there. The sixth has more than fit.
+    let base = [
+        (
+            "A",
+            INT32,
+            int64(&[3, 4], &[5, 3, 5, 9, 0, 2, -1, -1, 7, 8, 9, -3]),
+        ),
+        ("B", INT32, int64(&[3], &[4, 2, 4])),
+        ("C", INT32, int64(&[8], &[0, 1, 1, 2, 5, 0, 1, 1])),
+    ];
+    let range = [
+        ("D", INT32, int64(&[8], &[3, 1, 4, 0, 0, 0, 3, -1])),
+        ("E", INT32, int64(&[8], &[6, 5, 4, 1, 1, 20, 2, 2])),
+    ];
+    let more = [
+        9, 4, 4, 1, 2, 0, 6, -1, -1, 1, 1, 1, 1, 1, 1, 10, 11, 12, 1, 1, 1, 3, -2, 0,
+    ];
+    let indices = [
+        ("", INT32, int64(&[0], &[])),
+        ("", INT32, int64(&[0], &[])),
+        ("F", INT32, int64(&[8, 3], &more)),
+        ("G", INT32, int64(&[8], &[3, 3, 1, 3, 3, 3, 4, 2])),
+    ];
+    for (name, policy, after) in [
+        ("Range", "append_range", &range[..]),
+        ("Indices", "append_indices", &indices),
+    ] {
+        let attrs = [("max_output_entries", i(5)), ("policy_mode", s(policy))];
+        for (output, checked) in [("", 0), ("Counts", 1), ("Status", 2)] {
+            let fed = [&base[..], after].concat();
+            let mut merge = over_ids("PackedSparseAttentionIndexerMerge", &fed, &attrs, checked);
+            // None of the three outputs is optional.
+            let node = &mut merge.nodes[fed.iter().filter(|(n, ..)| !n.is_empty()).count()];
+            for at in checked + 1..3 {
+                node.outputs.push(format!("R{at}"));
+            }
+            add(&format!("Merged{name}{output}"), merge.exact(merged_exact));
+        }
     }
 }
