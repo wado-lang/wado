@@ -3920,8 +3920,8 @@ impl MethodInfo {
 /// Labeled block expression target for tracking break types
 #[derive(Debug, Clone)]
 pub(super) struct LabeledBlockTarget {
-    /// The label name
-    pub(super) label: String,
+    /// The label, which declares the block's name.
+    pub(super) label: ast::Ident,
     /// The branch each `break label` resolved yields, keyed by the id of its
     /// value (none for a valueless one). A break resolved more than once, as
     /// one in a tuple for-of is, records more than once, and one in a body
@@ -4272,7 +4272,7 @@ impl FunctionContext {
     /// resolves to the innermost block of that name.
     pub(super) fn enter_labeled_block(
         &mut self,
-        label: String,
+        label: &ast::Ident,
         expected_type: Option<TypeId>,
     ) -> LabeledBlockFrame<'_> {
         self.labeled_block_targets.push(LabeledBlockTarget {
@@ -4280,12 +4280,17 @@ impl FunctionContext {
             break_types: Vec::new(),
             expected_type,
         });
-        self.active_labels.push(label);
+        self.active_labels.push(label.name.clone());
         LabeledBlockFrame {
             targets_depth: self.labeled_block_targets.len(),
             labels_depth: self.active_labels.len(),
             ctx: self,
         }
+    }
+
+    /// The block `break label` leaves: the innermost of that name.
+    pub(super) fn labeled_block_target(&mut self, label: &str) -> Option<&mut LabeledBlockTarget> {
+        (self.labeled_block_targets.iter_mut().rev()).find(|target| target.label.name == label)
     }
 
     pub(super) fn new(return_type: TypeId, function_name: String) -> Self {

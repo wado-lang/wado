@@ -8,8 +8,8 @@ use crate::ast::{
     BinaryOp, Block, BreakStmt, BuiltinTypeDecl, CallExpr, CastExpr, ChainedComparison,
     ClosureExpr, ComparisonChainExpr, CompoundAssignExpr, CompoundAssignOp, Condition,
     ConditionElement, EffectsSource, EnumCase, EnumDecl, Expr, ExprStmt, FieldAccessExpr,
-    FlagsDecl, ForOfStmt, ForStmt, Function, FunctionType, GenericParam, GlobalDecl, IdentExpr,
-    IfExpr, ImplBlock, ImportAttributes, IndexExpr, InnerAttribute, InterfaceDecl, Item,
+    FlagsDecl, ForOfStmt, ForStmt, Function, FunctionType, GenericParam, GlobalDecl, Ident,
+    IdentExpr, IfExpr, ImplBlock, ImportAttributes, IndexExpr, InnerAttribute, InterfaceDecl, Item,
     LabeledBlockExpr, LabeledBlockStmt, LetStmt, Literal, LiteralMember, LoopStmt, MatchArm,
     MatchExpr, MatchesExpr, MethodCallExpr, Module, Newtype, Param, PathScopes, Pattern,
     ResourceDecl, RestClause, ReturnStmt, SelfKind, StaticMethodCallExpr, Stmt, StrLit, StructDecl,
@@ -92,7 +92,7 @@ fn effective_start_line(attrs: &[Attribute], span_line: u32) -> u32 {
 /// one (a single `Namespace` item).
 fn use_namespace_name(u: &UseDecl) -> Option<&str> {
     match u.items.as_slice() {
-        [UseItem::Namespace { name, .. }] => Some(name.as_str()),
+        [UseItem::Namespace(ns)] => Some(&ns.name),
         _ => None,
     }
 }
@@ -240,12 +240,12 @@ fn function_decl_keyword_into(f: &Function, output: &mut String) {
                 output.push_str(", ");
             }
             if let Some(ns) = &target.namespace {
-                output.push_str(ns);
+                output.push_str(&ns.name);
                 output.push_str("::");
             }
-            output.push_str(&target.world);
+            output.push_str(&target.world.name);
             output.push_str("::");
-            output.push_str(&target.name);
+            output.push_str(&target.name.name);
         }
         output.push(')');
     }
@@ -871,7 +871,7 @@ impl<'a> Unparser<'a> {
                 UseItem::InterfaceFunctions {
                     name_span, span, ..
                 } => (*name_span, Trailing::After(*span)),
-                UseItem::Wildcard | UseItem::Namespace { .. } => {
+                UseItem::Wildcard | UseItem::Namespace(_) => {
                     unreachable!("`use _` and `use name` have no list to wrap")
                 }
             },
@@ -923,10 +923,7 @@ impl<'a> Unparser<'a> {
                         self.output.push_str(&written.as_written());
                     }
                 }
-                if let Some(alias) = alias {
-                    self.output.push_str(" as ");
-                    self.output.push_str(alias);
-                }
+                self.unparse_alias(alias.as_ref());
             }
             UseItem::InterfaceFunctions {
                 interface_name,
@@ -941,17 +938,21 @@ impl<'a> Unparser<'a> {
             UseItem::Wildcard => {
                 self.output.push('_');
             }
-            UseItem::Namespace { name, .. } => {
-                self.output.push_str(name);
+            UseItem::Namespace(ns) => {
+                self.output.push_str(&ns.name);
             }
         }
     }
 
     fn unparse_use_item_simple(&mut self, item: &UseItemSimple) {
         self.output.push_str(&item.name);
-        if let Some(alias) = &item.alias {
+        self.unparse_alias(item.alias.as_ref());
+    }
+
+    fn unparse_alias(&mut self, alias: Option<&Ident>) {
+        if let Some(alias) = alias {
             self.output.push_str(" as ");
-            self.output.push_str(alias);
+            self.output.push_str(&alias.name);
         }
     }
 
@@ -1566,7 +1567,7 @@ impl<'a> Unparser<'a> {
             for imp in &w.imports {
                 this.world_entry(w.span, imp.span, |this| {
                     this.output.push_str("import ");
-                    this.output.push_str(&imp.interface_name);
+                    this.output.push_str(&imp.interface.name);
                 });
             }
 
@@ -1574,7 +1575,7 @@ impl<'a> Unparser<'a> {
                 match exp {
                     WorldExport::Interface(iface) => this.world_entry(w.span, iface.span, |this| {
                         this.output.push_str("export ");
-                        this.output.push_str(&iface.interface_name);
+                        this.output.push_str(&iface.interface.name);
                     }),
                     WorldExport::Function(func) => this.world_entry(w.span, func.span, |this| {
                         this.output.push_str("export ");
@@ -1724,7 +1725,7 @@ impl<'a> Unparser<'a> {
 
     fn unparse_labeled_block(&mut self, lb: &LabeledBlockStmt) {
         self.write_indent();
-        self.output.push_str(&lb.label);
+        self.output.push_str(&lb.label.name);
         self.output.push(':');
         self.braced_block(lb.span.start, &lb.block);
         self.output.push('\n');
@@ -1925,7 +1926,7 @@ impl<'a> Unparser<'a> {
     fn unparse_break(&mut self, b: &BreakStmt) {
         self.write_indent();
         self.output.push_str("break");
-        if let Some(label) = &b.label {
+        if let Some(label) = b.label_name() {
             self.output.push(' ');
             self.output.push_str(label);
             if let Some(value) = &b.value {
@@ -2044,7 +2045,7 @@ impl<'a> Unparser<'a> {
     }
 
     fn unparse_labeled_block_expr(&mut self, lb: &LabeledBlockExpr) {
-        self.output.push_str(&lb.label);
+        self.output.push_str(&lb.label.name);
         self.output.push(':');
         self.braced_block(lb.span.start, &lb.block);
     }
@@ -2784,13 +2785,13 @@ impl<'a> Unparser<'a> {
                 }
             }
             Pattern::Struct {
-                type_name,
+                path,
                 fields,
                 has_rest,
                 ..
             } => {
-                if let Some(name) = type_name {
-                    self.output.push_str(name);
+                if let Some(path) = path {
+                    self.output.push_str(&path.name);
                     self.output.push(' ');
                 }
                 // `None` is the `..` after the fields.
@@ -2892,8 +2893,8 @@ impl<'a> Unparser<'a> {
     }
 
     fn unparse_struct_literal_bare(&mut self, s: &StructLiteralExpr) {
-        if let Some(name) = &s.name {
-            self.output.push_str(name);
+        if let Some(path) = &s.path {
+            self.output.push_str(&path.name);
             self.unparse_turbofish(&s.type_args);
             self.output.push(' ');
         }
@@ -3658,7 +3659,7 @@ fn expr_stmt_needs_parens(expr: &Expr) -> bool {
     !matches!(expr, Expr::WithHandler(_))
         && prints_first(expr, &|e| match e {
             Expr::If(_) | Expr::Match(_) | Expr::LabeledBlock(_) | Expr::WithHandler(_) => true,
-            Expr::StructLiteral(s) => s.name.is_none(),
+            Expr::StructLiteral(s) => s.path.is_none(),
             _ => false,
         })
 }
@@ -4103,7 +4104,8 @@ fn unparse_attr_body_into(name: &str, args: &[AttrArg], output: &mut String) {
 fn unparse_attr_arg_into(arg: &AttrArg, output: &mut String) {
     match arg {
         AttrArg::Str(s) => output.push_str(&s.as_written()),
-        AttrArg::Ident(s) | AttrArg::Number(s) => output.push_str(s),
+        AttrArg::Ident(word) => output.push_str(&word.name),
+        AttrArg::Number(s) => output.push_str(s),
         AttrArg::KeyValue(k, v) => {
             output.push_str(k);
             output.push_str(" = ");

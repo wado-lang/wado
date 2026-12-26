@@ -653,8 +653,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Expr::FieldAccess(fa) => self.synth_field_access(fa, scope),
             Expr::Index(idx) => self.synth_index(idx, scope),
             Expr::Range(range) => self.synth_range(range, scope),
-            Expr::StructLiteral(sl) => match &sl.name {
-                Some(_) => self.synth_named_type(sl.name_id),
+            Expr::StructLiteral(sl) => match &sl.path {
+                Some(path) => self.synth_named_type(Some(path.id())),
                 None => ArgClass::Opaque(OpaqueReason::CompoundLiteral),
             },
             Expr::Block(block) => self.synth_tail(&block.stmts, scope),
