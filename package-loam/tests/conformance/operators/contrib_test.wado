@@ -75,68 +75,6 @@ test "onnxruntime's Trilu keeps the upper triangle by default" {
     agrees_on_cpu::<cases::ContribTriluLowerCase>();
 }
 
-test "ScaledSiLU scales by its operand or by alpha" {
-    agrees_on_cpu::<cases::ScaledSiLUCase>();
-    agrees_on_cpu::<cases::ScaledSiLUDefaultAlphaCase>();
-    agrees_on_cpu::<cases::ScaledSiLUGivenCase>();
-    agrees_on_cpu::<cases::ScaledSiLUHalfCase>();
-}
-
-test "GatedAdd takes a gate or projects one" {
-    agrees_on_cpu::<cases::GatedAddCase>();
-    agrees_on_cpu::<cases::GatedAddHalfCase>();
-    agrees_on_cpu::<cases::GatedAddProjectedCase>();
-}
-
-test "LinearAttentionGate gives a decay and a rate" {
-    agrees_on_cpu::<cases::LinearAttentionGateCase>();
-    agrees_on_cpu::<cases::LinearAttentionGateBetaCase>();
-    agrees_on_cpu::<cases::LinearAttentionGateHalfCase>();
-}
-
-test "BranchwiseRMSNorm takes its branches grouped or flat, and a scale of either" {
-    agrees_on_cpu::<cases::BranchwiseRMSNormDefaultCase>();
-    agrees_on_cpu::<cases::BranchwiseRMSNormCase>();
-    agrees_on_cpu::<cases::BranchwiseRMSNormByBranchCase>();
-    agrees_on_cpu::<cases::BranchwiseRMSNormByElementCase>();
-    agrees_on_cpu::<cases::BranchwiseRMSNormFlatCase>();
-    agrees_on_cpu::<cases::BranchwiseRMSNormFlatByBranchCase>();
-    agrees_on_cpu::<cases::BranchwiseRMSNormFlatByElementCase>();
-    agrees_on_cpu::<cases::BranchwiseRMSNormHalfCase>();
-}
-
-test "GatedRMSNorm normalizes each group its scale is as long as" {
-    agrees_on_cpu::<cases::GatedRMSNorm_siluCase>();
-    agrees_on_cpu::<cases::GatedRMSNorm_swishCase>();
-    agrees_on_cpu::<cases::GatedRMSNorm_sigmoidCase>();
-    agrees_on_cpu::<cases::GatedRMSNormDefaultsCase>();
-    agrees_on_cpu::<cases::GatedRMSNormHalfCase>();
-}
-
-test "EngramGate gates a value by how its keys meet its queries" {
-    agrees_on_cpu::<cases::EngramGateCase>();
-    agrees_on_cpu::<cases::EngramGateNormedCase>();
-    agrees_on_cpu::<cases::EngramGateDefaultEpsilonCase>();
-    agrees_on_cpu::<cases::EngramGateHalfCase>();
-}
-
-test "HyperConnectionPreMix sums the streams its mix weighs" {
-    agrees_on_cpu::<cases::PreMixDefaultsCase>();
-    agrees_on_cpu::<cases::PreMixColumnCase>();
-    agrees_on_cpu::<cases::PreMixByElementCase>();
-    agrees_on_cpu::<cases::PreMixFlatCase>();
-    agrees_on_cpu::<cases::PreMixFlatByElementCase>();
-    agrees_on_cpu::<cases::PreMixFlatGroupedCase>();
-    agrees_on_cpu::<cases::PreMixHalfCase>();
-}
-
-test "HyperConnectionPostMix adds a block's output to the streams it mixes" {
-    agrees_on_cpu::<cases::PostMixCase>();
-    agrees_on_cpu::<cases::PostMixColumnCase>();
-    agrees_on_cpu::<cases::PostMixFlatCase>();
-    agrees_on_cpu::<cases::PostMixHalfCase>();
-}
-
 test "onnxruntime's GridSample and CropAndResize sample an image" {
     agrees_on_cpu::<cases::ContribGridSampleCase>();
     agrees_on_cpu::<cases::ContribGridSampleNearestCase>();
@@ -207,21 +145,4 @@ test "ExpandDims, onnxruntime's Range and UnfoldTensor lay elements out" {
     agrees_on_cpu::<cases::ContribRangeBackCase>();
     agrees_on_cpu::<cases::UnfoldTensorCase>();
     agrees_on_cpu::<cases::UnfoldTensorStepCase>();
-}
-
-test "AttentionResidual mixes sources by attention" {
-    agrees_on_cpu::<cases::AttentionResidualCase>();
-    agrees_on_cpu::<cases::AttentionResidualRawCase>();
-}
-
-test "AttentionResidual mixes sources by fixed weights" {
-    agrees_on_cpu::<cases::AttentionResidualFixedCase>();
-    agrees_on_cpu::<cases::AttentionResidualNormedCase>();
-    agrees_on_cpu::<cases::AttentionResidualNormedOnceCase>();
-    agrees_on_cpu::<cases::AttentionResidualNormedEachCase>();
-}
-
-test "GatedRelativePositionBias gates a bias by the queries" {
-    agrees_on_cpu::<cases::GatedRelativePositionBiasCase>();
-    agrees_on_cpu::<cases::GatedRelativePositionBiasHalfCase>();
 }

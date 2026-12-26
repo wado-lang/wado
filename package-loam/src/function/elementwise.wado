@@ -24,19 +24,13 @@ internal fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
         _::ComMicrosoftFastGelu => "tanh",
         _ => decomposed.string_attr("approximate")?,
     };
-    let inner = match approximate {
-        "none" => body.unary(_::Erf, &body.binary(_::Mul, &x, &body.constant(f32::sqrt(0.5)))),
-        "tanh" => {
-            let cube = body.binary(_::Mul, &body.binary(_::Mul, &x, &x), &x);
-            let widened = body.binary(_::Add, &x, &body.binary(_::Mul, &cube, &body.constant(0.044715)));
-            body.unary(_::Tanh, &body.binary(_::Mul, &widened, &body.constant(f32::sqrt(2.0 / f32::PI))));
-        },
+    let mut product = match approximate {
+        "none" => body.gelu(&x),
+        "tanh" => body.fast_gelu(&x),
         other => {
             return Result::Err(`${node.site()}: approximate ${other} is neither none nor tanh`);
         },
     };
-    let half = body.binary(_::Mul, &x, &body.constant(0.5));
-    let mut product = body.binary(_::Mul, &half, &body.binary(_::Add, &inner, &body.constant(1.0)));
     if node.op == OnnxOp::GeGLU {
         product = body.binary(_::Mul, &product, &body.cast(node.inputs[1]));
     }
@@ -147,8 +141,7 @@ internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         // "Y = Swish_alpha(A) * B". onnxruntime's `QuickGelu` is "x *
         // Sigmoid(alpha * x)".
         _::Swish | _::SwiGLU | _::ComMicrosoftQuickGelu => {
-            let alpha = body.constant(decomposed.float_attr("alpha")?);
-            let swish = body.binary(_::Mul, &x, &body.unary(_::Sigmoid, &body.binary(_::Mul, &x, &alpha)));
+            let swish = body.swish(&x, decomposed.float_attr("alpha")?);
             if node.op == OnnxOp::SwiGLU {
                 body.binary(_::Mul, &swish, &body.cast(node.inputs[1]));
             } else {
@@ -261,23 +254,30 @@ internal fn dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
         // A seed only draws the numbers training reads.
         decomposed.attr("seed");
     }
-    if node.has_operand(2)
-        && !decomposed.known[2] matches { Some(k) && k.elements matches { Bools(v) && !v.contains(&true) } } {
-        return Result::Err(
-            `${node.site()}: training_mode is not known false at build time, and training draws random numbers`,
-        );
-    }
-    let wants_mask = node.outputs.len() > 1 && node.outputs[1] != "";
+    infers(decomposed, 2)?;
+    let wants_mask = node.has_output(1);
     if wants_mask && decomposed.since < 7 {
         return Result::Err(`${node.site()}: its mask is not filled in inference before opset 7`);
     }
     let x = node.inputs[0];
-    if node.outputs[0] != "" {
+    if node.has_output(0) {
         body.output(x, &node);
     }
     if wants_mask {
         let kept = if decomposed.since < 10 { body.constant(0.0) } else { body.truth(decomposed.since >= 12) };
         body.output_to(_::Expand, [kept, body.unary(_::Shape, &x)], node.outputs[1]);
+    }
+    return Result::Ok(());
+}
+
+/// Refuses a dropout whose `training_mode`, operand `index`, the build does not
+/// know to be false.
+internal fn infers(decomposed: &Decomposed, index: i32) -> Result<(), String> {
+    if decomposed.node.has_operand(index)
+        && !decomposed.known[index] matches { Some(k) && k.elements matches { Bools(v) && !v.contains(&true) } } {
+        return Result::Err(
+            `${decomposed.node.site()}: training_mode is not known false at build time, and training draws random numbers`,
+        );
     }
     return Result::Ok(());
 }

@@ -1,0 +1,232 @@
+//! onnxruntime's activations fused with the bias before them, the product they
+//! gate or the residual after them, as `ContribOperators.md` defines each. Each
+//! computes in f32 and rounds where its definition rounds.
+
+use { OnnxOp } from "../onnx_op.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody } from "./body.wado";
+use { infers } from "./elementwise.wado";
+
+/// `BiasAdd`: "Add input with bias, then add residual inputs."
+internal fn bias_add(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    decomposed.ranked(0, 3)?;
+    decomposed.spans(1, 0, [2])?;
+    decomposed.shaped_as(2, 0)?;
+    body.computes_in(ElementKind::F32);
+    let sum = body.folded(_::Add, [
+        body.cast(node.inputs[0]),
+        body.cast(node.inputs[1]),
+        body.cast(node.inputs[2]),
+    ]);
+    body.output(body.binary(_::CastLike, &sum, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `BiasDropout` and `BitmaskBiasDropout`, "Dropout(data + bias, ratio) +
+/// residual", and `BitmaskDropout`, none of which drops anything in inference.
+/// Its mask is then all ones, which the bitmask ones pack in a uint32.
+internal fn fused_dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let biased = node.op != OnnxOp::ComMicrosoftBitmaskDropout;
+    // A seed only draws the numbers training reads.
+    decomposed.attr("seed");
+    infers(decomposed, if biased { 4 } else { 2 })?;
+    if node.has_output(1) {
+        if node.op != OnnxOp::ComMicrosoftBiasDropout {
+            return Result::Err(`${node.site()}: its mask, which packs bits in a uint32, is not compiled`);
+        }
+        body.output_to(_::Expand, [
+            body.truth(true),
+            body.unary(_::Shape, &given),
+        ], node.outputs[1]);
+    }
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+    if !biased {
+        body.output(given, &node);
+        return Result::Ok(());
+    }
+    // "a vector with the same shape as last dim of data OR same shape with data".
+    if decomposed.extents_of(1)?.len() == 1 {
+        decomposed.spans(1, 0, [decomposed.extents_of(0)?.len() - 1])?;
+    } else {
+        decomposed.shaped_as(1, 0)?;
+    }
+    body.computes_in(ElementKind::F32);
+    let mut sum = body.binary(_::Add, &body.cast(given), &body.cast(node.inputs[1]));
+    if node.has_operand(2) {
+        decomposed.shaped_as(2, 0)?;
+        sum = body.binary(_::Add, &sum, &body.cast(node.inputs[2]));
+    }
+    body.output(body.binary(_::CastLike, &sum, &given), &node);
+    return Result::Ok(());
+}
+
+/// `BiasSoftmax`: "Y = softmax(scores + bias)) with simple broadcast on bias",
+/// over all the "dimensions axis or higher" at once.
+internal fn bias_softmax(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let rank = decomposed.extents_of(0)?.len();
+    let axis = decomposed.axis_attr("axis", rank)?;
+    let shape = decomposed.extents_of(1)?;
+    let missing = rank - shape.len();
+    if shape.len() < rank - axis || missing < 0 {
+        return Result::Err(
+            `${node.site()}: ${node.inputs[1]} of rank ${shape.len()} is no bias of ${given} from axis ${axis}`,
+        );
+    }
+    // "true if broadcast bias across input for dimensions broadcast_axis to
+    // axis-1, otherwise broadcast bias across input for dimensions 0 to
+    // broadcast_axis - 1".
+    let absent = if decomposed.int_attr("is_inner_broadcast")? != 0 { axis - missing } else { 0 };
+    let mut own: List<i64> = [];
+    for let position of 0..<rank {
+        if absent <= position < absent + missing {
+            own.push(position as i64);
+            continue;
+        }
+        let at = if position < absent { position } else { position - missing };
+        // Only the axes before `axis` are broadcast.
+        if position >= axis || !shape[at].is_one() {
+            decomposed.fitted([1, at], [0, position], _::Equal)?;
+        }
+    }
+    body.computes_in(ElementKind::F32);
+    let mut bias = body.cast(node.inputs[1]);
+    if missing > 0 {
+        bias = body.binary(_::Unsqueeze, &bias, &body.ints(own));
+    }
+    let scores = body.binary(_::Add, &body.cast(given), &bias);
+    body.output(body.binary(_::CastLike, &body.softmax_from(&scores, axis, rank), &given), &node);
+    return Result::Ok(());
+}
+
+/// `BiasSplitGelu`: "after adding bias, hidden state is sliced into two tensors
+/// of same size, then left tensor multiplies the Gelu activation result of
+/// right tensor."
+internal fn bias_split_gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    decomposed.ranked(0, 3)?;
+    decomposed.spans(1, 0, [2])?;
+    body.computes_in(ElementKind::F32);
+    let [left, right] = body.halved(&body.binary(_::Add, &body.cast(given), &body.cast(node.inputs[1])));
+    let y = body.binary(_::Mul, &left, &body.gelu(&right));
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
+
+/// `GemmFastGelu`: "a fusion of MatMul and FastGelu", whose bias is added
+/// between them.
+internal fn gemm_fast_gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    body.computes_in(ElementKind::F32);
+    let mut x = body.binary(_::MatMul, &body.cast(given), &body.cast(node.inputs[1]));
+    if node.has_operand(2) {
+        decomposed.spans(2, 1, [decomposed.extents_of(1)?.len() - 1])?;
+        x = body.binary(_::Add, &x, &body.cast(node.inputs[2]));
+    }
+    body.output(body.binary(_::CastLike, &body.fast_gelu(&x), &given), &node);
+    return Result::Ok(());
+}
+
+/// onnxruntime's `SwiGLU`, a `Gating` applied to two operands or to the halves of
+/// one: "`gate` carries both halves of one `[.., 2 * inter]` projection -- gate
+/// first, then up".
+internal fn contrib_swiglu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let rounds = decomposed.int_attr("round_activation")? != 0;
+    let gating = Gating::asked(decomposed)?;
+    body.computes_in(ElementKind::F32);
+    let halves = if node.has_operand(1) {
+        decomposed.shaped_as(1, 0)?;
+        [
+            body.cast(given),
+            body.cast(node.inputs[1]),
+        ];
+    } else {
+        body.halved(&body.cast(given));
+    };
+    let y = gating.applied(body, halves, if rounds { Option::Some(given) } else { null });
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
+
+/// `RouterGateUpProj`: "One GEMM Y = X * W, with N = router_size + 2 * inter, is
+/// split into the router logits Y[.., :router_size] and the gate/up halves",
+/// through a `SwiGLU` "computed on the T-rounded gate and up values".
+internal fn router_gate_up_proj(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let given = node.inputs[0];
+    let activation = decomposed.string_attr("activation")?;
+    if activation != "swiglu" {
+        return Result::Err(`${site}: activation ${activation} is not swiglu, the only one defined`);
+    }
+    let gating = Gating::asked(decomposed)?;
+    decomposed.ranked(1, 2)?;
+    let columns = decomposed.known_extent(1, 1)?;
+    let router = decomposed.int_attr("router_size")?;
+    if !(0 <= router <= columns) || (columns - router) % 2 != 0 {
+        return Result::Err(`${site}: ${columns} columns are not ${router} of a router and two halves`);
+    }
+    body.computes_in(ElementKind::F32);
+    let product = body.binary(_::MatMul, &body.cast(given), &body.cast(node.inputs[1]));
+    let rounded = body.binary(_::CastLike, &product, &given);
+    if node.has_output(0) {
+        body.output_to(_::Identity, [body.sliced(&rounded, -1, 0, router)], node.outputs[0]);
+    }
+    if node.has_output(1) {
+        let halves = body.halved(&body.cast(body.sliced(&rounded, -1, router, columns)));
+        body.output_to(_::CastLike, [gating.applied(body, halves, null), given], node.outputs[1]);
+    }
+    return Result::Ok(());
+}
+
+/// The attributes of a `SwiGLU`: "limit", "activation_alpha" and
+/// "activation_beta".
+struct Gating {
+    limit: f32,
+    alpha: f32,
+    beta: f32,
+}
+
+impl Gating {
+    fn asked(decomposed: &mut Decomposed) -> Result<Gating, String> {
+        return Result::Ok(Gating {
+            limit: decomposed.float_attr("limit")?,
+            alpha: decomposed.float_attr("activation_alpha")?,
+            beta: decomposed.float_attr("activation_beta")?,
+        });
+    }
+
+    /// "G * Sigmoid(activation_alpha * G) * (L + activation_beta)" of the gate
+    /// and the up half, "G = clamp(gate, max=limit)" and "L = clamp(up,
+    /// min=-limit, max=limit)" where the limit is positive. The activation of
+    /// `G` is rounded to the element of `rounded` first, where the node asks for
+    /// that. The definition widens a gate far below 0 to a double, for a tail
+    /// smaller than 1e-35.
+    fn applied(&self, body: &mut FunctionBody, halves: [String, String], rounded: Option<String>) -> String {
+        let [mut gate, mut up] = halves;
+        if self.limit > 0.0 {
+            let most = body.constant(self.limit);
+            gate = body.binary(_::Min, &gate, &most);
+            up = body.binary(_::Max, &body.binary(_::Min, &up, &most), &body.constant(-self.limit));
+        }
+        let mut activated = body.swish(&gate, self.alpha);
+        if let Some(like) = rounded {
+            activated = body.cast(body.binary(_::CastLike, &activated, &like));
+        }
+        // "A zero value leaves it unchanged, including a negative zero."
+        if self.beta != 0.0 {
+            up = body.binary(_::Add, &up, &body.constant(self.beta));
+        }
+        return body.binary(_::Mul, &activated, &up);
+    }
+}
