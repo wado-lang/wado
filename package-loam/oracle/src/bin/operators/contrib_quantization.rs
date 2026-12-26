@@ -134,7 +134,7 @@ fn activations(add: &mut impl FnMut(&str, Spec)) {
 
 /// Int8s of at most 60 in magnitude, two of whose products by a uint8 fit the 16
 /// bits onnxruntime adds them in on x86 without VNNI.
-fn small(dims: &[i64]) -> T {
+pub(super) fn small(dims: &[i64]) -> T {
     let values: Vec<i64> = (0..count(dims) as i64)
         .map(|k| (k * 37 + 11) % 121 - 60)
         .collect();

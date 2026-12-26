@@ -2,6 +2,7 @@
 
 use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, INT32, UINT8, node};
 
+use super::contrib_quantization::small as small_bytes;
 use super::quantization::{below_half, byte, over, scale};
 use super::{
     Oracle, Spec, T, count, f, float, floats, halves, i, int64, integers, ints, named, one,
@@ -150,13 +151,11 @@ fn projected(add: &mut impl FnMut(&str, Spec)) {
     );
 }
 
-/// `QAttention` of 2 heads, 2 batches and 3 tokens. Its bytes are few enough for
-/// the 16 bits onnxruntime adds two products of them in.
+/// `QAttention` of 2 heads, 2 batches and 3 tokens.
 fn quantized(add: &mut impl FnMut(&str, Spec)) {
     let of = |rest: &[(&str, T)], scale_of_weight: T, attrs: &[(&str, Attr)]| {
-        let weight: Vec<i64> = (0..48).map(|k| (k * 37 + 11) % 121 - 60).collect();
         let first = [
-            ("B", integers(INT8, &[4, 12], &weight)),
+            ("B", small_bytes(&[4, 12])),
             ("D", small(&[12])),
             ("SA", scale(0.0066)),
             ("SB", scale_of_weight),
