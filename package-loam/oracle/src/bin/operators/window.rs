@@ -1,11 +1,11 @@
 //! The cases of the operators that slide a window over the spatial axes, or undo
 //! one that slid over them.
 
-use loam_oracle::model::Attr;
+use loam_oracle::model::{Attr, node};
 
 use super::{
-    Elements, Named, Spec, Values, float, floats, i, int64, ints, one, only_operand, operand,
-    over_halves, s,
+    Elements, Named, Oracle, Spec, Values, float, floats, i, int64, ints, named, one, only_operand,
+    operand, over_halves, s,
 };
 
 /// A pool by 2 over 5 by 5 with `auto_pad = VALID` and `ceil_mode`: its extents are
@@ -74,6 +74,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     transposed(add);
     deformed(add);
     images(add);
+    causal(add);
 }
 
 /// `op` over an input of `dims`.
@@ -371,5 +372,93 @@ fn images(add: &mut impl FnMut(&str, Spec)) {
         unpooled([6, 8, 16, 18], &["A", "I", "S"])
             .inits(&[("S", int64(&[4], &[1, 1, 5, 5]))])
             .exact(unpool_exact),
+    );
+}
+
+/// `CausalConvWithState`, which onnxruntime does not run: the convolution of
+/// the past joined to the input, 2 channels each by its own kernel.
+fn causal(add: &mut impl FnMut(&str, Spec)) {
+    // `sizes`: the input's length, the kernel's and the dilation.
+    let causal = |sizes: [i64; 3], past: bool, silu: bool, state: bool| {
+        let [length, kernel, dilation] = sizes;
+        let history = [2, 2, (kernel - 1) * dilation];
+        let mut inputs = vec![
+            ("A", float(&[2, 2, length])),
+            ("W", float(&[2, 1, kernel])),
+            ("B", float(&[2])),
+        ];
+        let mut inits = vec![
+            ("F", int64(&[1], &[length])),
+            ("L", int64(&[1], &[length + history[2]])),
+            ("X", int64(&[1], &[2])),
+        ];
+        if past {
+            inputs.push(("P", float(&history)));
+        } else {
+            let count =
+                usize::try_from(history.iter().product::<i64>()).expect("a size is positive");
+            inits.push(("P", floats(&history, &vec![0.0; count])));
+        }
+        let joined = node("Concat", &["P", "A"], &["J"], &[("axis", i(2))]);
+        let nodes = if state {
+            vec![joined, node("Slice", &["J", "F", "L", "X"], &["Y"], &[])]
+        } else {
+            let spaced = [("group", i(2)), ("dilations", ints(&[dilation]))];
+            let convolved = |y: &str| node("Conv", &["J", "W", "B"], &[y], &spaced);
+            if silu {
+                vec![
+                    joined,
+                    convolved("Z"),
+                    node("Sigmoid", &["Z"], &["G"], &[]),
+                    node("Mul", &["Z", "G"], &["Y"], &[]),
+                ]
+            } else {
+                vec![joined, convolved("Y")]
+            }
+        };
+        let activation = s(if silu { "silu" } else { "none" });
+        // Version 27 has no `dilation`.
+        let mut attrs = vec![("activation", activation)];
+        if dilation != 1 {
+            attrs.push(("dilation", i(dilation)));
+        }
+        let mut spec = Spec::new(
+            &inputs,
+            vec![node(
+                "CausalConvWithState",
+                &["A", "W", "B", if past { "P" } else { "" }],
+                if state { &["Z", "Y"] } else { &["Y", "S"] },
+                &attrs,
+            )],
+        )
+        .opset(if dilation == 1 { 27 } else { 29 });
+        spec.oracle = Some(Oracle {
+            inits: Some(named(&inits)),
+            nodes: Some(nodes),
+            opset: Some(13),
+            ..Oracle::default()
+        });
+        spec
+    };
+    add(
+        "CausalConvWithState",
+        causal([6, 3, 1], false, false, false),
+    );
+    add(
+        "CausalConvWithStateSilu",
+        causal([5, 3, 2], true, true, false),
+    );
+    add(
+        "CausalConvWithStateNext",
+        causal([6, 3, 1], true, false, true),
+    );
+    // Fewer samples than the state holds.
+    add(
+        "CausalConvWithStateShort",
+        causal([2, 3, 2], false, false, true),
+    );
+    add(
+        "CausalConvWithStateEmpty",
+        causal([4, 1, 1], false, false, true),
     );
 }

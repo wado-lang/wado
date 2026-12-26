@@ -24,6 +24,7 @@
 )]
 
 mod algebra;
+mod attention;
 mod image;
 mod indexing;
 mod layout;
@@ -227,7 +228,9 @@ fn wgsl_admits(node: &Node) -> Option<f32> {
         "Gelu" if matches!(node.attr("approximate"), Some(Attr::Str(a)) if a == "tanh") => {
             Some(5e-5)
         }
-        "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => Some(5e-5),
+        "Attention" | "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => {
+            Some(5e-5)
+        }
         _ => None,
     }
 }
@@ -1435,6 +1438,7 @@ fn families() -> Vec<Family> {
             arithmetic(&mut add);
             activations(&mut add);
         }),
+        Family::new("attention", |mut add| attention::cases(&mut add)),
         Family::new("core", |mut add| core(&mut add)),
         Family::new("image", |mut add| {
             image::cases(&mut add);

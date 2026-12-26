@@ -193,3 +193,14 @@ test "DeformConv reads each element where its offset moves it" {
     agrees_on_cpu::<cases::DeformConvMaskCase>();
     agrees_on_cpu::<cases::DeformConvGroupedCase>();
 }
+
+test "CausalConvWithState convolves the past and the input" {
+    agrees_on_cpu::<cases::CausalConvWithStateCase>();
+    agrees_on_cpu::<cases::CausalConvWithStateSiluCase>();
+}
+
+test "CausalConvWithState hands on its last samples" {
+    agrees_on_cpu::<cases::CausalConvWithStateNextCase>();
+    agrees_on_cpu::<cases::CausalConvWithStateShortCase>();
+    agrees_on_cpu::<cases::CausalConvWithStateEmptyCase>();
+}

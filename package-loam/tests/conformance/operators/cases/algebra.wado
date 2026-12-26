@@ -1609,3 +1609,85 @@ impl OperatorCase for SoftmaxCrossEntropyLossLogProbCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use GroupedMatMulGraph from "../GroupedMatMul.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GroupedMatMulCase {
+}
+
+impl OperatorCase for GroupedMatMulCase {
+    fn oracle() -> String {
+        return #include_str("../GroupedMatMul.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GroupedMatMulGraph::Model::new(GroupedMatMulGraph::Params::embedded(backend));
+        return Computed::floats(GroupedMatMulGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GroupedMatMulGraph::Params::embedded(cpu);
+        let output = GroupedMatMulGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GroupedMatMulTransposedGraph from "../GroupedMatMulTransposed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GroupedMatMulTransposedCase {
+}
+
+impl OperatorCase for GroupedMatMulTransposedCase {
+    fn oracle() -> String {
+        return #include_str("../GroupedMatMulTransposed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GroupedMatMulTransposedGraph::Model::new(
+            GroupedMatMulTransposedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(GroupedMatMulTransposedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GroupedMatMulTransposedGraph::Params::embedded(cpu);
+        let output = GroupedMatMulTransposedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
