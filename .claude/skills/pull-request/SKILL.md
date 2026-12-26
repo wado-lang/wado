@@ -64,16 +64,16 @@ to the description.
 
 ## Description
 
-Open with the outcome, in a paragraph a reader can stop after: what holds once
-this is merged, and what it is worth. Mechanism comes after, under headings.
+Write about the value the branch creates, and nothing about the trial and error
+of the session that made it.
 
-The outcome of a change made for speed, size or memory is the measurement before
-and after it, and the opening paragraph gives both.
+Open with that value, in a paragraph a reader can stop after: what is better
+once this is merged, and by how much. `main` before and after the branch is what
+shows it, so compare the two. Mechanism comes after, under headings.
 
-The rest of the description is a doc, so it states what the merged tree is, not
-how the branch got there; the commit history holds that. A count given as a
-delta is such history too. Read each sentence back and ask whether it works for
-someone who sees only the merged tree. If it needs the old state, cut it.
+What the session tried, dropped, got wrong or changed in review is not in the
+branch's value, and the commit history holds it. Cut each sentence that only
+someone who followed the session would miss.
 
 If the branch obviously closes a known issue, add a closing keyword
 (`Closes #N`). Do not go looking for one to attach.
@@ -95,7 +95,8 @@ edit nothing until this review is posted in the chat:
    from it: what gets better, for whom, and by how much. If the answer needs
    the description or the diff, rewrite the title and answer again.
 2. The same for the description's first sentence.
-3. The sentences cut because a reader would skip them.
+3. The sentences cut because they tell the session's story, or because a reader
+   would skip them.
 
 ## Just before opening
 
