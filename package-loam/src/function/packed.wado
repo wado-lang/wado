@@ -259,8 +259,6 @@ internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionB
     let node = decomposed.node;
     let site = node.site();
     for let [name, off] of [
-        ["delta_offset", 0],
-        ["group_size", 1],
         ["state_slice_offset", 0],
         ["state_update_capacity", 0],
     ] as List<[String, i64]> {
@@ -268,8 +266,10 @@ internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionB
             return Result::Err(`${site}: ${name} is not compiled`);
         }
     }
-    // It lays out deltas, which are refused below.
-    decomposed.attr("delta_layout");
+    // They lay out and place deltas, which are refused below.
+    for let name of ["delta_layout", "delta_offset", "group_size"] as List<String> {
+        decomposed.attr(name);
+    }
     for let [index, name] of [
         [5, "capture_count"],
         [6, "kernel_delta"],

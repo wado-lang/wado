@@ -115,6 +115,10 @@ beside the roadmap and holds no item up.
      defaults the documentation does not state.
    - `MoE`, without a sparse mixer. It runs every expert on every token, so a
      token pays for the experts it does not pick, which `QMoE` skips.
+   - `PackedSparseAttentionIndexerMerge` compares every two indices of a row to
+     find a repeat, and with `append_indices` every one of a query with every
+     one of its base, so its memory grows with the product of the two widths.
+   - `PackedMultiHeadAttention`, without a bias beside a packed query.
    - `GemmFloat8`, only of floats, since no tensor of Loam holds a float 8, with
      its `dtype` given, and without its `GELU`: the documentation says neither
      what an absent `dtype` means nor which of the two forms that is.

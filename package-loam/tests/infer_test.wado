@@ -3216,6 +3216,41 @@ test "a PackedSparseAttentionIndexerMerge takes the operands of its policy" {
     assert policy matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: policy_mode append is neither append_range nor append_indices") }, `${policy:?}`;
 }
 
+test "a PackedSparseAttentionIndexerMerge holds no product of its widths for each query" {
+    let graph = read(
+        `g (int32[1, 2048] X, int32[1] N, int32[64] M, int32[64] S, int32[64] T) => (int32[64, 4096] Y) {
+            Y, K, E = com.microsoft.PackedSparseAttentionIndexerMerge <max_output_entries = 4096, policy_mode = "append_range"> (X, N, M, S, T)
+        }`,
+    ).unwrap();
+    let mut greatest: i64 = 0;
+    for let [_, shape] of infer(graph).unwrap().checked.shapes.entries() {
+        let elements = shape.axes
+            .into_iter()
+            .map(|a| a.extent.poly().as_constant().unwrap())
+            .fold(
+                1 as i64,
+                &|all, n| all * n,
+            );
+        greatest = i64::max(greatest, elements);
+    }
+    // Every two of the one cached row.
+    assert greatest == 2048 * 2048;
+}
+
+test "a VarlenCausalConvWithState ignores how deltas lie where it has none" {
+    let y = y_axes(
+        `g (float[7, 4] X, float[4, 1, 3] W, int32[3] C, float[2, 4, 2] P) => (float[?, ?] Y) {
+            Y, S = com.microsoft.VarlenCausalConvWithState <group_size = 2, delta_offset = 1> (X, W, C, "", P)
+        }`,
+    );
+    assert y matches { Ok(_) }, `${y:?}`;
+}
+
+test "an Rfft takes each attribute's one value where it is left out" {
+    let y = y_axes(`g (float[2, 6] X) => (float[2, 4, 2] Y) { Y = com.microsoft.Rfft (X) }`);
+    assert y matches { Ok(_) }, `${y:?}`;
+}
+
 test "a ConvStateReplay takes allocations and metadata the run holds" {
     let y = y_axes(
         `g (float[S] X, float[C] K, float[D] T, int64[8] M) => (float[?] Y) { Y = com.microsoft.ConvStateReplay (X, K, T, M) }`,
