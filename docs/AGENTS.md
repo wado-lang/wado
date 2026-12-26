@@ -55,6 +55,29 @@ Once a design settles, its rules move to the specification, and the WEP stops
 being where a reader looks a rule up. Where a WEP and the specification
 disagree, the specification holds.
 
+### Rules as Functions
+
+A rule whose cases combine is decided by writing it in Wado, as a pure function
+in `rules/{name}.wado`. The WEP says why the rule is so, states it in a
+sentence, and links the function for its cases.
+
+- The function answers for the rule the language should have, never for what the
+  compiler does. It keeps to plain Wado, since a compiler bug would bend the
+  rule as well.
+- Tests beside it hold an example of each case. A property the WEP claims is
+  tested over every small input, not over chosen ones.
+- `rules/{name}_test.wado` holds the compiler to the function, once the compiler
+  accepts the syntax the rule needs. It generates every call its tables make and
+  puts them in as few `core:eval` programs as it can, because each one is a
+  compile. Where the compiler differs is recorded in a file beside it, which the
+  roadmap empties.
+- Compare a rule with the compiler where hand-written fixtures would miss
+  combinations and the answer is short: accepted, refused, or which one. Syntax
+  and a single API stay with prose and fixtures.
+- A property over unbounded input is a proof's, in `lean/`.
+
+### Who Decides
+
 Adding or changing a language feature is the human's call, to adopt and to
 refuse alike. Propose it and wait. Recording a feature that already exists is
 not that call, whoever wrote it.

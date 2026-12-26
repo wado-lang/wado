@@ -216,8 +216,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-unidiff/` — reads a unified diff, such as `git diff` prints: what each line is, the files it touches, and the lines it adds or replaces.
 - `package-cm-catalog/` — a catalog of Wasm Component Model modules for demo and testing purposes.
 - `lean/` — Lean 4 models of what parts of Wado must do, and proofs about them; first `core:deflate`, judged by a decoder written from the RFCs.
-- `rules/` — rules a WEP decides, as Wado functions. Each has a test that asks the compiler the same questions and records where it differs. `wado test rules` runs them.
-- `souther/` — models of the rules Wado's specification should have, not of what the compiler does, in [Souther](https://souther-lang.org/), whose compiler reports the cases a model's examples miss. Run it there with `mise exec -- souther examples <file>`.
+- `rules/` — rules a WEP decides, as Wado functions, and tests that hold the compiler to them. `wado test rules` runs them, and `docs/AGENTS.md` § Rules as Functions says how to write one.
 - `vendor/` — reference specs and runtimes, as git submodules; the `vendor-submodules` skill locates and syncs them.
 
 ## Related Repositories

@@ -1,0 +1,457 @@
+//! What a method name means at a call, and which impl then runs.
+//!
+//! This is the rule [WEP: A Type's Methods](../docs/wep-2026-12-26-type-methods.md)
+//! decides, as functions. Two questions are asked in turn:
+//!
+//! 1. [`resolve_name`]: which method does the name mean?
+//! 2. [`select_impl`]: which impl of a trait runs?
+//!
+//! `x.m()` asks the first, and then the second where the name means a trait's
+//! method. `x.Trait::m()`, an operator and a bound name the trait already, so
+//! they ask the second alone. Neither asks where the call is written.
+//!
+//! A link is how far a type is along the newtype chain. 0 is the receiver's own
+//! type, and 1 is the type it is a newtype over.
+
+/// An impl that applies to the receiver at `link`: its target reaches the type
+/// there, and that type meets its bounds.
+pub struct Impl {
+    pub name: String,
+    /// The trait at one argument list, which `argument_selection.wado` settles
+    /// once the name means the trait.
+    pub trait_name: String,
+    pub link: i32,
+    /// The types the target reaches, bounds left out. `Box<i32>` reaches one
+    /// type, `Box<T>` every box, and `T` every type. An impl that writes the
+    /// trait's argument is narrower than one that leaves it open, so a type of
+    /// such a trait stands here with its list, as `Tag: Add<String>`.
+    pub target: List<String>,
+}
+
+pub enum Comparison {
+    Narrower,
+    Wider,
+    Same,
+    NotNested,
+}
+
+fn within(a: &List<String>, b: &List<String>) -> bool {
+    return a.into_iter().all(|x| b.contains(x));
+}
+
+pub fn compare_targets(a: &List<String>, b: &List<String>) -> Comparison {
+    return match [
+        within(a, b),
+        within(b, a),
+    ] {
+        [true, true] => Comparison::Same,
+        [true, false] => Comparison::Narrower,
+        [false, true] => Comparison::Wider,
+        [false, false] => Comparison::NotNested,
+    };
+}
+
+pub variant ImplChoice {
+    /// The impl that runs, by name.
+    Runs(String),
+    NoImpl,
+    /// The impls at the nearest link, by name and in order.
+    Ambiguous(List<String>),
+}
+
+/// The impl at the nearest link. At one link the narrowest target runs, and the
+/// call is ambiguous when no target is narrower than all the others.
+pub fn select_impl(trait_name: &String, impls: &List<Impl>) -> ImplChoice {
+    let mut nearest: List<Impl> = [];
+    for let candidate of *impls {
+        if candidate.trait_name != *trait_name {
+            continue;
+        }
+        if !nearest.is_empty() && candidate.link < nearest[0].link {
+            nearest = [];
+        }
+        if nearest.is_empty() || candidate.link == nearest[0].link {
+            nearest.push(candidate);
+        }
+    }
+    if nearest.is_empty() {
+        return ImplChoice::NoImpl;
+    }
+    for let a of nearest {
+        let mut beaten = 0;
+        for let b of nearest {
+            if compare_targets(&a.target, &b.target) == Comparison::Narrower {
+                beaten += 1;
+            }
+        }
+        if beaten == nearest.len() - 1 {
+            return ImplChoice::Runs(a.name);
+        }
+    }
+    let mut names: List<String> = [];
+    for let candidate of nearest {
+        names.push(candidate.name);
+    }
+    names.sort();
+    return ImplChoice::Ambiguous(names);
+}
+
+/// What gives a type a method. An impl with no visibility gives none.
+pub variant Source {
+    Inherent,
+    /// An impl of this trait with a visibility.
+    Given(String),
+    /// An impl of this trait the compiler derives.
+    Derived(String),
+}
+
+/// A method of the called name that the type at `link` has.
+pub struct Method {
+    pub source: Source,
+    pub link: i32,
+    /// Whether the call may use it. The visibility is the method's or the
+    /// impl's, never the trait's. A derived one is visible wherever the type is.
+    pub visible: bool,
+}
+
+/// Whether two written methods share a name on one type, which is an error where
+/// the type is defined. Two impls of one trait are one method.
+pub fn clash(a: &Method, b: &Method) -> bool {
+    if a.link != b.link {
+        return false;
+    }
+    return match [a.source, b.source] {
+        [_::Inherent, Given(_)] | [Given(_), _::Inherent] => true,
+        [Given(one), Given(other)] => one != other,
+        _ => false,
+    };
+}
+
+pub fn distinct(methods: &List<Method>) -> bool {
+    for let a of *methods {
+        for let b of *methods {
+            if clash(&a, &b) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+pub variant Meaning {
+    /// The inherent method at this link.
+    OwnMethod(i32),
+    /// A method of this trait.
+    TraitMethod(String),
+    /// The method at this link, which the call may not use.
+    NotVisible(i32),
+    NoMethod,
+}
+
+fn is_derived(method: &Method) -> bool {
+    return method.source matches { Derived(_) };
+}
+
+/// Whether `a` answers for the name where `b` stands too: the nearer link, then
+/// a written method, then a visible one. The last tells apart only two impls of
+/// one trait.
+fn answers_before(a: &Method, b: &Method) -> bool {
+    if a.link != b.link {
+        return a.link < b.link;
+    }
+    if is_derived(a) != is_derived(b) {
+        return is_derived(b);
+    }
+    return a.visible && !b.visible;
+}
+
+/// A method the call may not use still takes the name, so visibility decides
+/// whether a call is allowed and never what it means.
+pub fn resolve_name(methods: &List<Method>) -> Meaning
+    contract distinct(methods)
+{
+    if methods.is_empty() {
+        return Meaning::NoMethod;
+    }
+    let mut found = methods[0];
+    for let method of *methods {
+        if answers_before(&method, &found) {
+            found = method;
+        }
+    }
+    if !found.visible {
+        return Meaning::NotVisible(found.link);
+    }
+    return match found.source {
+        Given(name) | Derived(name) => Meaning::TraitMethod(name),
+        _ => Meaning::OwnMethod(found.link),
+    };
+}
+
+pub variant Call {
+    /// The name settles the call, or refuses it.
+    Named(Meaning),
+    /// The name means a trait's method.
+    Of(ImplChoice),
+}
+
+/// What `x.m()` does. The impl that runs is chosen among them all, whether each
+/// gives a method or not. So `x.m()` runs what `x.Trait::m()` runs once the name
+/// means `Trait`.
+pub fn method_call(methods: &List<Method>, impls: &List<Impl>) -> Call {
+    let meaning = resolve_name(methods);
+    if let TraitMethod(name) = meaning {
+        return Call::Of(select_impl(&name, impls));
+    }
+    return Call::Named(meaning);
+}
+
+// The receivers the tests call on. `UserId` is a newtype over `Box<i32>`, so
+// link 0 is `UserId` and link 1 is `Box<i32>`.
+
+global ONE_BOX: List<String> = ["Box<i32>"];
+global EVERY_BOX: List<String> = ["Box<i32>", "Box<String>"];
+global INT_FIRST: List<String> = ["[i32, i32]", "[i32, String]"];
+global INT_LAST: List<String> = ["[i32, i32]", "[String, i32]"];
+global EVERY_TUPLE: List<String> = ["[i32, i32]", "[i32, String]", "[String, i32]"];
+global EVERY_TYPE: List<String> = ["UserId", "Box<i32>", "Box<String>", "[i32, i32]", "[i32, String]", "[String, i32]"];
+
+fn on(name: String, link: i32, target: List<String>) -> Impl {
+    return Impl { name, trait_name: "Tag", link, target };
+}
+
+fn own(link: i32, visible: bool = true) -> Method {
+    return Method { source: Source::Inherent, link, visible };
+}
+
+fn given(name: String, link: i32, visible: bool = true) -> Method {
+    return Method { source: Source::Given(name), link, visible };
+}
+
+fn derived(name: String, link: i32) -> Method {
+    return Method { source: Source::Derived(name), link, visible: true };
+}
+
+fn chosen(impls: List<Impl>) -> ImplChoice {
+    return select_impl(&"Tag", &impls);
+}
+
+test "a target is narrower when it reaches fewer types and no other" {
+    assert compare_targets(&ONE_BOX, &EVERY_BOX) == Comparison::Narrower;
+    assert compare_targets(&EVERY_TYPE, &EVERY_BOX) == Comparison::Wider;
+    assert compare_targets(&EVERY_TYPE, &EVERY_TYPE) == Comparison::Same;
+    assert compare_targets(&EVERY_BOX, &EVERY_TUPLE) == Comparison::NotNested;
+}
+
+test "the narrowest impl at the nearest link runs" {
+    let show = on("T: Show", 0, EVERY_TYPE);
+    let every_tuple = on("[..T]", 0, EVERY_TUPLE);
+    let int_first = on("[i32, T]", 0, INT_FIRST);
+    let one_box = on("Box<i32>", 0, ONE_BOX);
+    assert chosen([]) == ImplChoice::NoImpl;
+    assert chosen([on("Box<T>", 0, EVERY_BOX), one_box]) == ImplChoice::Runs("Box<i32>");
+    assert chosen([show, every_tuple]) == ImplChoice::Runs("[..T]");
+    assert chosen([int_first, every_tuple]) == ImplChoice::Runs("[i32, T]");
+    assert chosen([on("base", 1, ONE_BOX), show]) == ImplChoice::Runs("T: Show");
+    let other = Impl { name: "Show for Box<i32>", trait_name: "Show", link: 0, target: ONE_BOX };
+    assert chosen([other, on("Box<T>", 1, EVERY_BOX)]) == ImplChoice::Runs("Box<T>");
+}
+
+test "no impl runs where no target is the narrowest" {
+    let limit = on("T: Limit", 0, EVERY_TYPE);
+    let show = on("T: Show", 0, EVERY_TYPE);
+    assert chosen([limit, show]) == ImplChoice::Ambiguous(["T: Limit", "T: Show"]);
+    assert chosen([on("T", 0, EVERY_TYPE), show]) == ImplChoice::Ambiguous(["T", "T: Show"]);
+    assert chosen([
+        on("[T, i32]", 0, INT_LAST),
+        on("[i32, T]", 0, INT_FIRST),
+    ]) == ImplChoice::Ambiguous(["[T, i32]", "[i32, T]"]);
+    assert chosen([limit, show, on("Box<i32>", 0, ONE_BOX)]) == ImplChoice::Runs("Box<i32>");
+}
+
+test "an impl that writes the trait's argument is narrower than one that leaves it open" {
+    let written = on("Add<String>", 0, ["Tag: Add<String>"]);
+    let open = on("Add<T>", 0, ["Tag: Add<String>", "Tag: Add<i32>"]);
+    assert chosen([open, written]) == ImplChoice::Runs("Add<String>");
+}
+
+test "two written methods of one name on one type clash" {
+    assert distinct(&[]);
+    assert !distinct(&[
+        own(0, false),
+        given("Tag", 0),
+        derived("Hash", 0),
+    ]);
+    assert !distinct(&[
+        given("Tag", 0),
+        given("Show", 0, false),
+    ]);
+    assert distinct(&[
+        given("Tag", 0),
+        given("Tag", 0),
+    ]);
+    assert distinct(&[
+        own(0),
+        own(1),
+    ]);
+    assert distinct(&[
+        derived("Hash", 0),
+        own(0),
+    ]);
+    assert distinct(&[
+        given("Tag", 0),
+        derived("Hash", 0),
+    ]);
+}
+
+test "a name means the nearest method, a written one before a derived one" {
+    assert resolve_name(&[]) == Meaning::NoMethod;
+    assert resolve_name(&[
+        own(1),
+        given("Tag", 0),
+        own(2),
+    ]) == Meaning::TraitMethod("Tag");
+    assert resolve_name(&[own(1)]) == Meaning::OwnMethod(1);
+    assert resolve_name(&[
+        derived("Hash", 0),
+        own(0),
+    ]) == Meaning::OwnMethod(0);
+    assert resolve_name(&[derived("Ord", 0)]) == Meaning::TraitMethod("Ord");
+}
+
+test "a method the call may not use still takes the name" {
+    assert resolve_name(&[
+        own(0, false),
+        own(1),
+    ]) == Meaning::NotVisible(0);
+    assert resolve_name(&[
+        derived("Hash", 0),
+        own(0, false),
+    ]) == Meaning::NotVisible(0);
+    assert resolve_name(&[given("Tag", 0, false)]) == Meaning::NotVisible(0);
+    assert resolve_name(&[
+        given("Tag", 0, false),
+        given("Tag", 0),
+    ]) == Meaning::TraitMethod("Tag");
+}
+
+test "a call asks for the impl once the name means a trait's method" {
+    let one_box = on("Box<i32>", 0, ONE_BOX);
+    let show = on("T: Show", 0, EVERY_TYPE);
+    assert method_call(&[given("Tag", 0)], &[on("Box<T>", 0, EVERY_BOX), one_box]) == Call::Of(ImplChoice::Runs(
+        "Box<i32>",
+    ));
+    assert method_call(&[given("Tag", 0, false)], &[one_box]) == Call::Named(Meaning::NotVisible(0));
+    // An impl with no visibility gives no method, and hides none.
+    assert method_call(&[], &[one_box]) == Call::Named(Meaning::NoMethod);
+    assert method_call(&[own(1)], &[show]) == Call::Named(Meaning::OwnMethod(1));
+    // The name comes from the base, and the impl from the newtype.
+    assert method_call(&[given("Tag", 1)], &[on("Box<i32>", 1, ONE_BOX), show]) == Call::Of(ImplChoice::Runs("T: Show"));
+}
+
+/// Every list of up to three of `pool`, repeats included.
+fn lists_of<T>(pool: &List<T>) -> List<List<T>> {
+    let mut lists: List<List<T>> = [[]];
+    let mut start = 0;
+    for let _ of 0..<3 {
+        let end = lists.len();
+        for let i of start..<end {
+            for let item of *pool {
+                let mut longer = lists[i];
+                longer.push(item);
+                lists.push(longer);
+            }
+        }
+        start = end;
+    }
+    return lists;
+}
+
+/// `list` with its first item last. With [`reversed`] it reaches every order of
+/// up to three items.
+fn rotated<T>(list: &List<T>) -> List<T> {
+    let mut items: List<T> = [];
+    for let i of 0..<list.len() {
+        items.push(list[(i + 1) % list.len()]);
+    }
+    return items;
+}
+
+fn reversed<T>(list: &List<T>) -> List<T> {
+    let mut items: List<T> = [];
+    for let i of 0..<list.len() {
+        items.push(list[list.len() - 1 - i]);
+    }
+    return items;
+}
+
+fn method_pool() -> List<Method> {
+    let mut pool: List<Method> = [];
+    for let link of 0..<2 {
+        pool.push(derived("Tag", link));
+        pool.push(derived("Show", link));
+        for let visible of [true, false] as List<bool> {
+            pool.push(own(link, visible));
+            pool.push(given("Tag", link, visible));
+            pool.push(given("Show", link, visible));
+        }
+    }
+    return pool;
+}
+
+/// Whether a type may have `methods`: none clash, and it has one inherent method
+/// and one derived method of a name at each link at most.
+fn may_stand(methods: &List<Method>) -> bool {
+    for let i of 0..<methods.len() {
+        for let j of 0..<i {
+            let same_kind = match [methods[i].source, methods[j].source] {
+                [_::Inherent, _::Inherent] | [Derived(_), Derived(_)] => true,
+                _ => false,
+            };
+            if same_kind && methods[i].link == methods[j].link {
+                return false;
+            }
+        }
+    }
+    return distinct(methods);
+}
+
+test "the order methods are written in decides nothing" {
+    for let methods of lists_of(&method_pool()) {
+        if !may_stand(&methods) {
+            continue;
+        }
+        let meaning = resolve_name(&methods);
+        assert resolve_name(&rotated(&methods)) == meaning;
+        assert resolve_name(&reversed(&methods)) == meaning;
+    }
+}
+
+test "visibility never changes what a name means" {
+    for let methods of lists_of(&method_pool()) {
+        if !may_stand(&methods) {
+            continue;
+        }
+        let mut open = methods;
+        for let i of 0..<open.len() {
+            open[i].visible = true;
+        }
+        let meaning = resolve_name(&methods);
+        assert meaning matches { NotVisible(_) } || meaning == resolve_name(&open);
+    }
+}
+
+test "the order impls are written in decides nothing" {
+    let targets = [ONE_BOX, EVERY_BOX, INT_FIRST, INT_LAST, EVERY_TUPLE, EVERY_TYPE] as List<List<String>>;
+    let mut pool: List<Impl> = [];
+    for let link of 0..<2 {
+        for let i of 0..<targets.len() {
+            pool.push(on(`${link}.${i}`, link, targets[i]));
+        }
+    }
+    for let impls of lists_of(&pool) {
+        let choice = chosen(impls);
+        assert chosen(rotated(&impls)) == choice;
+        assert chosen(reversed(&impls)) == choice;
+    }
+}

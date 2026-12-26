@@ -48,8 +48,8 @@ impl<K, V> Dump for Table<K, V> { … }
 
 No rule asks what the calling module imports.
 
-[`souther/method_resolution.sou`](../souther/method_resolution.sou) states both
-questions as a model, with an example of each case.
+[`rules/method_resolution.wado`](../rules/method_resolution.wado) states both
+questions as functions, with an example of each case.
 
 ### What gives a type a method
 
