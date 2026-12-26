@@ -345,3 +345,117 @@ theorem from_utf8_lossy_valid (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b �
   · exact Keeps.pure ⟨rfl, by simp, fun _ h => h.elim⟩
 
 end TranslatedUtf8
+
+namespace TranslatedUtf8
+
+/-! ## An invalid sequence is measured within the slice -/
+
+/-- `utf8_invalid_len` returns on the sequence at `i`: the bytes it reads lie
+in the slice. -/
+def InvalidOk (F : Nat) (r : Array UInt8) (a b i : Nat) : Prop :=
+  Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len» (sl r a b) (Int32.ofNat i))
+    fun n => n = 1 ∨ n = 2 ∨ n = 3
+
+/-- Two answers of one computation are one answer. -/
+theorem Keeps.and {F : Nat} {m : M α} {P Q : α → Prop} (hp : Keeps F m P) (hq : Keeps F m Q) :
+    Keeps F m fun a => P a ∧ Q a := by
+  intro m0 mem hm
+  obtain ⟨a, mem', e, hm', ha⟩ := hp m0 mem hm
+  obtain ⟨a', _, e', -, ha'⟩ := hq m0 mem hm
+  rw [e] at e'
+  obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj e')
+  exact ⟨a, mem', e, hm', ha, ha'⟩
+
+set_option maxHeartbeats 1000000 in
+/-- Where `utf8_sequence_len` finds the sequence at `i` invalid,
+`utf8_invalid_len` measures it. -/
+theorem seq_len_invalid (F : Nat) (r : Array UInt8) (a b i : Nat) (hb : b ≤ r.size) (h31 : b < 2 ^ 31)
+    (hab : a ≤ b) (hi : i < b - a) :
+    Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len» (sl r a b) (Int32.ofNat i)
+      (Int32.ofNat (b - a))) fun n => n = 0 → InvalidOk F r a b i := by
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len»]
+  have := UInt8.toNat_lt r[a + i]!
+  obtain h | h | h | h : b - a - i = 1 ∨ b - a - i = 2 ∨ b - a - i = 3 ∨ 4 ≤ b - a - i := by omega
+  all_goals wado_cases [«core:prelude/string.wado/utf8_second_byte_ok», «core:prelude/string.wado/is_char_start»]
+  all_goals first
+    | exact Keeps.pure fun h => absurd h (by decide)
+    | refine Keeps.pure fun _ => ?_
+      rw [InvalidOk, «core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len»]
+      wado_cases [«core:prelude/string.wado/utf8_second_byte_ok», «core:prelude/string.wado/is_char_start»]
+      all_goals exact Keeps.pure (by decide)
+
+/-- What `utf8_valid_prefix` answers: a length within the slice, or `-1 - i`
+for an invalid sequence at `i`, which `utf8_invalid_len` measures. -/
+def PrefixOk (F : Nat) (r : Array UInt8) (a b : Nat) (p : Int32) : Prop :=
+  (∃ k, p = Int32.ofNat k ∧ k ≤ b - a) ∨ ∃ i, i < b - a ∧ p = -Int32.ofNat 1 - Int32.ofNat i ∧ InvalidOk F r a b i
+
+set_option maxHeartbeats 1000000 in
+theorem valid_prefix_err (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b ≤ r.size) (h31 : b + 4 < 2 ^ 31)
+    (hab : a ≤ b) (hF : b - a < F) :
+    Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix» (sl r a b))
+      (PrefixOk F r a b) := by
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$loop_1».eq_unfold]
+  wado_step [slice_len]
+  refine Keeps.bind (Keeps.loop (fun m (s : Int32 × Int32) => ∃ j, s.1 = Int32.ofNat j ∧ j ≤ b - a ∧ m = b - a - j)
+    (fun e => e.1 = 1 → PrefixOk F r a b e.2.2) ?_ ⟨0, rfl, Nat.zero_le _, rfl⟩ (by omega)) fun e he => ?_
+  · rintro m ⟨_, ret⟩ ⟨j, rfl, hj, rfl⟩
+    have := UInt8.toNat_lt r[a + j]!
+    obtain h | h | h | h : j = b - a ∨ j + 1 = b - a ∨ j + 2 = b - a ∨ j + 3 ≤ b - a := by omega
+    all_goals wado_cases
+    all_goals first
+      | exact Keeps.pure fun h => absurd h (by decide)
+      | exact Keeps.pure ⟨_, by omega, _, rfl, by omega, rfl⟩
+      | refine Keeps.bind (ascii_loop_ok F r a b _ hb (by omega) hab (by omega) hF) ?_
+        rintro ⟨_, _⟩ ⟨j', rfl, h1, h2⟩
+        exact Keeps.pure ⟨_, by omega, j', rfl, h2, rfl⟩
+      | refine Keeps.bind (Keeps.and (seq_len_ok F r a b _ hb (by omega) hab (by omega))
+          (seq_len_invalid F r a b _ hb (by omega) hab (by omega))) ?_
+        rintro n ⟨(rfl | ⟨k, rfl, hk4, hk⟩), hinv⟩
+        all_goals wado_cases
+        all_goals first
+          | exact Keeps.pure fun h => absurd h (by decide)
+          | exact Keeps.pure ⟨_, by omega, _, rfl, by omega, rfl⟩
+          | exact absurd hc (by decide)
+          | exact Keeps.pure fun _ => Or.inl ⟨j, by with_reducible rfl, by omega⟩
+          | exact Keeps.pure fun _ =>
+              Or.inr ⟨j, by omega, by with_reducible rfl, hinv (by rw [show k = 0 by omega]; rfl)⟩
+  · wado_cases
+    · exact Keeps.pure (he (by simpa using hc))
+    · exact Keeps.pure (.inl ⟨b - a, rfl, Nat.le_refl _⟩)
+
+/-- `utf8_error_at` returns on what `utf8_valid_prefix` answered short of the
+slice's end. -/
+theorem error_at_ok (F : Nat) (r : Array UInt8) (a b : Nat) {p : Int32} (hp : PrefixOk F r a b p)
+    (hne : p ≠ Int32.ofNat (b - a)) (h31 : b < 2 ^ 31) (hab : a ≤ b) :
+    Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at» (sl r a b) p)
+      fun _ => True := by
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked»]
+  rcases hp with ⟨k, rfl, hk⟩ | ⟨i, hi, rfl, hinv⟩
+  · have hk' : k ≠ b - a := fun h => hne (by rw [h])
+    wado_step [slice_len, hk', GE.ge, «core:prelude/string.wado/core:prelude/string.wado/Utf8Error::incomplete»]
+    apply Keeps.pure
+    trivial
+  · have hb : (-Int32.ofNat 1 - Int32.ofNat i != Int32.ofNat (b - a)) = true := bne_iff_ne.mpr hne
+    wado_step [slice_len, hb]
+    have hneg : ¬ (Int32.ofNat 0 ≤ -Int32.ofNat 1 - Int32.ofNat i) := by
+      have h1 : (-Int32.ofNat 1).toInt = -1 := by decide
+      rw [Int32.le_iff_toInt_le, Int32.toInt_sub, h1, Int32.toInt_ofNat_of_lt (n := i) (by omega),
+        Int32.toInt_ofNat_of_lt (n := 0) (by decide), Int.bmod_eq_of_le (by omega) (by omega)]
+      omega
+    have hs : -Int32.ofNat 1 - (-Int32.ofNat 1 - Int32.ofNat i) = Int32.ofNat i := by grind
+    have he : (-Int32.ofNat 1 - Int32.ofNat i == Int32.ofNat (b - a)) = false := beq_eq_false_iff_ne.mpr hne
+    simp only [hneg]
+    rw [hs]
+    simp only [he, Bool.false_eq_true, ↓reduceIte]
+    refine Keeps.bind hinv fun n hn => ?_
+    rcases hn with rfl | rfl | rfl <;>
+      simp only [«core:prelude/string.wado/core:prelude/string.wado/Utf8Error::invalid»,
+        «core:prelude/string.wado/core:prelude/string.wado/Utf8Error::invalid$unchecked»,
+        show (1 : Int32) ≤ 1 ∧ (1 : Int32) ≤ 3 by decide, show (1 : Int32) ≤ 2 ∧ (2 : Int32) ≤ 3 by decide,
+        show (1 : Int32) ≤ 3 ∧ (3 : Int32) ≤ 3 by decide, decide_true, Bool.and_self, Bool.not_true,
+        Bool.false_eq_true, ↓reduceIte] <;>
+      (apply Keeps.pure; trivial)
+
+end TranslatedUtf8

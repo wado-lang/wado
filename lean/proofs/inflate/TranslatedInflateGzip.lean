@@ -1,0 +1,178 @@
+import TranslatedInflateStream
+import TranslatedUtf8
+
+/-!
+# `InflateStream::decode_whole` decodes a gzip member as `gzipAt` does
+
+The header's parts come first: the fixed ten bytes, then each optional field
+FLG names, in RFC 1952's order. Then the blocks, as for a zlib stream, and the
+trailer.
+-/
+
+open Wado Translated Zlib TranslatedInflateBits TranslatedInflateCodes TranslatedLinear TranslatedInflateBlocks
+  TranslatedInflateCopy TranslatedInflateStream TranslatedUtf8
+
+namespace TranslatedInflateGzip
+
+/-! ## Copies of the input -/
+
+/-- `List<u8>::internal_loaded` makes the list of the bytes memory holds, one
+at a time, and leaves memory as it was. -/
+theorem loaded_yields (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (hF : out.size < F) :
+    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_loaded» (Int32.ofNat P)
+      (Int32.ofNat out.size))
+      ({ repr := out.data, used := Int32.ofNat out.size } : «core:prelude/list.wado/List<u8>»)
+      (Holds P out 0 out.size) := by
+  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_loaded», Builtin.size_of,
+    array_new_pre out (by omega), pure_bind,
+    «core:prelude/range.wado/core:prelude/range.wado/RangeExclusive<i32>^core:prelude/iter.wado/IntoIterator::into_iter»]
+  refine Yields.bind (loop_yields _ _ (fun j => (pre out j, TranslatedAdler32.iter j out.size)) out.size F rfl hF
+    ?_ ?_) ?_
+  · intro j hj
+    simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_loaded$loop_1»,
+      TranslatedAdler32.next_some j out.size hj (by omega), pure_bind, show Bits.width UInt8 = 1 from rfl, i32_mul,
+      Nat.mul_one]
+    refine Yields.bind (load_u8_yields P j out 0 out.size F (Nat.zero_le _) hj) ?_
+    simp only [«core:prelude/array.wado/Array<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
+      set_u8 (pre out j) j out[j]! (by rw [pre_size]; exact hj) (by omega), pure_bind, pre_set]
+    exact Yields.pure _ _ _
+  · simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_loaded$loop_1»,
+      TranslatedAdler32.next_none out.size (by omega), pure_bind]
+    exact Yields.pure _ _ _
+  · simp only [pre_full]
+    exact Yields.pure _ _ _
+
+/-- The bytes from `a` to `b` of what memory holds at `P`, at `P + a`. -/
+theorem holds_extract {P a b : Nat} {data : ByteArray} {mem : Mem} (h : Holds P data 0 data.size mem) (hab : a ≤ b)
+    (hb : b ≤ data.size) : Holds (P + a) (data.extract a b) 0 (data.extract a b).size mem := by
+  obtain ⟨h1, h2, h3⟩ := h
+  have hs : (data.extract a b).size = b - a := by simp; omega
+  refine ⟨by omega, by omega, fun k _ hk => ?_⟩
+  rw [hs] at hk
+  rw [show P + a + k = P + (a + k) by omega, extract_get! _ _ _ _ (by omega)]
+  exact h3 _ (Nat.zero_le _) (by omega)
+
+/-- `m` reads memory `H` holds of, leaves it as it was, and answers a value `P`
+holds of. -/
+def Reads (F : Nat) (m : M α) (H : Mem → Prop) (P : α → Prop) : Prop :=
+  ∀ m0, H m0 → Reaches F m (· = m0) fun a mem => mem = m0 ∧ P a
+
+theorem Reads.of_keeps {F : Nat} {m : M α} {H : Mem → Prop} {P : α → Prop} (h : Keeps F m P) : Reads F m H P :=
+  fun m0 _ => h m0
+
+theorem Reads.of_yields {F : Nat} {m : M α} {a : α} {H : Mem → Prop} {P : α → Prop} (h : Yields F m a H)
+    (hp : P a) : Reads F m H P :=
+  fun _ hm => Reaches.of_yields h (fun _ e => e ▸ hm) fun _ e => ⟨e, hp⟩
+
+theorem Reads.bind {F : Nat} {m : M α} {f : α → M β} {H : Mem → Prop} {P : α → Prop} {Q : β → Prop}
+    (h1 : Reads F m H P) (h2 : ∀ a, P a → Reads F (f a) H Q) : Reads F (m >>= f) H Q := fun m0 hm =>
+  Reaches.bind (h1 m0 hm) fun a mem hq => h2 a hq.2 m0 hm mem hq.1
+
+theorem Reads.mono {F : Nat} {m : M α} {H : Mem → Prop} {P Q : α → Prop} (h : Reads F m H P)
+    (hq : ∀ a, P a → Q a) : Reads F m H Q :=
+  fun m0 hm => (h m0 hm).mono (fun _ h => h) fun _ _ ⟨e, ha⟩ => ⟨e, hq _ ha⟩
+
+section
+variable {input : Input} {data : ByteArray} {Pi F : Nat}
+
+/-- `to_list_of` copies the input's bytes from `a` to `b` into a list. -/
+theorem to_list_of_yields (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size)
+    {a b : Nat} (hab : a ≤ b) (hb : b ≤ data.size) (hds : data.size < 2 ^ 30) (hF : data.size < F) :
+    Yields F («core:linear/core:linear/LinearArray<u8>::to_list_of<u8>» input (Int32.ofNat a) (Int32.ofNat b))
+      ({ repr := (data.extract a b).data, used := Int32.ofNat (b - a) } : «core:prelude/list.wado/List<u8>»)
+      (Holds Pi data 0 data.size) := by
+  have hs : (data.extract a b).size = b - a := by simp; omega
+  intro mem hm
+  have hl := loaded_yields (data.extract a b) (Pi + a) F (by omega) (by omega) mem (holds_extract hm hab hb)
+  rw [hs] at hl
+  wado_step [«core:linear/core:linear/LinearArray<u8>::to_list_of<u8>»,
+    «core:linear/core:linear/LinearArray<u8>::to_list_of$unchecked<u8>», «core:linear/core:linear/LinearArray<u8>::len»,
+    Builtin.size_of, hil, hpi, show Bits.width UInt8 = 1 from rfl, i32_div, i32_rem]
+  rw [Nat.div_one]
+  exact hl
+
+/-- The header's text at `a`, `len` bytes, as a `String` holding its bytes. -/
+def textOf (data : ByteArray) (a len : Nat) : «core:prelude/string.wado/String» :=
+  { repr := (data.extract a (a + len)).data, used := Int32.ofNat len }
+
+theorem append_yields (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (hF : out.size < F) :
+    Yields F («core:prelude/string.wado/core:prelude/string.wado/String::internal_append_from_memory»
+      { repr := pre out 0, used := 0 } (Int32.ofNat P) (Int32.ofNat out.size))
+      ((), { repr := out.data, used := Int32.ofNat out.size }) (Holds P out 0 out.size) := by
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::internal_append_from_memory»]
+  by_cases h0 : out.size = 0
+  · have e : pre out 0 = out.data := by rw [← pre_full, h0]
+    simp only [h0, e]
+    exact Yields.pure _ _ _
+  · wado_step [h0, «core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit»,
+      «core:prelude/array.wado/Array<u8>::len», Builtin.array_len, pre_size]
+    exact Yields.bind (into_gc_yields out P F hs hF) (Yields.pure _ _ _)
+
+theorem to_string_of_reads (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size)
+    {a len : Nat} (hb : a + len ≤ data.size) (hds : data.size < 2 ^ 30) (hF : data.size + 4 < F) :
+    Reads F («core:linear/core:linear/LinearArray<u8>::to_string_of» input (Int32.ofNat a) (Int32.ofNat (a + len)))
+      (Holds Pi data 0 data.size) fun r =>
+        (∀ t, r = .Ok t → t = textOf data a len) ∧
+          (Utf8.ValidAll (data.extract a (a + len)) → r = .Ok (textOf data a len)) := by
+  have hs : (data.extract a (a + len)).size = len := by simp; omega
+  have hn := array_new_pre (data.extract a (a + len)) (by omega)
+  have hy := append_yields (data.extract a (a + len)) (Pi + a) F (by omega) (by omega)
+  rw [hs] at hn hy
+  rw [«core:linear/core:linear/LinearArray<u8>::to_string_of»,
+    «core:linear/core:linear/LinearArray<u8>::to_string_of$unchecked»]
+  wado_step [«core:linear/core:linear/LinearArray<u8>::len», hil, hpi,
+    «core:prelude/string.wado/core:prelude/string.wado/String::with_capacity», i32_add, i32_sub,
+    Nat.add_sub_cancel_left, hn]
+  have hH : ∀ mem, Holds Pi data 0 data.size mem → Holds (Pi + a) (data.extract a (a + len)) 0 len mem := fun _ h => by
+    have := holds_extract h (Nat.le_add_right a len) hb
+    rwa [hs] at this
+  refine Reads.bind (Reads.of_yields (P := (· = _)) (hy.mono hH) rfl) ?_
+  rintro _ rfl
+  have hk : Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix»
+      (sl (data.extract a (a + len)).data 0 len)) fun p =>
+        PrefixOk F (data.extract a (a + len)).data 0 len p ∧
+          (Utf8.ValidAll (data.extract a (a + len)) → p = Int32.ofNat (len - 0)) := by
+    have hr : len ≤ (data.extract a (a + len)).data.size := by simp; omega
+    refine Keeps.and (valid_prefix_err F _ 0 len hr (by omega) (Nat.zero_le _) (by omega)) ?_
+    by_cases hv : Utf8.ValidAll (data.extract a (a + len))
+    · refine (valid_prefix_valid F _ 0 len hr (by omega) (Nat.zero_le _) (by omega) ?_).mono fun _ h _ => h
+      rw [Utf8.ValidAll, hs] at hv
+      exact hv
+    · exact (valid_prefix_ok F _ 0 len hr (by omega) (Nat.zero_le _) (by omega)).mono fun _ _ h => absurd h hv
+  simp only [«core:prelude/bytes.wado/core:prelude/string.wado/String^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::as_bytes»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_new», pure_bind]
+  refine Reads.bind (Reads.of_keeps hk) fun p ⟨hp, hv⟩ => ?_
+  simp only [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len», Int32.sub_zero, Nat.sub_zero,
+    pure_bind] at hv ⊢
+  by_cases he : p = Int32.ofNat len
+  · simp only [he, beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    exact Reads.of_yields (Yields.pure _ _ _) ⟨fun t e => by cases e; rfl, fun _ => rfl⟩
+  · simp only [beq_eq_false_iff_ne.mpr he, Bool.not_false, ↓reduceIte]
+    refine Reads.bind (Reads.of_keeps (error_at_ok F _ 0 len hp (by simpa using he) (by omega) (Nat.zero_le _)))
+      fun _ _ => Reads.of_yields (Yields.pure _ _ _) ⟨fun _ e => (nomatch e), fun h => absurd (hv h) he⟩
+
+/-- `header_text` returns the header's bytes at `a` as they are, where they are
+valid UTF-8. -/
+theorem header_text_reads (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size)
+    {a len : Nat} (hb : a + len ≤ data.size) (hds : 4 * data.size + 8 < 2 ^ 30) (hF : data.size + 4 < F) :
+    Reads F («core:deflate/header_text» input (Int32.ofNat a) (Int32.ofNat len)) (Holds Pi data 0 data.size)
+      fun s => Utf8.ValidAll (data.extract a (a + len)) → s = textOf data a len := by
+  rw [«core:deflate/header_text», i32_add]
+  refine Reads.bind (to_string_of_reads hpi hil hb (by omega) hF) fun r ⟨hok, hv⟩ => ?_
+  cases r with
+  | Ok t => exact Reads.of_yields (Yields.pure _ _ _) fun _ => hok t rfl
+  | Err e =>
+    have hr : a + len - a ≤ (data.extract a (a + len)).data.size := by simp; omega
+    refine Reads.bind (Reads.of_yields (P := (· = _)) (to_list_of_yields hpi hil (Nat.le_add_right a len) hb
+      (by omega) (by omega)) rfl) ?_
+    rintro _ rfl
+    simp only [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
+      «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice»,
+      «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_new», pure_bind]
+    exact Reads.of_keeps ((from_utf8_lossy_ok F _ 0 (a + len - a) hr (Nat.zero_le _) (by omega) (by omega)).mono
+      fun _ _ h => nomatch hv h)
+
+end
+
+end TranslatedInflateGzip
