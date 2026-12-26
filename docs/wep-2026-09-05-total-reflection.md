@@ -251,31 +251,20 @@ module. A primitive, `()` and `!` are `internal type` declarations in
 arguments are the element types, the family-plus-arguments split a generic
 struct has.
 
-A reference and a function type have no declaration at all. That is a gap in the
-notation rather than a reason for reflection to leave them unnamed: their module
-is `core:prelude` and their symbol is the type's own surface spelling.
+A reference and a function type have no declaration at all. They render as
+their operator around the notation of each type they hold, which is how a type
+argument already renders:
 
 ```text
-core:prelude#i32
-core:prelude#()
-core:prelude#!
-core:prelude#Array<i32>
-core:prelude#&Point
-core:prelude#&mut Point
-core:prelude#fn(i32) -> i32
-core:prelude#[i32,String]
+&./geo.wado#Point
+&mut ./geo.wado#Point
+core:prelude/list.wado#List<./geo.wado#Point>
 ```
 
-This is the rule the notation already follows one level down: a type argument
-renders as its surface spelling (`core:prelude#List<String>`), not as a nested
-`MODULE#SYMBOL`. A structural type is the same shape with the operator
-outermost.
-
-That rendering serves a reader — a diagnostic, a dump, a doc anchor — and is not
-a key. `&Point` renders the pointee bare, so two `Point` declarations in
-different modules produce one string. A registry or a `$defs` map keys on the
-`TypeInfo` itself, which compares structurally over module, name and arguments
-and tells them apart.
+The operator is unambiguous at the front, since no module specifier starts with
+`&` or `fn(`. A nested module ends at its own `#`, as an outer one does. Every
+declared head is qualified at every depth, so two `Point` declarations in
+different modules render as two strings, and the rendering is a key.
 
 The identity a `DeclInfo` carries is the Wado module symbol, for every case
 alike. A resource and an interface each have a second one, the Component Model
@@ -532,14 +521,14 @@ what `match type` answers for `String`, is undecided.
 
 ### A reference and a function type have no notation yet
 
-`core:prelude#&Point` and `core:prelude#fn(i32) -> i32` are decided above and
-implemented nowhere: `symbol_notation` parses and renders declaration symbols
+`&./geo.wado#Point` and `fn(…) -> …` are decided above. A diagnostic renders
+them already, but `symbol_notation` parses and renders declaration symbols
 only. Rendering is what `canonical_name()` needs, and it comes first; resolving
 one back is the harder half, since neither has an `AstId` for `wado query` to
 land on and the notation "runs both ways" today.
 
 - [ ] Render every `TypeInfo` case in `symbol_notation`.
-- [ ] Decide what `wado query "core:prelude#&Point"` answers — the target's
+- [ ] Decide what `wado query "&./geo.wado#Point"` answers — the target's
   declaration, a synthesized view, or a diagnostic naming the limit.
 
 ### An arm with no trait behind it binds nothing

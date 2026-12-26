@@ -1,0 +1,29 @@
+// An associated type a bound requires, beside the same-named type the impl
+// answers with, names the module of each side, as a mismatch does.
+
+use { Point } from "./sub/same_name_diagnostic_a.wado";
+use { Point as BPoint } from "./sub/same_name_diagnostic_b.wado";
+
+trait Has {
+    type Item;
+}
+
+struct S {}
+
+impl Has for S {
+    type Item = BPoint;
+}
+
+fn want<T: Has<Item = Point>>(t: T) -> i32 {
+    return 1;
+}
+
+test "an associated type bound names the module of each side" {
+    assert want(S {}) == 1;
+}
+
+__DATA__
+{
+  "test": {},
+  "compile_error": "type 'S' does not satisfy the associated type 'Has::Item = ./sub/same_name_diagnostic_a.wado#Point': it is './sub/same_name_diagnostic_b.wado#Point'"
+}

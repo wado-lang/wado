@@ -231,7 +231,7 @@ theorem new_ok (F : Nat) : ∃ w, Yields F «core:deflate/core:deflate/BitWriter
   refine ⟨⟨⟨#[], Int32.ofNat 0⟩, UInt64.ofNat 0, Int32.ofNat 0⟩, ?_, [], [], rfl, rfl, by simp, rfl, rfl,
     ⟨⟨⟨rfl, by simp [packBits_size], fun k hk => by simp [packBits_size] at hk⟩, by simp [packBits_size]⟩, by simp⟩⟩
   rw [«core:deflate/core:deflate/BitWriter::new»]
-  wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from»,
+  wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<u8>>::from»,
     Builtin.array_len]
   exact Yields.pure F _ _
 

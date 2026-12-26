@@ -682,6 +682,11 @@ pub fn cm_callback_func_name(name: &str) -> String {
     format!("{INTERNAL_PREFIX}cm_callback__{name}")
 }
 
+/// Whether [`cm_callback_func_name`] gave `name`.
+pub fn is_cm_callback_func_name(name: &str) -> bool {
+    name.starts_with(&cm_callback_func_name(""))
+}
+
 /// An interface's basename: the last label of its interface name, without the
 /// version, in `PascalCase` (`a:x/trip@0.1.0` is `Trip`).
 pub fn interface_basename(interface: &ast::CmImport) -> String {
@@ -1440,6 +1445,24 @@ pub fn dispatch_struct_name(label: &str) -> String {
 /// - `dispatch_global_name("./c.wado/Counter")` → `"$effect_./c.wado/Counter"`
 pub fn dispatch_global_name(label: &str) -> String {
     format!("$effect_{label}")
+}
+
+/// The function that calls the suspending `import` with the effect-dispatch
+/// globals saved and emptied.
+pub fn suspension_wrapper_name(import: &str) -> String {
+    format!("$suspend/{import}")
+}
+
+/// The function that calls the web `import` and puts the caller's
+/// effect-dispatch globals back.
+pub fn host_call_wrapper_name(import: &str) -> String {
+    format!("$host_call/{import}")
+}
+
+/// The function the host calls `callback` through, which empties the
+/// effect-dispatch globals as it ends.
+pub fn callback_wrapper_name(callback: &str) -> String {
+    format!("$callback/{callback}")
 }
 
 /// Build the per-operation effect-dispatch wrapper function name.

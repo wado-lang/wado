@@ -20,7 +20,7 @@ namespace TranslatedInflateTableMain
 /-! ## Steps of the code before the main loop -/
 
 theorem from_yields (arr : Array UInt16) (F : Nat) (H : Mem → Prop) :
-    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from» arr)
+    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/From<Array<u16>>::from» arr)
       { repr := arr, used := Int32.ofNat arr.size } H := fun _ _ => rfl
 
 theorem i32_max_yields (a b F : Nat) (H : Mem → Prop) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
