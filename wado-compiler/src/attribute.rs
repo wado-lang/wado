@@ -26,6 +26,8 @@ pub const GENERATED: &str = "generated";
 pub const IMMEDIATE: &str = "immediate";
 pub const INLINE: &str = "inline";
 pub const INTERNAL: &str = "internal";
+/// See [WEP: `#[must_use]` Types](../../docs/wep-2026-12-26-must-use-types.md).
+pub const MUST_USE: &str = "must_use";
 pub const NO_PRELUDE: &str = "no_prelude";
 pub const OPTIMIZER_CALLEE: &str = "optimizer_callee";
 pub const PARAM: &str = "param";
@@ -438,6 +440,20 @@ pub const ATTRIBUTES: &[AttributeSchema] = &[
         targets: MODULE_TARGET,
         args: AttrArgs::Strings,
         summary: "the modules every item of the file may reach, by path",
+        stdlib_only: false,
+        bodyless: None,
+    },
+    AttributeSchema {
+        name: MUST_USE,
+        targets: &[
+            AttrTarget::Struct,
+            AttrTarget::Enum,
+            AttrTarget::Variant,
+            AttrTarget::Flags,
+            AttrTarget::Newtype,
+        ],
+        args: AttrArgs::None,
+        summary: "a statement that discards a value of this type warns",
         stdlib_only: false,
         bodyless: None,
     },

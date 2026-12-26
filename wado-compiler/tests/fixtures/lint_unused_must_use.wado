@@ -1,0 +1,145 @@
+// A statement discarding a value whose type is `#[must_use]` warns. `Result` is
+// one, and a program marks its own. A warning is matched by its message alone,
+// so each site here names itself by the type it discards.
+
+struct Body {} struct Then {} struct Else {} struct Arm {} struct ArmBlock {}
+struct Break {} struct Tail {} struct Update {} struct Closure {} struct NotLast {}
+struct Handled {} struct OneArmed {} struct InClosureArg {}
+
+fn fail<T>() -> Result<T, String> { return Err("disk full"); }
+
+#[must_use]
+variant Outcome {
+    Done,
+    Failed(String),
+}
+
+#[must_use]
+enum Verdict { Pass, Fail }
+
+#[must_use]
+struct Ticket { id: i32 }
+
+#[must_use]
+flags Pending { Read, Write }
+
+#[must_use]
+type Checksum = i32;
+
+type Saved = Result<i32, String>;
+type SavedTwice = Saved;
+
+fn outcome() -> Outcome { return Outcome::Failed("no"); }
+fn verdict() -> Verdict { return Verdict::Fail; }
+fn ticket() -> Ticket { return Ticket { id: 1 }; }
+fn pending() -> Pending { return Pending::Read; }
+fn checksum() -> Checksum { return 7 as Checksum; }
+fn saved() -> SavedTwice { return Result::<i32, String>::Ok(1) as Saved as SavedTwice; }
+
+test "a type marked, or a newtype over one" {
+    fail::<Body>();
+    outcome();
+    verdict();
+    ticket();
+    pending();
+    checksum();
+    saved();
+
+    #[must_use]
+    struct Token { id: i32 }
+    let make = || Token { id: 3 };
+    make();
+}
+
+interface Log {
+    fn emit(message: String) {}
+}
+struct Quiet {}
+impl Log for Quiet {
+    fn emit(&mut self, message: String) { resume (); }
+}
+
+fn call(f: fn()) { f(); }
+
+test "each branch of a discarded value is reported" {
+    let c = builtin::black_box(true);
+    if c { fail::<Then>(); } else { fail::<Else>(); }
+    match c {
+        true => fail::<Arm>(),
+        false => { fail::<ArmBlock>() },
+    }
+    leave: {
+        if !c { break leave: fail::<Break>(); }
+        fail::<Tail>()
+    }
+    for let mut i = 0; i < 1; fail::<Update>() { i += 1; }
+    call(|| { fail::<Closure>(); });
+    let mut quiet = Quiet {};
+    with Log => &mut quiet do { fail::<Handled>(); }
+    let taken = if c {
+        fail::<NotLast>();
+        if c { fail::<OneArmed>(); }
+        1
+    } else {
+        2
+    };
+    assert taken == 1;
+}
+
+struct Kept {}
+
+fn through() -> Result<Kept, String> {
+    fail::<Kept>()?;
+    return fail::<Kept>();
+}
+
+fn peek(r: &Result<Kept, String>) -> &Result<Kept, String> { yield r; }
+
+struct Plain { id: i32 }
+fn plain() -> Plain { return Plain { id: 2 }; }
+
+test "a value used, or discarded on purpose" {
+    let c = builtin::black_box(true);
+    let _ = fail::<Kept>();
+    fail::<Kept>().unwrap_err();
+    plain();
+    let from_if = if c { fail::<Kept>(); } else { fail::<Kept>(); };
+    assert from_if.is_err();
+    let from_match = match c { true => fail::<Kept>(), false => { fail::<Kept>() } };
+    assert from_match.is_err();
+    let from_block = found: {
+        if c { break found: fail::<Kept>(); }
+        fail::<Kept>()
+    };
+    assert from_block.is_err();
+    let get = || fail::<Kept>();
+    assert get().is_err();
+    // Each of these reads a value that stays where it is.
+    peek(&from_if);
+    from_if;
+    let held = [from_if] as List<Result<Kept, String>>;
+    held[0];
+    let _ = through();
+}
+
+struct Waived {}
+
+#[allow(unused_must_use)]
+fn waived() { fail::<Waived>(); }
+
+test { waived(); }
+
+__DATA__
+{
+    "test": {},
+    "warnings_contains": [
+        "this `Result<Body, String>` is never used; handle it, or discard it with `let _ = …`",
+        "`Outcome`", "`Verdict`", "`Ticket`", "`Pending`", "`Checksum`", "`SavedTwice`", "`Token`",
+        "`Result<Then, String>`", "`Result<Else, String>`",
+        "`Result<Arm, String>`", "`Result<ArmBlock, String>`",
+        "`Result<Break, String>`", "`Result<Tail, String>`",
+        "`Result<Update, String>`", "`Result<Closure, String>`",
+        "`Result<Handled, String>`", "`Result<NotLast, String>`", "`Result<OneArmed, String>`"
+    ],
+    "warnings_not_contains": ["`Result<Kept, String>`", "`Plain`", "`Result<Waived, String>`"]
+}

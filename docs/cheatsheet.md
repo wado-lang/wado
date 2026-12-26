@@ -609,6 +609,18 @@ res.map(|v: i32| v * 2)           // Result<U, E>; an Err passes through
 res.map_err(|e: String| e.len())  // Result<T, F>; an Ok passes through
 ```
 
+A statement that discards a `Result` warns (`unused_must_use`), as it does for
+any type declared `#[must_use]`. The mark goes on a type, never on a function.
+See [the spec](./spec-attributes.md#must_use).
+
+```wado
+save();              // warns: the error is lost
+let _ = save();      // discarded on purpose
+
+#[must_use]
+enum Delivery { Sent, Bounced }   // a statement dropping one warns too
+```
+
 See Control Flow for pattern matching with `match`, `if let`, and `matches`.
 
 ### Flags

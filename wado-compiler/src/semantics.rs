@@ -697,6 +697,18 @@ impl Semantics {
         ))
     }
 
+    /// How the call `expr` lends its result, where it calls a projection.
+    pub(crate) fn call_lends(&self, expr: &Expr) -> Option<RefKind> {
+        self.state.as_ref()?.tysys.call_lends(
+            expr,
+            |id| self.method_dispatch_at(id)?.method_def,
+            |id| {
+                self.fact_at(ModuleSemantics::STATIC_METHOD_DISPATCH, id)?
+                    .method_def
+            },
+        )
+    }
+
     /// Whether a value of `type_id` is move-only in a body whose `affine` type
     /// parameters are `affine_params`.
     pub(crate) fn is_affine(&self, type_id: TypeId, affine_params: &[TypeId]) -> bool {

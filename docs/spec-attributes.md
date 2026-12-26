@@ -245,6 +245,36 @@ inherited name; [Methods](./spec-components.md#methods) states what that does.
 
 Rationale: [WEP: Declared Absence](./wep-2026-09-13-declared-absence.md).
 
+### `#[must_use]`
+
+Marks a type whose value is a mistake to discard. A statement that discards one
+meets the [`unused_must_use`](./spec-diagnostics.md#the-unused_must_use-lint)
+lint.
+
+<!-- {"fixture":"spec_must_use.wado"} -->
+
+```wado
+#[must_use]
+enum Delivery { Sent, Bounced }
+
+fn send(to: String) -> Delivery {
+    return if to.is_empty() { Bounced } else { Sent };
+}
+
+fn notify() {
+    send("ann");         // warns: a `Bounced` would go unseen
+}
+```
+
+It goes on a `struct`, an `enum`, a `variant`, a `flags` or a newtype, and takes
+no arguments. A newtype over a marked type is marked too. The prelude marks
+`Result`.
+
+It does not go on a function: a value is a mistake to discard because of what
+its type means, whichever function returned it.
+
+Rationale: [WEP: `#[must_use]` Types](./wep-2026-12-26-must-use-types.md).
+
 ### `#[expect_trap]`
 
 Test block attribute. Marks a test that passes only if its body traps. [`#[expect_trap]` Attribute](./spec-testing.md#expect_trap-attribute) states the rule.
