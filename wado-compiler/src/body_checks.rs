@@ -10,7 +10,7 @@ use crate::Lints;
 use crate::affine_move_check::check_affine_moves_semantic;
 use crate::ast::Function;
 use crate::compiler_host::{CompilerHost, Diagnostic, Severity};
-use crate::effect_check::check_semantics;
+use crate::effect_check::{ReachedEffects, check_semantics};
 use crate::hashmap::IndexSet;
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
@@ -26,6 +26,8 @@ pub(crate) struct Findings {
     /// What each effect variable the bodies' calls minted was solved to, those
     /// of the served modules included.
     pub(crate) rows: EffectRows,
+    /// What each body checked reaches, those of the served modules left out.
+    pub(crate) reached: ReachedEffects,
     /// The `wasi:*` interfaces a library's exports hold, for a library build.
     pub(crate) exported_host_interfaces: Option<IndexSet<String>>,
 }
@@ -67,6 +69,7 @@ pub(crate) fn check_bodies<H: CompilerHost>(
         errors,
         warnings,
         rows: effects.rows,
+        reached: effects.reached,
         exported_host_interfaces: effects.exported_host_interfaces,
     }
 }

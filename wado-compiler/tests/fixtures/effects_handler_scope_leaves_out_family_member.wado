@@ -4,7 +4,7 @@
 // in for, and the call passes the double by.
 use { println, Stdout } from "core:cli";
 
-#[cm("test:dom/dom#event-target", linearity = "unrestricted", repr = "externref", classes = "0..=4")]
+#[cm("test:dom/dom#event-target", linearity = "unrestricted", repr = "externref", classes = "0..=6")]
 resource EventTarget {
     #[cm("test:dom/dom#tag")]
     fn tag(&self) -> String;
@@ -37,6 +37,18 @@ resource Third extends EventTarget {
 resource Fourth extends EventTarget {
     #[cm("test:dom/dom#e")]
     fn e(&self) -> String;
+}
+
+#[cm("test:dom/dom#fifth", linearity = "unrestricted", repr = "externref", classes = "5..=5")]
+resource Fifth extends EventTarget {
+    #[cm("test:dom/dom#f")]
+    fn f(&self) -> String;
+}
+
+#[cm("test:dom/dom#sixth", linearity = "unrestricted", repr = "externref", classes = "6..=6")]
+resource Sixth extends EventTarget {
+    #[cm("test:dom/dom#g")]
+    fn g(&self) -> String;
 }
 
 // `tag` is `EventTarget`'s, which `with Node` holds through the family.
@@ -84,8 +96,18 @@ fn call(f: fn() -> String with _) -> String with _ {
 }
 
 #[allow(dead_code)]
-fn ignore(_f: fn() -> String with _) -> String {
+fn ignore(_f: fn() -> String with _) -> String with _ {
     return "ignored";
+}
+
+#[allow(dead_code)]
+fn first<I: Iterator<Item = String>>(it: &mut I) -> Option<String> with _ {
+    return advance(it);
+}
+
+#[allow(dead_code)]
+fn advance<I: Iterator<Item = String>>(it: &mut I) -> Option<String> with _ {
+    return it.next();
 }
 
 // A closure reaches what it performs where the callee taking it calls it,
@@ -109,6 +131,35 @@ fn through_this_module(f: Fourth) -> String with EventTarget {
 fn never_called(o: Other) -> String with EventTarget {
     with Other => &Mock {} do {
         return ignore(|| o.tag());
+    }
+}
+
+struct Tags {
+    of: EventTarget,
+}
+
+impl Iterator for Tags {
+    type Item = String;
+
+    fn next(&mut self) -> Option<String> with EventTarget {
+        return Some(self.of.tag());
+    }
+}
+
+// A trait's method reaches what the impl the bound settles on performs.
+#[allow(dead_code)]
+fn through_a_bound(of: EventTarget) -> Option<String> with EventTarget {
+    let mut tags = Tags { of };
+    with Fifth => &Mock {} do {                           // warns: `EventTarget`
+        return first(&mut tags);
+    }
+}
+
+#[allow(dead_code)]
+fn through_a_default_method(of: EventTarget) -> i32 with EventTarget {
+    let mut tags = Tags { of };
+    with Sixth => &Mock {} do {                           // warns: `EventTarget`
+        return tags.count();
     }
 }
 
@@ -153,13 +204,27 @@ impl Fourth for Mock {
     }
 }
 
+impl Fifth for Mock {
+    fn f(&self, this: &Fifth) -> String {
+        resume "f"
+    }
+}
+
+impl Sixth for Mock {
+    fn g(&self, this: &Sixth) -> String {
+        resume "g"
+    }
+}
+
 __DATA__
 {
     "stdout": "enclosed\nn:t\nn:t\n",
     "warnings_contains": [
         "the handlers installed here leave out `EventTarget`, whose operations the body reaches through the `extends` family of `Node`",
         "through the `extends` family of `Third`",
-        "through the `extends` family of `Fourth`"
+        "through the `extends` family of `Fourth`",
+        "through the `extends` family of `Fifth`",
+        "through the `extends` family of `Sixth`"
     ],
     "warnings_not_contains": ["family of `Other`", "family of `EventTarget`", "`Node`, `EventTarget`"]
 }

@@ -206,7 +206,7 @@ fn build_snapshot(coverage: Option<CoverageScope>, profile: Option<Applied<'_>>)
         "the stdlib passes the checks every program does: {:?}",
         found.errors
     );
-    sem.checked_rows = Rc::new(found.rows);
+    sem.record_checked(found);
     sem
 }
 

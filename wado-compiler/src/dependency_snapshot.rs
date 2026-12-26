@@ -188,7 +188,7 @@ async fn build(load: &LoadResult, host: &ErasedHost<'_>, key: &Key) -> Option<Se
     if !found.errors.is_empty() {
         return None;
     }
-    semantics.checked_rows = Rc::new(found.rows);
+    semantics.record_checked(found);
     Some(semantics)
 }
 

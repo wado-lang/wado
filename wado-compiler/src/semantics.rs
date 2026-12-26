@@ -14,6 +14,7 @@ use crate::ast::{
     Module, SelfKind, UseDecl, Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
+use crate::body_checks::Findings;
 use crate::compiler_host::{
     Code, CompilerHost, Diagnostic, DiagnosticSpan, ErasedHost, LocalBoxFuture, LogLevel, Severity,
 };
@@ -21,7 +22,7 @@ use crate::compiler_trace;
 use crate::component_model::{CmInterfaceRegistry, UserCmError, declares_cm_binding};
 use crate::coverage::{CoverageMap, CoverageScope, plan_module, render_plan};
 use crate::defs::DefId;
-use crate::effect_check::BodyFacts;
+use crate::effect_check::{BodyFacts, CheckedBodies};
 use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
 use crate::elaborator::liveness::{Liveness, LivenessScope, PackageScope};
@@ -141,10 +142,9 @@ pub struct Semantics {
     /// The modules served from the stdlib snapshot, whose own build checked
     /// them: a user's code cannot change what a check finds in one.
     pub(crate) snapshot_modules: IndexSet<ModuleSource>,
-    /// What the effect check of `snapshot_modules` solved each of their effect
-    /// variables to. A snapshot holds its own modules' too, for the compiles it
-    /// seeds.
-    pub(crate) checked_rows: Rc<EffectRows>,
+    /// What the effect check found of the bodies of `snapshot_modules`. A
+    /// snapshot holds its own modules' too, for the compiles it seeds.
+    pub(crate) checked: Rc<CheckedBodies>,
     /// The CM interfaces a provider component supplies, whose effects the
     /// program needs no handler for.
     pub(crate) provided_import_fqs: IndexSet<String>,
@@ -213,6 +213,19 @@ impl Semantics {
         self.modules
             .iter()
             .filter(|(source, _)| !self.snapshot_modules.contains(*source))
+    }
+
+    /// Keep what [`check_bodies`] found of a snapshot's modules, for the
+    /// compiles it seeds.
+    ///
+    /// [`check_bodies`]: crate::body_checks::check_bodies
+    pub(crate) fn record_checked(&mut self, found: Findings) {
+        let mut reached = self.checked.reached.clone();
+        reached.extend(found.reached);
+        self.checked = Rc::new(CheckedBodies {
+            rows: found.rows,
+            reached,
+        });
     }
 
     /// Write the row the effect check solved each effect variable to into every
@@ -406,7 +419,7 @@ impl Semantics {
             coverage: None,
             marks: None,
             snapshot_modules: IndexSet::default(),
-            checked_rows: Rc::default(),
+            checked: Rc::default(),
             provided_import_fqs: IndexSet::default(),
         }
     }
@@ -1995,9 +2008,9 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             .filter(|source| load_result.modules.contains_key(source))
             .collect()
     });
-    let checked_rows = snapshot
+    let checked = snapshot
         .as_deref()
-        .map(|snap| Rc::clone(&snap.checked_rows))
+        .map(|snap| Rc::clone(&snap.checked))
         .unwrap_or_default();
     Semantics {
         entry_module_source: load_result.entry_module_source,
@@ -2020,7 +2033,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         coverage,
         marks,
         snapshot_modules,
-        checked_rows,
+        checked,
         provided_import_fqs: provided_import_fqs.clone(),
     }
 }
@@ -2899,10 +2912,10 @@ mod tests {
     #[test]
     fn a_compile_takes_the_rows_its_snapshot_solved() {
         let snap = get_or_init_snapshot(None, None).expect("not re-entering the builder");
-        assert!(!snap.checked_rows.is_empty());
+        assert!(!snap.checked.rows.is_empty());
         let sem = analyzed("fn main() {}", None, None);
         let rows = check_semantics(&sem, None, Lints::Off).rows;
-        for (var, row) in &*snap.checked_rows {
+        for (var, row) in &snap.checked.rows {
             assert_eq!(rows.get(var), Some(row));
         }
     }

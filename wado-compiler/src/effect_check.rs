@@ -6,6 +6,7 @@
 //! source function and run on the LSP path. Violations are returned.
 
 use std::cell::RefCell;
+use std::iter;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -230,36 +231,80 @@ struct Reach {
     owners: Vec<EffectRef>,
     /// The function called, whose own reach the call's includes.
     callee: Option<AstId>,
-    /// What the callee's type declares, standing for its reach where no body
-    /// was walked: a function value, a host binding, or a served module's.
+    /// What the callee's type declares, standing for its reach where it has no
+    /// body: a function value, or a host binding.
     declared: Vec<EffectRef>,
-    /// What the callee's effect parameters stood for at the call, which its
-    /// body reaches under the parameter's name alone.
-    passed: Vec<EffectRef>,
+    /// What each of the callee's effect parameters stood for at the call, which
+    /// its body reaches as the parameter.
+    params: IndexMap<EffectParam, IndexSet<EffectRef>>,
     /// What a handler installed between the call and the place it is counted
     /// at answers, so it reaches no further.
     answered: IndexSet<EffectRef>,
 }
 
 impl Reach {
-    /// The effects whose operations the call reaches, given what each walked
-    /// body reaches.
-    fn reaches<'a>(
-        &'a self,
-        summaries: &'a IndexMap<AstId, IndexSet<EffectRef>>,
-    ) -> impl Iterator<Item = &'a EffectRef> {
-        let body = self.callee.and_then(|callee| summaries.get(&callee));
+    /// The effects whose operations the call reaches, given what each body
+    /// reaches.
+    fn reaches<'a>(&'a self, summaries: &'a Summaries<'_>) -> impl Iterator<Item = &'a EffectRef> {
+        let body = self.callee.and_then(|callee| summaries.get(callee));
         let declared = if body.is_some() {
             &[][..]
         } else {
             &self.declared[..]
         };
+        let performed = body
+            .into_iter()
+            .flatten()
+            .flat_map(|effect| self.stood_for(effect));
         self.owners
             .iter()
-            .chain(&self.passed)
             .chain(declared)
-            .chain(body.into_iter().flatten())
+            .chain(performed)
             .filter(|effect| !self.answered.contains(*effect))
+    }
+
+    /// What `effect`, which the callee's body reaches, is at this call. A
+    /// parameter the callee does not declare is one a bound's trait leaves
+    /// open: the body performs it under the callee's own, and it stays open for
+    /// a caller whose own bound settles it.
+    fn stood_for<'a>(&'a self, effect: &'a EffectRef) -> Vec<&'a EffectRef> {
+        let Some(param) = effect.as_param() else {
+            return vec![effect];
+        };
+        match self.params.get(param) {
+            Some(stood_for) => stood_for.iter().collect(),
+            None => self
+                .params
+                .values()
+                .flatten()
+                .chain(iter::once(effect))
+                .collect(),
+        }
+    }
+}
+
+/// What each function body reaches through its calls, by the function.
+pub type ReachedEffects = IndexMap<AstId, IndexSet<EffectRef>>;
+
+/// What a snapshot's build found of the bodies it checked, for the compiles
+/// that skip them.
+#[derive(Default)]
+pub(crate) struct CheckedBodies {
+    /// What each effect variable their calls minted was solved to.
+    pub(crate) rows: EffectRows,
+    pub(crate) reached: ReachedEffects,
+}
+
+/// What every body of the program reaches: those a snapshot's build walked, and
+/// those this check did.
+struct Summaries<'a> {
+    checked: &'a ReachedEffects,
+    walked: ReachedEffects,
+}
+
+impl Summaries<'_> {
+    fn get(&self, body: AstId) -> Option<&IndexSet<EffectRef>> {
+        self.walked.get(&body).or_else(|| self.checked.get(&body))
     }
 }
 
@@ -286,7 +331,7 @@ impl BodyReach {
         owners: Vec<EffectRef>,
         callee: Option<AstId>,
         declared: &[EffectRef],
-        passed: &[EffectRef],
+        params: &IndexMap<EffectParam, IndexSet<EffectRef>>,
     ) {
         if owners.is_empty() && callee.is_none() && declared.is_empty() {
             return;
@@ -298,7 +343,7 @@ impl BodyReach {
             owners: owners.clone(),
             callee,
             declared: declared.to_vec(),
-            passed: passed.to_vec(),
+            params: params.clone(),
             answered,
         };
         for scope in self.open.iter_mut().rev() {
@@ -541,20 +586,12 @@ fn resource_effect(resolutions: &Resolutions, def: DefId) -> EffectRef {
 /// handler-scope grants, and closure calls, over user-authored modules.
 #[must_use]
 pub fn check_effects_semantic(sem: &Semantics) -> Vec<EffectError> {
-    let mut out = Vec::new();
-    let Some(state) = sem.state.as_ref() else {
-        return out;
-    };
-    let data = OwnedEffectData::of_semantics(sem, state);
-    run_effect_checks(
-        sem,
-        &data.index(&sem.types),
-        &mut out,
-        &mut EffectRows::default(),
-        Lints::Off,
-        &mut Vec::new(),
-    );
-    out
+    let mut diags = SemanticDiagnostics::default();
+    if let Some(state) = sem.state.as_ref() {
+        let data = OwnedEffectData::of_semantics(sem, state);
+        run_effect_checks(sem, &data.index(&sem.types), Lints::Off, &mut diags);
+    }
+    diags.effects
 }
 
 /// Both Design-B semantic diagnostics, computed in one pass that builds the
@@ -573,14 +610,7 @@ pub fn check_semantics(
     };
     let data = OwnedEffectData::of_semantics(sem, state);
     let index = data.index(&sem.types);
-    run_effect_checks(
-        sem,
-        &index,
-        &mut diags.effects,
-        &mut diags.rows,
-        lints,
-        &mut diags.unhandled,
-    );
+    run_effect_checks(sem, &index, lints, &mut diags);
     run_purity_checks(sem, &index, &mut diags.purity);
     diags.exported_host_interfaces =
         library_exports.map(|exports| exported_host_interfaces(&index, exports));
@@ -596,6 +626,8 @@ pub struct SemanticDiagnostics {
     pub unhandled: Vec<UnhandledOperation>,
     /// What each effect variable the bodies' calls minted was solved to.
     pub rows: EffectRows,
+    /// What each body walked reaches, those of the served modules left out.
+    pub reached: ReachedEffects,
     /// The `wasi:*` interfaces a library's exports hold, for a library build.
     pub exported_host_interfaces: Option<IndexSet<String>>,
 }
@@ -617,16 +649,23 @@ fn is_effect_checked(src: &ModuleSource) -> bool {
     )
 }
 
-/// Walk every function / method / trait method with a body, appending effect
-/// violations. Shared by [`check_effects_semantic`] and [`check_semantics`].
+/// Walk every function / method / trait method with a body, recording all of
+/// [`SemanticDiagnostics`] but the purity check's and the exports'. Shared by
+/// [`check_effects_semantic`] and [`check_semantics`].
 fn run_effect_checks(
     sem: &Semantics,
     index: &EffectIndex,
-    out: &mut Vec<EffectError>,
-    solved: &mut EffectRows,
     lints: Lints,
-    warnings: &mut Vec<UnhandledOperation>,
+    diags: &mut SemanticDiagnostics,
 ) {
+    let SemanticDiagnostics {
+        effects: out,
+        unhandled: warnings,
+        rows: solved,
+        reached,
+        purity: _,
+        exported_host_interfaces: _,
+    } = diags;
     // A row solved while the bodies were elaborated is part of the solution
     // even where no walk below reaches the closure literal that minted it, as
     // for one in a trait default body.
@@ -634,12 +673,9 @@ fn run_effect_checks(
         sem.types
             .early_effect_rows()
             .iter()
-            .chain(&*sem.checked_rows)
+            .chain(&sem.checked.rows)
             .map(|(var, row)| (*var, row.clone())),
     );
-    // A call into a served module reads what its callee declares, having no
-    // walk of the body. Past what the call itself passes, the two differ only
-    // over an `extends` family, and no snapshot serves a module declaring one.
     let mut log = ReachLog::default();
     let log = &mut log;
     for (src, module) in sem.judged_modules() {
@@ -747,7 +783,9 @@ fn run_effect_checks(
             }
         }
     }
-    report_unhandled_operations(index, log, warnings);
+    let summaries = reach_summaries(log, &sem.checked.reached);
+    report_unhandled_operations(index, log, &summaries, warnings);
+    *reached = summaries.walked;
 }
 
 /// Warn at each handler scope whose body reaches an operation of a resource
@@ -758,6 +796,7 @@ fn run_effect_checks(
 fn report_unhandled_operations(
     index: &EffectIndex,
     log: &ReachLog,
+    summaries: &Summaries<'_>,
     warnings: &mut Vec<UnhandledOperation>,
 ) {
     let family_root: IndexMap<&EffectRef, DefId> = index
@@ -773,7 +812,6 @@ fn report_unhandled_operations(
             (effect, root)
         })
         .collect();
-    let summaries = reach_summaries(log);
     for (scope, module) in &log.scopes {
         let answered =
             |effect: &EffectRef| scope.installed.contains(effect) || scope.around.contains(effect);
@@ -782,7 +820,7 @@ fn report_unhandled_operations(
         let reached: IndexSet<&EffectRef> = scope
             .calls
             .iter()
-            .flat_map(|call| call.reaches(&summaries))
+            .flat_map(|call| call.reaches(summaries))
             .collect();
         for effect in reached.into_iter().filter(|effect| !answered(effect)) {
             let Some(root) = family_root.get(effect) else {
@@ -814,23 +852,26 @@ fn report_unhandled_operations(
 }
 
 /// What each walked body reaches through its calls, transitively, past the
-/// handlers it installs itself.
-fn reach_summaries(log: &ReachLog) -> IndexMap<AstId, IndexSet<EffectRef>> {
-    let mut summaries: IndexMap<AstId, IndexSet<EffectRef>> = log
-        .bodies
-        .keys()
-        .map(|key| (*key, IndexSet::default()))
-        .collect();
+/// handlers it installs itself, given what the `checked` ones reach.
+fn reach_summaries<'a>(log: &ReachLog, checked: &'a ReachedEffects) -> Summaries<'a> {
+    let mut summaries = Summaries {
+        checked,
+        walked: log
+            .bodies
+            .keys()
+            .map(|key| (*key, IndexSet::default()))
+            .collect(),
+    };
     loop {
         let mut grew = false;
         for (key, calls) in &log.bodies {
-            let reached: IndexSet<EffectRef> = summaries[key]
+            let reached: IndexSet<EffectRef> = summaries.walked[key]
                 .iter()
                 .chain(calls.iter().flat_map(|call| call.reaches(&summaries)))
                 .cloned()
                 .collect();
-            if reached.len() != summaries[key].len() {
-                summaries[key] = reached;
+            if reached.len() != summaries.walked[key].len() {
+                summaries.walked[key] = reached;
                 grew = true;
             }
         }
@@ -2354,8 +2395,6 @@ struct CalleeEffects {
     name: String,
     /// Effects the callee's signature declares.
     declared: Vec<EffectRef>,
-    /// Those of `declared` an effect parameter stood for at the call.
-    passed: Vec<EffectRef>,
     /// The capability dispatching a host-backed operation demands. It belongs
     /// to the path that names the interface, not to the callee's signature, so a
     /// walk may word the two apart.
@@ -2389,7 +2428,6 @@ fn call_site_effects(
     let bare = |name: String, declared: Vec<EffectRef>| CalleeEffects {
         name,
         declared,
-        passed: Vec::new(),
         dispatched: OperationDemands::default(),
         resource: OperationDemands::default(),
         params: IndexMap::default(),
@@ -2414,7 +2452,6 @@ fn call_site_effects(
         let resolved =
             resolve_effect_params(sem, effects, &params, false, None, args, &brought, rows);
         return vec![CalleeEffects {
-            passed: resolved.passed,
             params: resolved.params,
             returns: index.fn_returns.get(&def).copied(),
             body: Some(def),
@@ -2448,7 +2485,6 @@ fn call_site_effects(
             CalleeEffects {
                 name: callee_name(callee).to_string(),
                 declared: resolved.required,
-                passed: resolved.passed,
                 dispatched: if dispatches_through_path {
                     operation_demands(index, owner)
                 } else {
@@ -3096,7 +3132,6 @@ fn resolve_effect_params(
     if own.is_empty() {
         return Resolved {
             required: callee_effects.to_vec(),
-            passed: Vec::new(),
             params: IndexMap::default(),
         };
     }
@@ -3174,7 +3209,6 @@ fn resolve_effect_params(
         })
         .collect();
     let mut resolved = Vec::new();
-    let mut passed = Vec::new();
     for effect in callee_effects {
         match effect {
             EffectRef::Param(param) => {
@@ -3190,7 +3224,6 @@ fn resolve_effect_params(
                 }
                 let mut set = from_args.cloned().unwrap_or_default();
                 set.extend(brought_effects.iter().cloned());
-                passed.extend(set.iter().cloned());
                 resolved.extend(set);
                 if brought.open || unread.contains(param) {
                     resolved.push(effect.clone());
@@ -3203,7 +3236,6 @@ fn resolve_effect_params(
     }
     Resolved {
         required: resolved,
-        passed,
         params,
     }
 }
@@ -3212,8 +3244,6 @@ fn resolve_effect_params(
 /// stood for there.
 struct Resolved {
     required: Vec<EffectRef>,
-    /// Those of `required` an effect parameter stood for.
-    passed: Vec<EffectRef>,
     params: IndexMap<EffectParam, IndexSet<EffectRef>>,
 }
 
@@ -3666,7 +3696,7 @@ impl SemEffectWalker<'_> {
             let mut owners = site.dispatched.all();
             owners.extend(site.resource.all());
             self.reach
-                .note(owners, site.body, &site.declared, &site.passed);
+                .note(owners, site.body, &site.declared, &site.params);
             self.report_missing(&site.declared, &site.name, span);
             self.report_dispatched(&site.dispatched, &site.name, span);
             self.report_dispatched(&site.resource, &site.name, span);
@@ -3697,7 +3727,7 @@ impl SemEffectWalker<'_> {
     ) {
         let body = self.index.template_body(func_ref);
         self.reach
-            .note(resource.all(), body, &resolved.required, &resolved.passed);
+            .note(resource.all(), body, &resolved.required, &resolved.params);
         self.report_missing(&resolved.required, callee, span);
         self.report_dispatched(resource, callee, span);
     }
@@ -3889,14 +3919,17 @@ impl Rows {
     }
 }
 
-/// The row of each function type among `types`.
+/// The row of each type among `types` that is called as a function: one lent or
+/// named by a newtype included.
 fn fn_rows(table: &TypeTable, types: impl IntoIterator<Item = TypeId>) -> Vec<&[EffectRef]> {
     types
         .into_iter()
-        .filter_map(|type_id| match table.get(type_id) {
-            ResolvedType::Function { effects, .. } => Some(effects.as_slice()),
-            _ => None,
-        })
+        .filter_map(
+            |type_id| match table.get(table.callable_head(table.peel_refs(type_id))) {
+                ResolvedType::Function { effects, .. } => Some(effects.as_slice()),
+                _ => None,
+            },
+        )
         .collect()
 }
 
