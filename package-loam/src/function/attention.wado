@@ -297,8 +297,8 @@ internal fn contrib_rotary_embedding(decomposed: &mut Decomposed, body: &mut Fun
     let site = node.site();
     let extents = decomposed.extents_of(0)?;
     let rank = extents.len();
-    // Neither changes the output: the documentation does not say what `scale`
-    // scales, and `ContribRotaryScale` shows onnxruntime scales nothing by it.
+    // The documentation does not say what either changes of the output, and in
+    // `ContribRotaryScale` and `ContribRotaryRagged` onnxruntime changes nothing.
     decomposed.float_attr("scale")?;
     decomposed.int_attr("is_packed_batching")?;
     let mut count = decomposed.int_attr("num_heads")?;

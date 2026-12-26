@@ -2586,8 +2586,10 @@ test "a branchwise norm refuses a row its branches do not divide" {
 test "hyper-connections split a row the run sizes" {
     let pre = `g (float[N, 12] X, float[N, 3] M) => (float[?, ?] Y) { Y = com.microsoft.HyperConnectionPreMix <num_branches = 3> (X, M) }`;
     assert y_axes(pre).unwrap().ends_with("=4");
-    let post = `g (float[N, 12] X, float[N, 4] B, float[N, 12] M) => (float[?, ?] Y) { Y = com.microsoft.HyperConnectionPostMix <num_branches = 3> (X, B, M) }`;
-    assert y_axes(post).unwrap().ends_with("=12");
+    let post = |mix: String| `g (float[N, 12] X, float[N, 4] B, float[N, ${mix}] M) => (float[?, ?] Y) { Y = com.microsoft.HyperConnectionPostMix <num_branches = 3> (X, B, M) }`;
+    assert y_axes(post("3")).unwrap().ends_with("=12");
+    // onnxruntime: "gate must have suffix (C), (C, 1), or (C, H)".
+    assert y_axes(post("12")).is_err();
 }
 
 test "a Range reads float bounds an initializer gives" {

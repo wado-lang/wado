@@ -251,6 +251,10 @@ fn contrib_rotations(add: &mut impl FnMut(&str, Spec)) {
         rotated(by_head(), false, &[("scale", f(0.5))]),
     );
     add(
+        "ContribRotaryRagged",
+        rotated(by_head(), false, &[("is_packed_batching", i(1))]),
+    );
+    add(
         "ContribRotaryHalf",
         over_halves(rotated(by_head(), false, &[]), &["A", "B", "C"]),
     );
