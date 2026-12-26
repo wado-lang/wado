@@ -854,7 +854,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./effect_ha
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -891,6 +891,15 @@ fn "closure/./effect_handler_by_value_replaced_on_assign.wado/$closure_wrapper_0
 
 fn "closure/./effect_handler_by_value_replaced_on_assign.wado/$closure_wrapper_1"($env) {
     return "./effect_handler_by_value_replaced_on_assign.wado/./effect_handler_by_value_replaced_on_assign.wado/$Closure_1::$call"(ref.cast "./effect_handler_by_value_replaced_on_assign.wado//$Closure_1"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effect_handler_by_value_replaced_on_assign.wado//$Dispatch_./effect_handler_by_value_replaced_on_assign.wado/Tally";
+    saved0 = global:./effect_handler_by_value_replaced_on_assign.wado::$effect_./effect_handler_by_value_replaced_on_assign.wado/Tally;
+    global:./effect_handler_by_value_replaced_on_assign.wado::$effect_./effect_handler_by_value_replaced_on_assign.wado/Tally = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effect_handler_by_value_replaced_on_assign.wado::$effect_./effect_handler_by_value_replaced_on_assign.wado/Tally = saved0;
+    return p0;
 }
 
 export fn "./effect_handler_by_value_replaced_on_assign.wado/$cm_export__$test_0_a_scalar_handler_by_value_keeps_its_changes_for_the_block" as "$test_0_a_scalar_handler_by_value_keeps_its_changes_for_the_block"

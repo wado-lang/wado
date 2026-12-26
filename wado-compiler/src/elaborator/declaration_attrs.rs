@@ -317,10 +317,7 @@ pub(super) fn internal_tag_faults(
         let cases = &tysys.data.variant_cases[&tysys.def_at(decl.id)].cases;
         for (case, data) in decl.cases.iter().zip(cases) {
             // A payload that did not resolve was reported where it is written.
-            let unresolved = {
-                let types = tysys.type_table.borrow();
-                types.mentions_error(data.payload) || types.contains_unknown(data.payload)
-            };
+            let unresolved = tysys.type_table.borrow().names_no_type(data.payload);
             if data.payload == TypeTable::UNIT || unresolved {
                 continue;
             }

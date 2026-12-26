@@ -14,7 +14,7 @@
 use wado_compiler_tests as common;
 
 use bytes::Bytes;
-use futures::future::{Either, select};
+use futures::future::{Either, join, select};
 use http_body_util::{BodyExt, Full};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -108,6 +108,11 @@ struct HttpServiceSpec {
     /// Injected HTTP request (defaults to `GET /`)
     #[serde(default)]
     request: HttpRequestSpec,
+
+    /// A request the same instance starts on just before `request`, so
+    /// `request` runs wherever this one waits. It must succeed.
+    #[serde(default)]
+    during: Option<HttpRequestSpec>,
 
     /// Expected HTTP status code
     #[serde(default)]
@@ -906,21 +911,36 @@ struct HttpTestResult {
 /// Run an HTTP request against a compiled Wasm component
 fn run_http_request(
     wasm: Vec<u8>,
-    req_spec: &HttpRequestSpec,
+    spec: &HttpServiceSpec,
     outgoing_mocks: indexmap::IndexMap<String, common::OutgoingMockResponse>,
     tls_mocks: indexmap::IndexMap<String, common::TlsMockResponse>,
 ) -> anyhow::Result<HttpTestResult> {
     http_runtime().block_on(run_http_request_async(
         wasm,
-        req_spec,
+        spec,
         outgoing_mocks,
         tls_mocks,
     ))
 }
 
+fn http_request(spec: &HttpRequestSpec) -> anyhow::Result<http::Request<Full<Bytes>>> {
+    let method = spec
+        .method
+        .parse::<http::Method>()
+        .unwrap_or(http::Method::GET);
+    let uri = format!("http://localhost{}", spec.path);
+    let body_bytes = spec.body.as_deref().unwrap_or("").as_bytes().to_vec();
+
+    let mut builder = http::Request::builder().uri(uri).method(method);
+    for [name, value] in &spec.headers {
+        builder = builder.header(name.as_str(), value.as_str());
+    }
+    Ok(builder.body(Full::new(Bytes::from(body_bytes)))?)
+}
+
 async fn run_http_request_async(
     wasm: Vec<u8>,
-    req_spec: &HttpRequestSpec,
+    spec: &HttpServiceSpec,
     outgoing_mocks: indexmap::IndexMap<String, common::OutgoingMockResponse>,
     tls_mocks: indexmap::IndexMap<String, common::TlsMockResponse>,
 ) -> anyhow::Result<HttpTestResult> {
@@ -943,21 +963,8 @@ async fn run_http_request_async(
 
     let service = Service::instantiate_async(&mut store, &component, &linker).await?;
 
-    // Build request from spec
-    let method = req_spec
-        .method
-        .parse::<http::Method>()
-        .unwrap_or(http::Method::GET);
-    let uri = format!("http://localhost{}", req_spec.path);
-    let body_bytes = req_spec.body.as_deref().unwrap_or("").as_bytes().to_vec();
-
-    let mut builder = http::Request::builder().uri(uri).method(method);
-    for [name, value] in &req_spec.headers {
-        builder = builder.header(name.as_str(), value.as_str());
-    }
-    let http_req = builder.body(Full::new(Bytes::from(body_bytes)))?;
-
-    let (req, io) = Request::from_http(wasmtime_wasi_http::default_hooks(), http_req);
+    let http_req = http_request(&spec.request)?;
+    let http_during = spec.during.as_ref().map(http_request).transpose()?;
 
     let timeout_duration = Duration::from_secs(1);
 
@@ -971,36 +978,52 @@ async fn run_http_request_async(
             .run_concurrent(async |store| {
                 use std::pin::pin;
 
-                let handler = pin!(async {
-                    let res = match service.handle(store, req).await? {
-                        Ok(res) => res,
-                        Err(err) => return anyhow::Ok(Err(err)),
-                    };
-                    let res = store.with(|store| res.into_http(store, async { Ok(()) }))?;
-                    let (parts, body) = res.into_parts();
-                    let body = body
-                        .collect()
-                        .await
-                        .map_err(|e| anyhow::anyhow!("failed to collect body: {e}"))?;
-                    anyhow::Ok(Ok(http::Response::from_parts(parts, body)))
-                });
-                let io = pin!(async {
-                    io.await
-                        .map_err(|e| anyhow::anyhow!("request body I/O: {e}"))
-                });
-                // The handler's result is authoritative. The request-body I/O
-                // future runs concurrently only so host-side body delivery can
-                // progress; it legitimately completes early once the guest
-                // finishes with the request (e.g. drops the `Request` handle,
-                // closing the body stream). So if `io` finishes first, surface
-                // a genuine body error but otherwise keep awaiting the handler.
-                match select(handler, io).await {
-                    Either::Left((result, _)) => result,
-                    Either::Right((io_result, handler)) => {
-                        io_result?;
-                        handler.await
+                let answer = async |http_req: http::Request<Full<Bytes>>| {
+                    let (req, io) =
+                        Request::from_http(wasmtime_wasi_http::default_hooks(), http_req);
+                    let handler = pin!(async {
+                        let res = match service.handle(store, req).await? {
+                            Ok(res) => res,
+                            Err(err) => return anyhow::Ok(Err(err)),
+                        };
+                        let res = store.with(|store| res.into_http(store, async { Ok(()) }))?;
+                        let (parts, body) = res.into_parts();
+                        let body = body
+                            .collect()
+                            .await
+                            .map_err(|e| anyhow::anyhow!("failed to collect body: {e}"))?;
+                        anyhow::Ok(Ok(http::Response::from_parts(parts, body)))
+                    });
+                    let io = pin!(async {
+                        io.await
+                            .map_err(|e| anyhow::anyhow!("request body I/O: {e}"))
+                    });
+                    // The handler's result is authoritative. The request-body I/O
+                    // future runs concurrently only so host-side body delivery can
+                    // progress; it legitimately completes early once the guest
+                    // finishes with the request (e.g. drops the `Request` handle,
+                    // closing the body stream). So if `io` finishes first, surface
+                    // a genuine body error but otherwise keep awaiting the handler.
+                    match select(handler, io).await {
+                        Either::Left((result, _)) => result,
+                        Either::Right((io_result, handler)) => {
+                            io_result?;
+                            handler.await
+                        }
                     }
-                }
+                };
+                let Some(http_during) = http_during else {
+                    return answer(http_req).await;
+                };
+                let (during, result) = join(answer(http_during), answer(http_req)).await;
+                let during = during?
+                    .map_err(|code| anyhow::anyhow!("the `during` request failed: {code:?}"))?;
+                anyhow::ensure!(
+                    during.status().is_success(),
+                    "the `during` request got status {}",
+                    during.status()
+                );
+                result
             })
             .await?
     })
@@ -1582,7 +1605,7 @@ fn run_with_allocator(
     if let Some(http_spec) = &spec.http_service {
         match run_http_request(
             wasm,
-            &http_spec.request,
+            http_spec,
             spec.outgoing_mocks.clone(),
             spec.tls_mocks.clone(),
         ) {

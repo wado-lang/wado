@@ -806,7 +806,7 @@ theorem dad_init (M : Nat) (hM : M < 2 ^ 30) :
 
 /-- The queue of merged nodes starts empty. -/
 theorem merged_init (S : Nat) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from» #[] =
+    «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>^core:prelude/traits.wado/From<Array<[i32,i32]>>::from» #[] =
       pure ⟨#[], 0⟩ ∧ MergedHold ⟨#[], 0⟩ S 0 :=
   ⟨rfl, ⟨rfl, Nat.le_refl _, by simp, fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
 

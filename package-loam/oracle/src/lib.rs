@@ -2,6 +2,7 @@
 //! a black box and never reads its code.
 
 pub mod edit;
+pub mod generated;
 pub mod greedy;
 pub mod model;
 

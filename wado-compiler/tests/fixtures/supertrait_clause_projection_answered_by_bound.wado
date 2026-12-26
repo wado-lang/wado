@@ -1,0 +1,83 @@
+// A supertrait clause writes `Self::Item` and leaves it open, and the bound
+// that reaches the clause answers it, whatever shape the bounded type has: a
+// parameter, a pack's element, or a projection.
+trait Src with () {
+    type Item;
+}
+
+trait Conv<X> with () {
+    fn conv(&self, x: X) -> X;
+}
+
+trait Sub: Src + Conv<Self::Item> with () {}
+
+struct S {}
+
+impl Src for S {
+    type Item = i32;
+}
+
+impl Conv<i32> for S {
+    fn conv(&self, x: i32) -> i32 {
+        return x + 1;
+    }
+}
+
+impl Sub for S {}
+
+fn of_param<T: Sub<Item = i32>>(t: &T) -> i32 {
+    return t.conv(5);
+}
+
+fn of_param_pinned<A, T: Sub<Item = A>>(t: &T, a: A) -> A {
+    return t.conv(a);
+}
+
+fn mentions_item<T: Sub<Item = i32>>(t: &T, x: T::Item) -> T::Item {
+    return t.conv(x);
+}
+
+struct Wrap<T> {
+    t: T,
+}
+
+impl<T: Sub<Item = i32>> Wrap<T> {
+    fn run(&self) -> i32 {
+        return self.t.conv(6);
+    }
+}
+
+fn of_element<..T: Sub<Item = i32>>(t: [..T]) -> i32 {
+    let mut n = 0;
+    for let s of t {
+        n += s.conv(5);
+    }
+    return n;
+}
+
+trait Holder with () {
+    type Seq;
+    fn seq(&self) -> Self::Seq;
+}
+
+struct H {}
+
+impl Holder for H {
+    type Seq = S;
+    fn seq(&self) -> S {
+        return S {};
+    }
+}
+
+fn of_projection<T: Holder<Seq: Sub<Item = i32>>>(h: &T) -> i32 {
+    return h.seq().conv(5);
+}
+
+test "each shape reads the clause at the bound's pin" {
+    assert of_param(&S {}) == 6;
+    assert of_param_pinned(&S {}, 7) == 8;
+    assert mentions_item(&S {}, 1) == 2;
+    assert Wrap { t: S {} }.run() == 7;
+    assert of_element([S {}, S {}]) == 12;
+    assert of_projection(&H {}) == 6;
+}

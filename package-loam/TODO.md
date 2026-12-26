@@ -47,9 +47,9 @@ beside the roadmap and holds no item up.
    type onnxruntime computes it over but `double` (see Later): every integer
    width, the f8 and 4-bit types, and `string`. Quantization beyond int4 (see
    Element types and precision) says how a block format's type is carried.
-4. The operators of ONNX's default domain. `operators_test.wado` lists the
+4. The operators of ONNX's default domain. The operator tests list the
    ones Loam lowers. Any other operator stops the build naming itself. Each
-   group is finished when `operators_test.wado` holds each of its operators to
+   group is finished when the operator tests hold each of its operators to
    onnxruntime at every opset version the operator has, over each attribute
    value and edge value ONNX's backend node tests give the operator.
    `mise run loam-onnx-node` writes those cases for reading
@@ -82,10 +82,10 @@ beside the roadmap and holds no item up.
      rather than by their values.
    - Signal processing: a `DFT` whose length only the run knows, or is a
      prime, in less memory than the square of that length.
-   - Linear algebra: a `Det` of matrices whose size only the run knows, which
-     Loam refuses.
+   - Linear algebra: a `Det` of matrices whose size only the run knows or whose
+     extent is over 64, which Loam refuses.
 5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
-   `operators_test.wado` holds each to onnxruntime at every opset version the
+   the operator tests hold each to onnxruntime at every opset version the
    operator has.
 6. The operators onnxruntime defines beyond ONNX. `operators_test.wado` lists
    the ones Loam lowers. These it lowers in part:
@@ -108,7 +108,7 @@ beside the roadmap and holds no item up.
      activation or routing, separate gate weights or router weights, a sparse
      mixer, a prepacked weight, or a bit width apart for each projection.
 
-   Finished when `operators_test.wado` holds every operator of onnxruntime's
+   Finished when the operator tests hold every operator of onnxruntime's
    `docs/ContribOperators.md` to onnxruntime in each form it documents. The
    first are the ones onnxruntime's transformer optimizer and its generative
    models' builder write: `Attention`, `MultiHeadAttention`,

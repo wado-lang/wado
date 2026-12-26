@@ -105,6 +105,15 @@ test "a template holds the template before it as one hole" {
     let t14 = id`<${t13:?}>`;
     let t15 = id`<${t14:?}>`;
     let t16 = id`<${t15:?}>`;
+    // An `Option` hole is held by value, and a template hole by `&`.
+    let t17 = id`<${Option::Some(t16):?}>`;
+    let t18 = id`<${Option::Some(t17):?}>`;
+    let t19 = id`<${Option::Some(t18):?}>`;
+    let t20 = id`<${Option::Some(t19):?}>`;
+    let t21 = id`<${Option::Some(t20):?}>`;
+    let t22 = id`<${Option::Some(t21):?}>`;
+    let t23 = id`<${Option::Some(t22):?}>`;
+    let t24 = id`<${Option::Some(t23):?}>`;
     assert inspected(t2) == "`<${`<${`${1}`:?}>`:?}>`";
-    assert inspected(t16).len() > 0;
+    assert inspected(t24).len() > 0;
 }

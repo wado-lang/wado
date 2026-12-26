@@ -21,7 +21,6 @@ use super::sem::BodyKey;
 use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
 use super::trait_query::SelfBinding;
-use super::type_resolution::ParamSpace;
 use super::typecheck::{Dereference, SlotFrame, TypeCheckResult, check_assignable};
 use super::types::TypeError;
 use super::tysys::TypeSystem;
@@ -1711,7 +1710,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let in_force: Vec<_> = self
             .frame_bounds(BoundsOf::Type(subject))
             .into_iter()
-            .filter(|carried| self.trait_decl_of(carried) == bound.trait_.canonical())
+            .filter(|carried| Some(carried.trait_.decl) == bound.trait_.canonical())
             .collect();
         let impls = self.tysys.solver().bound_impls_at_any_args(
             &self.tysys,
@@ -1723,10 +1722,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // beside any of the other settles nothing.
         let offered: Vec<Option<TypeId>> =
             if let ([carried], BoundImpls::None) = (&in_force[..], &impls) {
-                self.bound_args_where_written(carried, &ParamSpace::new())
-                    .into_iter()
-                    .map(Some)
-                    .collect()
+                carried.trait_.args.iter().copied().map(Some).collect()
             } else if let ([], &BoundImpls::One(block)) = (&in_force[..], &impls) {
                 let fill = self
                     .tysys

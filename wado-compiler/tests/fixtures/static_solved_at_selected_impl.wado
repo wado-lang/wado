@@ -1,0 +1,131 @@
+// Several impls of one trait declare the static, and the arguments select one.
+// Its own parameters are solved from the signature selected, never another's.
+
+trait Mk<A, B> with () { fn mk(a: A) -> B; }
+
+struct P {}
+impl<B: Default> Mk<i32, B> for P {
+    fn mk(_a: i32) -> B { return B::default(); }
+}
+impl<C, B: Default> Mk<[C, String], B> for P {
+    fn mk(_a: [C, String]) -> B { return B::default(); }
+}
+
+struct Off<T> { t: T }
+impl<B: Default, T> Mk<i32, B> for Off<T> {
+    fn mk(_a: i32) -> B { return B::default(); }
+}
+impl<C, T, B: Default> Mk<[C, String], B> for Off<T> {
+    fn mk(_a: [C, String]) -> B { return B::default(); }
+}
+
+test "bare" {
+    let n: u8 = P::mk(1 as i32);
+    assert n == 0;
+    let m: u8 = P::mk([1 as i64, "a"]);
+    assert m == 0;
+}
+
+test "arguments written" {
+    let s: String = Off::<bool>::mk(1 as i32);
+    assert s == "";
+    let n: u8 = Off::<bool>::mk([1 as i64, "a"]);
+    assert n == 0;
+}
+
+test "headed by the trait" {
+    let n: u8 = Mk::<_, _, Self = P>::mk([1 as i64, "a"]);
+    assert n == 0;
+    let m: u8 = Mk::<_, _, Self = Off<bool>>::mk([1 as i64, "a"]);
+    assert m == 0;
+}
+
+// One impl writes the static and another inherits the trait's default.
+trait Pick<A> with () { fn pick(_a: A) -> i32 { return 1; } }
+impl Pick<i32> for P { fn pick(_a: i32) -> i32 { return 2; } }
+impl Pick<String> for P {}
+impl<T> Pick<i32> for Off<T> { fn pick(_a: i32) -> i32 { return 2; } }
+impl<T> Pick<String> for Off<T> {}
+
+fn opaque<T>(x: T) -> T { return x; }
+
+test "an inherited default beside a written one" {
+    assert P::pick(opaque("a")) == 1;
+    assert P::pick(opaque(3)) == 2;
+    assert Off::<u8>::pick(opaque("a")) == 1;
+    assert Off::<u8>::pick(opaque(3)) == 2;
+    assert Pick::<_, Self = P>::pick(opaque("a")) == 1;
+    assert Pick::<_, Self = Off<u8>>::pick(opaque("a")) == 1;
+    assert Pick::<_, Self = Off<u8>>::pick(opaque(3)) == 2;
+}
+
+trait Sole<A> with () { fn sole(a: A) -> A; }
+impl Sole<i64> for P { fn sole(a: i64) -> i64 { return a; } }
+
+test "an argument settles the trait's `_`" {
+    assert Pick::<_, Self = P>::pick("a") == 1;
+    assert Pick::<_, Self = P>::pick(3) == 2;
+    assert Pick::<_, Self = Off<u8>>::pick(3) == 2;
+    assert Sole::<_, Self = P>::sole(5_000_000_000) == 5_000_000_000;
+}
+
+// The trait's declaration types the arguments the impls are told apart by, so
+// a closure reads what the others settled of it.
+trait Run<A> with () { fn run<F: fn(A) -> i32>(a: A, f: F) -> i32 { return f(a); } }
+impl Run<i32> for P { fn run<F: fn(i32) -> i32>(a: i32, f: F) -> i32 { return f(a) + 100; } }
+impl Run<String> for P {}
+impl<T> Run<i32> for Off<T> { fn run<F: fn(i32) -> i32>(a: i32, f: F) -> i32 { return f(a) + 100; } }
+impl<T> Run<String> for Off<T> { fn run<F: fn(String) -> i32>(a: String, f: F) -> i32 { return f(a) + 200; } }
+type NewP = P;
+type OffByte = Off<u8>;
+
+test "a closure beside an argument only its expression types" {
+    assert P::run(opaque(3), |y| y + 1) == 104;
+    assert P::run(opaque("a"), |s| s.len()) == 1;
+    assert Off::<u8>::run(opaque(3), |y| y + 1) == 104;
+    assert Off::<u8>::run(opaque("a"), |s| s.len()) == 201;
+    assert Off::<u8>::run::<fn(String) -> i32>(opaque("a"), |s| s.len()) == 201;
+    assert NewP::run(opaque("a"), |s| s.len()) == 1;
+    assert OffByte::run(opaque(3), |y| y + 1) == 104;
+    assert Run::<_, Self = P>::run(opaque(3), |y| y + 1) == 104;
+    assert Run::<_, Self = Off<u8>>::run(opaque("a"), |s| s.len()) == 201;
+    assert Run::<String, Self = P>::run(opaque("a"), |s| s.len()) == 1;
+}
+
+trait Shape<A> with () {
+    type I;
+    fn item<F: fn(Self::I) -> i32>(a: A, i: Self::I, f: F) -> i32;
+    fn made<U: Default>(_a: A) -> U { return U::default(); }
+    fn back(n: i32) -> A;
+}
+impl Shape<i32> for P {
+    type I = u8;
+    fn item<F: fn(u8) -> i32>(_a: i32, i: u8, f: F) -> i32 { return f(i); }
+    fn back(n: i32) -> i32 { return n; }
+}
+impl Shape<String> for P {
+    type I = i64;
+    fn item<F: fn(i64) -> i32>(_a: String, i: i64, f: F) -> i32 { return f(i) + 50; }
+    fn back(_n: i32) -> String { return "r"; }
+}
+
+test "what the trait's declaration leaves to the impl or the site" {
+    let i: u8 = 7;
+    let j: i64 = 7;
+    assert P::item(opaque(3), i, |y| y as i32 + 1) == 8;
+    assert P::item(opaque("a"), j, |y| y as i32 + 1) == 58;
+    assert P::made::<i64>(opaque("a")) == 0;
+    assert Shape::<_, Self = P>::made::<i64>(opaque(3)) == 0;
+    let s: String = P::back(1);
+    assert s == "r";
+}
+
+trait Count<A> with () { fn count(_a: A, n: u8, xs: List<u8>) -> i32 { return n as i32 + xs.len(); } }
+impl Count<i32> for P {}
+impl Count<String> for P { fn count(_a: String, n: u8, _xs: List<u8>) -> i32 { return n as i32 * 100; } }
+
+test "a literal every impl takes alike separates none" {
+    assert P::count(opaque("a"), 5, [1, 2]) == 500;
+    assert P::count(opaque(3), 5, [1, 2]) == 7;
+    assert Count::<_, Self = P>::count(opaque("a"), 5, [1, 2]) == 500;
+}
