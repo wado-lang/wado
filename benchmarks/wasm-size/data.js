@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798320495651,
+  "lastUpdate": 1798321805751,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102313,6 +102313,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d6b2e744604f9d96882f359c1ac1daf5137b92c1"
         },
         "date": 1798320495175,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342674,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2613cdccfeb009c4899604b506174b23512f7e12",
+          "message": "Merge pull request #3293 from wado-lang/loam-masks\n\nfeat(loam): add EmbedLayerNormalization, WordConvEmbedding, MaxpoolWithMask and Inverse",
+          "timestamp": "2026-12-27T06:18:41+09:00",
+          "tree_id": "f3f2b79630e2f66901187a969dfcbbc1ffdd1372",
+          "url": "https://github.com/wado-lang/wado/commit/2613cdccfeb009c4899604b506174b23512f7e12"
+        },
+        "date": 1798321804871,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
