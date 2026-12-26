@@ -185,6 +185,7 @@ impl CmTypeDecls {
             Type::Generic(GenericType {
                 id,
                 name,
+                name_span: span,
                 args,
                 span,
             })

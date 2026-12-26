@@ -4018,6 +4018,7 @@ impl CmInterfaceRegistry {
                 Type::Generic(GenericType {
                     id: generic.id,
                     name: generic.name.clone(),
+                    name_span: generic.name_span,
                     args: resolved_args,
                     span: generic.span,
                 })
@@ -5495,6 +5496,7 @@ mod tests {
         Type::Generic(GenericType {
             id: AstId::fresh(),
             name: "Stream".to_string(),
+            name_span: make_span(),
             args: vec![Type::Named(NamedType {
                 id: AstId::fresh(),
                 name: "u8".to_string(),
@@ -5508,6 +5510,7 @@ mod tests {
         Type::Generic(GenericType {
             id: AstId::fresh(),
             name: "Result".to_string(),
+            name_span: make_span(),
             args: vec![
                 Type::Tuple(vec![]), // ()
                 Type::Named(NamedType {
