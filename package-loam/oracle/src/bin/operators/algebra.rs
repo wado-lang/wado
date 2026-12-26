@@ -2,13 +2,14 @@
 
 use loam_oracle::model::{Attr, FLOAT16, INT32, INT64, node};
 
-use super::{Spec, T, float, floated, floats, i, int64, integers, one, s, to};
+use super::{Oracle, Spec, T, float, floated, floats, i, int64, integers, ints, named, one, s, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     einsums(add);
     einsums_in_other_elements(add);
     determinants(add);
     losses(add);
+    grouped_products(add);
 }
 
 fn einsum(equation: &str, operands: &[(&str, T)]) -> Spec {
@@ -228,4 +229,58 @@ fn losses(add: &mut impl FnMut(&str, Spec)) {
         .opset(13)
     };
     add("SoftmaxCrossEntropyLossLogProb", scores(&["P", "Y"]));
+}
+
+/// `GroupedMatMul`, which onnxruntime does not run: 3 rows by the weights each
+/// selects of 4, gathered.
+fn grouped_products(add: &mut impl FnMut(&str, Spec)) {
+    let transposed = ("transB", i(1));
+    for (name, weights, attrs) in [
+        ("GroupedMatMul", [4, 5, 2], vec![]),
+        ("GroupedMatMulTransposed", [4, 2, 5], vec![transposed]),
+    ] {
+        let mut nodes = vec![
+            node("Gather", &["W", "I"], &["G"], &[]),
+            node("Unsqueeze", &["A", "U"], &["R"], &[]),
+        ];
+        let read = if attrs.is_empty() {
+            "G"
+        } else {
+            nodes.push(node(
+                "Transpose",
+                &["G"],
+                &["GT"],
+                &[("perm", ints(&[0, 1, 3, 2]))],
+            ));
+            "GT"
+        };
+        nodes.extend([
+            node("MatMul", &["R", read], &["P"], &[]),
+            node("Squeeze", &["P", "Q"], &["S"], &[]),
+            node("Gather", &["B", "I"], &["H"], &[]),
+            node("Add", &["S", "H"], &["Y"], &[]),
+        ]);
+        let selected = int64(&[3, 2], &[3, 0, 1, 1, 0, 2]);
+        let mut spec = Spec::new(
+            &[
+                ("A", float(&[3, 5])),
+                ("W", float(&weights)),
+                ("B", float(&[4, 2])),
+            ],
+            one("GroupedMatMul", &["A", "W", "I", "B"], &attrs),
+        )
+        .inits(&[("I", selected.clone())])
+        .opset(29);
+        spec.oracle = Some(Oracle {
+            inits: Some(named(&[
+                ("I", selected),
+                ("U", int64(&[2], &[1, 2])),
+                ("Q", int64(&[1], &[2])),
+            ])),
+            nodes: Some(nodes),
+            opset: Some(13),
+            ..Oracle::default()
+        });
+        add(name, spec);
+    }
 }

@@ -1,7 +1,7 @@
 //! Holding one operator case to onnxruntime on a backend. The oracle
 //! (`mise run loam-oracle-operators`) writes each case in
-//! `operators/cases.wado`: the module Loam generates from its model, and the
-//! text stating the inputs it fed and what onnxruntime computed from them.
+//! `operators/cases/`: the module Loam generates from its model, and the text
+//! stating the inputs it fed and what onnxruntime computed from them.
 
 use { Responder } from "core:message";
 use {
@@ -26,6 +26,10 @@ use {
 use { Backend, CpuBackend, PjrtBackend, Tensor, WebGpuBackend } from "wado-lang:loam";
 use { PjrtHost } from "wado-lang:pjrt";
 use { EXACT, TOLERANCE, assert_close } from "./oracle.wado";
+
+/// A sample by cubics over an image sums 16 terms of either sign, in another
+/// order than onnxruntime's.
+pub global CUBIC_TOLERANCE: f32 = 3e-6;
 
 pub trait OperatorCase with _ {
     /// The inputs and the output, a line each.

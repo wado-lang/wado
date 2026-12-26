@@ -9,7 +9,8 @@ use onnx from "../assets/grammar/Onnx.g4"
     };
 
 use { HashMap } from "core:collections";
-use { kind_of_dtype } from "./element.wado";
+use { Named, kind_of_dtype } from "./element.wado";
+use { ElementKind } from "./runtime/tensor.wado";
 use {
     Attr,
     Dim,
@@ -182,7 +183,7 @@ fn read_constant_data(
     let mut bytes = ByteList::with_capacity(tokens.len() * width);
     for let token of tokens {
         let text = element_text(toks, token, name)?;
-        push_element(&mut bytes, element_bits(name, &text, dtype, width)? as u64, width);
+        push_element(&mut bytes, element_bits(name, &text, element)? as u64, width);
     }
     return Result::Ok(Option::Some(bytes));
 }
@@ -231,7 +232,7 @@ fn read_known(s: &onnx::CstStore, toks: &onnx::TokenStream, vi: i32, info: &Valu
 }
 
 /// Elements written as the literal `tokens`, in the type stage 0 computes
-/// `dtype` in, or `None` for a type it does not read. ONNX writes a bool, and a
+/// `dtype` in, or `None` for a type no kernel holds. ONNX writes a bool, and a
 /// half's bit pattern, as the integer `int32_data` holds.
 fn known_of(
     toks: &onnx::TokenStream,
@@ -240,46 +241,34 @@ fn known_of(
     extents: List<i32>,
     tokens: &List<i32>,
 ) -> Result<Option<Known>, String> {
-    if *dtype == "float" {
+    let Some(element) = kind_of_dtype(dtype) else {
+        return Result::Ok(null);
+    };
+    let stored = Stored::of(element);
+    if element.is_float() {
         let mut values: List<f32> = [];
         for let token of *tokens {
-            let text = element_text(toks, token, name)?;
-            let Ok(v) = f32::from_str(&text) else {
-                return Result::Err(`${name}: ${text} is not a float`);
-            };
-            values.push(v);
-        }
-        return Result::Ok(Option::Some(Known { extents, elements: Elements::Floats(values) }));
-    }
-    if let Some(stored) = Stored::half(dtype) {
-        let mut values: List<f32> = [];
-        for let token of *tokens {
-            let text = element_text(toks, token, name)?;
-            values.push(stored.widened(element_bits(name, &text, dtype, 2)? as u16));
+            let bits = element_bits(name, &element_text(toks, token, name)?, element)?;
+            values.push(if element matches { _::F32 } { f32::from_bits(bits) } else { stored.widened(bits as u16) });
         }
         return Result::Ok(Option::Some(Known { extents, elements: Elements::Floats(values), stored }));
     }
-    if !is_build_time(dtype) {
-        return Result::Ok(null);
-    }
-    let int32 = *dtype == "int32";
     let mut values: List<i64> = [];
     for let token of *tokens {
         let text = element_text(toks, token, name)?;
         let Ok(v) = i64::from_str(&text) else {
             return Result::Err(`${name}: ${text} is not an integer`);
         };
-        if int32 && !(i32::MIN as i64 <= v <= i32::MAX as i64) {
-            return Result::Err(`${name}: ${text} is not an int32`);
+        if stored.wrapped(v) != v {
+            return Result::Err(`${name}: ${text} is not an ${dtype}`);
         }
         values.push(v);
     }
-    let elements = if *dtype == "bool" {
+    let elements = if element matches { _::Bool } {
         Elements::Bools(values.into_iter().map(|v| v != 0).collect());
     } else {
         Elements::Ints(values);
     };
-    let stored = if int32 { Stored::Int32 } else { Stored::Computed };
     return Result::Ok(Option::Some(Known { extents, elements, stored }));
 }
 
@@ -301,19 +290,19 @@ fn read_tensor_attr(s: &onnx::CstStore, toks: &onnx::TokenStream, tensor: i32, n
     });
 }
 
-/// An element's bits in `dtype`, `width` bytes wide. ONNX writes a half as the
+/// The bits of an `element` no wider than 4 bytes. ONNX writes a half as the
 /// integer its `int32_data` holds, not as a decimal.
-fn element_bits(name: &String, text: &String, dtype: &String, width: i32) -> Result<u32, String> {
-    if *dtype == "float" {
+fn element_bits(name: &String, text: &String, element: ElementKind) -> Result<u32, String> {
+    if element matches { _::F32 } {
         let Ok(v) = f32::from_str(text) else {
             return Result::Err(`${name}: ${text} is not a float`);
         };
         return Result::Ok(v.to_bits());
     }
     let Ok(v) = i32::from_str(text) else {
-        return Result::Err(`${name}: ${text} is not a ${dtype} bit pattern`);
+        return Result::Err(`${name}: ${text} is not a ${element.dtype()} bit pattern`);
     };
-    return bit_pattern(name, dtype, v, width);
+    return bit_pattern(name, element, v);
 }
 
 /// A literal token's value as text `FromStr` reads: a string without its

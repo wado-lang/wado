@@ -243,7 +243,14 @@
 - [Running Tests on a Runner's Host](./wep-2026-12-21-test-on-runner.md)
 - [Second-Class References — `&` Lends, and Is Not a Type](./wep-2026-12-22-second-class-references.md)
 - [DEFLATE Streams — Compressing and Decompressing a Piece at a Time](./wep-2026-12-24-deflate-streams.md)
+<<<<<<< HEAD
 - [`#[must_use]` Types](./wep-2026-12-26-must-use-types.md)
+||||||| 3041c8288
+=======
+- [Cooperative Threads](./wep-2026-12-25-cooperative-threads.md)
+- [Termination Requests](./wep-2026-12-25-termination.md)
+- [Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md)
+>>>>>>> origin/main
 
 ## Standard Library
 

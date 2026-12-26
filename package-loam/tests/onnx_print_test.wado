@@ -20,7 +20,7 @@ test "a graph carrying every form the reader takes prints as itself" {
             K = Constant <value = int64[2] {3, -4}> ()
             F = Constant <value = float16[2] {15360, 48128}> ()
             G = Constant <value = bfloat16 {16256}> ()
-            C = com.microsoft.Gelu <alpha = 1.5, count = 3, mode = "SAME UPPER", sizes = [1, 2], axes = [3], names = ["a", "b"]> (H)
+            C = com.microsoft.SampleOp <alpha = 1.5, count = 3, mode = "SAME UPPER", sizes = [1, 2], axes = [3], names = ["a", "b"]> (H)
             "/out" = Add(C, B)
         }`,
     ).unwrap();
@@ -99,4 +99,18 @@ test "an attribute with no text form stops the print, naming it" {
         nodes: [node],
     };
     assert `${print(&broken).unwrap_err()}` == "Y = Identity: attribute body has no text form";
+}
+
+test "a byte tensor prints each element, signed where its type is" {
+    let g = read(
+        `g (float[3] X) => (int8[3] Y)
+        <int8[3] W = {-128, -1, 127}, uint8[3] U = {0, 200, 255}>
+        {
+            S = Constant <value = float {0.5}> ()
+            Z = Constant <value = int8 {-3}> ()
+            Y = QuantizeLinear(X, S, Z)
+        }`,
+    ).unwrap();
+    assert g.initializers[0].data == Option::Some(b"\x80\xff\x7f");
+    assert round_trip(&g) == g;
 }

@@ -135,12 +135,11 @@ pub enum AttrArgs {
     /// String literals, or nothing at all: `#[cm_params()]` is what a
     /// zero-parameter CM function names.
     OptionalStrings,
-    /// One or more bare identifiers, as `#[allow(dead_code)]`. A lint name is
-    /// read as an identifier alone, so a quoted one waives nothing.
+    /// One or more bare identifiers, as `#[allow(dead_code)]` and
+    /// `#[ambient(Stdout)]`.
     Idents,
-    /// One or more words, quoted or bare, as `#[ambient(Stdout)]`.
-    Words,
-    /// Words, or nothing at all, as `#[inline]` / `#[inline("never")]`.
+    /// Words, quoted or bare, or nothing at all, as `#[inline]` /
+    /// `#[inline("never")]`.
     OptionalWords,
     /// A shape of its own, described here and checked where it is read.
     Read(&'static str),
@@ -156,7 +155,6 @@ impl AttrArgs {
             Self::Strings => "one or more strings",
             Self::OptionalStrings => "strings, or nothing",
             Self::Idents => "one or more bare names",
-            Self::Words => "one or more names, quoted or bare",
             Self::OptionalWords => "names, quoted or bare, or nothing",
             Self::Read(shape) => shape,
         }
@@ -176,7 +174,6 @@ impl AttrArgs {
             Self::Idents => {
                 !args.is_empty() && args.iter().all(|arg| matches!(arg, AttrArg::Ident(_)))
             }
-            Self::Words => !args.is_empty() && Self::OptionalWords.admits(args),
             Self::OptionalWords => args
                 .iter()
                 .all(|arg| matches!(arg, AttrArg::Ident(_) | AttrArg::Str(_))),
@@ -321,7 +318,7 @@ pub const ATTRIBUTES: &[AttributeSchema] = &[
     AttributeSchema {
         name: AMBIENT,
         targets: &[AttrTarget::Function, AttrTarget::Global],
-        args: AttrArgs::Words,
+        args: AttrArgs::Idents,
         summary: "effects a caller need not declare onward",
         stdlib_only: false,
         bodyless: None,

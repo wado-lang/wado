@@ -1092,12 +1092,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                         // Insert with empty cases first - will be populated in second sub-pass
                         data.variant_cases.insert(
                             resolutions.defs().def_at(variant_decl.id),
-                            VariantInfo::of_decl(
-                                module_source.clone(),
-                                variant_decl,
-                                Vec::new(),
-                                Vec::new(),
-                            ),
+                            VariantInfo::of_decl(variant_decl, Vec::new(), Vec::new()),
                         );
                         register_variant_compiler_items(
                             type_table,
@@ -1109,7 +1104,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                     Item::Enum(enum_decl) => {
                         data.enum_cases.insert(
                             resolutions.defs().def_at(enum_decl.id),
-                            EnumInfo::of_decl(module_source.clone(), enum_decl),
+                            EnumInfo::of_decl(enum_decl),
                         );
                         register_enum_compiler_items(type_table, enum_decl, module_source, logger);
                     }
@@ -1373,12 +1368,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                             slot_type_ids(def, &variant_slots, &mut type_table.borrow_mut());
                         data.variant_cases.insert(
                             def,
-                            VariantInfo::of_decl(
-                                module_source.clone(),
-                                variant_decl,
-                                cases,
-                                type_param_type_ids,
-                            ),
+                            VariantInfo::of_decl(variant_decl, cases, type_param_type_ids),
                         );
                     }
                     Item::Flags(flags_decl) => {
@@ -1393,7 +1383,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                             )?;
                         }
                         let def = resolutions.defs().def_at(flags_decl.id);
-                        data.declare_flags(type_table, def, module_source.clone(), flags_decl);
+                        data.declare_flags(type_table, def, flags_decl);
                     }
                     _ => {}
                 }

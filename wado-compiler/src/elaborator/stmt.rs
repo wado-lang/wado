@@ -2342,8 +2342,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (from_string, eq, is_param) = {
             let type_table = self.tysys.type_table.borrow();
             (
-                type_table.from_trait_fq(string),
-                type_table.compiler_trait_fq(CompilerItem::Eq),
+                type_table.from_trait_ref(string),
+                (type_table.compiler_trait_ref(CompilerItem::Eq, Vec::new()))
+                    .expect("core:prelude declares `Eq`"),
                 matches!(type_table.get(target), ResolvedType::TypeParam { .. }),
             )
         };
@@ -2366,7 +2367,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return;
         }
         if is_param {
-            self.resolve_from_call(target, string, &from_string, id);
+            self.resolve_from_call(target, string, id);
         }
         self.dispatch_constant_eq(id, span, [target, target], scrutinee_type, ctx);
     }
@@ -3283,10 +3284,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// at a time.
     fn reference_states(&self, operand: TypeId, item: CompilerItem) -> bool {
         let tt = self.tysys.type_table.borrow();
-        let walk_trait = self
-            .tysys
-            .compiler_trait(item)
-            .and_then(|fq| fq.canonical());
+        let walk_trait = self.tysys.compiler_trait_def(item);
         tt.spelled_ref_kind(operand)
             .zip(tt.spelled_ref_pointee(operand))
             .zip(walk_trait)

@@ -9,6 +9,7 @@ use { OnnxOp } from "../src/onnx_op.wado";
 use {
     external_locations,
     externalize,
+    known_tensor,
     read,
     read_as_written,
     read_tensor,
@@ -16,6 +17,7 @@ use {
 } from "../src/onnx_proto.wado";
 use { print } from "../src/onnx_print.wado";
 use { read as read_text } from "../src/onnx_text.wado";
+use { ElementKind } from "../src/runtime/tensor.wado";
 
 /// A `data_type` or `elem_type` field naming `t`.
 fn typed(t: onnx::TensorProtoDataType) -> Option<i32> {
@@ -637,4 +639,36 @@ test "an element type outside the mapping names itself" {
     };
 
     assert read(grog::encode(&model)) matches { Err(e) && e.reason == "X: element type 21" };
+}
+
+test "a byte tensor's elements come out of int32_data, a negative one signed" {
+    let stored = |ty: onnx::TensorProtoDataType, values: List<i32>| read_initializer_of(onnx::TensorProto {
+        dims: [2],
+        data_type: typed(ty),
+        name: Option::Some("Z"),
+        int32_data: values,
+    });
+    assert stored(Int8, [-3, 127]).unwrap().initializers[0].data == Option::Some(b"\xfd\x7f");
+    assert stored(Uint8, [3, 200]).unwrap().initializers[0].data == Option::Some(b"\x03\xc8");
+    assert stored(Int8, [128, 0]).unwrap_err().reason == "Z: 128 is not a int8 bit pattern";
+    assert stored(Uint8, [-1, 0]).unwrap_err().reason == "Z: -1 is not a uint8 bit pattern";
+}
+
+test "the build reads a byte tensor from either field" {
+    for let t of [
+        onnx::TensorProto {
+            dims: [2],
+            data_type: typed(Int8),
+            int32_data: [-3, 4],
+        },
+        onnx::TensorProto {
+            dims: [2],
+            data_type: typed(Int8),
+            raw_data: Option::Some(b"\xfd\x04"),
+        },
+    ] as List<onnx::TensorProto> {
+        let known = known_tensor(&t).unwrap().unwrap();
+        assert known.elements == Elements::Ints([-3, 4]);
+        assert known.element() == ElementKind::I8;
+    }
 }
