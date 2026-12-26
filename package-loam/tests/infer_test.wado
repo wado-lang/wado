@@ -947,6 +947,19 @@ test "a skip or a bias broadcasts to the input, and not the input to it" {
     assert refused(source("BiasGelu(X, S)")) == "Y = com.microsoft.BiasGelu: operand 1 has rank 2 and the operator reads rank 1";
 }
 
+test "a fused activation Loam does not compute, or a parameter none reads, names itself" {
+    let source = |attrs: String| `agraph (float[2, 3] A, float[3, 4] B) => (float[2, 4] Y) { Y = com.microsoft.FusedGemm <${attrs}> (A, B) }`;
+    infer(read(&source(`alpha = 2.0`)).unwrap()).unwrap();
+    assert refused(source(`activation = "Selu"`)) == "Y = com.microsoft.FusedGemm: activation Selu is not one Loam computes";
+    assert refused(source(`activation = "Relu", activation_gamma = 1.0`)) == "Y = com.microsoft.FusedGemm: attribute activation_gamma is not read by its decomposition";
+}
+
+test "a FusedGemm over integers is refused as a Gemm is, not rounded through f32" {
+    let source = |op: String, attrs: String| `agraph (int32[2, 3] A, int32[3, 4] B) => (int32[2, 4] Y) { Y = ${op} ${attrs} (A, B) }`;
+    assert infer(read(&source("Gemm", "")).unwrap()).is_err();
+    assert infer(read(&source("com.microsoft.FusedGemm", `<activation = "Relu">`)).unwrap()).is_err();
+}
+
 test "a decomposition reads an attribute that only an absent output would use" {
     let source = `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Sum) {
         "", "", "", Sum = com.microsoft.SkipSimplifiedLayerNormalization <epsilon = 0.001> (X, S, G)

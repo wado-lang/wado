@@ -350,6 +350,11 @@ impl FunctionBody {
         return self.node(_::Constant, [], [ints_holder("value_ints", &values)]);
     }
 
+    /// `alpha * x` where `x < 0`, and `x` elsewhere.
+    internal fn leaky_relu(&mut self, x: &String, alpha: f32) -> String {
+        return self.below_zero(x, &self.binary(_::Mul, x, &self.constant(alpha)));
+    }
+
     /// `max(0, min(1, alpha * x + beta))`.
     internal fn hard_sigmoid(&mut self, x: &String, alpha: f32, beta: f32) -> String {
         let line = self.binary(_::Add, &self.binary(_::Mul, x, &self.constant(alpha)), &self.constant(beta));

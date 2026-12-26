@@ -236,6 +236,7 @@ fn wgsl_admits(node: &Node, largest: f32) -> Option<f32> {
         "Attention" | "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => {
             Some(5e-5)
         }
+        _ if matches!(node.attr("activation"), Some(Attr::Str(a)) if a == "Tanh") => Some(5e-5),
         _ => None,
     }
 }

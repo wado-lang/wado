@@ -103,6 +103,8 @@ beside the roadmap and holds no item up.
      quantized along its columns.
    - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
      the mean and the inverse deviation training reads.
+   - `FusedConv`, `FusedGemm` and `FusedMatMulActivation`, only through `Relu`,
+     `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
    - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
      weights packed in blocks, routed by an unscaled softmax: without another
      activation or routing, separate gate weights or router weights, a sparse
