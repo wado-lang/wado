@@ -1030,10 +1030,10 @@ fn typed_results(
             }
             Result::Ok([product, computed_in(_::Floats)?]);
         },
-        MaxPool(window) => {
+        Pool(p) => {
             let x = operand(0);
             Result::Ok([
-                windowed(operation, [x.axes[0], x.axes[1]], &window, &mut scope.axes)?,
+                windowed(operation, [x.axes[0], x.axes[1]], &p.window, &mut scope.axes)?,
                 computed_in(_::Floats)?,
             ]);
         },

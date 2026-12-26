@@ -99,9 +99,9 @@ pub variant ComputedOp {
     /// The first operand's spatial axes, past its first two, convolved with
     /// the second's, plus a third along the output's channels where given.
     Conv(ConvWindow),
-    /// The greatest element of each window the geometry slides over the
-    /// operand's spatial axes, past its first two.
-    MaxPool(Geometry),
+    /// What each window makes of its elements, slid over the operand's spatial
+    /// axes, past its first two.
+    Pool(Pooling),
     /// onnxruntime's `MatMulNBits`: the first operand by the packed weight's
     /// rows.
     PackedMatMul(PackedProduct),
@@ -292,6 +292,19 @@ pub fn expert_operands() -> List<i32> {
 pub struct ConvWindow {
     pub window: Geometry,
     pub group: i32,
+}
+
+/// What a pool makes of the elements under its window.
+pub enum PoolKind {
+    /// The greatest, a padded position holding none.
+    Greatest,
+    /// Their sum over how many the kernel holds, a padded position holding 0.
+    Mean,
+}
+
+pub struct Pooling {
+    pub kind: PoolKind,
+    pub window: Geometry,
 }
 
 /// How a `MatMul` reads its right operand.
@@ -524,7 +537,7 @@ impl Display for ComputedOp {
             MatMul(_::Transposed) => f.write_str("MatMul<transposed>"),
             Gemm(_) => f.write_str("Gemm"),
             Conv(_) => f.write_str("Conv"),
-            MaxPool(_) => f.write_str("MaxPool"),
+            Pool(p) => f.write_str(if p.kind matches { _::Greatest } { "MaxPool" } else { "AveragePool" }),
             PackedMatMul(_) => f.write_str("PackedMatMul"),
             PackedGather(_) => f.write_str("PackedGather"),
             Experts(_) => f.write_str("Experts"),
@@ -685,7 +698,7 @@ impl ComputedOp {
             _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
             Gather(axis) => OpFacts { gather_axis: Option::Some(*axis) },
             PackedGather(_) => OpFacts { gather_axis: Option::Some(0) },
-            Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | Experts(_) => OpFacts {},
+            Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | Experts(_) => OpFacts {},
         };
     }
 }

@@ -466,7 +466,7 @@ impl Judge {
             },
             Slice(cuts) => self.sliced(&x(), &out, cuts),
             MatMul(right) => self.multiplied(operation, *right, &out, checked),
-            Conv(_) | MaxPool(_) => null,
+            Conv(_) | Pool(_) => null,
             Gemm(g) => self.contracted(&x(), g.contracted_a(), &shapes[operation.operands[1]], g.contracted_b()),
             Fill(_) | Part(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) => null,
             // Each returned above.

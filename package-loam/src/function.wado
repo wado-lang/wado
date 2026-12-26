@@ -61,6 +61,7 @@ use {
     log_softmax,
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
+use { average_pool, col2im, conv_transpose, lp_pool, max_unpool } from "./function/window.wado";
 use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition } from "./poly.wado";
@@ -179,6 +180,11 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ReduceMax, needed: 1, stretched: [], write: extreme_reduction },
     Function { op: _::ReduceMin, needed: 1, stretched: [], write: extreme_reduction },
     Function { op: _::ReduceLogSumExp, needed: 1, stretched: [], write: reduce_log_sum_exp },
+    Function { op: _::AveragePool, needed: 1, stretched: [], write: average_pool },
+    Function { op: _::LpPool, needed: 1, stretched: [], write: lp_pool },
+    Function { op: _::ConvTranspose, needed: 2, stretched: [], write: conv_transpose },
+    Function { op: _::Col2Im, needed: 3, stretched: [], write: col2im },
+    Function { op: _::MaxUnpool, needed: 2, stretched: [], write: max_unpool },
     Function { op: _::GlobalMaxPool, needed: 1, stretched: [], write: global_pool },
     Function { op: _::GlobalLpPool, needed: 1, stretched: [], write: global_lp_pool },
     Function { op: _::LpNormalization, needed: 1, stretched: [], write: lp_normalization },

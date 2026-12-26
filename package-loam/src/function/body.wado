@@ -128,6 +128,15 @@ impl Decomposed {
         return Result::Ok(axes[0]);
     }
 
+    /// The `p` of a pool's norm, a float before opset 2.
+    internal fn norm_order(&mut self) -> Result<f32, String> {
+        let p = if self.since < 2 { self.float_attr("p")? } else { self.int_attr("p")? as f32 };
+        if !(p > 0.0) {
+            return Result::Err(`${self.node.site()}: p ${p} is not positive`);
+        }
+        return Result::Ok(p);
+    }
+
     /// The `reduction` of a scatter, which has one from opset 16 on.
     internal fn reduction(&mut self) -> Result<String, String> {
         return if self.since < 16 { Result::Ok("none") } else { self.string_attr("reduction") };
@@ -650,17 +659,17 @@ impl FunctionBody {
         return Moments { mean, centered, inverse };
     }
 
-    /// The `p` norm of `x` over `axes`, kept as axes of 1.
-    internal fn lp_norm(&mut self, x: &String, p: f32, axes: &String) -> String {
+    /// The `p` norm of `x` over what `summed` adds up.
+    internal fn lp_norm(&mut self, x: &String, p: f32, summed: fn(&mut FunctionBody, &String) -> String) -> String {
         if p == 2.0 {
-            return self.unary(_::Sqrt, &self.binary(_::ReduceSum, &self.binary(_::Mul, x, x), axes));
+            return self.unary(_::Sqrt, &summed(self, &self.binary(_::Mul, x, x)));
         }
         let magnitude = self.unary(_::Abs, x);
         if p == 1.0 {
-            return self.binary(_::ReduceSum, &magnitude, axes);
+            return summed(self, &magnitude);
         }
         let powers = self.binary(_::Pow, &magnitude, &self.constant(p));
-        return self.binary(_::Pow, &self.binary(_::ReduceSum, &powers, axes), &self.constant(1.0 / p));
+        return self.binary(_::Pow, &summed(self, &powers), &self.constant(1.0 / p));
     }
 
     /// The polynomial of `x` whose coefficients are `terms`, the constant one

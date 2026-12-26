@@ -18,7 +18,7 @@ use {
     shape_span,
     slice_bounds,
 } from "./fold.wado";
-use { AttrError, Known, Node, Origin, absent } from "./graph.wado";
+use { AttrError, Known, Node, Origin } from "./graph.wado";
 use {
     AttentionOperands,
     AttentionOptions,
@@ -35,6 +35,8 @@ use {
     PRODUCT_WEIGHT,
     PackedProduct,
     PartRun,
+    PoolKind,
+    Pooling,
     Quantization,
     Ranking,
     Reducer,
@@ -63,7 +65,7 @@ use { Condition, Poly } from "./poly.wado";
 use { OPERATORS } from "./schema.wado";
 use { Accumulation, Binary, Fold, RunningFold } from "./runtime/hlo.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
-use { Geometry, ints, window_over } from "./window.wado";
+use { Geometry, pool_kernel, window_over } from "./window.wado";
 
 /// Whether `node` is one Loam reads, with the outputs it may name and the
 /// operands it needs.
@@ -256,11 +258,13 @@ internal fn decomposed(
             let count = if has_bias(node) { 3 } else { 2 };
             return Result::Ok([typed(ComputedOp::Gemm(gemm_options(node)?), node.inputs[0..<count].to_list())]);
         },
-        _::MaxPool => {
+        // The `AveragePool` a body writes counts its padding.
+        _::MaxPool | _::AveragePool => {
             let mut owed: List<Condition> = [];
             let window = window_of(node, scope, &mut owed)?;
+            let kind: PoolKind = if node.op matches { _::MaxPool } { _::Greatest } else { _::Mean };
             return Result::Ok([
-                CoreNode { ..of_first(ComputedOp::MaxPool(window)), owed },
+                CoreNode { ..of_first(ComputedOp::Pool(Pooling { kind, window })), owed },
             ]);
         },
         _::Conv => {
@@ -685,7 +689,7 @@ fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
     });
 }
 
-/// The window `node`, a `Conv` or a `MaxPool`, slides over its first operand,
+/// The window `node`, a `Conv` or a pool, slides over its first operand,
 /// which `scope` holds. `owed` gains what only the run can check.
 fn window_of(node: &Node, scope: &Checked, owed: &mut List<Condition>) -> Result<Geometry, InferError> {
     let x = extents_in(scope, &node.inputs[0]);
@@ -706,10 +710,7 @@ fn window_of(node: &Node, scope: &Checked, owed: &mut List<Condition>) -> Result
         };
         spatial_extents(&extents);
     } else {
-        if node.attr("kernel_shape") matches { null } {
-            return attr_read(node, Result::Err(absent("kernel_shape")));
-        }
-        attr_read(node, ints(node, "kernel_shape", spatial.len(), 1))?;
+        attr_read(node, pool_kernel(node, spatial.len()))?;
     };
     // `Conv` declares no `ceil_mode`, and keeps only the windows that fit.
     let ceil = node.declares("ceil_mode") && int_attr(node, "ceil_mode")? != 0;
@@ -884,7 +885,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     }
     return match op {
         _::Constant => Option::Some(0),
-        _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
+        _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
             1,
         ),
         _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd => Option::Some(

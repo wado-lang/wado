@@ -374,7 +374,7 @@ fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, 
         }
         return refusing(read, Why::Scatters);
     }
-    if operation.op matches { Computed(Conv(_) | MaxPool(_)) } {
+    if operation.op matches { Computed(Conv(_) | Pool(_)) } {
         // A window runs over each row of the batch, axis 0, on its own.
         let mut read: List<String> = [];
         for let axis of shapes[operation.operands[0]].axes.into_iter().skip(1) {
