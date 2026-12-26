@@ -179,6 +179,162 @@ theorem whole_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (fmt : Fmt
   rw [bind_ok _ _ _ _ _ _ (new_yields mx F hmx mem h), show (0 : Int32) = Int32.ofNat 0 from rfl, bind_ok _ _ _ _ _ _ hn]
   cases fmt <;> rfl
 
+/-! ## Where the spec's stream ends -/
+
+theorem run_pos {data : ByteArray} {t w : Nat} {st} (h : inflateRun data t w = .ok () st) : t * 8 ≤ st.pos :=
+  (Fuel.inflateAt_fuel data t w).2 st.out st.pos (by simp [inflateAt, h])
+
+theorem u32be_end {data : ByteArray} {q : Nat} {v : UInt32} (h : u32be data q = .ok v) : q + 4 ≤ data.size :=
+  Nat.le_of_not_lt fun hl => u32be_short data q hl v h
+
+theorem u32le_end {data : ByteArray} {q : Nat} {v : UInt32} (h : u32le data q = .ok v) : q + 4 ≤ data.size :=
+  Nat.le_of_not_lt fun hl => u32le_short data q hl v h
+
+theorem zlibAt_bounds {data : ByteArray} {t : Nat} {out : ByteArray} {t' : Nat} (h : zlibAt data t = .ok (out, t')) :
+    t + 6 ≤ t' ∧ t' ≤ data.size := by
+  by_cases h2 : t + 2 ≤ data.size
+  · by_cases hh : HdrOk data[t]!.toNat data[t + 1]!.toNat
+    · rw [zlibAt_run data t h2 hh] at h
+      rcases hR : inflateRun data (t + 2) (2 ^ (data[t]!.toNat / 16 + 8)) with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;>
+        simp only [hR, reduceCtorEq] at h
+      have hp := run_pos hR
+      simp only [bind, Except.bind] at h
+      rcases hu : u32be data ((st.pos + 7) / 8) with e | v <;> simp only [hu, reduceCtorEq] at h
+      have h4 := u32be_end hu
+      split at h
+      · cases h
+      · cases h
+        omega
+    · exact absurd h (zlibAt_bad data t h2 hh _)
+  · simp only [zlibAt, byteAt] at h
+    by_cases h0 : t < data.size <;> simp [h0, show ¬ t + 1 < data.size by omega, bind, Except.bind] at h
+
+theorem skip_go_gt (data : ByteArray) : ∀ fuel i j, skipZeroTerminated.go data i fuel = .ok j → i < j
+  | 0, _, _, h => by simp [skipZeroTerminated.go] at h
+  | f + 1, i, j, h => by
+    simp only [skipZeroTerminated.go, bind, Except.bind] at h
+    rcases hb : byteAt data i "unterminated string" with e | b <;> simp only [hb, reduceCtorEq] at h
+    split at h
+    · cases h
+      omega
+    · have := skip_go_gt data f (i + 1) j h
+      omega
+
+theorem extraField_ge {data : ByteArray} {on : Bool} {i j : Nat} {x : Option ByteArray}
+    (h : extraField data on i = .ok (x, j)) : i ≤ j := by
+  cases on
+  · cases h
+    omega
+  · simp only [extraField, ↓reduceIte, bind, Except.bind] at h
+    rcases h1 : byteAt data i "extra field" with e | a <;> simp only [h1, reduceCtorEq] at h
+    rcases h2 : byteAt data (i + 1) "extra field" with e | b <;> simp only [h2, reduceCtorEq] at h
+    cases h
+    omega
+
+theorem zeroTerminated_ge {data : ByteArray} {on : Bool} {i j : Nat} {x : Option ByteArray}
+    (h : zeroTerminated data on i = .ok (x, j)) : i ≤ j := by
+  cases on
+  · cases h
+    omega
+  · simp only [zeroTerminated, ↓reduceIte, bind, Except.bind] at h
+    rcases h1 : skipZeroTerminated data i with e | k <;> simp only [h1, reduceCtorEq] at h
+    cases h
+    have := skip_go_gt data _ i _ h1
+    omega
+
+theorem gzipHeader_end {data : ByteArray} {t i : Nat} {hd : GzipHeader} (h : gzipHeader data t = .ok (hd, i)) :
+    t + 10 ≤ i := by
+  simp only [gzipHeader, bind, Except.bind] at h
+  rcases h1 : gzipFlags data t with e | flg <;> simp only [h1, reduceCtorEq] at h
+  rcases h2 : extraField data (flg &&& 4 != 0) (t + 10) with e | ⟨x, j⟩ <;> simp only [h2, reduceCtorEq] at h
+  rcases h3 : zeroTerminated data (flg &&& 8 != 0) j with e | ⟨y, k⟩ <;> simp only [h3, reduceCtorEq] at h
+  rcases h4 : zeroTerminated data (flg &&& 16 != 0) k with e | ⟨c, l⟩ <;> simp only [h4, reduceCtorEq] at h
+  have := extraField_ge h2
+  have := zeroTerminated_ge h3
+  have := zeroTerminated_ge h4
+  cases h
+  split <;> omega
+
+theorem gzipAt_bounds {data : ByteArray} {t : Nat} {out : ByteArray} {t' : Nat} (h : gzipAt data t = .ok (out, t')) :
+    t + 10 ≤ t' ∧ t' ≤ data.size := by
+  rcases hh : gzipHeader data t with e | ⟨hd, i⟩
+  · simp [gzipAt, gzipHeaderEnd_eq, hh, bind, Except.bind] at h
+  have hi10 := gzipHeader_end hh
+  by_cases hi : i ≤ data.size
+  · rw [gzipAt_run data t hh hi] at h
+    rcases hR : inflateRun data i with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> simp only [hR, reduceCtorEq] at h
+    have hp := run_pos hR
+    simp only [bind, Except.bind] at h
+    rcases hu : u32le data ((st.pos + 7) / 8) with e | v <;> simp only [hu, reduceCtorEq] at h
+    split at h
+    · cases h
+    rcases hu' : u32le data ((st.pos + 7) / 8 + 4) with e | v' <;> simp only [hu', reduceCtorEq] at h
+    have h8 := u32le_end hu'
+    split at h
+    · cases h
+    · cases h
+      omega
+  · exact absurd h (gzipAt_past data t (fun hd' i' h' => by rw [hh] at h'; cases h'; omega) _)
+
+/-- A stream the spec reads takes at least what `decode_whole` asks of the
+input before it starts. -/
+theorem decodeAt_least {fmt : Fmt} {data : ByteArray} {t : Nat} {out : ByteArray} {t' : Nat}
+    (h : decodeAt (specFmt fmt) data t = .ok (out, t')) : t + least fmt ≤ t' := by
+  cases fmt with
+  | Raw =>
+    simp only [specFmt, decodeAt, rawAt, bind, Except.bind] at h
+    rcases hR : inflateAt data t 32768 with e | ⟨o', pos⟩ <;> simp only [hR, reduceCtorEq] at h
+    cases h
+    have := (Fuel.inflateAt_fuel data t 32768).2 _ _ hR
+    simp only [least]
+    omega
+  | Zlib => exact (zlibAt_bounds h).1
+  | Gzip => exact (gzipAt_bounds h).1
+
+/-! ## `decode_whole` from a fresh stream -/
+
+/-- On an input shorter than the least a member takes from `t`, `decode_whole`
+fails and changes nothing. -/
+theorem decode_whole_short (z : IS) (input : Input) {data : ByteArray} {t : Nat} (mem : Mem) (F : Nat)
+    (hl : input.len = Int32.ofNat data.size) (ht : t ≤ data.size) (hds : data.size < 2 ^ 31)
+    (hs : data.size < t + least z.format) :
+    «core:deflate/core:deflate/InflateStream::decode_whole» z input (Int32.ofNat t) mem F =
+      .ok ((.Err .DataTooShort, z), mem) := by
+  simp only [«core:deflate/core:deflate/InflateStream::decode_whole»,
+    «core:linear/core:linear/LinearArray<u8>::len», hl, pure_bind, i32_sub _ _ ht]
+  have h31 : data.size - t < 2 ^ 31 := by omega
+  split <;> rename_i hf <;> simp only [least, hf] at hs
+  · omega
+  · rw [show (6 : Int32) = Int32.ofNat 6 from rfl]
+    simp only [i32_lt _ _ h31 (show 6 < 2 ^ 31 by decide), show data.size - t < 6 by omega, decide_true,
+      ↓reduceIte]
+    rfl
+  · rw [show (10 : Int32) = Int32.ofNat 10 from rfl]
+    simp only [i32_lt _ _ h31 (show 10 < 2 ^ 31 by decide), show data.size - t < 10 by omega, decide_true,
+      ↓reduceIte]
+    rfl
+
+/-- `decode_whole` sets where the state reads from and to before it reads, so
+where the state ended before does not matter. -/
+theorem decode_whole_end (z : IS) (input : Input) {data : ByteArray} {t : Nat} (e : Int32)
+    (hl : input.len = Int32.ofNat data.size) (ht : t + least z.format ≤ data.size) (hds : data.size < 2 ^ 31) :
+    «core:deflate/core:deflate/InflateStream::decode_whole» { z with state := { z.state with «end» := e } } input
+      (Int32.ofNat t) = «core:deflate/core:deflate/InflateStream::decode_whole» z input (Int32.ofNat t) := by
+  simp only [«core:deflate/core:deflate/InflateStream::decode_whole»,
+    «core:linear/core:linear/LinearArray<u8>::len», hl, pure_bind, i32_sub _ _ (show t ≤ data.size by omega)]
+  have h31 : data.size - t < 2 ^ 31 := by omega
+  split <;> rename_i hf <;> simp only [least, hf] at ht
+  all_goals first
+    | (rw [show (0 : Int32) = Int32.ofNat 0 from rfl]
+       simp only [i32_lt _ _ h31 (show 0 < 2 ^ 31 by decide), show ¬ data.size - t < 0 by omega, decide_false,
+         Bool.false_eq_true, ↓reduceIte])
+    | (rw [show (6 : Int32) = Int32.ofNat 6 from rfl]
+       simp only [i32_lt _ _ h31 (show 6 < 2 ^ 31 by decide), show ¬ data.size - t < 6 by omega, decide_false,
+         Bool.false_eq_true, ↓reduceIte])
+    | (rw [show (10 : Int32) = Int32.ofNat 10 from rfl]
+       simp only [i32_lt _ _ h31 (show 10 < 2 ^ 31 by decide), show ¬ data.size - t < 10 by omega, decide_false,
+         Bool.false_eq_true, ↓reduceIte])
+
 /-! ## An empty raw stream -/
 
 /-- On an empty input `decode_whole` fails reading a raw stream's first block
