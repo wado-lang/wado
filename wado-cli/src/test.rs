@@ -286,7 +286,7 @@ impl Opt {
                 long: Some("parallel"),
                 short: Some('p'),
                 value: Some("<N>"),
-                desc: "Number of parallel workers (default: num CPUs, fewer where three quarters of the machine's memory, or its cgroup's limit, holds less than 2 GiB each)",
+                desc: "Number of parallel workers (default: num CPUs; on Linux, fewer where three quarters of the machine's memory, or its cgroup's limit, holds less than 2 GiB each)",
             },
             Self::Format => args::OptSpec {
                 long: Some("format"),
@@ -465,10 +465,10 @@ pub const MAX_JOBS: usize = 128;
 /// workers too.
 const MEMORY_PER_JOB: u64 = 2 << 30;
 
-/// One worker per core, to saturate compile and execute, and no more than the
-/// memory the process may hold carries: past it the kernel kills the run. Load
-/// derives a lower cap internally (Cranelift JIT is multi-threaded; see `run`).
-/// Two at least on a single-core machine, and one where memory holds no more.
+/// One worker per core, to saturate compile and execute, and no more than
+/// `memory_limit` carries, so the kernel does not kill the run. Load derives a
+/// lower cap internally (Cranelift JIT is multi-threaded; see `run`). Two at
+/// least on a single-core machine, and one where memory holds no more.
 fn default_jobs() -> usize {
     let by_memory = memory_limit().map_or(usize::MAX, |limit| {
         usize::try_from(limit / MEMORY_PER_JOB).expect("a worker count fits in a usize")

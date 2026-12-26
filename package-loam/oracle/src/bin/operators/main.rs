@@ -34,9 +34,10 @@ mod signal;
 mod window;
 
 use std::fmt::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use half::f16;
+use loam_oracle::generated::Generated;
 use loam_oracle::model::{
     Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT32, INT64, Node, UINT8, f32_tensor,
     model_proto, node, tensor_attr, tensor_proto, value_info,
@@ -3809,9 +3810,9 @@ fn run(environment: &Environment, bytes: &[u8], feeds: Vec<(String, DynValue)>) 
     }
 }
 
-fn write_case(environment: &Environment, dir: &Path, name: &str, c: &Spec) {
+fn write_case(environment: &Environment, files: &mut Generated, name: &str, c: &Spec) {
     let written = model(name, c, &c.nodes, &c.inits, c.opset, c.out);
-    std::fs::write(dir.join(format!("{name}.onnx")), &written).expect("the model must be writable");
+    files.write(&format!("{name}.onnx"), &written);
     let mut lines = String::new();
     let mut feeds = Vec::new();
     let mut given = c.inits.clone();
@@ -3845,8 +3846,7 @@ fn write_case(environment: &Environment, dir: &Path, name: &str, c: &Spec) {
         run(environment, &written, feeds)
     };
     write_line(&mut lines, "output", c.out, &y.dims, &y.data);
-    std::fs::write(dir.join(format!("{name}.txt")), lines)
-        .expect("the expectations must be writable");
+    files.write(&format!("{name}.txt"), lines);
 }
 
 fn main() {
@@ -3856,25 +3856,24 @@ fn main() {
             .expect("usage: operators <conformance directory>"),
     );
     let dir = here.join("operators");
-    let modules = dir.join("cases");
-    std::fs::create_dir_all(&modules).expect("the operators directory must be writable");
+    let mut modules = Generated::new(dir.join("cases"));
+    let mut files = Generated::new(dir);
     let environment = onnxruntime();
-    let write = |path: PathBuf, text: String| {
-        std::fs::write(path, text).expect("the conformance tests must be writable");
-    };
     for family in families() {
         for (name, c) in &family.cases {
-            write_case(&environment, &dir, name, c);
+            write_case(&environment, &mut files, name, c);
         }
         let name = family.name;
-        write(modules.join(format!("{name}.wado")), cases_module(&family));
+        modules.write(&format!("{name}.wado"), cases_module(&family));
         for device in [Device::Pjrt, Device::WebGpu] {
-            write(
-                dir.join(format!("{name}_{}_test.wado", device.name())),
+            files.write(
+                &format!("{name}_{}_test.wado", device.name()),
                 device_tests(device, &family),
             );
         }
     }
+    modules.finish();
+    files.finish();
 }
 
 const GENERATED: &str = "#![generated(by = \"loam-oracle-operators\")]\n";
