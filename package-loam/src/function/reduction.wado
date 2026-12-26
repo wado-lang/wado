@@ -91,11 +91,16 @@ internal fn log_softmax(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let axis = decomposed.int_attr("axis")?;
     let axes = if decomposed.since < 13 { body.axes_from(axis, &given) } else { body.ints([axis]) };
     body.computes_in(ElementKind::F32);
-    let x = body.cast(given);
-    let below = body.binary(_::Sub, &x, &body.binary(_::ReduceMax, &x, &axes));
-    let sum = body.binary(_::ReduceSum, &body.unary(_::Exp, &below), &axes);
-    body.output(body.binary(_::CastLike, &body.binary(_::Sub, &below, &body.unary(_::Log, &sum)), &given), &node);
+    let y = log_softmaxed(body, &body.cast(given), &axes);
+    body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
+}
+
+/// The logarithm of `x`'s softmax over `axes`.
+internal fn log_softmaxed(body: &mut FunctionBody, x: &String, axes: &String) -> String {
+    let below = body.binary(_::Sub, x, &body.binary(_::ReduceMax, x, axes));
+    let sum = body.binary(_::ReduceSum, &body.unary(_::Exp, &below), axes);
+    return body.binary(_::Sub, &below, &body.unary(_::Log, &sum));
 }
 
 /// `ReduceLogSumExp`, in f32 rounded once, as `m + log(sum(exp(x - m)))` for `m`
