@@ -131,8 +131,9 @@ fn stated<C: OperatorCase>() -> [Inputs, Spelled] {
 }
 
 /// `got` is what onnxruntime computed: the same elements, a float within
-/// `tolerance` of onnxruntime's where the case rounds.
-fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, tolerance: f32, nan: NanElement) {
+/// `tolerance` and `drift` of onnxruntime's, as `assert_close` reads them, where
+/// the case rounds.
+fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, tolerance: f32, nan: NanElement, drift: f32 = 0.0) {
     match got {
         Floats([data, extents]) => {
             assert extents == want.extents;
@@ -146,7 +147,7 @@ fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, tolerance: f32,
                     }
                 }
             }
-            assert_close(&held, &wanted, if C::exact() { EXACT } else { tolerance });
+            assert_close(&held, &wanted, if C::exact() { EXACT } else { tolerance }, drift);
         },
         Ints([data, extents]) => {
             assert extents == want.extents;
@@ -172,8 +173,9 @@ pub fn agrees_on_pjrt<C: OperatorCase>(tolerance: f32 = TOLERANCE) with (_, Pjrt
 
 pub fn agrees_on_webgpu<C: OperatorCase>(
     tolerance: f32 = TOLERANCE,
+    drift: f32 = 0.0,
 ) with (_, Responder, Webgpu, Gpu, GpuAdapter, GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCommandBuffer, GpuCommandEncoder, GpuComputePassEncoder, GpuComputePipeline, GpuDevice, GpuQuerySet, GpuQueue, GpuShaderModule, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let mut gpu = WebGpuBackend::new().expect("the machine has an adapter");
     let [inputs, want] = stated::<C>();
-    assert_agrees::<C>(C::computed(&mut gpu, &inputs), &want, tolerance, NanElement::Open);
+    assert_agrees::<C>(C::computed(&mut gpu, &inputs), &want, tolerance, NanElement::Open, drift);
 }
