@@ -59,6 +59,18 @@ fn only_read(xs: &mut List<i32>) -> i32 {
     return first.len() * len;
 }
 
+fn narrowed() -> i32 {
+    let mut xs: List<i32> = [1, 2, 3];
+    let mut narrow = xs.as_slice();
+    narrow = narrow.slice(1, 3);
+    xs.push(4);
+    return narrow.len();
+}
+
+fn label(_of: &String) -> StrSlice {
+    return "none".as_str_slice();
+}
+
 fn rebound(a: &List<i32>, b: &List<i32>) -> i32 {
     let mut r = a;
     let head = r.slice(0, 1);
@@ -71,6 +83,7 @@ fn silent() -> i32 {
     let mut s = "abc";
     let copied = xs.slice(0, 2).to_list();
     let owned = s.as_str_slice().to_string();
+    let unrelated = label(&s);
     let read = xs.slice(0, 2);
     let mut total = read.len();
     xs[0] = 9;
@@ -78,7 +91,7 @@ fn silent() -> i32 {
     let mut views: List<StrSlice> = ["a".as_str_slice()];
     let view = views[0];
     views.push(view);
-    total += view.len() + copied.len() + owned.len() + waived();
+    total += view.len() + copied.len() + owned.len() + unrelated.len() + waived();
     return total;
 }
 
@@ -96,7 +109,7 @@ test {
     assert field(&mut Lexer { source: "ab", at: 0 }) == 1;
     let mut xs: List<i32> = [1, 2];
     assert through_a_reference(&mut xs) == 1 && only_read(&mut xs) == 3 && rebound(&xs, &xs) == 4;
-    assert silent() == 9;
+    assert silent() == 13 && narrowed() == 2;
 }
 
 __DATA__
@@ -109,7 +122,8 @@ __DATA__
         "`tail` shares the storage of `xs`, written at 29:5",
         "`it` shares the storage of `xs`, written at 36:5",
         "`word` shares the storage of `lexer.source`, written at 46:5",
-        "`head` shares the storage of `xs`, written at 52:5"
+        "`head` shares the storage of `xs`, written at 52:5",
+        "`narrow` shares the storage of `xs`"
     ],
-    "warnings_not_contains": ["`r`", "`first`", "`copied`", "`owned`", "`read`", "`view`", "`old`"]
+    "warnings_not_contains": ["`r`", "`unrelated`", "`first`", "`copied`", "`owned`", "`read`", "`view`", "`old`"]
 }

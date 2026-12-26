@@ -326,6 +326,8 @@ impl Walk<'_> {
     }
 
     fn take(&mut self, holder: u32, value: &TirExpr) {
+        // Read first: `rest = rest.slice(…)` shares what `rest` did.
+        let sliced = self.sliced(value);
         self.held.copies.swap_remove(&holder);
         self.held.stale.swap_remove(&holder);
         self.held.lent.swap_remove(&holder);
@@ -344,15 +346,16 @@ impl Walk<'_> {
                 if let Some(captured) = self.captured(value) {
                     self.held.copies.insert(holder, captured.copies);
                     self.held.lent.insert(holder, captured.lent);
-                } else if let Some(taken) = self.sliced(value) {
+                } else if let Some(taken) = sliced {
                     self.held.copies.insert(holder, vec![taken]);
                 }
             }
         }
     }
 
-    /// The sequence whose storage the value of `expr` shares: the one its call
-    /// was made on, or the one a slice it was made on shares.
+    /// The sequence whose storage the value of `expr` shares: the one its method
+    /// was called on, or the one a slice it was called on shares. What a free
+    /// function returns may share none of its arguments' storage.
     fn sliced(&self, expr: &TirExpr) -> Option<Taken> {
         match &expr.kind {
             TirExprKind::Local { index, .. } => {
@@ -363,7 +366,7 @@ impl Walk<'_> {
                 op: TirUnaryOp::Ref | TirUnaryOp::MutRef | TirUnaryOp::Deref,
                 expr: inner,
             } => self.sliced(inner),
-            TirExprKind::Call { args, .. } => {
+            TirExprKind::Call { func, args, .. } if func.is_method() => {
                 let receiver = &args.first()?.expr;
                 let taken = self.sliced(receiver).or_else(|| {
                     let source = match &receiver.kind {

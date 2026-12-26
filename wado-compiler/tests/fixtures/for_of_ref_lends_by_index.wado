@@ -27,7 +27,25 @@ fn ids(conns: &List<Conn>) -> List<i32> {
 }
 
 fn count<affine C: Indexed>(xs: &C) -> i32 {
-    return xs.len();
+    let mut n = 0;
+    for let _x of xs { n += 1; }
+    return n;
+}
+
+fn sum_of<C: Indexed + Index<i32, Output = i32>>(xs: &C) -> i32 {
+    let mut n = 0;
+    for let x of xs { n += *x; }
+    return n;
+}
+
+fn double<C: Indexed + IndexMut<i32, Output = i32>>(xs: &mut C) {
+    for let x of xs { *x *= 2; }
+}
+
+test "a type parameter bounded by Indexed is walked" {
+    let mut xs: List<i32> = [1, 2, 3];
+    double(&mut xs);
+    assert sum_of(&xs) == 12;
 }
 
 struct Logged { items: List<i32>, log: Shared<String> }

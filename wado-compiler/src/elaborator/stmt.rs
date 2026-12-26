@@ -3333,9 +3333,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !tt.is_spelled_reference(operand) {
                 return None;
             }
-            let kind = match tt.reference_mutability(operand)? {
-                true => RefKind::Mut,
-                false => RefKind::ImmutableReference,
+            let (layers, _) = tt.reference_path(operand);
+            let kind = if layers.contains(&RefKind::ImmutableReference) {
+                RefKind::ImmutableReference
+            } else {
+                RefKind::Mut
             };
             (kind, tt.peel_spelled_refs(operand))
         };
@@ -3360,10 +3362,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             RefKind::ImmutableReference => (CompilerItem::Index, "index"),
             RefKind::Mut => (CompilerItem::IndexMut, "index_mut"),
         };
-        let lookup = self.tysys.newtype_base_lookup(container);
-        let (lend, _) = self.index_lookup_or_newtype_base(container, lookup, |s, t| {
-            s.find_indexing_trait_impl(t, route, method, Some(TypeTable::I32))
-        })?;
+        let lend = if let Some(lend) = self.lend_through_bounds(container, route, span) {
+            lend
+        } else {
+            let lookup = self.tysys.newtype_base_lookup(container);
+            let (found, _) = self.index_lookup_or_newtype_base(container, lookup, |s, t| {
+                s.find_indexing_trait_impl(t, route, method, Some(TypeTable::I32))
+            })?;
+            OperatorDispatch {
+                function_ref: self.indexing_function_ref(&found, method, span),
+                method_def: Some(found.method_def),
+                self_kind: found.self_kind,
+                arg_ref_wraps: vec![false],
+                return_type: self.tysys.lent_element(route, found.output_type),
+            }
+        };
         let len = self
             .resolve_method_call_with(
                 MethodCallInput {
@@ -3382,22 +3395,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 ctx,
             )
             .dispatch?;
-        let function_ref = self.indexing_function_ref(&lend, method, span);
-        let item_type = self.tysys.lent_element(route, lend.output_type);
         Some(ForOfIndexWalk {
+            item_type: lend.return_type,
             len: ForOfStart {
                 def: len.method_def,
                 func: len.func,
                 self_kind: len.self_kind,
             },
-            lend: OperatorDispatch {
-                function_ref,
-                method_def: Some(lend.method_def),
-                self_kind: lend.self_kind,
-                arg_ref_wraps: vec![false],
-                return_type: item_type,
-            },
-            item_type,
+            lend,
         })
     }
 
