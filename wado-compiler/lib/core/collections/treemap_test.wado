@@ -1006,3 +1006,59 @@ test "index_swap panics on a missing key" {
     m["a"] = 1;
     m.index_swap("a", "z");
 }
+
+test "a reserved map grows past what it reserved" {
+    let mut map = TreeMap::<i32, i32>::with_capacity(100);
+    assert map.is_empty();
+    assert map.get(0) == null;
+    for let i of 0..<1000 {
+        map[i * 7 % 1000] = i;
+    }
+    assert map.len() == 1000;
+    for let i of 0..<1000 {
+        assert map[i * 7 % 1000] == i;
+    }
+}
+
+test "reserve keeps the entries, their order and the removals" {
+    let mut map = TreeMap::<i32, i32>::new();
+    for let i of 0..<100 {
+        map[i] = i;
+    }
+    map.remove(3);
+    map.reserve(500);
+    assert map.len() == 99;
+    assert map.get(3) == null;
+    map[3] = 33;
+    map.reserve(0);
+    assert map[99] == 99;
+    let values = map.values().iter_value().collect();
+    assert values.len() == 100;
+    assert values[3] == 4;
+    assert values[99] == 33;
+}
+
+test "a reserved map clears and shrinks" {
+    let mut map = TreeMap::<i32, i32>::with_capacity(1000);
+    map[1] = 1;
+    map.clear();
+    assert map.get(1) == null;
+    map[2] = 2;
+    map.shrink_to_fit();
+    assert map[2] == 2;
+    map[3] = 3;
+    assert map.len() == 2;
+}
+
+#[expect_trap]
+test "reserve refuses a negative count" {
+    let mut map = TreeMap::<i32, i32>::new();
+    map.reserve(-1);
+}
+
+#[expect_trap]
+test "reserve refuses more entries than a tree can index" {
+    let mut map = TreeMap::<i32, i32>::new();
+    map[1] = 1;
+    map.reserve(i32::MAX);
+}

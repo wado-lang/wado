@@ -125,6 +125,18 @@ _Fields are private._
 
 Creates a new empty TreeMap.
 
+#### `pub fn with_capacity(capacity: i32) -> TreeMap<K, V>`
+
+- `contract capacity >= 0`
+
+An empty map that takes `capacity` entries without growing.
+
+#### `pub fn reserve(&mut self, additional: i32)`
+
+- `contract additional >= 0`
+
+Reserves capacity for at least `additional` more entries.
+
 #### `pub fn len(&self) -> i32`
 
 Returns the number of key-value pairs in the map.
@@ -269,6 +281,18 @@ _Fields are private._
 #### `pub fn new() -> TreeSet<T>`
 
 Creates a new empty TreeSet.
+
+#### `pub fn with_capacity(capacity: i32) -> TreeSet<T>`
+
+- `contract capacity >= 0`
+
+An empty set that takes `capacity` elements without growing.
+
+#### `pub fn reserve(&mut self, additional: i32)`
+
+- `contract additional >= 0`
+
+Reserves capacity for at least `additional` more elements.
 
 #### `pub fn len(&self) -> i32`
 

@@ -2058,8 +2058,7 @@ server.stop(5_000_000_000)?;   // terminate, then kill after 5 s (a wasi:clocks 
 
 `HashMap<K, V>` and `HashSet<T>`, iterating in insertion order. See
 [`core:collections`](./stdlib-core-collections.md). `TreeMap` and `TreeSet`
-offer the same API, without `with_capacity` and `reserve`, for a key that is
-`Ord` but not `Hash`.
+offer the same API for a key that is `Ord` but not `Hash`.
 
 `HashIndex` is the hash table without the keys, for an interner that keeps them
 in rows of its own. The caller hashes a key and says which row equals it:
@@ -2074,7 +2073,7 @@ an integer. A repeated key on the wire takes the last pair's value.
 use { HashMap, HashSet } from "core:collections";
 
 let mut map = HashMap::<String, i32>::new();   // or with_capacity(n)
-map.reserve(100);             // room for 100 more; HashSet and HashIndex too
+map.reserve(100);             // room for 100 more entries
 map["key"] = 42;              // index assignment
 let v = map["key"];           // index access (panics if absent)
 let opt = map.get("key");     // fallible access -> Option<V>
