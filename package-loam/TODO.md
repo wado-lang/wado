@@ -119,6 +119,9 @@ beside the roadmap and holds no item up.
      `DecoderMaskedSelfAttention` and `DecoderMaskedMultiHeadAttention`, which
      are such attentions, lack the same.
    - `GatedRelativePositionBias`, without tokens packed by a `token_offset`.
+   - `CausalConvWithState`, only over one axis: without the attributes of its
+     extended path, or more than one state in its window over a sequence whose
+     length only the run knows.
 
    Of `RelativePositionBias`, the documentation leaves open which bucket a
    distance falls in, and onnxruntime computes it on CUDA alone, where the

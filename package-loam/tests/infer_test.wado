@@ -2862,3 +2862,10 @@ test "a GemmaRotaryEmbedding refuses angles of another batch" {
     let batch = refused(source);
     assert batch == "Y = com.microsoft.GemmaRotaryEmbedding: axis 0 of Q must be axis 0 of A, and it is not", batch;
 }
+
+test "onnxruntime's CausalConvWithState keeps at most 8 states" {
+    let source = |window: i32| `g (float[1, 4, 5] X) => (float[?, ?, ?] Y) <float[4, 1, 3] W> { Y, S = com.microsoft.CausalConvWithState <ndim = 1, state_window = ${window}> (X, W) }`;
+    assert y_axes(source(8)).unwrap() == "X0=1,Y1=4,Y2=5";
+    let over = refused(source(9));
+    assert over == "Y = com.microsoft.CausalConvWithState: state_window 9 is not in [0, 8]", over;
+}

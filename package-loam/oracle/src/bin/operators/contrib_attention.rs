@@ -17,6 +17,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     quantized(add);
     projected_one(add);
     given_apart(add);
+    given_in_order(add);
     given_one(add);
     multimodal_rotations(add);
     gemma_rotations(add);
@@ -84,6 +85,10 @@ fn projected(add: &mut impl FnMut(&str, Spec)) {
     add(
         "ContribAttentionScale",
         projecting(&plain, &["Y"], &[("scale", f(0.25))]),
+    );
+    add(
+        "ContribAttentionScaleZero",
+        projecting(&plain, &["Y"], &[("scale", f(0.0))]),
     );
     add(
         "ContribAttentionSizes",
@@ -335,7 +340,6 @@ fn apart(operands: &[&str], outputs: &[&str], attrs: &[(&str, Attr)]) -> Spec {
 fn given_apart(add: &mut impl FnMut(&str, Spec)) {
     let plain = ["A", "K", "V"];
     let masked = ["A", "K", "V", "", "M"];
-    let causal = ("unidirectional", i(1));
     add("MultiHeadAttention", apart(&plain, &["Y"], &[]));
     add(
         "MultiHeadAttentionBias",
@@ -345,12 +349,10 @@ fn given_apart(add: &mut impl FnMut(&str, Spec)) {
         "MultiHeadAttentionScale",
         apart(&plain, &["Y"], &[("scale", f(0.25))]),
     );
-    // Of more keys than queries, onnxruntime lets the last query attend them
-    // all, against "every token can only attend to previous tokens". So the
-    // causal cases have a key for each query.
+    // onnxruntime reads a scale of 0 as none.
     add(
-        "MultiHeadAttentionCausal",
-        apart(&["A", "A", "A"], &["Y"], std::slice::from_ref(&causal)),
+        "MultiHeadAttentionScaleZero",
+        apart(&plain, &["Y"], &[("scale", f(0.0))]),
     );
     // onnxruntime's CPU takes neither packed form, but the parts either holds.
     let unpacked = |spec: Spec, length: i64, parts: &[&str]| {
@@ -403,17 +405,6 @@ fn given_apart(add: &mut impl FnMut(&str, Spec)) {
         "MultiHeadAttentionAdded",
         apart(&["A", "K", "V", "", "", "E"], &["Y"], &[]),
     );
-    let past = ["A", "A", "A", "", "", "", "PK", "PV"];
-    for (name, outputs) in [
-        ("Past", ["Y", "RK", "RV"]),
-        ("PresentKey", ["R", "Y", "RV"]),
-        ("PresentValue", ["R", "RK", "Y"]),
-    ] {
-        add(
-            &format!("MultiHeadAttention{name}"),
-            apart(&past, &outputs, std::slice::from_ref(&causal)),
-        );
-    }
     add(
         "MultiHeadAttentionScores",
         apart(
@@ -423,6 +414,41 @@ fn given_apart(add: &mut impl FnMut(&str, Spec)) {
         )
         .inits(&mask(&[2, 5], &[1, 0, 1, 1, 0, 0, 1, 1, 0, 1])),
     );
+}
+
+/// `MultiHeadAttention` whose tokens attend only the ones before them.
+fn given_in_order(add: &mut impl FnMut(&str, Spec)) {
+    let causal = [("unidirectional", i(1))];
+    add(
+        "MultiHeadAttentionCausal",
+        apart(&["A", "A", "A"], &["Y"], &causal),
+    );
+    // Of more keys than queries, onnxruntime lets the last query attend them
+    // all, against "every token can only attend to previous tokens". So it
+    // takes the order as a mask.
+    let earlier: Vec<i64> = (0..30).map(|at| i64::from(at % 5 <= at / 5 % 3)).collect();
+    add(
+        "MultiHeadAttentionCausalKeys",
+        Spec {
+            oracle: Some(Oracle {
+                inits: Some(named(&mask(&[2, 3, 5], &earlier))),
+                nodes: Some(apart(&["A", "K", "V", "", "M"], &["Y"], &[]).nodes),
+                ..Oracle::default()
+            }),
+            ..apart(&["A", "K", "V"], &["Y"], &causal)
+        },
+    );
+    let past = ["A", "A", "A", "", "", "", "PK", "PV"];
+    for (name, outputs) in [
+        ("Past", ["Y", "RK", "RV"]),
+        ("PresentKey", ["R", "Y", "RV"]),
+        ("PresentValue", ["R", "RK", "Y"]),
+    ] {
+        add(
+            &format!("MultiHeadAttention{name}"),
+            apart(&past, &outputs, &causal),
+        );
+    }
 }
 
 /// `MRotaryEmbedding` of 2 batches of 3 tokens, by tables of 6 positions.

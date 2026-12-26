@@ -198,6 +198,10 @@ fn contrib_causal(add: &mut impl FnMut(&str, Spec)) {
         windowed(&[2, 4, 2], slots, &state, &[]),
     );
     add(
+        "ContribCausalConvWindowOne",
+        windowed(&[2, 4, 1], slots, &state, &[]),
+    );
+    add(
         "ContribCausalConvWindowLast",
         windowed(rows, &[2, 2, 2, 2, 2], &state, &[last]),
     );

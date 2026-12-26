@@ -113,15 +113,12 @@ internal fn extended(body: &mut FunctionBody, past: &String, heads: &Heads) -> H
 }
 
 /// How well each query of `q` fits each key of `k`, in the float the body
-/// computes in: "Default value is `1/sqrt(head_size)`" of `scale`.
-internal fn scored(decomposed: &mut Decomposed, body: &mut FunctionBody, q: &Heads, k: &Heads) -> Result<String, String> {
-    let scale = match decomposed.attr("scale") {
-        Some(_) => decomposed.float_attr("scale")?,
-        null => 1.0 / f32::sqrt(q.width as f32),
-    };
-    let scaled = body.binary(_::Mul, &body.cast(q.tensor), &body.constant(scale));
+/// computes in: "Default value is `1/sqrt(head_size)`" of the `scale` asked for.
+internal fn scored(body: &mut FunctionBody, q: &Heads, k: &Heads, scale: Option<f32>) -> String {
+    let factor = scale.unwrap_or(1.0 / f32::sqrt(q.width as f32));
+    let scaled = body.binary(_::Mul, &body.cast(q.tensor), &body.constant(factor));
     let keys = body.permuted(&body.cast(k.tensor), [0, 1, 3, 2]);
-    return Result::Ok(by_group(body, &Heads { ..*q, tensor: scaled }, k.count, &keys));
+    return by_group(body, &Heads { ..*q, tensor: scaled }, k.count, &keys);
 }
 
 /// Where each query of `q` stands among the keys, broadcast against its scores:

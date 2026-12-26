@@ -120,6 +120,15 @@ test "MultiHeadAttention over queries, keys and values apart" {
     agrees_on_cpu::<cases::MultiHeadAttentionCausalCase>();
 }
 
+test "onnxruntime's attentions read a scale of 0 as none" {
+    agrees_on_cpu::<cases::ContribAttentionScaleZeroCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionScaleZeroCase>();
+}
+
+test "MultiHeadAttention in order bars the keys past each query" {
+    agrees_on_cpu::<cases::MultiHeadAttentionCausalKeysCase>();
+}
+
 test "MultiHeadAttention over packed and split operands" {
     agrees_on_cpu::<cases::MultiHeadAttentionPackedCase>();
     agrees_on_cpu::<cases::MultiHeadAttentionPackedKeysCase>();

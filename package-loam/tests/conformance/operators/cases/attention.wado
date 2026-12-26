@@ -1648,6 +1648,46 @@ impl OperatorCase for ContribAttentionScaleCase {
     }
 }
 
+use ContribAttentionScaleZeroGraph from "../ContribAttentionScaleZero.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribAttentionScaleZeroCase {
+}
+
+impl OperatorCase for ContribAttentionScaleZeroCase {
+    fn oracle() -> String {
+        return #include_str("../ContribAttentionScaleZero.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribAttentionScaleZeroGraph::Model::new(ContribAttentionScaleZeroGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribAttentionScaleZeroGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribAttentionScaleZeroGraph::Params::embedded(cpu);
+        let output = ContribAttentionScaleZeroGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ContribAttentionSizesGraph from "../ContribAttentionSizes.onnx"
     with {
         type: "onnx",
@@ -2602,18 +2642,18 @@ impl OperatorCase for MultiHeadAttentionScaleCase {
     }
 }
 
-use MultiHeadAttentionCausalGraph from "../MultiHeadAttentionCausal.onnx"
+use MultiHeadAttentionScaleZeroGraph from "../MultiHeadAttentionScaleZero.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct MultiHeadAttentionCausalCase {
+pub struct MultiHeadAttentionScaleZeroCase {
 }
 
-impl OperatorCase for MultiHeadAttentionCausalCase {
+impl OperatorCase for MultiHeadAttentionScaleZeroCase {
     fn oracle() -> String {
-        return #include_str("../MultiHeadAttentionCausal.txt");
+        return #include_str("../MultiHeadAttentionScaleZero.txt");
     }
 
     fn exact() -> bool {
@@ -2621,15 +2661,23 @@ impl OperatorCase for MultiHeadAttentionCausalCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = MultiHeadAttentionCausalGraph::Model::new(MultiHeadAttentionCausalGraph::Params::embedded(
+        let mut model = MultiHeadAttentionScaleZeroGraph::Model::new(MultiHeadAttentionScaleZeroGraph::Params::embedded(
             backend,
         ));
-        return Computed::floats(MultiHeadAttentionCausalGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(MultiHeadAttentionScaleZeroGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = MultiHeadAttentionCausalGraph::Params::embedded(cpu);
-        let output = MultiHeadAttentionCausalGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = MultiHeadAttentionScaleZeroGraph::Params::embedded(cpu);
+        let output = MultiHeadAttentionScaleZeroGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2902,6 +2950,118 @@ impl OperatorCase for MultiHeadAttentionAddedCase {
     }
 }
 
+use MultiHeadAttentionScoresGraph from "../MultiHeadAttentionScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MultiHeadAttentionScoresCase {
+}
+
+impl OperatorCase for MultiHeadAttentionScoresCase {
+    fn oracle() -> String {
+        return #include_str("../MultiHeadAttentionScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MultiHeadAttentionScoresGraph::Model::new(MultiHeadAttentionScoresGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(MultiHeadAttentionScoresGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MultiHeadAttentionScoresGraph::Params::embedded(cpu);
+        let output = MultiHeadAttentionScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MultiHeadAttentionCausalGraph from "../MultiHeadAttentionCausal.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MultiHeadAttentionCausalCase {
+}
+
+impl OperatorCase for MultiHeadAttentionCausalCase {
+    fn oracle() -> String {
+        return #include_str("../MultiHeadAttentionCausal.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MultiHeadAttentionCausalGraph::Model::new(MultiHeadAttentionCausalGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(MultiHeadAttentionCausalGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MultiHeadAttentionCausalGraph::Params::embedded(cpu);
+        let output = MultiHeadAttentionCausalGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MultiHeadAttentionCausalKeysGraph from "../MultiHeadAttentionCausalKeys.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MultiHeadAttentionCausalKeysCase {
+}
+
+impl OperatorCase for MultiHeadAttentionCausalKeysCase {
+    fn oracle() -> String {
+        return #include_str("../MultiHeadAttentionCausalKeys.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MultiHeadAttentionCausalKeysGraph::Model::new(
+            MultiHeadAttentionCausalKeysGraph::Params::embedded(backend),
+        );
+        return Computed::floats(MultiHeadAttentionCausalKeysGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MultiHeadAttentionCausalKeysGraph::Params::embedded(cpu);
+        let output = MultiHeadAttentionCausalKeysGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use MultiHeadAttentionPastGraph from "../MultiHeadAttentionPast.onnx"
     with {
         type: "onnx",
@@ -3010,46 +3170,6 @@ impl OperatorCase for MultiHeadAttentionPresentValueCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MultiHeadAttentionPresentValueGraph::Params::embedded(cpu);
         let output = MultiHeadAttentionPresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use MultiHeadAttentionScoresGraph from "../MultiHeadAttentionScores.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct MultiHeadAttentionScoresCase {
-}
-
-impl OperatorCase for MultiHeadAttentionScoresCase {
-    fn oracle() -> String {
-        return #include_str("../MultiHeadAttentionScores.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = MultiHeadAttentionScoresGraph::Model::new(MultiHeadAttentionScoresGraph::Params::embedded(
-            backend,
-        ));
-        return Computed::floats(MultiHeadAttentionScoresGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = MultiHeadAttentionScoresGraph::Params::embedded(cpu);
-        let output = MultiHeadAttentionScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));

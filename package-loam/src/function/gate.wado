@@ -301,7 +301,7 @@ internal fn attention_residual(decomposed: &mut Decomposed, body: &mut FunctionB
     }
     let fixed = decomposed.int_attr("static_weights")? != 0;
     let epsilon = decomposed.float_attr("epsilon")?;
-    let asked = decomposed.float_attr("scale")?;
+    let asked = decomposed.asked_scale()?;
     let normed = decomposed.int_attr("normalize_values")? != 0;
     let output_epsilon = decomposed.float_attr("output_norm_epsilon")?;
     decomposed.ranked(0, 2)?;
@@ -329,8 +329,8 @@ internal fn attention_residual(decomposed: &mut Decomposed, body: &mut FunctionB
         let keys = body.rms_normalized(&raw, &body.ints([-1]), epsilon);
         let across = body.moved(&keys, rank + 1, rank, rank - 1);
         let dots = body.binary(_::MatMul, &query, &across);
-        let scores = if asked != 0.0 {
-            body.binary(_::Mul, &dots, &body.constant(asked));
+        let scores = if let Some(scale) = asked {
+            body.binary(_::Mul, &dots, &body.constant(scale));
         } else {
             body.binary(_::Div, &dots, &root_of_width(body, &first));
         };

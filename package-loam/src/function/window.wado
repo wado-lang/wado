@@ -176,6 +176,9 @@ internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut Funct
     return Result::Ok(());
 }
 
+/// The most states a `state_window` holds: "Valid range is [0, 8]."
+global MOST_STATES: i64 = 8;
+
 /// onnxruntime's `CausalConvWithState`, `causal_conv_with_state` that may keep
 /// its channels last, on any number of axes, and a window of its states.
 internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
@@ -224,8 +227,8 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
     }
     let sequence = if last { 1 } else { 2 };
     let window = decomposed.int_attr("state_window")?;
-    if window < 0 {
-        return Result::Err(`${site}: state_window ${window} is negative`);
+    if !(0 <= window <= MOST_STATES) {
+        return Result::Err(`${site}: state_window ${window} is not in [0, ${MOST_STATES}]`);
     }
 
     let mut past: Option<String> = null;
@@ -254,28 +257,25 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
             let state = causal.state(body, &joined, left);
             return if last { channels_back(body, &state, &given) } else { state };
         };
+        let newest = as_given(body, 0);
         let state = if window == 0 {
-            as_given(body, 0);
+            newest;
         } else {
-            let length = shape[sequence].poly().as_constant();
+            // The run has a position at least, which is all one state needs.
+            let held = if window == 1 { 1 as i64 } else { decomposed.known_extent(0, sequence)? };
             let mut slots: List<String> = [];
             for let slot of 0..<window {
                 // "slot j is the state after position (seq_len - W + j)".
                 let left = window - 1 - slot;
-                let one = as_given(body, left);
-                // The run has a position at least, which is all the last needs.
-                let Some(held) = if left == 0 { Option::Some(1 as i64) } else { length } else {
-                    return Result::Err(
-                        `${site}: only the run knows how many positions ${given} has, which ${window} states need`,
-                    );
-                };
                 // "Slots below max(0, W - seq_len) hold no position from this
                 // call and are filled with zeros."
-                let kept = if left < held {
-                    one;
+                let kept = if left == 0 {
+                    newest;
+                } else if left < held {
+                    as_given(body, left);
                 } else {
                     let zero = body.binary(_::CastLike, &body.constant(0.0), &given);
-                    body.binary(_::Expand, &zero, &body.unary(_::Shape, &one));
+                    body.binary(_::Expand, &zero, &body.unary(_::Shape, &newest));
                 };
                 slots.push(body.binary(_::Unsqueeze, &kept, &body.ints([0])));
             }

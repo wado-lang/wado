@@ -420,7 +420,7 @@ impl Projected {
     /// order of the tokens make of it.
     fn qualified(&self, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<String, String> {
         let node = decomposed.node;
-        let mut scores = scored(decomposed, body, &self.q, &self.k)?;
+        let mut scores = scored(body, &self.q, &self.k, decomposed.asked_scale()?);
         let fill = decomposed.float_attr("mask_filter_value")?;
         if node.has_operand(self.at.mask) {
             // "The value to be filled in the attention mask", which is added.

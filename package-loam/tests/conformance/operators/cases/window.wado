@@ -2101,6 +2101,47 @@ impl OperatorCase for ContribCausalConvWindowShortCase {
     }
 }
 
+use ContribCausalConvWindowOneGraph from "../ContribCausalConvWindowOne.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvWindowOneCase {
+}
+
+impl OperatorCase for ContribCausalConvWindowOneCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvWindowOne.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvWindowOneGraph::Model::new(ContribCausalConvWindowOneGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribCausalConvWindowOneGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvWindowOneGraph::Params::embedded(cpu);
+        let output = ContribCausalConvWindowOneGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ContribCausalConvWindowLastGraph from "../ContribCausalConvWindowLast.onnx"
     with {
         type: "onnx",

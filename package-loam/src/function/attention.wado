@@ -39,7 +39,11 @@ internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     body.outputs_after(&node, [k.tensor, v.tensor]);
 
     body.computes_in(ElementKind::F32);
-    let raw = scored(decomposed, body, &q, &k)?;
+    let mut scale: Option<f32> = null;
+    if decomposed.attr("scale") matches { Some(_) } {
+        scale = Option::Some(decomposed.float_attr("scale")?);
+    }
+    let raw = scored(body, &q, &k, scale);
     let softcap = decomposed.float_attr("softcap")?;
     let mut capped = raw;
     if softcap != 0.0 {
