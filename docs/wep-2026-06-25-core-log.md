@@ -186,6 +186,17 @@ any part its configuration turns off:
 2026-08-08T11:47:08.204Z INFO 42 handle_request: user logged in user_id=7 ip=127.0.0.1
 ```
 
+Text an event carries may come from outside the program, so the format keeps it
+from forging a line or a field:
+
+- A control character or a Unicode line separator is written as its escape, in
+  the message as in a field, so an event is always one line.
+- A value is quoted where it is empty or holds whitespace, a `"` or an `=`, so
+  `user_agent="x status=200"` is one field. A key is too.
+
+The message is prose and is not quoted, so it may still look like a field. Text
+from outside belongs in a field.
+
 `JsonSink` writes JSONL through `json::to_string`, one object per line:
 
 ```json

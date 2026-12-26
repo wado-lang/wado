@@ -363,7 +363,25 @@ test "a sink over WallClock stamps the line it renders" {
     assert plain.render(&text_event(Level::Info, "hi", Value::Null)) == "INFO app: hi";
 }
 
-test "text sink appends fields as key=value, unquoted" {
+test "text sink keeps an event on one line" {
+    let mut sink = TextSink { seq: false };
+    let line = sink.render(&text_event(Level::Error, "a\nERROR app: b\r\t\u{1B}[2J\u{2028}c:\\d", Value::Null));
+    assert line == "ERROR app: a\\nERROR app: b\\r\\t\\u{1B}[2J\\u{2028}c:\\d";
+}
+
+test "text sink quotes a value that would not read back as one" {
+    let mut sink = TextSink { seq: false };
+    let mut fields: HashMap<String, Value> = HashMap::new();
+    fields["agent"] = Value::String("x status=200 \"q\" \\");
+    fields["line"] = Value::String("a\nb");
+    fields["empty"] = Value::String("");
+    fields["path"] = Value::String("c:\\d");
+    fields["a b=c"] = Value::List([Value::String("e\nf\u{7F}")]);
+    let line = sink.render(&text_event(Level::Info, "hi", Value::Object(fields)));
+    assert line == "INFO app: hi agent=\"x status=200 \\\"q\\\" \\\\\" line=\"a\\nb\" empty=\"\" path=c:\\d \"a b=c\"=[\"e\\nf\\u{7F}\"]";
+}
+
+test "text sink appends fields as key=value, bare where it can" {
     let mut sink = TextSink { seq: false };
     let mut fields: HashMap<String, Value> = HashMap::new();
     fields["user_id"] = Value::Int(7);
