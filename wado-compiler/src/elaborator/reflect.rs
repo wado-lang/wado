@@ -1331,10 +1331,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         spec: PayloadReflectSpec,
         self_ty: TypeId,
     ) -> Option<TypeId> {
-        self.map_bound_pack(self_ty, spec.trait_item, spec.payloads_assoc, |tt, element| {
-            let def = tt.require_compiler_item_def(spec.member_struct_item);
-            tt.make_generic_instance(def, vec![self_ty, element])
-        })
+        self.map_bound_pack(
+            self_ty,
+            spec.trait_item,
+            spec.payloads_assoc,
+            |tt, element| {
+                let def = tt.require_compiler_item_def(spec.member_struct_item);
+                tt.make_generic_instance(def, vec![self_ty, element])
+            },
+        )
     }
 
     /// The slot pack `[..Option<F>]` — the type of `default_slot()` under a

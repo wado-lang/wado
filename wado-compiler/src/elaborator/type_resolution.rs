@@ -1531,7 +1531,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `H: Holder<i32, Out = A> + Holder<String, Out = B>` is two answers.
     /// `of` names the type the bound is read at: the binder, or an element of
     /// the pack it binds, whose `Self` is the element. A binding naming no type
-    /// is no answer, so the projection stays abstract.
+    /// is no answer, so the projection stays abstract. A reflection kind's
+    /// `Members` follows from what its bound pins, so it is asked first.
     pub(super) fn frame_projection_of_trait(
         &mut self,
         of: BoundsOf,

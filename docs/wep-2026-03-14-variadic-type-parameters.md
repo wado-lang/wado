@@ -409,34 +409,21 @@ mints an unwritten pack for each such spread (`name::repeat_pack_name`), and
 the resolver maps it to `X` per position. A walk over it binds `X` itself.
 
 A walk over a pack binds a `PackElement` scoped to that walk, which is rigid, as
-a type parameter is. Earlier the element was left open, so `pick(x, v)` across
-two nested walks over `[1, "a"]` unified an `i32` with a `String` and emitted
-invalid Wasm (`variadic_nested_walks_distinct_elements_error.wado`).
+a type parameter is. An element left open would let `pick(x, v)` across two
+nested walks over `[1, "a"]` unify an `i32` with a `String`
+(`variadic_nested_walks_distinct_elements_error.wado`).
 
 ---
 
 ## Type Checking Model
 
-Variadic generics follow the same **C++ template model** used by compile-time tuple
-enumeration (WEP-2026-02-10): type-checking occurs at monomorphization time, not at
-definition time.
+A body over a pack is checked where it is written, as any generic body is, and
+not once per instance. A walk's element has only what the pack's bounds promise.
+Two packs of the signature are two types, and so are a pack and a `[..X]`,
+whatever a call gives them. A call checks each element of the tuple it passes
+against the pack's bounds.
 
-At definition time the compiler:
-
-- Parses and stores pack declarations and bounds
-- Does not verify that pack element types satisfy method calls in the body
-- Does verify structural well-formedness (e.g., that `..T` is used in a valid position)
-
-At monomorphization time the compiler:
-
-- Substitutes concrete types for the pack
-- Unrolls `for let v of tuple` and `[for let v of tuple { }]` loops
-- Type-checks each unrolled block independently
-- Checks trait bounds on each concrete element type
-
-Error messages must include: the call site where the concrete pack was determined, the
-specific element index and type that failed, and the location in the body where the error
-occurred.
+Monomorphization substitutes the concrete types and unrolls the walks.
 
 ---
 
