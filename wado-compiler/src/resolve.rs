@@ -1131,19 +1131,15 @@ impl Resolver<'_> {
         }
     }
 
-    /// Record what `name`, written at `site` as the head of a path, names. A
-    /// function or a global qualifies nothing, so where one shares its name
-    /// with a namespace, the head is the namespace.
+    /// Record what `name`, written at `site` as the head of a path, names: a
+    /// namespace the module imports, ahead of any other import, declaration or
+    /// prelude name it shares its spelling with.
     fn record_head(&mut self, site: AstId, name: &str) {
-        let answer = match self.resolve_name(name) {
-            Resolution::Def(def)
-                if matches!(self.defs.kind(def), DefKind::Function | DefKind::Global) =>
-            {
-                Resolution::Unresolved
-            }
-            answer => answer,
-        };
-        self.record(site, name, answer);
+        if self.resolve_in_items(name).is_none() && self.namespaces.contains_key(name) {
+            self.record(site, name, Resolution::Unresolved);
+        } else {
+            self.record_name(site, name);
+        }
     }
 
     /// Resolve `key` as a type-position name written at `site`, and record it.

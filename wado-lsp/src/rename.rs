@@ -1972,6 +1972,29 @@ pub fn record() -> i32 { let log::Rec { n } = log::Rec { n: log::log(4) }; retur
         );
     }
 
+    /// An import outranks the prelude, whose types these two are.
+    #[test]
+    fn a_namespace_of_a_prelude_name() {
+        let b = "pub enum Level { Hi, Lo }
+pub trait Say { fn say(&self) -> i32 with (); }
+pub struct Rec { pub n: i32 }
+pub fn make() -> Rec { return Rec { n: 2 }; }
+";
+        for name in ["Error", "Option"] {
+            let a = "use NAME from \"./b.wado\";
+pub struct S {}
+impl NAME::Say for S { fn say(&self) -> i32 { return NAME::make().n; } }
+pub fn case(l: NAME::Level) -> bool { return l matches { NAME::Level::Hi }; }
+pub fn record() -> i32 { let NAME::Rec { n } = NAME::Rec { n: 4 }; return n; }
+"
+            .replace("NAME", name);
+            let files = [("./a.wado", a.as_str()), ("./b.wado", b)];
+            let out = rename(&files, &at("./a.wado", 1, 5), "ns").unwrap();
+            assert_eq!(out[0].1, a.replace(name, "ns"));
+            assert_eq!(out.len(), 1);
+        }
+    }
+
     #[test]
     fn an_alias_spelled_as_its_declaration() {
         let b = "pub fn helper() -> i32 { return 1; }\n";
