@@ -16,9 +16,10 @@ The Wado compiler crate. The standard library under `lib/` has its own
   whatever it asserts.
 - A diagnostic judges the source as written. Whether one is reported never
   depends on what reaches the code or on the optimization level. A compile
-  judges all of its entry module and what that reaches; `wado test`, entering
-  every file, judges the package. A remark is not a diagnostic: it hints at
-  what the optimizer did, not at whether the program is correct.
+  judges all of its entry module and what that reaches; one for the test world
+  judges all it loads of the entry's package, so `wado test` judges the package.
+  A remark is not a diagnostic: it hints at what the optimizer did, not at
+  whether the program is correct.
 - A phase error words itself once, in its `Diagnostic`. It carries no `Display`:
   nothing in the crate can print one, and a second wording drifts from the one
   the user reads. `Display` is for an error the CLI prints itself

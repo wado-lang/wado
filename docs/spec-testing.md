@@ -192,10 +192,10 @@ The `#![TODO]` inner attribute applies TODO semantics to an entire module:
 ### Run Result
 
 A run reports a third axis beside the two above: compile (passed / failed),
-over every [discovered](#test-discovery) file. It exits non-zero when any test
-fails, any TODO test unexpectedly passes, any file fails to compile other
-than a `#![TODO]` module, which counts as a pending TODO instead, or any
-[Markdown example](#markdown-examples) fails.
+over every file that [compiles on its own](#test-discovery). It exits non-zero
+when any test fails, any TODO test unexpectedly passes, any file fails to
+compile other than a `#![TODO]` module, which counts as a pending TODO instead,
+or any [Markdown example](#markdown-examples) fails.
 
 ### Cached Results
 
@@ -253,8 +253,19 @@ skipped.
 
 A file needs neither a `test` block nor a particular world. Every discovered
 file compiles under the `test` world, where an entry point written for another
-world still type-checks, and a file with no `test` block is compiled and not
-run.
+world still type-checks.
+
+A discovered file with no `test` block does not compile on its own when a file
+of the run in the same package imports it, directly or through other such files.
+The importer's compile reports what is wrong in it, and the summary counts it on
+an `imported:` line. Of files that only import each other, one compiles on its
+own. A `#![TODO]` module does not count as an importer, since its compile may
+fail. A file that names its world by
+[`export(World::name)`](./spec-worlds.md#a-members-world) always compiles on its
+own.
+
+An error in a function no test calls fails each file of the package that imports
+it, by [what a compile checks](./spec-diagnostics.md).
 
 ### `[test]` in `wado.toml`
 
@@ -284,7 +295,7 @@ arguments name are reported as one run, whichever packages they belong to.
   written, and the files under the directory are kept. A directory argument
   that yields no file is an error.
 - A file argument is tested as given. `[test].exclude` and `[test].include` do
-  not apply to it.
+  not apply to it, and it compiles on its own whatever imports it.
 
 ### The Directory a Test Reads
 
