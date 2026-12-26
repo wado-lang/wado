@@ -414,3 +414,13 @@ test "a set passes on what its elements and its sequence fail with" {
     let nan = [f64::NAN] as TreeSet<f64>;
     assert to_string(&nan) matches { Err(e) && e.kind == SerializeErrorKind::UnsupportedValue };
 }
+
+test "reserve keeps the elements" {
+    let mut set = TreeSet::<i32>::with_capacity(4);
+    set.insert(1);
+    set.reserve(100);
+    for let i of 0..<200 {
+        assert set.insert(i) == (i != 1);
+    }
+    assert set.len() == 200;
+}

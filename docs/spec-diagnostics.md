@@ -48,6 +48,7 @@ The lints are:
 | [`dead_code`](#the-dead_code-lint)                         | an unused or test-only free function or global                                  |
 | [`unused_imports`](#the-unused_imports-lint)               | a `use` bringing in a name its module never refers to                           |
 | [`unused_variables`](#the-unused_variables-lint)           | a variable or parameter nothing reads                                           |
+| [`unused_must_use`](#the-unused_must_use-lint)             | a statement discarding a value of a `#[must_use]` type, such as a `Result`      |
 | [`unused_effects`](#the-unused_effects-lint)               | an entry of a `with` clause that nothing in the body needs                      |
 | [`stale_reference`](#the-stale_reference-lint)             | a read of a `&` that an assignment to its place left behind                     |
 | [`lost_write`](#the-lost_write-lint)                       | a write that a scoped `&mut` may overwrite when it stores back                  |
@@ -558,6 +559,40 @@ The alternatives of an or-pattern bind one variable, so `A(n) | B(n)` is read
 when either `n` is.
 
 Rationale: [WEP: Unused Diagnostics](./wep-2026-05-16-unused-diagnostics.md).
+
+## The `unused_must_use` Lint
+
+The `unused_must_use` lint warns about a statement that discards a value whose
+type is [`#[must_use]`](./spec-attributes.md#must_use). `Result` is one, and
+discarding it loses the error.
+
+<!-- {"fixture":"spec_must_use.wado", "assert": false} -->
+
+```wado
+fn sync() -> Result<(), String> {
+    save();              // warns: the error is lost
+    let _ = save();      // discarded on purpose
+    save()?;             // handled: the caller gets it
+    return Ok(());
+}
+```
+
+`let _ = …` discards a value on purpose, and the lint accepts it.
+
+A block, `if` or `match` whose value nothing takes discards what its branches
+leave, so the lint reports the branch's own expression. It does the same for the
+value a `break` hands such a labeled block, and for the update of a C-style
+`for`. Where something takes the value, the branches discard nothing, whether or
+not the last statement ends in `;`.
+
+Reading a place is not reported, since the value stays there: a variable, what a
+reference points to, what a [projection](./spec-functions.md#projections) lends,
+or a field or an element of any of them. A part of a temporary, as in
+`save_both().0;`, is lost with the temporary, so it is reported. A reference to a
+marked type is not.
+
+A generic body is judged as it is written, so a value of type `T` is not
+reported.
 
 ## The `unused_effects` Lint
 

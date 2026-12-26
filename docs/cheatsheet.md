@@ -2087,7 +2087,8 @@ an integer. A repeated key on the wire takes the last pair's value.
 ```wado
 use { HashMap, HashSet } from "core:collections";
 
-let mut map = HashMap::<String, i32>::new();
+let mut map = HashMap::<String, i32>::new();   // or with_capacity(n)
+map.reserve(100);             // room for 100 more entries
 map["key"] = 42;              // index assignment
 let v = map["key"];           // index access (panics if absent)
 let opt = map.get("key");     // fallible access -> Option<V>
