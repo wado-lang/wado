@@ -554,6 +554,15 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// A generic function instantiated at a type argument past either bound
+    /// monomorphization sets.
+    InstanceTypeLimit {
+        name: String,
+        max_depth: usize,
+        max_size: usize,
+        span: Span,
+    },
+
     /// An impl written for an instance answers a call its generic body was
     /// checked against a value blanket for, at another signature.
     OutrankedBlanketDisagrees {
@@ -1991,6 +2000,20 @@ impl TypeError {
                 format!(
                     "'{name}' reaches itself through a type argument built over its own type \
                      parameter, so each instance needs a larger one and they never end"
+                ),
+                *span,
+            ),
+            TypeError::InstanceTypeLimit {
+                name,
+                max_depth,
+                max_size,
+                span,
+            } => (
+                Code::InstanceTypeLimit,
+                format!(
+                    "'{name}' is instantiated at a type argument past the compiler's limit: \
+                     {max_depth} levels deep, or {max_size} types in all, counting a type once \
+                     for each use"
                 ),
                 *span,
             ),

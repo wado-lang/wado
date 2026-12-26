@@ -84,8 +84,9 @@ pub global QMOE_LAYERS_EXPERT_BYTES: i64 = 64 * 16 + 64 * 4 + 64 * 4 + 32 * 16 +
 
 /// `Sqrt` of a negative element is NaN, and the two implementations agreeing
 /// means agreeing on where those sit, which `==` never reports. An infinity is
-/// equal or not close at all, since the difference of two is NaN.
-pub fn assert_close(got: &List<f32>, want: &List<f32>, tolerance: f32 = TOLERANCE) {
+/// equal or not close at all, since the difference of two is NaN. `tolerance` is
+/// relative to an element past 1, and `drift` is not, whatever the element.
+pub fn assert_close(got: &List<f32>, want: &List<f32>, tolerance: f32 = TOLERANCE, drift: f32 = 0.0) {
     assert got.len() == want.len();
     for let mut i = 0; i < want.len(); i += 1 {
         assert got[i].is_nan() == want[i].is_nan();
@@ -96,7 +97,7 @@ pub fn assert_close(got: &List<f32>, want: &List<f32>, tolerance: f32 = TOLERANC
         if tolerance == EXACT {
             assert got[i].to_bits() == want[i].to_bits();
         } else if got[i] != want[i] {
-            assert f32::abs(got[i] - want[i]) < tolerance * f32::max(1.0, f32::abs(want[i]));
+            assert f32::abs(got[i] - want[i]) < f32::max(drift, tolerance * f32::max(1.0, f32::abs(want[i])));
         }
     }
 }

@@ -400,7 +400,7 @@ impl Writer {
             DotGeneral(dims) => self.summed(id, node, "stablehlo.dot_general", "", "", "", dot_attributes(dims)),
             Gather(dims) => self.gathered(id, node, dims),
             Scatter([fold, dims]) => self.scattered(id, node, *fold, dims),
-            RunningSum(run) => self.running(id, node, run),
+            Running(along) => self.running(id, node, along),
             Convolution(conv) => {
                 self.summed(
                     id,
@@ -519,34 +519,52 @@ impl Writer {
 
     /// `op` folding the operand by `fold`, from its identity.
     fn folded(&mut self, id: i32, node: &RecordedNode, op: String, fold: Fold, attributes: String) {
+        let region = fold_region(node_name(id), fold, accumulator(node.kind));
+        self.folded_from(id, node, op, fold.identity(), region, attributes);
+    }
+
+    /// Operation `op` folding by `region` from `init`.
+    fn folded_from(&mut self, id: i32, node: &RecordedNode, op: String, init: f32, region: String, attributes: String) {
         let into = accumulator(node.kind);
         let scalar = type_of(into, &[]);
         let n = node_name(id);
-        let init = fold.identity();
         let value = if into matches { _::F32 } { `0x${init.to_bits():08X}` } else { `${node.kind.saturated(init)}` };
         self.scalar(`${n}i`, value, scalar);
-        self.summed(id, node, op, `, ${n}i`, `, ${scalar}`, fold_region(n, fold, into), attributes);
+        self.summed(id, node, op, `, ${n}i`, `, ${scalar}`, region, attributes);
     }
 
-    /// A `reduce_window` whose window at each position is the elements `run`
-    /// adds up there: as long as the axis, and padded on the side it starts
-    /// from. An `exclusive` one is moved one position further out, so its other
-    /// side loses one.
-    fn running(&mut self, id: i32, node: &RecordedNode, run: &Accumulation) {
+    /// A `reduce_window` whose window at each position is the elements `along`
+    /// folds there: as long as the axis, and padded on the side it starts from.
+    /// An `exclusive` one is moved one position further out, so its other side
+    /// loses one.
+    fn running(&mut self, id: i32, node: &RecordedNode, along: &Accumulation) {
         let rank = node.extents.len();
-        let along = node.extents[run.axis];
-        let own = if run.exclusive { 1 } else { 0 };
-        let [outer, inner] = [along - 1 + own, -own];
+        let extent = node.extents[along.axis];
+        let own = if along.exclusive { 1 } else { 0 };
+        let [outer, inner] = [extent - 1 + own, -own];
         let mut window = WindowReduce {
             window_dimensions: List::<i32>::filled(rank, 1),
             window_strides: List::<i32>::filled(rank, 1),
             window_dilations: List::<i32>::filled(rank, 1),
             padding: List::<i32>::filled(2 * rank, 0),
         };
-        window.window_dimensions[run.axis] = along;
-        window.padding[2 * run.axis] = if run.reverse { inner } else { outer };
-        window.padding[2 * run.axis + 1] = if run.reverse { outer } else { inner };
-        self.folded(id, node, "stablehlo.reduce_window", _::Sum, window_attributes(&window));
+        window.window_dimensions[along.axis] = extent;
+        window.padding[2 * along.axis] = if along.reverse { inner } else { outer };
+        window.padding[2 * along.axis + 1] = if along.reverse { outer } else { inner };
+        let n = node_name(id);
+        let region = match along.fold {
+            _::Sum => fold_region(n, _::Sum, accumulator(node.kind)),
+            _::Prod => fold_region(n, _::Prod, accumulator(node.kind)),
+            _::LogSumExp => log_sum_exp_region(n),
+        };
+        self.folded_from(
+            id,
+            node,
+            "stablehlo.reduce_window",
+            along.fold.identity(),
+            region,
+            window_attributes(&window),
+        );
     }
 
     /// A gather from a weight in bf16 reads it as it is and widens what it read:
@@ -694,6 +712,25 @@ impl Writer {
 fn fold_region(n: String, fold: Fold, element: ElementKind) -> String {
     let scalar = type_of(element, &[]);
     return ` ({\n^bb0(${n}a: ${scalar}, ${n}b: ${scalar}):\n${n}r = "${binary_name(fold.binary())}"(${n}a, ${n}b) : (${scalar}, ${scalar}) -> ${scalar}\n"stablehlo.return"(${n}r) : (${scalar}) -> ()\n})`;
+}
+
+/// `RunningFold::LogSumExp` of two f32 scalars.
+fn log_sum_exp_region(n: String) -> String {
+    let f = "tensor<f32>";
+    let both = `(${f}, ${f}) -> ${f}`;
+    let one = `(${f}) -> ${f}`;
+    return ` ({
+^bb0(${n}a: ${f}, ${n}b: ${f}):
+${n}g = "stablehlo.maximum"(${n}a, ${n}b) : ${both}
+${n}l = "stablehlo.minimum"(${n}a, ${n}b) : ${both}
+${n}d = "stablehlo.subtract"(${n}l, ${n}g) : ${both}
+${n}e = "stablehlo.exponential"(${n}d) : ${one}
+${n}p = "stablehlo.log_plus_one"(${n}e) : ${one}
+${n}y = "stablehlo.add"(${n}g, ${n}p) : ${both}
+${n}f = "stablehlo.is_finite"(${n}g) : (${f}) -> tensor<i1>
+${n}r = "stablehlo.select"(${n}f, ${n}y, ${n}g) : (tensor<i1>, ${f}, ${f}) -> ${f}
+"stablehlo.return"(${n}r) : (${f}) -> ()
+})`;
 }
 
 /// The f32 tensor type `ty` in bf16.

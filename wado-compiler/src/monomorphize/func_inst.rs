@@ -177,6 +177,8 @@ pub(super) struct InstantiationCollector<'a> {
     /// type arguments close and records each as one of its
     /// [`closed_selections`](super::state::FuncInstState::closed_selections).
     pub template: Option<&'a TemplateId>,
+    /// The `(module, name)` of the function whose body is walked, if any.
+    pub asker: Option<(ModuleSource, String)>,
 }
 
 impl TirRefVisitor for InstantiationCollector<'_> {
@@ -190,7 +192,8 @@ impl TirRefVisitor for InstantiationCollector<'_> {
                 .mono
                 .instance_name(&key, self.generic_functions, self.type_table);
             let selection = self.template.map(|template| (template, key.clone()));
-            self.mono.try_queue_function(key, mangled, self.type_table);
+            self.mono
+                .try_queue_function(key, mangled, self.asker.as_ref(), self.type_table);
             if let Some((template, key)) = selection {
                 // An equal key queued earlier named the instance.
                 let name = (self.mono.lookup_function_instantiation(&key))
@@ -720,6 +723,7 @@ impl Monomorphizer {
             generic_functions,
             type_table: &mut type_table,
             template: None,
+            asker: None,
         };
 
         for global in unrewritten.globals(module) {
@@ -748,6 +752,7 @@ impl Monomorphizer {
             generic_functions,
             type_table,
             template: template.as_ref(),
+            asker: Some((func.module_source.clone(), func.name.clone())),
         }
         .visit_block(body);
     }

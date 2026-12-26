@@ -213,9 +213,10 @@ internal fn modulo(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
 /// will contain all ones." Training draws random numbers, so it is refused: a
 /// `training_mode` the build does not fold to false, or before opset 7 an
 /// `is_test` of 0, where "the output Y will either be a random dropout, or a
-/// simple copy of the input". Before opset 10 the mask is of the data's type,
-/// and before opset 7 "If is_test is nonzero, this output is not filled", so a
-/// mask is computed from opset 10 on alone.
+/// simple copy of the input". Before opset 12 the specification does not say what
+/// the mask holds, and onnxruntime fills it with zeros, of the data's type before
+/// opset 10. Before opset 7 "If is_test is nonzero, this output is not filled",
+/// so it is refused.
 internal fn dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     if decomposed.since < 7 && decomposed.int_attr("is_test")? == 0 {
@@ -234,18 +235,16 @@ internal fn dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
         );
     }
     let wants_mask = node.outputs.len() > 1 && node.outputs[1] != "";
-    if wants_mask && decomposed.since < 10 {
-        return Result::Err(`${node.site()}: its mask is computed from opset 10 on alone`);
+    if wants_mask && decomposed.since < 7 {
+        return Result::Err(`${node.site()}: its mask is not filled in inference before opset 7`);
     }
     let x = node.inputs[0];
     if node.outputs[0] != "" {
         body.output(x, &node);
     }
     if wants_mask {
-        body.output_to(_::Expand, [
-            body.truth(true),
-            body.unary(_::Shape, &x),
-        ], node.outputs[1]);
+        let kept = if decomposed.since < 10 { body.constant(0.0) } else { body.truth(decomposed.since >= 12) };
+        body.output_to(_::Expand, [kept, body.unary(_::Shape, &x)], node.outputs[1]);
     }
     return Result::Ok(());
 }

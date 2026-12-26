@@ -756,12 +756,12 @@ impl Graph for WebGpuBackend {
         return hosted(self.cpu.reduce_window(&self.on_cpu(x), fold, window));
     }
 
-    fn running_sum<E: Element, Axes>(
+    fn running<E: Element, Axes>(
         &mut self,
         x: &Placed<E, Axes>,
-        run: &Accumulation,
+        along: &Accumulation,
     ) -> Placed<E, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        return hosted(self.cpu.running_sum(&self.on_cpu(x), run));
+        return hosted(self.cpu.running(&self.on_cpu(x), along));
     }
 
     /// A view: each reversed axis read from its last element back.

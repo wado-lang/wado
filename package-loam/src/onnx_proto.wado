@@ -18,6 +18,7 @@ use {
     Stored,
     Node,
     Rank,
+    ReadAtBuild,
     ReadError,
     ValueInfo,
     WeightRange,
@@ -25,11 +26,11 @@ use {
     check_element_count,
     check_payload_len,
     constant_without_values,
-    is_build_time,
     parameters,
     push_element,
     rank_of,
     read_op,
+    unread_element,
 } from "./graph.wado";
 use { default_opset, upgraded } from "./opset.wado";
 
@@ -383,6 +384,11 @@ pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteLi
     let mut model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(|e| ReadError { reason: `${e}` })?;
     let mut data: ByteList = [];
     if let Some(graph) = &mut model.graph {
+        let mut nodes: List<Node> = [];
+        for let n of graph.node {
+            nodes.push(read_node(&n).map_err(|reason| ReadError { reason })?);
+        }
+        let read_at_build = ReadAtBuild::by(&nodes);
         for let t of &mut graph.initializer {
             if is_external(t) {
                 return Result::Err(ReadError { reason: `${name_of(t)}: external data already` });
@@ -393,7 +399,7 @@ pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteLi
             let Some(dtype) = dtype_name(t.data_type.unwrap_or(0)) else {
                 continue;
             };
-            if is_build_time(&dtype) {
+            if read_at_build.holds(&name_of(t), &dtype) {
                 continue;
             }
             let entry = |key: String, value: String| onnx::StringStringEntryProto {
@@ -444,6 +450,11 @@ fn written_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) ->
 
 /// A `GraphProto` as written, its operators not yet read at an opset.
 fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, String> {
+    let mut nodes: List<Node> = [];
+    for let n of graph.node {
+        nodes.push(read_node(&n)?);
+    }
+    let read_at_build = ReadAtBuild::by(&nodes);
     let mut initializers: List<ValueInfo> = [];
     let mut in_place: Option<InPlace> = null;
     let mut constants = HashMap::<String, Known>::new();
@@ -453,13 +464,13 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
         let Some(dtype) = dtype_name(elem_type) else {
             return Result::Err(`${name}: element type ${elem_type}`);
         };
-        if is_build_time(&dtype) {
+        if read_at_build.holds(&name, &dtype) {
             let inline = if is_external(&t) {
                 onnx::TensorProto { ..t, raw_data: Option::Some(external_bytes(&t, &name, files)?) };
             } else {
                 t;
             };
-            constants[name] = known_tensor(&inline)?.unwrap();
+            constants[name] = known_tensor(&inline)?.ok_or(unread_element(&name, &dtype))?;
         } else {
             initializers.push(read_initializer(&t, name, dtype, files, &mut in_place)?);
         }
@@ -472,10 +483,6 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
     let mut outputs: List<ValueInfo> = [];
     for let vi of graph.output {
         outputs.push(read_value_info(&vi)?);
-    }
-    let mut nodes: List<Node> = [];
-    for let n of graph.node {
-        nodes.push(read_node(&n)?);
     }
     return Result::Ok(Graph {
         name: graph.name.unwrap_or(""),

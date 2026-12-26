@@ -5829,6 +5829,18 @@ pub global FORMS: List<OperatorForm> = [
         outputs: [1, 1],
     },
     OperatorForm {
+        op: OnnxOp::HammingWindow,
+        since: 29,
+        attributes: [
+            AttributeForm { name: "alpha", kind: AttributeKind::Float, default: Option::Some(["0.54"]) },
+            AttributeForm { name: "beta", kind: AttributeKind::Float, default: Option::Some(["0.46"]) },
+            AttributeForm { name: "output_datatype", kind: AttributeKind::Int, default: Option::Some(["1"]) },
+            AttributeForm { name: "periodic", kind: AttributeKind::Int, default: Option::Some(["1"]) },
+        ],
+        inputs: [1, 1],
+        outputs: [1, 1],
+    },
+    OperatorForm {
         op: OnnxOp::LinearAttention,
         since: 29,
         attributes: [
@@ -5908,6 +5920,153 @@ pub global FORMS: List<OperatorForm> = [
             AttributeForm { name: "group_size", kind: AttributeKind::Int },
             AttributeForm { name: "radix", kind: AttributeKind::Int },
         ],
+        inputs: [2, 2],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::BitCast,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "to", kind: AttributeKind::Int },
+        ],
+        inputs: [1, 1],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::CastLike,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "round_mode", kind: AttributeKind::String, default: Option::Some(["up"]) },
+            AttributeForm { name: "saturate", kind: AttributeKind::Int, default: Option::Some(["1"]) },
+        ],
+        inputs: [2, 2],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::Constant,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "sparse_value", kind: AttributeKind::SparseTensor },
+            AttributeForm { name: "value", kind: AttributeKind::Tensor },
+            AttributeForm { name: "value_float", kind: AttributeKind::Float },
+            AttributeForm { name: "value_floats", kind: AttributeKind::Floats },
+            AttributeForm { name: "value_int", kind: AttributeKind::Int },
+            AttributeForm { name: "value_ints", kind: AttributeKind::Ints },
+            AttributeForm { name: "value_string", kind: AttributeKind::String },
+            AttributeForm { name: "value_strings", kind: AttributeKind::Strings },
+        ],
+        inputs: [0, 0],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::ConstantOfShape,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "value", kind: AttributeKind::Tensor },
+        ],
+        inputs: [1, 1],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::Flatten,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "axis", kind: AttributeKind::Int, default: Option::Some(["1"]) },
+        ],
+        inputs: [1, 1],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::Identity,
+        since: 30,
+        inputs: [1, 1],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::If,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "else_branch", kind: AttributeKind::Graph },
+            AttributeForm { name: "then_branch", kind: AttributeKind::Graph },
+        ],
+        inputs: [1, 1],
+        outputs: [1, -1],
+    },
+    OperatorForm {
+        op: OnnxOp::Loop,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "body", kind: AttributeKind::Graph },
+        ],
+        inputs: [2, -1],
+        outputs: [1, -1],
+    },
+    OperatorForm {
+        op: OnnxOp::Pad,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "mode", kind: AttributeKind::String, default: Option::Some(["constant"]) },
+        ],
+        inputs: [2, 4],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::Reshape,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "allowzero", kind: AttributeKind::Int, default: Option::Some(["0"]) },
+        ],
+        inputs: [2, 2],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::Scan,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "body", kind: AttributeKind::Graph },
+            AttributeForm { name: "num_scan_inputs", kind: AttributeKind::Int },
+            AttributeForm { name: "scan_input_axes", kind: AttributeKind::Ints },
+            AttributeForm { name: "scan_input_directions", kind: AttributeKind::Ints },
+            AttributeForm { name: "scan_output_axes", kind: AttributeKind::Ints },
+            AttributeForm { name: "scan_output_directions", kind: AttributeKind::Ints },
+        ],
+        inputs: [1, -1],
+        outputs: [1, -1],
+    },
+    OperatorForm {
+        op: OnnxOp::Shape,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "end", kind: AttributeKind::Int },
+            AttributeForm { name: "start", kind: AttributeKind::Int, default: Option::Some(["0"]) },
+        ],
+        inputs: [1, 1],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::Size,
+        since: 30,
+        inputs: [1, 1],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::Squeeze,
+        since: 30,
+        inputs: [1, 2],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::Transpose,
+        since: 30,
+        attributes: [
+            AttributeForm { name: "perm", kind: AttributeKind::Ints },
+        ],
+        inputs: [1, 1],
+        outputs: [1, 1],
+    },
+    OperatorForm {
+        op: OnnxOp::Unsqueeze,
+        since: 30,
         inputs: [2, 2],
         outputs: [1, 1],
     },

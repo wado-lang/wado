@@ -10,7 +10,7 @@
 //! `arg_max` leaves on the device as an f32, which a gather reads there. A
 //! weight kept for products and gathers alone is held in bf16 or f16 where one
 //! loses nothing, which halves what a product reads. The convolutions and
-//! `max_pool` run on the CPU. See `package-loam/docs/webgpu.md`.
+//! the pools run on the CPU. See `package-loam/docs/webgpu.md`.
 
 use {
     Attention,
@@ -776,6 +776,11 @@ global NARROW_GROUPS: i32 = 128;
 /// memory.
 global MAX_HEAD: i32 = 1024;
 
+/// The most buffers of every kind a shader binds. wgpu holds a device to it
+/// whatever storage buffers the device grants, and WebGPU has no limit to
+/// report it by.
+global MOST_BUFFERS: i32 = 28;
+
 /// The errors a backend keeps a scope open for, from its device's creation to
 /// each read back, where [`WebGpuBackend::checked`] pops them in reverse.
 global WATCHED: List<GpuErrorFilter> = [
@@ -871,7 +876,7 @@ impl WebGpuBackend {
             passes: 0,
             next_id: 0,
             parameters: null,
-            max_operands: saturated(buffers as u64) - 2,
+            max_operands: i32::min(saturated(buffers as u64), MOST_BUFFERS) - 2,
             max_binding: saturated(bytes),
             alignment,
             f16: shader_f16,

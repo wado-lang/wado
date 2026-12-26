@@ -56,19 +56,13 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
-   - Elementwise arithmetic: `Dropout`'s mask at opsets 7 to 9, of the data's
-     type, which it refuses.
-   - Reductions and scans: `CumProd` and `LogCumSumExp`, `ReduceMax`
-     and `ReduceMin` over bool, and `ArgMin` and `ArgMax` over integers or
-     taking the last of equal elements.
    - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `BitCast`,
-     `Pack` and `Unpack`, `Tile` along one axis, as before opset 6, and
-     `CenterCropPad` where a symbolic length decides whether it crops or pads,
-     which it refuses.
-   - Convolution, pooling and images: `ConvTranspose`, `DeformConv`,
-     `Col2Im`, `AveragePool`, `LpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`,
-     `Upsample`, `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression`
-     and `ImageDecoder`.
+     `Pack` and `Unpack`, and `CenterCropPad` where a symbolic length decides
+     whether it crops or pads, which it refuses.
+   - Convolution, pooling and images: `NonMaxSuppression`, `ImageDecoder`,
+     `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
+     each region is long, and `MaxRoiPool` over an image whose height or width
+     only the run knows. Loam refuses the last two.
    - Attention and its parts: `Attention`, `RotaryEmbedding`,
      `GroupedMatMul`, `LinearAttention` with each of its update rules,
      and `CausalConvWithState`. The cases cover each with and without a past
@@ -88,8 +82,9 @@ beside the roadmap and holds no item up.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`, held to onnxruntime by their distributions
      rather than by their values.
-   - Signal processing and linear algebra: `DFT`, `STFT`,
-     `MelWeightMatrix`, the window operators, `Einsum` and `Det`.
+   - Signal processing: a `DFT` whose length only the run knows, or is a
+     prime, in less memory than the square of that length.
+   - Linear algebra: `Einsum` and `Det`.
    - The losses: `SoftmaxCrossEntropyLoss` and `NegativeLogLikelihoodLoss`.
 5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
    `operators_test.wado` holds each to onnxruntime at every opset version the
@@ -363,7 +358,7 @@ JSON, so its probe has to parse one to report an extent.
 
 ### WebGPU
 
-The WebGPU backend runs `convolution`, `reduce_window`, a running sum and a
+The WebGPU backend runs `convolution`, `reduce_window`, a running fold and a
 `scatter` that folds on the CPU, each downloading its operands. So does a
 kernel over an element type other than a float or `bool`, a product with more
 batch elements or tiles than one dispatch dimension holds, and an elementwise
