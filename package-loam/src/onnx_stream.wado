@@ -8,13 +8,20 @@ use grog from "wado-lang:grog";
 use { is_build_time } from "./graph.wado";
 use { dtype_name } from "./element.wado";
 
-/// The model with its weights' `raw_data` left out, the byte range each
-/// occupies in the file by the weight's name, and the file's length.
+/// The model with every long `raw_data` of a weight left out, the byte range
+/// each weight's occupies in the file by the weight's name, and the file's
+/// length.
 pub struct Slim {
     pub model: ByteList,
     pub ranges: HashMap<String, [i32, i32]>,
     pub len: i32,
 }
+
+/// The longest `raw_data` kept in the model as well as left in the file, in
+/// bytes. A tensor that shapes an output, such as `Resize`'s `scales`, holds a
+/// value or two for each axis, and the build reads it whatever its type. The
+/// walk passes an initializer without knowing what reads it.
+global LONGEST_KEPT: u64 = 64;
 
 /// How many bytes each read asks the stream for.
 global READ_CHUNK: i32 = 65536;
@@ -74,8 +81,9 @@ fn walk_graph(
 }
 
 /// A `TensorProto` up to `end`, its `raw_data` left in the file where its
-/// `data_type` is a weight's. A `raw_data` ahead of the `data_type` saying so
-/// is copied, as a constant's must be.
+/// `data_type` is a weight's, and copied as well where it is short. A
+/// `raw_data` ahead of the `data_type` saying so is copied, as a constant's
+/// must be.
 fn walk_tensor(
     c: &mut Cursor,
     end: i64,
@@ -94,7 +102,13 @@ fn walk_tensor(
             if stop > i32::MAX as i64 {
                 return Result::Err(`a weight at byte ${start} for ${length} bytes, past what a module can address`);
             }
-            c.skip(stop - start)?;
+            if length <= LONGEST_KEPT {
+                grog::push_varint(&mut tensor, tag);
+                grog::push_varint(&mut tensor, length);
+                c.copy_len(length, &mut tensor)?;
+            } else {
+                c.skip(stop - start)?;
+            }
             left = Option::Some([start as i32, stop as i32]);
         } else if tag == TENSOR_DATA_TYPE {
             let number = c.varint()?;

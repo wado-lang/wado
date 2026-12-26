@@ -22,9 +22,13 @@
     clippy::similar_names
 )]
 
+mod image;
 mod indexing;
 mod layout;
 mod normalization;
+mod reduction;
+mod region;
+mod window;
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -322,11 +326,11 @@ fn rounds_nothing(node: &Node) -> bool {
         | "Clip" | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout"
         | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
         | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
-        | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "Min" | "Mod" | "Neg" | "Not"
-        | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape" | "ReverseSequence"
-        | "Round" | "Scatter" | "Shape" | "Shrink" | "Sign" | "Size" | "Slice" | "SpaceToDepth"
-        | "Split" | "Squeeze" | "TensorScatter" | "ThresholdedRelu" | "Tile" | "Transpose"
-        | "Unsqueeze" | "Where" | "Xor" => true,
+        | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "MaxRoiPool" | "Min" | "Mod"
+        | "Neg" | "Not" | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape"
+        | "ReverseSequence" | "Round" | "Scatter" | "Shape" | "Shrink" | "Sign" | "Size"
+        | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "TensorScatter" | "ThresholdedRelu"
+        | "Tile" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
         "ScatterElements" | "ScatterND" => node.attr("reduction").is_none(),
         "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
         _ => false,
@@ -452,13 +456,6 @@ fn half_gemm(a: f64, b: f64, c: Option<f64>, attrs: &[(&str, Attr)]) -> Spec {
         inputs.push(("C", floats(&[1, 1], &[c])));
     }
     over_halves(Spec::new(&inputs, one("Gemm", &operands, attrs)), &operands)
-}
-
-fn pool(h: i64, w: i64, attrs: &[(&str, Attr)]) -> Spec {
-    Spec::new(
-        &[("A", float(&[1, 2, h, w]))],
-        one("MaxPool", &["A"], attrs),
-    )
 }
 
 /// `halves` puts each lane's greatest at one index, and these move it about.
@@ -1548,15 +1545,28 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .inits(&[("R", floats(&[], &[0.5])), ("T", integers(BOOL, &[], &[0]))]),
     );
+    // Before opset 12 the specification leaves the mask's elements open, and
+    // before opset 10 it is of the data's type.
+    for (name, opset) in [("DropoutMask", 13), ("DropoutMaskBefore12", 10)] {
+        add(
+            name,
+            Spec::new(
+                &[("A", float(&[2, 3]))],
+                vec![
+                    node("Dropout", &["A"], &["D", "M"], &[]),
+                    node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+                ],
+            )
+            .opset(opset),
+        );
+    }
     add(
-        "DropoutMask",
+        "DropoutMaskBefore10",
         Spec::new(
             &[("A", float(&[2, 3]))],
-            vec![
-                node("Dropout", &["A"], &["D", "M"], &[]),
-                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-            ],
-        ),
+            vec![node("Dropout", &["A"], &["D", "Y"], &[])],
+        )
+        .opset(7),
     );
     add(
         "DropoutRatio",
@@ -1782,83 +1792,6 @@ fn cases() -> Vec<(String, Spec)> {
             vec![node("Split", &["A", "S"], &["P", "Y"], &[("axis", i(-1))])],
         )
         .inits(&[("S", int64(&[2], &[2, 5]))]),
-    );
-
-    add(
-        "MaxPool",
-        pool(
-            4,
-            4,
-            &[("kernel_shape", ints(&[2, 2])), ("strides", ints(&[2, 2]))],
-        ),
-    );
-    add(
-        "MaxPoolPadded",
-        pool(
-            4,
-            4,
-            &[
-                ("kernel_shape", ints(&[3, 3])),
-                ("pads", ints(&[1, 1, 1, 1])),
-            ],
-        ),
-    );
-    add(
-        "MaxPoolCeil",
-        pool(
-            5,
-            5,
-            &[
-                ("kernel_shape", ints(&[2, 2])),
-                ("strides", ints(&[2, 2])),
-                ("ceil_mode", i(1)),
-            ],
-        ),
-    );
-    add(
-        "MaxPoolSameUpper",
-        pool(
-            5,
-            5,
-            &[
-                ("kernel_shape", ints(&[3, 3])),
-                ("strides", ints(&[2, 2])),
-                ("auto_pad", s("SAME_UPPER")),
-            ],
-        ),
-    );
-    add(
-        "MaxPoolSameLower",
-        pool(
-            4,
-            4,
-            &[
-                ("kernel_shape", ints(&[2, 2])),
-                ("auto_pad", s("SAME_LOWER")),
-            ],
-        ),
-    );
-    add(
-        "MaxPoolDilated",
-        pool(
-            5,
-            5,
-            &[
-                ("kernel_shape", ints(&[2, 2])),
-                ("dilations", ints(&[2, 2])),
-            ],
-        ),
-    );
-    add(
-        "MaxPool1D",
-        Spec::new(
-            &[("A", float(&[1, 2, 7]))],
-            one(
-                "MaxPool",
-                &["A"],
-                &[("kernel_shape", ints(&[3])), ("strides", ints(&[2]))],
-            ),
-        ),
     );
 
     add(
@@ -3612,34 +3545,28 @@ fn cases() -> Vec<(String, Spec)> {
     add("Tile", tiled(float(&[2, 3]), &[2, 3]));
     add("TileMiddle", tiled(float(&[2, 3, 2]), &[1, 2, 1]));
     add("TileOnce", tiled(float(&[2, 3]), &[1, 1]));
+    // onnxruntime runs no `Tile` before opset 6.
+    let mut along = Spec::new(
+        &[("A", float(&[2, 3, 2]))],
+        one("Tile", &["A", "N", "X"], &[]),
+    )
+    .inits(&[("N", int64(&[], &[2])), ("X", int64(&[], &[1]))])
+    .opset(1);
+    along.oracle = Some(Oracle {
+        inits: Some(named(&[("R", int64(&[3], &[1, 2, 1]))])),
+        nodes: Some(one("Tile", &["A", "R"], &[])),
+        opset: Some(13),
+        ..Oracle::default()
+    });
+    add("TileAlongAxis", along);
 
+    image::cases(&mut add);
     indexing::cases(&mut add);
     layout::cases(&mut add);
     normalization::cases(&mut add);
-
-    let accumulated = |a: T, axis: i64, attrs: &[(&str, Attr)]| {
-        Spec::new(&[("A", a)], one("CumSum", &["A", "X"], attrs))
-            .inits(&[("X", int64(&[], &[axis]))])
-    };
-    let [exclusive, reverse] = [("exclusive", i(1)), ("reverse", i(1))];
-    add("CumSum", accumulated(float(&[3, 4]), 0, &[]));
-    add("CumSumLast", accumulated(float(&[2, 3, 4]), -1, &[]));
-    add(
-        "CumSumExclusive",
-        accumulated(float(&[2, 3, 4]), 1, std::slice::from_ref(&exclusive)),
-    );
-    add(
-        "CumSumReverse",
-        accumulated(float(&[3, 4]), 1, std::slice::from_ref(&reverse)),
-    );
-    add(
-        "CumSumExclusiveReverse",
-        accumulated(float(&[3, 4]), 0, &[exclusive, reverse]),
-    );
-    add(
-        "CumSumInt64",
-        accumulated(int64(&[2, 3], &[1, 1, 0, 1 << 40, 1, 1]), 1, &[]).out(INT64),
-    );
+    reduction::cases(&mut add);
+    region::cases(&mut add);
+    window::cases(&mut add);
 
     cases
 }

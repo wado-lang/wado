@@ -17,7 +17,7 @@ use {
     arg_max,
     conv_grouped,
     element_count,
-    max_pool,
+    folded_windows,
     optional,
     permute,
     reshape,
@@ -164,10 +164,54 @@ pub struct ScatterDims {
     pub index_vector_dim: i32,
 }
 
-/// Which elements a running sum adds up at each position: those along `axis`
-/// from its start to the position, or from the position to its end where it
-/// runs in `reverse`, the position's own left out where it is `exclusive`.
+/// How a running fold folds two elements. It starts from its identity, as a
+/// [`Fold`] does.
+pub enum RunningFold {
+    Sum,
+    Prod,
+    /// `log(exp(a) + exp(b))`, of floats alone.
+    LogSumExp,
+}
+
+impl RunningFold {
+    pub fn identity(&self) -> f32 {
+        return match self {
+            _::Sum => Fold::Sum.identity(),
+            _::Prod => Fold::Prod.identity(),
+            _::LogSumExp => f32::NEG_INFINITY,
+        };
+    }
+
+    fn of_f32(&self, a: f32, b: f32) -> f32 {
+        return match self {
+            _::Sum => a + b,
+            _::Prod => a * b,
+            _::LogSumExp => {
+                let greater = f32::ieee754_max(a, b);
+                // Two infinities alike leave no difference, and NaN is itself.
+                if greater.is_finite() {
+                    greater + f32::ln1p(f32::exp(f32::min(a, b) - greater));
+                } else {
+                    greater;
+                }
+            },
+        };
+    }
+
+    fn of_i64(&self, a: i64, b: i64) -> i64 {
+        return match self {
+            _::Sum => a + b,
+            _::Prod => a * b,
+            _::LogSumExp => unreachable(),
+        };
+    }
+}
+
+/// Which elements a running fold folds by `fold` at each position: those along
+/// `axis` from its start to the position, or from the position to its end where
+/// it runs in `reverse`, the position's own left out where it is `exclusive`.
 pub struct Accumulation {
+    pub fold: RunningFold,
     pub axis: i32,
     pub exclusive: bool,
     pub reverse: bool,
@@ -419,9 +463,9 @@ pub affine trait Graph: Holds with _ {
         fold: Option<Fold>,
         dims: &ScatterDims,
     ) -> Self::Tensor<E, D>;
-    /// Each element the sum of the elements of `x` that `run` reads for it,
+    /// Each element the fold of the elements of `x` that `along` reads for it,
     /// accumulating as `reduce` does.
-    fn running_sum<E: Element, Axes>(&mut self, x: &Self::Tensor<E, Axes>, run: &Accumulation) -> Self::Tensor<E, Axes>;
+    fn running<E: Element, Axes>(&mut self, x: &Self::Tensor<E, Axes>, along: &Accumulation) -> Self::Tensor<E, Axes>;
     fn convolution<E: Float, In, K, Out>(
         &mut self,
         x: &Self::Tensor<E, In>,
@@ -2015,28 +2059,29 @@ impl Graph for CpuBackend {
         return CpuTensor::Value(Tensor { data, extents: operand.extents });
     }
 
-    fn running_sum<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, run: &Accumulation) -> CpuTensor<E, Axes> {
+    fn running<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, along: &Accumulation) -> CpuTensor<E, Axes> {
         let x = &self.held(x);
-        let along = x.extents[run.axis];
+        let extent = x.extents[along.axis];
         // Not `row_major_strides`, whose step over an axis of 1 is 0.
-        let step = element_count(&x.extents[run.axis + 1..<x.extents.len()].to_list());
+        let step = element_count(&x.extents[along.axis + 1..<x.extents.len()].to_list());
+        let start = along.fold.identity();
         let mut data = x.data;
         for let first of 0..<data.len() {
-            // Each lane is summed once, from the element it starts at.
-            if first / step % along != 0 {
+            // Each lane is folded once, from the element it starts at.
+            if first / step % extent != 0 {
                 continue;
             }
-            let mut sum = 0.0 as f32;
-            let mut whole = 0 as i64;
-            for let i of 0..<along {
-                let at = first + step * if run.reverse { along - 1 - i } else { i };
-                let [before, whole_before] = [sum, whole];
+            let mut float = start;
+            let mut whole = if E::is_float() { 0 } else { E::kind().saturated(start) };
+            for let i of 0..<extent {
+                let at = first + step * if along.reverse { extent - 1 - i } else { i };
+                let [before, whole_before] = [float, whole];
                 if E::is_float() {
-                    sum += x.data[at].cast_to::<f32>();
-                    data[at] = E::from_f32(if run.exclusive { before } else { sum });
+                    float = along.fold.of_f32(float, x.data[at].cast_to::<f32>());
+                    data[at] = E::from_f32(if along.exclusive { before } else { float });
                 } else {
-                    whole += x.data[at].cast_to::<i64>();
-                    data[at] = E::from_i64(if run.exclusive { whole_before } else { whole });
+                    whole = along.fold.of_i64(whole, x.data[at].cast_to::<i64>());
+                    data[at] = E::from_i64(if along.exclusive { whole_before } else { whole });
                 }
             }
         }
@@ -2069,14 +2114,13 @@ impl Graph for CpuBackend {
         x: &CpuTensor<E, In>,
         fold: Fold,
         window: &WindowReduce,
-    ) -> CpuTensor<E, Out>
-        contract fold matches { _::Max }, "the CPU reduces windows by their greatest alone"
-    {
+    ) -> CpuTensor<E, Out> {
         let x = &self.held(x);
         let pooled = pooled_window(&x.extents, window);
-        let t = max_pool::<Batch, Feature, [Spatial], [Spatial]>(
+        let t = folded_windows::<Batch, Feature, [Spatial], [Spatial]>(
             &Tensor { data: f32s_of(&x.data), extents: x.extents },
             &pooled,
+            fold,
         );
         return CpuTensor::Value(Tensor { data: rounded(&t.data), extents: t.extents });
     }
@@ -2366,7 +2410,7 @@ fn unary_f32(op: Unary, v: f32) -> f32 {
 
 /// StableHLO's float arithmetic: `maximum` and `minimum` are NaN where either
 /// operand is.
-fn binary_f32(op: Binary, a: f32, b: f32) -> f32 {
+internal fn binary_f32(op: Binary, a: f32, b: f32) -> f32 {
     return match op {
         _::Add => a + b,
         _::Divide => a / b,

@@ -18,11 +18,11 @@ use {
     PRODUCT_WEIGHT,
     PackedWeight,
     PartRun,
+    Pooling,
     Quantization,
     Reduction,
     RightMatrix,
 } from "./core.wado";
-use { Geometry } from "./window.wado";
 use { Elements, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use { Checked, range_bounds } from "./infer.wado";
@@ -203,14 +203,14 @@ internal fn typed_call(
         Concat(axis) => built_concat(operation, axis, tensors, symbols),
         Gather(axis) => built_gather(operation, axis, tensors, symbols),
         Scatter(fold) => built_scatter(operation, fold, tensors, symbols),
-        RunningSum(run) => {
+        Running(along) => {
             let mut x = operand(0);
-            // One from the start adds up a prefix, which holds no padding.
-            if run.reverse {
-                x = masked_along(x, &element, &out, run.axis, 0.0, symbols)?;
+            // One from the start folds a prefix, which holds no padding.
+            if along.reverse {
+                x = masked_along(x, &element, &out, along.axis, along.fold.identity(), symbols)?;
             }
             Result::Ok(
-                `backend.running_sum::<${element}, [${axes}]>(${x}, &Accumulation { axis: ${run.axis}, exclusive: ${run.exclusive}, reverse: ${run.reverse} })`,
+                `backend.running::<${element}, [${axes}]>(${x}, &Accumulation { fold: RunningFold::${along.fold}, axis: ${along.axis}, exclusive: ${along.exclusive}, reverse: ${along.reverse} })`,
             );
         },
         Slice(cuts) => built_slice(operation, &cuts, tensors, symbols),
@@ -218,7 +218,7 @@ internal fn typed_call(
         MatMul(right) => built_matmul(operation, right, tensors, symbols),
         Gemm(g) => built_gemm(operation, &g, tensors, symbols),
         Conv(c) => built_conv(operation, &c, tensors, symbols),
-        MaxPool(window) => built_max_pool(operation, &window, tensors, symbols),
+        Pool(p) => built_pool(operation, &p, tensors, symbols),
         Transpose(perm) => {
             if is_identity(&perm) {
                 return Result::Ok(tensors.value(&operation.operands[0]));
@@ -511,19 +511,22 @@ fn built_conv(
     return Result::Ok(computed.result(sum, &y));
 }
 
-/// A `MaxPool` as `reduce_window` by the greatest, the batch and channel axes
-/// windows of one. Each high padding is what the last window reaches past the
-/// input, which `ceil_mode` may take past the padding the node declares, or 0
-/// where the last window ends short of the input's end.
-fn built_max_pool(
+/// A pool as `reduce_window`, the batch and channel axes windows of one, a sum
+/// divided by the kernel's count for a mean. Each high padding is what the last
+/// window reaches past the input, which `ceil_mode` may take past the padding
+/// the node declares, or 0 where the last window ends short of the input's end.
+fn built_pool(
     operation: &CoreNode,
-    window: &Geometry,
+    pooling: &Pooling,
     tensors: &Tensors,
     symbols: &mut Symbols,
 ) -> Result<String, EmitError> {
+    let window = &pooling.window;
     let x = tensors.shape(&operation.operands[0]);
     let y = tensors.shape(&operation.results[0]);
-    let element = tensors.element(&operation.results[0]);
+    let averages = pooling.kind matches { _::Mean };
+    let computed = Computed::new(tensors.element(&operation.results[0]), averages);
+    let element = computed.element();
     let mut dimensions: List<i32> = [1, 1];
     let mut strides: List<i32> = [1, 1];
     let mut dilations: List<i32> = [1, 1];
@@ -554,11 +557,20 @@ fn built_max_pool(
     let reduce = `&WindowReduce { window_dimensions: ${dimensions}, window_strides: ${strides}, window_dilations: ${dilations}, padding: [${pads.join(
         ", ",
     )}] }`;
-    return Result::Ok(
-        `backend.reduce_window::<${element}, [${axis_list(&x)}], [${axis_list(&y)}]>(${tensors.reference(
-            &operation.operands[0],
-        )}, Fold::Max, ${reduce})`,
-    );
+    let fold: Fold = if averages { _::Sum } else { _::Max };
+    let axes = axis_list(&y);
+    let call = `backend.reduce_window::<${element}, [${axis_list(&x)}], [${axes}]>(${computed.read(
+        tensors,
+        &operation.operands[0],
+    )}, Fold::${fold}, ${reduce})`;
+    if !averages {
+        return Result::Ok(call);
+    }
+    let count = window.kernel.into_iter().fold(1.0 as f32, |count, k| count * k as f32);
+    let by = `&full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${f32_literal(count)}, ${symbols.spell_shape(
+        &y,
+    )?})`;
+    return Result::Ok(computed.result(`backend.binary::<${element}, [${axes}]>(Binary::Divide, &${call}, ${by})`, &y));
 }
 
 /// A `Gather` as StableHLO's, each index counted from the end where negative:

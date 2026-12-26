@@ -121,11 +121,29 @@ impl Decomposed {
         return held.map_err(|reason| `${site}: ${reason}`);
     }
 
+    /// Owes that axis `place.1` of operand `place.0` is `needed` long.
+    internal fn extent_is(&mut self, place: [i32, i32], needed: &Poly) -> Result<(), String> {
+        let site = self.node.site();
+        let [index, axis] = place;
+        let given = self.extents_of(index)?[axis].poly();
+        let condition = `axis ${axis} of ${self.node.inputs[index]} must be ${*needed}`;
+        return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(|reason| `${site}: ${reason}`);
+    }
+
     /// The axis attribute `name` gives, of `rank`, a negative one counted from
     /// the end.
     internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
         let axes = axis_indices(&[self.int_attr(name)?], rank).map_err(|reason| `${self.node.site()}: ${reason}`)?;
         return Result::Ok(axes[0]);
+    }
+
+    /// The `p` of a pool's norm, a float before opset 2.
+    internal fn norm_order(&mut self) -> Result<f32, String> {
+        let p = if self.since < 2 { self.float_attr("p")? } else { self.int_attr("p")? as f32 };
+        if !(p > 0.0) {
+            return Result::Err(`${self.node.site()}: p ${p} is not positive`);
+        }
+        return Result::Ok(p);
     }
 
     /// The `reduction` of a scatter, which has one from opset 16 on.
@@ -167,6 +185,17 @@ impl Decomposed {
         return Result::Ok(numbers);
     }
 
+    /// The floats operand `index` holds, which the build must know.
+    internal fn floats_of(&self, index: i32) -> Result<List<f32>, String> {
+        let site = self.node.site();
+        let input = self.node.inputs[index];
+        return match self.known[index] {
+            Some({ elements: Floats(values), .. }) => Result::Ok(values),
+            Some(_) => Result::Err(`${site}: operand ${input} holds no floats`),
+            null => Result::Err(`${site}: ${known_at_run_time(&input)}`),
+        };
+    }
+
     internal fn attr(&mut self, name: String) -> Option<Attr> {
         self.read.push(name);
         return self.node.attr(name);
@@ -182,6 +211,10 @@ impl Decomposed {
 
     internal fn ints_attr(&mut self, name: String) -> Result<List<i64>, String> {
         return self.noted(name, self.node.ints_attr(name));
+    }
+
+    internal fn floats_attr(&mut self, name: String) -> Result<List<f32>, String> {
+        return self.noted(name, self.node.floats_attr(name));
     }
 
     internal fn string_attr(&mut self, name: String) -> Result<String, String> {
@@ -403,6 +436,16 @@ impl FunctionBody {
         return self.node(_::Reshape, [*x, self.joined(extents)], [int_holder("allowzero", 1)]);
     }
 
+    /// `x`, of `rank` axes, with its axis `from` at `to` and the others in order.
+    internal fn moved(&mut self, x: &String, rank: i32, from: i32, to: i32) -> String {
+        if from == to {
+            return *x;
+        }
+        let mut order: List<i64> = (0..<rank as i64).into_iter().filter(|a| a != from as i64).collect();
+        order.insert(to, from as i64);
+        return self.node(_::Transpose, [*x], [ints_holder("perm", &order)]);
+    }
+
     /// The int64 scalar `value`.
     internal fn whole(&mut self, value: i64) -> String {
         return self.node(_::Constant, [], [int_holder("value_int", value)]);
@@ -416,6 +459,17 @@ impl FunctionBody {
     /// The extent of `x`'s axis `axis`, a scalar.
     internal fn extent(&mut self, x: &String, axis: i32) -> String {
         return self.element(&self.unary(_::Shape, x), axis);
+    }
+
+    /// `x` read from its last element back along `axis`.
+    internal fn reversed(&mut self, x: &String, axis: i32) -> String {
+        return self.node(_::Slice, [
+            *x,
+            self.ints([-1]),
+            self.ints([i64::MIN]),
+            self.ints([axis as i64]),
+            self.ints([-1]),
+        ], []);
     }
 
     /// `y` without the elements a negative count of `sides`, as `filled_around`
@@ -518,6 +572,15 @@ impl FunctionBody {
         let within = self.wrapped(positions, &period);
         let mirrored = self.binary(_::Sub, &period, &within);
         return self.node(_::Where, [self.binary(_::Less, &last, &within), mirrored, within], []);
+    }
+
+    /// `positions`, an axis of `extent` mirrored on its two edges in both
+    /// directions, so that its first and last elements repeat.
+    internal fn repeated_back(&mut self, positions: &String, extent: &String) -> String {
+        let period = self.binary(_::Add, extent, extent);
+        let within = self.wrapped(positions, &period);
+        let mirrored = self.binary(_::Sub, &self.binary(_::Sub, &period, &self.whole(1)), &within);
+        return self.node(_::Where, [self.binary(_::Less, &within, extent), within, mirrored], []);
     }
 
     /// The elements of `x` at `coordinates` along its first axes, one for each,
@@ -639,17 +702,22 @@ impl FunctionBody {
         return Moments { mean, centered, inverse };
     }
 
-    /// The `p` norm of `x` over `axes`, kept as axes of 1.
-    internal fn lp_norm(&mut self, x: &String, p: f32, axes: &String) -> String {
+    /// The `p` norm of `x` over what `summed` adds up.
+    internal fn lp_norm(&mut self, x: &String, p: f32, summed: fn(&mut FunctionBody, &String) -> String) -> String {
         if p == 2.0 {
-            return self.unary(_::Sqrt, &self.binary(_::ReduceSum, &self.binary(_::Mul, x, x), axes));
+            return self.unary(_::Sqrt, &summed(self, &self.binary(_::Mul, x, x)));
         }
         let magnitude = self.unary(_::Abs, x);
         if p == 1.0 {
-            return self.binary(_::ReduceSum, &magnitude, axes);
+            return summed(self, &magnitude);
         }
         let powers = self.binary(_::Pow, &magnitude, &self.constant(p));
-        return self.binary(_::Pow, &self.binary(_::ReduceSum, &powers, axes), &self.constant(1.0 / p));
+        return self.binary(_::Pow, &summed(self, &powers), &self.constant(1.0 / p));
+    }
+
+    /// `x` reduced by `over` along `axes`, which it then lacks.
+    internal fn reduced_away(&mut self, over: OnnxOp, x: &String, axes: List<i64>) -> String {
+        return self.node(over, [*x, self.ints(axes)], [int_holder("keepdims", 0)]);
     }
 
     /// The polynomial of `x` whose coefficients are `terms`, the constant one

@@ -980,9 +980,9 @@ fn typed_results(
             let computes = if by matches { Some(_) } { Computes::Numbers } else { Computes::Anything };
             Result::Ok([data, shared_element(origin, &combined, &scope.elements, computes)?]);
         },
-        RunningSum(_) => Result::Ok([
+        Running(along) => Result::Ok([
             operand(0),
-            computed_in(_::Numbers)?,
+            computed_in(if along.fold matches { _::LogSumExp } { Computes::Floats } else { Computes::Numbers })?,
         ]),
         Slice(cuts) => Result::Ok([
             sliced(operation, &operand(0), &cuts, scope),
@@ -1025,10 +1025,10 @@ fn typed_results(
             }
             Result::Ok([product, computed_in(_::Floats)?]);
         },
-        MaxPool(window) => {
+        Pool(p) => {
             let x = operand(0);
             Result::Ok([
-                windowed(operation, [x.axes[0], x.axes[1]], &window, &mut scope.axes)?,
+                windowed(operation, [x.axes[0], x.axes[1]], &p.window, &mut scope.axes)?,
                 computed_in(_::Floats)?,
             ]);
         },

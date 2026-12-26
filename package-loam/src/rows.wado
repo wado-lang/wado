@@ -458,15 +458,15 @@ impl Judge {
                 }
                 self.crossing(&x, &[0]);
             },
-            // One from the start adds up a prefix, which holds no padding.
-            RunningSum(run) => if run.reverse {
-                self.first_masked(&x(), &[run.axis]);
+            // One from the start folds a prefix, which holds no padding.
+            Running(along) => if along.reverse {
+                self.first_masked(&x(), &[along.axis]);
             } else {
-                self.crossing(&x(), &[run.axis]);
+                self.crossing(&x(), &[along.axis]);
             },
             Slice(cuts) => self.sliced(&x(), &out, cuts),
             MatMul(right) => self.multiplied(operation, *right, &out, checked),
-            Conv(_) | MaxPool(_) => null,
+            Conv(_) | Pool(_) => null,
             Gemm(g) => self.contracted(&x(), g.contracted_a(), &shapes[operation.operands[1]], g.contracted_b()),
             Fill(_) | Part(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) => null,
             // Each returned above.

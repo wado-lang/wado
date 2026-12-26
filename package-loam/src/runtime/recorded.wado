@@ -169,8 +169,8 @@ pub variant Operation {
     DotGeneral(DotDims),
     Gather(GatherDims),
     Scatter([Option<Fold>, ScatterDims]),
-    /// `Graph::running_sum`, over at least one element.
-    RunningSum(Accumulation),
+    /// `Graph::running`, over at least one element.
+    Running(Accumulation),
     Convolution(Convolution),
     ReduceWindow([Fold, WindowReduce]),
     Reverse(List<i32>),
@@ -491,12 +491,12 @@ impl Graph for Recorder {
         return self.value(Operation::Scatter([fold, *dims]), [operand.id, indices.id, updates.id], E::kind(), extents);
     }
 
-    fn running_sum<E: Element, Axes>(&mut self, x: &Value<E, Axes>, along: &Accumulation) -> Value<E, Axes> {
+    fn running<E: Element, Axes>(&mut self, x: &Value<E, Axes>, along: &Accumulation) -> Value<E, Axes> {
         let extents = self.extents(x.id);
         if element_count(&extents) == 0 {
             return *x;
         }
-        return self.value(Operation::RunningSum(*along), [x.id], E::kind(), extents);
+        return self.value(Operation::Running(*along), [x.id], E::kind(), extents);
     }
 
     fn convolution<E: Float, In, K, Out>(
@@ -1926,7 +1926,7 @@ impl<affine G: Graph> Run<G> {
                 *fold,
                 dims,
             )),
-            RunningSum(along) => E::any::<G>(g.running_sum::<E, Untyped>(&self.of::<E>(node, 0), along)),
+            Running(along) => E::any::<G>(g.running::<E, Untyped>(&self.of::<E>(node, 0), along)),
             _ => unreachable(),
         };
     }

@@ -129,17 +129,17 @@ impl CandidateKind {
     }
 }
 
-/// `live` holds the store positions of the functions the program reaches.
+/// `entries` holds the functions the program enters, by store position.
 pub fn globalize_const_objects(
     project: &mut NirPackage,
-    live: &IndexSet<usize>,
+    entries: &IndexSet<usize>,
     exec: &Executor,
 ) -> bool {
     // A global is built at instantiation by the start function, which wasmtime
     // compiles as one body whose cost grows faster than its length. A cold
     // object is built when its path runs, rarely, so it stays where it is.
     let markers = MarkerBuiltins::of(project);
-    let cold_functions = cold_functions_of(project, live, markers);
+    let cold_functions = cold_functions_of(project, entries, markers);
     // One id serves every instantiation — the hoisted type rides the call node.
     let is_uninitialized = project.intern_extern(&nir::FunctionRef {
         module_source: ModuleSource::builtin(),
