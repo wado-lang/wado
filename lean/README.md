@@ -749,10 +749,10 @@ them, and `decode` hands them back to the caller.
 
 | Measure                       | Rate     |
 | ----------------------------- | -------- |
-| `core:deflate` deflate, `-O2` | 25 MB/s  |
-| `core:deflate` inflate, `-O2` | 199 MB/s |
-| Lean decoder (spec) inflate   | 35 MB/s  |
-| Lean Adler-32 and CRC-32      | 138 MB/s |
+| `core:deflate` deflate, `-O2` | 30 MB/s  |
+| `core:deflate` inflate, `-O2` | 238 MB/s |
+| Lean decoder (spec) inflate   | 31 MB/s  |
+| Lean Adler-32 and CRC-32      | 141 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.
