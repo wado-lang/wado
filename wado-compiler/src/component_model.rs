@@ -4052,7 +4052,6 @@ impl CmInterfaceRegistry {
                 let resolved_return =
                     self.resolve_type_impl(&func_ty.return_type, preserve_local, keep_handles);
                 Type::Function(Box::new(FunctionType {
-                    is_mut: func_ty.is_mut,
                     params: resolved_params,
                     return_type: resolved_return,
                     effects: func_ty.effects.clone(),

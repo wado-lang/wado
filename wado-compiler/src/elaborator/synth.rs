@@ -312,10 +312,10 @@ fn condition_binding_names(condition: &ast::Condition) -> Vec<String> {
 /// Whether an argument of type `arg` answers a parameter of type `param`,
 /// the reference conversion included: a `&mut T` argument answers a `&T`
 /// parameter, as [`unify`] binds it. A function answers what the argument's
-/// typecheck lets it fill, `fn` for `fn mut` and an open row included; one
-/// whose effects are still a variable answers every row of its shape. A part
-/// of `param` already refused answers whatever stands there, as the argument's
-/// typecheck and the solver read it.
+/// typecheck lets it fill, an open row included; one whose effects are still a
+/// variable answers every row of its shape. A part of `param` already refused
+/// answers whatever stands there, as the argument's typecheck and the solver
+/// read it.
 pub(super) fn param_takes(tt: &TypeTable, param: TypeId, arg: TypeId) -> bool {
     if tt.same_type(param, arg) {
         return true;
@@ -332,27 +332,6 @@ pub(super) fn param_takes(tt: &TypeTable, param: TypeId, arg: TypeId) -> bool {
     }
 }
 
-/// Two function types alike in everything but `fn` versus `fn mut`.
-fn same_but_mutability(tt: &TypeTable, param: TypeId, arg: TypeId) -> bool {
-    match (tt.get(param), tt.get(arg)) {
-        (
-            ResolvedType::Function {
-                params: p_params,
-                return_type: p_return,
-                effects: p_row,
-                ..
-            },
-            ResolvedType::Function {
-                params: a_params,
-                return_type: a_return,
-                effects: a_row,
-                ..
-            },
-        ) => p_params == a_params && p_return == a_return && p_row == a_row,
-        _ => false,
-    }
-}
-
 /// A function argument whose row is solved: `solved` is `arg` with it.
 struct RowedArg {
     position: usize,
@@ -364,8 +343,7 @@ struct RowedArg {
 #[derive(Clone, Copy)]
 enum Fit {
     Holds,
-    Row,
-    Type,
+    Exact,
 }
 
 impl<H: CompilerHost> Elaborator<'_, H> {
@@ -416,11 +394,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Narrow `candidates` by the function arguments' solved rows: to those
-    /// whose rows hold them, then to those taking every row exactly where
-    /// any does, then to those taking every type exactly (`fn` over
-    /// `fn mut`). A tier judges all arguments at once, so no position
-    /// outranks another. A closure's row is its body's solution, closed only
-    /// where it selects.
+    /// whose rows hold them, then to those taking every type exactly where any
+    /// does. The latter judges all arguments at once, so no position outranks
+    /// another. A closure's row is its body's solution, closed only where it
+    /// selects.
     pub(super) fn narrow_by_function_rows<C>(
         &self,
         candidates: &mut Vec<C>,
@@ -457,8 +434,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let tt = self.tysys.type_table.borrow();
                 match fit {
                     Fit::Holds => param_takes(&tt, param, rowed.solved),
-                    Fit::Row => same_but_mutability(&tt, param, rowed.solved),
-                    Fit::Type => param == rowed.solved,
+                    Fit::Exact => param == rowed.solved,
                 }
             })
         };
@@ -467,11 +443,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 takes_at(c, r, Fit::Holds)
             });
         }
-        for fit in [Fit::Row, Fit::Type] {
-            let takes_all = |c: &C| rowed.iter().all(|r| takes_at(c, r, fit));
-            if candidates.iter().any(takes_all) {
-                self.narrow_reading_rows(candidates, &rowed, |c, r| takes_at(c, r, fit));
-            }
+        let takes_exactly = |c: &C, r: &RowedArg| takes_at(c, r, Fit::Exact);
+        if (candidates.iter()).any(|c| rowed.iter().all(|r| takes_exactly(c, r))) {
+            self.narrow_reading_rows(candidates, &rowed, takes_exactly);
         }
     }
 
@@ -720,11 +694,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if let Some(local) = ctx.lookup(name) {
                 return self.class_of_type(local.type_id);
             }
-            if let Some((_, inner)) = ctx.deref_overrides.get(name) {
-                return self.class_of_type(*inner);
-            }
             if let Some(outer) = ctx.outer_locals.get(name) {
-                return self.class_of_type(outer.local.type_id);
+                return self.class_of_type(outer.type_id);
             }
             if let Some(&(ty, _)) = self.sem.decls.current_module_globals.get(name) {
                 return self.class_of_type(ty);

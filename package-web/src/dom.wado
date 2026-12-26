@@ -485,10 +485,10 @@ pub variant TogglePopoverOptionsOrBool {
 }
 
 #[cm("wado-lang:web/types#event-listener")]
-pub type EventListener = fn mut(Event) with Dom;
+pub type EventListener = fn(Event) with Dom;
 
 #[cm("wado-lang:web/types#node-filter")]
-pub type NodeFilter = fn mut(Node) -> u16 with Dom;
+pub type NodeFilter = fn(Node) -> u16 with Dom;
 
 impl NodeFilter {
     pub const FILTER_ACCEPT: u16 = 1;
@@ -2371,10 +2371,10 @@ pub resource Window extends EventTarget {
     fn clear_interval(&self, id: i32 = 0);
     #[cm("wado-lang:web/window#queue-microtask")]
     #[cm_params("self", "callback")]
-    fn queue_microtask(&self, callback: fn mut() with Dom);
+    fn queue_microtask(&self, callback: fn() with Dom);
     #[cm("wado-lang:web/window#request-animation-frame")]
     #[cm_params("self", "callback")]
-    fn request_animation_frame(&self, callback: fn mut(f64) with Dom) -> u32;
+    fn request_animation_frame(&self, callback: fn(f64) with Dom) -> u32;
     #[cm("wado-lang:web/window#cancel-animation-frame")]
     #[cm_params("self", "handle")]
     fn cancel_animation_frame(&self, handle: u32);

@@ -339,7 +339,7 @@ pub enum WadoType {
     // References
     Borrow(Box<WadoType>),
 
-    /// `fn mut(params) -> result with effect`, which the host calls back.
+    /// `fn(params) -> result with effect`, which the host calls back.
     Callback {
         /// The newtype naming the function type, where one does.
         name: Option<String>,

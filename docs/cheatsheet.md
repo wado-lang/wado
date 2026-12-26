@@ -209,7 +209,7 @@ let println = 1;                                  // warns: shadows the function
 if let Some(x) = x { }                            // exempt: derives from old x
 if let Some(x) = y { }                            // warns: derives from y
 match x { Some(x) => ... }                        // warns: x means two things here
-emit(w, |w| w.line("…"));                         // exempt: a closure param over a local
+emit(w, &|w| w.line("…"));                        // exempt: a closure param over a local
 
 // A variable or parameter nothing reads warns (`unused_variables`), and so
 // does one only ever assigned to. A leading `_` keeps it on purpose. The
@@ -351,7 +351,7 @@ for let mut i = 0; i < arr.len(); i += 1 { arr[i] = arr[i] * 2; }
 let mut nums: List<i32> = [5, 3, 8, 1];
 nums.sort();                               // in-place ascending sort (requires T: Ord)
 let asc = nums.sorted();                   // returns new sorted array
-nums.sort_by(|a, b| { ... });              // sort with custom Ordering comparator
+nums.sort_by(&|a, b| { ... });             // sort with custom Ordering comparator
 ```
 
 ### Strings
@@ -601,12 +601,12 @@ impl<T> Maybe<T> {
 
 ```wado
 opt.unwrap_or(0)                  // the value, or the fallback
-opt.map(|v: i32| v * 2)           // Option<U>; None passes through
+opt.map(&|v| v * 2)               // Option<U>; None passes through
 opt.ok_or("missing")              // Result<T, E>; `?` cannot turn an Option into one
 
 res.unwrap_or(0)                  // the Ok value, or the fallback
-res.map(|v: i32| v * 2)           // Result<U, E>; an Err passes through
-res.map_err(|e: String| e.len())  // Result<T, F>; an Ok passes through
+res.map(&|v| v * 2)               // Result<U, E>; an Err passes through
+res.map_err(&|e| e.len())         // Result<T, F>; an Ok passes through
 ```
 
 See Control Flow for pattern matching with `match`, `if let`, and `matches`.
@@ -1157,17 +1157,31 @@ let unit = || { 1 };                        // fn() -> (): the `1` is a statemen
 // Struct literal return
 let make_point = |x: i32, y: i32| Point { x, y };
 
-// Capturing outer variables: by reference, read at call time
-let multiplier = 10;
-let scale = |x: i32| x * multiplier;        // reads multiplier; type fn(i32) -> i32
+// A variable a closure reads is copied when the closure is made
+let mut multiplier = 10;
+let scale = |x: i32| x * multiplier;        // fn(i32) -> i32
+multiplier = 20;
+assert scale(2) == 20;                      // warns (stale_reference): 10 was copied
 
-// Mutating capture: closure type is fn mut, binding must be mut
+// A variable it writes is lent to it: bind it with `let mut`, call it or lend
+// it by `&mut`, but never store it, return it or pass it by value
 let mut count = 0;
-let mut inc = || count += 1;                // writes count; type fn mut() -> ()
-let get = || count;                          // reads count; type fn() -> i32
+let mut inc = || count += 1;
 inc();
 inc();
-assert get() == 2;
+assert count == 2;
+// return inc;                              // Error: it writes `count`
+
+// State that a stored closure changes lives in a `Shared`
+let hits = Shared::new(0);
+let hit = || hits.value += 1;               // copies the cell, so it may be kept
+
+// What a parameter says of the closure it takes
+fn keep(f: fn(i32)) { ... }                 // may store it
+fn each(f: &fn(i32)) { ... }                // only calls it
+fn repeat(f: &mut fn()) { ... }             // only calls it, and it may write
+each(&|x| println(`${x}`));                 // the call writes the marker
+repeat(&mut || count += 1);
 
 // A parameter type comes from the expected fn type; annotate only where
 // nothing supplies one (the `let`s above).
@@ -1584,7 +1598,7 @@ let bytes: ByteList = s.bytes().collect(); // any FromIterator target, incl. a n
 // Combinators: the closure's parameter types come from the call
 let doubled = arr.into_iter().map(|x| x * 2).collect();            // [2, 4, 6, 8, 10]
 let evens = arr.into_iter().filter(|x| x % 2 == 0).collect();      // [2, 4]
-let acc = arr.into_iter().fold(0, |acc, x| acc + x);               // 15
+let acc = arr.into_iter().fold(0, &|acc, x| acc + x);              // 15
 
 // sum/product/min/max and the _by/_by_key variants work on any iterator
 let sum = arr.into_iter().sum();                                   // Some(15)
@@ -2062,7 +2076,7 @@ offer the same API for a key that is `Ord` but not `Hash`.
 
 `HashIndex` is the hash table without the keys, for an interner that keeps them
 in rows of its own. The caller hashes a key and says which row equals it:
-`index.find_or_insert(hash, |row| keys[row] == key, next_row)`. It is the fast
+`index.find_or_insert(hash, &|row| keys[row] == key, next_row)`. It is the fast
 one and the unguarded one: the hash is used unseeded and as it comes.
 
 `HashMap<K, V>` is also the Wado spelling of the Component Model `map<K, V>`, so
@@ -2083,7 +2097,7 @@ map.get_ref_str(view);        // likewise -> Option<&V>, when copying V would be
 map.remove("key");            // -> bool
 map.try_insert("k", 1);       // insert if absent -> bool
 map.get_or_insert("k", 1);    // the stored value, or the inserted one
-map.update("k", 0, |n| *n += 1);  // write in place, `0` inserted first if absent
+map.update("k", 0, &|n| *n += 1); // write in place, `0` inserted first if absent
 for let [k, v] of map.entries() { println(`${k}=${v}`); }
 
 let sizes = { small: 1, large: 3 } as HashMap<String, i32>;

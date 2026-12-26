@@ -120,7 +120,7 @@ fn set_bits<L: ReflectFlags<Members = [..M]>, ..M>(v: &L) -> i32 {
 /// slot, so seeding a missing slot must walk the dense space — walking the
 /// declared list would push a placeholder for `E` and shift every argument
 /// past it.
-fn bits_with<L: ReflectFlags<Members = [..M]>, ..M, effect E>(v: &L, mut f: fn mut() with E) -> i32
+fn bits_with<L: ReflectFlags<Members = [..M]>, ..M, effect E>(v: &L, f: &mut fn() with E) -> i32
 with E {
     f();
     return ReflectFlags::<L>::members().len();
@@ -164,7 +164,7 @@ test "a turbofish naming only the subject leaves the pack to the projection" {
 
 test "an effect parameter consumes no type-argument slot" {
     let mut ran = false;
-    assert bits_with(&Perms::Read, || { ran = true; }) == 2;
+    assert bits_with(&Perms::Read, &mut || { ran = true; }) == 2;
     assert ran;
     assert bits_effect_first(&Perms::Read) == 2;
 }

@@ -97,7 +97,7 @@ query or fragment.
 Send a request for `path`, which starts with `/` and holds no `?` or
 `#`, and answer once the response headers arrive.
 
-#### `pub fn request_streaming<P: AsStrSlice, effect E>(&self, path: P, init: RequestInit, write: fn mut(&StreamWritable<u8>) -> List<[String, String]> with E) -> Result<HttpResponse, HttpError> with (Client, E)`
+#### `pub fn request_streaming<P: AsStrSlice, effect E>(&self, path: P, init: RequestInit, write: &mut fn(&StreamWritable<u8>) -> List<[String, String]> with E) -> Result<HttpResponse, HttpError> with (Client, E)`
 
 - ``contract init.body matches { null }, "a streamed request takes its body from `write`"``
 

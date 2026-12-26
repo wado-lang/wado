@@ -30,7 +30,7 @@ and `ImplSpec`. The specs are built alike:
 Every setter returns the spec, so calls chain.
 
 `emit(w)` writes the declaration. `FnSpec` and `ImplSpec` take the body as a
-closure too, `emit(w, |w| …)`, which writes it into the writer it is handed and
+closure too, `emit(w, &mut |w| …)`, which writes it into the writer it is handed and
 returns nothing. Compute what may fail before the declaration, not inside the
 closure.
 
@@ -49,7 +49,7 @@ test {
     s.emit(&mut w);
     w.blank();
 
-    FnSpec::new("sum").add_param({ name: "p", type: "&Point" }).set_return_type("i32").emit(&mut w, |w| {
+    FnSpec::new("sum").add_param({ name: "p", type: "&Point" }).set_return_type("i32").emit(&mut w, &mut |w| {
         w.line("return p.x + p.y;");
     });
 
@@ -165,7 +165,7 @@ test {
 `IdGen` hands out 0, 1, 2, …, for the locals a generator suffixes so two never
 meet.
 
-`intern_fn(key, prefix, |w, name| …)` defines a top-level function once per
+`intern_fn(key, prefix, &mut |w, name| …)` defines a top-level function once per
 distinct `key`. The closure writes it under the name it is handed, and
 `write_interned` places what every closure wrote.
 

@@ -2635,12 +2635,7 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
                     None => return name::FqTypeName::unresolved(&effect.name),
                 }
             }
-            name::FqTypeName::function(
-                ft.is_mut,
-                nested(&ft.params),
-                named(&ft.return_type),
-                with_clause,
-            )
+            name::FqTypeName::function(nested(&ft.params), named(&ft.return_type), with_clause)
         }
         _ => {
             let head = match head_site(ty).map(|site| resolutions.get(site)) {
@@ -2729,7 +2724,6 @@ pub(super) fn written_type_source(ty: &ast::Type) -> String {
             &list(&ns.args),
         ),
         ast::Type::Function(ft) => name::display_fn_type(
-            ft.is_mut,
             &list(&ft.params),
             &written_type_source(&ft.return_type),
             matches!(ft.return_type, ast::Type::Function(_)),

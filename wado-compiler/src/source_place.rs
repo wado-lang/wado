@@ -3,7 +3,7 @@
 //! [`crate::tir_place`] is over TIR. A cast is a value, as in Rust, so it is a
 //! root.
 
-use crate::ast::{AstId, Expr, IdentExpr, IndexExpr, UnaryOp};
+use crate::ast::{AstId, Expr, IndexExpr, UnaryOp};
 use crate::tir::TypeId;
 use crate::type_table::TypeTable;
 
@@ -69,6 +69,7 @@ pub fn root(mut expr: &Expr) -> &Expr {
     expr
 }
 
+<<<<<<< HEAD
 /// The binding `expr` is a place of without crossing a dereference: `x` of
 /// `x.f[i]`, and `None` where it roots elsewhere.
 pub fn binding(expr: &Expr) -> Option<&IdentExpr> {
@@ -98,6 +99,18 @@ pub fn names_storage(
     matches!(at, Expr::Ident(_)) || lends(at)
 }
 
+||||||| f5e8fb898
+/// The binding `expr` is a place of without crossing a dereference: `x` of
+/// `x.f[i]`, and `None` where it roots elsewhere.
+pub fn binding(expr: &Expr) -> Option<&IdentExpr> {
+    match base_through(expr, |step| step != Step::Deref) {
+        Expr::Ident(ident) => Some(ident),
+        _ => None,
+    }
+}
+
+=======
+>>>>>>> origin/main
 /// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
 /// and `o` for `o[0][0].n`, ending at the first that projects from nothing.
 /// A dereference projects nothing: what it reaches is another place's.

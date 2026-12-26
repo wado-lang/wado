@@ -1,5 +1,5 @@
 // A `&mut self` method on an element of a capture writes the capture, so the
-// closure is a `fn mut`, which a parameter taking a read-only `fn` refuses.
+// closure is lent it, and a parameter that may keep the closure refuses it.
 
 fn call(f: fn()) {
     f();
@@ -11,4 +11,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error": "type mismatch: expected 'fn() -> ()', found 'fn mut() -> ()'"}
+{"compile_error": "cannot store, return or pass by value a closure that is lent `grid`: it writes `grid`"}

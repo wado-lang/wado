@@ -14,6 +14,7 @@ use crate::elaborator::assert::AssertCaptureContext;
 use crate::elaborator::call::DefaultTypeBinding;
 use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
+use crate::elaborator::sem::types::{ClosureLend, LendReason};
 use crate::elaborator::trait_query::BoundUnmet;
 use crate::elaborator::typecheck::Dereference;
 use crate::elaborator::tysys::TypeSystem;
@@ -1595,10 +1596,27 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// Calling a `fn mut` closure requires its binding to be `let mut` (for
-    /// locals) or `mut name:` (for parameters). Mirrors Rust's `FnMut` rule.
+    /// Calling a closure that writes a variable requires its binding to be
+    /// `let mut`.
     ClosureMutBindingRequired {
         name: String,
+        span: Span,
+    },
+
+    /// A closure that is lent a variable, stored, returned or passed by value.
+    LentClosureKept {
+        lend: ClosureLend,
+        span: Span,
+    },
+
+    /// A `&` of a closure that writes a variable.
+    WritingClosureLentShared {
+        variable: String,
+        span: Span,
+    },
+
+    /// `*f` of a `&fn` or a `&mut fn`, copied out of the reference.
+    LentFunctionCopied {
         span: Span,
     },
 
@@ -3381,8 +3399,46 @@ impl TypeError {
             TypeError::ClosureMutBindingRequired { name, span } => (
                 Code::ClosureInvalid,
                 format!(
-                    "cannot call `fn mut` closure '{name}' through a non-`mut` binding; use `let mut {name}`"
+                    "cannot call '{name}', a closure that writes a variable, through a non-`mut` binding; use `let mut {name}`"
                 ),
+                *span,
+            ),
+            TypeError::LentClosureKept { lend, span } => {
+                let variable = &lend.variable;
+                let why = match lend.reason {
+                    LendReason::Written => format!("it writes `{variable}`"),
+                    LendReason::Affine => {
+                        format!("`{variable}` is of an affine type, which has no copy")
+                    }
+                    LendReason::Lent => format!("`{variable}` is itself only lent"),
+                };
+                let fix = match lend.reason {
+                    LendReason::Written => format!(
+                        "lend the closure with `&mut`, or keep the state in a `Shared` cell, `let {variable} = Shared::new(…);`"
+                    ),
+                    LendReason::Affine | LendReason::Lent => {
+                        "lend the closure with `&`".to_string()
+                    }
+                };
+                (
+                    Code::ClosureInvalid,
+                    format!(
+                        "cannot store, return or pass by value a closure that is lent `{variable}`: {why}; {fix}"
+                    ),
+                    *span,
+                )
+            }
+            TypeError::WritingClosureLentShared { variable, span } => (
+                Code::ClosureInvalid,
+                format!(
+                    "cannot lend with `&` a closure that writes `{variable}`; lend it with `&mut`"
+                ),
+                *span,
+            ),
+            TypeError::LentFunctionCopied { span } => (
+                Code::ClosureInvalid,
+                "cannot copy a function out of a reference: it may be a closure that is lent a variable, so it is called or lent on"
+                    .to_string(),
                 *span,
             ),
             TypeError::ClosureAtCmBoundary {
@@ -3703,29 +3759,33 @@ impl From<TypeError> for Diagnostic {
     }
 }
 
-/// How the frame enclosing a closure reaches one binding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum OuterReach {
-    /// A local of the enclosing frame, at this index.
-    ParentLocal(u32),
-    /// A slot of the enclosing frame's own environment, which frame registers
-    /// once this closure's body has been walked, so no index is known here.
-    ParentEnv,
-}
-
-/// One binding an enclosing frame can reach. `local` describes the binding;
-/// `reach` says where the enclosing frame finds it.
-#[derive(Debug, Clone)]
-pub(super) struct OuterBinding {
-    pub(super) local: LocalVar,
-    pub(super) reach: OuterReach,
-}
-
 /// One environment slot of a closure under construction.
-#[derive(Debug, Clone)]
-pub(super) struct CaptureSlot {
-    pub(super) index: u32,
-    pub(super) reach: OuterReach,
+#[derive(Debug, Clone, Copy)]
+struct CaptureSlot {
+    index: u32,
+    /// The `&mut T` the slot holds a lent `mut` variable through.
+    boxed: Option<TypeId>,
+}
+
+/// An expression that may be a closure lent a variable, or name one: `expr`,
+/// and what takes it there.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct LendSite {
+    pub(super) expr: AstId,
+    pub(super) taken: LendTaken,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LendTaken {
+    /// `let f = |…| …;`, which binds a closure literal alone.
+    Bound,
+    Called,
+    /// `&f`
+    Ref,
+    /// `&mut f`
+    MutRef,
+    /// `f = …`
+    Replaced,
 }
 
 /// Local variable information during resolution. The name is the key of the
@@ -3744,6 +3804,8 @@ pub(super) struct LocalVar {
     /// resolves to this local, so that LSP can translate a cursor position
     /// into the defining symbol's `AstId`.
     pub(super) defining_ast_id: Option<AstId>,
+    /// What the closure bound here is lent, which keeps it from being kept.
+    pub(super) lent: Option<ClosureLend>,
 }
 
 /// Method lookup result including return type, self parameter kind, and parameter types
@@ -3976,35 +4038,27 @@ pub(super) struct FunctionContext {
     pub(super) source_bindings: IndexSet<String>,
     /// Local indices that have their address taken (&x or &mut x)
     pub(super) address_taken_locals: IndexSet<u32>,
-    /// The locals a closure built here captures `&mut`, which boxes them: a
-    /// later closure reads one through its box. Annotate and reify fill it
-    /// alike; `address_taken_locals` cannot stand in, since only reify adds a
-    /// `&x` to it.
-    pub(super) mut_captured_locals: IndexSet<u32>,
-    /// Bindings the enclosing frame can reach, and how it reaches each: its own
-    /// locals, plus what it reaches by capture. Only set for closure contexts.
-    pub(super) outer_locals: IndexMap<String, OuterBinding>,
+    /// Bindings the enclosing frame can reach: its own locals, plus what it
+    /// reaches by capture. Only set for closure contexts.
+    pub(super) outer_locals: IndexMap<String, LocalVar>,
     /// Captured bindings detected during resolution (name -> slot). Only used
     /// for closure contexts.
-    pub(super) captured_vars: IndexMap<String, CaptureSlot>,
+    captured_vars: IndexMap<String, CaptureSlot>,
     /// Whether [`Self::seed_captures`] filled `captured_vars`, which closes it:
     /// a frame replaying a recorded environment reads slots, never adds one.
     captures_seeded: bool,
+    /// The bindings of an enclosing frame this frame writes, which the closure
+    /// owning it is lent.
+    pub(super) written_captures: IndexSet<String>,
+    /// The one expression here that may be a closure lent a variable, or name
+    /// one.
+    pub(super) lend_site: Option<LendSite>,
     /// Stack of labeled block expression targets for tracking break types
     pub(super) labeled_block_targets: Vec<LabeledBlockTarget>,
     /// Stack of all active labels (from labeled blocks and labeled block expressions)
     pub(super) active_labels: Vec<String>,
     /// Current function name for `#function` compile-time literal
     pub(super) function_name: String,
-    /// Deref overrides for mutable closures: maps original var name -> (ref var name, inner type)
-    /// When a variable is in this map, lookups return `*$ref_name` instead of the value.
-    pub(super) deref_overrides: IndexMap<String, (String, TypeId)>,
-    /// Bindings of an enclosing frame this frame takes `&mut`, which the
-    /// closure owning it captures `&mut`.
-    pub(super) mut_ref_captures: IndexSet<String>,
-    /// Box types for outer mut-captured locals: maps outer var name -> `&mut T` type.
-    /// When capturing such a variable, use `DerefCapture` to read through the box.
-    pub(super) outer_box_types: IndexMap<String, TypeId>,
     /// The keyword the body hands its result over with: `resume` in a method of
     /// an `impl Effect for Type` block, `yield` in a projection.
     pub(super) delivers: ReturnKeyword,
@@ -4239,6 +4293,17 @@ impl FunctionContext {
         )
     }
 
+    /// A stretch where `expr` may be a closure lent a variable, or name one,
+    /// since it is `taken` there.
+    pub(super) fn lending(
+        &mut self,
+        expr: &ast::Expr,
+        taken: LendTaken,
+    ) -> FieldFrame<'_, Option<LendSite>> {
+        let expr = expr.id();
+        self.replacing(|ctx| &mut ctx.lend_site, Some(LendSite { expr, taken }))
+    }
+
     /// A stretch where each node `types` names is walked already, so resolving
     /// it again answers its type without walking it.
     pub(super) fn settling(
@@ -4303,16 +4368,14 @@ impl FunctionContext {
             locals: Vec::new(),
             source_bindings: IndexSet::default(),
             address_taken_locals: IndexSet::default(),
-            mut_captured_locals: IndexSet::default(),
             outer_locals: IndexMap::default(),
             captured_vars: IndexMap::default(),
             captures_seeded: false,
+            written_captures: IndexSet::default(),
+            lend_site: None,
             labeled_block_targets: Vec::new(),
             active_labels: Vec::new(),
             function_name,
-            deref_overrides: IndexMap::default(),
-            mut_ref_captures: IndexSet::default(),
-            outer_box_types: IndexMap::default(),
             delivers: ReturnKeyword::Return,
             next_internal: 0,
             for_continue_labels: Vec::new(),
@@ -4327,52 +4390,13 @@ impl FunctionContext {
     }
 
     /// Create a closure context with outer scope access for capture detection.
-    ///
-    /// `type_table` is used to compute `&mut T` types for mut-captured outer locals,
-    /// enabling correct `DerefCapture` behaviour when those locals are captured.
-    pub(super) fn new_closure(
-        return_type: TypeId,
-        outer_ctx: &FunctionContext,
-        type_table: &RefCell<TypeTable>,
-    ) -> Self {
+    pub(super) fn new_closure(return_type: TypeId, outer_ctx: &FunctionContext) -> Self {
         // Everything the parent can reach, not just what it owns. Its own
         // captures go in first, so a parent local of that name shadows one.
-        let mut outer_locals: IndexMap<String, OuterBinding> = IndexMap::default();
-        for (name, binding) in &outer_ctx.outer_locals {
-            outer_locals.insert(
-                name.clone(),
-                OuterBinding {
-                    local: binding.local.clone(),
-                    reach: OuterReach::ParentEnv,
-                },
-            );
-        }
+        let mut outer_locals = outer_ctx.outer_locals.clone();
         for scope in &outer_ctx.scopes {
             for (name, local) in scope {
-                outer_locals.insert(
-                    name.clone(),
-                    OuterBinding {
-                        local: local.clone(),
-                        reach: OuterReach::ParentLocal(local.index),
-                    },
-                );
-            }
-        }
-
-        // Box types, asked of the binding each name resolves to: read off
-        // `outer_locals`, a parent local shadowing a boxed one is not boxed.
-        let mut outer_box_types = IndexMap::default();
-        for (name, binding) in &outer_locals {
-            let ref_type = match binding.reach {
-                OuterReach::ParentLocal(index) => outer_ctx
-                    .mut_captured_locals
-                    .contains(&index)
-                    .then(|| type_table.borrow_mut().make_mut_ref(binding.local.type_id)),
-                // Boxed where it is owned, however many frames out that is.
-                OuterReach::ParentEnv => outer_ctx.outer_box_types.get(name).copied(),
-            };
-            if let Some(ref_type) = ref_type {
-                outer_box_types.insert(name.clone(), ref_type);
+                outer_locals.insert(name.clone(), local.clone());
             }
         }
 
@@ -4387,16 +4411,14 @@ impl FunctionContext {
             locals: Vec::new(),
             source_bindings: outer_ctx.source_bindings.clone(),
             address_taken_locals: IndexSet::default(),
-            mut_captured_locals: IndexSet::default(),
             outer_locals,
             captured_vars: IndexMap::default(),
             captures_seeded: false,
+            written_captures: IndexSet::default(),
+            lend_site: None,
             labeled_block_targets: Vec::new(),
             active_labels: Vec::new(),
             function_name,
-            deref_overrides: IndexMap::default(),
-            mut_ref_captures: IndexSet::default(),
-            outer_box_types,
             // A closure returns, in a handler method and in a projection too.
             delivers: ReturnKeyword::Return,
             next_internal: 0,
@@ -4497,6 +4519,7 @@ impl FunctionContext {
                 index,
                 is_mut,
                 defining_ast_id,
+                lent: None,
             },
         );
         index
@@ -4519,6 +4542,15 @@ impl FunctionContext {
                 local.is_mut = true;
             }
         }
+    }
+
+    /// Record what the closure `name` was just bound to is lent.
+    pub(super) fn bind_lend(&mut self, name: &str, lent: Option<ClosureLend>) {
+        let scope = self.scopes.last_mut().expect("a frame has a scope");
+        scope
+            .get_mut(name)
+            .expect("the `let` bound `name` in the current scope")
+            .lent = lent;
     }
 
     /// Whether a binding written in source took `name`, so a lookup of it that
@@ -4553,8 +4585,7 @@ impl FunctionContext {
     /// through its own environment. Registers no capture, unlike
     /// [`Self::lookup_or_capture`].
     pub(super) fn binding(&self, name: &str) -> Option<&LocalVar> {
-        self.lookup(name)
-            .or_else(|| self.outer_locals.get(name).map(|outer| &outer.local))
+        self.lookup(name).or_else(|| self.outer_locals.get(name))
     }
 
     /// Run `body` with the surrounding frame's bindings out of scope, keeping
@@ -4566,9 +4597,7 @@ impl FunctionContext {
     ) -> R {
         let mut scopes = self.replacing(|ctx| &mut ctx.scopes, vec![IndexMap::default()]);
         let mut outer = scopes.replacing(|ctx| &mut ctx.outer_locals, IndexMap::default());
-        let mut derefs = outer.replacing(|ctx| &mut ctx.deref_overrides, IndexMap::default());
-        let mut boxes = derefs.replacing(|ctx| &mut ctx.outer_box_types, IndexMap::default());
-        let mut sources = boxes.replacing(|ctx| &mut ctx.source_bindings, IndexSet::default());
+        let mut sources = outer.replacing(|ctx| &mut ctx.source_bindings, IndexSet::default());
         body(&mut sources)
     }
 
@@ -4586,119 +4615,92 @@ impl FunctionContext {
             }
         }
 
-        // Check deref overrides (for mutable closures: `count` -> `*$ref_count`)
-        if let Some((ref_name, inner_type_id)) = self.deref_overrides.get(name).cloned()
-            && let Some(ref_binding) = self.outer_locals.get(&ref_name).cloned()
-        {
-            let outer_defining_ast_id = self
-                .outer_locals
-                .get(name)
-                .and_then(|b| b.local.defining_ast_id);
-            return Some(VarRef::DerefCapture {
-                index: self.capture_slot(&ref_name, ref_binding.reach),
-                ref_type_id: ref_binding.local.type_id,
-                inner_type_id,
-                defining_ast_id: outer_defining_ast_id,
-            });
-        }
-
         // Check outer context (for closures)
-        if let Some(outer) = self.outer_locals.get(name).cloned() {
-            let inner_type_id = outer.local.type_id;
-            let outer_defining_ast_id = outer.local.defining_ast_id;
-            let index = self.capture_slot(name, outer.reach);
-
-            // A closure boxed this outer local to capture it `&mut`: read through the box.
-            if let Some(&ref_type_id) = self.outer_box_types.get(name) {
-                return Some(VarRef::DerefCapture {
-                    index,
-                    ref_type_id,
-                    inner_type_id,
-                    defining_ast_id: outer_defining_ast_id,
-                });
-            }
-
-            return Some(VarRef::Capture {
+        let outer = self.outer_locals.get(name)?;
+        let (type_id, defining_ast_id) = (outer.type_id, outer.defining_ast_id);
+        let CaptureSlot { index, boxed } = self.capture_slot(name);
+        Some(match boxed {
+            Some(ref_type_id) => VarRef::DerefCapture {
                 index,
-                type_id: inner_type_id,
-                defining_ast_id: outer_defining_ast_id,
-            });
-        }
-
-        None
+                ref_type_id,
+                inner_type_id: type_id,
+                defining_ast_id,
+            },
+            None => VarRef::Capture {
+                index,
+                type_id,
+                defining_ast_id,
+            },
+        })
     }
 
     /// This closure's environment slot for `name`, allocating one on first use.
-    fn capture_slot(&mut self, name: &str, reach: OuterReach) -> u32 {
-        if let Some(slot) = self.captured_vars.get(name) {
-            return slot.index;
+    fn capture_slot(&mut self, name: &str) -> CaptureSlot {
+        if let Some(&slot) = self.captured_vars.get(name) {
+            return slot;
         }
         assert!(
             !self.captures_seeded,
             "in {}: `{name}` reaches this closure's environment, and the record being replayed has no slot for it",
             self.function_name
         );
-        let index = self.captured_vars.len() as u32;
-        self.captured_vars
-            .insert(name.to_string(), CaptureSlot { index, reach });
-        index
+        self.push_capture(name, None)
+    }
+
+    fn push_capture(&mut self, name: &str, boxed: Option<TypeId>) -> CaptureSlot {
+        let index = u32::try_from(self.captured_vars.len()).expect("a capture count fits a u32");
+        let slot = CaptureSlot { index, boxed };
+        self.captured_vars.insert(name.to_string(), slot);
+        slot
     }
 
     /// Open this frame's environment with the slots annotate settled on, in its
     /// order, so the body walk reads slots rather than deciding them again.
-    pub(super) fn seed_captures<'n>(&mut self, names: impl IntoIterator<Item = &'n str>) {
+    /// Each comes with the `&mut T` it holds a lent `mut` variable through.
+    pub(super) fn seed_captures<'n>(
+        &mut self,
+        slots: impl IntoIterator<Item = (&'n str, Option<TypeId>)>,
+    ) {
         assert!(
             self.captured_vars.is_empty(),
             "in {}: the environment is seeded before the body walk, which is what fills it otherwise",
             self.function_name
         );
-        for name in names {
-            let Some(binding) = self.outer_locals.get(name) else {
-                unreachable!(
-                    "in {}: annotate captured `{name}`, which this frame cannot reach",
-                    self.function_name
-                )
-            };
-            let reach = binding.reach;
-            self.capture_slot(name, reach);
+        for (name, boxed) in slots {
+            assert!(
+                self.outer_locals.contains_key(name),
+                "in {}: annotate captured `{name}`, which this frame cannot reach",
+                self.function_name
+            );
+            self.push_capture(name, boxed);
         }
         self.captures_seeded = true;
     }
 
-    /// The captures in slot order, for building `TirCapture` entries. A
-    /// mut-captured outer local carries its box type (`&mut T`).
-    pub(super) fn get_captures(&self) -> Vec<(String, LocalVar, OuterReach)> {
-        self.captured_vars
-            .iter()
-            .enumerate()
-            .map(|(position, (name, slot))| {
-                assert_eq!(
-                    slot.index as usize, position,
-                    "in {}: a slot is allocated at the end, so insertion order is slot order",
+    /// The bindings the walk captured, in slot order.
+    pub(super) fn captured(&self) -> impl Iterator<Item = (&str, &LocalVar)> {
+        self.captured_vars.keys().map(|name| {
+            let Some(outer) = self.outer_locals.get(name) else {
+                unreachable!(
+                    "in {}: `{name}` holds a slot, but the enclosing frame cannot reach it",
                     self.function_name
-                );
-                let Some(outer) = self.outer_locals.get(name) else {
-                    unreachable!(
-                        "in {}: `{name}` holds a slot, but the enclosing frame cannot reach it",
-                        self.function_name
-                    )
-                };
-                let type_id = self
-                    .outer_box_types
-                    .get(name)
-                    .copied()
-                    .unwrap_or(outer.local.type_id);
-                let local = LocalVar {
-                    type_id,
-                    ..outer.local
-                };
-                (name.clone(), local, slot.reach)
-            })
-            .collect()
+                )
+            };
+            (name.as_str(), outer)
+        })
+    }
+
+    /// Record that this frame writes `name`: the closure owning the frame is
+    /// lent a binding of an enclosing one.
+    pub(super) fn record_written(&mut self, name: &str) {
+        if self.lookup(name).is_none() && self.outer_locals.contains_key(name) {
+            self.written_captures.insert(name.to_string());
+        }
     }
 }
 
 /// Reference to a variable (either local or captured)
+#[derive(Clone, Copy)]
 pub(super) enum VarRef {
     Local {
         index: u32,

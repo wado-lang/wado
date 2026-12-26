@@ -81,8 +81,8 @@ export fn run() with (Stdout, MonotonicClock) {
     let f32_plain = f32s.into_iter().map(|x| `${x}`).collect();
     let f32_exp = f32s.into_iter().map(|x| `${x:e}`).collect();
 
-    assert bench.run("f64::from_str, plain decimal", || parse_f64_all(&f64_plain)) == f64_bits;
-    assert bench.run("f64::from_str, exponent", || parse_f64_all(&f64_exp)) == f64_bits;
-    assert bench.run("f32::from_str, plain decimal", || parse_f32_all(&f32_plain)) == f32_bits;
-    assert bench.run("f32::from_str, exponent", || parse_f32_all(&f32_exp)) == f32_bits;
+    assert bench.run("f64::from_str, plain decimal", &mut || parse_f64_all(&f64_plain)) == f64_bits;
+    assert bench.run("f64::from_str, exponent", &mut || parse_f64_all(&f64_exp)) == f64_bits;
+    assert bench.run("f32::from_str, plain decimal", &mut || parse_f32_all(&f32_plain)) == f32_bits;
+    assert bench.run("f32::from_str, exponent", &mut || parse_f32_all(&f32_exp)) == f32_bits;
 }

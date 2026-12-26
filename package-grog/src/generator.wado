@@ -16,8 +16,8 @@ export fn generate(req: Request) -> Result<Response, Error> with Stream {
         },
     };
     let runtime = runtime_of(&req.module)?;
-    let file = read(&source).map_err(|e| at(&path, EmitError::Invalid(e)))?;
-    let generated = emit(&file, &module, runtime).map_err(|e| at(&path, e))?;
+    let file = read(&source).map_err(&|e| at(&path, EmitError::Invalid(e)))?;
+    let generated = emit(&file, &module, runtime).map_err(&|e| at(&path, e))?;
     let files: List<OutputFile> = [
         OutputFile {
             path: `${stem(&path)}.wado`,
@@ -47,7 +47,7 @@ fn at(path: &String, e: EmitError) -> Error {
 /// `a/b/demo.proto` as `demo`.
 fn stem(path: &String) -> String {
     let view = path.as_str_slice();
-    let name = view.slice(view.rfind("/").map(|i| i + 1).unwrap_or(0), view.len());
+    let name = view.slice(view.rfind("/").map(&|i| i + 1).unwrap_or(0), view.len());
     return name.trim_suffix(".proto").to_string();
 }
 
