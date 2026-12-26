@@ -1,7 +1,7 @@
 //! What a function's body is written with: the node it stands for, as its
 //! writer reads it, and the nodes written so far.
 
-use { Named, index_checked } from "../element.wado";
+use { Named, index_checked, kind_of_number } from "../element.wado";
 use { Extent } from "../extent.wado";
 use { axis_indices, known_at_run_time, polys_of } from "../fold.wado";
 use { Attr, AttrError, Known, Node, at_node, rank_apart } from "../graph.wado";
@@ -185,6 +185,11 @@ impl Decomposed {
         return Result::Ok(numbers);
     }
 
+    /// The number operand `index` holds, a scalar, which the build must know.
+    internal fn number_of(&self, index: i32) -> Result<i64, String> {
+        return Result::Ok(self.numbers_of(index)?[0]);
+    }
+
     /// The floats operand `index` holds, which the build must know.
     internal fn floats_of(&self, index: i32) -> Result<List<f32>, String> {
         let site = self.node.site();
@@ -219,6 +224,14 @@ impl Decomposed {
 
     internal fn string_attr(&mut self, name: String) -> Result<String, String> {
         return self.noted(name, self.node.string_attr(name));
+    }
+
+    /// The element attribute `name` numbers.
+    internal fn element_attr(&mut self, name: String) -> Result<ElementKind, String> {
+        let number = self.int_attr(name)?;
+        return kind_of_number(number).ok_or(
+            `${self.node.site()}: ${name} ${number} is not an element type Loam holds`,
+        );
     }
 
     /// `value`, attribute `name` as read, noted as read and said at the node.
@@ -438,17 +451,27 @@ impl FunctionBody {
 
     /// `x`, of `rank` axes, with its axis `from` at `to` and the others in order.
     internal fn moved(&mut self, x: &String, rank: i32, from: i32, to: i32) -> String {
-        if from == to {
-            return *x;
-        }
         let mut order: List<i64> = (0..<rank as i64).into_iter().filter(|a| a != from as i64).collect();
         order.insert(to, from as i64);
+        return self.permuted(x, order);
+    }
+
+    /// `x` with its axes in `order`.
+    internal fn permuted(&mut self, x: &String, order: List<i64>) -> String {
+        if (0..<order.len()).into_iter().all(|i| order[i] == i as i64) {
+            return *x;
+        }
         return self.node(_::Transpose, [*x], [ints_holder("perm", &order)]);
     }
 
     /// The int64 scalar `value`.
     internal fn whole(&mut self, value: i64) -> String {
         return self.node(_::Constant, [], [int_holder("value_int", value)]);
+    }
+
+    /// `count`, an integer scalar, as an int64 list of one.
+    internal fn listed(&mut self, count: String) -> String {
+        return self.binary(_::Reshape, &self.cast_to(count, ElementKind::I64), &self.ints([1]));
     }
 
     /// Element `at` of `list`, a scalar.
@@ -780,7 +803,7 @@ impl FunctionBody {
     /// Sets the element the body computes in by operand `index`'s: i64 for an
     /// integer, so its arithmetic stays exact and meets a folded integer, which
     /// is held in i64 whatever its type, and f32 for any other.
-    fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
+    internal fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
         self.computes_in(if decomposed.is_integer_operand(index) { ElementKind::I64 } else { ElementKind::F32 });
     }
 

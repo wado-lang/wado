@@ -6,6 +6,7 @@ use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
+use { det, einsum } from "./function/algebra.wado";
 use {
     activation,
     bit_shift,
@@ -41,6 +42,7 @@ use {
     tile,
     trilu,
 } from "./function/layout.wado";
+use { likelihood_loss } from "./function/loss.wado";
 use {
     batch_normalization,
     group_normalization,
@@ -63,6 +65,7 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { max_roi_pool, roi_align } from "./function/region.wado";
+use { cosine_window, dft, mel_weight_matrix, stft } from "./function/signal.wado";
 use { average_pool, col2im, conv_transpose, deform_conv, lp_pool, max_unpool } from "./function/window.wado";
 use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
@@ -216,6 +219,16 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::RoiAlign, needed: 3, stretched: [], write: roi_align },
     Function { op: _::MaxRoiPool, needed: 2, stretched: [], write: max_roi_pool },
     Function { op: _::DeformConv, needed: 3, stretched: [], write: deform_conv },
+    Function { op: _::HannWindow, needed: 1, stretched: [], write: cosine_window },
+    Function { op: _::HammingWindow, needed: 1, stretched: [], write: cosine_window },
+    Function { op: _::BlackmanWindow, needed: 1, stretched: [], write: cosine_window },
+    Function { op: _::MelWeightMatrix, needed: 5, stretched: [], write: mel_weight_matrix },
+    Function { op: _::DFT, needed: 1, stretched: [], write: dft },
+    Function { op: _::STFT, needed: 2, stretched: [], write: stft },
+    Function { op: _::Einsum, needed: 1, stretched: [], write: einsum },
+    Function { op: _::Det, needed: 1, stretched: [], write: det },
+    Function { op: _::NegativeLogLikelihoodLoss, needed: 2, stretched: [], write: likelihood_loss },
+    Function { op: _::SoftmaxCrossEntropyLoss, needed: 2, stretched: [], write: likelihood_loss },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

@@ -238,6 +238,24 @@ export fn run() {
 }
 ```
 
+A bound pinning an associated type to an unmarked parameter narrows it to types
+that are not affine, whatever its declaration admits. `Index` declares
+`affine type Output`, so a body may not copy a `C::Output` out of `C: Index<i32>`,
+and it may copy the `A` of `C: Index<i32, Output = A>`:
+
+<!-- {"fixture":"affine_assoc_type_narrowed_by_pin.wado"} -->
+
+```wado
+fn first<A, C: Index<i32, Output = A>>(c: &C) -> A {
+    return c[0];
+}
+
+test {
+    let xs: List<i32> = [7, 8];
+    assert first(&xs) == 7;
+}
+```
+
 A `&mut U` a function or method call hands to an unmarked type parameter lends
 a `&U` instead, where `&U` meets every bound the parameter declares: the body
 may copy what it is given, and a `&U` permits all it may do with a `&mut U`.

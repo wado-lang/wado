@@ -2103,8 +2103,9 @@ fn wado_files(dir: &Path, recursive: bool) -> Vec<PathBuf> {
     for entry in entries {
         let path = entry.expect("directory entry").path();
         if path.is_dir() {
-            // `build/` holds what a package's generators wrote, not its source.
-            if recursive && !path.ends_with("build") {
+            // Both hold what a generator wrote, not the package's own source.
+            let generated = path.ends_with("build") || path.ends_with("generated");
+            if recursive && !generated {
                 paths.extend(wado_files(&path, true));
             }
         } else if path.extension().is_some_and(|ext| ext == "wado") {
@@ -2860,6 +2861,17 @@ fn every_root_draws_material() {
             root.dir().display()
         );
     }
+}
+
+/// Jade's generated conformance suite is one program of over a thousand tests:
+/// the dearest source to calibrate, and out of budget in the stages after.
+#[test]
+fn generated_sources_are_no_material() {
+    let root = Root::Tree("package-jade");
+    let generated = root.dir().join("tests/generated");
+    assert!(generated.join("suite_test.wado").is_file());
+    let files = wado_files(&root.dir(), root.is_recursive());
+    assert!(files.iter().all(|path| !path.starts_with(&generated)));
 }
 
 /// A stdlib module is material only if the test world runs something in it.

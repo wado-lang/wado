@@ -82,9 +82,10 @@ beside the roadmap and holds no item up.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`, held to onnxruntime by their distributions
      rather than by their values.
-   - Signal processing and linear algebra: `DFT`, `STFT`,
-     `MelWeightMatrix`, the window operators, `Einsum` and `Det`.
-   - The losses: `SoftmaxCrossEntropyLoss` and `NegativeLogLikelihoodLoss`.
+   - Signal processing: a `DFT` whose length only the run knows, or is a
+     prime, in less memory than the square of that length.
+   - Linear algebra: a `Det` of matrices whose size only the run knows or whose
+     extent is over 64, which Loam refuses.
 5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
    `operators_test.wado` holds each to onnxruntime at every opset version the
    operator has.
