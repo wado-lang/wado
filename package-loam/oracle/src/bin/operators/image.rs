@@ -8,7 +8,7 @@ use super::{Spec, T, f, float, floats, i, int64, ints, one, over_halves, s, to};
 /// over an image sums 16 terms of either sign, and the order it sums them in
 /// moves it by up to 1.2e-6. One between elements far apart moves by as many
 /// times its position's rounding.
-const SAMPLED: f32 = 3e-6;
+pub(super) const SAMPLED: f32 = 3e-6;
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     placements(add);
@@ -86,6 +86,28 @@ fn placements(add: &mut impl FnMut(&str, Spec)) {
             .summed_within(SAMPLED),
         );
     }
+    // The one row's place, "0.5 * (start_x + end_x) * (length_original - 1)", is
+    // 1.5, a tie that a rounding of either end times 3 would miss.
+    add(
+        "ResizeCropTie",
+        Spec::new(
+            &[
+                ("A", float(&[1, 1, 4, 5])),
+                ("R", floats(&[8], &[0.0, 0.0, 0.1, 0.0, 1.0, 1.0, 0.9, 1.0])),
+            ],
+            one(
+                "Resize",
+                &["A", "R", "", "Z"],
+                &[
+                    ("mode", s("nearest")),
+                    ("nearest_mode", s("round_prefer_ceil")),
+                    ("coordinate_transformation_mode", s("tf_crop_and_resize")),
+                ],
+            ),
+        )
+        .inits(&[("Z", int64(&[4], &[1, 1, 1, 5]))])
+        .opset(19),
+    );
     for rounding in ["round_prefer_floor", "round_prefer_ceil", "floor", "ceil"] {
         add(
             &format!(

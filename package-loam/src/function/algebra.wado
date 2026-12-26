@@ -340,59 +340,158 @@ internal fn grouped_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody
     return Result::Ok(());
 }
 
-/// The largest matrix `Det` eliminates. Each column is nodes of its own.
+/// onnxruntime's `CDist`: "the distance between each pair of the two collections
+/// of inputs", each a row. onnxruntime computes two of the metrics its
+/// documentation names, and reads an absent one as `sqeuclidean`.
+internal fn pair_distances(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    decomposed.ranked(0, 2)?;
+    decomposed.ranked(1, 2)?;
+    decomposed.fitted([0, 1], [1, 1], _::Equal)?;
+    let metric = decomposed.string_attr("metric")?;
+    let apart = body.binary(
+        _::Sub,
+        &body.binary(_::Unsqueeze, &node.inputs[0], &body.ints([1])),
+        &body.binary(_::Unsqueeze, &node.inputs[1], &body.ints([0])),
+    );
+    let squares = body.reduced_away(_::ReduceSum, &body.binary(_::Mul, &apart, &apart), [-1]);
+    body.output(match metric {
+        "sqeuclidean" => squares,
+        "euclidean" => body.unary(_::Sqrt, &squares),
+        other => {
+            return Result::Err(`${node.site()}: metric ${other} is neither euclidean nor sqeuclidean`);
+        },
+    }, &node);
+    return Result::Ok(());
+}
+
+/// The largest matrix elimination takes. Each column is nodes of its own.
 global LARGEST_MATRIX: i64 = 64;
 
-/// `Det`, by elimination with partial pivoting: at each column the row whose
-/// element is greatest in magnitude is exchanged with the first, "`[*, M, M]`"
-/// becoming one smaller, and the determinant is the product of those elements,
-/// negated at each exchange.
-internal fn det(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let given = node.inputs[0];
-    let extents = decomposed.extents_of(0)?;
-    let rank = extents.len();
-    if rank < 2 {
-        return Result::Err(`${site}: ${given} has rank ${rank}, which holds no matrix`);
-    }
-    let size = extents[rank - 1].poly();
-    decomposed.extent_is([0, rank - 2], &size)?;
-    let size = size.as_constant().ok_or(`${site}: only the run knows ${size}, the extent of a matrix`)?;
-    if !(1 <= size <= LARGEST_MATRIX) {
-        return Result::Err(`${site}: a matrix of extent ${size} is outside 1 to ${LARGEST_MATRIX}`);
+/// Matrices in the last two of `rank` axes, `rows` by `columns`, that
+/// elimination takes a column at a time.
+struct Matrices {
+    tensor: String,
+    rank: i32,
+    rows: i64,
+    columns: i64,
+}
+
+/// The row of `Matrices` whose first element is greatest in magnitude.
+struct Pivot {
+    /// Which row it is.
+    at: String,
+    /// The row, and its first element.
+    row: String,
+    element: String,
+    /// The other rows, the first standing where this one stood.
+    others: String,
+}
+
+impl Matrices {
+    /// Operand 0, whose matrices are square, of an extent the build knows.
+    fn square(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<Matrices, String> {
+        let site = decomposed.node.site();
+        let given = decomposed.node.inputs[0];
+        let extents = decomposed.extents_of(0)?;
+        let rank = extents.len();
+        if rank < 2 {
+            return Result::Err(`${site}: ${given} has rank ${rank}, which holds no matrix`);
+        }
+        let size = extents[rank - 1].poly();
+        decomposed.extent_is([0, rank - 2], &size)?;
+        let size = size.as_constant().ok_or(`${site}: only the run knows ${size}, the extent of a matrix`)?;
+        if !(1 <= size <= LARGEST_MATRIX) {
+            return Result::Err(`${site}: a matrix of extent ${size} is outside 1 to ${LARGEST_MATRIX}`);
+        }
+        return Result::Ok(Matrices { tensor: body.cast(given), rank, rows: size, columns: size });
     }
 
-    body.computes_in(ElementKind::F32);
-    let [rows, columns] = [rank - 2, rank - 1];
-    let zero = body.constant(0.0);
-    let one = body.constant(1.0);
-    let mut x = body.cast(given);
-    let mut product = one;
-    for let mut left = size; left > 0; left -= 1 {
-        let column = body.sliced(&x, columns, 0, 1);
+    /// The pivot among the first `candidates` rows.
+    fn pivot(&self, body: &mut FunctionBody, candidates: i64) -> Pivot {
+        let [rows, columns] = [self.rank - 2, self.rank - 1];
+        let column = body.sliced(&body.sliced(&self.tensor, columns, 0, 1), rows, 0, candidates);
         let at = body.node(_::ArgMax, [body.unary(_::Abs, &column)], [int_holder("axis", rows as i64)]);
-        let positions = body.followed(&body.counted_to(0, &body.ints([left])), &body.ints([2]));
+        let positions = body.followed(&body.counted_to(0, &body.ints([self.rows])), &body.ints([2]));
         let chosen = body.binary(_::Equal, &positions, &at);
         let row = body.node(_::ReduceSum, [
-            body.node(_::Where, [chosen, x, zero], []),
+            body.node(_::Where, [chosen, self.tensor, body.constant(0.0)], []),
             body.ints([rows as i64]),
         ], []);
-        let pivot = body.sliced(&row, columns, 0, 1);
-        let kept = body.binary(_::Equal, &at, &body.whole(0));
-        let signed = body.node(_::Where, [kept, pivot, body.unary(_::Neg, &pivot)], []);
+        let first = body.sliced(&self.tensor, rows, 0, 1);
+        let exchanged = body.node(_::Where, [chosen, first, self.tensor], []);
+        return Pivot {
+            at,
+            row,
+            element: body.sliced(&row, columns, 0, 1),
+            others: body.sliced(&exchanged, rows, 1, self.rows),
+        };
+    }
+
+    /// The other rows less the multiple of the pivot's that leaves their first
+    /// element 0, without that column. `divisor` is the pivot's element.
+    fn eliminated(&self, body: &mut FunctionBody, pivot: &Pivot, divisor: &String) -> String {
+        let columns = self.rank - 1;
+        let ratio = body.binary(_::Div, &body.sliced(&pivot.others, columns, 0, 1), divisor);
+        let taken = body.binary(_::Mul, &ratio, &body.sliced(&pivot.row, columns, 1, self.columns));
+        return body.binary(_::Sub, &body.sliced(&pivot.others, columns, 1, self.columns), &taken);
+    }
+}
+
+/// `Det`, by elimination with partial pivoting: "`[*, M, M]`" becomes one
+/// smaller at each column, and the determinant is the product of the pivots,
+/// negated where one was not the first row.
+internal fn det(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    body.computes_in(ElementKind::F32);
+    let mut x = Matrices::square(decomposed, body)?;
+    let one = body.constant(1.0);
+    let mut product = one;
+    loop {
+        let pivot = x.pivot(body, x.rows);
+        let kept = body.binary(_::Equal, &pivot.at, &body.whole(0));
+        let signed = body.node(_::Where, [kept, pivot.element, body.unary(_::Neg, &pivot.element)], []);
         product = body.binary(_::Mul, &product, &signed);
-        if left == 1 {
+        if x.rows == 1 {
             break;
         }
-        let exchanged = body.node(_::Where, [chosen, body.sliced(&x, rows, 0, 1), x], []);
-        let below = body.sliced(&exchanged, rows, 1, left);
-        let divisor = body.node(_::Where, [body.binary(_::Equal, &pivot, &zero), one, pivot], []);
-        let ratio = body.binary(_::Div, &body.sliced(&below, columns, 0, 1), &divisor);
-        let taken = body.binary(_::Mul, &ratio, &body.sliced(&row, columns, 1, left));
-        x = body.binary(_::Sub, &body.sliced(&below, columns, 1, left), &taken);
+        let is_zero = body.binary(_::Equal, &pivot.element, &body.constant(0.0));
+        let divisor = body.node(_::Where, [is_zero, one, pivot.element], []);
+        let left = x.rows - 1;
+        x = Matrices { ..x, tensor: x.eliminated(body, &pivot, &divisor), rows: left, columns: left };
     }
-    let y = body.shaped(&product, [body.extents(&given, 0, Option::Some(rows as i64))]);
+    let y = body.shaped(&product, [body.extents(&given, 0, Option::Some(x.rank as i64 - 2))]);
     body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
+
+/// onnxruntime's `Inverse`, by elimination with partial pivoting of each matrix
+/// with the identity beside it: "Every matrix in the batch must be invertible."
+/// A row that was a pivot is divided by its element and goes last, so the rows
+/// end in the order of the columns they were pivots of.
+internal fn inverse(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    body.computes_in(ElementKind::F32);
+    let mut x = Matrices::square(decomposed, body)?;
+    let size = x.rows;
+    let [rows, columns] = [
+        int_holder("axis", x.rank as i64 - 2),
+        int_holder("axis", x.rank as i64 - 1),
+    ];
+    let identity = body.cast(body.binary(_::Equal, &body.diagonals(&x.tensor, x.rank), &body.whole(0)));
+    let beside = body.binary(_::Expand, &identity, &body.unary(_::Shape, &x.tensor));
+    x = Matrices { ..x, tensor: body.node(_::Concat, [x.tensor, beside], [columns]), columns: 2 * size };
+    for let mut candidates = size; candidates > 0; candidates -= 1 {
+        let pivot = x.pivot(body, candidates);
+        let rest = body.sliced(&pivot.row, x.rank - 1, 1, x.columns);
+        let mut tensor = body.binary(_::Div, &rest, &pivot.element);
+        if size > 1 {
+            tensor = body.node(_::Concat, [x.eliminated(body, &pivot, &pivot.element), tensor], [rows]);
+        }
+        x = Matrices { ..x, tensor, columns: x.columns - 1 };
+    }
+    body.output(body.binary(_::CastLike, &x.tensor, &given), &node);
     return Result::Ok(());
 }

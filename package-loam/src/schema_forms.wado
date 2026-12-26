@@ -6632,7 +6632,7 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftCDist,
         since: 1,
         attributes: [
-            AttributeForm { name: "metric", kind: AttributeKind::String },
+            AttributeForm { name: "metric", kind: AttributeKind::String, default: Option::Some(["sqeuclidean"]) },
         ],
         inputs: [2, 2],
         outputs: [1, 1],
@@ -6677,9 +6677,9 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftConvTransposeWithDynamicPads,
         since: 1,
         attributes: [
-            AttributeForm { name: "auto_pad", kind: AttributeKind::String },
+            AttributeForm { name: "auto_pad", kind: AttributeKind::String, default: Option::Some(["NOTSET"]) },
             AttributeForm { name: "dilations", kind: AttributeKind::Ints },
-            AttributeForm { name: "group", kind: AttributeKind::Int },
+            AttributeForm { name: "group", kind: AttributeKind::Int, default: Option::Some(["1"]) },
             AttributeForm { name: "kernel_shape", kind: AttributeKind::Ints },
             AttributeForm { name: "output_padding", kind: AttributeKind::Ints },
             AttributeForm { name: "strides", kind: AttributeKind::Ints },
@@ -6692,7 +6692,7 @@ pub global FORMS: List<OperatorForm> = [
         since: 1,
         attributes: [
             AttributeForm { name: "extrapolation_value", kind: AttributeKind::Float, default: Option::Some(["0.0"]) },
-            AttributeForm { name: "mode", kind: AttributeKind::String },
+            AttributeForm { name: "mode", kind: AttributeKind::String, default: Option::Some(["bilinear"]) },
         ],
         inputs: [4, 4],
         outputs: [1, 1],
@@ -6835,7 +6835,7 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftEmbedLayerNormalization,
         since: 1,
         attributes: [
-            AttributeForm { name: "epsilon", kind: AttributeKind::Float },
+            AttributeForm { name: "epsilon", kind: AttributeKind::Float, default: Option::Some(["1e-12"]) },
             AttributeForm { name: "mask_index_type", kind: AttributeKind::Int },
         ],
         inputs: [7, 9],
@@ -7078,9 +7078,9 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftGridSample,
         since: 1,
         attributes: [
-            AttributeForm { name: "align_corners", kind: AttributeKind::Int },
-            AttributeForm { name: "mode", kind: AttributeKind::String },
-            AttributeForm { name: "padding_mode", kind: AttributeKind::String },
+            AttributeForm { name: "align_corners", kind: AttributeKind::Int, default: Option::Some(["0"]) },
+            AttributeForm { name: "mode", kind: AttributeKind::String, default: Option::Some(["bilinear"]) },
+            AttributeForm { name: "padding_mode", kind: AttributeKind::String, default: Option::Some(["zeros"]) },
         ],
         inputs: [2, 2],
         outputs: [1, 1],
@@ -7140,7 +7140,7 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftHyperConnectionPostMix,
         since: 1,
         attributes: [
-            AttributeForm { name: "num_branches", kind: AttributeKind::Int },
+            AttributeForm { name: "num_branches", kind: AttributeKind::Int, default: Option::Some(["0"]) },
         ],
         inputs: [3, 4],
         outputs: [1, 1],
@@ -7149,8 +7149,8 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftHyperConnectionPreMix,
         since: 1,
         attributes: [
-            AttributeForm { name: "num_branches", kind: AttributeKind::Int },
-            AttributeForm { name: "reduction_scale", kind: AttributeKind::Float },
+            AttributeForm { name: "num_branches", kind: AttributeKind::Int, default: Option::Some(["0"]) },
+            AttributeForm { name: "reduction_scale", kind: AttributeKind::Float, default: Option::Some(["1.0"]) },
         ],
         inputs: [2, 2],
         outputs: [1, 1],
@@ -7395,7 +7395,7 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftMaxpoolWithMask,
         since: 1,
         attributes: [
-            AttributeForm { name: "auto_pad", kind: AttributeKind::String },
+            AttributeForm { name: "auto_pad", kind: AttributeKind::String, default: Option::Some(["NOTSET"]) },
             AttributeForm { name: "kernel_shape", kind: AttributeKind::Ints },
             AttributeForm { name: "pads", kind: AttributeKind::Ints },
             AttributeForm { name: "storage_order", kind: AttributeKind::Int },
@@ -7633,7 +7633,7 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftPad,
         since: 1,
         attributes: [
-            AttributeForm { name: "mode", kind: AttributeKind::String },
+            AttributeForm { name: "mode", kind: AttributeKind::String, default: Option::Some(["constant"]) },
         ],
         inputs: [2, 3],
         outputs: [1, 1],
@@ -8219,9 +8219,9 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftUnfoldTensor,
         since: 1,
         attributes: [
-            AttributeForm { name: "dim", kind: AttributeKind::Int },
+            AttributeForm { name: "dim", kind: AttributeKind::Int, default: Option::Some(["-1"]) },
             AttributeForm { name: "size", kind: AttributeKind::Int },
-            AttributeForm { name: "step", kind: AttributeKind::Int },
+            AttributeForm { name: "step", kind: AttributeKind::Int, default: Option::Some(["1"]) },
         ],
         inputs: [1, 1],
         outputs: [1, 1],

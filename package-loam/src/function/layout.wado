@@ -66,21 +66,44 @@ fn blocks_read(decomposed: &mut Decomposed) -> Result<[i64, bool], String> {
 /// `Pad`, one axis at a time. A negative count removes elements. Before opset 11
 /// the counts and the value are attributes.
 internal fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    if decomposed.since >= 11 {
+        let given = decomposed.node.inputs[1];
+        return padded(decomposed, body, &given);
+    }
+    let given = decomposed.ints_attr(if decomposed.since < 2 { "paddings" } else { "pads" })?;
+    let value = body.constant(decomposed.float_attr("value")?);
+    return padded_by(decomposed, body, &body.ints(given), given.into_iter().map(|n| Poly::constant(n)).collect(), value);
+}
+
+/// onnxruntime's `Pad`, whose counts "should be a 1D tensor of shape
+/// [2 * input_rank] or a 2D tensor of shape [1, 2 * input_rank]".
+internal fn contrib_pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let given = body.binary(_::Reshape, &decomposed.node.inputs[1], &body.ints([-1]));
+    return padded(decomposed, body, &given);
+}
+
+/// Operand 0 padded by operand 1, which `pads` lists, with the value operand 2
+/// holds.
+fn padded(decomposed: &mut Decomposed, body: &mut FunctionBody, pads: &String) -> Result<(), String> {
+    let node = decomposed.node;
+    let value = if node.has_operand(2) { node.inputs[2] } else { "" };
+    return padded_by(decomposed, body, pads, decomposed.polys_of(1)?, value);
+}
+
+/// Operand 0 padded by `pads`, which hold `counts`, with `given`, or with 0
+/// where that names nothing.
+fn padded_by(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    pads: &String,
+    counts: List<Poly>,
+    given: String,
+) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
     let rank = decomposed.extents_of(0)?.len();
     let mode = decomposed.string_attr("mode")?;
-    let mut value = if node.has_operand(2) { node.inputs[2] } else { "" };
-    let [pads, counts] = if decomposed.since < 11 {
-        let given = decomposed.ints_attr(if decomposed.since < 2 { "paddings" } else { "pads" })?;
-        value = body.constant(decomposed.float_attr("value")?);
-        [
-            body.ints(given),
-            given.into_iter().map(|n| Poly::constant(n)).collect(),
-        ] as [String, List<Poly>];
-    } else {
-        [node.inputs[1], decomposed.polys_of(1)?];
-    };
+    let mut value = given;
     let axes = if node.has_operand(3) {
         axis_indices(&decomposed.numbers_of(3)?, rank).map_err(&|reason| `${site}: ${reason}`)?;
     } else {
@@ -114,14 +137,14 @@ internal fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
             continue;
         }
         if mode == "constant" {
-            y = body.filled_around(&y, axis, &pads, &sides, &value);
+            y = body.filled_around(&y, axis, pads, &sides, &value);
             continue;
         }
         let extent = body.extent(&y, axis);
         let mut added = |side: i32| if sides[side][1] matches { Some(n) && n <= 0 } {
             body.whole(0);
         } else {
-            body.element(&pads, sides[side][0]);
+            body.element(pads, sides[side][0]);
         };
         let [before, after] = [
             added(0),
@@ -265,6 +288,58 @@ internal fn one_hot(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
         body.element(&node.inputs[2], 0),
     ], []);
     body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// onnxruntime's `ExpandDims`: an axis of 1 inserted at `axis`, an int32 scalar,
+/// which counts the output's axes.
+internal fn expand_dims(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let axis = decomposed.number_of(1)?;
+    body.output(body.binary(_::Unsqueeze, &node.inputs[0], &body.ints([axis])), &node);
+    return Result::Ok(());
+}
+
+/// onnxruntime's `Range`: "a sequence of numbers that begins at `start` and
+/// extends by increments of `delta` up to but not including `limit`", each
+/// "scalar, or dims=[1]".
+internal fn number_range(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let delta = if node.has_operand(2) {
+        node.inputs[2];
+    } else {
+        body.binary(_::CastLike, &body.ints([1]), &node.inputs[0]);
+    };
+    body.output(body.node(_::Range, [node.inputs[0], node.inputs[1], delta], []), &node);
+    return Result::Ok(());
+}
+
+/// onnxruntime's `UnfoldTensor`: "all slices of size `size` from input tensor in
+/// the dimension `dim`. Step between two slices is given by `step`. If `sizedim`
+/// is the size of dimension `dim` for input tensor, the size of dimension `dim`
+/// in the returned tensor will be `(sizedim - size) / step + 1`. An additional
+/// dimension of size `size` is appended".
+internal fn unfold_tensor(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    let rank = decomposed.extents_of(0)?.len();
+    let axis = decomposed.axis_attr("dim", rank)?;
+    let length = decomposed.int_attr("size")?;
+    let step = decomposed.int_attr("step")?;
+    if length <= 0 || step <= 0 {
+        return Result::Err(`${node.site()}: size ${length} and step ${step} are not both positive`);
+    }
+    let extent = body.extents(&x, axis as i64, Option::Some(axis as i64 + 1));
+    let past = body.binary(_::Sub, &extent, &body.ints([length - 1]));
+    let starts = body.node(_::Range, [
+        body.ints([0]),
+        past,
+        body.ints([step]),
+    ], []);
+    let within = body.counted_to(0, &body.ints([length]));
+    let at = body.binary(_::Add, &body.followed(&starts, &body.ints([2])), &within);
+    let slices = body.node(_::Gather, [x, at], [int_holder("axis", axis as i64)]);
+    body.output(body.moved(&slices, rank + 1, axis + 1, rank), &node);
     return Result::Ok(());
 }
 

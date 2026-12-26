@@ -13,6 +13,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     branchwise_norms(add);
     gated_norms(add);
     engram_gates(add);
+    hyper_connections(add);
 }
 
 /// `op` over `fed`, its output `output` the one the case checks.
@@ -118,6 +119,44 @@ fn branchwise_norms(add: &mut impl FnMut(&str, Spec)) {
     let shared = || of(vec![flat(), ramp(&[4])], &branches);
     add("BranchwiseRMSNormFlat", shared());
     add("BranchwiseRMSNormHalf", over_halves(shared(), &["A"]));
+}
+
+fn hyper_connections(add: &mut impl FnMut(&str, Spec)) {
+    let grouped = || float(&[2, 3, 4]);
+    let flat = || float(&[2, 12]);
+    let branches = ("num_branches", i(3));
+    let scale = ("reduction_scale", f(0.4));
+    let pre = |x: T, mix: &[i64], attrs: &[(&str, Attr)]| {
+        gating("HyperConnectionPreMix", vec![x, float(mix)], attrs, 0)
+    };
+    let scaled = std::slice::from_ref(&scale);
+    let both = [branches.clone(), scale.clone()];
+    add("PreMixDefaults", pre(grouped(), &[2, 3], &[]));
+    add("PreMixColumn", pre(grouped(), &[2, 3, 1], scaled));
+    add("PreMixByElement", pre(grouped(), &[2, 3, 4], scaled));
+    add("PreMixFlat", pre(flat(), &[2, 3], &both));
+    add("PreMixFlatByElement", pre(flat(), &[2, 12], &both));
+    add("PreMixFlatGrouped", pre(flat(), &[2, 3, 4], &both));
+    add(
+        "PreMixHalf",
+        over_halves(pre(flat(), &[2, 12], &both), &["A", "B"]),
+    );
+
+    let post = |x: T, mix: &[i64], streams: bool, attrs: &[(&str, Attr)]| {
+        let mut fed = vec![x, tiny(&[2, 4]), float(mix)];
+        if streams {
+            fed.push(float(&[2, 3, 3]));
+        }
+        gating("HyperConnectionPostMix", fed, attrs, 0)
+    };
+    let branches = std::slice::from_ref(&branches);
+    add("PostMix", post(grouped(), &[2, 3], false, &[]));
+    add("PostMixColumn", post(grouped(), &[2, 3, 1], true, &[]));
+    add("PostMixFlat", post(flat(), &[2, 3, 4], true, branches));
+    add(
+        "PostMixHalf",
+        over_halves(post(flat(), &[2, 3], true, branches), &["A", "B", "C", "D"]),
+    );
 }
 
 fn gated_norms(add: &mut impl FnMut(&str, Spec)) {

@@ -1,7 +1,7 @@
 //! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
 //! not match yet is a `#[TODO]` test, so the run lists where the two part.
 
-use { agrees_on_cpu } from "../operator_case.wado";
+use { CUBIC_TOLERANCE, agrees_on_cpu } from "../operator_case.wado";
 use cases from "./cases/image.wado";
 
 test "Resize places its samples as each coordinate transformation says" {
@@ -15,6 +15,7 @@ test "Resize places its samples as each coordinate transformation says" {
 test "Resize crops to a region, and fills what lies past the image" {
     agrees_on_cpu::<cases::ResizeCropCase>();
     agrees_on_cpu::<cases::ResizeCropWholeCase>();
+    agrees_on_cpu::<cases::ResizeCropTieCase>();
 }
 
 test "Resize takes the nearest element by each rounding" {
@@ -102,10 +103,6 @@ test "GridSample takes the nearest element by each padding" {
     agrees_on_cpu::<cases::GridSampleNearestReflectionCase>();
     agrees_on_cpu::<cases::GridSampleNearestReflectionAlignedCase>();
 }
-
-/// A sample by cubics over an image sums 16 terms of either sign, in another
-/// order than onnxruntime's.
-global CUBIC_TOLERANCE: f32 = 3e-6;
 
 test "GridSample interpolates by cubics by each padding" {
     agrees_on_cpu::<cases::GridSampleCubicCase>(CUBIC_TOLERANCE);

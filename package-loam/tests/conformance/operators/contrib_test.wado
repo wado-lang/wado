@@ -1,7 +1,7 @@
 //! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
 //! not match yet is a `#[TODO]` test, so the run lists where the two part.
 
-use { agrees_on_cpu } from "../operator_case.wado";
+use { CUBIC_TOLERANCE, agrees_on_cpu } from "../operator_case.wado";
 use cases from "./cases/contrib.wado";
 
 test "SkipLayerNormalization standardizes the sum of its input, skip and bias" {
@@ -118,4 +118,93 @@ test "EngramGate gates a value by how its keys meet its queries" {
     agrees_on_cpu::<cases::EngramGateNormedCase>();
     agrees_on_cpu::<cases::EngramGateDefaultEpsilonCase>();
     agrees_on_cpu::<cases::EngramGateHalfCase>();
+}
+
+test "HyperConnectionPreMix sums the streams its mix weighs" {
+    agrees_on_cpu::<cases::PreMixDefaultsCase>();
+    agrees_on_cpu::<cases::PreMixColumnCase>();
+    agrees_on_cpu::<cases::PreMixByElementCase>();
+    agrees_on_cpu::<cases::PreMixFlatCase>();
+    agrees_on_cpu::<cases::PreMixFlatByElementCase>();
+    agrees_on_cpu::<cases::PreMixFlatGroupedCase>();
+    agrees_on_cpu::<cases::PreMixHalfCase>();
+}
+
+test "HyperConnectionPostMix adds a block's output to the streams it mixes" {
+    agrees_on_cpu::<cases::PostMixCase>();
+    agrees_on_cpu::<cases::PostMixColumnCase>();
+    agrees_on_cpu::<cases::PostMixFlatCase>();
+    agrees_on_cpu::<cases::PostMixHalfCase>();
+}
+
+test "onnxruntime's GridSample and CropAndResize sample an image" {
+    agrees_on_cpu::<cases::ContribGridSampleCase>();
+    agrees_on_cpu::<cases::ContribGridSampleNearestCase>();
+    agrees_on_cpu::<cases::ContribGridSampleCubicCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::CropAndResizeCase>();
+    agrees_on_cpu::<cases::CropAndResizeOneCase>();
+    agrees_on_cpu::<cases::CropAndResizeNearestCase>();
+}
+
+test "a crop of a whole image ends on its last element" {
+    // onnxruntime multiplies a rounded step by 18, 1.1e-6 off.
+    agrees_on_cpu::<cases::CropAndResizeWholeCase>(2e-6);
+}
+
+test "onnxruntime's GatherND and Pad read as the default domain's do" {
+    agrees_on_cpu::<cases::ContribGatherNDCase>();
+    agrees_on_cpu::<cases::ContribPadCase>();
+    agrees_on_cpu::<cases::ContribPadValueCase>();
+    agrees_on_cpu::<cases::ContribPadReflectCase>();
+}
+
+test "CDist measures each pair of rows" {
+    agrees_on_cpu::<cases::CDistCase>();
+    agrees_on_cpu::<cases::CDistEuclideanCase>();
+    agrees_on_cpu::<cases::CDistSquaredCase>();
+}
+
+test "MaxpoolWithMask reads the elements its mask keeps" {
+    agrees_on_cpu::<cases::MaskedPoolCase>();
+    agrees_on_cpu::<cases::MaskedPoolGapsCase>();
+    agrees_on_cpu::<cases::MaskedPoolMaskedCase>();
+    agrees_on_cpu::<cases::MaskedPoolPaddedCase>();
+}
+
+test "WordConvEmbedding embeds words of differing lengths" {
+    agrees_on_cpu::<cases::WordConvCase>();
+    agrees_on_cpu::<cases::WordConvGapCase>();
+    agrees_on_cpu::<cases::WordConvShortCase>();
+}
+
+test "Inverse exchanges rows for the greatest pivot" {
+    agrees_on_cpu::<cases::InverseCase>();
+    agrees_on_cpu::<cases::InverseBatchCase>();
+    agrees_on_cpu::<cases::InverseOfOneCase>();
+}
+
+test "EmbedLayerNormalization sums the embeddings it normalizes" {
+    agrees_on_cpu::<cases::EmbedLayerNormCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormAllCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormDefaultEpsilonCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormHalfCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormMaskCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormNoMaskCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormSumCase>();
+}
+
+test "ConvTransposeWithDynamicPads reads its pads from an operand" {
+    agrees_on_cpu::<cases::DynamicPadsAloneCase>();
+    agrees_on_cpu::<cases::DynamicPadsCase>();
+    agrees_on_cpu::<cases::DynamicPadsValidCase>();
+}
+
+test "ExpandDims, onnxruntime's Range and UnfoldTensor lay elements out" {
+    agrees_on_cpu::<cases::ExpandDimsCase>();
+    agrees_on_cpu::<cases::ExpandDimsLastCase>();
+    agrees_on_cpu::<cases::ContribRangeCase>();
+    agrees_on_cpu::<cases::ContribRangeDefaultDeltaCase>();
+    agrees_on_cpu::<cases::ContribRangeBackCase>();
+    agrees_on_cpu::<cases::UnfoldTensorCase>();
+    agrees_on_cpu::<cases::UnfoldTensorStepCase>();
 }
