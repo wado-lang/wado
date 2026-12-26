@@ -486,6 +486,8 @@ Only the declaration is waived, not the capability. A listed effect the host pro
 
 It is for what must work from any function: output, which `log_stdout` (`#[ambient(Stdout)]`) and `log_stderr` (`#[ambient(Stderr)]`) write, and effects no caller can tell apart from none, such as the seed `HashMap::new` reads. Whether a call whose result goes unused runs is [unspecified](./spec-overview.md#behavior-classes), so its output may never appear.
 
+`log_stdout`, `log_stderr` and the message of a panic or a failed `assert` go to the host past every installed [handler](#handlers), those of `Stdout`, `Stderr` and `Stream<u8>` included.
+
 <!-- {"fixture":"spec_effects_ambient.wado"} -->
 
 ```wado
