@@ -7703,9 +7703,9 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftQLinearAveragePool,
         since: 1,
         attributes: [
-            AttributeForm { name: "auto_pad", kind: AttributeKind::String },
-            AttributeForm { name: "ceil_mode", kind: AttributeKind::Int },
-            AttributeForm { name: "channels_last", kind: AttributeKind::Int },
+            AttributeForm { name: "auto_pad", kind: AttributeKind::String, default: Option::Some(["NOTSET"]) },
+            AttributeForm { name: "ceil_mode", kind: AttributeKind::Int, default: Option::Some(["0"]) },
+            AttributeForm { name: "channels_last", kind: AttributeKind::Int, default: Option::Some(["0"]) },
             AttributeForm { name: "count_include_pad", kind: AttributeKind::Int, default: Option::Some(["0"]) },
             AttributeForm { name: "kernel_shape", kind: AttributeKind::Ints },
             AttributeForm { name: "pads", kind: AttributeKind::Ints },
@@ -7742,7 +7742,7 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftQLinearGlobalAveragePool,
         since: 1,
         attributes: [
-            AttributeForm { name: "channels_last", kind: AttributeKind::Int },
+            AttributeForm { name: "channels_last", kind: AttributeKind::Int, default: Option::Some(["0"]) },
         ],
         inputs: [5, 5],
         outputs: [1, 1],
@@ -7782,7 +7782,7 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftQLinearSoftmax,
         since: 1,
         attributes: [
-            AttributeForm { name: "axis", kind: AttributeKind::Int },
+            AttributeForm { name: "axis", kind: AttributeKind::Int, default: Option::Some(["-1"]) },
             AttributeForm { name: "opset", kind: AttributeKind::Int },
         ],
         inputs: [5, 5],

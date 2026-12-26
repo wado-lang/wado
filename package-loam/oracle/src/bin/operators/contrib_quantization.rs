@@ -1,9 +1,9 @@
 //! The cases of the operators over bytes that onnxruntime defines beyond ONNX.
 
-use loam_oracle::model::{Attr, BOOL, FLOAT, INT8, INT32, INT64, UINT8};
+use loam_oracle::model::{Attr, BOOL, FLOAT, INT8, INT32, INT64, UINT8, node};
 
 use super::quantization::{below_half, byte, bytes, over, scale};
-use super::{Oracle, Spec, T, count, f, float, floats, i, integers, ints};
+use super::{Oracle, Spec, T, count, f, float, floats, i, integers, ints, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     linear(add);
@@ -15,6 +15,8 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     products(add);
     gemms(add);
     convolutions(add);
+    softmaxes(add);
+    pools(add);
 }
 
 /// `quantization::over` for one operand fed to onnxruntime's own `op`.
@@ -248,6 +250,120 @@ fn convolutions(add: &mut impl FnMut(&str, Spec)) {
         "ContribQLinearConvChannelsLast",
         of(&[1, 5, 4, 2], &[pads, ("channels_last", i(1))]),
     );
+}
+
+/// `op` over uint8s of `dims`, from one scale and zero point to `to` and
+/// another.
+fn over_reals(op: &str, dims: &[i64], to: f64, attrs: &[(&str, Attr)]) -> Spec {
+    let inits = [
+        ("SA", scale(0.0307)),
+        ("ZA", byte(UINT8, 113)),
+        ("SY", scale(to)),
+        ("ZY", byte(UINT8, 18)),
+    ];
+    run(op, bytes(UINT8, dims), &inits, attrs, INT64)
+}
+
+/// `case`, of `over_reals`, held to what the documentation says it is: `op` over
+/// the reals its bytes stand for, quantized.
+fn by_floats(mut case: Spec, op: &str, attrs: &[(&str, Attr)]) -> Spec {
+    case.oracle = Some(Oracle {
+        nodes: Some(vec![
+            node("Cast", &["A"], &["CA"], &[to(UINT8)]),
+            node("DequantizeLinear", &["CA", "SA", "ZA"], &["X"], &[]),
+            node(op, &["X"], &["M"], attrs),
+            node("QuantizeLinear", &["M", "SY", "ZY"], &["R"], &[]),
+            node("Cast", &["R"], &["Y"], &[to(INT64)]),
+        ]),
+        ..Oracle::default()
+    });
+    case
+}
+
+fn softmaxes(add: &mut impl FnMut(&str, Spec)) {
+    let of = |to: f64, attrs: &[(&str, Attr)]| over_reals("QLinearSoftmax", &[2, 3, 4], to, attrs);
+    let whole = 1.0 / 256.0;
+    for (name, axis, opset) in [("", -1, 13), ("Inner", 1, 13), ("Coerced", 1, 12)] {
+        add(
+            &format!("QLinearSoftmax{name}"),
+            of(whole, &[("axis", i(axis)), ("opset", i(opset))]),
+        );
+    }
+    for opset in [12, 13] {
+        add(
+            &format!("QLinearSoftmaxDefaultAxis{opset}"),
+            of(whole, &[("opset", i(opset))]),
+        );
+    }
+    // onnxruntime multiplies by the output scale's inverse rounded to an integer,
+    // so it gives 1 less for the greatest elements by this scale.
+    let axis = ("axis", i(-1));
+    add(
+        "QLinearSoftmaxScaled",
+        by_floats(
+            of(0.0047, &[axis.clone(), ("opset", i(13))]),
+            "Softmax",
+            &[axis],
+        ),
+    );
+}
+
+fn pools(add: &mut impl FnMut(&str, Spec)) {
+    let window = [
+        ("kernel_shape", ints(&[3, 2])),
+        ("strides", ints(&[2, 1])),
+        ("pads", ints(&[1, 0, 1, 1])),
+    ];
+    let mean = |dims: &[i64], more: &[(&str, Attr)]| {
+        let attrs = [&window, more].concat();
+        over_reals("QLinearAveragePool", dims, 0.0213, &attrs)
+    };
+    let last = [("channels_last", i(1))];
+    add("QLinearAveragePool", mean(&[1, 2, 5, 4], &[]));
+    let counted = [("count_include_pad", i(1)), ("ceil_mode", i(1))];
+    for (name, attr) in [("Counted", 0), ("Ceil", 1)] {
+        add(
+            &format!("QLinearAveragePool{name}"),
+            mean(&[1, 2, 6, 4], &counted[attr..=attr]),
+        );
+    }
+    // With both, onnxruntime also counts what `ceil_mode` takes a window past
+    // the padding, which its float `AveragePool` does not.
+    add(
+        "QLinearAveragePoolCountedCeil",
+        by_floats(
+            mean(&[1, 2, 6, 4], &counted),
+            "AveragePool",
+            &[&window[..], &counted].concat(),
+        ),
+    );
+    add("QLinearAveragePoolChannelsLast", mean(&[1, 5, 4, 2], &last));
+    let global = |dims: &[i64], attrs: &[(&str, Attr)]| {
+        over_reals("QLinearGlobalAveragePool", dims, 0.0113, attrs)
+    };
+    add("QLinearGlobalAveragePool", global(&[2, 3, 5, 4], &[]));
+    add(
+        "QLinearGlobalAveragePoolChannelsLast",
+        global(&[2, 5, 4, 3], &last),
+    );
+    for (name, axes, keepdims) in [("", vec![1, -1], 1), ("Dropped", vec![0], 0)] {
+        let attrs = [("axes", ints(&axes)), ("keepdims", i(keepdims))];
+        // onnxruntime runs no `QLinearReduceMean`.
+        let case = over_reals("QLinearReduceMean", &[2, 3, 4], 0.0213, &attrs);
+        add(
+            &format!("QLinearReduceMean{name}"),
+            by_floats(case, "ReduceMean", &attrs),
+        );
+    }
+    for ty in [UINT8, INT8] {
+        let name = if ty == INT8 {
+            "NhwcMaxPoolI8"
+        } else {
+            "NhwcMaxPool"
+        };
+        let x = bytes(ty, &[1, 5, 4, 2]);
+        add(name, run("NhwcMaxPool", x, &[], &window, INT64));
+    }
 }
 
 fn joined(add: &mut impl FnMut(&str, Spec)) {

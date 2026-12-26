@@ -48,6 +48,7 @@ use loam_oracle::model::{
 };
 use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
+use ort::session::builder::GraphOptimizationLevel;
 use ort::value::{DynValue, Tensor, TensorElementType};
 
 /// A graph input or initializer: its element type, its dims, and its elements,
@@ -3812,9 +3813,17 @@ fn model(name: &str, spec: &Spec, nodes: &[Node], inits: &Named, opset: i64, out
     )
 }
 
-/// What onnxruntime computes for `Y` from the model `bytes` over `feeds`.
-fn run(environment: &Environment, bytes: &[u8], feeds: Vec<(String, DynValue)>) -> Values {
+/// What onnxruntime computes for `Y` from the model `bytes` over `feeds`, once it
+/// has optimized the graph to `level`.
+fn run(
+    environment: &Environment,
+    level: GraphOptimizationLevel,
+    bytes: &[u8],
+    feeds: Vec<(String, DynValue)>,
+) -> Values {
     let mut session = single_threaded(environment)
+        .with_optimization_level(level)
+        .expect("onnxruntime must take the level")
         .commit_from_memory(bytes)
         .expect("onnxruntime must load the case");
     let outputs = session.run(feeds).expect("onnxruntime must run the case");
@@ -3877,9 +3886,10 @@ fn write_case(environment: &Environment, files: &mut Generated, name: &str, c: &
             oracle.opset.unwrap_or(c.opset),
             oracle.out.unwrap_or(c.out),
         );
-        run(environment, &bytes, feeds)
+        // Optimized, the graph may become the operator it stands in for.
+        run(environment, GraphOptimizationLevel::Disable, &bytes, feeds)
     } else {
-        run(environment, &written, feeds)
+        run(environment, GraphOptimizationLevel::All, &written, feeds)
     };
     write_line(&mut lines, "output", c.out, &y.dims, &y.data);
     files.write(&format!("{name}.txt"), lines);

@@ -1,9 +1,11 @@
 //! onnxruntime's operators over bytes that stand for reals: each dequantizes its
 //! operands, computes in f32, and quantizes the result.
 
+use { Attr } from "../graph.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { dequantized, quantized_like, scaled_product } from "./quantization.wado";
+use { channels_last, spatial_axes, window_means } from "./window.wado";
 
 /// `QLinearAdd`, "C = (A_scale * (A - A_zero_point) + B_scale * (B -
 /// B_zero_point))/C_scale + C_zero_point".
@@ -35,6 +37,58 @@ internal fn q_linear_activation(decomposed: &mut Decomposed, body: &mut Function
         _::ComMicrosoftQLinearLeakyRelu => body.leaky_relu(&x, decomposed.float_attr("alpha")?),
         _ => unreachable(),
     };
+    body.output(quantized_like(decomposed, body, &y, 3, 0)?, &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `QLinearSoftmax`: `Softmax` as the version of it that `opset` names reads
+/// `axis`: that one axis from opset 13 on, and before it "the dimension coerced
+/// to NxD Matrix".
+internal fn q_linear_softmax(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.computes_in(ElementKind::F32);
+    let x = dequantized(decomposed, body, 0)?;
+    let rank = decomposed.extents_of(0)?.len();
+    let axis = decomposed.axis_attr("axis", rank)?;
+    let last = [int_holder("axis", -1)] as List<Attr>;
+    let y = if decomposed.int_attr("opset")? < 13 && axis < rank - 1 {
+        let rows = body.node(_::Flatten, [x], [int_holder("axis", axis as i64)]);
+        body.shaped(&body.node(_::Softmax, [rows], last), [body.extents(&x, 0, null)]);
+    } else {
+        body.moved(&body.node(_::Softmax, [body.moved(&x, rank, axis, rank - 1)], last), rank, rank - 1, axis);
+    };
+    body.output(quantized_like(decomposed, body, &y, 3, 0)?, &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `QLinearAveragePool`, "Dequantize(Input) -> AveragePool on fp32 data ->
+/// Quantize(output)", and `QLinearGlobalAveragePool`, "equivalent to AveragePool
+/// with kernel size equal to the spatial dimension of input tensor". The
+/// channels of either may be last.
+internal fn q_linear_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let last = channels_last(decomposed)?;
+    let spatial = spatial_axes(decomposed)?;
+    body.computes_in(ElementKind::F32);
+    let given = dequantized(decomposed, body, 0)?;
+    let x = if last { body.moved(&given, spatial + 2, spatial + 1, 1) } else { given };
+    let y = if decomposed.node.op matches { _::ComMicrosoftQLinearGlobalAveragePool } {
+        body.binary(_::ReduceMean, &x, &body.axes_from(2, &x));
+    } else {
+        let counted = decomposed.int_attr("count_include_pad")? != 0;
+        let past = decomposed.int_attr("ceil_mode")? != 0;
+        window_means(decomposed, body, &x, counted, past)?;
+    };
+    let pooled = if last { body.moved(&y, spatial + 2, 1, spatial + 1) } else { y };
+    body.output(quantized_like(decomposed, body, &pooled, 3, 0)?, &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `QLinearReduceMean`, "Dequantize(Input) -> ReduceMean on fp32 data ->
+/// Quantize(output)".
+internal fn q_linear_reduce_mean(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.computes_in(ElementKind::F32);
+    let x = dequantized(decomposed, body, 0)?;
+    let axes = body.ints(decomposed.ints_attr("axes")?);
+    let y = body.node(_::ReduceMean, [x, axes], [int_holder("keepdims", decomposed.int_attr("keepdims")?)]);
     body.output(quantized_like(decomposed, body, &y, 3, 0)?, &decomposed.node);
     return Result::Ok(());
 }

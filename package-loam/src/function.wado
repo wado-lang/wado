@@ -66,7 +66,16 @@ use {
     skip_layer_normalization,
     skip_rms_normalization,
 } from "./function/normalization.wado";
-use { q_linear_activation, q_linear_add, q_linear_concat, q_linear_mul, q_linear_where } from "./function/qlinear.wado";
+use {
+    q_linear_activation,
+    q_linear_add,
+    q_linear_concat,
+    q_linear_mul,
+    q_linear_pool,
+    q_linear_reduce_mean,
+    q_linear_softmax,
+    q_linear_where,
+} from "./function/qlinear.wado";
 use { dequantize_linear, dynamic_quantize_linear, quantize_linear } from "./function/quantization.wado";
 use {
     arg_extreme,
@@ -88,6 +97,7 @@ use {
     deform_conv,
     lp_pool,
     max_unpool,
+    nhwc_max_pool,
 } from "./function/window.wado";
 use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
@@ -300,6 +310,11 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftMatMulIntegerToFloat, needed: 4, stretched: [], write: mat_mul_integer_to_float },
     Function { op: _::ComMicrosoftDynamicQuantizeMatMul, needed: 3, stretched: [], write: dynamic_quantize_mat_mul },
     Function { op: _::ComMicrosoftQGemm, needed: 6, stretched: [], write: q_gemm },
+    Function { op: _::ComMicrosoftQLinearSoftmax, needed: 2, stretched: [], write: q_linear_softmax },
+    Function { op: _::ComMicrosoftQLinearAveragePool, needed: 2, stretched: [], write: q_linear_pool },
+    Function { op: _::ComMicrosoftQLinearGlobalAveragePool, needed: 5, stretched: [], write: q_linear_pool },
+    Function { op: _::ComMicrosoftQLinearReduceMean, needed: 2, stretched: [], write: q_linear_reduce_mean },
+    Function { op: _::ComMicrosoftNhwcMaxPool, needed: 1, stretched: [], write: nhwc_max_pool },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
