@@ -1,12 +1,13 @@
 //! The cases of the operators over bytes that onnxruntime defines beyond ONNX.
 
-use loam_oracle::model::{Attr, BOOL, FLOAT, INT8, INT64, UINT8};
+use loam_oracle::model::{Attr, BOOL, FLOAT, INT8, INT32, INT64, UINT8};
 
 use super::quantization::{byte, bytes, over, scale};
 use super::{Oracle, Spec, T, f, float, floats, i, integers};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     linear(add);
+    whole(add);
     binary(add);
     activations(add);
     choices(add);
@@ -51,6 +52,19 @@ fn linear(add: &mut impl FnMut(&str, Spec)) {
             ),
         );
     }
+}
+
+fn whole(add: &mut impl FnMut(&str, Spec)) {
+    add(
+        "ContribDequantizeLinearI32",
+        run(
+            "DequantizeLinear",
+            integers(INT32, &[3], &[110, -7, 5]),
+            &[("S", scale(0.3)), ("Z", byte(INT32, 10))],
+            &[],
+            FLOAT,
+        ),
+    );
 }
 
 fn binary(add: &mut impl FnMut(&str, Spec)) {

@@ -1,6 +1,7 @@
 //! The functions of linear quantization: a real value held as an integer, read
 //! through a scale and a zero point.
 
+use { OnnxOp } from "../onnx_op.wado";
 use { Poly, owe } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
@@ -47,19 +48,22 @@ internal fn dequantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBo
     let node = decomposed.node;
     let to = real_element(decomposed, "output_dtype")?;
     let from = element_of(decomposed, 0)?;
-    // "In the case of dequantizing `int32`, there's no zero point (zero point is
-    // supposed to be 0)."
     let whole = from matches { _::I32 };
     if !whole {
         byte_of(decomposed, 0)?;
     }
+    // ONNX's: "In the case of dequantizing `int32`, there's no zero point (zero
+    // point is supposed to be 0)." onnxruntime's own subtracts one.
+    let moves = node.has_operand(2) && !(whole && node.op == OnnxOp::DequantizeLinear);
     body.computes_in(ElementKind::F32);
     let placed = Placed::of(decomposed)?;
     let scale = placed.parameter(decomposed, body, 1)?;
-    let mut x = body.cast(node.inputs[0]);
-    if !whole && node.has_operand(2) {
+    let mut x = if whole { node.inputs[0] } else { body.cast(node.inputs[0]) };
+    if moves {
         zero_point_checked(decomposed, 0, 2)?;
-        x = body.binary(_::Sub, &x, &body.cast(placed.parameter(decomposed, body, 2)?));
+        let zero = placed.parameter(decomposed, body, 2)?;
+        // An int32's difference is exact only in int32.
+        x = body.binary(_::Sub, &x, &if whole { zero } else { body.cast(zero) });
     }
     body.output(body.binary(_::Mul, &body.cast_to(x, to), &body.cast_to(scale, to)), &node);
     return Result::Ok(());

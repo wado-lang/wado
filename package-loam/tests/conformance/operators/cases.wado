@@ -16962,6 +16962,38 @@ impl OperatorCase for ContribDequantizeLinearAxisCase {
     }
 }
 
+use ContribDequantizeLinearI32Graph from "./ContribDequantizeLinearI32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribDequantizeLinearI32Case {
+}
+
+impl OperatorCase for ContribDequantizeLinearI32Case {
+    fn oracle() -> String {
+        return #include_str("./ContribDequantizeLinearI32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribDequantizeLinearI32Graph::Model::new(ContribDequantizeLinearI32Graph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribDequantizeLinearI32Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribDequantizeLinearI32Graph::Params::embedded(cpu);
+        let output = ContribDequantizeLinearI32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use QLinearAddGraph from "./QLinearAdd.onnx"
     with {
         type: "onnx",
