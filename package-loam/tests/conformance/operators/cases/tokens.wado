@@ -1249,3 +1249,35 @@ impl OperatorCase for QEmbedLayerNormNoMaskCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use QEmbedLayerNormDefaultEpsilonGraph from "../QEmbedLayerNormDefaultEpsilon.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QEmbedLayerNormDefaultEpsilonCase {
+}
+
+impl OperatorCase for QEmbedLayerNormDefaultEpsilonCase {
+    fn oracle() -> String {
+        return #include_str("../QEmbedLayerNormDefaultEpsilon.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QEmbedLayerNormDefaultEpsilonGraph::Model::new(
+            QEmbedLayerNormDefaultEpsilonGraph::Params::embedded(backend),
+        );
+        return Computed::floats(QEmbedLayerNormDefaultEpsilonGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QEmbedLayerNormDefaultEpsilonGraph::Params::embedded(cpu);
+        let output = QEmbedLayerNormDefaultEpsilonGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

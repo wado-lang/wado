@@ -1221,6 +1221,7 @@ test "an operator filling by position stops the build over operands it does not 
         ["CenterCropPad <axes = [2]> (X, Shape5)", "axis 2 is outside rank 2"],
         ["OneHot <axis = 2> (I, Four, OffOn)", "axis 2 is outside rank 2"],
         ["OneHot(I, D, OffOn)", "computed at run time"],
+        ["OneHot(I, Four, V)", "axis 0 of V must be 2, and it is not"],
         ["Trilu(V)", "V has rank 1, which holds no matrix"],
         ["EyeLike(Z)", "operand 0 has rank 3 and the operator reads rank 2"],
         ["EyeLike <dtype = 8> (X)", "dtype 8 is not an element type Loam holds"],
@@ -1867,6 +1868,13 @@ test "a Resize of an image the run sizes scales its extents or takes another's" 
         y_axes(`<ir_version: 7, opset_import: ["" : 9]> ${resizing(`Upsample (X, S)`)}`).unwrap(),
     ];
     assert shapes == ["X0=1,C=C,Y2=2 * H,Y3=floor(W / 2)", "X0=1,C=C,Y2=P,Y3=Q", "X0=1,C=C,Y2=2 * H,Y3=floor(W / 2)"], `${shapes:?}`;
+}
+
+test "a Resize crops by a start and an end for each axis" {
+    let crop = refused(
+        `<ir_version: 8, opset_import: ["" : 22]> g (float[2, 4] X, float[3] R) => (float[2, 4] Y) <int64[2] Z = {2, 4}> { Y = Resize <coordinate_transformation_mode = "tf_crop_and_resize"> (X, R, "", Z) }`,
+    );
+    assert crop == "Y = Resize: axis 0 of R must be 4, and it is not", crop;
 }
 
 test "a Resize reads the scales an Identity hands it" {
@@ -3003,6 +3011,20 @@ test "an n-gram hash refuses tables and histories that do not fit" {
     assert past == "Y = com.microsoft.NGramHashMapping: axis 1 of P must be 2, and it is not", past;
     let batch = hashed("max_ngram_size = 3, n_head_per_ngram = 2", 4, "1, 2");
     assert batch == "Y = com.microsoft.NGramHashMapping: axis 0 of P must be axis 0 of I, and it is not", batch;
+    let short = refused(
+        "g (int64[2, 5] I, int64[2] M, int64[4] V) => (int64[?, ?, ?] Y) { Y = com.microsoft.NGramHashMapping <max_ngram_size = 3, n_head_per_ngram = 2, pad_id = 0> (I, M, V) }",
+    );
+    assert short == "Y = com.microsoft.NGramHashMapping: axis 0 of M must be at least 3, and it is not", short;
+}
+
+test "a packed n-gram hash without a history takes as many requests as the run gives" {
+    let hashed = |results: String, given: String| y_axes(
+        `g (int64[T] I, int64[3] M, int64[4] V, int32[R] C, int32[T] S) => (int64[?, ?] Y) { Y, ${results} = com.microsoft.VarlenNGramHashMapping <max_ngram_size = 3, n_head_per_ngram = 2, pad_id = 0> (I, M, V, C${given}) }`,
+    );
+    let alone = hashed("P", "");
+    assert alone == Result::Ok("Y0=T,Y1=4"), `${alone:?}`;
+    let segmented = hashed("P, Q", `, "", "", "", S`);
+    assert segmented == Result::Ok("Y0=T,Y1=4"), `${segmented:?}`;
 }
 
 test "a packed n-gram hash refuses states and segments it cannot follow" {
@@ -3034,6 +3056,10 @@ test "an operator over a layout of cublasLt keeps it" {
         "g (int8[2, 3] X, float S, float[3] G, float T) => (int8[2, 3] Y) { Y = com.microsoft.QOrderedLayerNormalization <axis = -1, epsilon = 0.1, order_X = 0> (X, S, G, \"\", T) }",
     );
     assert normalized == "Y = com.microsoft.QOrderedLayerNormalization: order_X is 0, and Loam normalizes rows, 1", normalized;
+    let scaled = refused(
+        "g (int8[2, 3] X, float S, float[4, 2, 3] G, float T) => (int8[?, ?] Y) { Y = com.microsoft.QOrderedLayerNormalization <axis = -1, epsilon = 0.1> (X, S, G, \"\", T) }",
+    );
+    assert scaled == "Y = com.microsoft.QOrderedLayerNormalization: operand 2 has rank 3 and the operator reads rank 2", scaled;
 }
 
 test "RestorePadding has as many places as tokens" {

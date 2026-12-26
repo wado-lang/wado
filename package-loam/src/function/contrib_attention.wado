@@ -321,8 +321,7 @@ fn apart(decomposed: &mut Decomposed, body: &mut FunctionBody, count: i64, at: O
         let last = decomposed.known_extent(2, 2)?;
         let biased = node.has_operand(at.projection);
         if biased {
-            decomposed.ranked(at.projection, 1)?;
-            decomposed.extent_is([at.projection, 0], &Poly::constant(2 * hidden + last))?;
+            decomposed.lists(at.projection, 2 * hidden + last)?;
         }
         let mut start = 0 as i64;
         let mut heads: List<Heads> = [];

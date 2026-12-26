@@ -3,7 +3,7 @@
 
 use { ElementKind } from "../runtime/tensor.wado";
 use { OnnxOp } from "../onnx_op.wado";
-use { Poly, owe } from "../poly.wado";
+use { Poly } from "../poly.wado";
 use { axis_indices } from "../fold.wado";
 use { Node } from "../graph.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
@@ -210,10 +210,7 @@ internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     } else {
         [held, whole];
     };
-    let slack = held.try_sub(&length).ok_or(`${site}: ${held} - ${length} leaves i64`)?;
-    owe(&mut decomposed.owed, &site, &slack, `a frame of ${length} must be at most as long as ${signal}`).map_err(
-        &|reason| `${site}: ${reason}`,
-    )?;
+    decomposed.at_most(&length, &held, `a frame of ${length} must be at most as long as ${signal}`)?;
 
     body.computes_in(ElementKind::F32);
     let n = Length { list, known: length.as_constant() };

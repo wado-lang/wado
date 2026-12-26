@@ -237,11 +237,14 @@ fn quantized_embeddings(add: &mut impl FnMut(&str, Spec)) {
     };
     let row = |values: &[i64]| integers(UINT8, &[4], values);
     let all = ["J", "T", "ST", "ZT", "K"];
-    for (name, optional, checked) in [
-        ("", &[][..], 0),
-        ("All", &all[..], 0),
-        ("Mask", &all[..], 1),
-        ("NoMask", &[], 1),
+    let given = [("epsilon", f(1e-5))];
+    // The last one's tables are so small that the epsilon decides the deviation.
+    for (name, optional, checked, attrs, unit) in [
+        ("", &[][..], 0, &given[..], 1.0),
+        ("All", &all[..], 0, &given[..], 1.0),
+        ("Mask", &all[..], 1, &given[..], 1.0),
+        ("NoMask", &[], 1, &given[..], 1.0),
+        ("DefaultEpsilon", &[], 0, &[], 1e-6),
     ] {
         let inits = [
             ("J", integers(INT32, &[2, 3], &[0, 1, 1, 0, 0, 1])),
@@ -251,9 +254,9 @@ fn quantized_embeddings(add: &mut impl FnMut(&str, Spec)) {
             ("G", row(&[128, 200, 90, 255])),
             ("B", row(&[3, 140, 99, 120])),
             ("K", integers(INT32, &[2, 3], &[1, 1, 0, 1, 1, 1])),
-            ("SW", scale(0.03)),
-            ("SP", scale(0.02)),
-            ("ST", scale(0.05)),
+            ("SW", scale(0.03 * unit)),
+            ("SP", scale(0.02 * unit)),
+            ("ST", scale(0.05 * unit)),
             ("SG", scale(0.01)),
             ("SB", scale(0.04)),
             ("ZW", byte(UINT8, 120)),
@@ -278,7 +281,7 @@ fn quantized_embeddings(add: &mut impl FnMut(&str, Spec)) {
                 "com.microsoft.QEmbedLayerNormalization",
                 &operands,
                 &outputs,
-                &[("epsilon", f(1e-5))],
+                attrs,
             ),
             node("Cast", &["R"], &["Y"], &[to(FLOAT)]),
         ];

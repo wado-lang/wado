@@ -73,11 +73,17 @@ impl Hashing {
         let resets = decomposed.int_attr("reset_on_eos")? != 0;
         for let index of [2, past + 1] as List<i32> {
             if node.has_operand(index) {
-                decomposed.ranked(index, 1)?;
-                decomposed.extent_is([index, 0], &Poly::constant((longest - 1) * heads))?;
+                decomposed.lists(index, (longest - 1) * heads)?;
             }
         }
+        // "shape at least (max_ngram_size)".
         decomposed.ranked(1, 1)?;
+        let multipliers = decomposed.extents_of(1)?[0].poly();
+        decomposed.at_most(
+            &Poly::constant(longest),
+            &multipliers,
+            `axis 0 of ${node.inputs[1]} must be at least ${longest}`,
+        )?;
         body.computes_in(ElementKind::I64);
         let end = if node.has_operand(past + 2) {
             Option::Some(body.cast(single(decomposed, body, past + 2)?));
@@ -98,22 +104,15 @@ impl Hashing {
         });
     }
 
-    /// What operand `index` gives of each of `rows` before this call, or `absent`
-    /// where the node leaves it out.
-    fn history(
-        &self,
-        decomposed: &mut Decomposed,
-        body: &mut FunctionBody,
-        index: i32,
-        rows: &String,
-        absent: &String,
-    ) -> Result<String, String> {
+    /// What operand `index` gives of each sequence before this call, a row each,
+    /// where the node has it.
+    fn given(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32) -> Result<Option<String>, String> {
         if !decomposed.node.has_operand(index) {
-            return Result::Ok(body.binary(_::Expand, absent, &body.joined([*rows, body.ints([self.before])])));
+            return Result::Ok(null);
         }
         decomposed.ranked(index, 2)?;
         decomposed.extent_is([index, 1], &Poly::constant(self.before))?;
-        return Result::Ok(body.cast(decomposed.node.inputs[index]));
+        return Result::Ok(Option::Some(body.cast(decomposed.node.inputs[index])));
     }
 
     /// The hash of each head of each token, along a last axis, as the function's
@@ -170,7 +169,10 @@ internal fn ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut FunctionB
     }
     let hashing = Hashing::of(decomposed, body, 3)?;
     let before = hashing.before;
-    let rows = body.extents(&node.inputs[0], 0, Option::Some(1));
+    let history_shape = body.joined([
+        body.extents(&node.inputs[0], 0, Option::Some(1)),
+        body.ints([before]),
+    ]);
     let after = |body: &mut FunctionBody, history: String, x: String| {
         return body.node(_::Concat, [history, x], [int_holder("axis", 1)]);
     };
@@ -181,7 +183,11 @@ internal fn ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut FunctionB
         }
         return back;
     };
-    let history = hashing.history(decomposed, body, 3, &rows, &hashing.missing)?;
+    let history = if let Some(p) = hashing.given(decomposed, body, 3)? {
+        p;
+    } else {
+        body.binary(_::Expand, &hashing.missing, &history_shape);
+    };
     let ids = after(body, history, body.cast(node.inputs[0]));
     if node.has_output(1) {
         let trailing = body.sliced(&ids, 1, -before, i64::MAX);
@@ -194,11 +200,21 @@ internal fn ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut FunctionB
     if node.has_operand(6) {
         decomposed.shaped_as(6, 0)?;
         let own = body.cast(node.inputs[6]);
-        let first = body.binary(_::Expand, &body.sliced(&own, 1, 0, 1), &body.joined([rows, body.ints([before])]));
+        let first = body.binary(_::Expand, &body.sliced(&own, 1, 0, 1), &history_shape);
         segments = Option::Some(shifted(body, &after(body, first, own)));
     }
     hashing.hashed(&node, body, shifted(body, &ids), segments);
     return Result::Ok(());
+}
+
+/// What the requests of a packed tensor hold before their first tokens.
+variant History {
+    /// A row of each request's `before` elements.
+    Given(String),
+    /// One element at every place.
+    Alike(String),
+    /// The request's own first element.
+    First,
 }
 
 /// Tokens of several requests, one request after another.
@@ -210,14 +226,21 @@ struct Packed {
 }
 
 impl Packed {
-    /// What `x` holds at `positions` of the packed tokens, or `history`, the
-    /// `before` elements of each request before its first, where a position is
-    /// before the request's start.
-    fn read(&self, body: &mut FunctionBody, x: &String, history: &String, before: i64, positions: &String) -> String {
-        let own = body.binary(_::Gather, x, &body.held_within(positions, &body.extent(x, 0)));
-        let length = body.whole(before);
-        let past = body.binary(_::Add, &body.binary(_::Sub, positions, &self.start), &length);
-        let earlier = body.gathered_at(history, [self.request, body.held_within(&past, &length)], []);
+    /// What `x` holds at `positions` of the packed tokens, or `history`, at most
+    /// `before` elements back, where a position is before the request's start.
+    fn read(&self, body: &mut FunctionBody, x: &String, history: &History, before: i64, positions: &String) -> String {
+        let extent = body.extent(x, 0);
+        let own = body.binary(_::Gather, x, &body.held_within(positions, &extent));
+        let earlier = match history {
+            Given(table) => {
+                let length = body.whole(before);
+                let past = body.binary(_::Add, &body.binary(_::Sub, positions, &self.start), &length);
+                body.gathered_at(table, [self.request, body.held_within(&past, &length)], []);
+            },
+            Alike(element) => *element,
+            // A request without tokens may start past the last one.
+            _::First => body.binary(_::Gather, x, &body.held_within(&self.start, &extent)),
+        };
         return body.node(_::Where, [body.binary(_::Less, positions, &self.start), earlier, own], []);
     }
 }
@@ -253,14 +276,13 @@ internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut Fu
         body.sliced(&bounds, 0, 0, -1),
         body.sliced(&bounds, 0, 1, i64::MAX),
     ];
-    let rows = body.unary(_::Shape, &ends);
     let column = body.ints([1]);
     let positions = body.counted_to(0, &body.unary(_::Shape, &node.inputs[0]));
     let passed = body.binary(_::GreaterOrEqual, &body.binary(_::Unsqueeze, &positions, &column), &ends);
     let request = body.reduced_away(_::ReduceSum, &body.cast(passed), [1]);
     let of_tokens = Packed { request, start: body.binary(_::Gather, &starts, &request) };
     let of_requests = Packed {
-        request: body.binary(_::Unsqueeze, &body.counted_to(0, &rows), &column),
+        request: body.binary(_::Unsqueeze, &body.counted_to(0, &body.unary(_::Shape, &ends)), &column),
         start: body.binary(_::Unsqueeze, &starts, &column),
     };
     let last = body.binary(
@@ -268,7 +290,7 @@ internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut Fu
         &body.binary(_::Unsqueeze, &ends, &column),
         &body.counted_to(-before, &body.ints([0])),
     );
-    let shifted = |body: &mut FunctionBody, x: &String, history: &String| {
+    let shifted = |body: &mut FunctionBody, x: &String, history: &History| {
         let mut back: List<String> = [];
         for let by of 0..=before {
             back.push(of_tokens.read(body, x, history, before, &body.binary(_::Sub, &positions, &body.whole(by))));
@@ -276,7 +298,11 @@ internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut Fu
         return back;
     };
     let ids = body.cast(node.inputs[0]);
-    let history = hashing.history(decomposed, body, 4, &rows, &hashing.missing)?;
+    let history = if let Some(p) = hashing.given(decomposed, body, 4)? {
+        History::Given(p);
+    } else {
+        History::Alike(hashing.missing);
+    };
     if node.has_output(1) {
         let trailing = of_requests.read(body, &ids, &history, before, &last);
         body.output_to(_::CastLike, [trailing, node.inputs[0]], node.outputs[1]);
@@ -285,8 +311,11 @@ internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut Fu
     if node.has_operand(7) {
         decomposed.shaped_as(7, 0)?;
         let own = body.cast(node.inputs[7]);
-        let first = body.binary(_::Unsqueeze, &body.binary(_::Gather, &own, &starts), &column);
-        let past = hashing.history(decomposed, body, 8, &rows, &first)?;
+        let past = if let Some(q) = hashing.given(decomposed, body, 8)? {
+            History::Given(q);
+        } else {
+            History::First;
+        };
         if node.has_output(2) {
             let trailing = of_requests.read(body, &own, &past, before, &last);
             body.output_to(_::CastLike, [trailing, node.inputs[7]], node.outputs[2]);

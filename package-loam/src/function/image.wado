@@ -54,14 +54,16 @@ internal fn resize(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let extrapolated = decomposed.float_attr("extrapolation_value")?;
     let policy = decomposed.string_attr("keep_aspect_ratio_policy")?;
     let crops = placement == "tf_crop_and_resize";
+    if crops {
+        // "[start1, ..., startN, end1, ..., endN], where N is the rank of X or
+        // the length of axes".
+        decomposed.lists(1, 2 * axes.len() as i64)?;
+    }
 
     let scales: List<f32> = if decomposed.node.has_operand(2) { decomposed.floats_of(2)? } else { [] };
     let resized = if !scales.is_empty() {
         let kept = if crops {
             let roi = decomposed.floats_of(1)?;
-            if roi.len() != 2 * axes.len() {
-                return Result::Err(`${site}: roi holds ${roi.len()} values for ${axes.len()} axes`);
-            }
             Option::Some((0..<axes.len()).into_iter().map(|k| roi[axes.len() + k] - roi[k]).collect::<List<f32>>());
         } else {
             null;

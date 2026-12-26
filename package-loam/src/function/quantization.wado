@@ -167,8 +167,7 @@ internal fn single(decomposed: &mut Decomposed, body: &mut FunctionBody, index: 
     if decomposed.extents_of(index)?.is_empty() {
         return Result::Ok(name);
     }
-    decomposed.ranked(index, 1)?;
-    decomposed.extent_is([index, 0], &Poly::constant(1))?;
+    decomposed.lists(index, 1)?;
     return Result::Ok(body.binary(_::Squeeze, &name, &body.ints([0])));
 }
 

@@ -298,6 +298,7 @@ internal fn one_hot(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
     let node = decomposed.node;
     let given = decomposed.extents_of(0)?.len() + 1;
     let axis = decomposed.axis_attr("axis", given)?;
+    decomposed.lists(2, 2)?;
     let depth = body.listed(node.inputs[1]);
     let indices = body.binary(
         _::Unsqueeze,
