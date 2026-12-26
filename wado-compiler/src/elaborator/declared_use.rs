@@ -82,6 +82,7 @@ impl Fill<'_> {
             trait_: TraitRef::new(bound.trait_.decl, args),
             site: bound.site,
             written: bound.written.clone(),
+            unread: bound.unread.clone(),
             members,
         })
     }

@@ -33,6 +33,7 @@ use crate::trait_solver::{
 };
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
+use super::scope::ScopedBound;
 use super::trait_env::{BlanketReceiver, ImplHeader, ImplTargetKey, TraitDeclHeader};
 use super::trait_query::{OnBoundTrait, primitive_has_operator};
 use super::tysys::TypeSystem;
@@ -2360,15 +2361,6 @@ impl SolverBridge {
         let mut env = Env::default();
         let mut unstated = Vec::new();
         for (position, binder) in binders.into_iter().enumerate() {
-            // A family parameter also carries what its declaration bounds it
-            // by, which an impl writing it need not restate.
-            let declared = ctx
-                .trait_ctx
-                .resolved_bounds
-                .get(&binder.type_id)
-                .into_iter()
-                .flatten()
-                .map(&state);
             // A closure bound names no trait: it is what the function type the
             // parameter stands for is known to be. One the lowering cannot say
             // leaves the question unsaid, as a trait bound does.
@@ -2385,27 +2377,25 @@ impl SolverBridge {
                     },
                 );
             env.param_fn_bounds.push(fn_bound);
-            let scoped = (binder.bounds.iter())
-                .filter(|scoped| scoped.bound.names_a_trait())
-                .map(|scoped| {
-                    if let Some(bound) = &scoped.resolved {
-                        return state(bound);
-                    }
-                    // It names no declared trait, which is reported where it
-                    // is written.
+            let scoped = (binder.bounds.iter()).map(|scoped| match scoped {
+                ScopedBound::Resolved(bound) => state(bound),
+                // It names no declared trait, which is reported where it is
+                // written.
+                ScopedBound::Written(_) => {
                     assert!(
-                        tysys.resolutions.bound_decl(&scoped.bound).is_none(),
+                        scoped.trait_decl(&tysys.resolutions).is_none(),
                         "a frame asks once its bounds are resolved"
                     );
                     Err(Unsaid::Failed)
-                });
+                }
+            });
             let mut ids = Vec::new();
             if !binder.is_affine
                 && let Some(copyable) = self.program.copyable
             {
                 ids.push(ParamBound::bare(copyable));
             }
-            for stated in declared.chain(scoped) {
+            for stated in scoped {
                 match stated {
                     Ok(bound) => ids.push(bound),
                     Err(unsaid) => unstated.push((position as u32, unsaid)),

@@ -8002,33 +8002,37 @@ pub struct DeclaredBound {
     pub site: AstId,
     /// The trait as the bound spells it, for messages.
     pub written: String,
+    /// The trait and its arguments as the bound spells them, for messages,
+    /// where an argument names no type to print: one being read right now
+    /// (`T: Conv<T::Out>`), or refused itself.
+    pub unread: Option<String>,
     pub members: Vec<DeclaredMember<TypeId, Self>>,
 }
 
 impl DeclaredBound {
+    /// Every type the bound writes.
+    #[must_use]
+    pub fn written_types(&self) -> Vec<TypeId> {
+        let mut written = Vec::new();
+        let _ = self.map_types(&mut |ty| {
+            written.push(ty);
+            ty
+        });
+        written
+    }
+
     /// Whether a type the bound writes names a parameter `slots` fills.
     #[must_use]
     pub fn reads(&self, table: &TypeTable, slots: &TypeArgMap) -> bool {
-        let mut reads = false;
-        let _ = self.map_types(&mut |ty| {
-            reads |= table
-                .type_params_in(ty)
-                .iter()
-                .any(|id| slots.contains_key(id));
-            ty
-        });
-        reads
+        (self.written_types().into_iter())
+            .flat_map(|ty| table.type_params_in(ty))
+            .any(|id| slots.contains_key(&id))
     }
 
     /// Whether each type the bound writes names one.
     #[must_use]
     pub fn names_types(&self, table: &TypeTable) -> bool {
-        let mut named = true;
-        let _ = self.map_types(&mut |ty| {
-            named &= !table.names_no_type(ty);
-            ty
-        });
-        named
+        (self.written_types().into_iter()).all(|ty| !table.names_no_type(ty))
     }
 
     /// The same bound saying only what its members at `kept` say.
@@ -8042,6 +8046,7 @@ impl DeclaredBound {
             trait_: self.trait_.clone(),
             site: self.site,
             written: self.written.clone(),
+            unread: self.unread.clone(),
             members,
         }
     }
@@ -8126,6 +8131,7 @@ impl DeclaredBound {
             trait_: TraitRef::new(self.trait_.decl, args),
             site: self.site,
             written: self.written.clone(),
+            unread: self.unread.clone(),
             members,
         }
     }

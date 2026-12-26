@@ -1207,7 +1207,7 @@ impl TypeSystem {
         ctx.trait_ctx
             .bounds(&table, BoundsOf::Type(self_type))
             .iter()
-            .filter_map(|bound| self.resolutions.bound_decl(&bound.bound))
+            .filter_map(|bound| bound.trait_decl(&self.resolutions))
             .any(|bounding| {
                 bounding == self_trait
                     || self

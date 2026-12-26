@@ -7,7 +7,7 @@ use crate::module_source::ModuleSource;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
-use super::scope::{BinderInScope, ScopedBound};
+use super::scope::BinderInScope;
 use super::trait_env;
 use super::type_resolution::slot_type_ids;
 use super::types::{
@@ -240,7 +240,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // Set up method-level type parameters so that `V::Output`-style
                     // associated type projections can be resolved in the return type.
                     let mut method_scope = scope.enter_inherited_type_param_scope();
-                    let self_binding = method_scope.self_binding();
                     let method_def = method_scope.tysys.def_at(method.id);
                     for (idx, param) in (0..).zip(RealTypeParams::borrowed(&method.type_params)) {
                         let type_id = method_scope
@@ -253,10 +252,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                                 idx,
                                 param.is_pack,
                             );
+                        let bounds = method_scope.scoped_bounds(param);
                         method_scope.bind_param(
                             &param.name,
                             BinderInScope::declared(idx, type_id, param),
-                            ScopedBound::pin_declared(param, self_binding),
+                            bounds,
                         );
                     }
                     let ((), held) = method_scope.holding_bounds(Elaborator::resolve_frame_bounds);

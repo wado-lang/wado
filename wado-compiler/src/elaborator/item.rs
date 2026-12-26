@@ -25,7 +25,9 @@ use crate::type_table::{DeclaredBound, DeclaredParam, TypeTable};
 use super::held_mut_ref::Holder;
 use super::infer_hole::InferHoleTable;
 use super::pending_selection::Undecided;
-use super::scope::{BinderInScope, Scope, ScopedBound, TraitContext, TypeParamScope, param_decl};
+use super::scope::{
+    BinderInScope, BoundsOf, Scope, ScopedBound, TraitContext, TypeParamScope, param_decl,
+};
 use super::sem::BodyKey;
 use super::sig::{DeclSig, MethodSig, call_type, own_effect_params};
 use super::trait_query::SelfBinding;
@@ -484,7 +486,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
                 TirTypeParam {
                     name: p.name.clone(),
                     is_pack: p.is_pack,
-                    bounds: p.bounds.iter().map(|b| b.name.clone()).collect(),
+                    bounds: p.bounds.iter().map(ast::TraitBound::written_name).collect(),
                     default: p.default.as_ref().map(|ty| self.resolve_type(ty)),
                     id,
                     projected: false,
@@ -497,7 +499,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         self.saved()
             .bounds_named(name)
             .iter()
-            .map(|b| b.name.clone())
+            .map(ScopedBound::written_name)
             .collect()
     }
 
@@ -1167,7 +1169,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 assoc_name: assoc.to_string(),
                 frame,
                 params: e.family_params(owning_trait, assoc),
-                param_bounds: e.family_param_bounds(owning_trait, assoc, &decl.type_params),
+                param_bounds: e.family_param_bounds(&decl.type_params),
                 bounds: e.resolve_bounds(&decl.bounds),
             }
         })
@@ -1203,7 +1205,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let mut clean = e.enter_inherited_type_param_scope();
             clean.annotate_ctx.trait_ctx = TraitContext::default();
             let (mut scope, self_param) =
-                clean.enter_trait_frame(trait_id, &header.name, header.span, &header.type_params);
+                clean.enter_trait_frame(trait_id, &header.name, &header.type_params);
             let known = scope
                 .tysys
                 .type_table
@@ -1243,24 +1245,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         })
     }
 
-    /// The bounds each of `written`, the parameters of `owning_trait`'s
-    /// associated type `assoc` in scope here, declares. Each parameter carries
-    /// its bounds once they are read, so a later one's may project a sibling
-    /// family whose parameter it owes them.
+    /// The bounds each of `written`, the parameters of an associated type in
+    /// scope here ([`Self::with_assoc_params`]), declares.
     pub(super) fn family_param_bounds(
         &mut self,
-        owning_trait: DefId,
-        assoc: &str,
         written: &[ast::GenericParam],
     ) -> Vec<Vec<DeclaredBound>> {
-        let params = self.family_params(owning_trait, assoc);
-        let mut out = Vec::with_capacity(written.len());
-        for (param, &id) in written.iter().zip(&params) {
-            let bounds = self.resolve_bounds(&param.bounds);
-            self.give_resolved_bounds(id, bounds.clone());
-            out.push(bounds);
-        }
-        out
+        (written.iter())
+            .filter_map(|param| {
+                let binder = (self.annotate_ctx.trait_ctx).binder_declared_by(param.id)?;
+                let of = BoundsOf::Binder(binder.key());
+                Some(self.frame_bounds_as_written(of))
+            })
+            .collect()
     }
 
     /// Each of `bounds` naming a trait, resolved in this frame.
@@ -1452,7 +1449,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         name: table.param_name(id).to_string(),
                         is_pack: table.is_type_pack(binder.type_id),
                         bounds: (binder.bounds.iter())
-                            .map(|scoped| scoped.bound.name.clone())
+                            .map(|scoped| scoped.written_name())
                             .collect(),
                         default: None,
                         id,
@@ -1477,7 +1474,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// The parameters of the frame `default_ast` reads: those `read` mentions,
-    /// those it spells, and, from each one reached, those its bounds spell. A
+    /// those it spells, and, from each one reached, those its bounds name. A
     /// trait's `Self` is an implementor at the trait's own parameters, so
     /// reaching it reaches them all. Its holder is generic over these alone.
     fn default_reach(&self, default_ast: &ast::Expr, read: &[TypeId]) -> IndexSet<TypeParamId> {
@@ -1500,11 +1497,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 else {
                     continue;
                 };
-                let mut bound_ids = ast::IdCollector::default();
                 for bound in &binder.bounds {
-                    bound_ids.visit_trait_bounds(std::slice::from_ref(&bound.bound));
+                    if let ScopedBound::Resolved(bound) = bound {
+                        pending.extend(bound.written_types());
+                    }
                 }
-                pending.extend(self.spelled_binders(&bound_ids.ids));
                 if let Some(SelfBinding {
                     type_id,
                     declaring_trait: Some(owner),
@@ -2126,21 +2123,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         &mut self,
         trait_decl: &ast::TraitDecl,
     ) -> (TypeParamScope<'_, 'a, H>, TypeId) {
-        self.enter_trait_frame(
-            trait_decl.id,
-            &trait_decl.name,
-            trait_decl.span,
-            &trait_decl.type_params,
-        )
+        self.enter_trait_frame(trait_decl.id, &trait_decl.name, &trait_decl.type_params)
     }
 
     /// [`Self::enter_trait_scope`] for the trait the node `id` declares, named
-    /// `name` at `span` with `type_params`.
+    /// `name` with `type_params`.
     fn enter_trait_frame(
         &mut self,
         id: AstId,
         name: &str,
-        span: Span,
         type_params: &[ast::GenericParam],
     ) -> (TypeParamScope<'_, 'a, H>, TypeId) {
         let mut scope = self.enter_inherited_type_param_scope();
@@ -2175,30 +2166,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 )
             })
             .collect();
-        let own_bound = ScopedBound {
-            resolved: Some(DeclaredBound {
-                trait_: TraitRef::new(trait_def, own),
-                site: id,
-                written: name.to_string(),
-                members: Vec::new(),
-            }),
-            ..ScopedBound::new(
-                ast::TraitBound {
-                    // The trait's own declaration node, which the resolution
-                    // walk answers for; a fresh id nothing resolved would not.
-                    id,
-                    namespace: None,
-                    name: name.to_string(),
-                    name_span: span,
-                    type_args: Vec::new(),
-                    assoc_types: Vec::new(),
-                    assoc_bounds: Vec::new(),
-                    span,
-                    fn_signature: None,
-                    resolved: None,
-                },
-                Some(declaring),
-            )
+        let own_bound = DeclaredBound {
+            trait_: TraitRef::new(trait_def, own),
+            site: id,
+            written: name.to_string(),
+            unread: None,
+            members: Vec::new(),
         };
         scope.bind_param(
             "Self",
@@ -2206,8 +2179,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 is_affine,
                 ..BinderInScope::undeclared(0, self_slot)
             },
-            vec![own_bound],
+            Vec::new(),
         );
+        let trait_ctx = &mut scope.annotate_ctx.trait_ctx;
+        trait_ctx.set_bounds(self_slot, vec![own_bound]);
         scope.register_generic_params(trait_def, type_params, 1);
         (scope, self_slot)
     }
@@ -2338,8 +2313,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .trait_env
             .decl_header_of(&trait_decl)
             .expect("a trait supplying a body is declared");
-        let (name, span, type_params) =
-            (header.name.clone(), header.span, header.type_params.clone());
+        let (name, type_params) = (header.name.clone(), header.type_params.clone());
         let sig = self
             .tysys
             .trait_sig_of(&trait_decl)
@@ -2351,7 +2325,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let trait_id = self.tysys.resolutions.defs().ast_id(trait_decl);
         let return_type = sig.written_return(&self.tysys.type_table);
         let (effects, type_params) = {
-            let (mut scope, _) = self.enter_trait_frame(trait_id, &name, span, &type_params);
+            let (mut scope, _) = self.enter_trait_frame(trait_id, &name, &type_params);
             let method = scope.tysys.def_at(func.id);
             scope.register_generic_params(method, &func.type_params, 0);
             scope.sem.decls.clear_fn_local_items();

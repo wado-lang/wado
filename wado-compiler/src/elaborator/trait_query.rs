@@ -22,7 +22,7 @@ use super::infer_hole::{
 };
 use super::method_lookup::ImplParamSlots;
 use super::scope::{
-    BinderInScope, BoundsOf, FamilySite, ParamRef, Scope, ScopedBound, trait_params_from_impl,
+    BinderInScope, BoundsOf, FamilySite, ParamRef, Scope, WrittenBound, trait_params_from_impl,
 };
 use super::sem::decls::{Owed, OwedBounds, PendingBounds};
 use super::sig::HeaderFill;
@@ -439,7 +439,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     &decl.name,
                     &binding.type_params,
                     None,
-                    |e| e.family_param_bounds(owning_trait, &decl.name, &binding.type_params),
+                    |e| e.family_param_bounds(&binding.type_params),
                 );
                 (declared.iter().zip(&written)).all(|(d, w)| DeclaredBound::all_same(d, w))
             });
@@ -730,7 +730,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // checked against the trait's.
             let binder = BinderInScope::declared(index, id, impl_param);
             scope.bind_param(&impl_param.name, binder, Vec::new());
-            scope.give_resolved_bounds(id, bounds);
+            scope.annotate_ctx.trait_ctx.set_bounds(id, bounds);
         }
         let site = BoundSite {
             self_binding,
@@ -2430,13 +2430,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// [`Self::check_trait_ref_arg_bounds`] on the type its parameter binds.
     /// Every parameter is bound first, since a bound may name one declared
     /// after its own.
-    pub(super) fn check_bound_trait_args(&mut self, bounds: Vec<(ScopedBound, TypeId)>) {
+    pub(super) fn check_bound_trait_args(&mut self, bounds: Vec<(WrittenBound, TypeId)>) {
         for (bound, subject) in bounds {
-            if self.trait_decl_of(&bound).is_none() {
+            if self.trait_decl_of(&bound.bound).is_none() {
                 continue;
             }
             self.owe_bounds(OwedBounds {
-                span: bound.span,
+                span: bound.bound.span,
                 owed: Owed::BoundArgs {
                     bound: Box::new(bound),
                     subject,
@@ -2676,7 +2676,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             Owed::BoundArgs { bound, subject } => {
                 let TraitRef { decl, args } = self
-                    .resolved_bound(*bound)
+                    .reread_bound(&bound)
                     .expect("only a bound naming a trait is owed")
                     .trait_;
                 self.check_trait_ref_arg_bounds(decl, &args, subject, span);
