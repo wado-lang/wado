@@ -103,6 +103,8 @@ beside the roadmap and holds no item up.
      the mean and the inverse deviation training reads.
    - `FusedConv`, `FusedGemm` and `FusedMatMulActivation`, only through `Relu`,
      `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
+   - `MatMulIntegerToFloat`, without a scale for each column of its first
+     operand.
    - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
      weights packed in blocks, routed by an unscaled softmax: without another
      activation or routing, separate gate weights or router weights, a sparse
@@ -112,9 +114,8 @@ beside the roadmap and holds no item up.
    `docs/ContribOperators.md` to onnxruntime in each form it documents. The
    first are the ones onnxruntime's transformer optimizer and its generative
    models' builder write: `Attention`, `MultiHeadAttention`,
-   `EmbedLayerNormalization`, `RotaryEmbedding` (a rotation of part of each
-   head by `rotary_embedding_dim` and one by position ids among the cases) and
-   `DynamicQuantizeMatMul`.
+   `EmbedLayerNormalization` and `RotaryEmbedding` (a rotation of part of each
+   head by `rotary_embedding_dim` and one by position ids among the cases).
 7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and
    `ConstantOfShape` read their bounds or their shape at build time, so one the
