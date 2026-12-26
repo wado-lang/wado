@@ -357,6 +357,19 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.QMoE", "swiglu_limit_after_activation", "0"],
     // "It is infinite when limit is not provided."
     ["com.microsoft.QMoE", "swiglu_limit", "inf"],
+    // "1 if the input and output are in the NHWC layout ... Defaults to 1."
+    ["com.microsoft.GroupNorm", "channels_last", "1"],
+    ["com.microsoft.SkipGroupNorm", "channels_last", "1"],
+    // "With `up` supplied and the default `limit` and `activation_beta`, it
+    // equals the ONNX SwiGLU operator", which neither clamps nor adds, and
+    // rounds once. `RouterGateUpProj` "equals MatMul + Split + SwiGLU", and
+    // "Only 'swiglu' is defined" of its activations.
+    ["com.microsoft.SwiGLU", "limit", "0"],
+    ["com.microsoft.SwiGLU", "activation_beta", "0"],
+    ["com.microsoft.SwiGLU", "round_activation", "0"],
+    ["com.microsoft.RouterGateUpProj", "limit", "0"],
+    ["com.microsoft.RouterGateUpProj", "activation_beta", "0"],
+    ["com.microsoft.RouterGateUpProj", "activation", "swiglu"],
     // Unstated: the features these switch on are off where they are absent,
     // as every case leaving them absent runs.
     ["com.microsoft.Attention", "past_present_share_buffer", "0"],

@@ -1,0 +1,140 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/gate.wado";
+
+test "ScaledSiLU scales by its operand or by alpha" {
+    agrees_on_cpu::<cases::ScaledSiLUCase>();
+    agrees_on_cpu::<cases::ScaledSiLUDefaultAlphaCase>();
+    agrees_on_cpu::<cases::ScaledSiLUGivenCase>();
+    agrees_on_cpu::<cases::ScaledSiLUHalfCase>();
+}
+
+test "GatedAdd takes a gate or projects one" {
+    agrees_on_cpu::<cases::GatedAddCase>();
+    agrees_on_cpu::<cases::GatedAddHalfCase>();
+    agrees_on_cpu::<cases::GatedAddProjectedCase>();
+}
+
+test "LinearAttentionGate gives a decay and a rate" {
+    agrees_on_cpu::<cases::LinearAttentionGateCase>();
+    agrees_on_cpu::<cases::LinearAttentionGateBetaCase>();
+    agrees_on_cpu::<cases::LinearAttentionGateHalfCase>();
+}
+
+test "BranchwiseRMSNorm takes its branches grouped or flat, and a scale of either" {
+    agrees_on_cpu::<cases::BranchwiseRMSNormDefaultCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormByBranchCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormByElementCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormFlatCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormFlatByBranchCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormFlatByElementCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormHalfCase>();
+}
+
+test "GatedRMSNorm normalizes each group its scale is as long as" {
+    agrees_on_cpu::<cases::GatedRMSNorm_siluCase>();
+    agrees_on_cpu::<cases::GatedRMSNorm_swishCase>();
+    agrees_on_cpu::<cases::GatedRMSNorm_sigmoidCase>();
+    agrees_on_cpu::<cases::GatedRMSNormDefaultsCase>();
+    agrees_on_cpu::<cases::GatedRMSNormHalfCase>();
+}
+
+test "EngramGate gates a value by how its keys meet its queries" {
+    agrees_on_cpu::<cases::EngramGateCase>();
+    agrees_on_cpu::<cases::EngramGateNormedCase>();
+    agrees_on_cpu::<cases::EngramGateDefaultEpsilonCase>();
+    agrees_on_cpu::<cases::EngramGateHalfCase>();
+}
+
+test "HyperConnectionPreMix sums the streams its mix weighs" {
+    agrees_on_cpu::<cases::PreMixDefaultsCase>();
+    agrees_on_cpu::<cases::PreMixColumnCase>();
+    agrees_on_cpu::<cases::PreMixByElementCase>();
+    agrees_on_cpu::<cases::PreMixFlatCase>();
+    agrees_on_cpu::<cases::PreMixFlatByElementCase>();
+    agrees_on_cpu::<cases::PreMixFlatGroupedCase>();
+    agrees_on_cpu::<cases::PreMixHalfCase>();
+}
+
+test "HyperConnectionPostMix adds a block's output to the streams it mixes" {
+    agrees_on_cpu::<cases::PostMixCase>();
+    agrees_on_cpu::<cases::PostMixColumnCase>();
+    agrees_on_cpu::<cases::PostMixFlatCase>();
+    agrees_on_cpu::<cases::PostMixHalfCase>();
+}
+
+test "AttentionResidual mixes sources by attention" {
+    agrees_on_cpu::<cases::AttentionResidualCase>();
+    agrees_on_cpu::<cases::AttentionResidualRawCase>();
+}
+
+test "AttentionResidual mixes sources by fixed weights" {
+    agrees_on_cpu::<cases::AttentionResidualFixedCase>();
+    agrees_on_cpu::<cases::AttentionResidualNormedCase>();
+    agrees_on_cpu::<cases::AttentionResidualNormedOnceCase>();
+    agrees_on_cpu::<cases::AttentionResidualNormedEachCase>();
+}
+
+test "GatedRelativePositionBias gates a bias by the queries" {
+    agrees_on_cpu::<cases::GatedRelativePositionBiasCase>();
+    agrees_on_cpu::<cases::GatedRelativePositionBiasHalfCase>();
+}
+
+test "BiasAdd, BiasSplitGelu and GemmFastGelu add a bias first" {
+    agrees_on_cpu::<cases::BiasAddCase>();
+    agrees_on_cpu::<cases::BiasAddHalfCase>();
+    agrees_on_cpu::<cases::BiasSplitGeluCase>();
+    agrees_on_cpu::<cases::BiasSplitGeluHalfCase>();
+    agrees_on_cpu::<cases::GemmFastGeluCase>();
+    agrees_on_cpu::<cases::GemmFastGeluHalfCase>();
+}
+
+test "onnxruntime's fused dropouts drop nothing in inference" {
+    agrees_on_cpu::<cases::BiasDropoutCase>();
+    agrees_on_cpu::<cases::BiasDropoutMaskCase>();
+    agrees_on_cpu::<cases::BitmaskBiasDropoutCase>();
+    agrees_on_cpu::<cases::BitmaskDropoutCase>();
+}
+
+test "BiasSoftmax broadcasts its bias before or inside the axes" {
+    agrees_on_cpu::<cases::BiasSoftmaxCase>();
+    agrees_on_cpu::<cases::BiasSoftmaxHalfCase>();
+    agrees_on_cpu::<cases::BiasSoftmaxInnerCase>();
+    agrees_on_cpu::<cases::BiasSoftmaxInnerHalfCase>();
+    agrees_on_cpu::<cases::BiasSoftmaxWideCase>();
+    agrees_on_cpu::<cases::BiasSoftmaxWideHalfCase>();
+}
+
+test "onnxruntime's SwiGLU clamps and shifts its halves" {
+    agrees_on_cpu::<cases::ContribSwiGLUCase>();
+    agrees_on_cpu::<cases::ContribSwiGLUHalfCase>();
+    agrees_on_cpu::<cases::ContribSwiGLUHalvesCase>();
+    agrees_on_cpu::<cases::ContribSwiGLUHalvesHalfCase>();
+    agrees_on_cpu::<cases::ContribSwiGLURoundedCase>();
+    agrees_on_cpu::<cases::ContribSwiGLUDefaultsCase>();
+}
+
+test "RouterGateUpProj splits one product into a router and a SwiGLU" {
+    agrees_on_cpu::<cases::RouterGateUpProjCase>();
+    agrees_on_cpu::<cases::RouterGateUpProjHalfCase>();
+    agrees_on_cpu::<cases::RouterGateUpProjRouterCase>();
+    agrees_on_cpu::<cases::RouterGateUpProjRouterHalfCase>();
+}
+
+test "onnxruntime's GroupNorm normalizes groups of channels" {
+    agrees_on_cpu::<cases::GroupNormCase>();
+    agrees_on_cpu::<cases::GroupNormHalfCase>();
+    agrees_on_cpu::<cases::GroupNormFirstCase>();
+    agrees_on_cpu::<cases::GroupNormFirstHalfCase>();
+}
+
+test "SkipGroupNorm normalizes the sum of its input, skip and bias" {
+    agrees_on_cpu::<cases::SkipGroupNormCase>();
+    agrees_on_cpu::<cases::SkipGroupNormSpreadCase>();
+    agrees_on_cpu::<cases::SkipGroupNormEachCase>();
+    agrees_on_cpu::<cases::SkipGroupNormFirstCase>();
+    agrees_on_cpu::<cases::SkipGroupNormSumCase>();
+}

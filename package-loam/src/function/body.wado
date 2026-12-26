@@ -396,6 +396,32 @@ impl FunctionBody {
         return self.binary(_::Mul, x, &self.unary(_::Sigmoid, x));
     }
 
+    /// `x * sigmoid(alpha * x)`.
+    internal fn swish(&mut self, x: &String, alpha: f32) -> String {
+        let inner = self.binary(_::Mul, x, &self.constant(alpha));
+        return self.binary(_::Mul, x, &self.unary(_::Sigmoid, &inner));
+    }
+
+    /// `0.5 * x * (1 + erf(x / sqrt(2)))`.
+    internal fn gelu(&mut self, x: &String) -> String {
+        let inner = self.unary(_::Erf, &self.binary(_::Mul, x, &self.constant(f32::sqrt(0.5))));
+        return self.half_opened(x, &inner);
+    }
+
+    /// `0.5 * x * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x^3)))`.
+    internal fn fast_gelu(&mut self, x: &String) -> String {
+        let cube = self.binary(_::Mul, &self.binary(_::Mul, x, x), x);
+        let widened = self.binary(_::Add, x, &self.binary(_::Mul, &cube, &self.constant(0.044715)));
+        let inner = self.unary(_::Tanh, &self.binary(_::Mul, &widened, &self.constant(f32::sqrt(2.0 / f32::PI))));
+        return self.half_opened(x, &inner);
+    }
+
+    /// `0.5 * x * (1 + inner)`.
+    fn half_opened(&mut self, x: &String, inner: &String) -> String {
+        let half = self.binary(_::Mul, x, &self.constant(0.5));
+        return self.binary(_::Mul, &half, &self.binary(_::Add, inner, &self.constant(1.0)));
+    }
+
     /// `ln(exp(x) + 1)`, as `max(x, 0) + ln(exp(-|x|) + 1)`: the same value,
     /// whose `exp` stays finite where `exp(x)` would overflow to infinity.
     internal fn softplus(&mut self, x: &String) -> String {
@@ -786,6 +812,17 @@ impl FunctionBody {
     /// `x` with its last axis split into two of `extents`, each a list of one.
     internal fn row_split(&mut self, x: &String, extents: [String, String]) -> String {
         return self.shaped(x, [self.extents(x, 0, Option::Some(-1)), extents.0, extents.1]);
+    }
+
+    /// The two halves of the last axis of `x`, an even one.
+    internal fn halved(&mut self, x: &String) -> [String, String] {
+        let two = self.ints([2]);
+        let halves = self.row_split(x, [two, self.share_of_row(x, &two)]);
+        let mut half = |which: i64| self.node(_::Gather, [halves, self.whole(which)], [int_holder("axis", -2)]);
+        return [
+            half(0),
+            half(1),
+        ];
     }
 
     /// 1 where `x > 0`, -1 where `x < 0`, and 0 elsewhere.

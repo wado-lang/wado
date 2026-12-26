@@ -122,6 +122,8 @@ beside the roadmap and holds no item up.
    - `CausalConvWithState`, only over one axis: without the attributes of its
      extended path, or more than one state in its window over a sequence whose
      length only the run knows.
+   - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
+     inference, and the last two without their mask, which packs its bits.
 
    Of `RelativePositionBias`, the documentation leaves open which bucket a
    distance falls in, and onnxruntime computes it on CUDA alone, where the
