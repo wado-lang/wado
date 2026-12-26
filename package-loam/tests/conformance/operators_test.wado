@@ -2720,6 +2720,33 @@ test "onnxruntime's RotaryEmbedding reads its positions before its tables" {
     agrees_on_cpu::<cases::ContribRotaryHalfCase>();
 }
 
+test "onnxruntime's GridSample and CropAndResize sample an image" {
+    agrees_on_cpu::<cases::ContribGridSampleCase>();
+    agrees_on_cpu::<cases::ContribGridSampleNearestCase>();
+    agrees_on_cpu::<cases::ContribGridSampleCubicCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::CropAndResizeCase>();
+    agrees_on_cpu::<cases::CropAndResizeOneCase>();
+    agrees_on_cpu::<cases::CropAndResizeNearestCase>();
+}
+
+test "onnxruntime's GatherND and Pad read as the default domain's do" {
+    agrees_on_cpu::<cases::ContribGatherNDCase>();
+    agrees_on_cpu::<cases::ContribPadCase>();
+    agrees_on_cpu::<cases::ContribPadValueCase>();
+    agrees_on_cpu::<cases::ContribPadReflectCase>();
+}
+
+test "CDist measures each pair of rows" {
+    agrees_on_cpu::<cases::CDistCase>();
+    agrees_on_cpu::<cases::CDistEuclideanCase>();
+    agrees_on_cpu::<cases::CDistSquaredCase>();
+}
+
+test "ConvTransposeWithDynamicPads reads its pads from an operand" {
+    agrees_on_cpu::<cases::DynamicPadsAloneCase>();
+    agrees_on_cpu::<cases::DynamicPadsCase>();
+}
+
 test "ExpandDims, onnxruntime's Range and UnfoldTensor lay elements out" {
     agrees_on_cpu::<cases::ExpandDimsCase>();
     agrees_on_cpu::<cases::ExpandDimsLastCase>();

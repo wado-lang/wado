@@ -101,6 +101,77 @@ internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     return Result::Ok(());
 }
 
+/// onnxruntime's `CropAndResize`: each region of `rois`, "[y1, x1, y2, x2]" with
+/// 1 the last element of an axis, "resized (with bilinear or nearest neighbor
+/// interpolation) to a fixed size = [crop_height, crop_width]", "corner
+/// aligned". A sample outside the image is `extrapolation_value`.
+internal fn crop_and_resize(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let [given, rois] = [node.inputs[0], node.inputs[1]];
+    regions(decomposed, 4)?;
+    decomposed.ranked(2, 1)?;
+    decomposed.fitted([2, 0], [1, 0], _::Equal)?;
+    let counts = decomposed.numbers_of(3)?;
+    if counts.len() != 2 || counts[0] <= 0 || counts[1] <= 0 {
+        return Result::Err(`${site}: crop_size ${counts:?} is no positive height and width`);
+    }
+    let smooth = match decomposed.string_attr("mode")? {
+        "bilinear" => true,
+        "nearest" => false,
+        other => {
+            return Result::Err(`${site}: mode ${other} is neither bilinear nor nearest`);
+        },
+    };
+    body.computes_in(ElementKind::F32);
+    let corners = body.cast(rois);
+    let mut read: List<Place> = [];
+    let mut within: List<String> = [];
+    for let [i, count] of counts.into_iter().enumerate() {
+        let length = body.extent(&given, i + 2);
+        let last = body.cast(body.binary(_::Sub, &length, &body.whole(1)));
+        let mut side = |at: i32| {
+            let corner = body.node(_::Gather, [corners, body.ints([at as i64])], [int_holder("axis", 1)]);
+            return body.binary(_::Mul, &corner, &last);
+        };
+        let [start, end] = [
+            side(i),
+            side(i + 2),
+        ];
+        let x = if count > 1 {
+            let step = body.binary(_::Div, &body.binary(_::Sub, &end, &start), &body.constant((count - 1) as f32));
+            let along = body.binary(_::Mul, &positions(body, &body.ints([count])), &step);
+            body.binary(_::Add, &start, &along);
+        } else {
+            body.binary(_::Mul, &body.binary(_::Add, &start, &end), &body.constant(0.5));
+        };
+        // `[regions, rows, columns]`, of which each side varies along one.
+        let x = body.binary(_::Unsqueeze, &x, &body.ints([2 - i as i64]));
+        within.push(body.binary(
+            _::And,
+            &body.binary(_::LessOrEqual, &body.constant(0.0), &x),
+            &body.binary(_::LessOrEqual, &x, &last),
+        ));
+        let [at, weight]: [String, Option<String>] = if smooth {
+            let tapped = taps(body, &x, &Kernel::Linear, 1.0);
+            [tapped.at, Option::Some(tapped.weight)];
+        } else {
+            // onnxruntime reads the later of two elements as near.
+            let above = body.binary(_::Add, &x, &body.constant(0.5));
+            [body.cast_to(body.unary(_::Floor, &above), ElementKind::I64), null];
+        };
+        read.push(Place { at: body.held_within(&at, &length), inside: null, weight });
+    }
+    let image = body.moved(&body.cast(given), 4, 1, 3);
+    let batch = body.followed(&body.cast_to(node.inputs[2], ElementKind::I64), &body.ints([3]));
+    let samples = sampled(body, &image, [batch], 3, read);
+    let inside = body.binary(_::Unsqueeze, &body.folded(_::And, within), &body.ints([-1]));
+    let outside = body.constant(decomposed.float_attr("extrapolation_value")?);
+    let y = body.moved(&body.node(_::Where, [inside, samples, outside], []), 4, 3, 1);
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
+
 /// Refused where operand 0 is no image or operand 1 no list of regions of
 /// `held` numbers each.
 fn regions(decomposed: &mut Decomposed, held: i64) -> Result<(), String> {
