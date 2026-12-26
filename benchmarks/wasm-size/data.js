@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798311008877,
+  "lastUpdate": 1798314320046,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102181,6 +102181,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ac95b2f4cb8889a5157274cfd39f31601951b3fe"
         },
         "date": 1798311008281,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff8593aa7f3ceaaa203462f6ee0ee013c2319227",
+          "message": "Merge pull request #3291 from wado-lang/loam-mixes\n\nfeat(loam): compile onnxruntime's hyper-connections and rotary embedding",
+          "timestamp": "2026-12-27T04:29:09+09:00",
+          "tree_id": "7517331d46a33701b9a8bab7ab1d3a3db4dcfe3a",
+          "url": "https://github.com/wado-lang/wado/commit/ff8593aa7f3ceaaa203462f6ee0ee013c2319227"
+        },
+        "date": 1798314319022,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
