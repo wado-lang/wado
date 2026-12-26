@@ -3251,6 +3251,25 @@ test "an Rfft takes each attribute's one value where it is left out" {
     assert y matches { Ok(_) }, `${y:?}`;
 }
 
+test "a product of bytes refuses a bias that would widen it" {
+    let gemm = |shape: String| y_axes(
+        `g (uint8[1, 4] A, float S, uint8 Z, uint8[4, 3] B, int32[${shape}] C) => (float[?, ?] Y) {
+            Y = com.microsoft.QGemm (A, S, Z, B, S, Z, C)
+        }`,
+    );
+    for let shape of ["3", "1", "1, 3", "1, 1"] as List<String> {
+        assert gemm(shape) matches { Ok(_) }, `${shape}: ${gemm(shape):?}`;
+    }
+    let rows = gemm("2, 3");
+    assert rows matches { Err("Y = com.microsoft.QGemm: axis 0 of C must be axis 0 of A, and it is not") }, `${rows:?}`;
+    let real = refused(
+        `g (uint8[1, 4] A, uint8[4, 3] B, float S, float[2, 3] C) => (float[?, ?] Y) {
+            Y = com.microsoft.MatMulIntegerToFloat (A, B, S, S, "", "", C)
+        }`,
+    );
+    assert real == "Y = com.microsoft.MatMulIntegerToFloat: operand 6 has rank 2 and the operator reads rank 1", real;
+}
+
 test "a ConvStateReplay takes allocations and metadata the run holds" {
     let y = y_axes(
         `g (float[S] X, float[C] K, float[D] T, int64[8] M) => (float[?] Y) { Y = com.microsoft.ConvStateReplay (X, K, T, M) }`,
