@@ -2492,6 +2492,11 @@ test "a RotaryEmbedding refuses a row for another batch or sequence" {
     let placed = |places: String| `<ir_version: 11, opset_import: ["" : 23]> g (float[2, 3, 5, 4] X, float[9, 2] C, int64[${places}] P) => (float[?, ?, ?, ?] Y) { Y = RotaryEmbedding (X, C, C, P) }`;
     assert y_axes(placed("2, 5")) matches { Ok(_) };
     assert refused(placed("2, 1")) == "Y = RotaryEmbedding: axis 1 of P must be axis 2 of X, and it is not";
+    let contrib = |places: String| `g (float[2, 3, 5, 4] X, int64[${places}] P, float[9, 2] C) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.RotaryEmbedding (X, P, C, C) }`;
+    assert y_axes(contrib("2, 5")) matches { Ok(_) };
+    assert y_axes(contrib("1")) matches { Ok(_) };
+    assert refused(contrib("1, 5")) == "Y = com.microsoft.RotaryEmbedding: axis 0 of P must be axis 0 of X, and it is not";
+    assert refused(contrib("5")) == "Y = com.microsoft.RotaryEmbedding: axis 0 of P must be 1, and it is not";
 }
 
 test "an Attention takes a mask whose length names an axis of its own" {
