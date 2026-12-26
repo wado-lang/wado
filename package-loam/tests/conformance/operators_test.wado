@@ -1740,6 +1740,10 @@ test "Tile along a middle axis alone" {
     agrees_on_cpu::<cases::TileMiddleCase>();
 }
 
+test "Tile before opset 6 takes a count and an axis" {
+    agrees_on_cpu::<cases::TileAlongAxisCase>();
+}
+
 test "Tile once is the input" {
     agrees_on_cpu::<cases::TileOnceCase>();
 }
@@ -2197,6 +2201,7 @@ test "RoiAlign before opset 16 shifts no sample" {
 test "MaxRoiPool takes the greatest element of each bin" {
     agrees_on_cpu::<cases::MaxRoiPoolCase>();
     agrees_on_cpu::<cases::MaxRoiPoolScaledCase>();
+    agrees_on_cpu::<cases::MaxRoiPoolLongCase>();
 }
 
 test "DeformConv reads each element where its offset moves it" {

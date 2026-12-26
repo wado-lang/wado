@@ -12289,6 +12289,36 @@ impl OperatorCase for TileOnceCase {
     }
 }
 
+use TileAlongAxisGraph from "./TileAlongAxis.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TileAlongAxisCase {
+}
+
+impl OperatorCase for TileAlongAxisCase {
+    fn oracle() -> String {
+        return #include_str("./TileAlongAxis.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TileAlongAxisGraph::Model::new(TileAlongAxisGraph::Params::embedded(backend));
+        return Computed::floats(TileAlongAxisGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TileAlongAxisGraph::Params::embedded(cpu);
+        let output = TileAlongAxisGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use EinsumGraph from "./Einsum.onnx"
     with {
         type: "onnx",
@@ -21860,6 +21890,41 @@ impl OperatorCase for MaxRoiPoolScaledCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MaxRoiPoolScaledGraph::Params::embedded(cpu);
         let output = MaxRoiPoolScaledGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MaxRoiPoolLongGraph from "./MaxRoiPoolLong.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxRoiPoolLongCase {
+}
+
+impl OperatorCase for MaxRoiPoolLongCase {
+    fn oracle() -> String {
+        return #include_str("./MaxRoiPoolLong.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxRoiPoolLongGraph::Model::new(MaxRoiPoolLongGraph::Params::embedded(backend));
+        return Computed::floats(MaxRoiPoolLongGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxRoiPoolLongGraph::Params::embedded(cpu);
+        let output = MaxRoiPoolLongGraph::build(
             cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
