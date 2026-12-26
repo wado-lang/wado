@@ -552,6 +552,35 @@ theorem open_body (z : IS) {fl : UInt8} (h4 : fl.toNat &&& 4 = 0) (h8 : fl.toNat
     show (8 : UInt8).toNat = 8 from rfl, show (16 : UInt8).toNat = 16 from rfl, show (2 : UInt8).toNat = 2 from rfl,
     h4, h8, h16, h2]
 
+/-- The Terminated pass: past the field's zero byte, or at the input's end
+where it has none. -/
+theorem parts_terminated (hpi : input.block.ptr = Int32.ofNat Pi) (z0 : IS)
+    (he : z0.state.«end» = Int32.ofNat data.size) {p k : Nat} (hpk : p ≤ k) (hk : k ≤ data.size)
+    (hnz : ∀ i, p ≤ i → i < k → data[i]!.toNat ≠ 0) (hend : k < data.size → data[k]!.toNat = 0)
+    (hds : data.size < 2 ^ 31) (hF : data.size < F) (f fl : UInt8) (w : «core:deflate/GzipHeader») (r : RU)
+    {KP : Unit × IS → Prop}
+    (hkf : k < data.size → Reads F («core:deflate/core:deflate/InflateStream::keep_field»
+      (hz z0 (k + 1) (.Terminated (f, fl)) w) input f (Int32.ofNat p) (Int32.ofNat (k - p)))
+      (Holds Pi data 0 data.size) KP) :
+    Reads F (parts input (hz z0 p (.Terminated (f, fl)) w, r)) (Holds Pi data 0 data.size) fun res =>
+      (k = data.size ∧ res = .done 1 (hz z0 data.size (.Terminated (f, fl)) w, .Err .TruncatedDeflateData)) ∨
+      (k < data.size ∧ ∃ x, KP x ∧ res = .next ({ x.2 with part := .Fields fl }, r)) := by
+  have hs := scan_yields (F := F) hpi (hz z0 p (.Terminated (f, fl)) w) he hpk hk hnz hend hds hF
+  simp only [parts, «core:deflate/core:deflate/InflateStream::decode_parts$loop_1»]
+  refine Reads.bind (Reads.of_yields (P := (· = _)) (by simpa only [hz] using hs) rfl) ?_
+  rintro _ rfl
+  by_cases hks : k = data.size
+  · subst hks
+    simp only [hz, he, beq_self_eq_true, ↓reduceIte]
+    exact Reads.of_yields (Yields.pure _ _ _) (.inl ⟨trivial, rfl⟩)
+  · have hne : (Int32.ofNat k == Int32.ofNat data.size) = false := by
+      rw [beq_eq_false_iff_ne]
+      exact fun e => hks (i32_ofNat_inj e (by omega) (by omega))
+    simp only [hz, he, hne, Bool.false_eq_true, ↓reduceIte, show (1 : Int32) = Int32.ofNat 1 from rfl, i32_add,
+      i32_sub _ _ hpk]
+    refine Reads.bind (P := KP) ?_ fun x hx => Reads.of_yields (Yields.pure _ _ _) (.inr ⟨by omega, x, hx, rfl⟩)
+    simpa only [hz, he] using hkf (by omega)
+
 end
 
 end TranslatedInflateGzip
