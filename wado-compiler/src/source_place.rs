@@ -69,16 +69,6 @@ pub fn root(mut expr: &Expr) -> &Expr {
     expr
 }
 
-<<<<<<< HEAD
-/// The binding `expr` is a place of without crossing a dereference: `x` of
-/// `x.f[i]`, and `None` where it roots elsewhere.
-pub fn binding(expr: &Expr) -> Option<&IdentExpr> {
-    match base_through(expr, |step| step != Step::Deref) {
-        Expr::Ident(ident) => Some(ident),
-        _ => None,
-    }
-}
-
 /// Whether `expr` names storage: a variable, what a reference points to or a
 /// cell holds, and a field or element of any, the reference read implicitly or
 /// not, or the place a projection lends: `x`, `self.f`, `f().g[i]`.
@@ -99,18 +89,6 @@ pub fn names_storage(
     matches!(at, Expr::Ident(_)) || lends(at)
 }
 
-||||||| f5e8fb898
-/// The binding `expr` is a place of without crossing a dereference: `x` of
-/// `x.f[i]`, and `None` where it roots elsewhere.
-pub fn binding(expr: &Expr) -> Option<&IdentExpr> {
-    match base_through(expr, |step| step != Step::Deref) {
-        Expr::Ident(ident) => Some(ident),
-        _ => None,
-    }
-}
-
-=======
->>>>>>> origin/main
 /// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
 /// and `o` for `o[0][0].n`, ending at the first that projects from nothing.
 /// A dereference projects nothing: what it reaches is another place's.
