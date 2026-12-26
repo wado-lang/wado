@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798259936210,
+  "lastUpdate": 1798264533689,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101433,6 +101433,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7160fffb5065d86c421c5d389a8df29a7a82a88b"
         },
         "date": 1798259935409,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "071e3895d6cf86aa69f307a9c9bbc9af4bbfdb86",
+          "message": "Merge pull request #3270 from wado-lang/loam-algebra\n\nfeat(loam): compile Einsum, Det and the classifier losses",
+          "timestamp": "2026-12-26T14:39:07+09:00",
+          "tree_id": "c87e8b0b05da419df11925f2af262723fef9251d",
+          "url": "https://github.com/wado-lang/wado/commit/071e3895d6cf86aa69f307a9c9bbc9af4bbfdb86"
+        },
+        "date": 1798264533205,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
