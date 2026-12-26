@@ -39,7 +39,7 @@ use crate::tir::{
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::{AnonStructId, TypeTable};
 
-use state::Monomorphizer;
+use state::{MAX_INSTANCE_TYPE_DEPTH, MAX_INSTANCE_TYPE_SIZE, Monomorphizer};
 
 /// The name an `InstantiationKey` carries: a method's own, a free function's
 /// qualified by its module, since no receiver namespaces it.
@@ -324,8 +324,8 @@ pub fn monomorphize(
     }
     drop(type_table);
     session.run(flat);
-    // Refused as written where a reached template's calls expand, before the
-    // instance the run first found past the bound.
+    // The templates refused as written, where there are any, stand in for the
+    // one the run's instances showed to recurse.
     let refused = session.monomorphizer.expanding_templates(
         &session.monomorphizer.functions.templates,
         &mut flat.type_table.borrow_mut(),
@@ -438,17 +438,34 @@ impl Monomorphization {
         }
     }
 
-    /// The errors refusing the templates whose instances never end, each with
-    /// the module declaring it.
-    pub fn expanding_recursion(&self) -> Vec<(ModuleSource, Diagnostic)> {
-        (self.monomorphizer.expanding.iter())
-            .map(|template| {
-                let error = TypeError::ExpandingRecursion {
-                    name: template.name.clone(),
-                    span: template.span,
-                };
-                (template.module_source.clone(), error.into())
-            })
+    /// The errors refusing templates for their instances, each with the module
+    /// declaring it: those whose instances never end, which explain an instance
+    /// past the limit, else the first with such an instance.
+    pub fn refused_templates(&self) -> Vec<(ModuleSource, Diagnostic)> {
+        let Monomorphizer {
+            expanding,
+            outgrown,
+            ..
+        } = &self.monomorphizer;
+        let recursive = (expanding.iter()).map(|template| {
+            let error = TypeError::ExpandingRecursion {
+                name: template.name.clone(),
+                span: template.span,
+            };
+            (template, error)
+        });
+        let past_limit = outgrown.iter().filter(|_| expanding.is_empty());
+        let past_limit = past_limit.map(|template| {
+            let error = TypeError::InstanceTypeLimit {
+                name: template.name.clone(),
+                max_depth: MAX_INSTANCE_TYPE_DEPTH,
+                max_size: MAX_INSTANCE_TYPE_SIZE,
+                span: template.span,
+            };
+            (template, error)
+        });
+        (recursive.chain(past_limit))
+            .map(|(template, error)| (template.module_source.clone(), error.into()))
             .collect()
     }
 
@@ -984,6 +1001,7 @@ impl Monomorphizer {
                         generic_functions: &scannable_generic_functions,
                         type_table: &mut type_table,
                         template: None,
+                        asker: Some((concrete.module_source.clone(), concrete.name.clone())),
                     };
                     collector.visit_block(body);
                 }

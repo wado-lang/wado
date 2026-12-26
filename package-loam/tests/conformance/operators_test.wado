@@ -2186,6 +2186,69 @@ test "DeformConv reads each element where its offset moves it" {
     agrees_on_cpu::<cases::DeformConvGroupedCase>();
 }
 
+test "a window sums cosines over its length, or over one less where it is symmetric" {
+    agrees_on_cpu::<cases::HannWindowCase>();
+    agrees_on_cpu::<cases::HannWindowSymmetricCase>();
+    agrees_on_cpu::<cases::HammingWindowCase>();
+    agrees_on_cpu::<cases::HammingWindowSymmetricCase>();
+    agrees_on_cpu::<cases::BlackmanWindowCase>();
+    agrees_on_cpu::<cases::BlackmanWindowSymmetricCase>();
+}
+
+test "HammingWindow from opset 29 on names its coefficients" {
+    agrees_on_cpu::<cases::HammingWindowWeighedCase>();
+}
+
+test "a window in the element its output_datatype gives" {
+    agrees_on_cpu::<cases::HannWindowF16Case>();
+    agrees_on_cpu::<cases::HannWindowI64Case>();
+}
+
+test "MelWeightMatrix gives each band the bins around its center" {
+    agrees_on_cpu::<cases::MelWeightMatrixCase>();
+    agrees_on_cpu::<cases::MelWeightMatrixWideCase>();
+}
+
+/// A transform sums products that cancel, so what is 0 comes out as the rounding
+/// of terms far greater, in Loam and in onnxruntime alike.
+global TRANSFORM_TOLERANCE: f32 = 1e-5;
+
+test "DFT of real and complex signals" {
+    agrees_on_cpu::<cases::DFTCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTComplexCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTAxisCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTBefore20Case>(TRANSFORM_TOLERANCE);
+}
+
+test "DFT pads or crops the signal to dft_length" {
+    agrees_on_cpu::<cases::DFTPaddedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTCroppedCase>(TRANSFORM_TOLERANCE);
+}
+
+test "DFT one-sided and inverse" {
+    agrees_on_cpu::<cases::DFTOnesidedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTInverseCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTInverseOnesidedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTInverseOnesidedOddCase>(TRANSFORM_TOLERANCE);
+}
+
+/// The 600 elements sum to bins of several hundred, which f32 rounds by 3e-5.
+global LONG_TRANSFORM_TOLERANCE: f32 = 1e-4;
+
+test "DFT split by the factors of a long signal" {
+    agrees_on_cpu::<cases::DFTSplitCase>(LONG_TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTSplitOnesidedCase>(LONG_TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTSplitInverseCase>(LONG_TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTSplitAxisCase>(LONG_TRANSFORM_TOLERANCE);
+}
+
+test "STFT of each frame" {
+    agrees_on_cpu::<cases::STFTCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::STFTUnweighedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::STFTTwosidedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::STFTComplexCase>(TRANSFORM_TOLERANCE);
+}
+
 test "GridSample before opset 20 calls its mode bilinear" {
     agrees_on_cpu::<cases::GridSampleBefore20Case>();
 }

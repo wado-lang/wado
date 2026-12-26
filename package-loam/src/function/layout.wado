@@ -1,7 +1,6 @@
 //! The functions of a tensor's shape: those that rearrange, pad and repeat its
 //! elements, those that fill one by position, and `Size`.
 
-use { kind_of_number } from "../element.wado";
 use { axis_indices } from "../fold.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { Poly, owe } from "../poly.wado";
@@ -252,7 +251,7 @@ internal fn one_hot(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
     let node = decomposed.node;
     let given = decomposed.extents_of(0)?.len() + 1;
     let axis = decomposed.axis_attr("axis", given)?;
-    let depth = body.binary(_::Reshape, &body.cast_to(node.inputs[1], ElementKind::I64), &body.ints([1]));
+    let depth = body.listed(node.inputs[1]);
     let indices = body.binary(
         _::Unsqueeze,
         &body.cast_to(node.inputs[0], ElementKind::I64),
@@ -298,9 +297,7 @@ internal fn eye_like(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
     decomposed.ranked(0, 2)?;
     let on = body.binary(_::Equal, &body.diagonals(&x, 2), &body.whole(decomposed.int_attr("k")?));
     let y = if decomposed.attr("dtype") matches { Some(_) } {
-        let dtype = decomposed.int_attr("dtype")?;
-        let element = kind_of_number(dtype).ok_or(`${node.site()}: dtype ${dtype} is not an element type Loam holds`)?;
-        body.cast_to(on, element);
+        body.cast_to(on, decomposed.element_attr("dtype")?);
     } else {
         body.binary(_::CastLike, &on, &x);
     };

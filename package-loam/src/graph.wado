@@ -596,8 +596,15 @@ impl ReadAtBuild {
         return read;
     }
 
+    /// A node reads only what comes before it, so the last goes first: an
+    /// `Identity` is reached once what reads its output has been.
     fn add(&mut self, nodes: &List<Node>) {
-        for let n of nodes {
+        for let back of 1..=nodes.len() {
+            let n = &nodes[nodes.len() - back];
+            let hands_on = n.op matches { _::Identity } && n.has_operand(0) && n.has_output(0);
+            if hands_on && self.shaping.contains(n.outputs[0]) {
+                self.shaping.insert(n.inputs[0]);
+            }
             for let i of shaping_operands(n.op) {
                 if n.has_operand(i) {
                     self.shaping.insert(n.inputs[i]);
@@ -623,9 +630,11 @@ pub fn unread_element(name: &String, dtype: &String) -> String {
     return `${*name}: a ${*dtype} tensor, and the build reads its values`;
 }
 
-/// The float operands of `op` that its output's extents follow from.
+/// The float operands of `op` that its output's extents, or which elements it
+/// reads, follow from.
 fn shaping_operands(op: OnnxOp) -> List<i32> {
     return match op {
+        _::MelWeightMatrix => [3, 4],
         _::Resize => [1, 2],
         _::Upsample => [1],
         _ => [],
