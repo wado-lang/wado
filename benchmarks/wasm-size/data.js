@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798291170982,
+  "lastUpdate": 1798292375453,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101829,6 +101829,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5d76e99a855e86875216d28a9beb1a4c0c204a14"
         },
         "date": 1798291169919,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2cbbc33d7e3b8a66037312d7e04553b5aa29d5fa",
+          "message": "Merge pull request #3281 from wado-lang/loam-quantize\n\nfeat(loam): compile ONNX models quantized to 8 bits",
+          "timestamp": "2026-12-26T22:17:51+09:00",
+          "tree_id": "cdb65059bbb9f7de2bd9ee766a892414546995cb",
+          "url": "https://github.com/wado-lang/wado/commit/2cbbc33d7e3b8a66037312d7e04553b5aa29d5fa"
+        },
+        "date": 1798292374514,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
