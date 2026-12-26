@@ -65,7 +65,7 @@ pub fn window_over(
             &site,
             &span,
             `the padded input's ${padded} must hold the kernel's reach of ${reach} along spatial axis ${i}`,
-        ).map_err(|reason| AttrError { attr: "kernel_shape", reason })?;
+        ).map_err(&|reason| AttrError { attr: "kernel_shape", reason })?;
         // `VALID` gives "ceil((input - reach + 1) / stride)" windows under
         // `ceil_mode` too, which are those that fit.
         let ceil = ceil && mode == "NOTSET";

@@ -162,6 +162,10 @@ impl<affine G: Graph> Decoding<G> {
     {
         let held = capacity_of(steps);
         let rows = ended.len();
+        let mut ends: List<G::Tensor<i64, []>> = [];
+        for let end of sampling.ends {
+            ends.push(scalar(g, end));
+        }
         return Decoding {
             steps: scalar(g, steps as i64),
             position: g.upload(&Tensor::<i64, [Slots]> {
@@ -180,7 +184,7 @@ impl<affine G: Graph> Decoding<G> {
             top_k: scalar(g, sampling.top_k as f32),
             top_p: scalar(g, sampling.top_p),
             draws: g.upload(&sampling.draws(&at, steps, held, rows)),
-            ends: sampling.ends.into_iter().map(|end| scalar(g, end)).collect(),
+            ends,
             sampler: sampling.sampler(),
         };
     }
@@ -224,7 +228,7 @@ impl Decoding<Recorder> {
             at += 1;
             return extents[at - 1];
         };
-        return Decoding {
+        let mut decoding = Decoding::<Recorder> {
             steps: recorder.parameter::<i64, []>(next()),
             position: recorder.parameter::<i64, [Slots]>(next()),
             tokens: recorder.parameter::<i64, [Slots, Picks]>(next()),
@@ -233,9 +237,13 @@ impl Decoding<Recorder> {
             top_k: recorder.parameter::<f32, []>(next()),
             top_p: recorder.parameter::<f32, []>(next()),
             draws: recorder.parameter::<f32, [Picks, Slots]>(next()),
-            ends: (0..<sampler.ends).into_iter().map(|_| recorder.parameter::<i64, []>(next())).collect(),
+            ends: [],
             sampler: *sampler,
         };
+        for let _ of 0..<sampler.ends {
+            decoding.ends.push(recorder.parameter::<i64, []>(next()));
+        }
+        return decoding;
     }
 }
 

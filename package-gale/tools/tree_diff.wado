@@ -233,7 +233,7 @@ fn divergences(jar: &Tree, gale: &Tree) -> List<Divergence> {
     }
     // Outermost first at each start, so a run's first span on a side is its
     // outermost one there. Nodes covering the same tokens nest in open order.
-    all.sort_by(|a, b| {
+    all.sort_by(&|a, b| {
         if a.0.start != b.0.start {
             return a.0.start.cmp(&b.0.start);
         }

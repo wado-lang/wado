@@ -396,7 +396,7 @@ fn spelled_in_bytes(pipeline: &BpePipeline, ids: &HashMap<String, i32>) -> Resul
         if pipeline.specials.contains(&token) {
             continue;
         }
-        if let Some(c) = token.chars().find(|c| !alphabet.contains(&c)) {
+        if let Some(c) = token.chars().find(&|c| !alphabet.contains(&c)) {
             return refused(`model: ${token} holds ${c}, which no byte is spelled as`);
         }
     }

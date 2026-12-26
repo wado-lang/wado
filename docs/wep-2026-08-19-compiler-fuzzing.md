@@ -185,9 +185,10 @@ each shape and payload reached.
   compiles in the package its `wado.toml` puts it in, with the dependencies
   and generators the manifests declare. The report gives each root's time and
   the costliest sources, and that cost chose the packages: Marl, Jade and the
-  CM catalog every night, and the benchmarks without their `test "fuel"`
-  blocks, which are sized for `-O2`. Gale, Loam, Grog and `SurfaceDom`'s tests
-  cost several times more for the shapes they add and stay out.
+  CM catalog every night, without Jade's generated conformance suite, and the
+  benchmarks without their `test "fuel"` blocks, which are sized for `-O2`.
+  Gale, Loam, Grog and `SurfaceDom`'s tests cost several times more for the
+  shapes they add and stay out.
 - [x] The profile stage: the calibrated corpus under its recorded profile and
   random ones (`WADO_EMI_PROFILES`, two by default), at every level.
 - [ ] Harvested-statement payload.

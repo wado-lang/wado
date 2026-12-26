@@ -1,0 +1,76 @@
+// The `stale_reference` lint over closures: a closure copies the variables it
+// reads, so one used after a write to such a variable sees the old value.
+use { println, Stdout } from "core:cli";
+
+fn use_it(f: &fn() -> i32) -> i32 { return f(); }
+
+export fn run() with Stdout {
+    let mut rate = 2;
+    let assigned = || rate;
+    rate = 3;
+    println(`${assigned()}`);
+
+    let mut xs: List<i32> = [1];
+    let pushed = || xs.len();
+    xs.push(2);
+    println(`${use_it(&pushed)}`);
+
+    let mut stored: List<i32> = [1];
+    let element = || stored[0];
+    stored[0] = 5;
+    println(`${element()}`);
+
+    let mut count = 0;
+    let mut inc = || count += 1;
+    let get = || count;
+    inc();
+    println(`${get()} ${count}`);
+
+    let mut before = 1;
+    let early = || before;
+    println(`${early()}`);
+    before = 2;
+
+    let cell = Shared::new(1);
+    let through = || cell.value;
+    cell.value = 2;
+    println(`${through()} ${before}`);
+
+    let mut depth = 0;
+    println(`${both(&mut || depth += 1, &|| depth)}`);
+    let mut steps = 0;
+    let mut step = || steps += 1;
+    let shown = || steps;
+    println(`${both(&mut step, &shown)}`);
+    let level = Shared::new(0);
+    println(`${both(&mut || level.value += 1, &|| level.value)}`);
+
+    println(`${waived()}`);
+}
+
+fn both(write: &mut fn(), read: &fn() -> i32) -> i32 {
+    write();
+    return read();
+}
+
+#[allow(stale_reference)]
+fn waived() -> i32 {
+    let mut old = 1;
+    let kept = || old;
+    old = 2;
+    return kept() * 10 + old;
+}
+
+__DATA__
+{
+  "stdout": "2\n1\n1\n0 1\n1\n2 2\n0\n0\n1\n12\n",
+  "warnings_contains": [
+    "`assigned` holds a copy of `rate` from before the write at 10:5, since a closure that only reads a variable copies the value; `#[allow(stale_reference)]` waives this",
+    "`pushed` holds a copy of `xs` from before the write at 15:5,",
+    "`element` holds a copy of `stored` from before the write at 20:5,",
+    "`get` holds a copy of `count` from before the write at 26:5,",
+    "this closure holds a copy of `depth` from before the write at 40:21,",
+    "`shown` holds a copy of `steps` from before the write at 44:26,"
+  ],
+  "warnings_not_contains": ["`level`", "`early`", "`through`", "`kept`"]
+}

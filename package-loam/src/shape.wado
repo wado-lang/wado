@@ -220,7 +220,7 @@ impl Axes {
         if !class.params.is_empty() {
             return false;
         }
-        if merged.parts.into_iter().any(|p| p.name == *root) {
+        if merged.parts.into_iter().any(&|p| p.name == *root) {
             return false;
         }
         self.classes[*root].parts = merged.parts;
@@ -258,7 +258,7 @@ impl Axes {
         for let [k, class] of self.classes.entries() {
             roots.push([class.serial, *k]);
         }
-        roots.sort_by(|x, y| x.0.cmp(&y.0));
+        roots.sort_by(&|x, y| x.0.cmp(&y.0));
         return roots.into_iter().map(|r| r.1).collect();
     }
 
@@ -282,7 +282,7 @@ struct Declared {
 /// graph around it.
 fn by_declaration(params: List<Declared>) -> List<Declared> {
     let mut sorted = params;
-    sorted.sort_by(|x, y| if x.depth != y.depth { x.depth.cmp(&y.depth) } else { x.order.cmp(&y.order) });
+    sorted.sort_by(&|x, y| if x.depth != y.depth { x.depth.cmp(&y.depth) } else { x.order.cmp(&y.order) });
     return sorted;
 }
 

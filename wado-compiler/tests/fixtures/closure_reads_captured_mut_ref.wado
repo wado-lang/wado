@@ -1,0 +1,27 @@
+// A closure reading what a captured `&mut` points at writes nothing, so `&`
+// lends it, whichever way it reads.
+
+struct Point { x: i32 }
+
+fn ask(f: &fn() -> bool) -> bool { return f(); }
+
+fn holds(name: &String, text: &mut String) -> bool {
+    return ask(&|| name.eq_str(text));
+}
+
+fn is_some(slot: &mut Option<Point>) -> bool {
+    return ask(&|| slot matches { Some(_) });
+}
+
+fn is_named(name: &String, text: &mut String) -> bool {
+    return ask(&|| *name == *text && `${text}` == *name);
+}
+
+test {
+    let name = "a";
+    let mut text = "a";
+    assert holds(&name, &mut text);
+    assert is_named(&name, &mut text);
+    let mut slot: Option<Point> = null;
+    assert !is_some(&mut slot);
+}

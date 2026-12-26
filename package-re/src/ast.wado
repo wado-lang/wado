@@ -23,7 +23,7 @@ internal variant Node {
 }
 
 /// Calls `visit` on each node directly under `node`, in the pattern's order.
-internal fn each_child(node: &Node, mut visit: fn mut(&Node)) {
+internal fn each_child(node: &Node, visit: &mut fn(&Node)) {
     match *node {
         Group(g) => visit(&g.body),
         Lookaround(l) => visit(&l.body),

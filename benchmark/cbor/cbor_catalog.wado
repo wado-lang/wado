@@ -42,8 +42,11 @@ test "workload" {
 test "fuel" {
     let catalog = json_from_bytes::<CitmCatalog, _>(#include_bytes("../json_catalog/citm_catalog.json")).unwrap();
     let cbor = cbor_to_bytes::<CitmCatalog>(&catalog).unwrap();
-    measure("serde/cbor/catalog/ser", || cbor_to_bytes::<CitmCatalog>(&catalog).unwrap().len());
-    let events = measure("serde/cbor/catalog/de", || event_count(&cbor_from_bytes::<CitmCatalog, _>(cbor).unwrap()));
+    measure("serde/cbor/catalog/ser", &mut || cbor_to_bytes::<CitmCatalog>(&catalog).unwrap().len());
+    let events = measure(
+        "serde/cbor/catalog/de",
+        &mut || event_count(&cbor_from_bytes::<CitmCatalog, _>(cbor).unwrap()),
+    );
     assert events == 184;
 }
 
@@ -62,8 +65,8 @@ export fn run() with (Stdout, MonotonicClock, Preopens) {
     };
     b.println(`${json_size} bytes JSON -> ${cbor.len()} bytes CBOR payload`);
 
-    b.run("ser", || cbor_to_bytes::<CitmCatalog>(&catalog).unwrap().len());
-    let events = b.run("de", || event_count(&cbor_from_bytes::<CitmCatalog, _>(cbor).unwrap()));
+    b.run("ser", &mut || cbor_to_bytes::<CitmCatalog>(&catalog).unwrap().len());
+    let events = b.run("de", &mut || event_count(&cbor_from_bytes::<CitmCatalog, _>(cbor).unwrap()));
     assert events == 184;
     b.println(`round-tripped ${events} events`);
 }

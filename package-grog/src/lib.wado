@@ -870,7 +870,7 @@ impl<B: Input> Reader<B> {
             self.pos += 1;
             if let Some(read) = fed {
                 let offset = self.offset();
-                return read.map_err(|reason| DecodeError { offset, reason });
+                return read.map_err(&|reason| DecodeError { offset, reason });
             }
         }
         return self.fail("the input ends inside a varint");

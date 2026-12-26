@@ -31,6 +31,6 @@ fn grammar() -> Grammar<NodeKind> {
 /// The declarations of a Rust file, or its first syntax error.
 pub fn rust_decls(path: &String, source: &String) -> Result<List<Decl>, String> {
     let result = parse_rust(source);
-    let error = result.diagnostics.first().map(|d| `${d.message}`);
-    return decls(path, source, error, |o, c, t| result.walk(o, c, t), &grammar());
+    let error = result.diagnostics.first().map(&|d| `${d.message}`);
+    return decls(path, source, error, &|o, c, t| result.walk(o, c, t), &grammar());
 }

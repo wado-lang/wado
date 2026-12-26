@@ -90,10 +90,10 @@ internal fn fused_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 /// with its attributes but the activation's.
 fn unfused(decomposed: &mut Decomposed, body: &mut FunctionBody, op: OnnxOp) -> String {
     let node = decomposed.node;
-    let operands = (0..<3)
-        .into_iter()
-        .map(|i| if node.has_operand(i) { body.cast(node.inputs[i]) } else { "" })
-        .collect();
+    let mut operands: List<String> = [];
+    for let i of 0..<3 {
+        operands.push(if node.has_operand(i) { body.cast(node.inputs[i]) } else { "" });
+    }
     let attrs = node.attrs.into_iter().filter(|a| !a.name.starts_with("activation")).collect();
     for let a of &attrs {
         decomposed.attr(a.name);

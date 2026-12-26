@@ -12,7 +12,7 @@ pub interface Track {
     fn read(dep: Dep) {
     }
 
-    fn own(dispose: fn mut() with Dom) {
+    fn own(dispose: fn() with Dom) {
     }
 }
 
@@ -54,16 +54,16 @@ struct MemoCore {
     freshness: Freshness,
     dep: Dep,
     deps: List<Seen>,
-    recompute: fn mut(),
+    recompute: fn(),
 }
 
 struct EffectCore {
     id: i32,
     disposed: bool,
     running: bool,
-    body: fn mut() with (Track, Dom),
+    body: fn() with (Track, Dom),
     deps: List<Seen>,
-    owned: List<fn mut() with Dom>,
+    owned: List<fn() with Dom>,
 }
 
 global mut NEXT_OBSERVER_ID: i32 = 0;
@@ -165,7 +165,7 @@ struct Computation {
     observer: Option<Observer>,
     deps: List<Seen>,
     owns: bool,
-    owned: List<fn mut() with Dom>,
+    owned: List<fn() with Dom>,
 }
 
 impl Track for Computation {
@@ -179,7 +179,7 @@ impl Track for Computation {
         resume ();
     }
 
-    fn own(&mut self, dispose: fn mut() with Dom) {
+    fn own(&mut self, dispose: fn() with Dom) {
         assert self.owns, "a memo owns nothing: it has no end to dispose of it at";
         self.owned.push(dispose);
         resume ();
@@ -188,10 +188,10 @@ impl Track for Computation {
 
 /// Empties `owned` before disposing of any of it, so a disposer that reaches
 /// the same list finds nothing left to dispose of.
-fn dispose_all(owned: &mut List<fn mut() with Dom>) with Dom {
+fn dispose_all(owned: &mut List<fn() with Dom>) with Dom {
     let detached = *owned;
     *owned = [];
-    for let mut dispose of detached {
+    for let dispose of detached {
         dispose();
     }
 }
@@ -235,7 +235,7 @@ impl<T> Eq for Signal<T> {
 struct MemoState<T> {
     core: Shared<MemoCore>,
     cached: Option<T>,
-    compute: fn mut() -> T with Track,
+    compute: fn() -> T with Track,
 }
 
 /// A value computed from others, again only when one of them changed and
@@ -247,7 +247,7 @@ pub struct Memo<T> {
     state: Shared<MemoState<T>>,
 }
 
-pub fn memo<T: Eq>(compute: fn mut() -> T with Track) -> Memo<T> with Track {
+pub fn memo<T: Eq>(compute: fn() -> T with Track) -> Memo<T> with Track {
     let core = Shared::new(MemoCore {
         id: next_observer_id(),
         freshness: Freshness::Stale,
@@ -278,7 +278,7 @@ fn recompute<T: Eq>(state: Shared<MemoState<T>>) {
         owns: false,
         owned: [],
     };
-    let mut compute = state.value.compute;
+    let compute = state.value.compute;
     core.value.freshness = Freshness::Fresh;
     // `==` runs the value's own `Eq`, so it is part of the computation.
     COMPUTING_MEMOS += 1;
@@ -346,7 +346,7 @@ fn run(watcher: Shared<EffectCore>) with Dom {
 /// Runs `body` now, and again after a flush whenever something it read was
 /// written. What `body` owns is disposed before each rerun, and with the
 /// effect itself.
-pub fn observe(body: fn mut() with (Track, Dom)) with (Track, Dom) {
+pub fn observe(body: fn() with (Track, Dom)) with (Track, Dom) {
     let watcher = Shared::new(EffectCore {
         id: next_observer_id(),
         disposed: false,
@@ -363,25 +363,24 @@ pub fn observe(body: fn mut() with (Track, Dom)) with (Track, Dom) {
 }
 
 /// Registers `cleanup` with the computation running now.
-pub fn on_cleanup(cleanup: fn mut() with Dom) with Track {
+pub fn on_cleanup(cleanup: fn() with Dom) with Track {
     Track::own(cleanup);
 }
 
 /// Runs `body` owning what it creates, and returns what disposes of it all.
 /// Reads inside are untracked.
-pub fn scope(body: fn mut() with (Track, Dom)) -> fn mut() with Dom with Dom {
-    let mut body = body;
+pub fn scope(body: &mut fn() with (Track, Dom)) -> fn() with Dom with Dom {
     let mut computation = Computation { observer: null, deps: [], owns: true, owned: [] };
     with Track => &mut computation do {
         body();
     };
-    let mut owned = computation.owned;
-    return || dispose_all(&mut owned);
+    let owned = Shared::new(computation.owned);
+    return || dispose_all(&mut owned.value);
 }
 
 /// Runs `body` with its reads untracked and what it creates never disposed
 /// of, as an event listener runs.
-pub fn untracked(body: fn mut() with (Track, Dom)) with Dom {
+pub fn untracked(body: &mut fn() with (Track, Dom)) with Dom {
     let _never_disposed = scope(body);
 }
 
