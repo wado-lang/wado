@@ -389,6 +389,169 @@ theorem keep_crc (z : IS) (a l : Int32) :
   · simp [«core:deflate/core:deflate/InflateStream::keep_field», hk, «core:deflate/GZIP_FEXTRA»,
       «core:deflate/GZIP_FNAME», «core:deflate/GZIP_FCOMMENT»]
 
+/-! ## A field's end -/
+
+/-- The first zero byte from `p`, or the input's end. -/
+theorem zero_scan (data : ByteArray) : ∀ n p, data.size - p = n → p ≤ data.size → ∃ k, p ≤ k ∧ k ≤ data.size ∧
+    (∀ i, p ≤ i → i < k → data[i]!.toNat ≠ 0) ∧ (k < data.size → data[k]!.toNat = 0) := by
+  intro n
+  induction n with
+  | zero => intro p hn hp; exact ⟨p, Nat.le_refl _, hp, fun i h1 h2 => absurd h2 (by omega), fun h => absurd h (by omega)⟩
+  | succ n ih =>
+    intro p hn hp
+    by_cases h0 : data[p]!.toNat = 0
+    · exact ⟨p, Nat.le_refl _, hp, fun i h1 h2 => absurd h2 (by omega), fun _ => h0⟩
+    · obtain ⟨k, h1, h2, h3, h4⟩ := ih (p + 1) (by omega) (by omega)
+      refine ⟨k, by omega, h2, fun i hi hk => ?_, h4⟩
+      by_cases e : i = p
+      · exact e ▸ h0
+      · exact h3 i (by omega) hk
+
+theorem u8_ne_zero (x : UInt8) : (x != 0) = !decide (x.toNat = 0) := u8_ne x 0
+
+/-- `decode_parts`'s scan from `p` stops at `k`, the first zero byte or the
+input's end. -/
+theorem scan_yields (hpi : input.block.ptr = Int32.ofNat Pi) (z : IS) (he : z.state.«end» = Int32.ofNat data.size)
+    {p k : Nat} (hpk : p ≤ k) (hk : k ≤ data.size) (hz : ∀ i, p ≤ i → i < k → data[i]!.toNat ≠ 0)
+    (hend : k < data.size → data[k]!.toNat = 0) (hds : data.size < 2 ^ 31) (hF : data.size < F) :
+    Yields F (Wado.loop (Int32.ofNat p) («core:deflate/core:deflate/InflateStream::decode_parts$loop_2» z input))
+      (0, Int32.ofNat k) (Holds Pi data 0 data.size) := by
+  have h := loop_yields (H := Holds Pi data 0 data.size) (Int32.ofNat p)
+    («core:deflate/core:deflate/InflateStream::decode_parts$loop_2» z input) (fun i => Int32.ofNat (p + i)) (k - p) F
+    (by simp) (by omega) ?_ ?_
+  · rwa [show p + (k - p) = k by omega] at h
+  · intro i hi
+    simp only [«core:deflate/core:deflate/InflateStream::decode_parts$loop_2», he,
+      i32_lt _ _ (show p + i < 2 ^ 31 by omega) hds, show p + i < data.size by omega, decide_true, ↓reduceIte,
+      bind_assoc]
+    refine Yields.bind (input_at_yields data input Pi (p + i) F hpi (by omega)) ?_
+    simp only [u8_ne_zero, hz (p + i) (by omega) (by omega), decide_false, Bool.not_false, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, pure_bind, show (1 : Int32) = Int32.ofNat 1 from rfl, i32_add]
+    exact Yields.pure _ _ _
+  · rw [show p + (k - p) = k by omega]
+    by_cases hks : k < data.size
+    · simp only [«core:deflate/core:deflate/InflateStream::decode_parts$loop_2», he,
+        i32_lt _ _ (show k < 2 ^ 31 by omega) hds, hks, decide_true, ↓reduceIte, bind_assoc]
+      refine Yields.bind (input_at_yields data input Pi k F hpi hks) ?_
+      simp only [u8_ne_zero, hend hks, decide_true, Bool.not_true, Bool.not_false, ↓reduceIte, pure_bind]
+      exact Yields.pure _ _ _
+    · simp only [«core:deflate/core:deflate/InflateStream::decode_parts$loop_2», he,
+        i32_lt _ _ (show k < 2 ^ 31 by omega) hds, hks, decide_false, Bool.false_eq_true, ↓reduceIte,
+        Bool.not_false, pure_bind]
+      exact Yields.pure _ _ _
+
+/-! ## The header's passes -/
+
+/-- The stream `z0` at `p` in the header, in part `pt`, with header `w`. -/
+def hz (z0 : IS) (p : Nat) (pt : Part) (w : «core:deflate/GzipHeader») : IS :=
+  { z0 with state := { z0.state with next := Int32.ofNat p }, part := pt, header := w }
+
+theorem skip_hz (z0 : IS) (p n : Nat) (pt : Part) (w : «core:deflate/GzipHeader») :
+    skip (hz z0 p pt w) (Int32.ofNat n) = hz z0 (p + n) pt w := by
+  simp only [skip, hz, i32_add]
+
+theorem kept_hz (z0 : IS) (p : Nat) (pt : Part) (w w' : «core:deflate/GzipHeader») :
+    kept (hz z0 p pt w) w' = hz z0 p pt (if z0.keeps_header then w' else w) := by
+  unfold kept hz
+  cases z0.keeps_header <;> rfl
+
+/-- A pass that reads memory `H` holds of, then the loop from where it went. -/
+theorem pass_reads {G : Nat} (hG : 1 ≤ G) {s : IS × RU} {m0 : Mem} {H : Mem → Prop} (hm : H m0)
+    {Pr : Step (IS × RU) → Prop} {Q : Nat × (IS × RU) → Mem → Prop} (h : Reads F (parts input s) H Pr)
+    (hk : ∀ r, Pr r → match r with
+      | .next s' => Reaches F (loopN (parts input) (G - 1) s') (· = m0) Q
+      | .done e z => Q (e, z) m0) :
+    Reaches F (loopN (parts input) G s) (· = m0) Q := by
+  refine loopN_step' hG (S' := fun s' m => m = m0 ∧ Reaches F (loopN (parts input) (G - 1) s') (· = m0) Q) ?_ ?_
+  · intro mem hmem
+    obtain ⟨r, mem', e, hm', hr⟩ := h m0 hm mem hmem
+    refine ⟨r, mem', e, ?_⟩
+    have := hk r hr
+    cases r with
+    | next s' => exact ⟨hm', this⟩
+    | done e z => exact hm' ▸ this
+  · rintro s' mem ⟨rfl, h⟩
+    exact h mem rfl
+
+theorem take_u16_short (z : IS) {t : Nat} (hn : z.state.next = Int32.ofNat t)
+    (he : z.state.«end» = Int32.ofNat data.size) (ht : t ≤ data.size) (hs : data.size < t + 2)
+    (hds : data.size < 2 ^ 31) :
+    «core:deflate/core:deflate/InflateStream::take_field<u16>» z input = pure (.Err .TruncatedDeflateData, z) := by
+  have := hds
+  wado_step [«core:deflate/core:deflate/InflateStream::take_field<u16>», Builtin.size_of, hn, he,
+    show Bits.width UInt16 = 2 from rfl]
+
+/-- The Counted pass: the field's bytes all in the input, or as many as are. -/
+theorem parts_counted (z0 : IS) (he : z0.state.«end» = Int32.ofNat data.size) {p len : Nat} (hp : p ≤ data.size)
+    (hl : len < 2 ^ 31) (hds : data.size < 2 ^ 31) (f fl : UInt8) (w : «core:deflate/GzipHeader») (r : RU) :
+    parts input (hz z0 p (.Counted (f, Int32.ofNat len, fl)) w, r) =
+      if p + len ≤ data.size then
+        «core:deflate/core:deflate/InflateStream::keep_field» (hz z0 (p + len) (.Counted (f, Int32.ofNat len, fl)) w)
+            input f (Int32.ofNat p) (Int32.ofNat len) >>= fun x => pure (.next ({ x.2 with part := .Fields fl }, r))
+      else pure (.done 1 (hz z0 data.size (.Counted (f, Int32.ofNat len - Int32.ofNat (data.size - p), fl)) w,
+        .Err .TruncatedDeflateData)) := by
+  simp only [parts, «core:deflate/core:deflate/InflateStream::decode_parts$loop_1», hz, he,
+    i32_sub _ _ hp, TranslatedStep.i32_min len (data.size - p) hl (by omega), pure_bind, i32_add,
+    i32_lt _ _ (show min len (data.size - p) < 2 ^ 31 by omega) hl]
+  by_cases h : p + len ≤ data.size
+  · simp only [h, ↓reduceIte, show min len (data.size - p) = len by omega, Nat.lt_irrefl, decide_false,
+      Bool.false_eq_true]
+  · simp only [h, ↓reduceIte, show min len (data.size - p) = data.size - p by omega,
+      show data.size - p < len by omega, decide_true, show p + (data.size - p) = data.size by omega]
+
+/-! ### `open_field`, by the first field FLG still names -/
+
+theorem open_extra (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
+    {p : Nat} (hn : z.state.next = Int32.ofNat p) (he : z.state.«end» = Int32.ofNat data.size)
+    (hp : p + 2 ≤ data.size) (hds : data.size < 2 ^ 31) {fl : UInt8} (h4 : fl.toNat &&& 4 ≠ 0) :
+    Yields F («core:deflate/core:deflate/InflateStream::open_field» z input fl)
+      (.Ok (.Counted (4, Int32.ofNat (lev data p 2), fl &&& ~~~4)), skip z 2) (Holds Pi data 0 data.size) := by
+  intro mem hm
+  have hv : lev data p 2 < 2 ^ 16 := by rw [lev_two]; have := data[p]!.toNat_lt; have := data[p + 1]!.toNat_lt; omega
+  simp only [«core:deflate/core:deflate/InflateStream::open_field», «core:deflate/GZIP_FEXTRA», pure_bind,
+    u8_and_ne, show (4 : UInt8).toNat = 4 from rfl, h4, decide_false, Bool.not_false, ↓reduceIte]
+  rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (take_u16 hpi hil z hn he hp hds mem hm)]
+  simp only [TranslatedInflateTableRun.cast_u16_i32, UInt16.toNat_ofNat', Nat.mod_eq_of_lt hv]
+  rfl
+
+theorem open_extra_short (z : IS) {p : Nat} (hn : z.state.next = Int32.ofNat p)
+    (he : z.state.«end» = Int32.ofNat data.size) (hp : p ≤ data.size) (hs : data.size < p + 2)
+    (hds : data.size < 2 ^ 31) {fl : UInt8} (h4 : fl.toNat &&& 4 ≠ 0) :
+    «core:deflate/core:deflate/InflateStream::open_field» z input fl = pure (.Err .TruncatedDeflateData, z) := by
+  simp only [«core:deflate/core:deflate/InflateStream::open_field», «core:deflate/GZIP_FEXTRA», pure_bind,
+    u8_and_ne, show (4 : UInt8).toNat = 4 from rfl, h4, decide_false, Bool.not_false, ↓reduceIte,
+    take_u16_short z hn he hp hs hds]
+
+theorem open_name (z : IS) {fl : UInt8} (h4 : fl.toNat &&& 4 = 0) (h8 : fl.toNat &&& 8 ≠ 0) :
+    «core:deflate/core:deflate/InflateStream::open_field» z input fl = pure (.Ok (.Terminated (8, fl &&& ~~~8)), z) := by
+  simp [«core:deflate/core:deflate/InflateStream::open_field», «core:deflate/GZIP_FEXTRA», «core:deflate/GZIP_FNAME»,
+    u8_and_ne, show (4 : UInt8).toNat = 4 from rfl, show (8 : UInt8).toNat = 8 from rfl, h4, h8]
+
+theorem open_comment (z : IS) {fl : UInt8} (h4 : fl.toNat &&& 4 = 0) (h8 : fl.toNat &&& 8 = 0)
+    (h16 : fl.toNat &&& 16 ≠ 0) :
+    «core:deflate/core:deflate/InflateStream::open_field» z input fl =
+      pure (.Ok (.Terminated (16, fl &&& ~~~16)), z) := by
+  simp [«core:deflate/core:deflate/InflateStream::open_field», «core:deflate/GZIP_FEXTRA», «core:deflate/GZIP_FNAME»,
+    «core:deflate/GZIP_FCOMMENT», u8_and_ne, show (4 : UInt8).toNat = 4 from rfl,
+    show (8 : UInt8).toNat = 8 from rfl, show (16 : UInt8).toNat = 16 from rfl, h4, h8, h16]
+
+theorem open_crc (z : IS) {fl : UInt8} (h4 : fl.toNat &&& 4 = 0) (h8 : fl.toNat &&& 8 = 0)
+    (h16 : fl.toNat &&& 16 = 0) (h2 : fl.toNat &&& 2 ≠ 0) :
+    «core:deflate/core:deflate/InflateStream::open_field» z input fl =
+      pure (.Ok (.Counted (2, 2, fl &&& ~~~2)), z) := by
+  simp [«core:deflate/core:deflate/InflateStream::open_field», «core:deflate/GZIP_FEXTRA», «core:deflate/GZIP_FNAME»,
+    «core:deflate/GZIP_FCOMMENT», «core:deflate/GZIP_FHCRC», u8_and_ne, show (4 : UInt8).toNat = 4 from rfl,
+    show (8 : UInt8).toNat = 8 from rfl, show (16 : UInt8).toNat = 16 from rfl, show (2 : UInt8).toNat = 2 from rfl,
+    h4, h8, h16, h2]
+
+theorem open_body (z : IS) {fl : UInt8} (h4 : fl.toNat &&& 4 = 0) (h8 : fl.toNat &&& 8 = 0)
+    (h16 : fl.toNat &&& 16 = 0) (h2 : fl.toNat &&& 2 = 0) :
+    «core:deflate/core:deflate/InflateStream::open_field» z input fl = pure (.Ok .Body, z) := by
+  simp [«core:deflate/core:deflate/InflateStream::open_field», «core:deflate/GZIP_FEXTRA», «core:deflate/GZIP_FNAME»,
+    «core:deflate/GZIP_FCOMMENT», «core:deflate/GZIP_FHCRC», u8_and_ne, show (4 : UInt8).toNat = 4 from rfl,
+    show (8 : UInt8).toNat = 8 from rfl, show (16 : UInt8).toNat = 16 from rfl, show (2 : UInt8).toNat = 2 from rfl,
+    h4, h8, h16, h2]
+
 end
 
 end TranslatedInflateGzip
