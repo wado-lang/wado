@@ -29,6 +29,7 @@ test "RNN over halves rounds once" {
 }
 
 test "RNN applies the activation it names, with its defaults" {
+    agrees_on_cpu::<cases::RNNStatedDefaultCase>();
     agrees_on_cpu::<cases::RNN_ReluCase>();
     agrees_on_cpu::<cases::RNN_SigmoidCase>();
     agrees_on_cpu::<cases::RNN_LeakyReluCase>();
@@ -175,4 +176,5 @@ test "Scan goes from either end, along any axis" {
 test "Scan runs any graph as its step" {
     agrees_on_cpu::<cases::ScanOfOuterCase>();
     agrees_on_cpu::<cases::ScanChoosingCase>();
+    agrees_on_cpu::<cases::ScanWeightedCase>();
 }

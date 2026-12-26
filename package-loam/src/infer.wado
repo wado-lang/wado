@@ -11,12 +11,14 @@ use { SliceBounds, axis_indices, count_of, fits, fold, in_width, known_polys, sh
 use {
     Dim,
     Graph,
+    InPlace,
     Known,
     Located,
     Node,
     Origin,
     Rank,
     ValueInfo,
+    WeightRange,
     dims_of,
     operands_short,
     rank_apart,
@@ -343,8 +345,54 @@ pub struct CheckedGraph {
 /// known, and those are checked in its place.
 pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
     let mut scope = empty_scope();
-    let core = checked_graph(graph, &mut scope)?;
+    let core = checked_graph(holding_weights(graph)?, &mut scope)?;
     return Result::Ok(closed_check(core, scope));
+}
+
+/// `graph` with the weights of the graphs its operators run among its own.
+fn holding_weights(graph: Graph<Node>) -> Result<Graph<Node>, InferError> {
+    let mut named = HashSet::<String>::new();
+    for let name of graph.given() {
+        named.insert(name);
+    }
+    let mut whole = graph;
+    let mut nodes = graph.nodes;
+    take_weights(&mut whole, &mut nodes, &mut named)?;
+    whole.nodes = nodes;
+    return Result::Ok(whole);
+}
+
+/// Moves the weights of every graph `nodes` run to `whole`, whose tensors are
+/// `named`.
+fn take_weights(whole: &mut Graph<Node>, nodes: &mut List<Node>, named: &mut HashSet<String>) -> Result<(), InferError> {
+    for let n of nodes {
+        let node = *n;
+        for let a of &mut n.attrs {
+            let Some(graph) = &mut a.graph else {
+                continue;
+            };
+            for let vi of graph.initializers {
+                if !named.insert(vi.name) {
+                    return Result::Err(refusal(
+                        &node,
+                        `${a.name} holds weight ${vi.name}, a name another graph gives a tensor`,
+                    ));
+                }
+                whole.initializers.push(vi);
+            }
+            graph.initializers = [];
+            if let Some(left) = graph.in_place {
+                let mut all = whole.in_place.unwrap_or(InPlace { ranges: HashMap::<String, WeightRange>::new() });
+                for let [name, range] of left.ranges.entries() {
+                    all.ranges[*name] = *range;
+                }
+                whole.in_place = Option::Some(all);
+                graph.in_place = null;
+            }
+            take_weights(whole, &mut graph.nodes, named)?;
+        }
+    }
+    return Result::Ok(());
 }
 
 /// Check a graph `infer` checked, as `infer` does, once a change to it leaves

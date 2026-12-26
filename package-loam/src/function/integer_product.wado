@@ -98,17 +98,17 @@ fn dynamically_quantized(body: &mut FunctionBody, x: &String) -> [Centered, Stri
     return [a, scale];
 }
 
+/// What `dynamic_product` multiplies by: the bytes `weight`, for sums of at most
+/// `count` products.
+internal fn dynamic_factor(body: &mut FunctionBody, weight: &Centered, count: i64) -> Factor {
+    return Factor::of(body, weight, 255, count);
+}
+
 /// The matrix product of the reals `x`, `dynamically_quantized`, by the bytes
-/// `weight`, whose scale is `scale`, in f32. Each sum adds `count` products.
-internal fn dynamic_product(
-    body: &mut FunctionBody,
-    x: &String,
-    weight: &Centered,
-    scale: &String,
-    count: i64,
-) -> String {
+/// `weight`, whose scale is `scale`, in f32.
+internal fn dynamic_product(body: &mut FunctionBody, x: &String, weight: &Factor, scale: &String) -> String {
     let [a, own] = dynamically_quantized(body, x);
-    let sums = exact_sums(body, &a, weight, count, |body, x, y| body.binary(_::MatMul, x, y));
+    let sums = factored_sums(body, &a, weight, |body, x, y| body.binary(_::MatMul, x, y));
     return in_units(body, &sums, [own, *scale]);
 }
 
@@ -293,11 +293,40 @@ fn digits(body: &mut FunctionBody, x: &Centered) -> List<[String, i64]> {
     ];
 }
 
-/// The sums over `a` and `b` that `multiplied` computes, of at most `count`
-/// products each: "The production MUST never overflow. The accumulation may
-/// overflow if and only if in 32 bits." Each is computed in f32, whose kernels
-/// are the fast ones. Where a sum could leave the integers an f32 holds, it is
-/// computed a digit at a time and added up in i32.
+/// The right side of sums of products, made ready once for however many left
+/// sides it meets.
+internal struct Factor {
+    /// Its digits, each with what it counts for, or the whole where every sum
+    /// stays exact in f32.
+    parts: List<[String, i64]>,
+    /// The most products each sum adds.
+    count: i64,
+}
+
+impl Factor {
+    /// `b`, for sums of at most `count` products by a left side within `bound`.
+    fn of(body: &mut FunctionBody, b: &Centered, bound: i64, count: i64) -> Factor {
+        let whole = count * bound * b.bound <= EXACT_IN_F32;
+        return Factor { parts: if whole {
+            [
+                [b.tensor, 1],
+            ];
+        } else {
+            digits(body, b);
+        }, count };
+    }
+
+    /// The `at`th of the matrices it stacks.
+    internal fn element(&self, body: &mut FunctionBody, at: i32) -> Factor {
+        let mut parts: List<[String, i64]> = [];
+        for let [digits, counts] of self.parts {
+            parts.push([body.element(&digits, at), counts]);
+        }
+        return Factor { parts, count: self.count };
+    }
+}
+
+/// `factored_sums` of `a` and `b`, of at most `count` products each.
 fn exact_sums(
     body: &mut FunctionBody,
     a: &Centered,
@@ -305,20 +334,33 @@ fn exact_sums(
     count: i64,
     multiplied: fn(&mut FunctionBody, &String, &String) -> String,
 ) -> String {
-    if count * a.bound * b.bound <= EXACT_IN_F32 {
-        return multiplied(body, &a.tensor, &b.tensor);
+    return factored_sums(body, a, &Factor::of(body, b, a.bound, count), multiplied);
+}
+
+/// The sums over `a` and `b` that `multiplied` computes: "The production MUST
+/// never overflow. The accumulation may overflow if and only if in 32 bits."
+/// Each is computed in f32, whose kernels are the fast ones. Where a sum could
+/// leave the integers an f32 holds, it is computed a digit at a time and added
+/// up in i32.
+fn factored_sums(
+    body: &mut FunctionBody,
+    a: &Centered,
+    b: &Factor,
+    multiplied: fn(&mut FunctionBody, &String, &String) -> String,
+) -> String {
+    if b.parts.len() == 1 {
+        return multiplied(body, &a.tensor, &b.parts[0].0);
     }
-    let left: List<[String, i64]> = if count * a.bound * BASE <= EXACT_IN_F32 {
+    let left: List<[String, i64]> = if b.count * a.bound * BASE <= EXACT_IN_F32 {
         [
             [a.tensor, 1],
         ];
     } else {
         digits(body, a);
     };
-    let right = digits(body, b);
     let mut parts: List<String> = [];
     for let [x, x_counts] of left {
-        for let [y, y_counts] of right {
+        for let [y, y_counts] of b.parts {
             let sums = body.cast_to(multiplied(body, &x, &y), ElementKind::I32);
             let counts = body.cast_to(body.whole(x_counts * y_counts), ElementKind::I32);
             parts.push(body.binary(_::Mul, &sums, &counts));

@@ -1,7 +1,7 @@
 //! What stage 0 proves of a graph, and what it stops the build for.
 
 use { ElementKind, UnaryOp } from "../src/runtime/tensor.wado";
-use { AttentionOperands, ComputedOp, CoreNode } from "../src/core.wado";
+use { AttentionOperands, ComputedOp, CoreNode, RunOp } from "../src/core.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
 use {
@@ -2362,6 +2362,19 @@ test "a Scan whose attributes, operands and body name different counts is refuse
     assert refused(scanning("float[4]", unranked, ", scan_output_axes = [1]")) == "L = Scan: stacks y along axis 1, and the body declares no rank for it";
 }
 
+test "a weight an operator's graph holds is one of the model's" {
+    let weighing = "b (float[4] s, float[4] x) => (float[4] n, float[4] y) <float[4] W> { n = Add(s, x) y = Mul(n, W) }";
+    let graph = infer(read(&scanning("float[4]", weighing, "")).unwrap()).unwrap().graph;
+    assert graph.initializers.into_iter().map(|vi| vi.name).collect() == ["W"];
+}
+
+test "a weight named as another graph's is refused" {
+    let source = `g (bool[1] C, float[4] X) => (float[4] Y) {
+        Y = If <then_branch = t () => (float[4] A) <float[4] W> { A = Mul(X, W) }, else_branch = e () => (float[4] B) <float[4] W> { B = Add(X, W) }> (C)
+    }`;
+    assert refused(source) == "Y = If: else_branch holds weight W, a name another graph gives a tensor";
+}
+
 test "opset 8's Scan is refused, since its rows have lengths of their own" {
     let source = `<ir_version: 3, opset_import: ["" : 8]> g (float[1, 4] S, float[1, 3, 4] X) => (float[1, 4] L) {
         L = Scan <num_scan_inputs = 1, body = b (float[4] s, float[4] x) => (float[4] n) { n = Add(s, x) }> ("", S, X)
@@ -2391,6 +2404,27 @@ test "a recurrence is refused the activations it cannot apply" {
     assert refused(naming("\"Tanh\"")) == "Y = LSTM: activations names 1, and the node applies 3";
     assert refused(naming("\"Tanh\", \"Cosh\", \"Tanh\"")) == "Y = LSTM: activation Cosh is not one a recurrence defines";
     assert refused(naming("\"Affine\", \"Tanh\", \"Tanh\"")) == "Y = LSTM: Affine is given no alpha and beta, and has no default for them";
+}
+
+test "an AttnLSTM's memory is refused at another rank" {
+    let source = `<ir_version: 8, opset_import: ["" : 14, "com.microsoft" : 1]> g (float[S, B, 3] X, float[1, 8, 6] W, float[1, 8, 2] R, float[1, 2, 4] QW, float[1, 3, 4] MW, float[1, 4] V, float[B, 3] M) => (float[?, ?, ?, ?] Y) {
+        Y = com.microsoft.AttnLSTM(X, W, R, "", "", "", "", "", QW, MW, V, M)
+    }`;
+    assert refused(source) == "Y = com.microsoft.AttnLSTM: operand 11 has rank 2 and the operator reads rank 3";
+}
+
+test "a step of a DynamicQuantizeLSTM splits no weight into digits" {
+    let source = `<ir_version: 8, opset_import: ["" : 14, "com.microsoft" : 1]> g (float[S, B, 3] X, uint8[1, 3, 2048] W, uint8[1, 512, 2048] R, float[1] SW, uint8[1] ZW, float[1] SR, uint8[1] ZR) => (float[?, ?, ?, ?] Y) {
+        Y = com.microsoft.DynamicQuantizeLSTM(X, W, R, "", "", "", "", "", SW, ZW, SR, ZR)
+    }`;
+    let floors = |nodes: List<CoreNode<RunOp>>| nodes
+        .into_iter()
+        .filter(|n| n.op matches { Computed(c) && c matches { Unary(u) && u matches { _::Floor } } })
+        .count();
+    let graph = infer(read(&source).unwrap()).unwrap().graph;
+    let step = graph.nodes.into_iter().find(&|n| n.op matches { Scan(_) }).unwrap().regions[0];
+    assert floors(graph.nodes) == 1;
+    assert floors(step.nodes) == 0;
 }
 
 test "a tensor defined twice in one scope is refused" {

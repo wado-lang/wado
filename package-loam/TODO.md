@@ -222,8 +222,9 @@ beside the roadmap and holds no item up.
      carry, so a model holding one does not parse. A local function is an
      operator set the model brings with it rather than one Loam knows, which
      the shape algebra has no account of.
-   - A branch that declares inputs or initializers of its own, and an
-     attribute holding a list of graphs.
+   - A branch that declares inputs of its own, a weight whose name two of the
+     model's graphs give a tensor each, and an attribute holding a list of
+     graphs.
    - An `If` output whose branches give it two lengths, read by a node after
      the `If`. Its length is one nothing binds, so the build stops.
    - An initializer the textual format gives a `["location": ...]` list, which

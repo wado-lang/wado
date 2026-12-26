@@ -3,7 +3,7 @@
 
 use loam_oracle::model::{
     Attr, BFLOAT16, Dim, FLOAT, FLOAT16, Graph, INT8, INT32, Node, UINT8, graph_proto, node,
-    value_info,
+    tensor_proto, value_info,
 };
 use loam_oracle::onnx::ValueInfoProto;
 
@@ -255,6 +255,9 @@ fn variants(add: &mut impl FnMut(&str, Spec)) {
     );
     add("GRULinearBare", layer("GRU", 1, "", &[linear], 0));
     add("GRUBefore14", layer("GRU", 1, "BH", &[], 0).opset(7));
+    // The list ONNX states as the default whatever the direction.
+    let stated = [names(&["Tanh", "Tanh"])];
+    add("RNNStatedDefault", layer("RNN", 1, "BH", &stated, 0));
     let peeping = |attrs: &[(&str, Attr)], output: usize| layer("LSTM", 1, "BHCP", attrs, output);
     add("LSTMPeepholes", peeping(&[], 0));
     add("LSTMPeepholesCell", peeping(&[], 2));
@@ -509,12 +512,27 @@ fn scans(add: &mut impl FnMut(&str, Spec)) {
     let mut outer = scan(
         &fed(&[4, 2]),
         &["F", "Y"],
-        &[one_sequence, body(1, 1, 1, &reading)],
+        &[one_sequence.clone(), body(1, 1, 1, &reading)],
     );
     outer
         .inputs
         .push(("K".to_string(), floats(&[2], &[1.5, -0.75])));
     add("ScanOfOuter", outer);
+    let weighing = [
+        node("Mul", &["a", "W"], &["m"], &[]),
+        node("Add", &["m", "s"], &["t"], &[]),
+        node("Identity", &["t"], &["p"], &[]),
+    ];
+    let mut weighed = body(1, 1, 1, &weighing);
+    if let Attr::Graph(step) = &mut weighed.1 {
+        let raw = [1.5f32, -0.75].iter().flat_map(|v| v.to_le_bytes());
+        let weight = tensor_proto("W", FLOAT, &[2], raw.collect());
+        step.initializer.push(weight);
+    }
+    add(
+        "ScanWeighted",
+        scan(&fed(&[4, 2]), &["F", "Y"], &[one_sequence, weighed]),
+    );
     add("ScanChoosing", choosing());
 }
 

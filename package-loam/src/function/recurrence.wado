@@ -6,7 +6,7 @@ use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { given_or_default, named_activation } from "./elementwise.wado";
-use { dynamic_product, summable } from "./integer_product.wado";
+use { Factor, dynamic_factor, dynamic_product, summable } from "./integer_product.wado";
 use { Centered } from "./quantization.wado";
 
 /// `RNN`: "Ht = f(Xt*(Wi^T) + Ht-1*(Ri^T) + Wbi + Rbi)".
@@ -81,6 +81,7 @@ internal fn attn_lstm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
         decomposed.required(index)?;
     }
     let source = if decomposed.node.has_operand(ATTENTION_WEIGHT) { ATTENTION_WEIGHT } else { MEMORY };
+    decomposed.ranked(source, 3)?;
     return lstm_reading(decomposed, body, _::Attending(decomposed.known_extent(source, 2)?));
 }
 
@@ -183,11 +184,10 @@ struct Cell {
 
 /// A matrix that multiplies from the right, which holds a column for each
 /// element of every gate.
-struct Weight {
-    tensor: String,
-    /// Where it is of bytes, less their zero point, their scale and how many
-    /// products each sum adds.
-    bytes: Option<[String, i64]>,
+variant Weight {
+    Real(String),
+    /// Bytes, less their zero point, and their scale.
+    Bytes([Factor, String]),
 }
 
 /// One direction's "Bahdanau Attention Mechanism", over a memory of
@@ -335,20 +335,16 @@ impl Layer {
     /// them, their scale past their directions' axis.
     fn weights(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32) -> Result<Weight, String> {
         if !self.kind.reading matches { _::Quantized } {
-            return Result::Ok(Weight {
-                tensor: body.permuted(&body.cast(decomposed.node.inputs[index]), [0, 2, 1]),
-                bytes: null,
-            });
+            return Result::Ok(Weight::Real(body.permuted(&body.cast(decomposed.node.inputs[index]), [0, 2, 1])));
         }
         let scale = SCALES + 2 * (index - 1);
         let count = if index == 1 { decomposed.extents_of(0)?[2].poly() } else { Poly::constant(self.hidden) };
-        return Result::Ok(Weight {
-            tensor: Centered::of(decomposed, body, [index, scale + 1], |d, b| per_gate(d, b, scale + 1, index))?.tensor,
-            bytes: Option::Some([
-                per_gate(decomposed, body, scale, index)?,
-                summable(decomposed, &count)?,
-            ]),
-        });
+        let most = summable(decomposed, &count)?;
+        let whole = Centered::of(decomposed, body, [index, scale + 1], |d, b| per_gate(d, b, scale + 1, index))?;
+        return Result::Ok(Weight::Bytes([
+            dynamic_factor(body, &whole, most),
+            per_gate(decomposed, body, scale, index)?,
+        ]));
     }
 
     /// The body: each direction a scan of the sequence, whose step `step`
@@ -458,8 +454,8 @@ impl Layer {
         let [mut input, recurrence] = weights;
         let mut attention: Option<Attention> = null;
         if let Attending(width) = self.kind.reading {
-            attention = Option::Some(Attention::of(node, body, d, input.rows(body, -width, i64::MAX)));
-            input = input.rows(body, 0, -width);
+            attention = Option::Some(Attention::of(node, body, d, input.sliced(body, 0, -width, i64::MAX)));
+            input = input.sliced(body, 0, 0, -width);
         }
         let mut cell = Cell {
             hidden: self.hidden,
@@ -473,8 +469,8 @@ impl Layer {
         let gates = self.kind.gates;
         if self.kind.hidden_apart {
             cell.weights = [
-                Weight { ..recurrence, tensor: cell.gates(body, &recurrence.tensor, 0, gates - 1) },
-                Weight { ..recurrence, tensor: cell.gates(body, &recurrence.tensor, gates - 1, gates) },
+                recurrence.sliced(body, 1, 0, -self.hidden),
+                recurrence.sliced(body, 1, -self.hidden, i64::MAX),
             ];
         }
         let mut sums = input.by(body, x);
@@ -543,32 +539,29 @@ fn per_gate(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32, of
 impl Weight {
     /// Direction `d`'s, of every direction's.
     fn along(&self, body: &mut FunctionBody, d: i32) -> Weight {
-        return Weight {
-            tensor: body.element(&self.tensor, d),
-            bytes: if let Some([scale, count]) = &self.bytes {
-                Option::Some([body.element(scale, d), *count]);
-            } else {
-                null;
-            },
+        return match self {
+            Real(tensor) => Weight::Real(body.element(tensor, d)),
+            Bytes([factor, scale]) => Weight::Bytes([
+                factor.element(body, d),
+                body.element(scale, d),
+            ]),
         };
     }
 
-    /// Its rows from `from` up to `to`.
-    fn rows(&self, body: &mut FunctionBody, from: i64, to: i64) -> Weight {
-        return Weight { ..*self, tensor: body.sliced(&self.tensor, 0, from, to) };
+    /// The part of it from `from` up to `to` along `axis`. No layer of bytes
+    /// reads a part of a weight.
+    fn sliced(&self, body: &mut FunctionBody, axis: i32, from: i64, to: i64) -> Weight {
+        let Real(tensor) = self else {
+            unreachable();
+        };
+        return Weight::Real(body.sliced(tensor, axis, from, to));
     }
 
     /// `x` multiplied by it.
     fn by(&self, body: &mut FunctionBody, x: &String) -> String {
-        return match &self.bytes {
-            Some([scale, count]) => dynamic_product(
-                body,
-                x,
-                &Centered { tensor: self.tensor, bound: 255 },
-                scale,
-                *count,
-            ),
-            null => body.binary(_::MatMul, x, &self.tensor),
+        return match self {
+            Real(tensor) => body.binary(_::MatMul, x, tensor),
+            Bytes([factor, scale]) => dynamic_product(body, x, factor, scale),
         };
     }
 }
@@ -721,6 +714,11 @@ fn activations(
     let mut names: List<String> = [];
     if decomposed.attr("activations") matches { Some(_) } {
         names = decomposed.strings_attr("activations")?;
+        // ONNX states `RNN`'s default as `['Tanh', 'Tanh']` in one direction
+        // too, which applies the first.
+        if decomposed.node.op matches { _::RNN } && names.len() == 2 {
+            names = names[0..<directions].to_list();
+        }
         if names.len() != defaults.len() * directions {
             return Result::Err(
                 `${site}: activations names ${names.len()}, and the node applies ${defaults.len() * directions}`,

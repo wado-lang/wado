@@ -1805,6 +1805,36 @@ impl OperatorCase for GRUBefore14Case {
     }
 }
 
+use RNNStatedDefaultGraph from "../RNNStatedDefault.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RNNStatedDefaultCase {
+}
+
+impl OperatorCase for RNNStatedDefaultCase {
+    fn oracle() -> String {
+        return #include_str("../RNNStatedDefault.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RNNStatedDefaultGraph::Model::new(RNNStatedDefaultGraph::Params::embedded(backend));
+        return Computed::floats(RNNStatedDefaultGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RNNStatedDefaultGraph::Params::embedded(cpu);
+        let output = RNNStatedDefaultGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use LSTMPeepholesGraph from "../LSTMPeepholes.onnx"
     with {
         type: "onnx",
@@ -2579,6 +2609,41 @@ impl OperatorCase for ScanOfOuterCase {
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ScanWeightedGraph from "../ScanWeighted.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ScanWeightedCase {
+}
+
+impl OperatorCase for ScanWeightedCase {
+    fn oracle() -> String {
+        return #include_str("../ScanWeighted.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ScanWeightedGraph::Model::new(ScanWeightedGraph::Params::embedded(backend));
+        return Computed::floats(ScanWeightedGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ScanWeightedGraph::Params::embedded(cpu);
+        let output = ScanWeightedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
             &params,
         );
         return Computed::floats(cpu.download(&output));

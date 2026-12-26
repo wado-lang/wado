@@ -374,15 +374,13 @@ impl Attr {
         return self.texts(true, "strings");
     }
 
-    /// The graph an operator runs, which reads its weights from the graph
+    /// The graph an operator runs, whose weights `infer` moved to the graph
     /// around it.
     pub fn subgraph(&self) -> Result<Graph<Node>, AttrError> {
         let Some(graph) = self.graph else {
             return Result::Err(self.error("holds no graph, and the operator runs one"));
         };
-        if !graph.initializers.is_empty() {
-            return Result::Err(self.error("holds a graph with weights, which it reads from the graph around it"));
-        }
+        assert graph.initializers.is_empty();
         return Result::Ok(graph);
     }
 
