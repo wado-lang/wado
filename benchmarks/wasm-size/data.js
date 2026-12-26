@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798305693355,
+  "lastUpdate": 1798308683375,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102093,6 +102093,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/86a3021eae0ecb6202e652d9b23a59f34d1db7b0"
         },
         "date": 1798305692560,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cfe1709fc27dbe91de2c33af1586830775361830",
+          "message": "Merge pull request #3288 from wado-lang/loam-qlinear-pools\n\nfeat(loam): compile onnxruntime's pools, means and softmax over bytes",
+          "timestamp": "2026-12-27T02:49:19+09:00",
+          "tree_id": "58199e9f2d26cde1a7e14ff72edb18f4d01259f0",
+          "url": "https://github.com/wado-lang/wado/commit/cfe1709fc27dbe91de2c33af1586830775361830"
+        },
+        "date": 1798308682071,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
