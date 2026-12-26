@@ -1,0 +1,16 @@
+// `#[ambient]` names an effect as a `with` clause does, bare: a name in quotes
+// is text that no reference reaches.
+
+use { log_stderr, Stderr } from "core:cli";
+
+#[ambient("Stderr")]
+fn note() {
+    log_stderr("note");
+}
+
+export fn run() {
+    note();
+}
+
+__DATA__
+{"compile_error": "`ambient` takes one or more bare names", "compile_error_codes": ["ATTR_MISUSE"]}
