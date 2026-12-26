@@ -1,0 +1,229 @@
+import TranslatedInflateGzip
+import TranslatedInit
+
+/-!
+# `decompress` and `decode` from a fresh instance
+
+`decompress` and `decode` copy the input to linear memory, open a stream with
+`InflateStream::whole`, and run `decode_whole` from the input's start; for gzip
+`decompress` runs it again on each member after the first. Each returns what
+`Zlib.decompress` and `Zlib.decode` do, and leaves no block in the heap.
+-/
+
+open Wado Translated Zlib TranslatedInflateBits TranslatedInflateCodes TranslatedAllocator TranslatedInflateReserve
+  TranslatedInflateGrow TranslatedInflateBlocks TranslatedInflateCopy TranslatedLinear TranslatedInit
+  TranslatedInflateFast TranslatedInflateNew TranslatedInflateStream TranslatedInflateGzip
+
+namespace TranslatedDecompress
+
+/-! ## The input and the output -/
+
+/-- The output `Output::new` makes: no block yet, and `max` as given. -/
+def newOut (mx : Nat) : Output :=
+  { bytes := { block := { ptr := 0, bytes := 0 }, len := 0 }, start := 0, len := 0, max := Int32.ofNat mx,
+    window := 32768 }
+
+/-- The `max` `Output::new` keeps: room for a symbol past it under `i32::MAX`. -/
+def clampMax (mx : Nat) : Nat := min mx (2147483647 - (258 + 15))
+
+theorem new_yields {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mx F : Nat) (hmx : mx < 2 ^ 31) :
+    Yields F («core:deflate/core:deflate/Output::new» (Int32.ofNat mx)) (newOut (clampMax mx)) (Heap bs bins fr) := by
+  intro mem h
+  have hdiv : (WDiv.div (Int32.ofNat 2147483647) (Int32.ofNat 1) : M Int32) = pure (Int32.ofNat 2147483647) := rfl
+  have hmin : «core:prelude/numeric.wado/i32::min» (Int32.ofNat mx) (Int32.ofNat (2147483647 - (258 + 15))) =
+      pure (Int32.ofNat (clampMax mx)) := by
+    simp (disch := omega) only [«core:prelude/numeric.wado/i32::min», i32_lt, clampMax]
+    by_cases hm : mx < 2147483647 - (258 + 15)
+    · simp only [hm, decide_true, Builtin.select, ↓reduceIte, Nat.min_eq_left (Nat.le_of_lt hm)]
+    · simp only [hm, decide_false, Builtin.select, Bool.false_eq_true, ↓reduceIte,
+        Nat.min_eq_right (Nat.le_of_not_lt hm)]
+  have hr : Builtin.realloc «core:allocator/freelist_realloc» (Int32.ofNat 0) (Int32.ofNat 0) (Int32.ofNat 16)
+      (Int32.ofNat 0) mem F = .ok (Int32.ofNat 0, mem) := realloc_null_ok mem F h _ _
+  simp (disch := omega) only [«core:deflate/core:deflate/Output::new», «core:deflate/core:deflate/Output::new$unchecked»,
+    «core:deflate/SYMBOL_ROOM», «core:deflate/WINDOW»,
+    «core:linear/core:linear/LinearArray<u8>::filled», «core:linear/core:linear/LinearArray<u8>::filled$unchecked»,
+    «core:linear/core:linear/LinearArray<u8>::unwritten$unchecked», «core:linear/ALIGN», Builtin.size_of,
+    show Bits.width UInt8 = 1 from rfl, hdiv, i32_lit, i32_le, i32_sub, i32_add, i32_mul,
+    GE.ge, Nat.zero_le, decide_true, Bool.true_and, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind,
+    bind_assoc, Nat.zero_mul, beq_self_eq_true, hmin]
+  simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hr, pure, StateT.pure, ReaderT.pure, Except.pure]
+  rfl
+
+/-- The slice `as_byte_slice` makes of a list. -/
+def sliceOf (input : Bytes) : «core:prelude/slice.wado/Slice<u8>» := { repr := input.repr, start := 0, «end» := input.used }
+
+theorem input_slice (input : Bytes) :
+    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»
+      input = pure (sliceOf input) := rfl
+
+/-- `of_bytes` copies the input into the block `realloc` hands out. -/
+theorem of_bytes_ok (input : Bytes) (data : ByteArray) (hu : input.used = Int32.ofNat data.size)
+    (hd : ∀ k, k < data.size → input.repr[k]! = data[k]!) (hsz : data.size ≤ input.repr.size)
+    (h30 : data.size < 2 ^ 30) (mem mem1 : Mem) (p F : Nat)
+    (hR : Builtin.realloc «core:allocator/freelist_realloc» (Int32.ofNat 0) (Int32.ofNat 0) (Int32.ofNat 16)
+      (Int32.ofNat data.size) mem F = .ok (Wado.cast (UInt32.ofNat p), mem1))
+    (hp : p + data.size < 2 ^ 32) (hb : p + data.size ≤ mem1.bytes.size) (hw : p + data.size ≤ mem1.written.size)
+    (hF : data.size < F) :
+    ∃ mem2, «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>» (sliceOf input)
+        (Int32.ofNat 0) (Int32.ofNat data.size) (Int32.ofNat 0) mem F =
+        .ok (linAt p data.size, mem2) ∧ Copied p data data.size data.size mem1 mem2 := by
+  obtain ⟨mem2, h2, hc⟩ := to_memory_runs input.repr data 0 p F mem1 (by simpa using hd) (by omega) (by omega) hp hF
+    mem1 ⟨⟨by omega, by omega, fun k _ hk => absurd hk (Nat.not_lt_zero _)⟩, ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩,
+      hb, hw⟩
+  have hfill : Builtin.memory_fill (Int32.ofNat (p + data.size)) 0 (Int32.ofNat 0) mem2 F = .ok ((), mem2) :=
+    Builtin.memory_fill_none (Int32.ofNat (p + data.size)) 0 mem2 F (by
+      rw [address_ofNat (by omega)]; have := hc.2.1.1; omega)
+  refine ⟨mem2, ?_, hc⟩
+  simp (disch := omega) only [«core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>»,
+    «core:linear/core:linear/LinearArray<u8>::of_bytes$unchecked<core:prelude/bytes.wado/ByteSlice>»,
+    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteSlice^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_repr»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_start»,
+    «core:linear/core:linear/LinearArray<u8>::unwritten$unchecked», «core:linear/ALIGN», Builtin.size_of,
+    show Bits.width UInt8 = 1 from rfl, sliceOf, hu, i32_lit, i32_le, i32_sub, i32_add, i32_mul, Nat.zero_le,
+    Nat.sub_zero, Nat.add_zero, Nat.mul_one, decide_true, Bool.true_and, Bool.and_self,
+    Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, bind_assoc, Nat.le_refl]
+  simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hR]
+  simp only [cast_u32_i32, i32_add] at h2 ⊢
+  simp only [h2, hfill, pure, StateT.pure, ReaderT.pure, Except.pure]
+
+theorem sliceOf_len {input : Bytes} {data : ByteArray} (hr : Rep input data) :
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len» (sliceOf input) =
+      pure (Int32.ofNat data.size) := by
+  rw [sliceOf, hr.hu]
+  exact TranslatedStep.slice_len _ 0 _ (Nat.zero_le _) (by have := hr.h30; omega)
+
+theorem clamp_eq (v lo hi : Nat) (hv : v < 2 ^ 31) (hl : lo ≤ hi) (hh : hi < 2 ^ 31) :
+    «core:prelude/numeric.wado/i32::clamp» (Int32.ofNat v) (Int32.ofNat lo) (Int32.ofNat hi) =
+      pure (Int32.ofNat (min (max v lo) hi)) := by
+  have hl' : (Int32.ofNat lo ≤ Int32.ofNat hi) = True := by rw [i32_le _ _ (by omega) hh]; simp [hl]
+  simp only [«core:prelude/numeric.wado/i32::clamp», «core:prelude/numeric.wado/i32::clamp$unchecked»,
+    «core:prelude/numeric.wado/i32::min», «core:prelude/numeric.wado/i32::max», Builtin.select, hl',
+    decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, GT.gt, i32_lt lo v (by omega) hv]
+  by_cases h1 : lo < v
+  · simp only [h1, decide_true, ↓reduceIte, i32_lt v hi hv hh]
+    by_cases h2 : v < hi
+    · simp only [h2, decide_true, ↓reduceIte]; congr 2; omega
+    · simp only [h2, decide_false, Bool.false_eq_true, ↓reduceIte]; congr 2; omega
+  · simp only [h1, decide_false, Bool.false_eq_true, ↓reduceIte, i32_lt lo hi (by omega) hh]
+    by_cases h2 : lo < hi
+    · simp only [h2, decide_true, ↓reduceIte]; congr 2; omega
+    · simp only [h2, decide_false, Bool.false_eq_true, ↓reduceIte]; congr 2; omega
+
+/-- The input from byte `t` on, as a view. -/
+theorem slice_rest {input : Bytes} {data : ByteArray} (hr : Rep input data) (t : Nat) (ht : t ≤ data.size) :
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::slice» (sliceOf input) (Int32.ofNat t)
+      (Int32.ofNat data.size) = pure { repr := input.repr, start := Int32.ofNat t, «end» := input.used } := by
+  have := hr.h30
+  simp only [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::slice», sliceOf, hr.hu, Int32.sub_zero]
+  rw [show (0 : Int32) = Int32.ofNat 0 from rfl, clamp_eq t 0 data.size (by omega) (Nat.zero_le _) (by omega),
+    pure_bind, show min (max t 0) data.size = t by omega,
+    clamp_eq data.size t data.size (by omega) ht (by omega), pure_bind,
+    show min (max data.size t) data.size = data.size by omega, i32_add, i32_add, Nat.zero_add, Nat.zero_add]
+
+theorem sliceOf_at {input : Bytes} {data : ByteArray} (hr : Rep input data) (k : Nat) (hk : k < data.size) :
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index»
+      (sliceOf input) (Int32.ofNat k) = pure data[k]! := by
+  have h30 := hr.h30
+  have hsz := hr.hsz
+  have := TranslatedStep.slice_at input.repr 0 data.size k (by omega) hsz (by omega)
+  rw [Nat.zero_add] at this
+  rw [sliceOf, hr.hu, ← hr.hd k hk]
+  exact this
+
+/-- `Output::to_list` copies the output out of its block. -/
+theorem to_list_ok {base : Nat} {S : List (Nat × Nat)} {Fr : Mem → Prop} (o : Output) (out : ByteArray) (mem : Mem)
+    (F : Nat) (hol : o.len = Int32.ofNat out.size) (hsz : out.size < 2 ^ 30) (hF : out.size < F)
+    (hO : OutG base 0 .empty S E Fr o.bytes out mem) :
+    «core:deflate/core:deflate/Output::to_list» o mem F = .ok ({ repr := out.data, used := Int32.ofNat out.size }, mem) := by
+  obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, -, -, -, hhold⟩ := hO
+  have hassert : (decide ((0 : Int32) ≤ Int32.ofNat out.size) &&
+      decide (Int32.ofNat out.size ≤ Int32.ofNat cap)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    rw [show (0 : Int32) = Int32.ofNat 0 from rfl, i32_le _ _ (by omega) (by omega), i32_le _ _ (by omega) (by omega)]
+    omega
+  simp only [«core:deflate/core:deflate/Output::to_list», «core:linear/core:linear/LinearArray<u8>::to_byte_list»,
+    «core:linear/core:linear/LinearArray<u8>::len», «core:linear/core:linear/LinearArray<u8>::to_byte_list$unchecked»,
+    hol, hb2, hb1, hassert, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind]
+  exact to_list_yields out P F hsz hF mem (by simpa using hhold)
+
+/-! ## The stream -/
+
+/-- The header `GzipHeader::new` makes. -/
+def newHeader : «core:deflate/GzipHeader» :=
+  { text := false, time := 0, os := 255, extra := { repr := #[], used := 0 }, name := ⟨"".toUTF8.data, 0⟩,
+    comment := ⟨"".toUTF8.data, 0⟩, hcrc := false }
+
+/-- The stream `InflateStream::whole` opens over the output `o`, its table
+block at `Q`. -/
+def newStream (fmt : Fmt) (Q : Nat) (o : Output) : IS :=
+  { format := fmt, window := o.window, state := newState 0 0 Q, output := o, unread := { repr := #[], used := 0 },
+    part := if fmt == .Raw then .Body else .Header, last_block := false, block := .None,
+    checksum := initChk fmt, total := 0, failed := false, keeps_header := fmt == .Gzip, header := newHeader }
+
+/-- `InflateStream::whole` makes the output, then the state, whose table block
+it takes from the heap. -/
+theorem whole_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (fmt : Fmt) (mx : Nat) (mem : Mem) (F : Nat)
+    (hmx : mx < 2 ^ 31) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hF2 : 5800 < F)
+    (hroom : fr + wide 5800 < 2 ^ 32) :
+    ∃ mem' Q bs' bins' fr', «core:deflate/core:deflate/InflateStream::whole» fmt (Int32.ofNat mx) mem F =
+        .ok (newStream fmt Q (newOut (clampMax mx)), mem') ∧
+      Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide 5800 ∧ mem'.blocks = (Q, 5800) :: mem.blocks ∧
+      mem.bytes.size ≤ mem'.bytes.size ∧ (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ Q ∨ Q + 5800 ≤ q) ∧
+      KeepsOthers mem mem' Q := by
+  obtain ⟨mem', Q, bs', bins', fr', hn, r1, r2, r3, r4, r5, -, -, r8, -⟩ :=
+    new_ok mem F (Int32.ofNat 0) (Int32.ofNat 0) h hF hF2 hroom
+  refine ⟨mem', Q, bs', bins', fr', ?_, r1, r2, r3, r4, r5, r8⟩
+  simp only [«core:deflate/core:deflate/InflateStream::whole», «core:deflate/core:deflate/InflateStream::opened»]
+  rw [bind_ok _ _ _ _ _ _ (new_yields mx F hmx mem h), show (0 : Int32) = Int32.ofNat 0 from rfl, bind_ok _ _ _ _ _ _ hn]
+  cases fmt <;> rfl
+
+/-! ## An empty raw stream -/
+
+/-- On an empty input `decode_whole` fails reading a raw stream's first block
+header, and leaves the memory as it found it. -/
+theorem raw_empty (input : Input) (z : IS) (F : Nat) (hpi : input.block.ptr = Int32.ofNat 0)
+    (hil : input.len = Int32.ofNat 0) (hf : z.format = .Raw) (hp : z.part = .Body) (hblk : z.block = .None)
+    (hh : z.state.hold = 0) (hb : z.state.bits = 0) (he : z.state.«end» = Int32.ofNat 0) (hF : 2 ^ 16 < F)
+    (mem : Mem) :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_whole» z input (Int32.ofNat 0)) (· = mem)
+      (fun r m => m = mem ∧ (∃ e, r.1 = .Err e) ∧ r.2.state.codes = z.state.codes ∧
+        r.2.state.«$moved» = z.state.«$moved» ∧ r.2.output = z.output ∧ r.2.«$moved» = z.«$moved») := by
+  have hst : { z.state with next := Int32.ofNat 0, «end» := Int32.ofNat 0 } = seek z.state .empty 0 0 :=
+    seek_start z.state .empty 0 hh hb he
+  have hz : startAt z 0 ByteArray.empty.size =
+      withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block := by
+    simp only [startAt, withB, ByteArray.size_empty, ← hst]
+    cases z
+    simp only at hblk ⊢
+    rw [hblk]
+  refine decode_whole_of (data := .empty) hil (by rw [hf]; simp [least]) (by decide) (decode_parts_of ?_)
+  refine loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim)
+  rw [parts_body input (startAt z 0 ByteArray.empty.size) default hp]
+  simp only [«core:deflate/core:deflate/InflateStream::decode_body»,
+    «core:deflate/core:deflate/InflateStream::decode_blocks», bind_assoc]
+  rw [hz]
+  have hloop : Reaches F (Wado.loop (withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block,
+      (default : RU)) (body input)) (· = mem) (fun r m => m = mem ∧
+        r = (1, (withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block,
+          .Err .TruncatedDeflateData))) := by
+    refine reaches_loop (loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim))
+    rw [body_none]
+    simp only [«core:deflate/open_block», bind_assoc]
+    refine Reaches.bind_yields (need_bits_checked_yields z.state .empty input 0 0 0 3 F hpi
+      ⟨by decide, rfl, Nat.le_refl _, by decide⟩ he (by decide) (by omega))
+      (fun _ _ => ⟨Nat.zero_le _, by decide, fun k _ hk => absurd hk (Nat.not_lt_zero _)⟩) ?_
+    simp only [show ¬ (0 + 3 ≤ ByteArray.empty.size * 8) by decide, ↓reduceIte, pure_bind, openedN]
+    refine reaches_pure fun m hm => ⟨hm, ?_⟩
+    simp only [withB, seek]
+  refine Reaches.bind hloop ?_
+  rintro ⟨e, y, ret⟩ m ⟨rfl, hr⟩
+  simp only [Prod.mk.injEq] at hr
+  obtain ⟨rfl, rfl, rfl⟩ := hr
+  simp only [show ((1 : Nat) == 1) = true from rfl, ↓reduceIte, pure_bind, withB, startAt, hf]
+  refine ⟨_, m, rfl, rfl, ?_⟩
+  dsimp only
+  exact ⟨fun _ => ⟨by simp [hp], by simp [hp]⟩, fun e' _ => ⟨rfl, ⟨e', rfl⟩, rfl, rfl, rfl, rfl⟩⟩
+
+end TranslatedDecompress
