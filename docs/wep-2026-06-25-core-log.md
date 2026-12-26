@@ -4,7 +4,7 @@ Status: Implemented
 
 ## Context
 
-Wado has best-effort ambient output (`log_stdout` / `log_stderr`, see
+Wado has debugging output (`debug_println` / `debug_eprintln`, see
 [Ambient Logging](./wep-2026-01-12-ambient-logging.md)) and strict effectful I/O
 (`println` / `eprintln`), but no logging facility: no levels, structured fields,
 spans, pluggable sink, source location, or filtering. This WEP designs the
@@ -186,6 +186,18 @@ any part its configuration turns off:
 2026-08-08T11:47:08.204Z INFO 42 handle_request: user logged in user_id=7 ip=127.0.0.1
 ```
 
+Text an event carries may come from outside the program, so the format keeps it
+from forging a line or a field:
+
+- A control character or a Unicode line separator is written as its JSON escape,
+  in the message as in a field, so neither ends the line.
+- A string value is quoted where it is empty or holds whitespace, a `"` or an
+  `=`, so `user_agent="x status=200"` is one field. A key is too.
+- A list or an object is written as JSON, with no quotes around the whole.
+
+The message is prose and is not quoted, so it may still look like a field. Text
+from outside belongs in a field.
+
 `JsonSink` writes JSONL through `json::to_string`, one object per line:
 
 ```json
@@ -196,7 +208,7 @@ A parent span is written as `span=3` in text, `"span":3` in JSON; `location`
 appends `at file:line` to a text line and `file` / `line` keys to a JSON object.
 A key a switch turns off is absent rather than null.
 
-Both write through the ambient `log_stderr`, so a sink needs no `Stderr` in its
+Both write through the ambient `debug_eprintln`, so a sink needs no `Stderr` in its
 signature and installs in any function. The timestamp is the one part
 needing a capability, and reaches it the same way: `Log`'s operations declare no
 effects, so a sink cannot declare the clock read on them either, and it goes

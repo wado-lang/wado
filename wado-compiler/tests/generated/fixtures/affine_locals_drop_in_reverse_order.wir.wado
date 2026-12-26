@@ -29,7 +29,7 @@ type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(11)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(12)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(12)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(13)
 
@@ -37,7 +37,7 @@ type "functype//core:cli/println$specialized1" = fn(ref Array<u8>, i32);  // Typ
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(15)
 
-type "functype//core:rt/log_stdout$specialized1" = fn(ref Array<u8>, i32);  // TypeId(16)
+type "functype//core:rt/debug_println$specialized1" = fn(ref Array<u8>, i32);  // TypeId(16)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized6$sroa[data.repr]" = fn(i32, ref Array<u8>);  // TypeId(17)
 
@@ -130,9 +130,9 @@ fn "./affine_locals_drop_in_reverse_order.wado/each_iteration"() {
             $sroa_$iter_0_next_15 = local.tee current($sroa_$iter_0_next_15) + 1;
             $sroa_a_id_18 = local.tee current(current * 10) + 1;
             multivalue_bind [$mv_repr_1, current] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_locals_drop_in_reverse_order.wado/$tmpl$fb51c04d54491732,[i32]>$specialized4$specialized0$sroa[t.h0]"(current + 2);
-            "core:rt/log_stdout"($mv_repr_1, current);
+            "core:rt/debug_println"($mv_repr_1, current);
             multivalue_bind [$mv_repr_1, current] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_locals_drop_in_reverse_order.wado/$tmpl$fb51c04d54491732,[i32]>$specialized4$specialized0$sroa[t.h0]"($sroa_a_id_18);
-            "core:rt/log_stdout"($mv_repr_1, current);
+            "core:rt/debug_println"($mv_repr_1, current);
             continue l1;
         };
     };
@@ -156,32 +156,32 @@ fn "./affine_locals_drop_in_reverse_order.wado/$cm_export__run"() {
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_29, line_18);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29_29);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28_28);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
     "core:cli/println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_28).repr, $mv_arg_5.used);
     $inline_returns_early_0: block {
         if black_box(1) {
-            "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
-            "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
-            "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
+            "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
+            "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
+            "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
             break $inline_returns_early_0;
         }
-        "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_11).repr, $mv_arg_5.used);
-        "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
-        "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
+        "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_11).repr, $mv_arg_5.used);
+        "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
+        "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
     };
     "core:cli/println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_21).repr, $mv_arg_5.used);
     $inline_returns_early_1: block {
         if black_box(0) {
-            "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
-            "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
-            "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
+            "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
+            "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
+            "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
             break $inline_returns_early_1;
         }
-        "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_11).repr, $mv_arg_5.used);
-        "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
-        "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
+        "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_11).repr, $mv_arg_5.used);
+        "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
+        "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
     };
     $sroa_$pattern_temp_0_0_28_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_29 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
@@ -191,10 +191,10 @@ fn "./affine_locals_drop_in_reverse_order.wado/$cm_export__run"() {
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized1$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_29, line_18);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29_29);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28_28);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_11).repr, $mv_arg_5.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_11).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
     $sroa_$pattern_temp_0_0_28_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_29 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_28_28 = "./affine_locals_drop_in_reverse_order.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_28);
@@ -212,15 +212,15 @@ fn "./affine_locals_drop_in_reverse_order.wado/$cm_export__run"() {
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized3$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_29, line_18);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29_29);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28_28);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
     $sroa_$pattern_temp_0_0_28_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_29 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_28_28 = "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_28);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized5$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_29, builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>(6)), 0, global:./affine_locals_drop_in_reverse_order.wado::$const_obj_6, 0, 5); builtin::array_set<u8>(line_18, 5, 10); line_18);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29_29);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28_28);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
     $sroa_$pattern_temp_0_0_28_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_29 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_28_28 = "./affine_locals_drop_in_reverse_order.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_28);
@@ -229,9 +229,9 @@ fn "./affine_locals_drop_in_reverse_order.wado/$cm_export__run"() {
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized4$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_29, line_18);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29_29);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28_28);
-    "core:rt/log_stdout"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
-    "core:rt/log_stdout"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
+    "core:rt/debug_println"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_2).repr, $mv_arg_5.used);
+    "core:rt/debug_println"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_1).repr, $mv_arg_5.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_5(global:./affine_locals_drop_in_reverse_order.wado::$const_obj_0).repr, $mv_arg_5.used);
     "wasi/task-return"(0);
 }
 
@@ -279,7 +279,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_17: i32;
     let tx: i32;
     let line: ref Array<u8>;
@@ -357,7 +357,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$dat
     };
 }
 
-fn "core:rt/log_stdout$specialized1"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println$specialized1"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_17: i32;
     let tx: i32;
     let line: ref Array<u8>;

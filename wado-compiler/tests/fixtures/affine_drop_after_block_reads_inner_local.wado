@@ -2,7 +2,7 @@
 // inside it after the binding, outside the block. Constant folding must keep
 // such a local while that drop still reads it, or the drop is lost.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 affine struct Tok {
     n: i32,
@@ -10,7 +10,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 
@@ -28,7 +28,7 @@ export fn run() {
         };
         Pair { a: Tok { n: 4 }, n: b.n }
     };
-    log_stdout(`f ${f.n}`);
+    debug_println(`f ${f.n}`);
 }
 
 __DATA__

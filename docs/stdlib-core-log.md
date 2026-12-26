@@ -281,10 +281,17 @@ One human-readable line per event on stderr:
 2026-08-08T11:47:08.204Z INFO 42 handle_request: user logged in user_id=7 ip=127.0.0.1
 ```
 
+An event is one line whatever its message and fields hold, and a field's
+value never reads as another field. A control character is escaped as JSON
+escapes it. A string that is empty or holds a space, a `"` or an `=` is
+quoted, and a list or an object is written as JSON. Text from outside the
+program, such as a request header, belongs in a field rather than in the
+message.
+
 Each part its configuration turns off is omitted; `location` appends
-` at file:line`. Writes through the ambient `log_stderr`, so the sink needs
-no `Stderr` in its signature and installs in any world. `C` selects the
-timestamp: `TextSink<WallClock>` stamps, the default `TextSink` does not.
+` at file:line`. Writes through the ambient `debug_eprintln`, so the sink
+needs no `Stderr` in its signature and installs in any world. `C` selects
+the timestamp: `TextSink<WallClock>` stamps, the default `TextSink` does not.
 
 #### `seq: bool`
 

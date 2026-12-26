@@ -1,7 +1,7 @@
 #![generated(by = "tools/affine_matrix/main.wado")]
 // Regenerate with `mise run gen-affine-matrix`.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 affine struct Tok {
     id: i32,
@@ -9,7 +9,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 
@@ -28,7 +28,7 @@ affine struct Guard {
 
 impl Drop for Guard {
     fn drop(self) {
-        log_stdout(`guard ${self.tok.id}`);
+        debug_println(`guard ${self.tok.id}`);
     }
 }
 
@@ -117,239 +117,239 @@ fn eat_guard(t: Guard) {}
 fn look_guard(t: &Guard) {}
 
 fn case_0(flag: bool) {
-    log_stdout("case 0");
+    debug_println("case 0");
     let t = Tok { id: 0 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         eat_tok(move t);
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_1(flag: bool) {
-    log_stdout("case 1");
+    debug_println("case 1");
     let t = Tok { id: 1 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         builtin::drop(move t);
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_2(flag: bool) {
-    log_stdout("case 2");
+    debug_println("case 2");
     let t = Tok { id: 2 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         let u = move t;
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_3(flag: bool) {
-    log_stdout("case 3");
+    debug_println("case 3");
     let t = Tok { id: 3 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         let p = [move t, 1];
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_4(flag: bool) {
-    log_stdout("case 4");
+    debug_println("case 4");
     let t = Tok { id: 4 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         let o = Option::Some(move t);
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_5(flag: bool) {
-    log_stdout("case 5");
+    debug_println("case 5");
     let t = Tok { id: 5 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         let w = move t as RenamedTok;
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_6(flag: bool) {
-    log_stdout("case 6");
+    debug_println("case 6");
     let t = Tok { id: 6 };
-    log_stdout("before");
+    debug_println("before");
     look_tok(&t);
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_7(flag: bool) {
-    log_stdout("case 7");
+    debug_println("case 7");
     let t = Tok { id: 7 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         look_tok(&t);
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_8(flag: bool) {
-    log_stdout("case 8");
+    debug_println("case 8");
     let t = Tok { id: 8 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         look_tok(&t);
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_9(flag: bool) {
-    log_stdout("case 9");
+    debug_println("case 9");
     let t = Tok { id: 9 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         keep(move t);
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_10(flag: bool) {
-    log_stdout("case 10");
+    debug_println("case 10");
     let t = Tok { id: 10 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         let u = pass(move t);
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_11(flag: bool) {
-    log_stdout("case 11");
+    debug_println("case 11");
     let t = Tok { id: 11 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         let mut xs: List<Tok> = []; xs.push(move t);
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_12(flag: bool) {
-    log_stdout("case 12");
+    debug_println("case 12");
     let t = Tok { id: 12 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         let mut o = Option::Some(move t); let u = o.take();
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_13(flag: bool) {
-    log_stdout("case 13");
+    debug_println("case 13");
     let t = Tok { id: 13 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         let xs: List<Tok> = [move t]; for let x of move xs {}
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_14(flag: bool) {
-    log_stdout("case 14");
+    debug_println("case 14");
     let t = Tok { id: 14 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         with Ask => move t do { let _ = Ask::ask(); }
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_15(flag: bool) {
-    log_stdout("case 15");
+    debug_println("case 15");
     let t = Tok { id: 15 };
-    log_stdout("before");
+    debug_println("before");
     if flag {
         let mut sink = Sink { n: 0 }; with SinkTok => &mut sink do { let _ = SinkTok::put(move t); }
         return;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_16(flag: bool) {
-    log_stdout("case 16");
+    debug_println("case 16");
     let t = Tok { id: 16 };
-    log_stdout("before");
+    debug_println("before");
     match flag {
         true => {
             look_tok(&t);
         },
         false => {},
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_17(flag: bool) {
-    log_stdout("case 17");
+    debug_println("case 17");
     let t = Tok { id: 17 };
-    log_stdout("before");
+    debug_println("before");
     loop {
         look_tok(&t);
         break;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_18(flag: bool) {
-    log_stdout("case 18");
+    debug_println("case 18");
     let t = Tok { id: 18 };
-    log_stdout("before");
+    debug_println("before");
     blk: {
         look_tok(&t);
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 
 fn case_19(flag: bool) {
-    log_stdout("case 19");
+    debug_println("case 19");
     let t = Tok { id: 19 };
-    log_stdout("before");
+    debug_println("before");
     while flag {
         look_tok(&t);
         break;
     }
-    log_stdout("after");
+    debug_println("after");
     look_tok(&t);
 }
 

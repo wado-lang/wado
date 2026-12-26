@@ -3,7 +3,7 @@
 //! With a SCIP index of the tree, FindSymbol and FindReferences as well. With
 //! a [`Runner`], Write and Run, which change the tree and run `cargo` in it.
 
-use { log_stderr } from "core:cli";
+use log from "core:log";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Command, Process } from "core:process";
@@ -453,7 +453,7 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
                 Ok(ran) => ran.report.lines().next().unwrap_or("").to_string(),
                 Err(e) => e,
             };
-            log_stderr(`eddy: built before the review: ${c.join(" ")}: ${ended}`);
+            log::info(`eddy: built before the review: ${c.join(" ")}: ${ended}`);
         }
     }
 

@@ -1,6 +1,6 @@
 // A handler serving a dependency's guest effect reads a `list<T>` of numbers
 // through the view it is handed.
-use { log_stdout, println, Stdout } from "core:cli";
+use { debug_println, println, Stdout } from "core:cli";
 use { ListView } from "core:linear";
 use { Host, Scale } from "./sub/wasm_import_cm_guest_effect_list.wat" with { type: "wat" };
 
@@ -10,7 +10,7 @@ impl Host for Summing {
     fn weigh(&mut self, data: &ListView<u8>, weights: &ListView<f32>) -> u32 {
         let mut total = 0.0 as f32;
         for let i of 0..<weights.len() { total += weights[i] * data[i] as f32; }
-        log_stdout(`${data.to_list():?} ${weights.to_list():?}`);
+        debug_println(`${data.to_list():?} ${weights.to_list():?}`);
         resume (total * 10.0) as u32
     }
 }

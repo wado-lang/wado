@@ -1,10 +1,10 @@
 // An operation with a block has a default implementation, which answers when no
 // handler is installed. One without traps.
-use { log_stderr } from "core:cli";
+use { debug_eprintln } from "core:cli";
 
 interface Log {
     fn emit(message: String) {
-        log_stderr(message);          // no handler installed: degrade, don't trap
+        debug_eprintln(message);      // no handler installed: degrade, don't trap
     }
 
     fn level() -> i32;                // no default: unhandled dispatch traps

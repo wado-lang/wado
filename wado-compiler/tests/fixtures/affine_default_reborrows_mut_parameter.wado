@@ -1,7 +1,7 @@
 // A default of a `&` type naming an earlier `&mut` parameter reborrows it, as
 // any position of a stated type does, so the parameter is still the caller's.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 affine struct Tok {
     n: i32,
@@ -9,7 +9,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 
@@ -20,7 +20,7 @@ fn bump(a: &mut Tok, b: &Tok = a) -> i32 {
 
 export fn run() {
     let mut t = Tok { n: 1 };
-    log_stdout(`bumped ${bump(&mut t)}`);
+    debug_println(`bumped ${bump(&mut t)}`);
 }
 
 __DATA__

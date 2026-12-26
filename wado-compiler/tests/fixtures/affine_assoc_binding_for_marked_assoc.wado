@@ -1,7 +1,7 @@
 // An associated type declared `affine type` admits an affine binding, and a
 // body generic over the trait moves its projection at most once.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 affine struct Tok {
     n: i32,
@@ -9,7 +9,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 
@@ -43,7 +43,7 @@ fn first<S: Source>(s: &mut S) -> Option<S::Item> with _ {
 export fn run() {
     let mut one = One { done: false };
     if let Some(t) = first(&mut one) {
-        log_stdout(`got ${t.n}`);
+        debug_println(`got ${t.n}`);
     }
 }
 

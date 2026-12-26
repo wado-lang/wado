@@ -1,7 +1,7 @@
 // A receiver the call takes by value is read where it is written, before a
 // default the call fills in writes the place it is read from.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 struct P {
     v: i32,
@@ -21,7 +21,7 @@ fn reset(p: &mut P) -> i32 {
 export fn run() {
     let mut b = P { v: 1 };
     let got = b.take_later(&mut b);
-    log_stdout(`${got} ${b.v}`);
+    debug_println(`${got} ${b.v}`);
 }
 
 __DATA__

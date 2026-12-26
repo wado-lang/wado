@@ -347,7 +347,7 @@ impl Case {
             f.add_param({ name: "t", type: "Tok" });
         }
         f.emit(w, &mut |w| {
-            w.line(`log_stdout("case ${index}");`);
+            w.line(`debug_println("case ${index}");`);
             let companion = `let s = Tok { id: ${companion_id(index)} };`;
             if self.companion matches { _::Before } {
                 w.line(&companion);
@@ -356,7 +356,7 @@ impl Case {
             if self.companion matches { _::After } {
                 w.line(&companion);
             }
-            w.line("log_stdout(\"before\");");
+            w.line("debug_println(\"before\");");
             let statement = self.consumer.statement(self.value);
             if probe matches { _::InClosure } {
                 w.begin("let f = ||");
@@ -404,7 +404,7 @@ impl Case {
                 w.end_with(";");
                 w.line("f();");
             }
-            w.line("log_stdout(\"after\");");
+            w.line("debug_println(\"after\");");
             if probe matches { _::ReadAfter } {
                 w.line(`look_${self.value.helper()}(&t);`);
             }
@@ -442,7 +442,7 @@ pub fn in_closure_program(cases: &List<Case>) -> String {
 
 fn emit_program(cases: &List<Case>, probe: Probe) -> String {
     let mut w = CodeWriter::new();
-    w.line("use { log_stdout } from \"core:cli\";");
+    w.line("use { debug_println } from \"core:cli\";");
     w.blank();
     w.begin("affine struct Tok");
     w.line("id: i32,");
@@ -450,7 +450,7 @@ fn emit_program(cases: &List<Case>, probe: Probe) -> String {
     w.blank();
     w.begin("impl Drop for Tok");
     w.begin("fn drop(self)");
-    w.line("log_stdout(`drop ${self.id}`);");
+    w.line("debug_println(`drop ${self.id}`);");
     w.end();
     w.end();
     w.blank();
@@ -469,7 +469,7 @@ fn emit_program(cases: &List<Case>, probe: Probe) -> String {
     w.blank();
     w.begin("impl Drop for Guard");
     w.begin("fn drop(self)");
-    w.line("log_stdout(`guard ${self.tok.id}`);");
+    w.line("debug_println(`guard ${self.tok.id}`);");
     w.end();
     w.end();
     w.blank();

@@ -296,8 +296,8 @@ export fn run() with (Stdin, Stdout, Stderr) {
 }
 ```
 
-`log_stdout` and `log_stderr` write the same streams from any function, with no
-effect declared (see [Ambient Functions](./spec-effects.md#ambient-functions)).
+`debug_println` and `debug_eprintln` write the same streams from any function,
+with no effect declared, for debugging (see [Ambient Functions](./spec-effects.md#ambient-functions)).
 
 ### Exit Status
 

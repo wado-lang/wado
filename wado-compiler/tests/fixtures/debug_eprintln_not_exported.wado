@@ -1,0 +1,10 @@
+// Test that debug_eprintln from "core:rt" is NOT implicitly accessible in user code.
+// Users must explicitly import from core:rt to use internal functions.
+// See debug_eprintln_explicit_import.wado for the positive test case.
+
+export fn run() {
+    debug_eprintln("This should fail");
+}
+
+__DATA__
+{"compile_error": "debug_eprintln"}

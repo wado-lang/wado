@@ -2,7 +2,7 @@
 // it defines, as itself or as an option: the program reaches the interface
 // through the dependency it nests, and never imports it from the host. So it
 // does where the resource's interface declares no function.
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 use { Boxes, Host } from "./sub/wasm_import_cm_guest_effect_provides_resource.wat" with { type: "wat" };
 use { Api } from "./sub/wasm_import_cm_guest_effect_types_only.wat" with { type: "wat" };
 
@@ -19,10 +19,10 @@ export fn run() {
     with Host => &mut seven do {
         let made = Boxes::make();
         if let Some(found) = Boxes::find() {
-            log_stdout(`${made.value()} ${found.value()}`);
+            debug_println(`${made.value()} ${found.value()}`);
         }
         let thing = Api::get();
-        log_stdout(`${Api::value(&thing)}`);
+        debug_println(`${Api::value(&thing)}`);
     }
 }
 

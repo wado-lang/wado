@@ -2,7 +2,7 @@
 // own: a temporary drops as its statement ends, and a closure's capture stays
 // the enclosing local's, dropped once as its scope ends.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 affine struct Tok {
     n: i32,
@@ -10,7 +10,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 
@@ -25,10 +25,10 @@ fn make(n: i32) -> Tok {
 }
 
 export fn run() {
-    log_stdout(`temporary ${make(2).scaled(1)}`);
+    debug_println(`temporary ${make(2).scaled(1)}`);
     let t = Tok { n: 3 };
     let scale = || t.scaled(1);
-    log_stdout(`capture ${scale()}`);
+    debug_println(`capture ${scale()}`);
 }
 
 __DATA__

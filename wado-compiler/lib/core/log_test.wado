@@ -36,6 +36,7 @@ use {
     trace,
     warn,
 } from "core:log";
+use { from_string } from "core:json";
 use { Value } from "core:value";
 use { HashMap } from "core:collections";
 
@@ -363,7 +364,43 @@ test "a sink over WallClock stamps the line it renders" {
     assert plain.render(&text_event(Level::Info, "hi", Value::Null)) == "INFO app: hi";
 }
 
-test "text sink appends fields as key=value, unquoted" {
+test "text sink keeps an event on one line" {
+    let mut sink = TextSink { seq: false };
+    let line = sink.render(&text_event(Level::Error, "a\nERROR app: b\r\t\u{1B}[2J\u{2028}c:\\d", Value::Null));
+    assert line == "ERROR app: a\\nERROR app: b\\r\\t\\u001b[2J\\u2028c:\\d";
+}
+
+test "text sink writes a quoted string or a composite as JSON a reader can decode" {
+    let raw = "e \n\u{1B}\u{7F}\u{85}\u{2028}\"\\";
+    for let value of [
+        Value::String(raw),
+        Value::List([Value::String(raw)]),
+    ] as List<Value> {
+        let mut sink = TextSink { seq: false };
+        let mut fields: HashMap<String, Value> = HashMap::new();
+        fields["v"] = value;
+        let line = sink.render(&text_event(Level::Info, "hi", Value::Object(fields)));
+        let Some([_, text]) = line.split_once(" v=") else {
+            panic(line);
+        };
+        assert !text.contains("\u{2028}") && !text.contains("\u{7F}") && !text.contains("\u{85}");
+        assert from_string::<Value>(text.to_string()).unwrap() == value;
+    }
+}
+
+test "text sink quotes a value that would not read back as one" {
+    let mut sink = TextSink { seq: false };
+    let mut fields: HashMap<String, Value> = HashMap::new();
+    fields["agent"] = Value::String("x status=200 \"q\" \\");
+    fields["line"] = Value::String("a\nb");
+    fields["empty"] = Value::String("");
+    fields["path"] = Value::String("c:\\d");
+    fields["a b=c"] = Value::List([Value::String("e\nf\u{7F}")]);
+    let line = sink.render(&text_event(Level::Info, "hi", Value::Object(fields)));
+    assert line == "INFO app: hi agent=\"x status=200 \\\"q\\\" \\\\\" line=\"a\\nb\" empty=\"\" path=c:\\d \"a b=c\"=[\"e\\nf\\u007f\"]";
+}
+
+test "text sink appends fields as key=value, bare where it can" {
     let mut sink = TextSink { seq: false };
     let mut fields: HashMap<String, Value> = HashMap::new();
     fields["user_id"] = Value::Int(7);

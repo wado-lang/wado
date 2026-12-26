@@ -47,7 +47,7 @@ rather than making a guarantee.
 
 ### `pub fn panic(message: String) -> !`
 
-Logs a message to stderr and traps.
+Writes a message to stderr and traps.
 
 ### `pub fn unreachable() -> !`
 

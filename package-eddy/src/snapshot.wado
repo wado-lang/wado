@@ -1,7 +1,8 @@
 //! A checkout of one commit for a reviewer to read, index, build and write
 //! into, apart from the tree the developer works in.
 
-use { env, log_stderr, Environment } from "core:cli";
+use { env, Environment } from "core:cli";
+use log from "core:log";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Child, Command, Process } from "core:process";
@@ -60,7 +61,7 @@ fn hold(path: &String) -> Result<Option<Child>, String> with Process {
     let mut child = match move started {
         Ok(child) => move child,
         Err(e) && e.kind matches { Spawn(_::NotFound) } => {
-            log_stderr(`eddy: no flock here, so nothing keeps another run out of ${*path}`);
+            log::warn(`eddy: no flock here, so nothing keeps another run out of ${*path}`);
             return Ok(null);
         },
         Err(e) => {
@@ -311,7 +312,7 @@ pub fn with_mise_tools(runner: Runner, root: &String) -> Runner with Process {
     let dirs = match mise_bin_dirs(root, &runner.mise_data_dir) {
         Ok(dirs) => dirs,
         Err(e) => {
-            log_stderr(`eddy: Run has cargo alone, since mise lists no tools: ${e}`);
+            log::warn(`eddy: Run has cargo alone, since mise lists no tools: ${e}`);
             return runner;
         },
     };
