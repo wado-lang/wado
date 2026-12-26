@@ -175,4 +175,122 @@ theorem header_text_reads (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.
 
 end
 
+/-! ## The member's start -/
+
+theorem u8_and_ne (x c : UInt8) : (x &&& c != 0) = !decide (x.toNat &&& c.toNat = 0) := by
+  have : (x &&& c).toNat = x.toNat &&& c.toNat := UInt8.toNat_and _ _
+  by_cases h : x.toNat &&& c.toNat = 0
+  · have e : x &&& c = 0 := UInt8.toNat_inj.mp (by rw [this, h]; rfl)
+    simp [e, h]
+  · have e : x &&& c ≠ 0 := fun e => h (by rw [← this, e]; rfl)
+    simp [e, h]
+
+theorem u8_ne (x c : UInt8) : (x != c) = !decide (x.toNat = c.toNat) := by
+  by_cases h : x.toNat = c.toNat
+  · simp [UInt8.toNat_inj.mp h]
+  · simp only [h, decide_false, Bool.not_false, bne_iff_ne, ne_eq]
+    exact fun e => h (congrArg UInt8.toNat e)
+
+theorem cast_u32_u8 (n : Nat) : (Wado.cast (UInt32.ofNat n) : UInt8) = UInt8.ofNat n := by
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt8.ofInt, UInt32.toNat_ofNat']
+  apply UInt8.toNat_inj.mp
+  simp
+  omega
+
+/-- The bytes of the four at `t`, as `read_header` takes them apart. -/
+theorem lev4_bytes (data : ByteArray) (t : Nat) :
+    (Wado.cast (UInt32.ofNat (lev data t 4)) : UInt8) = data[t]! ∧
+      (Wado.cast (UInt32.ofNat (lev data t 4) >>> (8 : UInt32)) : UInt8) = data[t + 1]! ∧
+      (Wado.cast (UInt32.ofNat (lev data t 4) >>> (16 : UInt32)) : UInt8) = data[t + 2]! ∧
+      (Wado.cast (UInt32.ofNat (lev data t 4) >>> (24 : UInt32)) : UInt8) = data[t + 3]! := by
+  have h0 := data[t]!.toNat_lt
+  have h1 := data[t + 1]!.toNat_lt
+  have h2 := data[t + 2]!.toNat_lt
+  have h3 := data[t + 3]!.toNat_lt
+  have hl : lev data t 4 < 2 ^ 32 := by rw [lev_four]; omega
+  rw [show (8 : UInt32) = UInt32.ofNat 8 from rfl, show (16 : UInt32) = UInt32.ofNat 16 from rfl,
+    show (24 : UInt32) = UInt32.ofNat 24 from rfl, u32_shr _ _ hl (by decide), u32_shr _ _ hl (by decide),
+    u32_shr _ _ hl (by decide), cast_u32_u8, cast_u32_u8, cast_u32_u8, cast_u32_u8, lev_four]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> apply UInt8.toNat_inj.mp <;> simp only [UInt8.toNat_ofNat'] <;> omega
+
+/-- RFC 1952's checks on a member's first four bytes. -/
+def MemberOk (data : ByteArray) (t : Nat) : Prop :=
+  data[t]!.toNat = 31 ∧ data[t + 1]!.toNat = 139 ∧ data[t + 2]!.toNat = 8 ∧ data[t + 3]!.toNat &&& 224 = 0
+
+instance (data : ByteArray) (t : Nat) : Decidable (MemberOk data t) := by unfold MemberOk; infer_instance
+
+theorem check_member_eq (data : ByteArray) (t : Nat) : ∃ r,
+    «core:deflate/check_member_start» data[t]! data[t + 1]! data[t + 2]! data[t + 3]! = pure r ∧
+    (MemberOk data t → r = .Ok) ∧ (¬ MemberOk data t → ∃ e, r = .Err e ∧ e ≠ .TruncatedDeflateData) := by
+  simp only [«core:deflate/check_member_start», «core:deflate/GZIP_MAGIC1», «core:deflate/GZIP_MAGIC2»,
+    «core:deflate/GZIP_FRESERVED», pure_bind, u8_ne, UInt8.toNat_and]
+  by_cases h1 : data[t]!.toNat = 31 <;> by_cases h2 : data[t + 1]!.toNat = 139 <;>
+    by_cases h3 : data[t + 2]!.toNat = 8 <;> by_cases h4 : data[t + 3]!.toNat &&& 224 = 0 <;>
+    simp only [h1, h2, h3, h4, show (31 : UInt8).toNat = 31 from rfl, show (139 : UInt8).toNat = 139 from rfl,
+      show (8 : UInt8).toNat = 8 from rfl, show (224 : UInt8).toNat = 224 from rfl,
+      show (0 : UInt8).toNat = 0 from rfl, decide_true, decide_false, Bool.not_true, Bool.not_false,
+      Bool.false_eq_true, ↓reduceIte] <;>
+    first
+      | exact ⟨_, rfl, fun _ => rfl, fun h => absurd ⟨h1, h2, h3, h4⟩ h⟩
+      | exact ⟨_, rfl, fun ⟨_, _, _, _⟩ => by contradiction, fun _ => ⟨_, rfl, fun h => nomatch h⟩⟩
+
+theorem gzipFlags_ok (data : ByteArray) (t : Nat) (ht : t + 4 ≤ data.size) (h : MemberOk data t) :
+    gzipFlags data t = .ok data[t + 3]!.toNat := by
+  obtain ⟨h1, h2, h3, h4⟩ := h
+  simp only [gzipFlags, byteAt, show t < data.size by omega, show t + 1 < data.size by omega,
+    show t + 2 < data.size by omega, show t + 3 < data.size by omega, dite_true, ← getElem!_pos, h1, h2, h3]
+  simp [bind, Except.bind, h4, pure, Except.pure]
+
+theorem gzipFlags_bad (data : ByteArray) (t : Nat) (ht : t + 4 ≤ data.size) (h : ¬ MemberOk data t) (f) :
+    gzipFlags data t ≠ .ok f := by
+  simp only [gzipFlags, byteAt, show t < data.size by omega, show t + 1 < data.size by omega,
+    show t + 2 < data.size by omega, show t + 3 < data.size by omega, dite_true, ← getElem!_pos]
+  unfold MemberOk at h
+  by_cases h1 : data[t]!.toNat = 31 <;> by_cases h2 : data[t + 1]!.toNat = 139 <;>
+    by_cases h3 : data[t + 2]!.toNat = 8 <;> by_cases h4 : data[t + 3]!.toNat &&& 224 = 0 <;>
+    simp_all [bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+
+/-- The header past FLG: FTEXT and FHCRC, where the stream keeps the header. -/
+def withFlags (w : «core:deflate/GzipHeader») (K : Bool) (fl : UInt8) : «core:deflate/GzipHeader» :=
+  if K then { w with text := fl &&& 1 != 0, hcrc := fl &&& 2 != 0 } else w
+
+/-- `read_header` on a gzip member at `t`: its first four bytes checked as the
+spec checks them. -/
+theorem read_header_gzip {input : Input} {data : ByteArray} {Pi F : Nat} (hpi : input.block.ptr = Int32.ofNat Pi)
+    (hil : input.len = Int32.ofNat data.size) (z : IS) {t : Nat} (hf : z.format = .Gzip)
+    (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size) (ht : t + 4 ≤ data.size)
+    (hds : data.size < 2 ^ 31) :
+    ∃ r, Yields F («core:deflate/core:deflate/InflateStream::read_header» z input) r (Holds Pi data 0 data.size) ∧
+      (MemberOk data t → r = (.Ok (.Counted (0, 6, data[t + 3]!)),
+        { skip z 4 with header := withFlags z.header z.keeps_header data[t + 3]! })) ∧
+      (¬ MemberOk data t → ∃ e, r = (.Err e, skip z 4) ∧ e ≠ .TruncatedDeflateData) := by
+  obtain ⟨r, hr1, hok, hbad⟩ := check_member_eq data t
+  have hfz : (z.format == .Zlib) = false := by rw [hf]; rfl
+  obtain ⟨b0, b1, b2, b3⟩ := lev4_bytes data t
+  have hstart : ∀ mem, Holds Pi data 0 data.size mem →
+      «core:deflate/core:deflate/InflateStream::read_header» z input mem F =
+        ((match r with
+          | .Ok => do
+            let z' : IS := if (skip z 4).keeps_header then
+              { skip z 4 with header := { (skip z 4).header with
+                text := (data[t + 3]! &&& 1) != 0, hcrc := (data[t + 3]! &&& 2) != 0 } }
+              else skip z 4
+            pure ((.Ok (.Counted (0, 6, data[t + 3]!)) : RP), z')
+          | .Err e => pure (.Err e, skip z 4)) : M (RP × IS)) mem F := by
+    intro mem hm
+    simp only [«core:deflate/core:deflate/InflateStream::read_header», hfz, Bool.false_eq_true, ↓reduceIte]
+    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (take_u32 hpi hil z hn he ht hds mem hm)]
+    simp only [b0, b1, b2, b3, hr1, pure_bind, «core:deflate/GZIP_FTEXT», «core:deflate/GZIP_FHCRC»]
+    rcases r with _ | e
+    · by_cases hk : (skip z 4).keeps_header = true <;> simp [hk]
+    · rfl
+  by_cases hm : MemberOk data t
+  · obtain rfl := hok hm
+    refine ⟨_, fun mem h => (hstart mem h).trans ?_, fun _ => rfl, fun h => absurd hm h⟩
+    by_cases hk : z.keeps_header = true
+    · simp only [skip, hk, ↓reduceIte, withFlags]; rfl
+    · simp only [skip, hk, Bool.false_eq_true, ↓reduceIte, withFlags]; rfl
+  · obtain ⟨e, rfl, hne⟩ := hbad hm
+    exact ⟨_, fun mem h => (hstart mem h).trans rfl, fun h => absurd h hm, fun _ => ⟨e, rfl, hne⟩⟩
+
 end TranslatedInflateGzip
