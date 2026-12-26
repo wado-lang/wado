@@ -2492,7 +2492,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Refuse an affine `type_arg` for `param_name`, which is not declared
     /// `affine`, each element of it where the slot is a pack.
     pub(super) fn enforce_copyable(
-        &mut self,
+        &self,
         type_arg: TypeId,
         is_pack: bool,
         param_name: &str,
