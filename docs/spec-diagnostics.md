@@ -578,10 +578,10 @@ fn sync() -> Result<(), String> {
 `let _ = …` discards a value on purpose, and the lint accepts it.
 
 A block, `if` or `match` whose value nothing takes discards what its branches
-leave, so the lint reports the branch's own expression. So is the value a
-`break` hands a labeled block, and the update of a C-style `for`. Where
-something takes the value, the branches discard nothing, whether or not the last
-statement ends in `;`.
+leave, so the lint reports the branch's own expression. It does the same for the
+value a `break` hands such a labeled block, and for the update of a C-style
+`for`. Where something takes the value, the branches discard nothing, whether or
+not the last statement ends in `;`.
 
 Reading a place is not reported, since the value stays there: a variable, what a
 reference points to, what a [projection](./spec-functions.md#projections) lends,
