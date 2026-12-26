@@ -3,24 +3,24 @@
 // This states the rules Wado should have, not the ones its compiler follows.
 // A reference is no type here, so a receiver is always a value of its own type.
 //
+// Implementing a trait and giving a type a method are two acts. `impl Tr for X`
+// does the first alone, and `pub impl Tr for X` does both.
+//
 // Two questions are asked in turn, and each has one rule:
 //
-// 1. `resolveName`: which declaration does the name mean? The one at the
-//    nearest link. At one link the type's own method comes before a trait's,
-//    and two traits are ambiguous.
-// 2. `selectImpl`: which impl of that trait runs? The one at the nearest link.
-//    At one link the narrowest target runs, and it is ambiguous when no target
-//    is narrower than all the others.
+// 1. `resolveName`: which method does the name mean? The one at the nearest
+//    link. At one link a derived method gives way to a written one.
+// 2. `selectImpl`: which impl of a trait runs? The one at the nearest link. At
+//    one link the narrowest target runs, and it is ambiguous when no target is
+//    narrower than all the others.
 //
-// A method call `x.m()` asks both. A qualified call names the trait already, so
-// it asks the second alone. It is written `x.Trait::m()` or `Trait::m(&x)`, and
-// the two mean the same. An operator, a bound and each instance of a generic
-// body name the trait too.
+// `x.m()` asks the first, and then the second where the name means a trait's
+// method. `x.Trait::m()` names the trait already, so it asks the second alone.
+// `Trait::m(&x)` means the same, and an operator, a bound and each instance of
+// a generic body name the trait too.
 //
-// Only the package that defines a type gives it names to call unqualified. An
-// impl from any other package is reached by a qualified call. So `x.m()` means
-// one thing for one type of `x`, whatever the calling module imports. Where
-// that type is a type parameter, its bounds are what gives it names.
+// Neither question asks where the call is written. A type parameter has the
+// methods its bounds declare.
 module wado.method_resolution exposing (
     Link,
     TraitName,
@@ -34,14 +34,19 @@ module wado.method_resolution exposing (
     Runs,
     NoImpl,
     AmbiguousImpls,
-    Declared,
+    Inherent,
+    Given,
+    Derived,
+    Method,
+    Distinct,
+    Duplicate,
     OwnMethod,
-    NotVisible,
     TraitMethod,
+    NotVisible,
     NoMethod,
-    AmbiguousTraits,
     compareTargets,
     selectImpl,
+    defineMethods,
     resolveName,
     methodCall
 )
@@ -63,15 +68,11 @@ data TypeName = String
 //
 // `target` is the types the target reaches, bounds left out. `Box<i32>` reaches
 // one type, `Box<T>` every box, and `T` every type.
-//
-// `owned` says the impl is written, or derived, in the package that defines the
-// type at `link`.
 data Impl =
     { name: ImplName
     , trait: TraitName
     , link: Link
     , target: Set<TypeName>
-    , owned: Bool
     }
 
 // ---- Which of two targets is narrower ----
@@ -96,9 +97,6 @@ behavior compareTargets : (
 let compareTargets (a, b) = relation(a, b)
 
 // ---- Which impl of a trait runs ----
-//
-// This is the whole of a qualified call, `x.Trait::m()` or `Trait::m(&x)`. It
-// asks nothing about which package an impl is in.
 data Runs =
     { impl: ImplName
     }
@@ -129,84 +127,125 @@ let selectImpl (trait, impls) = {
         | Some nearest -> narrowest(List.filter(i -> i.link.value == nearest, ofTrait))
 }
 
-// ---- Which declaration the name means ----
-// The method in an inherent impl of the type at `link`. `visible` says the
-// calling module may name it.
-data Declared =
+// ---- The methods a type has ----
+//
+// Each is a method of the called name that the type at `link` has. An inherent
+// impl gives one. A `pub impl` gives every method of its trait, and so does an
+// impl the compiler derives. An impl with no visibility gives none.
+//
+// `visible` says the call may use it. The visibility is the method's or the
+// impl's, never the trait's, so `pub impl` of an `internal` trait is visible
+// everywhere.
+data Inherent =
     { link: Link
     , visible: Bool
     }
+data Given =
+    { trait: TraitName
+    , link: Link
+    , visible: Bool
+    }
+data Derived =
+    { trait: TraitName
+    , link: Link
+    }
+data Method = Inherent | Given | Derived
 
-data OwnMethod =
+let linkOf (m: Method): Link =
+    match m with
+        | Inherent { link } -> link
+        | Given { link } -> link
+        | Derived { link } -> link
+
+data Distinct
+data Duplicate =
     { link: Link
     }
-data NotVisible =
+
+let clash (a: Method, b: Method): Bool =
+    linkOf(a) == linkOf(b)
+        && (match a with
+            | Inherent
+                -> match b with
+                    | Given -> true
+                    | Inherent | Derived -> false
+            | Given { trait }
+                -> match b with
+                    | Given as g -> Bool.not(g.trait == trait)
+                    | Inherent | Derived -> false
+            | Derived -> false)
+
+// Two written methods of one name are an error where the type is defined, so no
+// call meets them. Two impls of one trait are one method. A second inherent
+// method is an error too, and `methods` holds at most one at a link.
+behavior defineMethods : (methods: List<Method>) -> Distinct | Duplicate
+
+let defineMethods (methods) =
+    match List.find(a -> List.any(b -> clash(a, b), methods), methods) with
+        | Some m -> Duplicate { link = linkOf(m) }
+        | None -> Distinct
+
+// ---- Which method the name means ----
+data OwnMethod =
     { link: Link
     }
 data TraitMethod =
     { trait: TraitName
     }
-data NoMethod
-data AmbiguousTraits =
-    { traits: List<TraitName>
+data NotVisible =
+    { link: Link
     }
+data NoMethod
 
-let traitAt (nearest: Link, impls: List<Impl>): TraitMethod | AmbiguousTraits = {
-    let traits = List.distinct(List.map(i -> i.trait, List.filter(i -> i.link == nearest, impls)))
-    match List.get(0, traits) with
-        | None -> unreachable "the nearest link is one that declares the name"
-        | Some only
-            -> if List.length(traits) == 1 then
-                TraitMethod { trait = only }
-            else
-                AmbiguousTraits { traits = traits }
-}
+let meaningOf (m: Method): OwnMethod | TraitMethod | NotVisible =
+    match m with
+        | Inherent { link, visible }
+            -> if visible then OwnMethod { link = link } else NotVisible { link = link }
+        | Given { trait, link, visible }
+            -> if visible then TraitMethod { trait = trait } else NotVisible { link = link }
+        | Derived { trait } -> TraitMethod { trait = trait }
 
-let atLink (nearest: Link, own: List<Declared>, impls: List<Impl>): OwnMethod
-    | NotVisible
-    | TraitMethod
-    | AmbiguousTraits =
-    match List.find(d -> d.link == nearest, own) with
-        | Some d
-            -> if d.visible then OwnMethod { link = nearest } else NotVisible { link = nearest }
-        | None -> traitAt(nearest, impls)
+// A written method before a derived one. Of two impls of one trait, the more
+// visible one says who may use the method.
+let place (m: Method): Int =
+    match m with
+        | Inherent -> 0
+        | Given { visible } -> if visible then 0 else 1
+        | Derived -> 2
 
-// `impls` is the impls of every trait that declares the method. A method the
-// caller may not name still takes the name, so visibility never changes which
-// method a call means, only whether the call is allowed.
-behavior resolveName : (
-    own: List<Declared>,
-    impls: List<Impl>
-) -> OwnMethod | NotVisible | TraitMethod | AmbiguousTraits | NoMethod
+// `methods` is distinct. A method the call may not use still takes the name, so
+// visibility decides whether a call is allowed and never what it means.
+behavior resolveName : (methods: List<Method>) -> OwnMethod | TraitMethod | NotVisible | NoMethod
 
-let resolveName (own, impls) = {
-    let naming = List.filter(i -> i.owned, impls)
-    let links = List.map(d -> d.link, own) ++ List.map(i -> i.link, naming)
-    match List.sortBy(l -> l.value, links) |> List.get(0) with
+let resolveName (methods) =
+    match List.min(List.map(m -> linkOf(m).value, methods)) with
         | None -> NoMethod
-        | Some nearest -> atLink(nearest, own, naming)
-}
+        | Some nearest
+            -> match List.filter(m -> linkOf(m).value == nearest, methods)
+                |> List.sortBy(m -> place(m))
+                |> List.get(0) with
+                | Some m -> meaningOf(m)
+                | None -> unreachable "a method stands at the nearest link"
 
-// ---- A method call asks both ----
+// ---- A method call ----
 //
-// The name comes from the owned impls alone, and the impl that runs from them
-// all. So `x.m()` runs what `x.Trait::m()` runs once the name means `Trait`.
+// The impl that runs is chosen among them all, `pub` or not. So `x.m()` runs
+// what `x.Trait::m()` runs once the name means `Trait`.
 behavior methodCall : (
-    own: List<Declared>,
+    methods: List<Method>,
     impls: List<Impl>
-) -> OwnMethod | NotVisible | Runs | AmbiguousTraits | AmbiguousImpls | NoMethod
+) -> OwnMethod | Runs | AmbiguousImpls | NotVisible | NoMethod
 
-let methodCall (own, impls) =
-    match resolveName(own, impls) with
+let methodCall (methods, impls) =
+    match resolveName(methods) with
         | OwnMethod as o -> o
         | NotVisible as n -> n
-        | AmbiguousTraits as a -> a
         | NoMethod -> NoMethod
         | TraitMethod { trait }
             -> match selectImpl(trait, impls) with
                 | Runs as r -> r
                 | AmbiguousImpls as a -> a
-                | NoImpl -> unreachable "the name means a trait only where an impl of it applies"
+                | NoImpl -> unreachable "a trait's method comes from an impl that applies"
 
 // ---- The receivers the examples call on ----
 //
@@ -215,30 +254,20 @@ let methodCall (own, impls) =
 // `Box<String>`, `[i32, i32]`, `[i32, String]` and `[String, i32]`.
 let oneBox = Set.fromList([TypeName("Box<i32>")])
 let everyBox = Set.fromList([TypeName("Box<i32>"), TypeName("Box<String>")])
-let userId = Set.fromList([TypeName("UserId")])
 let intPair = Set.fromList([TypeName("[i32, i32]")])
 let intFirst = Set.fromList([TypeName("[i32, i32]"), TypeName("[i32, String]")])
 let intLast = Set.fromList([TypeName("[i32, i32]"), TypeName("[String, i32]")])
 let everyTuple = Set.union(intFirst, intLast)
-let everyType = Set.union(Set.union(userId, everyBox), everyTuple)
+let everyType = Set.union(Set.union(Set.fromList([TypeName("UserId")]), everyBox), everyTuple)
 
-let implOf (name: String, trait: String, link: Int, target: Set<TypeName>, owned: Bool): Impl =
-    Impl {
-        name = ImplName(name),
-        trait = TraitName(trait),
-        link = Link(link),
-        target = target,
-        owned = owned
-    }
-
-// An impl in the type's own package, and one in another package.
 let on (name: String, trait: String, link: Int, target: Set<TypeName>): Impl =
-    implOf(name, trait, link, target, true)
-let outside (name: String, trait: String, link: Int, target: Set<TypeName>): Impl =
-    implOf(name, trait, link, target, false)
+    Impl { name = ImplName(name), trait = TraitName(trait), link = Link(link), target = target }
 
-let declared (link: Int): Declared = Declared { link = Link(link), visible = true }
-let private (link: Int): Declared = Declared { link = Link(link), visible = false }
+let own (link: Int, visible: Bool): Method = Inherent { link = Link(link), visible = visible }
+let given (trait: String, link: Int, visible: Bool): Method =
+    Given { trait = TraitName(trait), link = Link(link), visible = visible }
+let derived (trait: String, link: Int): Method =
+    Derived { trait = TraitName(trait), link = Link(link) }
 
 example compareTargets
     | "`Box<i32>` is narrower than `Box<T>`"                : (oneBox, everyBox)     -> Narrower
@@ -294,65 +323,75 @@ example selectImpl
             [on("Show for Box<i32>", "Show", 0, oneBox), on("Tag for Box<T>", "Tag", 1, everyBox)]
         )
         -> Runs { impl = ImplName("Tag for Box<T>") }
-    | "an impl in another package runs"
-        : (TraitName("Tag"), [outside("Box<i32>", "Tag", 0, oneBox)])
-        -> Runs { impl = ImplName("Box<i32>") }
+
+example defineMethods
+    | "a type with no such method"            : ([])                                             -> Distinct
+    | "an inherent method and a `pub impl`"
+        : ([own(0, false), given("Tag", 0, true), derived("Hash", 0)])
+        -> Duplicate { link = Link(0) }
+    | "a derived method beside a trait's"
+        : ([given("Tag", 0, true), derived("Hash", 0)])
+        -> Distinct
+    | "two traits, whatever their visibility"
+        : ([given("Tag", 0, true), given("Show", 0, false)])
+        -> Duplicate { link = Link(0) }
+    | "two impls of one trait"                : ([given("Tag", 0, true), given("Tag", 0, true)]) -> Distinct
+    | "a newtype and its base"                : ([own(0, true), own(1, true)])                   -> Distinct
+    | "a derived method beside a written one" : ([derived("Hash", 0), own(0, true)])             -> Distinct
 
 example resolveName
-    | "nothing declares the name" : ([], []) -> NoMethod
-    | "the type's own method comes before a trait's at one link"
-        : ([declared(0)], [on("Box<i32>", "Tag", 0, oneBox)])
+    | "no method has the name"                 : ([])             -> NoMethod
+    | "the newtype's method comes before its base's"
+        : ([own(1, true), given("Tag", 0, true), own(2, true)])
+        -> TraitMethod { trait = TraitName("Tag") }
+    | "the base's method is the newtype's too" : ([own(1, true)]) -> OwnMethod { link = Link(1) }
+    | "a written method comes before a derived one"
+        : ([derived("Hash", 0), own(0, true)])
         -> OwnMethod { link = Link(0) }
-    | "a trait's method at the newtype comes before the base's own"
-        : ([declared(1)], [on("UserId", "Tag", 0, userId)])
-        -> TraitMethod { trait = TraitName("Tag") }
-    | "the newtype's own method comes before its base's"
-        : ([declared(1), declared(0), declared(2)], [])
-        -> OwnMethod { link = Link(0) }
-    | "a method the caller may not name still hides a trait's"
-        : ([private(0)], [on("Box<i32>", "Tag", 0, oneBox)])
+    | "a derived method is called as a written one is"
+        : ([derived("Ord", 0)])
+        -> TraitMethod { trait = TraitName("Ord") }
+    | "a method the call may not use still hides the base's"
+        : ([own(0, false), own(1, true)])
         -> NotVisible { link = Link(0) }
-    | "a method the caller may not name still hides the base's"
-        : ([private(0), declared(1)], [])
+    | "a method the call may not use still hides a derived one"
+        : ([derived("Hash", 0), own(0, false)])
         -> NotVisible { link = Link(0) }
-    | "a trait at the newtype comes before another trait at the base"
-        : ([], [on("Show for Box<i32>", "Show", 1, oneBox), on("Tag for UserId", "Tag", 0, userId)])
-        -> TraitMethod { trait = TraitName("Tag") }
-    | "two traits at one link are ambiguous, however narrow their impls are"
-        : ([], [on("Tag for Box<i32>", "Tag", 0, oneBox), on("Show for T", "Show", 0, everyType)])
-        -> AmbiguousTraits { traits = [TraitName("Tag"), TraitName("Show")] }
-    | "two impls of one trait are one meaning"
-        : ([], [on("T: Show", "Tag", 0, everyType), on("T: Limit", "Tag", 0, everyType)])
-        -> TraitMethod { trait = TraitName("Tag") }
-    | "an impl in another package gives no name"
-        : ([], [outside("Box<i32>", "Tag", 0, oneBox)])
-        -> NoMethod
-    | "an impl in another package takes no name from the base"
-        : ([declared(1)], [outside("Tag for T", "Tag", 0, everyType)])
-        -> OwnMethod { link = Link(1) }
-    | "an impl in another package makes nothing ambiguous"
-        : (
-            [],
-            [on("Tag for Box<i32>", "Tag", 0, oneBox), outside("Show for T", "Show", 0, everyType)]
-        )
+    | "a trait's method the call may not use"
+        : ([given("Tag", 0, false)])
+        -> NotVisible { link = Link(0) }
+    | "of two impls of one trait, a visible one is enough"
+        : ([given("Tag", 0, false), given("Tag", 0, true)])
         -> TraitMethod { trait = TraitName("Tag") }
 
 example methodCall
-    | "the type's own method"            : ([declared(0)], []) -> OwnMethod { link = Link(0) }
-    | "a method the caller may not name" : ([private(0)], [])  -> NotVisible { link = Link(0) }
-    | "nothing declares the name"        : ([], [])            -> NoMethod
+    | "the type's own method"         : ([own(0, true)], [])  -> OwnMethod { link = Link(0) }
+    | "a method the call may not use" : ([own(0, false)], []) -> NotVisible { link = Link(0) }
+    | "a trait's method the call may not use"
+        : ([given("Tag", 0, false)], [on("Box<i32>", "Tag", 0, oneBox)])
+        -> NotVisible { link = Link(0) }
+    | "an impl with no visibility gives no method"
+        : ([], [on("Box<i32>", "Tag", 0, oneBox)])
+        -> NoMethod
+    | "an impl with no visibility hides no method of another source"
+        : ([own(1, true)], [on("T: Show", "Tag", 0, everyType)])
+        -> OwnMethod { link = Link(1) }
+    | "a derived method"
+        : ([derived("Ord", 0)], [on("Box<i32>", "Ord", 0, oneBox)])
+        -> Runs { impl = ImplName("Box<i32>") }
     | "the narrowest impl of the trait the name means"
-        : ([], [on("T: Show", "Tag", 0, everyType), on("[i32, i32]", "Tag", 0, intPair)])
-        -> Runs { impl = ImplName("[i32, i32]") }
-    | "an impl in another package runs, once the type's package gives the name"
-        : ([], [on("Box<i32>", "Tag", 1, oneBox), outside("T: Show", "Tag", 0, everyType)])
-        -> Runs { impl = ImplName("T: Show") }
-    | "two traits"
         : (
-            [],
-            [on("Tag for Box<i32>", "Tag", 0, oneBox), on("Show for Box<i32>", "Show", 0, oneBox)]
+            [given("Tag", 0, true)],
+            [on("Box<T>", "Tag", 0, everyBox), on("Box<i32>", "Tag", 0, oneBox)]
         )
-        -> AmbiguousTraits { traits = [TraitName("Tag"), TraitName("Show")] }
-    | "two blankets"
-        : ([], [on("T: Show", "Tag", 0, everyType), on("T: Limit", "Tag", 0, everyType)])
+        -> Runs { impl = ImplName("Box<i32>") }
+    | "two blankets at the newtype, where its base has the method"
+        : (
+            [given("Tag", 1, true)],
+            [
+                on("Box<i32>", "Tag", 1, oneBox),
+                on("T: Show", "Tag", 0, everyType),
+                on("T: Limit", "Tag", 0, everyType)
+            ]
+        )
         -> AmbiguousImpls { impls = [ImplName("T: Show"), ImplName("T: Limit")] }
