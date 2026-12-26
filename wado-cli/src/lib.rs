@@ -14,6 +14,7 @@ pub mod cache;
 pub mod check;
 pub mod clean;
 pub mod compile;
+mod compile_threads;
 pub mod compiler_host;
 pub mod coverage_report;
 pub mod dep_component;

@@ -23,6 +23,7 @@ use wasmtime::{Engine, GuestProfiler};
 
 use crate::args::{self, CliExit};
 use crate::compile::{self, CompileFlags};
+use crate::compile_threads::CompileThreads;
 use crate::coverage_report::{
     CoverageFormats, CoverageOptions, CoverageRun, Measurement, Registration,
     parse_coverage_include, profile_file,
@@ -49,7 +50,7 @@ use wado_host::fingerprint::Input;
 use wado_host::input_cache::outcome_deciding_import;
 use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
-use wado_host::sync::{joined, lock};
+use wado_host::sync::{current_thread_runtime, joined, lock};
 use wado_host::test_host::FuelRegion;
 use wado_host::test_protocol::{Interface, RanTest};
 use wado_host::test_run::{
@@ -456,7 +457,7 @@ fn resolve_paths(paths: Vec<String>) -> Result<(Vec<String>, Vec<String>), CliEx
 }
 
 /// The ceiling on `--parallel`. A worker holds a stdlib snapshot and the memory
-/// under it, and the prewarm barrier needs every worker inside tokio's pool.
+/// under it.
 pub const MAX_JOBS: usize = 128;
 
 /// A worker's share of a run's peak RSS. `mise run test-wado` peaked at
@@ -849,6 +850,8 @@ struct PipelineBudget {
     cpu: Arc<Semaphore>,
     files: Arc<Semaphore>,
     modules: Arc<Semaphore>,
+    /// What every compile of the run runs on, `core:eval`'s among them.
+    threads: Arc<CompileThreads>,
 }
 
 impl PipelineBudget {
@@ -859,6 +862,7 @@ impl PipelineBudget {
             cpu,
             files: Arc::new(Semaphore::new(compile_jobs)),
             modules: Arc::new(Semaphore::new(compile_jobs + execute_jobs)),
+            threads: Arc::default(),
         }
     }
 }
@@ -1345,8 +1349,8 @@ fn receiver_stream<T: Send + 'static>(
 ///
 /// The compile future borrows `Cell`/`RefCell` internals (non-Send), so
 /// we can't `tokio::spawn` it onto the multi-thread runtime. Instead,
-/// each file is driven by a per-thread current-thread runtime on the
-/// blocking pool — the non-Send state never crosses threads.
+/// each file is driven by a current-thread runtime of its own on one of the
+/// run's compile threads — the non-Send state never crosses threads.
 ///
 /// Returns `(stage_wall_clock, compiled_count)`. `compiled_count`
 /// counts every `CompileOutcome::Compiled` emitted (irrespective of
@@ -1356,8 +1360,7 @@ async fn run_compile_stage(
     paths: Vec<String>,
     flags: Arc<CompileFlags>,
     parallelism: usize,
-    cpu_budget: Arc<Semaphore>,
-    files_budget: Arc<Semaphore>,
+    budget: Arc<PipelineBudget>,
     observer: Arc<StageObserver>,
     artifact_tx: mpsc::Sender<CompiledArtifact>,
     todo_tx: mpsc::Sender<TodoCompileError>,
@@ -1372,8 +1375,7 @@ async fn run_compile_stage(
             observer.record_input();
             let flags = Arc::clone(&flags);
             let observer_inner = Arc::clone(&observer);
-            let cpu_budget = Arc::clone(&cpu_budget);
-            let files_budget = Arc::clone(&files_budget);
+            let budget = Arc::clone(&budget);
             let run_cache = Arc::clone(&run_cache);
             let reporter = Arc::clone(&reporter);
             let testing = path.clone();
@@ -1383,7 +1385,7 @@ async fn run_compile_stage(
             // `artifact_tx.send` (channel full), the spawned tasks
             // still progress and release their CPU permit on completion.
             let task = tokio::spawn(async move {
-                let file_permit = files_budget
+                let file_permit = Arc::clone(&budget.files)
                     .acquire_owned()
                     .await
                     .expect("files semaphore closed");
@@ -1391,42 +1393,20 @@ async fn run_compile_stage(
                 // stages) — held for the entire compile body so the
                 // pipeline's total in-flight CPU work is `≤ cpus`,
                 // regardless of how compile/load/execute overlap.
-                let _cpu_permit = cpu_budget
-                    .acquire_owned()
-                    .await
-                    .expect("cpu semaphore closed");
-                joined(
-                    tokio::task::spawn_blocking(move || {
-                        match tokio::runtime::Builder::new_current_thread()
-                            .enable_all()
-                            .build()
-                        {
-                            Ok(rt) => rt.block_on(compile_artifact(
-                                path,
-                                flags,
-                                observer_inner,
-                                run_cache,
-                                reporter,
-                                file_permit,
-                            )),
-                            Err(e) => {
-                                let message = format!("unable to create compile runtime: {e}");
-                                reporter.on_compile(
-                                    &path,
-                                    CompileEvent::Failed {
-                                        detail: Some(message.clone()),
-                                    },
-                                    Duration::ZERO,
-                                );
-                                CompileOutcome::CompileFailure(CompileFailure {
-                                    path,
-                                    message: Some(message),
-                                })
-                            }
-                        }
+                let _cpu_permit = budget.cpu.acquire().await.expect("cpu semaphore closed");
+                budget
+                    .threads
+                    .run(move || {
+                        current_thread_runtime().block_on(compile_artifact(
+                            path,
+                            flags,
+                            observer_inner,
+                            run_cache,
+                            reporter,
+                            file_permit,
+                        ))
                     })
-                    .await,
-                )
+                    .await
             });
             joined_testing(task, testing)
         })
@@ -1810,8 +1790,7 @@ async fn run_pipeline(
         paths_owned,
         flags.clone(),
         compile_jobs,
-        budget.cpu.clone(),
-        budget.files.clone(),
+        budget.clone(),
         compile_observer.clone(),
         artifact_tx,
         todo_tx,
@@ -2599,30 +2578,6 @@ fn store_passes(cache: &TestCache, cache_reads: Vec<CacheReads>, results: &[Test
     }
 }
 
-/// Build the thread-local stdlib snapshot for compiles measuring `coverage` on
-/// `parallelism` distinct blocking threads at once, rather than on each worker's
-/// first compile.
-async fn prewarm_stdlib_snapshot_on_workers(parallelism: usize, coverage: Option<CoverageScope>) {
-    assert!(parallelism > 0, "prewarm_workers answers at least one");
-    let barrier = Arc::new(std::sync::Barrier::new(parallelism));
-    let handles: Vec<_> = (0..parallelism)
-        .map(|_| {
-            let barrier = Arc::clone(&barrier);
-            tokio::task::spawn_blocking(move || {
-                // Every task running at once is what makes tokio's pool allocate
-                // `parallelism` threads, which run_compile_stage then reuses.
-                // Waiting first means a task that panics in the build cannot
-                // leave the rest short of the party count.
-                barrier.wait();
-                wado_compiler::prewarm_stdlib_snapshot(coverage);
-            })
-        })
-        .collect();
-    for handle in handles {
-        joined(handle.await);
-    }
-}
-
 /// How many workers are worth prewarming for `total_files` of compile work.
 ///
 /// A worker builds its snapshot on the first compile it takes, so warming more
@@ -2761,7 +2716,14 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let total_files: usize = package_runs.iter().map(|r| r.paths.len()).sum();
     let cached_files: usize = cached.iter().map(Vec::len).sum();
 
-    prewarm_stdlib_snapshot_on_workers(prewarm_workers(compile_jobs, total_files), flags.coverage)
+    // The thread-local stdlib snapshots, built at once rather than by each
+    // thread's first compile.
+    let coverage = flags.coverage;
+    budget
+        .threads
+        .run_on_each(prewarm_workers(compile_jobs, total_files), move || {
+            wado_compiler::prewarm_stdlib_snapshot(coverage);
+        })
         .await;
 
     let reporter: Arc<dyn TestReporter> = match format {
@@ -2775,7 +2737,12 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         )),
     };
 
-    let eval_host = Arc::new(EvalHost::new(&flags.knobs, Arc::clone(&budget.cpu), jobs));
+    let eval_host = Arc::new(EvalHost::new(
+        &flags.knobs,
+        Arc::clone(&budget.threads),
+        Arc::clone(&budget.cpu),
+        jobs,
+    ));
     // `parse_args` admits one file under `--profile`, so this one slot holds
     // the run's only profiler and the write below happens once.
     let profiler_slot = matches!(profile, ProfileMode::Guest(_))
