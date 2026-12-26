@@ -335,6 +335,61 @@ theorem decode_whole_end (z : IS) (input : Input) {data : ByteArray} {t : Nat} (
        simp only [i32_lt _ _ h31 (show 10 < 2 ^ 31 by decide), show ¬ data.size - t < 10 by omega, decide_false,
          Bool.false_eq_true, ↓reduceIte])
 
+/-- What the spec's blocks write before they end or fail, for the member of the
+format at `t`: from where its header ends, and nothing past a gzip header the
+spec refuses. -/
+def runPeak : Fmt → ByteArray → Nat → Nat
+  | .Raw, data, t => (inflateRun data t).state.out.size
+  | .Zlib, data, t => (inflateRun data (t + 2) (2 ^ (data[t]!.toNat / 16 + 8))).state.out.size
+  | .Gzip, data, t => match gzipHeader data t with
+    | .ok (_, i) => (inflateRun data i).state.out.size
+    | .error _ => 0
+
+/-- What `decode_whole` says of the header a member leaves: for gzip that it
+agrees with the spec's, where the stream keeps one. -/
+def HdOf : Fmt → ByteArray → Nat → IS → «core:deflate/GzipHeader» → Prop
+  | .Gzip, data, t, z => fun w => ∀ h i, gzipHeader data t = .ok (h, i) → HdrW z.keeps_header z.header w h
+  | .Raw, _, _, _ => fun _ => True
+  | .Zlib, _, _, _ => fun _ => True
+
+/-- The part a member of the format starts in. -/
+def firstPart (fmt : Fmt) : Part := if fmt == .Raw then .Body else .Header
+
+/-- `decode_whole` decodes the member of any format at `t` as the spec does,
+or fails where the spec does or passes `max`. -/
+theorem member_reaches {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s mx Lc F : Nat}
+    {pre : ByteArray} {E : List (Nat × Nat)} {fmt : Fmt}
+    (L : Loop input data Pi mi Q o base s mx Lc 32768 F pre) {t : Nat} (hLc : s + runPeak fmt data t ≤ Lc)
+    {z : IS} {bytes : Arr} {st : St} (fr : Fresh data Q fmt z o bytes s st) (hpart : z.part = firstPart fmt)
+    (hw0 : z.keeps_header = true → z.header.extra.used = 0 ∧ z.header.name.used = 0 ∧ z.header.comment.used = 0)
+    (ht : t ≤ data.size) (hds : 4 * data.size + 8 < 2 ^ 30) (hs : s ≤ mx) (hFo : 2 ^ 31 < F) :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_whole» z input (Int32.ofNat t))
+      (OutG base s pre (blks Pi mi Q) E (Kept data Pi Q st) bytes .empty)
+      (WDone fmt data t Pi mi Q z o base s mx pre E (HdOf fmt data t z)) := by
+  by_cases hsh : data.size < t + least fmt
+  · have hno : ∀ r, decodeAt (specFmt fmt) data t ≠ .ok r := by
+      cases fmt <;> simp only [least] at hsh
+      · omega
+      · exact fun r hr => by have := zlibAt_bounds hr; omega
+      · exact fun r hr => by have := gzipAt_bounds hr; omega
+    intro mem hO
+    refine ⟨_, mem, decode_whole_short z input mem F L.hil ht (by omega) (by rw [fr.hfmt]; exact hsh), ?_⟩
+    refine ⟨fun r hr => absurd hr (hno r), z.state, bytes, .empty, o.window, z.block,
+      z.last_block, z.part, z.checksum, z.total, z.header, ?_, fr.hst ▸ fr.hB.hc, fr.hst ▸ fr.hB.hm,
+      OutG.imp hO And.left⟩
+    have ho : z.output = outWith (withWin o o.window) bytes (s + ByteArray.empty.size) := by
+      rw [fr.hout, ByteArray.size_empty, Nat.add_zero]; rfl
+    rw [← ho]
+  cases fmt with
+  | Raw =>
+    exact decode_whole_raw L (by simpa [CapOk, runPeak] using hLc) fr hpart ht (by omega) hs hFo
+  | Zlib =>
+    exact decode_whole_zlib L (by simpa [CapOk, runPeak] using hLc) fr hpart (by simp [least] at hsh; omega)
+      (by omega) hs hFo
+  | Gzip =>
+    exact decode_whole_gzip L (fun h i hh => by simpa [CapOk, runPeak, hh] using hLc) fr hpart hw0
+      (by simp [least] at hsh; omega) hds hs hFo
+
 /-! ## An empty raw stream -/
 
 /-- On an empty input `decode_whole` fails reading a raw stream's first block
