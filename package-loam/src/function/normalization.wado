@@ -121,6 +121,11 @@ internal fn contrib_group_norm(decomposed: &mut Decomposed, body: &mut FunctionB
     if groups <= 0 {
         return Result::Err(`${site}: groups ${groups} is not positive`);
     }
+    let epsilon = decomposed.float_attr("epsilon")?;
+    let activation = decomposed.int_attr("activation")?;
+    if activation != 0 && activation != 1 {
+        return Result::Err(`${site}: activation ${activation} is neither 0 nor 1`);
+    }
     decomposed.ranked(0, 4)?;
     let last = decomposed.int_attr("channels_last")? != 0;
     let channels = if last { 3 } else { 1 };
@@ -163,17 +168,11 @@ internal fn contrib_group_norm(decomposed: &mut Decomposed, body: &mut FunctionB
             return Result::Ok(());
         }
     }
-    let normalized = grouped_rows(body, &x, groups, decomposed.float_attr("epsilon")?);
+    let normalized = grouped_rows(body, &x, groups, epsilon);
     let gamma = body.cast(body.per_channel(&node.inputs[1], &x));
     let beta = body.cast(body.per_channel(&node.inputs[2], &x));
     let line = body.binary(_::Add, &body.binary(_::Mul, &normalized, &gamma), &beta);
-    let y = match decomposed.int_attr("activation")? {
-        0 => line,
-        1 => body.silu(&line),
-        other => {
-            return Result::Err(`${site}: activation ${other} is neither 0 nor 1`);
-        },
-    };
+    let y = if activation == 1 { body.silu(&line) } else { line };
     body.output(body.binary(_::CastLike, &back(body, &y), &given), &node);
     return Result::Ok(());
 }

@@ -279,7 +279,9 @@ impl Decomposed {
     }
 
     /// Refused where the node carries an attribute the decomposition did not
-    /// read. `consumed_inputs`, a hint before opset 6, changes nothing computed.
+    /// read, so a body reads them all before it leaves out an output the node
+    /// does not name. `consumed_inputs`, a hint before opset 6, changes nothing
+    /// computed.
     internal fn unread_checked(&self) -> Result<(), String> {
         for let a of &self.node.attrs {
             if a.name != "consumed_inputs" && !self.read.contains(&a.name) {
@@ -513,6 +515,16 @@ impl FunctionBody {
     /// may pass 64 bits and stop the build.
     internal fn shaped(&mut self, x: &String, extents: List<String>) -> String {
         return self.node(_::Reshape, [*x, self.joined(extents)], [int_holder("allowzero", 1)]);
+    }
+
+    /// `x`, of `rank` axes, softmaxed over all of them from `axis` on at once.
+    internal fn softmax_from(&mut self, x: &String, axis: i32, rank: i32) -> String {
+        let last = [int_holder("axis", -1)] as List<Attr>;
+        if axis == rank - 1 {
+            return self.node(_::Softmax, [*x], last);
+        }
+        let rows = self.node(_::Flatten, [*x], [int_holder("axis", axis as i64)]);
+        return self.shaped(&self.node(_::Softmax, [rows], last), [self.extents(x, 0, null)]);
     }
 
     /// `x`, of `rank` axes, with its axis `from` at `to` and the others in order.

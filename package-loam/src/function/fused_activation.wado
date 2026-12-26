@@ -4,7 +4,7 @@
 
 use { OnnxOp } from "../onnx_op.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody } from "./body.wado";
 use { infers } from "./elementwise.wado";
 
 /// `BiasAdd`: "Add input with bias, then add residual inputs."
@@ -101,13 +101,7 @@ internal fn bias_softmax(decomposed: &mut Decomposed, body: &mut FunctionBody) -
         bias = body.binary(_::Unsqueeze, &bias, &body.ints(own));
     }
     let scores = body.binary(_::Add, &body.cast(given), &bias);
-    let rows = body.shaped(&scores, [
-        body.extents(&scores, 0, Option::Some(axis as i64)),
-        body.ints([-1]),
-    ]);
-    let chances = body.node(_::Softmax, [rows], [int_holder("axis", -1)]);
-    let y = body.shaped(&chances, [body.unary(_::Shape, &given)]);
-    body.output(body.binary(_::CastLike, &y, &given), &node);
+    body.output(body.binary(_::CastLike, &body.softmax_from(&scores, axis, rank), &given), &node);
     return Result::Ok(());
 }
 
@@ -141,13 +135,14 @@ internal fn gemm_fast_gelu(decomposed: &mut Decomposed, body: &mut FunctionBody)
     return Result::Ok(());
 }
 
-/// onnxruntime's `SwiGLU`, `clamped_swiglu` of two operands or of the halves of
+/// onnxruntime's `SwiGLU`, a `Gating` applied to two operands or to the halves of
 /// one: "`gate` carries both halves of one `[.., 2 * inter]` projection -- gate
 /// first, then up".
 internal fn contrib_swiglu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
     let rounds = decomposed.int_attr("round_activation")? != 0;
+    let gating = Gating::asked(decomposed)?;
     body.computes_in(ElementKind::F32);
     let halves = if node.has_operand(1) {
         decomposed.shaped_as(1, 0)?;
@@ -158,7 +153,7 @@ internal fn contrib_swiglu(decomposed: &mut Decomposed, body: &mut FunctionBody)
     } else {
         body.halved(&body.cast(given));
     };
-    let y = clamped_swiglu(decomposed, body, halves, if rounds { Option::Some(given) } else { null })?;
+    let y = gating.applied(body, halves, if rounds { Option::Some(given) } else { null });
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
 }
@@ -174,6 +169,7 @@ internal fn router_gate_up_proj(decomposed: &mut Decomposed, body: &mut Function
     if activation != "swiglu" {
         return Result::Err(`${site}: activation ${activation} is not swiglu, the only one defined`);
     }
+    let gating = Gating::asked(decomposed)?;
     decomposed.ranked(1, 2)?;
     let columns = decomposed.known_extent(1, 1)?;
     let router = decomposed.int_attr("router_size")?;
@@ -188,39 +184,49 @@ internal fn router_gate_up_proj(decomposed: &mut Decomposed, body: &mut Function
     }
     if node.has_output(1) {
         let halves = body.halved(&body.cast(body.sliced(&rounded, -1, router, columns)));
-        let y = clamped_swiglu(decomposed, body, halves, null)?;
-        body.output_to(_::CastLike, [y, given], node.outputs[1]);
+        body.output_to(_::CastLike, [gating.applied(body, halves, null), given], node.outputs[1]);
     }
     return Result::Ok(());
 }
 
-/// "G * Sigmoid(activation_alpha * G) * (L + activation_beta)" of the gate and
-/// the up half, "G = clamp(gate, max=limit)" and "L = clamp(up, min=-limit,
-/// max=limit)" where the limit is positive. The activation of `G` is rounded to
-/// the element of `rounded` first, where the node asks for that. The definition
-/// widens a gate far below 0 to a double, for a tail smaller than 1e-35.
-fn clamped_swiglu(
-    decomposed: &mut Decomposed,
-    body: &mut FunctionBody,
-    halves: [String, String],
-    rounded: Option<String>,
-) -> Result<String, String> {
-    let limit = decomposed.float_attr("limit")?;
-    let alpha = decomposed.float_attr("activation_alpha")?;
-    let beta = decomposed.float_attr("activation_beta")?;
-    let [mut gate, mut up] = halves;
-    if limit > 0.0 {
-        let most = body.constant(limit);
-        gate = body.binary(_::Min, &gate, &most);
-        up = body.binary(_::Max, &body.binary(_::Min, &up, &most), &body.constant(-limit));
+/// The attributes of a `SwiGLU`: "limit", "activation_alpha" and
+/// "activation_beta".
+struct Gating {
+    limit: f32,
+    alpha: f32,
+    beta: f32,
+}
+
+impl Gating {
+    fn asked(decomposed: &mut Decomposed) -> Result<Gating, String> {
+        return Result::Ok(Gating {
+            limit: decomposed.float_attr("limit")?,
+            alpha: decomposed.float_attr("activation_alpha")?,
+            beta: decomposed.float_attr("activation_beta")?,
+        });
     }
-    let mut activated = body.swish(&gate, alpha);
-    if let Some(like) = rounded {
-        activated = body.cast(body.binary(_::CastLike, &activated, &like));
+
+    /// "G * Sigmoid(activation_alpha * G) * (L + activation_beta)" of the gate
+    /// and the up half, "G = clamp(gate, max=limit)" and "L = clamp(up,
+    /// min=-limit, max=limit)" where the limit is positive. The activation of
+    /// `G` is rounded to the element of `rounded` first, where the node asks for
+    /// that. The definition widens a gate far below 0 to a double, for a tail
+    /// smaller than 1e-35.
+    fn applied(&self, body: &mut FunctionBody, halves: [String, String], rounded: Option<String>) -> String {
+        let [mut gate, mut up] = halves;
+        if self.limit > 0.0 {
+            let most = body.constant(self.limit);
+            gate = body.binary(_::Min, &gate, &most);
+            up = body.binary(_::Max, &body.binary(_::Min, &up, &most), &body.constant(-self.limit));
+        }
+        let mut activated = body.swish(&gate, self.alpha);
+        if let Some(like) = rounded {
+            activated = body.cast(body.binary(_::CastLike, &activated, &like));
+        }
+        // "A zero value leaves it unchanged, including a negative zero."
+        if self.beta != 0.0 {
+            up = body.binary(_::Add, &up, &body.constant(self.beta));
+        }
+        return body.binary(_::Mul, &activated, &up);
     }
-    // "A zero value leaves it unchanged, including a negative zero."
-    if beta != 0.0 {
-        up = body.binary(_::Add, &up, &body.constant(beta));
-    }
-    return Result::Ok(body.binary(_::Mul, &activated, &up));
 }
