@@ -529,6 +529,7 @@ test "reserve keeps the entries, their order and the removals" {
     assert map.len() == 9;
     assert map.get("k3") == null;
     map["k3"] = 33;
+    map.reserve(1);  // the room is there already
     map.reserve(0);
     let values = map.values().iter_value().collect();
     assert values == [0, 1, 2, 4, 5, 6, 7, 8, 9, 33];
