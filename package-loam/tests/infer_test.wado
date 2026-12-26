@@ -2613,6 +2613,11 @@ test "a branchwise norm refuses a row its branches do not divide" {
     assert uneven.ends_with("Reshape: 24 elements cannot take the shape [2, 5, 2]"), uneven;
 }
 
+test "a branchwise norm's scale needs the axes its branches take" {
+    let row = refused(`g (float[4] X, float[4] S) => (float[?] Y) { Y = com.microsoft.BranchwiseRMSNorm (X, S) }`);
+    assert row == "Y = com.microsoft.BranchwiseRMSNorm: X has 1 axes, and its branches take 2", row;
+}
+
 test "hyper-connections split a row the run sizes" {
     let pre = `g (float[N, 12] X, float[N, 3] M) => (float[?, ?] Y) { Y = com.microsoft.HyperConnectionPreMix <num_branches = 3> (X, M) }`;
     assert y_axes(pre).unwrap().ends_with("=4");
@@ -2638,6 +2643,46 @@ test "an UnfoldTensor counts the slices of an axis the run sizes" {
 test "onnxruntime's RotaryEmbedding needs a head's length to count its heads" {
     let turned = |attrs: String| `g (float[2, 3, W] X, int64[1] P, float[6, 2] C) => (float[?, ?, ?] Y) { Y = com.microsoft.RotaryEmbedding ${attrs} (X, P, C, C) }`;
     assert refused(turned("")) == "Y = com.microsoft.RotaryEmbedding: only the run knows how long a head is, and no num_heads counts them";
+}
+
+test "a mix refuses an extent of 1 its streams would repeat" {
+    let mixed = |inputs: String, node: String| refused(
+        `g (float[2, 3, 4] X, float[2, 12] F, ${inputs}) => (float[?, ?] Y) { Y = com.microsoft.${node} }`,
+    );
+    let batch = mixed("float[1, 3] M", "HyperConnectionPreMix (X, M)");
+    assert batch == "Y = com.microsoft.HyperConnectionPreMix: axis 0 of M must be axis 0 of X, and it is not", batch;
+    let branch = mixed("float[2, 1, 4] M", "HyperConnectionPreMix (X, M)");
+    assert branch == "Y = com.microsoft.HyperConnectionPreMix: axis 1 of M must be axis 1 of X, and it is not", branch;
+    let flat = mixed("float[2, 1] M", "HyperConnectionPreMix <num_branches = 3> (F, M)");
+    assert flat == "Y = com.microsoft.HyperConnectionPreMix: axis 1 of M must be 3, and it is not", flat;
+    let whole = mixed("float[1, 12] M", "HyperConnectionPreMix <num_branches = 3> (F, M)");
+    assert whole == "Y = com.microsoft.HyperConnectionPreMix: axis 0 of M must be axis 0 of F, and it is not", whole;
+    let block = mixed("float[2, 1] B, float[2, 3, 1] M", "HyperConnectionPostMix (X, B, M)");
+    assert block == "Y = com.microsoft.HyperConnectionPostMix: axis 1 of B must be axis 2 of X, and it is not", block;
+    let streams = mixed("float[2, 4] B, float[2, 3] M, float[1, 3, 3] S", "HyperConnectionPostMix (X, B, M, S)");
+    assert streams == "Y = com.microsoft.HyperConnectionPostMix: axis 0 of S must be axis 0 of X, and it is not", streams;
+}
+
+test "a gate refuses an extent of 1 its rows would repeat" {
+    let gated = |inputs: String, node: String| refused(
+        `g (float[2, 3, 4] X, float[1] O, ${inputs}) => (float[?, ?, ?] Y) { Y = com.microsoft.${node} }`,
+    );
+    let added = gated("float[2, 3, 4] Z, float[2, 1, 1] G", "GatedAdd (X, Z, G)");
+    assert added == "Y = com.microsoft.GatedAdd: axis 1 of G must be axis 1 of X, and it is not", added;
+    let addend = gated("float[2, 3, 1] Z, float[2, 3, 1] G", "GatedAdd (X, Z, G)");
+    assert addend == "Y = com.microsoft.GatedAdd: axis 2 of Z must be axis 2 of X, and it is not", addend;
+    let decayed = gated("float[4] S", "LinearAttentionGate (X, O, S)");
+    assert decayed == "Y = com.microsoft.LinearAttentionGate: axis 0 of O must be axis 2 of X, and it is not", decayed;
+    let normed = gated("float[4] S, float[2, 3, 1] G", "GatedRMSNorm (X, S, G)");
+    assert normed == "Y = com.microsoft.GatedRMSNorm: axis 2 of G must be axis 2 of X, and it is not", normed;
+    let branch = gated("float[4] S", "BranchwiseRMSNorm (X, O)");
+    assert branch == "Y = com.microsoft.BranchwiseRMSNorm: axis 0 of O must be axis 2 of X, and it is not", branch;
+    let flat = gated("float[4] S", "BranchwiseRMSNorm <num_branches = 2> (X, O)");
+    assert flat == "Y = com.microsoft.BranchwiseRMSNorm: axis 2 of X must be 2, and it is not", flat;
+    let engram = refused(
+        `g (float[2, 3, 2, 4] K, float[2, 3, 4] V, float[2, 4] S, float[1, 4] O) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.EngramGate (K, K, V, S, O) }`,
+    );
+    assert engram == "Y = com.microsoft.EngramGate: axis 0 of O must be axis 2 of K, and it is not", engram;
 }
 
 test "a gate refuses operands its definition does not take" {
