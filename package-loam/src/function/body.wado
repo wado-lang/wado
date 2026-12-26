@@ -451,11 +451,16 @@ impl FunctionBody {
 
     /// `x`, of `rank` axes, with its axis `from` at `to` and the others in order.
     internal fn moved(&mut self, x: &String, rank: i32, from: i32, to: i32) -> String {
-        if from == to {
-            return *x;
-        }
         let mut order: List<i64> = (0..<rank as i64).into_iter().filter(|a| a != from as i64).collect();
         order.insert(to, from as i64);
+        return self.permuted(x, order);
+    }
+
+    /// `x` with its axes in `order`.
+    internal fn permuted(&mut self, x: &String, order: List<i64>) -> String {
+        if (0..<order.len()).into_iter().all(|i| order[i] == i as i64) {
+            return *x;
+        }
         return self.node(_::Transpose, [*x], [ints_holder("perm", &order)]);
     }
 
@@ -798,7 +803,7 @@ impl FunctionBody {
     /// Sets the element the body computes in by operand `index`'s: i64 for an
     /// integer, so its arithmetic stays exact and meets a folded integer, which
     /// is held in i64 whatever its type, and f32 for any other.
-    fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
+    internal fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
         self.computes_in(if decomposed.is_integer_operand(index) { ElementKind::I64 } else { ElementKind::F32 });
     }
 

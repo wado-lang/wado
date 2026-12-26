@@ -6,6 +6,7 @@ use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
+use { det, einsum } from "./function/algebra.wado";
 use {
     activation,
     bit_shift,
@@ -41,6 +42,7 @@ use {
     tile,
     trilu,
 } from "./function/layout.wado";
+use { likelihood_loss } from "./function/loss.wado";
 use {
     batch_normalization,
     group_normalization,
@@ -223,6 +225,10 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::MelWeightMatrix, needed: 5, stretched: [], write: mel_weight_matrix },
     Function { op: _::DFT, needed: 1, stretched: [], write: dft },
     Function { op: _::STFT, needed: 2, stretched: [], write: stft },
+    Function { op: _::Einsum, needed: 1, stretched: [], write: einsum },
+    Function { op: _::Det, needed: 1, stretched: [], write: det },
+    Function { op: _::NegativeLogLikelihoodLoss, needed: 2, stretched: [], write: likelihood_loss },
+    Function { op: _::SoftmaxCrossEntropyLoss, needed: 2, stretched: [], write: likelihood_loss },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
