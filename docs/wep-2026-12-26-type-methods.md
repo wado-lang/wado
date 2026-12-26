@@ -111,7 +111,11 @@ The impl at the nearest link. Among those at one link, the impl whose target is
 narrower than every other's. Otherwise the call is ambiguous.
 
 One target is narrower than another when it reaches fewer types and none the
-other does not. Bounds are left out of the comparison. This one rule replaces
+other does not. Bounds are left out of the comparison. The trait's arguments are
+part of the target, so `impl Add<String> for Tag` is narrower than
+`impl<R: Text> Add<R> for Tag`. Where a trait is implemented at several argument
+lists, [the arguments select one](./wep-2026-12-26-argument-selection.md) before
+this question is asked. This one rule replaces
 the ranks for a variadic impl, an impl for a head and a value blanket. It puts
 `impl<..T> Tr for [..T]` before `impl<T: Bound> Tr for T`, which today's order
 does not.

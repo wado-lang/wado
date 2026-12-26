@@ -63,11 +63,13 @@ data TypeName = String
 // An impl that applies to the receiver at `link`: its target reaches the type
 // there, and that type meets its bounds.
 //
-// `trait` is a trait at one argument list. The call's arguments have settled
-// the list before either question is asked.
-//
 // `target` is the types the target reaches, bounds left out. `Box<i32>` reaches
 // one type, `Box<T>` every box, and `T` every type.
+//
+// `trait` is a trait at one argument list, which `argument_selection.sou`
+// settles once the name means the trait. An impl that writes the trait's
+// argument is narrower than one that leaves it open, so a type of such a trait
+// stands in `target` with its list, as `Tag: Add<String>`.
 data Impl =
     { name: ImplName
     , trait: TraitName
@@ -295,6 +297,20 @@ example selectImpl
             [on("T: Show", "Tag", 0, everyType), on("T: Limit", "Tag", 0, everyType)]
         )
         -> AmbiguousImpls { impls = [ImplName("T: Show"), ImplName("T: Limit")] }
+    | "`Add<String>` runs, not `Add<T>`"
+        : (
+            TraitName("Add<String>"),
+            [
+                on(
+                    "Add<T>",
+                    "Add<String>",
+                    0,
+                    Set.fromList([TypeName("Tag: Add<String>"), TypeName("Tag: Add<i32>")])
+                ),
+                on("Add<String>", "Add<String>", 0, Set.fromList([TypeName("Tag: Add<String>")]))
+            ]
+        )
+        -> Runs { impl = ImplName("Add<String>") }
     | "an unbounded blanket is ambiguous beside a bounded one"
         : (TraitName("Tag"), [on("T", "Tag", 0, everyType), on("T: Show", "Tag", 0, everyType)])
         -> AmbiguousImpls { impls = [ImplName("T"), ImplName("T: Show")] }
