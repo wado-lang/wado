@@ -270,6 +270,28 @@ fn samples(add: &mut impl FnMut(&str, Spec)) {
         "CropAndResizeOne",
         cropped(&[1, 3], std::slice::from_ref(&outside)),
     );
+    // In f32, 21 steps of 3 / 21 pass 3, the last element.
+    add(
+        "CropAndResizeWhole",
+        Spec::new(
+            &[
+                ("A", float(&[1, 1, 4, 4])),
+                ("R", floats(&[1, 4], &[0.0, 0.0, 1.0, 1.0])),
+            ],
+            one(
+                "com.microsoft.CropAndResize",
+                &["A", "R", "I", "Z"],
+                &[("extrapolation_value", f(-7.5))],
+            ),
+        )
+        .inits(&[
+            ("I", integers(INT32, &[1], &[0])),
+            ("Z", integers(INT32, &[2], &[22, 2])),
+        ])
+        // onnxruntime multiplies a rounded step by 18, 1.1e-6 off.
+        .summed_within(2e-6)
+        .microsoft(),
+    );
     add(
         "CropAndResizeNearest",
         cropped(&[3, 4], &[nearest, outside]),
@@ -336,6 +358,11 @@ fn dynamic_pads(add: &mut impl FnMut(&str, Spec)) {
     };
     let strides = ("strides", ints(&[2, 2]));
     add("DynamicPadsAlone", transposed(&["A", "W", "P"], &[]));
+    // onnxruntime reads the pads under `VALID` too.
+    add(
+        "DynamicPadsValid",
+        transposed(&["A", "W", "P"], &[("auto_pad", s("VALID"))]),
+    );
     add(
         "DynamicPads",
         transposed(

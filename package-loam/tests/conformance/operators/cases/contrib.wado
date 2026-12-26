@@ -1967,6 +1967,46 @@ impl OperatorCase for CropAndResizeOneCase {
     }
 }
 
+use CropAndResizeWholeGraph from "../CropAndResizeWhole.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct CropAndResizeWholeCase {
+}
+
+impl OperatorCase for CropAndResizeWholeCase {
+    fn oracle() -> String {
+        return #include_str("../CropAndResizeWhole.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = CropAndResizeWholeGraph::Model::new(CropAndResizeWholeGraph::Params::embedded(backend));
+        return Computed::floats(CropAndResizeWholeGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = CropAndResizeWholeGraph::Params::embedded(cpu);
+        let output = CropAndResizeWholeGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use CropAndResizeNearestGraph from "../CropAndResizeNearest.onnx"
     with {
         type: "onnx",
@@ -2225,6 +2265,46 @@ impl OperatorCase for DynamicPadsAloneCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = DynamicPadsAloneGraph::Params::embedded(cpu);
         let output = DynamicPadsAloneGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicPadsValidGraph from "../DynamicPadsValid.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicPadsValidCase {
+}
+
+impl OperatorCase for DynamicPadsValidCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicPadsValid.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicPadsValidGraph::Model::new(DynamicPadsValidGraph::Params::embedded(backend));
+        return Computed::floats(DynamicPadsValidGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicPadsValidGraph::Params::embedded(cpu);
+        let output = DynamicPadsValidGraph::build(
             cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),

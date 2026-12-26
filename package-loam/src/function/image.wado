@@ -4,7 +4,19 @@ use { ElementKind } from "../runtime/tensor.wado";
 use { Poly } from "../poly.wado";
 use { axis_indices } from "../fold.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-use { Kernel, Place, Taps, positions, sampled, taps } from "./sampling.wado";
+use {
+    Kernel,
+    Place,
+    Taps,
+    beyond,
+    cropped_position,
+    gaps,
+    last_position,
+    positions,
+    sampled,
+    taps,
+    where_several,
+} from "./sampling.wado";
 
 /// One axis a `Resize` samples.
 struct Resized {
@@ -335,11 +347,6 @@ fn sized_axes(
     return Result::Ok(resized);
 }
 
-/// The index of the last of `length` elements, in f32.
-fn last_position(body: &mut FunctionBody, length: &String) -> String {
-    return body.cast(body.binary(_::Sub, length, &body.ints([1])));
-}
-
 /// Where along an axis of `before` elements the samples `x` of `r` lie, as
 /// `coordinate_transformation_mode` places them, or `None` where it is `mode`
 /// that ONNX does not define.
@@ -373,56 +380,6 @@ fn original_position(body: &mut FunctionBody, x: &String, before: &String, r: &R
         "tf_half_pixel_for_nn" => Option::Some(centered()),
         _ => null,
     };
-}
-
-/// `tf_crop_and_resize`: "length_resized > 1 ? start_x * (length_original - 1) +
-/// x_resized * (end_x - start_x) * (length_original - 1) / (length_resized - 1) :
-/// 0.5 * (start_x + end_x) * (length_original - 1)".
-fn cropped_position(
-    body: &mut FunctionBody,
-    x: &String,
-    before: &String,
-    length: &String,
-    start: &String,
-    end: &String,
-) -> String {
-    let last = last_position(body, before);
-    // Dividing last keeps a sample at the image's end from rounding past it.
-    let along = body.binary(_::Mul, &body.binary(_::Mul, x, &body.binary(_::Sub, end, start)), &last);
-    let placed = body.binary(
-        _::Add,
-        &body.binary(_::Mul, start, &last),
-        &body.binary(_::Div, &along, &gaps(body, length)),
-    );
-    let middle = body.binary(
-        _::Mul,
-        &body.binary(_::Mul, &body.constant(0.5), &body.binary(_::Add, start, end)),
-        &last,
-    );
-    return where_several(body, length, &placed, &middle);
-}
-
-/// How many steps lead from the first of `length` elements to the last, in f32,
-/// and 1 where there are none to take.
-fn gaps(body: &mut FunctionBody, length: &String) -> String {
-    let one = body.ints([1]);
-    return body.cast(where_several(body, length, &body.binary(_::Sub, length, &one), &one));
-}
-
-/// `several` where `length` is above 1, and `alone` elsewhere.
-fn where_several(body: &mut FunctionBody, length: &String, several: &String, alone: &String) -> String {
-    return body.node(_::Where, [body.binary(_::Less, &body.ints([1]), length), *several, *alone], []);
-}
-
-/// Whether each of the samples `x` is "outside the range [0, length_original -
-/// 1]", for an axis of `before` elements.
-fn beyond(body: &mut FunctionBody, x: &String, before: &String) -> String {
-    let last = last_position(body, before);
-    return body.binary(
-        _::Or,
-        &body.binary(_::Less, x, &body.constant(0.0)),
-        &body.binary(_::Less, &last, x),
-    );
 }
 
 /// `read` with an element outside an axis of `before` weighing nothing.

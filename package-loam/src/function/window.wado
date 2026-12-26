@@ -150,19 +150,18 @@ internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut Funct
     return Result::Ok(());
 }
 
-/// `ConvTranspose`, as the convolution whose gradient it is: over the input with
-/// `strides - 1` zeros after each element, by the weight reversed along each
-/// spatial axis and its two channel axes exchanged, padded to where the kernel
-/// reaches one element. "output_shape[i] = stride[i] * (input_size[i] - 1) +
-/// output_padding[i] + ((kernel_shape[i] - 1) * dilations[i] + 1) -
-/// pads[start_i] - pads[end_i]".
+/// `ConvTranspose`, whose `auto_pad` of "VALID mean no padding".
 internal fn conv_transpose(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let pads = listed(decomposed, "pads", 2 * spatial_axes(decomposed)?, 0)?;
+    let mut pads = listed(decomposed, "pads", 2 * spatial_axes(decomposed)?, 0)?;
+    if decomposed.string_attr("auto_pad")? == "VALID" {
+        pads = List::<i64>::filled(pads.len(), 0);
+    }
     return transposed(decomposed, body, pads, 2);
 }
 
 /// onnxruntime's `ConvTransposeWithDynamicPads`: a `ConvTranspose` whose pads
-/// are operand 2, which the build must know, before its bias.
+/// are operand 2, which the build must know, before its bias. onnxruntime reads
+/// them where `auto_pad` is `VALID` too.
 internal fn conv_transpose_with_dynamic_pads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     decomposed.ranked(2, 1)?;
     decomposed.extent_is([2, 0], &Poly::constant(2 * spatial_axes(decomposed)? as i64))?;
@@ -170,7 +169,12 @@ internal fn conv_transpose_with_dynamic_pads(decomposed: &mut Decomposed, body: 
 }
 
 /// The `ConvTranspose` of operands 0 and 1 whose pads are `given` and whose
-/// bias, where it has one, is operand `bias`.
+/// bias, where it has one, is operand `bias`, as the convolution whose gradient
+/// it is: over the input with `strides - 1` zeros after each element, by the
+/// weight reversed along each spatial axis and its two channel axes exchanged,
+/// padded to where the kernel reaches one element. "output_shape[i] =
+/// stride[i] * (input_size[i] - 1) + output_padding[i] +
+/// ((kernel_shape[i] - 1) * dilations[i] + 1) - pads[start_i] - pads[end_i]".
 fn transposed(decomposed: &mut Decomposed, body: &mut FunctionBody, given: List<i64>, bias: i32) -> Result<(), String> {
     let node = decomposed.node;
     let spatial = spatial_axes(decomposed)?;
@@ -224,11 +228,10 @@ fn transposed(decomposed: &mut Decomposed, body: &mut FunctionBody, given: List<
 
 /// How many elements a `ConvTranspose` of the pads `given` drops before each
 /// spatial axis and then after each, `output_padding` taken off the second: a
-/// negative count adds as
-/// many zeros. "total_padding[i] = stride[i] * (input_size[i] - 1) +
-/// output_padding[i] + ((kernel_shape[i] - 1) * dilations[i] + 1) -
-/// output_shape[i]", where `output_shape` is given or `auto_pad` makes it
-/// "input_shape[i] * strides[i]".
+/// negative count adds as many zeros. Where `output_shape` is given, or `auto_pad`
+/// makes it "input_shape[i] * strides[i]", "total_padding[i] = stride[i] *
+/// (input_size[i] - 1) + output_padding[i] + ((kernel_shape[i] - 1) *
+/// dilations[i] + 1) - output_shape[i]" stands in for `given`.
 fn transposed_pads(
     decomposed: &mut Decomposed,
     given: List<i64>,
@@ -269,9 +272,6 @@ fn transposed_pads(
             let half = total / 2;
             cuts[i] = if (mode == "SAME_UPPER") != reversed { half } else { total - half };
             cuts[spatial + i] = total - cuts[i];
-        } else if mode == "VALID" {
-            cuts[i] = 0;
-            cuts[spatial + i] = 0;
         }
         cuts[spatial + i] -= added[i];
     }

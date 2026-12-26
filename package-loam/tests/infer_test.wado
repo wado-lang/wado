@@ -2603,6 +2603,11 @@ test "a CDist refuses a metric onnxruntime does not compute" {
     assert refused(source("cosine")) == "Y = com.microsoft.CDist: metric cosine is neither euclidean nor sqeuclidean";
 }
 
+test "a CDist refuses rows of two lengths, one of them 1" {
+    let source = `g (float[N, 4] A, float[K, 1] B) => (float[?, ?] Y) { Y = com.microsoft.CDist (A, B) }`;
+    assert refused(source) == "Y = com.microsoft.CDist: axis 1 of A must be axis 1 of B, and it is not";
+}
+
 test "a ConvTransposeWithDynamicPads needs pads for each side" {
     let source = `g (float[1, 1, N, 3] X, float[1, 1, 3, 3] W) => (float[?, ?, ?, ?] Y) <int64[2] P = {1, 1}> { Y = com.microsoft.ConvTransposeWithDynamicPads (X, W, P) }`;
     assert refused(source) == "Y = com.microsoft.ConvTransposeWithDynamicPads: axis 0 of P must be 4, and it is not";
