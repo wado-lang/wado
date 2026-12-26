@@ -42,7 +42,7 @@ fn through_container(h: &mut H, c: &mut C) {
 }
 
 #[inline(never)]
-fn through_closure(c: &mut C, mut f: fn mut()) {
+fn through_closure(c: &mut C, f: &mut fn()) {
     for let mut i = 0; i < 3; i += 1 {
         c.n = c.n + 1;
         c.n = c.n + 0;
@@ -90,7 +90,7 @@ export fn run() with Stdout {
     println(`${h.inner.n}`);
 
     let mut c = C { n: 0, m: 0 };
-    through_closure(&mut c, || { c.n = c.n * 2; });
+    through_closure(&mut c, &mut || { c.n = c.n * 2; });
     println(`${c.n}`);
 
     through_global(&mut G);

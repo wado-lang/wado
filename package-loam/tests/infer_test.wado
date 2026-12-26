@@ -986,7 +986,7 @@ fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
     let { graph, checked, .. } = infer(graph).unwrap();
     let converts_x = |n: &CoreNode| n.op matches { Computed(Convert(_)) } && n.operands.contains_str("X");
     return checked.elements["Y"] == checked.elements["X"]
-        && graph.nodes.into_iter().all(|n| !converts_x(&n) || n.op matches { Computed(Convert(_::I64)) });
+        && graph.nodes.into_iter().all(&|n| !converts_x(&n) || n.op matches { Computed(Convert(_::I64)) });
 }
 
 test "an integer body meets a folded int32 operand, which is held in i64" {
@@ -1143,7 +1143,7 @@ test "a Pad by a count the run knows owes that it removes nothing" {
             Y = Pad <mode = "${mode}"> (X, P)
         }`,
         );
-        assert owed.into_iter().any(|o| o.ends_with("-N must not be negative (-N >= 0)")), `${mode}: ${owed:?}`;
+        assert owed.into_iter().any(&|o| o.ends_with("-N must not be negative (-N >= 0)")), `${mode}: ${owed:?}`;
     }
 }
 
@@ -1331,7 +1331,7 @@ test "a half Range stepping in the half, as stash_type 0 asks, stops the build" 
             D = Constant <value = ${element} {${values.2}}> ()
             Y = Range <stash_type = ${stash}> (S, L, D)
         }`;
-        return infer(read(&source).unwrap()).map(|_| ()).map_err(|e| `${e}`);
+        return infer(read(&source).unwrap()).map(&|_| ()).map_err(&|e| `${e}`);
     };
     let halves: [String, String, String] = ["0", "15360", "14336"];
     assert ranged("float16", halves, "1").is_ok();

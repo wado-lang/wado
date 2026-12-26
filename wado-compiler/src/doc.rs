@@ -4,8 +4,8 @@ use serde::Serialize;
 use crate::ast::{
     AssociatedConst, BuiltinTypeDecl, EnumDecl, FlagsDecl, Function, GenericParam, GlobalDecl,
     ImplBlock, InterfaceDecl, Item, Module, Newtype, Param, ResourceDecl, SelfKind, StructDecl,
-    StructField, TraitBound, TraitDecl, Type, UseItem, VariantDecl, Visibility, type_head_name,
-    written_params,
+    StructField, TraitBound, TraitDecl, Type, UseItem, VariantDecl, Visibility, bound_name,
+    type_head_name, written_params,
 };
 use crate::attribute::SYNOPSIS;
 use crate::comment::{Comment, CommentKind, TriviaMap};
@@ -1009,12 +1009,12 @@ fn collect_pub_use_names(module: &Module) -> IndexSet<String> {
             for use_item in &u.items {
                 match use_item {
                     UseItem::Simple { name, alias, .. } => {
-                        names.insert(alias.as_ref().unwrap_or(name).clone());
+                        names.insert(bound_name(name, alias.as_ref()).to_string());
                     }
                     UseItem::InterfaceFunctions { interface_name, .. } => {
                         names.insert(interface_name.clone());
                     }
-                    UseItem::Wildcard | UseItem::Namespace { .. } => {}
+                    UseItem::Wildcard | UseItem::Namespace(_) => {}
                 }
             }
         }

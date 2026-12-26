@@ -3,7 +3,7 @@
 
 use { println, Stdout } from "core:cli";
 
-fn each<effect E>(items: List<i32>, mut f: fn mut(i32) with E) with E {
+fn each<effect E>(items: List<i32>, f: &mut fn(i32) with E) with E {
     for let item of items {
         f(item);
     }
@@ -14,13 +14,13 @@ export fn run() with Stdout {
 
     // Pure closure — E unifies with the empty effect set.
     let mut total = 0;
-    each(items, |x: i32| {
+    each(items, &mut |x: i32| {
         total += x;
     });
     assert total == 6;
 
     // Effectful closure — E unifies with Stdout.
-    each(items, |x: i32| {
+    each(items, &mut |x: i32| {
         println(`${x}`);
     });
 }

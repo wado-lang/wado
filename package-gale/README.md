@@ -128,9 +128,9 @@ left out.
 let result = arith::parse(input);
 let mut depth = 0;
 result.walk(
-    |_kind, _start, _end| depth += 1,
-    || depth -= 1,
-    |_index, _kind, _start, _end| (),
+    &mut |_kind, _start, _end| depth += 1,
+    &mut || depth -= 1,
+    &mut |_index, _kind, _start, _end| (),
 );
 assert depth == 0;
 ```
@@ -306,13 +306,13 @@ use { parse, NodeKind } from "./Arith.g4"
 fn tree_of(text: &String) -> ReduceTree<NodeKind> {
     let p = parse(text).unwrap_err().parse;
     let mut tree = ReduceTree::<NodeKind>::new();
-    p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
+    p.walk(&mut |k, s, e| tree.open(k, s, e), &mut || tree.close(), &mut |_, _, s, e| tree.leaf(s, e));
     return tree;
 }
 
 fn shrink(input: String) -> String {
     let target = parse(&input).unwrap_err();
-    return reduce(input, tree_of, |text| parse(text) matches {
+    return reduce(input, tree_of, &mut |text| parse(text) matches {
         Err(m) && m.decision == target.decision && m.picker == target.picker
     });
 }
@@ -497,7 +497,7 @@ with no sink installed, so a trace build also exports `trace_to_stderr`, which
 installs one for the duration of a call:
 
 ```text
-let tree = parser::trace_to_stderr(|| parser::to_string_tree(&parser::parse(&src)));
+let tree = parser::trace_to_stderr(&mut || parser::to_string_tree(&parser::parse(&src)));
 ```
 
 Under `wado test` the threshold is compiled down to `warn`, so a traced parser

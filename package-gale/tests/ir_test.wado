@@ -129,7 +129,7 @@ test "merge_grammars carries a mode command onto the merged mode table" {
     let merged = merge_grammars([parser, lexer]);
     for let r of &merged.lexer_rules {
         let want = if r.name == "A" { "M" } else { "DEFAULT_MODE" };
-        assert r.mode_ops == [ModeOp::Set(merged.mode_names.iter_ref().position(|m| *m == want).unwrap())] as List<ModeOp>;
+        assert r.mode_ops == [ModeOp::Set(merged.mode_names.iter_ref().position(&|m| *m == want).unwrap())] as List<ModeOp>;
     }
 }
 

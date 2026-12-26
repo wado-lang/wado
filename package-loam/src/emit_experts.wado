@@ -71,12 +71,12 @@ impl ExpertPlan {
                 .filter(|i| operation.has_operand(i))
                 .map(|i| operation.operands[i])
                 .collect();
-            if !weights.into_iter().all(|w| initializers.contains(w) && !elsewhere.contains(w)) {
+            if !weights.into_iter().all(&|w| initializers.contains(w) && !elsewhere.contains(w)) {
                 continue;
             }
             let quantized = m.q;
             let layout = `${layout_of(operation, checked)} ${quantized.bits}/${quantized.block}`;
-            let at = match layouts.into_iter().position(|l| l == layout) {
+            let at = match layouts.into_iter().position(&|l| l == layout) {
                 Some(at) => at,
                 null => {
                     let slots = taken.fresh("ExpertSlots", &layout);
@@ -124,7 +124,7 @@ impl ExpertPlan {
     /// The axes of the pool `pool`: its group's slots, then its own past its
     /// first.
     internal fn pool_axes(&self, checked: &Checked, pool: &String) -> String {
-        let group = self.groups.into_iter().find(|g| g.pools().contains(pool)).unwrap();
+        let group = self.groups.into_iter().find(&|g| g.pools().contains(pool)).unwrap();
         let axes = checked.shapes[*pool].axes;
         let rest: List<String> = axes[1..<axes.len()].into_iter().map(|a| a.name).collect();
         let mut all: List<String> = [group.slots];

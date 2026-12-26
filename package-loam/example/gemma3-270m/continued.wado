@@ -58,8 +58,8 @@ pub fn recorded() -> Option<List<Generated>> with (Stderr, Preopens) {
 /// or a PJRT program's executions.
 pub fn continued<effect E>(
     generate: List<Generated>,
-    mut next: fn mut(&List<i32>, i32, i32) -> List<i32> with E,
-    counts: fn() -> [i32, i32] with E,
+    next: &mut fn(&List<i32>, i32, i32) -> List<i32> with E,
+    counts: &fn() -> [i32, i32] with E,
 ) with (E, Stdout, MonotonicClock) {
     for let each_call of EACH_CALL {
         println(`${each_call} tokens a call:`);

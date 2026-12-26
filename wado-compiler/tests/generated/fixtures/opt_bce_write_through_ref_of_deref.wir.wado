@@ -153,16 +153,17 @@ fn "./opt_bce_write_through_ref_of_deref.wado/h"(arr, i) with Stdout {
     let new_repr: ref Array<u8>;
     let x_98: i64;
     let $sroa_write_back_1000: ref "core:prelude/string.wado//String";
+    let $load_1004: ref Array<i32>;
     if @unlikely(i >=u local.tee self_19(arr.used)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i, self_19, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_bce_write_through_ref_of_deref.wado:10"), used: 44 });
         unreachable;
     }
-    x_3 = builtin::array_get_value<i32>(arr.repr, i);
+    x_3 = builtin::array_get_value<i32>(local.tee $load_1004(arr.repr), i);
     $inline_core_prelude_list_wado_List_i32___pop_2: block {
         break_if $inline_core_prelude_list_wado_List_i32___pop_2 self_19 == 0;
         arr.used = local.tee self_19(self_19 - 1);
-        drop(builtin::array_get_value<i32>(arr.repr, self_19));
+        drop(builtin::array_get_value<i32>($load_1004, self_19));
         break $inline_core_prelude_list_wado_List_i32___pop_2;
     };
     $inline_core_prelude_list_wado_List_i32___pop_3: block {

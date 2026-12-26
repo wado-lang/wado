@@ -80,7 +80,7 @@ pub fn reference_of(block: &FencedCode) -> Result<Option<Citation>, String> {
         return Result::Ok(null);
     }
     let object = from_string::<HashMap<String, Value>>(body.to_string()).map_err(
-        |e| `the reference is not a JSON object: ${e:?}`,
+        &|e| `the reference is not a JSON object: ${e:?}`,
     )?;
     let mut fixture: Option<String> = null;
     let mut source: Option<String> = null;
@@ -93,7 +93,7 @@ pub fn reference_of(block: &FencedCode) -> Result<Option<Citation>, String> {
             if *key == "fixture" {
                 fixture = Option::Some(path);
             } else {
-                let folded = fs::Path::parse(&path).map_err(|e| `the reference's \`source\` is no path: ${e}`)?;
+                let folded = fs::Path::parse(&path).map_err(&|e| `the reference's \`source\` is no path: ${e}`)?;
                 source = Option::Some(folded.to_string());
             }
         } else if *key == "assert" {
@@ -134,7 +134,7 @@ fn is_blank<S: AsStrSlice>(line: S) -> bool {
 pub fn quotes<S: AsStrSlice>(text: S, code: &String) -> bool {
     let want: List<String> = code.lines().collect();
     let have: List<String> = text.lines().collect();
-    let Some(anchor) = want.into_iter().position(|w| !is_blank(&w)) else {
+    let Some(anchor) = want.into_iter().position(&|w| !is_blank(&w)) else {
         return false;
     };
     for let mut j = 0; j + want.len() <= have.len(); j += 1 {

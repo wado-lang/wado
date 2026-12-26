@@ -34,11 +34,11 @@ pub struct FileSource {
 
 impl WeightSource for FileSource {
     fn read(&self, file: &String, start: i32, end: i32) -> Result<LinearArray<u8>, LoadError> with Preopens {
-        return fs::read_linear_range(self.path(file)?, start as u64, end - start).map_err(failed);
+        return fs::read_linear_range(self.path(file)?, start as u64, end - start).map_err(&failed);
     }
 
     fn len(&self, file: &String) -> Result<i64, LoadError> with Preopens {
-        return fs::metadata(self.path(file)?).map(|meta| meta.size as i64).map_err(failed);
+        return fs::metadata(self.path(file)?).map(&|meta| meta.size as i64).map_err(&failed);
     }
 
     fn read_many(&self, ranges: &List<[String, i32, i32]>) -> Result<List<LinearArray<u8>>, LoadError> with Preopens {
@@ -46,13 +46,13 @@ impl WeightSource for FileSource {
         for let [file, start, end] of ranges {
             files.push(FileRange { path: self.path(file)?.to_string(), start: *start as u64, len: *end - *start });
         }
-        return fs::read_linear_ranges(&files).map_err(failed);
+        return fs::read_linear_ranges(&files).map_err(&failed);
     }
 }
 
 impl FileSource {
     fn path(&self, file: &String) -> Result<fs::Path, LoadError> {
-        return fs::Path::parse(&self.dir).map_err(failed)?.join(file).map_err(failed);
+        return fs::Path::parse(&self.dir).map_err(&failed)?.join(file).map_err(&failed);
     }
 }
 
@@ -168,7 +168,7 @@ fn read_checkpoint<affine Src: WeightSource>(
         return Result::Err(refuse(`the header is 8 bytes, past the ${len} given`));
     }
     let data_start = declared_header_end(source.read(file, 0, 8)?.to_list() as ByteList).map_err(
-        |e: LoadError| refuse(e.reason),
+        &|e: LoadError| refuse(e.reason),
     )?;
     if data_start as i64 > len {
         return Result::Err(refuse(`the header is ${data_start - 8} bytes, past the ${len - 8} given`));
@@ -286,7 +286,7 @@ pub fn payload_at<U: Element, affine Src: WeightSource>(
 ) -> Result<HostWeight, LoadError> with _
     contract 0 <= start <= end
 {
-    let bytes = source.read(&file, start, end).map_err(|e| LoadError { reason: `${tensor}: ${e}` })?;
+    let bytes = source.read(&file, start, end).map_err(&|e| LoadError { reason: `${tensor}: ${e}` })?;
     return Result::Ok(HostWeight::stored(U::kind(), extents, move bytes));
 }
 
@@ -333,6 +333,6 @@ impl Headers {
     pub fn range(&self, file: String, e: &Expected) -> Result<[i32, i32], LoadError>
         contract self.headers.contains_key(file), "`file` must be one `read_headers` read"
     {
-        return self.headers[file].range(e).map_err(|err| LoadError { reason: `${file}: ${err}` });
+        return self.headers[file].range(e).map_err(&|err| LoadError { reason: `${file}: ${err}` });
     }
 }

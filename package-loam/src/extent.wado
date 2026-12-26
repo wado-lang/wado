@@ -166,7 +166,7 @@ pub fn spelled_poly(text: &String, fixed: &HashMap<String, i32>) -> Option<Poly>
 
 /// One operand of `spelled_poly`: an integer, or a name.
 fn operand(word: &String, fixed: &HashMap<String, i32>) -> Option<Poly> {
-    if word.chars().all(|c| c.is_ascii_digit()) {
+    if word.chars().all(&|c| c.is_ascii_digit()) {
         return match i64::from_str(word) {
             Ok(n) => Option::Some(Poly::constant(n)),
             Err(_) => null,
@@ -176,7 +176,7 @@ fn operand(word: &String, fixed: &HashMap<String, i32>) -> Option<Poly> {
     let Some(first) = chars.next() else {
         return null;
     };
-    if !(first.is_ascii_alphabetic() || first == '_') || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
+    if !(first.is_ascii_alphabetic() || first == '_') || !chars.all(&|c| c.is_ascii_alphanumeric() || c == '_') {
         return null;
     }
     if let Some(value) = fixed.get(*word) {

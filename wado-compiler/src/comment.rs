@@ -4,7 +4,7 @@
 // three are repatriated out of their parser-assigned slots post-parse, so the
 // unparser reads `TriviaMap` alone with no positional reconstruction.
 
-use crate::ast::{AstId, AstVisitor, Block, Module, walk_block};
+use crate::ast::{AstId, AstVisitor, Block, Ident, Module, walk_block};
 use crate::token::Span;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -287,13 +287,17 @@ impl NodeLookup {
     }
 }
 
-/// Collect `(AstId, Span)` for every id-bearing node reached from `module`.
+/// Collect `(AstId, Span)` for every node reached from `module` that can own a
+/// comment.
 fn collect_node_spans(module: &Module) -> Vec<(AstId, Span)> {
     struct Collector(Vec<(AstId, Span)>);
     impl AstVisitor<'_> for Collector {
         fn visit_id(&mut self, id: AstId, span: Span) {
             self.0.push((id, span));
         }
+
+        /// A comment at a name belongs to what the name is part of.
+        fn visit_ident(&mut self, _ident: &Ident) {}
     }
     let mut c = Collector(Vec::new());
     for item in &module.items {

@@ -1,6 +1,8 @@
 # Lean TODO
 
 - [ ] A fast decoder, proved equal to the spec one
+- [ ] Prove that `InflateStream::update`, fed an input in pieces, decodes what
+  `decode_whole` decodes from the whole input, however the input is split
 - [ ] Translate a `Shared` cell of an aggregate
 - [ ] Translate a `&` to a place of a type mutated in place as Wado means it,
   a read through it seeing what the place holds then, in place of refusing

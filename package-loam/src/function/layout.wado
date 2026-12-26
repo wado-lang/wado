@@ -105,7 +105,7 @@ fn padded_by(
     let mode = decomposed.string_attr("mode")?;
     let mut value = given;
     let axes = if node.has_operand(3) {
-        axis_indices(&decomposed.numbers_of(3)?, rank).map_err(|reason| `${site}: ${reason}`)?;
+        axis_indices(&decomposed.numbers_of(3)?, rank).map_err(&|reason| `${site}: ${reason}`)?;
     } else {
         (0..<rank).into_iter().collect::<List<i32>>();
     };
@@ -116,7 +116,7 @@ fn padded_by(
         // A crop is written only where the build knows its count.
         if count.as_constant() matches { null } {
             owe(&mut decomposed.owed, &site, count, `the count of pads ${*count} must not be negative`).map_err(
-                |reason| `${site}: ${reason}`,
+                &|reason| `${site}: ${reason}`,
             )?;
         }
     }
@@ -133,7 +133,7 @@ fn padded_by(
             ],
         ] as List<[i32, Option<i64>]>;
         y = body.cropped(&y, axis, &sides);
-        if sides.into_iter().all(|side| side[1] matches { Some(n) && n <= 0 }) {
+        if sides.into_iter().all(&|side| side[1] matches { Some(n) && n <= 0 }) {
             continue;
         }
         if mode == "constant" {
@@ -186,8 +186,8 @@ internal fn tile(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
         let Some(along) = given[0].as_constant() else {
             return Result::Err(`${node.site()}: only the run knows the axis ${given[0]}`);
         };
-        let axis = axis_indices(&[along], rank).map_err(|reason| `${node.site()}: ${reason}`)?[0];
-        let once = |n: i32| body.ints((0..<n).into_iter().map(|_| 1 as i64).collect());
+        let axis = axis_indices(&[along], rank).map_err(&|reason| `${node.site()}: ${reason}`)?[0];
+        let mut once = |n: i32| body.ints((0..<n).into_iter().map(|_| 1 as i64).collect());
         repeats = body.joined([
             once(axis),
             body.binary(_::Reshape, &repeats, &body.ints([1])),
@@ -242,7 +242,7 @@ internal fn center_crop_pad(decomposed: &mut Decomposed, body: &mut FunctionBody
     let site = node.site();
     let extents = decomposed.extents_of(0)?;
     let axes = if decomposed.attr("axes") matches { Some(_) } {
-        axis_indices(&decomposed.ints_attr("axes")?, extents.len()).map_err(|reason| `${site}: ${reason}`)?;
+        axis_indices(&decomposed.ints_attr("axes")?, extents.len()).map_err(&|reason| `${site}: ${reason}`)?;
     } else {
         (0..<extents.len()).into_iter().collect::<List<i32>>();
     };

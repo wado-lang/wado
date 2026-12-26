@@ -155,7 +155,10 @@ internal fn sampled(
         return if others.is_empty() { *t } else { body.binary(_::Unsqueeze, t, &body.ints(others)) };
     };
     let mut channeled = |t: &String| body.binary(_::Unsqueeze, t, &body.ints([-1]));
-    let mut coordinates: List<String> = leading.into_iter().map(|t| across(&t, -1)).collect();
+    let mut coordinates: List<String> = [];
+    for let t of leading {
+        coordinates.push(across(&t, -1));
+    }
     let mut inside: List<String> = [];
     let mut weights: List<String> = [];
     for let [i, place] of read.into_iter().enumerate() {

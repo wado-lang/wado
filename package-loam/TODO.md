@@ -87,8 +87,9 @@ beside the roadmap and holds no item up.
 5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
    the operator tests hold each to onnxruntime at every opset version the
    operator has.
-6. The operators onnxruntime defines beyond ONNX. `operators_test.wado` lists
-   the ones Loam lowers. These it lowers in part:
+6. The operators onnxruntime defines beyond ONNX. The tests in
+   `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
+   part:
    - `GroupQueryAttention`, without position ids, interleaved rotation, a
      quantized or windowed cache, a smooth softmax, the scores as an output,
      query and key norm weights, or query lengths. A `seqlens_k` computed at

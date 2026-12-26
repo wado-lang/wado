@@ -105,7 +105,7 @@ test "fuel" {
     let text = pathological_text();
     // A first search builds the DFA states it reaches; `first-search` holds
     // that, and each region after it a search that finds them built.
-    measure("re/first-search", || {
+    measure("re/first-search", &mut || {
         count_matches(&c.literal, &INPUT);
         count_matches(&c.literal_ignore_case, &INPUT);
         count_matches(&c.email, &INPUT);
@@ -117,35 +117,35 @@ test "fuel" {
         count_matches(&c.negated_lookaround, &INPUT);
         sum_hours(&c.lookbehind_captures, &INPUT, 1);
     });
-    measure("re/literal", || count_matches(&c.literal, &INPUT));
-    measure("re/literal-find", || count_finds(&INPUT, &NEEDLE));
-    measure("re/literal-ignore-case", || count_matches(&c.literal_ignore_case, &INPUT));
-    measure("re/email", || count_matches(&c.email, &INPUT));
-    measure("re/uri", || count_matches(&c.uri, &INPUT));
-    measure("re/timestamp-captures", || sum_hours(&c.timestamp, &INPUT, 4));
-    measure("re/pathological", || c.pathological.is_match(&text));
-    measure("re/lookahead", || count_matches(&c.lookahead, &INPUT));
-    measure("re/lookbehind", || count_matches(&c.lookbehind, &INPUT));
-    measure("re/negated-lookaround", || count_matches(&c.negated_lookaround, &INPUT));
-    measure("re/lookbehind-captures", || sum_hours(&c.lookbehind_captures, &INPUT, 1));
+    measure("re/literal", &mut || count_matches(&c.literal, &INPUT));
+    measure("re/literal-find", &mut || count_finds(&INPUT, &NEEDLE));
+    measure("re/literal-ignore-case", &mut || count_matches(&c.literal_ignore_case, &INPUT));
+    measure("re/email", &mut || count_matches(&c.email, &INPUT));
+    measure("re/uri", &mut || count_matches(&c.uri, &INPUT));
+    measure("re/timestamp-captures", &mut || sum_hours(&c.timestamp, &INPUT, 4));
+    measure("re/pathological", &mut || c.pathological.is_match(&text));
+    measure("re/lookahead", &mut || count_matches(&c.lookahead, &INPUT));
+    measure("re/lookbehind", &mut || count_matches(&c.lookbehind, &INPUT));
+    measure("re/negated-lookaround", &mut || count_matches(&c.negated_lookaround, &INPUT));
+    measure("re/lookbehind-captures", &mut || sum_hours(&c.lookbehind_captures, &INPUT, 1));
 }
 
 export(Command::run) fn run() with (Stdout, MonotonicClock) {
     let c = cases();
     check(&c);
     let mut b = Benchmark { name: "re", input_size: Option::Some(INPUT.len()) };
-    b.run("literal", || count_matches(&c.literal, &INPUT));
-    b.run("literal-find", || count_finds(&INPUT, &NEEDLE));
-    b.run("literal-ignore-case", || count_matches(&c.literal_ignore_case, &INPUT));
-    b.run("email", || count_matches(&c.email, &INPUT));
-    b.run("uri", || count_matches(&c.uri, &INPUT));
-    b.run("timestamp-captures", || sum_hours(&c.timestamp, &INPUT, 4));
-    b.run("lookahead", || count_matches(&c.lookahead, &INPUT));
-    b.run("lookbehind", || count_matches(&c.lookbehind, &INPUT));
-    b.run("negated-lookaround", || count_matches(&c.negated_lookaround, &INPUT));
-    b.run("lookbehind-captures", || sum_hours(&c.lookbehind_captures, &INPUT, 1));
+    b.run("literal", &mut || count_matches(&c.literal, &INPUT));
+    b.run("literal-find", &mut || count_finds(&INPUT, &NEEDLE));
+    b.run("literal-ignore-case", &mut || count_matches(&c.literal_ignore_case, &INPUT));
+    b.run("email", &mut || count_matches(&c.email, &INPUT));
+    b.run("uri", &mut || count_matches(&c.uri, &INPUT));
+    b.run("timestamp-captures", &mut || sum_hours(&c.timestamp, &INPUT, 4));
+    b.run("lookahead", &mut || count_matches(&c.lookahead, &INPUT));
+    b.run("lookbehind", &mut || count_matches(&c.lookbehind, &INPUT));
+    b.run("negated-lookaround", &mut || count_matches(&c.negated_lookaround, &INPUT));
+    b.run("lookbehind-captures", &mut || sum_hours(&c.lookbehind_captures, &INPUT, 1));
 
     let text = pathological_text();
     b.input_size = Option::Some(text.len());
-    b.run("pathological", || c.pathological.is_match(&text));
+    b.run("pathological", &mut || c.pathological.is_match(&text));
 }

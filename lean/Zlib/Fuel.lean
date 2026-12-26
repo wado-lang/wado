@@ -253,6 +253,8 @@ theorem stored_safe : Safe stored :=
     refine Within.bind (Safe.within (modify_safe _ fun s => ?_) _) fun _ => ?_
     · dsimp only; exact ⟨by omega, Nat.le_refl _⟩
     · steps
+      -- A block the input cuts short: what is there, then the failure.
+      all_goals simp [SafeAt, ByteArray.size_append]
 
 macro_rules | `(tactic| safe_step) => `(tactic| exact stored_safe)
 

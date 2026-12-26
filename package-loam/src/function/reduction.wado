@@ -76,7 +76,7 @@ internal fn global_lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody)
     let given = node.inputs[0];
     let axes = body.axes_from(2, &given);
     body.computes_in(ElementKind::F32);
-    let norm = body.lp_norm(&body.cast(given), p, |body, powers| body.binary(_::ReduceSum, powers, &axes));
+    let norm = body.lp_norm(&body.cast(given), p, &|body, powers| body.binary(_::ReduceSum, powers, &axes));
     body.output(body.binary(_::CastLike, &norm, &given), &node);
     return Result::Ok(());
 }
