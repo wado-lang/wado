@@ -1,0 +1,50 @@
+//! onnxruntime's operators over bytes that stand for reals: each dequantizes its
+//! operands, computes in f32, and quantizes the result.
+
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody } from "./body.wado";
+use { dequantized, quantized_like, scaled_product } from "./quantization.wado";
+
+/// `QLinearAdd`, "C = (A_scale * (A - A_zero_point) + B_scale * (B -
+/// B_zero_point))/C_scale + C_zero_point".
+internal fn q_linear_add(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.computes_in(ElementKind::F32);
+    let a = dequantized(decomposed, body, 0)?;
+    let b = dequantized(decomposed, body, 3)?;
+    let sum = body.binary(_::Add, &a, &b);
+    body.output(quantized_like(decomposed, body, &sum, 6, 0)?, &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `QLinearMul`, "C = ((A - A_zero_point) * (B - B_zero_point)) * (A_scale *
+/// B_scale)/C_scale + C_zero_point".
+internal fn q_linear_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.computes_in(ElementKind::F32);
+    body.output(scaled_product(decomposed, body, [0, 3], 6)?, &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `QLinearSigmoid`, "f(x) = quantize(Sigmoid(dequantize(x)))", and
+/// `QLinearLeakyRelu`, "f(x) = quantize(alpha * dequantize(x)) for dequantize(x)
+/// < 0, f(x) = quantize(dequantize(x)) for dequantize(x) >= 0".
+internal fn q_linear_activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.computes_in(ElementKind::F32);
+    let x = dequantized(decomposed, body, 0)?;
+    let y = match decomposed.node.op {
+        _::ComMicrosoftQLinearSigmoid => body.unary(_::Sigmoid, &x),
+        _::ComMicrosoftQLinearLeakyRelu => body.leaky_relu(&x, decomposed.float_attr("alpha")?),
+        _ => unreachable(),
+    };
+    body.output(quantized_like(decomposed, body, &y, 3, 0)?, &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `QLinearWhere`: `Where` over two operands, each of a quantization of its own.
+internal fn q_linear_where(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.computes_in(ElementKind::F32);
+    let x = dequantized(decomposed, body, 1)?;
+    let y = dequantized(decomposed, body, 4)?;
+    let z = body.node(_::Where, [decomposed.node.inputs[0], x, y], []);
+    body.output(quantized_like(decomposed, body, &z, 7, 1)?, &decomposed.node);
+    return Result::Ok(());
+}

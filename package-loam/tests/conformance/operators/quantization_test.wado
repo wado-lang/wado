@@ -85,3 +85,37 @@ test "QLinearConv scales the convolution to its output" {
     agrees_on_cpu::<cases::QLinearConvCase>();
     agrees_on_cpu::<cases::QLinearConvChannelsCase>();
 }
+
+test "onnxruntime's QuantizeLinear and DequantizeLinear take a list where they name its axis" {
+    agrees_on_cpu::<cases::ContribQuantizeLinearCase>();
+    agrees_on_cpu::<cases::ContribQuantizeLinearWithoutZeroPointCase>();
+    agrees_on_cpu::<cases::ContribQuantizeLinearAxisCase>();
+    agrees_on_cpu::<cases::ContribDequantizeLinearCase>();
+    agrees_on_cpu::<cases::ContribDequantizeLinearWithoutZeroPointCase>();
+    agrees_on_cpu::<cases::ContribDequantizeLinearAxisCase>();
+}
+
+test "onnxruntime's DequantizeLinear moves an int32 by its zero point" {
+    agrees_on_cpu::<cases::ContribDequantizeLinearI32Case>();
+}
+
+test "QLinearAdd and QLinearMul broadcast operands each of its own quantization" {
+    agrees_on_cpu::<cases::QLinearAddCase>();
+    agrees_on_cpu::<cases::QLinearAddI8Case>();
+    agrees_on_cpu::<cases::QLinearAddWithoutZeroPointsCase>();
+    agrees_on_cpu::<cases::QLinearMulCase>();
+    agrees_on_cpu::<cases::QLinearMulI8Case>();
+    agrees_on_cpu::<cases::QLinearMulWithoutZeroPointsCase>();
+}
+
+test "QLinearSigmoid and QLinearLeakyRelu compute the reals their bytes stand for" {
+    agrees_on_cpu::<cases::QLinearSigmoidCase>();
+    agrees_on_cpu::<cases::QLinearSigmoidI8Case>();
+    agrees_on_cpu::<cases::QLinearLeakyReluCase>();
+    agrees_on_cpu::<cases::QLinearLeakyReluI8Case>();
+    agrees_on_cpu::<cases::QLinearLeakyReluDefaultAlphaCase>();
+}
+
+test "QLinearWhere chooses between two quantizations" {
+    agrees_on_cpu::<cases::QLinearWhereCase>();
+}

@@ -2581,6 +2581,19 @@ test "a DequantizeLinear refuses a zero point of another element" {
     assert refused(source) == "Y = DequantizeLinear: the zero point Z is i8, and X is u8";
 }
 
+test "onnxruntime's quantized operators hold a zero point to the bytes it moves" {
+    let source = |zero: String, out: String| `g (uint8[2] X, float S, ${zero} Z, ${out} W) => (uint8[2] Y) { Y = com.microsoft.QLinearSigmoid (X, S, Z, S, W) }`;
+    infer(read(&source("uint8", "uint8")).unwrap()).unwrap();
+    assert refused(source("int8", "uint8")) == "Y = com.microsoft.QLinearSigmoid: the zero point Z is i8, and X is u8";
+    assert refused(source("uint8", "int8")) == "Y = com.microsoft.QLinearSigmoid: the zero point W is i8, and X is u8";
+}
+
+test "onnxruntime's QuantizeLinear takes a list of scales only along an axis it names" {
+    let source = |attrs: String| `g (float[2, 3] X, float[3] S) => (uint8[2, 3] Y) { Y = com.microsoft.QuantizeLinear ${attrs} (X, S) }`;
+    assert y_axes(source("<axis = 1>")).is_ok();
+    assert refused(source("")) == "Y = com.microsoft.QuantizeLinear: axis 0 of S must be 1, and it is not";
+}
+
 test "a zero point given as a Constant quantizes as an initializer does" {
     let source = `<ir_version: 10, opset_import: ["" : 21]> g (float[2, 3] X, float S) => (int8[2, 3] Y) {
         Z = Constant <value = int8 {-3}> ()

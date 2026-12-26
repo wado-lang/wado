@@ -57,6 +57,7 @@ use {
     skip_layer_normalization,
     skip_rms_normalization,
 } from "./function/normalization.wado";
+use { q_linear_activation, q_linear_add, q_linear_mul, q_linear_where } from "./function/qlinear.wado";
 use {
     conv_integer,
     dequantize_linear,
@@ -286,6 +287,13 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ConvInteger, needed: 2, stretched: [], write: conv_integer },
     Function { op: _::QLinearMatMul, needed: 8, stretched: [], write: q_linear_mat_mul },
     Function { op: _::QLinearConv, needed: 8, stretched: [], write: q_linear_conv },
+    Function { op: _::ComMicrosoftQuantizeLinear, needed: 2, stretched: [], write: quantize_linear },
+    Function { op: _::ComMicrosoftDequantizeLinear, needed: 2, stretched: [], write: dequantize_linear },
+    Function { op: _::ComMicrosoftQLinearAdd, needed: 2, stretched: [], write: q_linear_add },
+    Function { op: _::ComMicrosoftQLinearMul, needed: 2, stretched: [], write: q_linear_mul },
+    Function { op: _::ComMicrosoftQLinearSigmoid, needed: 2, stretched: [], write: q_linear_activation },
+    Function { op: _::ComMicrosoftQLinearLeakyRelu, needed: 2, stretched: [], write: q_linear_activation },
+    Function { op: _::ComMicrosoftQLinearWhere, needed: 3, stretched: [], write: q_linear_where },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

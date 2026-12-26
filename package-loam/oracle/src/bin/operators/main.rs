@@ -26,6 +26,7 @@
 mod algebra;
 mod attention;
 mod contrib;
+mod contrib_quantization;
 mod image;
 mod indexing;
 mod layout;
@@ -1478,7 +1479,10 @@ fn families() -> Vec<Family> {
             channel_normalizations(&mut add);
             normalization::cases(&mut add);
         }),
-        Family::new("quantization", |mut add| quantization::cases(&mut add)),
+        Family::new("quantization", |mut add| {
+            quantization::cases(&mut add);
+            contrib_quantization::cases(&mut add);
+        }),
         Family::new("reduction", |mut add| {
             reductions(&mut add);
             reduction::cases(&mut add);
