@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798282830925,
+  "lastUpdate": 1798287946949,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101697,6 +101697,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/954fe89ea15b98f6748e4e492fd36b2acb6dba1e"
         },
         "date": 1798282830361,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "72f67f4a6728554af0fa209d90252b3ee487a7e7",
+          "message": "Merge pull request #3274 from wado-lang/gfx/fervent-cerf-50mkw1\n\nperf(loam): the shape-semantics tests run three times faster",
+          "timestamp": "2026-12-26T21:07:16+09:00",
+          "tree_id": "e7eb54823fc7b243ab58d2f897b03754d934b969",
+          "url": "https://github.com/wado-lang/wado/commit/72f67f4a6728554af0fa209d90252b3ee487a7e7"
+        },
+        "date": 1798287946305,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
