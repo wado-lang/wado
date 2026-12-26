@@ -1955,6 +1955,388 @@ impl OperatorCase for LSTMCoupledClipCase {
     }
 }
 
+use DynamicQuantizeLSTMGraph from "../DynamicQuantizeLSTM.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicQuantizeLSTMCase {
+}
+
+impl OperatorCase for DynamicQuantizeLSTMCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicQuantizeLSTM.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicQuantizeLSTMGraph::Model::new(DynamicQuantizeLSTMGraph::Params::embedded(backend));
+        return Computed::floats(DynamicQuantizeLSTMGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicQuantizeLSTMGraph::Params::embedded(cpu);
+        let output = DynamicQuantizeLSTMGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicQuantizeLSTMCenteredGraph from "../DynamicQuantizeLSTMCentered.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicQuantizeLSTMCenteredCase {
+}
+
+impl OperatorCase for DynamicQuantizeLSTMCenteredCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicQuantizeLSTMCentered.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicQuantizeLSTMCenteredGraph::Model::new(DynamicQuantizeLSTMCenteredGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(DynamicQuantizeLSTMCenteredGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicQuantizeLSTMCenteredGraph::Params::embedded(cpu);
+        let output = DynamicQuantizeLSTMCenteredGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicQuantizeLSTMSignedGraph from "../DynamicQuantizeLSTMSigned.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicQuantizeLSTMSignedCase {
+}
+
+impl OperatorCase for DynamicQuantizeLSTMSignedCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicQuantizeLSTMSigned.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicQuantizeLSTMSignedGraph::Model::new(DynamicQuantizeLSTMSignedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(DynamicQuantizeLSTMSignedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicQuantizeLSTMSignedGraph::Params::embedded(cpu);
+        let output = DynamicQuantizeLSTMSignedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicQuantizeLSTMBidirectionalGraph from "../DynamicQuantizeLSTMBidirectional.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicQuantizeLSTMBidirectionalCase {
+}
+
+impl OperatorCase for DynamicQuantizeLSTMBidirectionalCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicQuantizeLSTMBidirectional.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicQuantizeLSTMBidirectionalGraph::Model::new(
+            DynamicQuantizeLSTMBidirectionalGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicQuantizeLSTMBidirectionalGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicQuantizeLSTMBidirectionalGraph::Params::embedded(cpu);
+        let output = DynamicQuantizeLSTMBidirectionalGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicQuantizeLSTMBidirectionalLastHGraph from "../DynamicQuantizeLSTMBidirectionalLastH.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicQuantizeLSTMBidirectionalLastHCase {
+}
+
+impl OperatorCase for DynamicQuantizeLSTMBidirectionalLastHCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicQuantizeLSTMBidirectionalLastH.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicQuantizeLSTMBidirectionalLastHGraph::Model::new(
+            DynamicQuantizeLSTMBidirectionalLastHGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicQuantizeLSTMBidirectionalLastHGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicQuantizeLSTMBidirectionalLastHGraph::Params::embedded(cpu);
+        let output = DynamicQuantizeLSTMBidirectionalLastHGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicQuantizeLSTMBidirectionalLastCGraph from "../DynamicQuantizeLSTMBidirectionalLastC.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicQuantizeLSTMBidirectionalLastCCase {
+}
+
+impl OperatorCase for DynamicQuantizeLSTMBidirectionalLastCCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicQuantizeLSTMBidirectionalLastC.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicQuantizeLSTMBidirectionalLastCGraph::Model::new(
+            DynamicQuantizeLSTMBidirectionalLastCGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicQuantizeLSTMBidirectionalLastCGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicQuantizeLSTMBidirectionalLastCGraph::Params::embedded(cpu);
+        let output = DynamicQuantizeLSTMBidirectionalLastCGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicQuantizeLSTMLengthsGraph from "../DynamicQuantizeLSTMLengths.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicQuantizeLSTMLengthsCase {
+}
+
+impl OperatorCase for DynamicQuantizeLSTMLengthsCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicQuantizeLSTMLengths.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicQuantizeLSTMLengthsGraph::Model::new(DynamicQuantizeLSTMLengthsGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(DynamicQuantizeLSTMLengthsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicQuantizeLSTMLengthsGraph::Params::embedded(cpu);
+        let output = DynamicQuantizeLSTMLengthsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicQuantizeLSTMByColumnGraph from "../DynamicQuantizeLSTMByColumn.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicQuantizeLSTMByColumnCase {
+}
+
+impl OperatorCase for DynamicQuantizeLSTMByColumnCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicQuantizeLSTMByColumn.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicQuantizeLSTMByColumnGraph::Model::new(DynamicQuantizeLSTMByColumnGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(DynamicQuantizeLSTMByColumnGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicQuantizeLSTMByColumnGraph::Params::embedded(cpu);
+        let output = DynamicQuantizeLSTMByColumnGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttnLSTMGraph from "../AttnLSTM.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttnLSTMCase {
+}
+
+impl OperatorCase for AttnLSTMCase {
+    fn oracle() -> String {
+        return #include_str("../AttnLSTM.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttnLSTMGraph::Model::new(AttnLSTMGraph::Params::embedded(backend));
+        return Computed::floats(AttnLSTMGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttnLSTMGraph::Params::embedded(cpu);
+        let output = AttnLSTMGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttnLSTMBidirectionalGraph from "../AttnLSTMBidirectional.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttnLSTMBidirectionalCase {
+}
+
+impl OperatorCase for AttnLSTMBidirectionalCase {
+    fn oracle() -> String {
+        return #include_str("../AttnLSTMBidirectional.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttnLSTMBidirectionalGraph::Model::new(AttnLSTMBidirectionalGraph::Params::embedded(backend));
+        return Computed::floats(AttnLSTMBidirectionalGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttnLSTMBidirectionalGraph::Params::embedded(cpu);
+        let output = AttnLSTMBidirectionalGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttnLSTMReverseLastCGraph from "../AttnLSTMReverseLastC.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttnLSTMReverseLastCCase {
+}
+
+impl OperatorCase for AttnLSTMReverseLastCCase {
+    fn oracle() -> String {
+        return #include_str("../AttnLSTMReverseLastC.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttnLSTMReverseLastCGraph::Model::new(AttnLSTMReverseLastCGraph::Params::embedded(backend));
+        return Computed::floats(AttnLSTMReverseLastCGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttnLSTMReverseLastCGraph::Params::embedded(cpu);
+        let output = AttnLSTMReverseLastCGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use AttnLSTMOfContextGraph from "../AttnLSTMOfContext.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttnLSTMOfContextCase {
+}
+
+impl OperatorCase for AttnLSTMOfContextCase {
+    fn oracle() -> String {
+        return #include_str("../AttnLSTMOfContext.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AttnLSTMOfContextGraph::Model::new(AttnLSTMOfContextGraph::Params::embedded(backend));
+        return Computed::floats(AttnLSTMOfContextGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttnLSTMOfContextGraph::Params::embedded(cpu);
+        let output = AttnLSTMOfContextGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ScanStackedGraph from "../ScanStacked.onnx"
     with {
         type: "onnx",

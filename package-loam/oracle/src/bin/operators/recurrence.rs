@@ -2,12 +2,13 @@
 //! before it.
 
 use loam_oracle::model::{
-    Attr, BFLOAT16, Dim, FLOAT, FLOAT16, Graph, INT32, Node, graph_proto, node, value_info,
+    Attr, BFLOAT16, Dim, FLOAT, FLOAT16, Graph, INT8, INT32, Node, UINT8, graph_proto, node,
+    value_info,
 };
 use loam_oracle::onnx::ValueInfoProto;
 
 use super::contrib_attention::small;
-use super::{Spec, T, f, float, floats, held_in, i, integers, ints, s, to};
+use super::{Oracle, Spec, T, f, float, floats, held_in, i, integers, ints, s, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     for op in ["RNN", "GRU", "LSTM"] {
@@ -15,8 +16,14 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     }
     activations(add);
     variants(add);
+    quantized(add);
+    attending(add);
     scans(add);
 }
+
+/// How far a state quantized over a range that leaves out a row past its end
+/// moves an output of the rows that go on.
+const ENDED_ROW: f32 = 2e-5;
 
 /// The steps, the batch, the input's size and the hidden size of every layer.
 const SIZES: [i64; 4] = [4, 2, 3, 2];
@@ -257,8 +264,146 @@ fn variants(add: &mut impl FnMut(&str, Spec)) {
     add("LSTMCoupledClip", peeping(&[coupled, clip], 2));
 }
 
-/// A scan of `sequences` sequences whose body is `nodes` over the state `s` and
-/// the slices `a`, `b`, giving `t` and the slices `p`, `q`.
+/// `op`, an LSTM of onnxruntime's own, which takes `more` after what an `LSTM`
+/// takes. Operands `W` and `R` are those `more` holds, where it holds them.
+fn extended(
+    op: &str,
+    directions: i64,
+    given: &str,
+    more: &[(&'static str, T)],
+    attrs: &[(&str, Attr)],
+    output: usize,
+) -> Spec {
+    let mut case = layer("LSTM", directions, given, attrs, output);
+    let [only] = case.nodes.as_mut_slice() else {
+        unreachable!("a layer is one node")
+    };
+    only.op = format!("com.microsoft.{op}");
+    for (name, tensor) in more {
+        if let Some((_, held)) = case.inits.iter_mut().find(|(n, _)| n == name) {
+            *held = tensor.clone();
+            continue;
+        }
+        only.inputs.push((*name).to_string());
+        case.inits.push(((*name).to_string(), tensor.clone()));
+    }
+    case.microsoft()
+}
+
+fn quantized(add: &mut impl FnMut(&str, Spec)) {
+    let [_, _, input, hidden] = SIZES;
+    // Weights of 7 bits: onnxruntime's kernel for a processor without VNNI
+    // saturates a sum of two products of int8's whole range.
+    let weight = |element: i32, dims: &[i64]| {
+        let least = if element == INT8 { -64 } else { 64 };
+        let elements: Vec<i64> = (0..dims.iter().product::<i64>())
+            .map(|k| k * 67 % 128 + least)
+            .collect();
+        integers(element, dims, &elements)
+    };
+    let operands = |element: i32, directions: i64, columns: i64, zero: i64| {
+        let dims = if columns == 1 {
+            vec![directions]
+        } else {
+            vec![directions, columns]
+        };
+        let count = directions * columns;
+        let scales = |unit: f64| {
+            let v: Vec<f64> = (0..count).map(|k| (k + 3) as f64 * unit).collect();
+            floats(&dims, &v)
+        };
+        let zeros = integers(element, &dims, &vec![zero; count as usize]);
+        [
+            ("W", weight(element, &[directions, input, 4 * hidden])),
+            ("R", weight(element, &[directions, hidden, 4 * hidden])),
+            ("WS", scales(0.0009)),
+            ("WZ", zeros.clone()),
+            ("RS", scales(0.0007)),
+            ("RZ", zeros),
+        ]
+    };
+    let op = "DynamicQuantizeLSTM";
+    let bytes = |zero: i64| extended(op, 1, "BHC", &operands(UINT8, 1, 1, zero), &[], 0);
+    add(op, bytes(0));
+    let signed = extended(op, 1, "BHC", &operands(INT8, 1, 1, 0), &[], 0);
+    // onnxruntime takes no zero point but 0, which the same weights in int8 have.
+    let mut centered = bytes(128);
+    centered.oracle = Some(Oracle {
+        inits: Some(signed.inits.clone()),
+        ..Oracle::default()
+    });
+    add("DynamicQuantizeLSTMCentered", centered);
+    add("DynamicQuantizeLSTMSigned", signed);
+    let both = [direction("bidirectional")];
+    let two_way =
+        |given: &str, output| extended(op, 2, given, &operands(UINT8, 2, 1, 0), &both, output);
+    for (output, name) in [(0, ""), (1, "LastH"), (2, "LastC")] {
+        add(
+            &format!("DynamicQuantizeLSTMBidirectional{name}"),
+            two_way("BHC", output),
+        );
+    }
+    // onnxruntime quantizes the state of a row that has just ended with the
+    // rows that go on. Loam leaves it out of the range, as it is of no use.
+    add(
+        "DynamicQuantizeLSTMLengths",
+        two_way("BLHC", 0).summed_within(ENDED_ROW),
+    );
+    add(
+        "DynamicQuantizeLSTMByColumn",
+        extended(op, 1, "BHCP", &operands(INT8, 1, 4 * hidden, 0), &[], 0),
+    );
+}
+
+fn attending(add: &mut impl FnMut(&str, Spec)) {
+    let [_, batch, input, hidden] = SIZES;
+    let (depth, size) = (3, 4);
+    let operands = |directions: i64, width: Option<i64>, lengths: bool| {
+        let attention = width.unwrap_or(depth);
+        let mut all = vec![
+            ("W", small(&[directions, 4 * hidden, input + attention])),
+            ("QW", small(&[directions, hidden, size])),
+            ("MW", small(&[directions, depth, size])),
+            ("V", small(&[directions, size])),
+            ("M", small(&[batch, 5, depth])),
+        ];
+        if lengths {
+            all.push(("ML", integers(INT32, &[batch], &[2, 5])));
+        }
+        if let Some(width) = width {
+            all.push(("AW", small(&[directions, depth + hidden, width])));
+        }
+        all
+    };
+    let op = "AttnLSTM";
+    let both = [direction("bidirectional")];
+    add(
+        "AttnLSTM",
+        extended(op, 1, "BHC", &operands(1, Some(2), true), &[], 0),
+    );
+    add(
+        "AttnLSTMBidirectional",
+        extended(op, 2, "BLHC", &operands(2, Some(2), true), &both, 0),
+    );
+    add(
+        "AttnLSTMReverseLastC",
+        extended(
+            op,
+            1,
+            "BHC",
+            &operands(1, Some(2), true),
+            &[direction("reverse")],
+            2,
+        ),
+    );
+    add(
+        "AttnLSTMOfContext",
+        extended(op, 1, "BHC", &operands(1, None, false), &[], 0),
+    );
+}
+
+/// A scan's body: `nodes` over the state `s` and the slices `a` and `b`, giving
+/// the state `t` and the slices `p` and `q`, as many of each as the counts say.
 fn body(states: usize, slices: usize, stacks: usize, nodes: &[Node]) -> (&'static str, Attr) {
     let named = |names: &[&str]| -> Vec<_> {
         names

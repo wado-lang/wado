@@ -123,6 +123,43 @@ test "LSTM couples its input and forget gates" {
     agrees_on_cpu::<cases::LSTMCoupledClipCase>();
 }
 
+test "DynamicQuantizeLSTM steps by weights of bytes" {
+    agrees_on_cpu::<cases::DynamicQuantizeLSTMCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeLSTMSignedCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeLSTMCenteredCase>();
+}
+
+test "DynamicQuantizeLSTM steps from either end" {
+    agrees_on_cpu::<cases::DynamicQuantizeLSTMBidirectionalCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeLSTMBidirectionalLastHCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeLSTMBidirectionalLastCCase>();
+}
+
+/// onnxruntime quantizes the state of a row that has just ended with the rows
+/// that go on. Loam leaves it out of the range, as it is of no use.
+global ENDED_ROW: f32 = 2e-5;
+
+test "DynamicQuantizeLSTM stops each row at its length" {
+    agrees_on_cpu::<cases::DynamicQuantizeLSTMLengthsCase>(ENDED_ROW);
+}
+
+test "DynamicQuantizeLSTM takes a scale for each column" {
+    agrees_on_cpu::<cases::DynamicQuantizeLSTMByColumnCase>();
+}
+
+test "AttnLSTM reads its memory at each step" {
+    agrees_on_cpu::<cases::AttnLSTMCase>();
+    agrees_on_cpu::<cases::AttnLSTMReverseLastCCase>();
+}
+
+test "AttnLSTM reads its memory from either end" {
+    agrees_on_cpu::<cases::AttnLSTMBidirectionalCase>();
+}
+
+test "AttnLSTM hands on its context where nothing projects it" {
+    agrees_on_cpu::<cases::AttnLSTMOfContextCase>();
+}
+
 test "Scan stacks what each step gives and hands on its state" {
     agrees_on_cpu::<cases::ScanStackedCase>();
     agrees_on_cpu::<cases::ScanStateCase>();

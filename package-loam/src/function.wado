@@ -135,7 +135,7 @@ use {
     q_linear_where,
 } from "./function/qlinear.wado";
 use { dequantize_linear, dynamic_quantize_linear, quantize_linear } from "./function/quantization.wado";
-use { gru, lstm, rnn } from "./function/recurrence.wado";
+use { attn_lstm, dynamic_quantize_lstm, gru, lstm, rnn } from "./function/recurrence.wado";
 use {
     arg_extreme,
     composite_reduction,
@@ -544,6 +544,8 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::RNN, needed: 3, stretched: [], write: rnn },
     Function { op: _::GRU, needed: 3, stretched: [], write: gru },
     Function { op: _::LSTM, needed: 3, stretched: [], write: lstm },
+    Function { op: _::ComMicrosoftDynamicQuantizeLSTM, needed: 3, stretched: [], write: dynamic_quantize_lstm },
+    Function { op: _::ComMicrosoftAttnLSTM, needed: 3, stretched: [], write: attn_lstm },
     // The body checks its operands, of which opset 8 may leave the first out.
     Function { op: _::Scan, needed: 0, stretched: [], write: scan },
     Function { op: _::ComMicrosoftInverse, needed: 1, stretched: [], write: inverse },

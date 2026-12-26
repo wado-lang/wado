@@ -84,12 +84,32 @@ internal fn real_projection(decomposed: &mut Decomposed, body: &mut FunctionBody
 internal fn dynamic_quantize_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     body.computes_in(ElementKind::F32);
-    let [scale, zero_point] = covering(body, &node.inputs[0]);
-    let quotient = body.binary(_::Div, &node.inputs[0], &scale);
-    let held = quantized(body, &quotient, Option::Some(zero_point), ElementKind::U8);
-    let a = Centered { tensor: body.binary(_::Sub, &body.cast(held), &body.cast(zero_point)), bound: 255 };
+    let [a, scale] = dynamically_quantized(body, &node.inputs[0]);
     body.output(real_product(decomposed, body, &a, &scale, [2, 3], 4)?, &node);
     return Result::Ok(());
+}
+
+/// `x` in uint8, as `DynamicQuantizeLinear` makes it, less its zero point; and
+/// its scale.
+fn dynamically_quantized(body: &mut FunctionBody, x: &String) -> [Centered, String] {
+    let [scale, zero_point] = covering(body, x);
+    let held = quantized(body, &body.binary(_::Div, x, &scale), Option::Some(zero_point), ElementKind::U8);
+    let a = Centered { tensor: body.binary(_::Sub, &body.cast(held), &body.cast(zero_point)), bound: 255 };
+    return [a, scale];
+}
+
+/// The matrix product of the reals `x`, `dynamically_quantized`, by the bytes
+/// `weight`, whose scale is `scale`, in f32. Each sum adds `count` products.
+internal fn dynamic_product(
+    body: &mut FunctionBody,
+    x: &String,
+    weight: &Centered,
+    scale: &String,
+    count: i64,
+) -> String {
+    let [a, own] = dynamically_quantized(body, x);
+    let sums = exact_sums(body, &a, weight, count, |body, x, y| body.binary(_::MatMul, x, y));
+    return in_units(body, &sums, [own, *scale]);
 }
 
 /// The product of `a`, whose unit is `scale`, by operand 1, whose scale and zero
@@ -344,7 +364,7 @@ fn matrix_sums(
 
 /// The most products a sum of `count` adds, which the node owes to be within
 /// `LONGEST_SUM`.
-fn summable(decomposed: &mut Decomposed, count: &Poly) -> Result<i64, String> {
+internal fn summable(decomposed: &mut Decomposed, count: &Poly) -> Result<i64, String> {
     let condition = `a sum of ${*count} products must be of at most ${LONGEST_SUM}`;
     decomposed.at_most(count, &Poly::constant(LONGEST_SUM), condition)?;
     return Result::Ok(count.as_constant().unwrap_or(LONGEST_SUM));
