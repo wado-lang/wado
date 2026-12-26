@@ -45,7 +45,7 @@ cost of losing the first two jobs:
 | An iterator cannot store a reference     | It stores the collection, as a value                                 |
 | A function cannot return a reference     | It returns a value, or [projects](#a-projection-lends-a-part) a part |
 | Trees and graphs become pools of indices | A tree is a value, and a graph holds [`Shared<T>`](#sharedt)         |
-| An interned string needs its pool        | A `StrSlice` is a value                                              |
+| An interned string needs its pool        | A `StrSlice` keeps the storage it views alive                        |
 | What a closure may capture is unclear    | [What it reads is copied, what it writes is lent](#closures)         |
 
 ## Decision
@@ -246,9 +246,19 @@ An iterator holds the collection it walks, and yields values:
 struct ListIter<T> { xs: List<T>, at: i32 }
 ```
 
-A `Slice<T>` and a `StrSlice` are values too. A write to the collection or the
-string they came from does not show through them. The write copies the storage
-when it must. A slice copies in meaning, so its elements are of a copyable type.
+A `Slice<T>` and a `StrSlice` hold no reference in their type, so they are
+stored and returned as any value is. They share the storage of the collection or
+the string they came from. What a slice reads after a write to that source is
+unspecified, though never outside the storage. The compiler warns of such a read
+where it sees one. An iterator over a sequence shares its storage in the same
+way.
+
+A slice that no write shows through would be better, and the rule leaves room
+for it: a program that keeps to the rule means the same under both. It takes a
+copy somewhere. Made where the slice is made, an analysis has to remove it, and
+where that fails a lexer copies its whole input once a token. Made at the write,
+each write to an element first checks whether a slice is out, which cost a tight
+loop 20% to 69%.
 
 A `for` is a way to write method calls, so its iterable stands where their
 receiver does, and means what a receiver means:
@@ -436,7 +446,8 @@ examples there quote fixtures that compile.
 - [x] `Shared<T>` is a `struct` with `value`.
 - [x] A closure copies what it reads and is lent what it writes, and `fn mut` is
   gone.
-- [ ] Iterators and slices are values.
+- [ ] Iterators yield values, a `for` over `&xs` lends through a projection, and
+  the specification says what a slice shares.
 - [ ] Gale holds no stored or returned reference, and is no slower for it. It
   goes first because it spends the most time in copies.
 - [ ] The rest of the corpus holds none either, one package at a time. Each is
