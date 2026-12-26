@@ -139,7 +139,7 @@ pub(super) fn int_literal_repr(lit: &ast::LiteralExpr) -> Option<&str> {
 /// or a range — and so takes only its type arguments from the type expected of
 /// it.
 fn names_its_type(expr: &Expr) -> bool {
-    matches!(expr, Expr::Range(_)) || matches!(expr, Expr::StructLiteral(lit) if lit.name.is_some())
+    matches!(expr, Expr::Range(_)) || matches!(expr, Expr::StructLiteral(lit) if lit.path.is_some())
 }
 
 /// The literal `-NUM` negates, which both range checks read as one literal so
@@ -831,7 +831,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             Expr::LabeledBlock(lb) => self.resolve_branching(expected_type, |this, expected| {
                 let overlays_before = this.tuple_overlay_counts();
-                let mut frame = ctx.enter_labeled_block(lb.label.clone(), expected);
+                let mut frame = ctx.enter_labeled_block(&lb.label, expected);
                 // The trailing statement is a branch beside the `break`s.
                 this.resolve_block_value(&lb.block, &mut frame, expected);
                 let target = frame.finish();
@@ -901,7 +901,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .or_else(|| self.agreed_branch_type(&branch_types))
             .unwrap_or_else(|| self.tysys.representative_branch_type(&branch_types));
 
-        self.report_unresolved_null_breaks(result_type, &lb.block, &lb.label);
+        self.report_unresolved_null_breaks(result_type, &lb.block, &lb.label.name);
 
         let branches: Vec<(TypeId, Span)> = branch_types
             .into_iter()
@@ -925,7 +925,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         tail_type: TypeId,
         overlays_before: &IndexMap<AstId, usize>,
     ) -> TypeId {
-        let values: Vec<&ast::Expr> = break_values(&lb.block, &lb.label)
+        let values: Vec<&ast::Expr> = break_values(&lb.block, &lb.label.name)
             .into_iter()
             .filter(|v| breaks.iter().any(|&(id, _)| id == Some(v.id())))
             .collect();
@@ -3984,7 +3984,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // A literal with no name is a shape — unless the target declares a
         // struct, in which case `{ x: 1 }` *is* `Point { x: 1 }`. One body
         // decides that; how the declaration was reached is the only difference.
-        let implicit_decl = if struct_lit.name.is_some() {
+        let implicit_decl = if struct_lit.path.is_some() {
             None
         } else {
             let Some(def) = self.implicit_struct_target(expected_type) else {
@@ -3995,16 +3995,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // `ns::Struct` canonicalizes to its `ns$Struct` alias for the registry
         // lookups below (struct_fields, symbols, …).
-        let name: Option<String> = struct_lit.name.as_ref().map(|raw| {
+        let name: Option<String> = struct_lit.path.as_ref().map(|path| {
             self.sem
                 .imports
-                .canonical_ns_ref(raw)
-                .unwrap_or_else(|| raw.clone())
+                .canonical_ns_ref(&path.name)
+                .unwrap_or_else(|| path.name.clone())
         });
-
-        if let Some(name_id) = struct_lit.name_id {
-            self.record_type_name_reference(name_id);
-        }
 
         // Which declaration the written name means is the resolve pass's
         // answer, keyed on the name's own site: the module that wrote it is
@@ -4014,9 +4010,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // reads the declaration; the name and module are renderings of it, for
         // the mangled instance name and the diagnostics.
         let struct_decl = implicit_decl.or_else(|| {
-            struct_lit
-                .name_id
-                .and_then(|id| self.tysys.resolutions.declared(id))
+            (struct_lit.path.as_ref()).and_then(|path| self.tysys.resolutions.declared(path.id()))
         });
         let declared = struct_decl.and_then(|def| self.lookup_struct_fields_of_decl(def));
         // The canonical name, not the import alias — and for a function-local
@@ -4050,8 +4044,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // resolves as that annotation and takes its place, arity and bound
         // checks included.
         let turbofish_type = (!struct_lit.type_args.is_empty()).then(|| {
-            let (site, written) = struct_lit
-                .name_id
+            let (site, written) = (struct_lit.path.as_ref().map(ast::TypePath::id))
                 .zip(name.as_deref())
                 .expect("only a named literal parses a turbofish");
             self.with_writable_holes(|e| {
@@ -6017,7 +6010,9 @@ impl AstVisitor<'_> for CaptureWritesCollector {
 
     fn visit_pattern(&mut self, pattern: &ast::Pattern) {
         let shadowed = &mut self.shadowed;
-        ast::for_each_pattern_name(pattern, &mut |name, _| shadowed.push(name.to_string()));
+        ast::for_each_pattern_name(pattern, &mut |bound| {
+            shadowed.push(bound.name.to_string());
+        });
     }
 
     fn visit_block(&mut self, block: &ast::Block) {

@@ -9,7 +9,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::attribute::AMBIENT;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::{Lints, demanded_imports};
 
@@ -29,7 +28,7 @@ use crate::type_table::{TypeSet, TypeTable};
 
 use crate::ast::{
     self, AstId, AstVisitor, Attribute, Block, CmImport, EffectHandlerBinding, Expr, Function,
-    ImplBlock, Item, Pattern, RestClause, Stmt, TestDecl, cm_import_of,
+    ImplBlock, Item, Pattern, RestClause, Stmt, TestDecl, ambient_args, cm_import_of,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::{DefId, DefKind};
@@ -2283,10 +2282,7 @@ fn admitted_effects(
 /// The effect names `#[ambient(E, F)]` lists on an item, each with the
 /// attribute's span.
 fn ambient_effect_names(attrs: &[Attribute]) -> impl Iterator<Item = (&str, Span)> {
-    attrs
-        .iter()
-        .filter(|attr| attr.name == AMBIENT)
-        .flat_map(|attr| attr.args.iter().map(|arg| (arg.as_str(), attr.span)))
+    ambient_args(attrs).map(|(arg, attr)| (arg.as_str(), attr.span))
 }
 
 /// The `#[ambient]` argument admitting every effect.

@@ -250,8 +250,8 @@ impl ArgSite {
 /// place.
 fn static_call_on_head(
     call: &ast::CallExpr,
-    head: &ast::PathSegment,
-    method: &ast::PathSegment,
+    head: &ast::Ident,
+    method: &ast::Ident,
 ) -> ast::StaticMethodCallExpr {
     ast::StaticMethodCallExpr {
         id: call.id,
@@ -664,7 +664,7 @@ impl CalleeIdentKind<'_> {
     }
 
     /// The segment [`Self::receiver_site`] names.
-    fn receiver_segment(&self) -> Option<&ast::PathSegment> {
+    fn receiver_segment(&self) -> Option<&ast::Ident> {
         match self.as_is()?.segments.as_slice() {
             [receiver, _method] => Some(receiver),
             _ => None,

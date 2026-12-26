@@ -40,7 +40,7 @@ pub(super) fn namespace_imports_of(
     let mut out = NamespaceImports::default();
     for use_decl in module.use_decls() {
         let mut namespaces = use_decl.items.iter().filter_map(|use_item| match use_item {
-            ast::UseItem::Namespace { name: ns, .. } => Some(ns),
+            ast::UseItem::Namespace(ns) => Some(&ns.name),
             ast::UseItem::Simple { .. }
             | ast::UseItem::InterfaceFunctions { .. }
             | ast::UseItem::Wildcard => None,
