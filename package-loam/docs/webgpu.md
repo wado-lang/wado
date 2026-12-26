@@ -37,8 +37,9 @@ runs.
   `dot_general` (a stretched batch a stride of 0), a `gather` of whole slices
   over a device table with indices from the host, `select`, `concatenate`,
   a `scatter` that replaces, a `reduce` of floats summing, multiplying, or
-  taking the maximum or the minimum, and every elementwise operation. An
-  elementwise operand that stretches any axis reads through a stride of 0.
+  taking the maximum or the minimum, and every elementwise operation but
+  `bit_cast`, which the host computes. An elementwise operand that stretches any
+  axis reads through a stride of 0.
 - A `bool` tensor lives on the device as 1.0 and 0.0. An `i64` tensor stays
   on the host, since WGSL stores none. Indices are small, and a gather uploads
   them as `u32` when it runs. The index `arg_max` ranks stays on the device as
