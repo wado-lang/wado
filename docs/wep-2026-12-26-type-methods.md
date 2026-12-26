@@ -89,7 +89,8 @@ methods, and one it is given itself hides the base's of that name.
 
 Two written methods of one name on one type are an error where the type is
 defined. The author leaves the visibility off one impl. Two impls of one trait
-are one method. So neither "an inherent method wins over a trait's" nor "two
+are one method, and a call may use it where either impl's visibility lets it. So
+neither "an inherent method wins over a trait's" nor "two
 traits are ambiguous" is a rule of a call.
 
 A derived method gives way to a written one of its name. This is the rule that a
