@@ -57,8 +57,11 @@ Nothing ranks one list above another, one argument above another, or an
 argument above the result. So adding an impl may make a call an error, and never
 moves it to another list.
 
-[`souther/argument_selection.sou`](../souther/argument_selection.sou) states the
-rule as a model, with an example of each case.
+[`rules/argument_selection.wado`](../rules/argument_selection.wado) states the
+rule as a function, with an example of each case. The test beside it asks the
+compiler the same questions, and
+[records](../rules/argument_selection.differences.txt) the calls where the two
+differ.
 
 ### What an argument could be passed at
 
@@ -131,14 +134,20 @@ compete, because the first question has settled the trait.
 
 ## Roadmap
 
-Each step writes its rules into the specification in the same change.
+Each step writes its rules into the specification in the same change, and takes
+the calls it settles out of the record. The record is empty at the end.
 
-- [ ] A bound whose argument a literal leaves open is an error where several
-  impls apply. The literal takes no default there.
+- [ ] A literal that a bound's argument leaves open takes no default there. One
+  impl completes it, and several make the call an error.
 - [ ] A numeric literal in a receiver is not settled by an impl.
 - [ ] An argument's type selects whatever expression has it, and a range by its
   whole type.
-- [ ] The result takes part beside the arguments.
+- [ ] An argument that is itself an open call is settled together with the call
+  it is passed to.
+- [ ] The result takes part beside the arguments, on an operator and at an impl
+  that leaves the list open too.
+- [ ] A function argument may perform less than the parameter allows through a
+  bound and as a subscript's key, as it may in a method call.
 - [ ] The ranks on a function argument are gone.
 
 ## Supersedes

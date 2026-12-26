@@ -1,0 +1,180 @@
+//! Which argument list of a trait a call means, where a type implements the
+//! trait at several.
+//!
+//! This is the rule [WEP: Arguments Select One Argument List](../docs/wep-2026-12-26-argument-selection.md)
+//! decides, as a function. A list is possible when it admits every position of
+//! the call, and exactly one must be left. No position ranks above another, no
+//! list ranks above another, and no default type takes part.
+//!
+//! `argument_selection_test.wado` asks the compiler the same questions.
+
+/// Some of the argument lists of one trait, each written as its type, as `i64`
+/// for `Take<i64>`, in order. No list stands twice.
+pub type Lists = List<String>;
+
+/// An impl of the trait for the receiver, at any link of its newtype chain.
+///
+/// `impl Take<i64> for bool` answers at one list, and
+/// `impl<T: Show> Take<T> for bool` at one for every type that is `Show`.
+pub struct Impl {
+    pub name: String,
+    pub lists: Lists,
+}
+
+pub variant Selection {
+    /// One impl is left, by name. The call is checked against its signature, as
+    /// a call of a generic function is, and that settles what is still open.
+    OneImpl(String),
+    /// Several impls answer at this list, and the narrowest runs.
+    OneList(String),
+    NoList,
+    Ambiguous(Lists),
+}
+
+fn admitted_by(positions: &List<Lists>, candidate: &Impl) -> Lists {
+    let mut left: Lists = [];
+    for let list of candidate.lists {
+        if positions.into_iter().all(|p| p.contains(&list)) {
+            left.push(list);
+        }
+    }
+    return left;
+}
+
+/// Every list some impl answers at and every position admits.
+pub fn possible_lists(positions: &List<Lists>, impls: &List<Impl>) -> Lists {
+    let mut lists: Lists = [];
+    for let candidate of *impls {
+        for let list of admitted_by(positions, &candidate) {
+            if !lists.contains(&list) {
+                lists.push(list);
+            }
+        }
+    }
+    lists.sort();
+    return lists;
+}
+
+/// A position is one argument, or the place the result is used. It holds the
+/// lists it admits. An argument is typed with nothing expected of it, and admits
+/// each list it could be passed at. So `42` admits every integer, and a local
+/// admits its own type. A result nothing expects a type of is no position.
+pub fn select_list(positions: &List<Lists>, impls: &List<Impl>) -> Selection {
+    let mut possible: List<String> = [];
+    for let candidate of *impls {
+        if !admitted_by(positions, &candidate).is_empty() {
+            possible.push(candidate.name);
+        }
+    }
+    if possible.is_empty() {
+        return Selection::NoList;
+    }
+    if possible.len() == 1 {
+        return Selection::OneImpl(possible[0]);
+    }
+    let lists = possible_lists(positions, impls);
+    if lists.len() == 1 {
+        return Selection::OneList(lists[0]);
+    }
+    return Selection::Ambiguous(lists);
+}
+
+fn taking(list: String) -> Impl {
+    return Impl {
+        name: list,
+        lists: [list],
+    };
+}
+
+global INTEGER: Lists = ["i32", "i64"];
+
+global ANY: Lists = ["String", "i32", "i64"];
+
+test "a typed argument selects its list" {
+    let impls = [
+        taking("i32"),
+        taking("i64"),
+    ] as List<Impl>;
+    assert select_list(&[
+        ["i64"],
+    ], &impls) == Selection::OneImpl("i64");
+    assert select_list(&[
+        ["String"],
+    ], &impls) == Selection::NoList;
+}
+
+test "a literal is completed by one impl and chooses between none" {
+    assert select_list(&[INTEGER], &[
+        taking("i64"),
+        taking("String"),
+    ]) == Selection::OneImpl("i64");
+    assert select_list(&[INTEGER], &[
+        taking("i32"),
+        taking("i64"),
+    ]) == Selection::Ambiguous(INTEGER);
+}
+
+test "the use of the result is a position like an argument" {
+    let impls = [
+        taking("i32"),
+        taking("i64"),
+        taking("String"),
+    ] as List<Impl>;
+    assert select_list(&[
+        INTEGER,
+        ["i64"],
+    ], &impls) == Selection::OneImpl("i64");
+    assert select_list(&[
+        ["i32"],
+        ["String"],
+    ], &impls) == Selection::NoList;
+    assert select_list(&[], &impls) == Selection::Ambiguous(ANY);
+}
+
+test "an impl that leaves the list open names every list its bound admits" {
+    let open = Impl { name: "T", lists: ANY };
+    assert select_list(&[INTEGER], &[open]) == Selection::OneImpl("T");
+    assert select_list(&[
+        ["i64"],
+    ], &[taking("i64"), open]) == Selection::OneList("i64");
+    assert select_list(&[INTEGER], &[taking("i64"), open]) == Selection::Ambiguous(INTEGER);
+}
+
+/// The subsets of `ANY`, by the bits of `n`.
+fn subset(n: i32) -> Lists {
+    let mut lists: Lists = [];
+    for let i of 0..<ANY.len() {
+        if n >> i & 1 == 1 {
+            lists.push(ANY[i]);
+        }
+    }
+    return lists;
+}
+
+test "adding an impl never moves a call to another list" {
+    for let n of 0..<512 {
+        let positions: List<Lists> = [
+            subset(n & 7),
+            subset(n >> 3 & 7),
+        ];
+        let before: List<Impl> = [
+            Impl { name: "a", lists: subset(n >> 6) },
+        ];
+        for let more of 0..<64 {
+            let mut two = before;
+            two.push(Impl { name: "b", lists: subset(more & 7) });
+            let mut three = two;
+            three.push(Impl { name: "c", lists: subset(more >> 3) });
+            for let [old, new] of [
+                [before, two],
+                [two, three],
+            ] as List<[List<Impl>, List<Impl>]> {
+                let was = select_list(&positions, &old);
+                let is = select_list(&positions, &new);
+                if was matches { OneImpl(_) | OneList(_) } && is matches { OneImpl(_) | OneList(_) } {
+                    assert possible_lists(&positions, &old) == possible_lists(&positions, &new);
+                }
+            }
+        }
+    }
+}

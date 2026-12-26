@@ -1,0 +1,389 @@
+//! Asks the compiler what `argument_selection.wado` answers, for every call the
+//! tables below make: each way to call, with each argument, on a type with each
+//! set of impls. One program holds a call per line. The calls the compiler
+//! refuses are taken out by the lines its report names, and the rest run and
+//! print the impl they reach.
+//!
+//! The compiler does not follow the rule yet. Where the two differ is recorded
+//! in `argument_selection.differences.txt`, under the call and then each set of
+//! impls: what the rule runs where the compiler refuses the call, or what the
+//! compiler runs. The test fails where the record is out of date, and its message
+//! is the new record.
+
+use { Impl, Lists, Selection, select_list } from "./argument_selection.wado";
+use { TreeMap } from "core:collections";
+use { eval, EvalHost } from "core:eval";
+
+struct Argument {
+    source: String,
+    /// The lists it could be passed at.
+    admits: Lists,
+    /// The type it has where nothing asks for one, or none where it has none.
+    alone: Lists,
+}
+
+/// The lists one trait is implemented at here, and what is passed to it.
+struct Family {
+    name: String,
+    lists: Lists,
+    /// Whether an impl may leave the list open.
+    open: bool,
+    arguments: List<Argument>,
+}
+
+fn known(source: String, list: String) -> Argument {
+    return Argument {
+        source,
+        admits: [list],
+        alone: [list],
+    };
+}
+
+fn families() -> List<Family> {
+    let integer: Lists = ["i32", "i64"];
+    return [
+        Family {
+            name: "V",
+            lists: ["String", "i32", "i64"],
+            open: true,
+            arguments: [
+                known("n32", "i32"),
+                known("n64", "i64"),
+                known("text", "String"),
+                Argument {
+                    source: "42",
+                    admits: integer,
+                    alone: ["i32"],
+                },
+                Argument {
+                    source: "-1",
+                    admits: integer,
+                    alone: ["i32"],
+                },
+                known("\"a\"", "String"),
+                known("b: { n64 }", "i64"),
+                known("some64()?", "i64"),
+                known("Give::long()", "i64"),
+                known("if n32 == 1 { n64 } else { 2 }", "i64"),
+                Argument {
+                    source: "two.first()",
+                    admits: ["String", "i64"],
+                    alone: [],
+                },
+            ],
+        },
+        Family {
+            name: "R",
+            lists: ["RangeExclusive<i32>", "RangeExclusive<i64>"],
+            open: false,
+            arguments: [
+                known("0..<n64", "RangeExclusive<i64>"),
+                Argument {
+                    source: "0..<10",
+                    admits: ["RangeExclusive<i32>", "RangeExclusive<i64>"],
+                    alone: ["RangeExclusive<i32>"],
+                },
+            ],
+        },
+        Family {
+            name: "F",
+            lists: ["fn()", "fn() with Stdout"],
+            open: false,
+            arguments: [
+                Argument {
+                    source: "quiet",
+                    admits: ["fn()", "fn() with Stdout"],
+                    alone: ["fn()"],
+                },
+                known("loud", "fn() with Stdout"),
+                Argument {
+                    source: "|| {}",
+                    admits: ["fn()", "fn() with Stdout"],
+                    alone: ["fn()"],
+                },
+                known("|| { println(\"x\"); }", "fn() with Stdout"),
+            ],
+        },
+    ];
+}
+
+enum Site {
+    Method,
+    Static,
+    Qualified,
+    Bound,
+    Bounds,
+    Operator,
+    Subscript,
+    Receiver,
+}
+
+global SITES: List<Site> = [
+    Site::Method, Site::Static, Site::Qualified, Site::Bound, Site::Bounds, Site::Operator, Site::Subscript,
+    Site::Receiver,
+];
+
+/// The call as its text, on the type `on` or the value `s` of it.
+fn call(site: Site, on: String, argument: String) -> String {
+    return match site {
+        _::Method | _::Bounds => `s.take(${argument})`,
+        _::Static => `${on}::make(${argument})`,
+        _::Qualified => `Take::take(&s, ${argument})`,
+        _::Bound => `put(&s, ${argument})`,
+        _::Operator => `s + (${argument})`,
+        _::Subscript => `s[${argument}]`,
+        _::Receiver => `B${on} { v: ${argument} }.tag()`,
+    };
+}
+
+struct Case {
+    label: String,
+    impls: List<Impl>,
+    rule: String,
+    /// The function making the call, on one line.
+    source: String,
+    /// The statement running it.
+    run: String,
+}
+
+/// What the call prints under the rule, or `error`.
+fn outcome(selection: Selection) -> String {
+    return match selection {
+        OneImpl(name) => name,
+        OneList(list) => list,
+        _::NoList | Ambiguous(_) => "error",
+    };
+}
+
+global OPEN: String = "T";
+
+fn impls_of(family: &Family, set: i32) -> List<Impl> {
+    let mut impls: List<Impl> = [];
+    for let i of 0..<family.lists.len() {
+        if set >> i & 1 == 1 {
+            impls.push(Impl {
+                name: family.lists[i],
+                lists: [family.lists[i]],
+            });
+        }
+    }
+    if set >> family.lists.len() & 1 == 1 {
+        impls.push(Impl { name: OPEN, lists: family.lists });
+    }
+    return impls;
+}
+
+fn set_count(family: &Family) -> i32 {
+    return 1 << family.lists.len() + if family.open { 1 } else { 0 };
+}
+
+fn make_case(family: &Family, set: i32, site: Site, argument: &Argument, expected: Option<String>, id: i32) -> Case {
+    let on = `${family.name}${set}`;
+    let impls = impls_of(family, set);
+    let mut positions: List<Lists> = [if site == Site::Receiver { argument.alone } else { argument.admits }];
+    let mut binding = "let _r";
+    let mut label = `${site} ${argument.source}`;
+    if let Some(list) = expected {
+        positions.push([list]);
+        binding = `let _r: ${list}`;
+        label = `${label} as ${list}`;
+    }
+    let mut head = "()";
+    let mut start = `let s = ${on} { n: 0 }; `;
+    let mut run = `c${id}();`;
+    if site == Site::Bounds {
+        let mut bounds: List<String> = [];
+        for let candidate of impls {
+            bounds.push(`Take<${candidate.name}>`);
+        }
+        head = `<X: ${bounds.join(" + ")}>(s: &X)`;
+        start = "";
+        run = `c${id}(&${on} { n: 0 });`;
+    }
+    return Case {
+        label,
+        impls,
+        rule: outcome(select_list(&positions, &impls)),
+        source: `fn c${id}${head} -> Option<()> { ${start}let n32: i32 = 1; let n64: i64 = 1; let text: String = "a"; let two = Two {}; ${binding} = ${call(
+            site,
+            on,
+            argument.source,
+        )}; return Option::<()>::Some(()); }`,
+        run,
+    };
+}
+
+fn cases(family: &Family) -> List<Case> {
+    let mut all: List<Case> = [];
+    for let site of SITES {
+        if site == Site::Receiver && family.name == "F" {
+            continue;
+        }
+        for let argument of family.arguments {
+            for let set of 1..<set_count(family) {
+                if site == Site::Bounds && set >> family.lists.len() != 0 {
+                    continue;
+                }
+                all.push(make_case(family, set, site, &argument, null, all.len()));
+                if !family.open || !(argument.source == "42" || argument.source == "n64") {
+                    continue;
+                }
+                if site matches { _::Method | _::Static | _::Operator } {
+                    for let list of family.lists {
+                        all.push(make_case(family, set, site, &argument, Option::Some(list), all.len()));
+                    }
+                }
+            }
+        }
+    }
+    return all;
+}
+
+global PRELUDE: String = #"
+use { log_stdout, print, println, Stdout } from "core:cli";
+trait Named with () { }
+impl Named for i32 { }
+impl Named for i64 { }
+impl Named for String { }
+trait Take<A> with () { fn take(&self, x: A) -> A; }
+trait Make<A> with () { fn make(x: A) -> A; }
+trait Tag with () { fn tag(&self) -> i32; }
+trait Source<A> with () { fn first(&self) -> A; }
+struct Two { }
+impl Source<String> for Two { fn first(&self) -> String { return "a"; } }
+impl Source<i64> for Two { fn first(&self) -> i64 { return 1; } }
+struct Give { }
+impl Give { fn long() -> i64 { return 1; } }
+fn some64() -> Option<i64> { return Option::<i64>::Some(1); }
+fn put<A, S: Take<A>>(s: &S, x: A) -> A { return s.take(x); }
+fn quiet() { }
+fn loud() with Stdout { println("x"); }
+"#;
+
+/// The impls of every trait at one list, on the types of one set.
+fn impls_source(on: String, candidate: &Impl) -> String {
+    let list = candidate.name;
+    let params = if list == OPEN { "<T: Named>" } else { "" };
+    let say = `log_stdout("${list}");`;
+    return `impl${params} Take<${list}> for ${on} { fn take(&self, x: ${list}) -> ${list} { ${say} return x; } }
+impl${params} Make<${list}> for ${on} { fn make(x: ${list}) -> ${list} { ${say} return x; } }
+impl${params} Add<${list}> for ${on} { type Output = ${list}; fn add(&self, rhs: &${list}) -> ${list} { ${say} return *rhs; } }
+impl${params} Index<${list}> for ${on} { type Output = i32; fn index(&self, index: ${list}) -> &i32 { ${say} yield &self.n; } }
+impl${params} Tag for B${on}<${list}> { fn tag(&self) -> i32 { ${say} return 0; } }
+`;
+}
+
+/// The line each error of a report stands at.
+fn error_lines(report: &String) -> List<i32> {
+    let mut lines: List<i32> = [];
+    for let line of report.split("\n") {
+        let Some(rest) = line.strip_prefix("eval.wado:") else {
+            continue;
+        };
+        let Some(end) = rest.find(":") else {
+            continue;
+        };
+        lines.push(i32::from_str(rest.substr_bytes(0, end)).unwrap());
+    }
+    return lines;
+}
+
+/// What each case does: the impl it prints, or `error`.
+fn compiled(family: &Family, all: &List<Case>) -> List<String> with EvalHost {
+    let mut head = PRELUDE;
+    for let set of 1..<set_count(family) {
+        let on = `${family.name}${set}`;
+        head.push_str(`struct ${on} { n: i32 }\nstruct B${on}<T> { v: T }\n`);
+        for let candidate of impls_of(family, set) {
+            head.push_str(impls_source(on, &candidate));
+        }
+    }
+    let first = head.split("\n").count() as i32;
+    let mut answers: List<String> = [];
+    for let _ of *all {
+        answers.push("");
+    }
+    loop {
+        let mut source = head;
+        let mut runs = "";
+        for let i of 0..<all.len() {
+            if answers[i] == "error" {
+                source.push_str("\n");
+                continue;
+            }
+            source.push_str(`${all[i].source}\n`);
+            runs.push_str(`print("${i} "); ${all[i].run}\n`);
+        }
+        source.push_str(`export fn run() with Stdout {\n${runs}}\n`);
+        match eval(source) {
+            Ok(output) => {
+                assert output.status matches { Exited(0) }, output.stderr;
+                for let line of output.stdout.split("\n") {
+                    if let Some(space) = line.find(" ") {
+                        answers[i32::from_str(line.substr_bytes(0, space)).unwrap()] = line.substr_bytes(
+                            space + 1,
+                            line.len(),
+                        );
+                    }
+                }
+                return answers;
+            },
+            Err(CompileFailed(failure)) => {
+                let mut refused = 0;
+                for let line of error_lines(&failure.rendered) {
+                    let i = line - first;
+                    if 0 <= i < all.len() && answers[i] != "error" {
+                        answers[i] = "error";
+                        refused += 1;
+                    }
+                }
+                assert refused > 0, failure.rendered;
+            },
+            Err(e) => panic(`${e}`),
+        }
+    }
+}
+
+fn differences(family: &Family) -> String with EvalHost {
+    let all = cases(family);
+    let answers = compiled(family, &all);
+    let mut same = 0;
+    // Each call with the sets of impls it differs on, the wrongly refused first.
+    let mut refused = TreeMap::<String, String>::new();
+    let mut taken = TreeMap::<String, String>::new();
+    for let i of 0..<all.len() {
+        let { rule, .. } = all[i];
+        if rule == answers[i] {
+            same += 1;
+            continue;
+        }
+        let mut names: List<String> = [];
+        for let candidate of all[i].impls {
+            names.push(candidate.name);
+        }
+        let set = `  [${names.join(", ")}]: `;
+        if answers[i] == "error" {
+            refused.update(all[i].label, "", |lines| lines.push_str(`${set}${rule}\n`));
+        } else {
+            taken.update(all[i].label, "", |lines| lines.push_str(`${set}${answers[i]}, not ${rule}\n`));
+        }
+    }
+    let mut text = `# ${family.name}: ${same} of ${all.len()} calls agree\n`;
+    for let [label, lines] of refused.entries() {
+        text.push_str(`\nrefused: ${label}\n${lines}`);
+    }
+    for let [label, lines] of taken.entries() {
+        text.push_str(`\ntaken: ${label}\n${lines}`);
+    }
+    return text;
+}
+
+#[timeout(seconds = 120)]
+test "the compiler differs from the rule only as recorded" {
+    let mut found: List<String> = [];
+    for let family of families() {
+        found.push(differences(&family));
+    }
+    let text = found.join("\n");
+    assert text == #include_str("./argument_selection.differences.txt"), text;
+}
