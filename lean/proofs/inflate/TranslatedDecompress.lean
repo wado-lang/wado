@@ -1013,4 +1013,154 @@ theorem loop_reaches {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {fmt :
     obtain ⟨lin, z, k, ret⟩ := s'
     rfl
 
+/-- `Zlib.decompress` is the members' result, checked for trailing data. -/
+theorem decompress_spec (fmt : Fmt) (data : ByteArray) :
+    Zlib.decompress (specFmt fmt) data = match specWhole fmt data with
+      | .ok (out, t) => if t != data.size then .error .trailingData else .ok out
+      | .error e => .error e := by
+  cases fmt <;>
+    simp only [Zlib.decompress, specFmt, specWhole, decodeAt, gzWhole, bind, Except.bind,
+      show (Zlib.Format.raw == Zlib.Format.gzip) = false from rfl,
+      show (Zlib.Format.zlib == Zlib.Format.gzip) = false from rfl,
+      show (Zlib.Format.gzip == Zlib.Format.gzip) = true from rfl, Bool.false_eq_true, ↓reduceIte, pure,
+      Except.pure]
+  · rcases rawAt data 0 with e | ⟨out, t⟩ <;> rfl
+  · rcases zlibAt data 0 with e | ⟨out, t⟩ <;> rfl
+  · rcases gzipAt data 0 with e | ⟨out, t⟩
+    · rfl
+    · dsimp only
+      rcases Zlib.decompress.members data out t data.size with e | ⟨o2, t2⟩ <;> rfl
+
+/-- What `decompress` must return for the spec's result: the output, or
+`OutputExceedsMax` where it passes `max`, and an error where the spec errs. -/
+def Decompresses (fmt : Fmt) (data : ByteArray) (mx : Nat) (r : ListRes) : Prop :=
+  match Zlib.decompress (specFmt fmt) data with
+  | .ok out => r = if out.size ≤ mx then .Ok { repr := out.data, used := Int32.ofNat out.size }
+      else .Err .OutputExceedsMax
+  | .error _ => ∃ e, r = .Err e
+
+theorem first_peak (fmt : Fmt) (data : ByteArray) : runPeak fmt data 0 ≤ specPeak fmt data := by
+  cases fmt
+  · exact Nat.le_refl _
+  · exact Nat.le_refl _
+  · exact gzTail_peak data
+
+theorem whole_peak {fmt : Fmt} {data : ByteArray} {r : ByteArray × Nat} (h : specWhole fmt data = .ok r) :
+    r.1.size ≤ specPeak fmt data := by
+  cases fmt
+  · exact Nat.le_of_eq (decodeAt_peak (fmt := .Raw) h).symm
+  · exact Nat.le_of_eq (decodeAt_peak (fmt := .Zlib) h).symm
+  · exact gzWhole_peak data r h
+
+/-- The members' output is at least the first's. -/
+theorem whole_first {fmt : Fmt} {data : ByteArray} {r : ByteArray × Nat} (h : specWhole fmt data = .ok r) :
+    ∃ r0, decodeAt (specFmt fmt) data 0 = .ok r0 ∧ r0.1.size ≤ r.1.size := by
+  cases fmt
+  · exact ⟨r, h, Nat.le_refl _⟩
+  · exact ⟨r, h, Nat.le_refl _⟩
+  · rcases hg : gzipAt data 0 with e | ⟨out, t⟩ <;> simp only [specWhole, gzWhole, hg, bind, Except.bind] at h
+    · cases h
+    · exact ⟨(out, t), hg, (members_grow data _ out t r.1 r.2 h).1⟩
+
+/-- An error `decompress` returns for passing the clamped `max` is the one the
+spec's result asks for, given room for the output in memory. -/
+theorem exceeds {fmt : Fmt} {data : ByteArray} {mx : Nat} {e : «core:deflate/DeflateError»}
+    (hb : min (clampMax mx) (specPeak fmt data) < 2 ^ 29)
+    (hE : ∀ r, specWhole fmt data = .ok r → clampMax mx < r.1.size ∧ e = .OutputExceedsMax) :
+    Decompresses fmt data mx (.Err e) := by
+  unfold Decompresses
+  rw [decompress_spec]
+  rcases hz : specWhole fmt data with e' | ⟨out, t⟩
+  · exact ⟨_, rfl⟩
+  · obtain ⟨hlt, rfl⟩ := hE _ hz
+    have hp := whole_peak hz
+    dsimp only at hlt hp
+    by_cases ht : t = data.size
+    · simp only [ht, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+        show ¬ out.size ≤ mx by unfold clampMax at hlt hb; omega]
+    · simp only [bne_iff_ne.mpr ht, ↓reduceIte]
+      exact ⟨_, rfl⟩
+
+/-- The error `decompress` returns where the first member fails. -/
+theorem exceeds_first {fmt : Fmt} {data : ByteArray} {mx : Nat} {e : «core:deflate/DeflateError»}
+    (hb : min (clampMax mx) (specPeak fmt data) < 2 ^ 29)
+    (hE : ∀ r, decodeAt (specFmt fmt) data 0 = .ok r → clampMax mx < r.1.size ∧ e = .OutputExceedsMax) :
+    Decompresses fmt data mx (.Err e) := by
+  refine exceeds hb fun r hr => ?_
+  obtain ⟨r0, h0, hle⟩ := whole_first hr
+  obtain ⟨hlt, he⟩ := hE r0 h0
+  exact ⟨Nat.lt_of_lt_of_le hlt hle, he⟩
+
+/-! ## `decompress` -/
+
+/-- From `start`, where `of_bytes` copies the input to the block at `p` of a
+heap whose other blocks are `E`, `decompress` returns what the spec asks for
+and leaves only the blocks `E`. -/
+theorem decompress_after {input : Bytes} {data : ByteArray} (hr : Rep input data) (fmt : Fmt) (mx F : Nat)
+    {bs : List Blk} {bins : Nat → List Nat} {fr p : Nat} {E : List (Nat × Nat)} (start mem2 : Mem)
+    (hob : «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>» (sliceOf input) 0
+      (Int32.ofNat data.size) 0 start F = .ok (linAt p data.size, mem2))
+    (hH : Heap bs bins fr mem2) (hhold : Holds p data 0 data.size mem2)
+    (hin : 0 < data.size → (p, data.size) ∈ mem2.blocks) (hp0 : data.size = 0 → p = 0)
+    (hall : ∀ x ∈ mem2.blocks, x = (p, data.size) ∨ x ∈ E) (hp32 : p + data.size < 2 ^ 32)
+    (hmx : mx < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
+    (hroom : fr + wide 5800 + 8 * (min (clampMax mx) (specPeak fmt data) + 273) + 1024 < 2 ^ 32)
+    (hF16 : 2 ^ 31 + data.size * 16 < F) :
+    ∃ r mem', «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
+        start F = .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ E) ∧ Decompresses fmt data mx r := by
+  have h30 := hr.h30
+  have hF : 2 ^ 31 + data.size * 8 < F := Nat.lt_of_le_of_lt (by omega) hF16
+  have hcm : clampMax mx ≤ mx ∧ clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
+  have hb29 : min (clampMax mx) (specPeak fmt data) < 2 ^ 29 := by
+    have h8 := Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_add_left _ _) (Nat.le_add_right _ _)) hroom
+    clear hF hF16 hroom h30 hcm
+    omega
+  obtain ⟨Q, base, mem3, r, mem4, hw, hdw, hpQ, hbase, hpost⟩ := first_member hr fmt mx (specPeak fmt data) F mem2
+    hH hhold hin hp0 hall hp32 hmx hds (first_peak fmt data) hroom hF16
+  simp only [«core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
+    wado_default]
+  have hdw' : «core:deflate/core:deflate/InflateStream::decode_whole» (newStream fmt Q (newOut (clampMax mx)))
+      (linAt p data.size) 0 mem3 F = .ok (r, mem4) := hdw
+  rw [sliceOf_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hw, bind_ok _ _ _ _ _ _ hdw']
+  obtain ⟨r1, z1⟩ := r
+  rcases r1 with k | e
+  · obtain ⟨out, t, hz, -, hM⟩ := hpost
+    dsimp only
+    obtain ⟨⟨ex, lin, z, k, ret⟩, mem5, hl, hlp⟩ := loop_reaches (E := E) hr hz hp32 hpQ hcm.2 hbase hds hF _ mem4 hM
+    rw [bind_ok _ _ _ _ _ _ hl]
+    rcases ex with _ | _ | ex
+    · obtain ⟨acc, t', hW, hM'⟩ := hlp
+      obtain ⟨hzm, hsm, hom, hbm, Q', P, B, hc, hb, hd⟩ := hM'.dropped hpQ F
+      obtain ⟨rfl, rfl, ht', hacc, -, -, -, -, -, -, st, bytes, o, -, -, -, -, hzo, -, -, -, hO⟩ := hM'
+      have hpk := whole_peak hW
+      have h29 : acc.size < 2 ^ 29 := by dsimp only at hpk; omega
+      simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte, pure_bind,
+        TranslatedInflateTableEdge.i32_bne t' data.size (by omega) (by omega)]
+      by_cases htn : t' = data.size
+      · subst htn
+        simp only [ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte]
+        rw [hzo, bind_ok _ _ _ _ _ _ (to_list_ok (outWith o bytes acc.size) acc mem5 F rfl (by omega)
+          (Nat.lt_of_le_of_lt (show acc.size ≤ 2 ^ 31 + data.size * 8 by omega) hF) (OutG.unshift rfl hO))]
+        rw [← hzo]
+        simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
+        refine ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, ?_⟩
+        unfold Decompresses
+        rw [decompress_spec, hW]
+        simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, show acc.size ≤ mx by omega]
+      · simp only [htn, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
+        simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
+        refine ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, ?_⟩
+        unfold Decompresses
+        rw [decompress_spec, hW]
+        simp only [bne_iff_ne.mpr htn, ↓reduceIte]
+        exact ⟨_, rfl⟩
+    · obtain ⟨⟨e, rfl, hE⟩, hbl⟩ := hlp
+      simp only [show ((0 + 1 : Nat) == 1) = true from rfl, ↓reduceIte]
+      exact ⟨_, mem5, rfl, hbl, exceeds hb29 hE⟩
+    · exact hlp.elim
+  · obtain ⟨hE, hzm, hsm, hom, hbm, Q', P, B, hc, hb, hd⟩ := hpost
+    dsimp only
+    simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
+    exact ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, exceeds_first hb29 hE⟩
+
 end TranslatedDecompress
