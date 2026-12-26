@@ -259,16 +259,48 @@ fn over_reals(op: &str, dims: &[i64], to: f64, attrs: &[(&str, Attr)]) -> Spec {
     run(op, bytes(UINT8, dims), &inits, attrs, INT64)
 }
 
+/// `case`, of `over_reals`, held to what the documentation says it is: `op` over
+/// the reals its bytes stand for, quantized.
+fn by_floats(mut case: Spec, op: &str, attrs: &[(&str, Attr)]) -> Spec {
+    case.oracle = Some(Oracle {
+        nodes: Some(vec![
+            node("Cast", &["A"], &["CA"], &[to(UINT8)]),
+            node("DequantizeLinear", &["CA", "SA", "ZA"], &["X"], &[]),
+            node(op, &["X"], &["M"], attrs),
+            node("QuantizeLinear", &["M", "SY", "ZY"], &["R"], &[]),
+            node("Cast", &["R"], &["Y"], &[to(INT64)]),
+        ]),
+        ..Oracle::default()
+    });
+    case
+}
+
 fn softmaxes(add: &mut impl FnMut(&str, Spec)) {
-    let of = |axis: i64, opset: i64| {
-        let attrs = [("axis", i(axis)), ("opset", i(opset))];
-        // onnxruntime multiplies by the output scale's inverse rounded to an
-        // integer, so the inverse is one.
-        over_reals("QLinearSoftmax", &[2, 3, 4], 1.0 / 256.0, &attrs)
-    };
-    add("QLinearSoftmax", of(-1, 13));
-    add("QLinearSoftmaxInner", of(1, 13));
-    add("QLinearSoftmaxCoerced", of(1, 12));
+    let of = |to: f64, attrs: &[(&str, Attr)]| over_reals("QLinearSoftmax", &[2, 3, 4], to, attrs);
+    let whole = 1.0 / 256.0;
+    for (name, axis, opset) in [("", -1, 13), ("Inner", 1, 13), ("Coerced", 1, 12)] {
+        add(
+            &format!("QLinearSoftmax{name}"),
+            of(whole, &[("axis", i(axis)), ("opset", i(opset))]),
+        );
+    }
+    for opset in [12, 13] {
+        add(
+            &format!("QLinearSoftmaxDefaultAxis{opset}"),
+            of(whole, &[("opset", i(opset))]),
+        );
+    }
+    // onnxruntime multiplies by the output scale's inverse rounded to an integer,
+    // so it gives 1 less for the greatest elements by this scale.
+    let axis = ("axis", i(-1));
+    add(
+        "QLinearSoftmaxScaled",
+        by_floats(
+            of(0.0047, &[axis.clone(), ("opset", i(13))]),
+            "Softmax",
+            &[axis],
+        ),
+    );
 }
 
 fn pools(add: &mut impl FnMut(&str, Spec)) {
@@ -283,14 +315,23 @@ fn pools(add: &mut impl FnMut(&str, Spec)) {
     };
     let last = [("channels_last", i(1))];
     add("QLinearAveragePool", mean(&[1, 2, 5, 4], &[]));
-    // The two are apart: with both, onnxruntime counts the padding `ceil_mode`
-    // takes a window past, which its float `AveragePool` does not.
-    for (name, attr) in [("Counted", "count_include_pad"), ("Ceil", "ceil_mode")] {
+    let counted = [("count_include_pad", i(1)), ("ceil_mode", i(1))];
+    for (name, attr) in [("Counted", 0), ("Ceil", 1)] {
         add(
             &format!("QLinearAveragePool{name}"),
-            mean(&[1, 2, 6, 4], &[(attr, i(1))]),
+            mean(&[1, 2, 6, 4], &counted[attr..=attr]),
         );
     }
+    // With both, onnxruntime also counts what `ceil_mode` takes a window past
+    // the padding, which its float `AveragePool` does not.
+    add(
+        "QLinearAveragePoolCountedCeil",
+        by_floats(
+            mean(&[1, 2, 6, 4], &counted),
+            "AveragePool",
+            &[&window[..], &counted].concat(),
+        ),
+    );
     add("QLinearAveragePoolChannelsLast", mean(&[1, 5, 4, 2], &last));
     let global = |dims: &[i64], attrs: &[(&str, Attr)]| {
         over_reals("QLinearGlobalAveragePool", dims, 0.0113, attrs)
@@ -302,19 +343,12 @@ fn pools(add: &mut impl FnMut(&str, Spec)) {
     );
     for (name, axes, keepdims) in [("", vec![1, -1], 1), ("Dropped", vec![0], 0)] {
         let attrs = [("axes", ints(&axes)), ("keepdims", i(keepdims))];
-        let mut case = over_reals("QLinearReduceMean", &[2, 3, 4], 0.0213, &attrs);
-        // onnxruntime runs none, so it runs what the documentation says one is.
-        case.oracle = Some(Oracle {
-            nodes: Some(vec![
-                node("Cast", &["A"], &["CA"], &[to(UINT8)]),
-                node("DequantizeLinear", &["CA", "SA", "ZA"], &["X"], &[]),
-                node("ReduceMean", &["X"], &["M"], &attrs),
-                node("QuantizeLinear", &["M", "SY", "ZY"], &["R"], &[]),
-                node("Cast", &["R"], &["Y"], &[to(INT64)]),
-            ]),
-            ..Oracle::default()
-        });
-        add(&format!("QLinearReduceMean{name}"), case);
+        // onnxruntime runs no `QLinearReduceMean`.
+        let case = over_reals("QLinearReduceMean", &[2, 3, 4], 0.0213, &attrs);
+        add(
+            &format!("QLinearReduceMean{name}"),
+            by_floats(case, "ReduceMean", &attrs),
+        );
     }
     for ty in [UINT8, INT8] {
         let name = if ty == INT8 {

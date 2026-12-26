@@ -17756,6 +17756,100 @@ impl OperatorCase for QLinearSoftmaxCoercedCase {
     }
 }
 
+use QLinearSoftmaxDefaultAxis12Graph from "./QLinearSoftmaxDefaultAxis12.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearSoftmaxDefaultAxis12Case {
+}
+
+impl OperatorCase for QLinearSoftmaxDefaultAxis12Case {
+    fn oracle() -> String {
+        return #include_str("./QLinearSoftmaxDefaultAxis12.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearSoftmaxDefaultAxis12Graph::Model::new(QLinearSoftmaxDefaultAxis12Graph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(QLinearSoftmaxDefaultAxis12Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearSoftmaxDefaultAxis12Graph::Params::embedded(cpu);
+        let output = QLinearSoftmaxDefaultAxis12Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearSoftmaxDefaultAxis13Graph from "./QLinearSoftmaxDefaultAxis13.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearSoftmaxDefaultAxis13Case {
+}
+
+impl OperatorCase for QLinearSoftmaxDefaultAxis13Case {
+    fn oracle() -> String {
+        return #include_str("./QLinearSoftmaxDefaultAxis13.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearSoftmaxDefaultAxis13Graph::Model::new(QLinearSoftmaxDefaultAxis13Graph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(QLinearSoftmaxDefaultAxis13Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearSoftmaxDefaultAxis13Graph::Params::embedded(cpu);
+        let output = QLinearSoftmaxDefaultAxis13Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearSoftmaxScaledGraph from "./QLinearSoftmaxScaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearSoftmaxScaledCase {
+}
+
+impl OperatorCase for QLinearSoftmaxScaledCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearSoftmaxScaled.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearSoftmaxScaledGraph::Model::new(QLinearSoftmaxScaledGraph::Params::embedded(backend));
+        return Computed::ints(QLinearSoftmaxScaledGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearSoftmaxScaledGraph::Params::embedded(cpu);
+        let output = QLinearSoftmaxScaledGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use QLinearAveragePoolGraph from "./QLinearAveragePool.onnx"
     with {
         type: "onnx",
@@ -17844,6 +17938,38 @@ impl OperatorCase for QLinearAveragePoolCeilCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = QLinearAveragePoolCeilGraph::Params::embedded(cpu);
         let output = QLinearAveragePoolCeilGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearAveragePoolCountedCeilGraph from "./QLinearAveragePoolCountedCeil.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearAveragePoolCountedCeilCase {
+}
+
+impl OperatorCase for QLinearAveragePoolCountedCeilCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearAveragePoolCountedCeil.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearAveragePoolCountedCeilGraph::Model::new(
+            QLinearAveragePoolCountedCeilGraph::Params::embedded(backend),
+        );
+        return Computed::ints(QLinearAveragePoolCountedCeilGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearAveragePoolCountedCeilGraph::Params::embedded(cpu);
+        let output = QLinearAveragePoolCountedCeilGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }

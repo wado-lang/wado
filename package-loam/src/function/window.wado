@@ -13,10 +13,7 @@ global WINDOW: List<String> = ["auto_pad", "ceil_mode", "dilations", "kernel_sha
 
 /// `AveragePool`: "The output of each pooling window is divided by the number of
 /// elements (exclude pad when attribute count_include_pad is zero)", in f32
-/// rounded once. The core pool divides by all the kernel holds, so where a
-/// window may hold less, its mean is divided by the mean of the ones it holds.
-/// The padding of a window that `ceil_mode` takes past `pads` is counted by
-/// neither.
+/// rounded once.
 internal fn average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
@@ -31,7 +28,9 @@ internal fn average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -
 
 /// The mean of each window the node slides over `x`, whose channels are second.
 /// `counted` says whether the padding counts, and `past` whether `ceil_mode` may
-/// take a window past it.
+/// take a window past it, which never counts. The core pool divides by all the
+/// kernel holds, so where a window may hold less, its mean is divided by the
+/// mean of the ones it holds.
 internal fn window_means(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,

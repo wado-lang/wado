@@ -50,7 +50,7 @@ internal fn q_linear_softmax(decomposed: &mut Decomposed, body: &mut FunctionBod
     let rank = decomposed.extents_of(0)?.len();
     let axis = decomposed.axis_attr("axis", rank)?;
     let last = [int_holder("axis", -1)] as List<Attr>;
-    let y = if decomposed.int_attr("opset")? < 13 {
+    let y = if decomposed.int_attr("opset")? < 13 && axis < rank - 1 {
         let rows = body.node(_::Flatten, [x], [int_holder("axis", axis as i64)]);
         body.shaped(&body.node(_::Softmax, [rows], last), [body.extents(&x, 0, null)]);
     } else {
