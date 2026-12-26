@@ -1,0 +1,122 @@
+//! The family's cases on `CpuBackend`, against a definition written from
+//! onnxruntime's documentation. A case Loam does not match yet is a `#[TODO]`
+//! test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/paged_attention.wado";
+
+test "PagedAttention of three requests, one without tokens" {
+    agrees_on_cpu::<cases::PagedAttentionCase>();
+}
+
+test "PagedAttention stores its keys in the blocks of each request" {
+    agrees_on_cpu::<cases::PagedAttentionPresentKeyCase>();
+}
+
+test "PagedAttention stores its values in the blocks of each request" {
+    agrees_on_cpu::<cases::PagedAttentionPresentValueCase>();
+}
+
+test "PagedAttention of a window, its scores capped and scaled" {
+    agrees_on_cpu::<cases::PagedAttentionWindowCase>();
+}
+
+test "PagedAttention of tokens that read each other both ways" {
+    agrees_on_cpu::<cases::PagedAttentionBothWaysCase>();
+}
+
+test "PagedAttention where the operator is told each slot" {
+    agrees_on_cpu::<cases::PagedAttentionSlotMappingCase>();
+}
+
+test "PagedAttention stores a token in the slot it is told, or in none" {
+    agrees_on_cpu::<cases::PagedAttentionSlotMappingPresentKeyCase>();
+}
+
+test "PagedAttention with a sink for each head" {
+    agrees_on_cpu::<cases::PagedAttentionSinkCase>();
+}
+
+test "PagedAttention of a query that holds the key and the value" {
+    agrees_on_cpu::<cases::PagedAttentionPackedCase>();
+}
+
+test "PagedAttention, its queries and keys normalized and turned" {
+    agrees_on_cpu::<cases::PagedAttentionTurnedCase>();
+}
+
+test "PagedAttention stores its keys turned in interleaved pairs" {
+    agrees_on_cpu::<cases::PagedAttentionTurnedPresentKeyCase>();
+}
+
+test "PagedAttention over caches of int8" {
+    agrees_on_cpu::<cases::PagedAttentionInt8Case>();
+}
+
+test "PagedAttention stores int8 keys by a scale for each channel" {
+    agrees_on_cpu::<cases::PagedAttentionInt8PresentKeyCase>();
+}
+
+test "PagedAttention stores int8 values by one scale" {
+    agrees_on_cpu::<cases::PagedAttentionInt8PresentValueCase>();
+}
+
+test "PagedAttention over a latent cache" {
+    agrees_on_cpu::<cases::PagedAttentionLatentCase>();
+}
+
+test "PagedAttention whose values are the first channels of a latent cache" {
+    agrees_on_cpu::<cases::PagedAttentionLatentValueWidthCase>();
+}
+
+test "PagedAttention stores its rows in a latent cache" {
+    agrees_on_cpu::<cases::PagedAttentionLatentPresentKeyCase>();
+}
+
+test "PagedAttention by relative positions" {
+    agrees_on_cpu::<cases::PagedAttentionRelativeCase>();
+}
+
+test "PagedAttention by relative positions, scaled, clipped, warmed and gated" {
+    agrees_on_cpu::<cases::PagedAttentionRelativeScaledCase>();
+}
+
+test "PagedAttention stores its keys clipped" {
+    agrees_on_cpu::<cases::PagedAttentionRelativeScaledPresentKeyCase>();
+}
+
+test "PagedAttention stores its values normalized" {
+    agrees_on_cpu::<cases::PagedAttentionRelativeScaledPresentValueCase>();
+}
+
+test "SparsePagedAttention of the selected entries" {
+    agrees_on_cpu::<cases::SparsePagedAttentionCase>();
+}
+
+test "SparsePagedAttention, its scores capped" {
+    agrees_on_cpu::<cases::SparsePagedAttentionSoftcapCase>();
+}
+
+test "SparsePagedAttention reads a selected entry that follows it" {
+    agrees_on_cpu::<cases::SparsePagedAttentionBothWaysCase>();
+}
+
+test "SparsePagedAttention of all it sees and selected auxiliary entries" {
+    agrees_on_cpu::<cases::SparsePagedAttentionAuxiliaryCase>();
+}
+
+test "SparsePagedAttention of a window and an auxiliary key every head shares" {
+    agrees_on_cpu::<cases::SparsePagedAttentionSharedAuxiliaryCase>();
+}
+
+test "SparsePagedAttention over caches of int8, told each slot" {
+    agrees_on_cpu::<cases::SparsePagedAttentionInt8Case>();
+}
+
+test "SparsePagedAttention, its queries and keys normalized and turned" {
+    agrees_on_cpu::<cases::SparsePagedAttentionTurnedCase>();
+}
+
+test "SparsePagedAttention stores its keys turned" {
+    agrees_on_cpu::<cases::SparsePagedAttentionTurnedPresentKeyCase>();
+}

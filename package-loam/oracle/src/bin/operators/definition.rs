@@ -86,6 +86,53 @@ pub(super) fn rms_normalized(x: &[f64], weight: &[f64], epsilon: f64) -> Vec<f64
     x.iter().zip(weight).map(|(v, w)| v / by * w).collect()
 }
 
+/// Turns the pairs of `row` from element `from` on by row `place` of the tables
+/// `waves`, a cosine and a sine for each.
+pub(super) fn turn_pairs(
+    row: &mut [f64],
+    waves: [&Reals; 2],
+    place: usize,
+    from: usize,
+    is_interleaved: bool,
+) {
+    let pairs = waves[0].dims[1] as usize;
+    for p in 0..pairs {
+        let [x, y] = if is_interleaved {
+            [from + 2 * p, from + 2 * p + 1]
+        } else {
+            [from + p, from + pairs + p]
+        };
+        let [c, s] = waves.map(|table| table.data[place * pairs + p]);
+        [row[x], row[y]] = [c * row[x] - s * row[y], s * row[x] + c * row[y]];
+    }
+}
+
+/// `row` divided by the step of each element, rounded and "saturated to [-128,
+/// 127]".
+pub(super) fn quantize(row: &mut [f64], steps: &[f64]) {
+    for (v, s) in row.iter_mut().zip(steps) {
+        *v = (*v / s).round_ties_even().clamp(-128.0, 127.0);
+    }
+}
+
+pub(super) fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+/// The values of `read`, each after its score, by the softmax of the scores, and
+/// `width` zeros where nothing is read. A `sink` "contributes to the shared
+/// softmax denominator but has no value vector".
+pub(super) fn attended(read: &[(f64, Vec<f64>)], sink: Option<f64>, width: usize) -> Vec<f64> {
+    let sum = read.iter().map(|(s, _)| s.exp()).sum::<f64>() + sink.map_or(0.0, f64::exp);
+    let mut y = vec![0.0; width];
+    for (score, v) in read {
+        for (y, v) in y.iter_mut().zip(v) {
+            *y += score.exp() / sum * v;
+        }
+    }
+    y
+}
+
 /// The one of its `outputs` that `n` calls `Y`, or `U` where the case shows only
 /// what its mask keeps of it.
 pub(super) fn asked(n: &Node, given: &Named, outputs: Vec<Reals>) -> Values {

@@ -1,0 +1,1273 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use PagedAttentionGraph from "../PagedAttention.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionCase {
+}
+
+impl OperatorCase for PagedAttentionCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttention.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionGraph::Model::new(PagedAttentionGraph::Params::embedded(backend));
+        return Computed::floats(PagedAttentionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionGraph::Params::embedded(cpu);
+        let output = PagedAttentionGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionPresentKeyGraph from "../PagedAttentionPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionPresentKeyCase {
+}
+
+impl OperatorCase for PagedAttentionPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionPresentKeyGraph::Model::new(PagedAttentionPresentKeyGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(PagedAttentionPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionPresentKeyGraph::Params::embedded(cpu);
+        let output = PagedAttentionPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionPresentValueGraph from "../PagedAttentionPresentValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionPresentValueCase {
+}
+
+impl OperatorCase for PagedAttentionPresentValueCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionPresentValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionPresentValueGraph::Model::new(PagedAttentionPresentValueGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(PagedAttentionPresentValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionPresentValueGraph::Params::embedded(cpu);
+        let output = PagedAttentionPresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionWindowGraph from "../PagedAttentionWindow.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionWindowCase {
+}
+
+impl OperatorCase for PagedAttentionWindowCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionWindow.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionWindowGraph::Model::new(PagedAttentionWindowGraph::Params::embedded(backend));
+        return Computed::floats(PagedAttentionWindowGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionWindowGraph::Params::embedded(cpu);
+        let output = PagedAttentionWindowGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionBothWaysGraph from "../PagedAttentionBothWays.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionBothWaysCase {
+}
+
+impl OperatorCase for PagedAttentionBothWaysCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionBothWays.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionBothWaysGraph::Model::new(PagedAttentionBothWaysGraph::Params::embedded(backend));
+        return Computed::floats(PagedAttentionBothWaysGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionBothWaysGraph::Params::embedded(cpu);
+        let output = PagedAttentionBothWaysGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionSlotMappingGraph from "../PagedAttentionSlotMapping.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionSlotMappingCase {
+}
+
+impl OperatorCase for PagedAttentionSlotMappingCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionSlotMapping.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionSlotMappingGraph::Model::new(PagedAttentionSlotMappingGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(PagedAttentionSlotMappingGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionSlotMappingGraph::Params::embedded(cpu);
+        let output = PagedAttentionSlotMappingGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionSlotMappingPresentKeyGraph from "../PagedAttentionSlotMappingPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionSlotMappingPresentKeyCase {
+}
+
+impl OperatorCase for PagedAttentionSlotMappingPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionSlotMappingPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionSlotMappingPresentKeyGraph::Model::new(
+            PagedAttentionSlotMappingPresentKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionSlotMappingPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionSlotMappingPresentKeyGraph::Params::embedded(cpu);
+        let output = PagedAttentionSlotMappingPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionSinkGraph from "../PagedAttentionSink.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionSinkCase {
+}
+
+impl OperatorCase for PagedAttentionSinkCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionSink.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionSinkGraph::Model::new(PagedAttentionSinkGraph::Params::embedded(backend));
+        return Computed::floats(PagedAttentionSinkGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionSinkGraph::Params::embedded(cpu);
+        let output = PagedAttentionSinkGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionPackedGraph from "../PagedAttentionPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionPackedCase {
+}
+
+impl OperatorCase for PagedAttentionPackedCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionPackedGraph::Model::new(PagedAttentionPackedGraph::Params::embedded(backend));
+        return Computed::floats(PagedAttentionPackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionPackedGraph::Params::embedded(cpu);
+        let output = PagedAttentionPackedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionTurnedGraph from "../PagedAttentionTurned.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionTurnedCase {
+}
+
+impl OperatorCase for PagedAttentionTurnedCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionTurned.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionTurnedGraph::Model::new(PagedAttentionTurnedGraph::Params::embedded(backend));
+        return Computed::floats(PagedAttentionTurnedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionTurnedGraph::Params::embedded(cpu);
+        let output = PagedAttentionTurnedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionTurnedPresentKeyGraph from "../PagedAttentionTurnedPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionTurnedPresentKeyCase {
+}
+
+impl OperatorCase for PagedAttentionTurnedPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionTurnedPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionTurnedPresentKeyGraph::Model::new(
+            PagedAttentionTurnedPresentKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionTurnedPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionTurnedPresentKeyGraph::Params::embedded(cpu);
+        let output = PagedAttentionTurnedPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionInt8Graph from "../PagedAttentionInt8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionInt8Case {
+}
+
+impl OperatorCase for PagedAttentionInt8Case {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionInt8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionInt8Graph::Model::new(PagedAttentionInt8Graph::Params::embedded(backend));
+        return Computed::floats(PagedAttentionInt8Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionInt8Graph::Params::embedded(cpu);
+        let output = PagedAttentionInt8Graph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionInt8PresentKeyGraph from "../PagedAttentionInt8PresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionInt8PresentKeyCase {
+}
+
+impl OperatorCase for PagedAttentionInt8PresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionInt8PresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionInt8PresentKeyGraph::Model::new(
+            PagedAttentionInt8PresentKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionInt8PresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionInt8PresentKeyGraph::Params::embedded(cpu);
+        let output = PagedAttentionInt8PresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionInt8PresentValueGraph from "../PagedAttentionInt8PresentValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionInt8PresentValueCase {
+}
+
+impl OperatorCase for PagedAttentionInt8PresentValueCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionInt8PresentValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionInt8PresentValueGraph::Model::new(
+            PagedAttentionInt8PresentValueGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionInt8PresentValueGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionInt8PresentValueGraph::Params::embedded(cpu);
+        let output = PagedAttentionInt8PresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionLatentGraph from "../PagedAttentionLatent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionLatentCase {
+}
+
+impl OperatorCase for PagedAttentionLatentCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionLatent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionLatentGraph::Model::new(PagedAttentionLatentGraph::Params::embedded(backend));
+        return Computed::floats(PagedAttentionLatentGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionLatentGraph::Params::embedded(cpu);
+        let output = PagedAttentionLatentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionLatentValueWidthGraph from "../PagedAttentionLatentValueWidth.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionLatentValueWidthCase {
+}
+
+impl OperatorCase for PagedAttentionLatentValueWidthCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionLatentValueWidth.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionLatentValueWidthGraph::Model::new(
+            PagedAttentionLatentValueWidthGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionLatentValueWidthGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionLatentValueWidthGraph::Params::embedded(cpu);
+        let output = PagedAttentionLatentValueWidthGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionLatentPresentKeyGraph from "../PagedAttentionLatentPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionLatentPresentKeyCase {
+}
+
+impl OperatorCase for PagedAttentionLatentPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionLatentPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionLatentPresentKeyGraph::Model::new(
+            PagedAttentionLatentPresentKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionLatentPresentKeyGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionLatentPresentKeyGraph::Params::embedded(cpu);
+        let output = PagedAttentionLatentPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionRelativeGraph from "../PagedAttentionRelative.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionRelativeCase {
+}
+
+impl OperatorCase for PagedAttentionRelativeCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionRelative.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionRelativeGraph::Model::new(PagedAttentionRelativeGraph::Params::embedded(backend));
+        return Computed::floats(PagedAttentionRelativeGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionRelativeGraph::Params::embedded(cpu);
+        let output = PagedAttentionRelativeGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionRelativeScaledGraph from "../PagedAttentionRelativeScaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionRelativeScaledCase {
+}
+
+impl OperatorCase for PagedAttentionRelativeScaledCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionRelativeScaled.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionRelativeScaledGraph::Model::new(
+            PagedAttentionRelativeScaledGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionRelativeScaledGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &inputs.floats(9),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionRelativeScaledGraph::Params::embedded(cpu);
+        let output = PagedAttentionRelativeScaledGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &cpu.upload(
+            &inputs.floats(9),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionRelativeScaledPresentKeyGraph from "../PagedAttentionRelativeScaledPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionRelativeScaledPresentKeyCase {
+}
+
+impl OperatorCase for PagedAttentionRelativeScaledPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionRelativeScaledPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionRelativeScaledPresentKeyGraph::Model::new(
+            PagedAttentionRelativeScaledPresentKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionRelativeScaledPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &inputs.floats(9),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionRelativeScaledPresentKeyGraph::Params::embedded(cpu);
+        let output = PagedAttentionRelativeScaledPresentKeyGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &cpu.upload(&inputs.floats(9)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionRelativeScaledPresentValueGraph from "../PagedAttentionRelativeScaledPresentValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionRelativeScaledPresentValueCase {
+}
+
+impl OperatorCase for PagedAttentionRelativeScaledPresentValueCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionRelativeScaledPresentValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionRelativeScaledPresentValueGraph::Model::new(
+            PagedAttentionRelativeScaledPresentValueGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionRelativeScaledPresentValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &inputs.floats(9),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionRelativeScaledPresentValueGraph::Params::embedded(cpu);
+        let output = PagedAttentionRelativeScaledPresentValueGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &cpu.upload(&inputs.floats(9)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparsePagedAttentionGraph from "../SparsePagedAttention.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparsePagedAttentionCase {
+}
+
+impl OperatorCase for SparsePagedAttentionCase {
+    fn oracle() -> String {
+        return #include_str("../SparsePagedAttention.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparsePagedAttentionGraph::Model::new(SparsePagedAttentionGraph::Params::embedded(backend));
+        return Computed::floats(SparsePagedAttentionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparsePagedAttentionGraph::Params::embedded(cpu);
+        let output = SparsePagedAttentionGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparsePagedAttentionSoftcapGraph from "../SparsePagedAttentionSoftcap.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparsePagedAttentionSoftcapCase {
+}
+
+impl OperatorCase for SparsePagedAttentionSoftcapCase {
+    fn oracle() -> String {
+        return #include_str("../SparsePagedAttentionSoftcap.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparsePagedAttentionSoftcapGraph::Model::new(SparsePagedAttentionSoftcapGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(SparsePagedAttentionSoftcapGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparsePagedAttentionSoftcapGraph::Params::embedded(cpu);
+        let output = SparsePagedAttentionSoftcapGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparsePagedAttentionBothWaysGraph from "../SparsePagedAttentionBothWays.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparsePagedAttentionBothWaysCase {
+}
+
+impl OperatorCase for SparsePagedAttentionBothWaysCase {
+    fn oracle() -> String {
+        return #include_str("../SparsePagedAttentionBothWays.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparsePagedAttentionBothWaysGraph::Model::new(
+            SparsePagedAttentionBothWaysGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparsePagedAttentionBothWaysGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparsePagedAttentionBothWaysGraph::Params::embedded(cpu);
+        let output = SparsePagedAttentionBothWaysGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparsePagedAttentionAuxiliaryGraph from "../SparsePagedAttentionAuxiliary.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparsePagedAttentionAuxiliaryCase {
+}
+
+impl OperatorCase for SparsePagedAttentionAuxiliaryCase {
+    fn oracle() -> String {
+        return #include_str("../SparsePagedAttentionAuxiliary.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparsePagedAttentionAuxiliaryGraph::Model::new(
+            SparsePagedAttentionAuxiliaryGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparsePagedAttentionAuxiliaryGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &inputs.floats(6), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparsePagedAttentionAuxiliaryGraph::Params::embedded(cpu);
+        let output = SparsePagedAttentionAuxiliaryGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparsePagedAttentionSharedAuxiliaryGraph from "../SparsePagedAttentionSharedAuxiliary.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparsePagedAttentionSharedAuxiliaryCase {
+}
+
+impl OperatorCase for SparsePagedAttentionSharedAuxiliaryCase {
+    fn oracle() -> String {
+        return #include_str("../SparsePagedAttentionSharedAuxiliary.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparsePagedAttentionSharedAuxiliaryGraph::Model::new(
+            SparsePagedAttentionSharedAuxiliaryGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparsePagedAttentionSharedAuxiliaryGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparsePagedAttentionSharedAuxiliaryGraph::Params::embedded(cpu);
+        let output = SparsePagedAttentionSharedAuxiliaryGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparsePagedAttentionInt8Graph from "../SparsePagedAttentionInt8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparsePagedAttentionInt8Case {
+}
+
+impl OperatorCase for SparsePagedAttentionInt8Case {
+    fn oracle() -> String {
+        return #include_str("../SparsePagedAttentionInt8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparsePagedAttentionInt8Graph::Model::new(SparsePagedAttentionInt8Graph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(SparsePagedAttentionInt8Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparsePagedAttentionInt8Graph::Params::embedded(cpu);
+        let output = SparsePagedAttentionInt8Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparsePagedAttentionTurnedGraph from "../SparsePagedAttentionTurned.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparsePagedAttentionTurnedCase {
+}
+
+impl OperatorCase for SparsePagedAttentionTurnedCase {
+    fn oracle() -> String {
+        return #include_str("../SparsePagedAttentionTurned.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparsePagedAttentionTurnedGraph::Model::new(SparsePagedAttentionTurnedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(SparsePagedAttentionTurnedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparsePagedAttentionTurnedGraph::Params::embedded(cpu);
+        let output = SparsePagedAttentionTurnedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparsePagedAttentionTurnedPresentKeyGraph from "../SparsePagedAttentionTurnedPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparsePagedAttentionTurnedPresentKeyCase {
+}
+
+impl OperatorCase for SparsePagedAttentionTurnedPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../SparsePagedAttentionTurnedPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparsePagedAttentionTurnedPresentKeyGraph::Model::new(
+            SparsePagedAttentionTurnedPresentKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparsePagedAttentionTurnedPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparsePagedAttentionTurnedPresentKeyGraph::Params::embedded(cpu);
+        let output = SparsePagedAttentionTurnedPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

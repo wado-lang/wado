@@ -98,7 +98,7 @@ fn merged_attention(
     unshared(decomposed, [])?;
     let sizes = hidden_sizes(decomposed, decomposed.known_extent(1, 1)?)?;
     let count = decomposed.int_attr("num_heads")?;
-    let [q, k, v] = beside(decomposed, body, rows, sizes, count)?;
+    let [q, k, v] = beside(decomposed, body, rows, sizes, [count, count, count])?;
     let mut all = Projected {
         q,
         k,
@@ -179,24 +179,24 @@ internal fn added_to_scores(
 }
 
 /// The queries, the keys and the values that each of `rows` holds beside each
-/// other, `sizes` elements of each, as heads.
+/// other, `sizes` elements of each, as `counts` heads of each.
 internal fn beside(
     decomposed: &Decomposed,
     body: &mut FunctionBody,
     rows: &String,
     sizes: [i64, i64, i64],
-    count: i64,
+    counts: [i64, i64, i64],
 ) -> Result<[Heads, Heads, Heads], String> {
     let mut start = 0 as i64;
-    let mut next = |size: i64| {
+    let mut next = |size: i64, count: i64| {
         let one = body.sliced(rows, 2, start, start + size);
         start += size;
         return split(decomposed, body, &one, size, count);
     };
     return Result::Ok([
-        next(sizes.0)?,
-        next(sizes.1)?,
-        next(sizes.2)?,
+        next(sizes.0, counts.0)?,
+        next(sizes.1, counts.1)?,
+        next(sizes.2, counts.2)?,
     ]);
 }
 
@@ -266,7 +266,8 @@ internal fn decoder_attention(decomposed: &mut Decomposed, body: &mut FunctionBo
         let sum = body.binary(_::Add, &body.cast(rows), &body.cast(node.inputs[at.projection]));
         rows = body.binary(_::CastLike, &sum, &rows);
     }
-    let [q, k, v] = beside(decomposed, body, &rows, [hidden, hidden, merged - 2 * hidden], count)?;
+    let sizes = [hidden, hidden, merged - 2 * hidden];
+    let [q, k, v] = beside(decomposed, body, &rows, sizes, [count, count, count])?;
     return cached_attention(decomposed, body, Projected { q, k, v, past: null, total: Poly::constant(1), at });
 }
 

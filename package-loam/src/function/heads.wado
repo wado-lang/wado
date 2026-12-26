@@ -69,8 +69,20 @@ internal fn split(
     return Result::Ok(Heads { tensor: body.permuted(&apart, [0, 2, 1, 3]), count, width });
 }
 
-/// Operand `index`, which owes `[batch, sequence, count * width]` for the batch
-/// and the sequence of operand 0, split into its heads.
+/// Operand `index`, a row for each token: `[batch, sequence, hidden]`, or the
+/// tokens of every request packed, `[tokens, hidden]`, which this reads as one
+/// batch.
+internal fn rows_of(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
+    let given = decomposed.node.inputs[index];
+    if decomposed.extents_of(index)?.len() == 3 {
+        return Result::Ok(given);
+    }
+    decomposed.ranked(index, 2)?;
+    return Result::Ok(body.binary(_::Unsqueeze, &given, &body.ints([0])));
+}
+
+/// Operand `index`, which owes a row of `count * width` for each token of
+/// operand 0, split into its heads as `rows_of` reads it.
 internal fn split_beside(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
@@ -78,10 +90,12 @@ internal fn split_beside(
     count: i64,
     width: i64,
 ) -> Result<Heads, String> {
-    decomposed.ranked(index, 3)?;
-    one_for_each_token(decomposed, index, 0)?;
-    decomposed.extent_is([index, 2], &Poly::constant(count * width))?;
-    return split(decomposed, body, &decomposed.node.inputs[index], count * width, count);
+    let last = decomposed.extents_of(0)?.len() - 1;
+    decomposed.ranked(index, last + 1)?;
+    decomposed.fitted([index, 0], [0, 0], _::Equal)?;
+    decomposed.fitted([index, last - 1], [0, last - 1], _::Equal)?;
+    decomposed.extent_is([index, last], &Poly::constant(count * width))?;
+    return split(decomposed, body, &rows_of(decomposed, body, index)?, count * width, count);
 }
 
 /// Owes that operand `index` holds the rows of the heads `heads` has, for the

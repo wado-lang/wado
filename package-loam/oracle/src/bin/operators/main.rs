@@ -43,6 +43,7 @@ mod low_rank;
 mod normalization;
 mod packed;
 mod packed_weight;
+mod paged_attention;
 mod quantization;
 mod recurrence;
 mod reduction;
@@ -1577,6 +1578,9 @@ fn families() -> Vec<Family> {
         }),
         Family::new("packed", |mut add| packed::cases(&mut add)),
         Family::new("packed_weight", |mut add| packed_weight::cases(&mut add)),
+        Family::new("paged_attention", |mut add| {
+            paged_attention::cases(&mut add);
+        }),
         Family::new("quantization", |mut add| {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);
