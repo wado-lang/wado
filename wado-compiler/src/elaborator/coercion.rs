@@ -412,6 +412,15 @@ fn shared_literal_default(literals: &[Expr]) -> TypeId {
         .expect("a variable is pending only with a literal")
 }
 
+/// The class `literals` take together.
+fn literals_class(literals: &[Expr]) -> ArgClass {
+    if shared_literal_default(literals) == TypeTable::F64 {
+        ArgClass::FloatLit
+    } else {
+        ArgClass::IntLit
+    }
+}
+
 /// Whether `expr` is built from numeric literals ([`is_literal_arithmetic`]),
 /// one of them a byte literal. Among numeric literals that is the one that
 /// arrives with a type of its own, and every operator over them takes one type
@@ -1091,6 +1100,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .awaits_pending_call(&self.tysys.type_table.borrow(), ty)
     }
 
+    /// The class the literals waiting at the variable `var` take together, or
+    /// `None` where none waits there.
+    pub(super) fn waiting_literals_class(&self, var: TypeId) -> Option<ArgClass> {
+        let waiting: Vec<Expr> = self
+            .annotate_ctx
+            .pending_literals
+            .iter()
+            .flat_map(|pending| &pending.literals)
+            .filter(|&&(_, at)| self.apply_infer_holes(at) == var)
+            .map(|(expr, _)| expr.clone())
+            .collect();
+        (!waiting.is_empty()).then(|| literals_class(&waiting))
+    }
+
     /// Resolve each literal `pending` deferred against what its variable was
     /// answered with, answering the variables nothing answered with what `ret`
     /// says of them, else with their literals' default, first. A literal whose
@@ -1130,14 +1153,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let hints = self.literal_hints(ret);
         self.infer_holes.defaulting_literals = by_var
             .iter()
-            .map(|(&var, literals)| {
-                let class = if shared_literal_default(literals) == TypeTable::F64 {
-                    ArgClass::FloatLit
-                } else {
-                    ArgClass::IntLit
-                };
-                (self.apply_infer_holes(var), class)
-            })
+            .map(|(&var, literals)| (self.apply_infer_holes(var), literals_class(literals)))
             .collect();
         self.run_obligations();
         if let Some(inst) = inst {

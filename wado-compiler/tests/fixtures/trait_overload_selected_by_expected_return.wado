@@ -53,3 +53,26 @@ test "a static call" {
 test "a call through bounds" {
     assert through_bounds(&X {}) == 4;
 }
+
+trait Take<A> with () {
+    fn take(&self, a: A) -> A;
+}
+
+impl Take<String> for X {
+    fn take(&self, a: String) -> String {
+        return a;
+    }
+}
+
+struct Y {}
+
+impl Take<i32> for Y {
+    fn take(&self, a: i32) -> i32 {
+        return a;
+    }
+}
+
+test "a call passed to a method, whose parameter is what its result meets" {
+    assert (X {}).take((X {}).get()) == "get";
+    assert (Y {}).take((X {}).get()) == 2;
+}

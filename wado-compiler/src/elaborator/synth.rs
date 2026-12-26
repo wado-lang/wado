@@ -54,12 +54,13 @@ pub(super) enum ArgClass {
     Opaque(OpaqueReason),
 }
 
-/// What the impls a subscript may dispatch to make of a numeric literal key.
+/// What the impls a subscript may dispatch to make of a key whose own type is
+/// open, a numeric literal's among them.
 enum LiteralKey {
     /// Every impl admitting it takes this key.
     Settled(TypeId),
-    /// None admits it, or only impls leaving the key open do: it keeps its
-    /// default type.
+    /// None admits it, or only impls leaving the key open do: a literal keeps
+    /// its default type.
     Unsettled,
     /// Impls admitting it take different keys, or some leave it open beside
     /// one taking a key.
@@ -979,7 +980,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return ArgClass::Opaque(OpaqueReason::Inference);
         };
         let classes: Vec<ArgClass> = call.args.iter().map(|arg| self.synth(arg, scope)).collect();
-        match self.method_return_type(receiver, &call.method, &classes, call.span) {
+        let logger = self.logger;
+        let (return_type, faults) = logger
+            .withholding(|| self.method_return_type(receiver, &call.method, &classes, call.span));
+        match return_type {
+            // A lookup that reports answers with one candidate only to recover.
+            // Where the call is walked, the parameter it is passed to may
+            // choose another.
+            Some(_) if !faults.is_empty() => ArgClass::Opaque(OpaqueReason::Inference),
             Some(return_type) => self.class_of_type(return_type),
             None => ArgClass::Opaque(OpaqueReason::Unresolved),
         }
@@ -1132,7 +1140,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The type a subscript key on `container` really elaborates to. A numeric
     /// literal takes the key type of the one impl serving `access` that admits
     /// it, as a literal argument takes its parameter's, and its default type
-    /// otherwise; [`Self::index_key_type_at`] reports several.
+    /// otherwise; [`Self::index_key_type_at`] reports several. A key whose own
+    /// type is open takes the one key type the impls admitting it agree on, and
+    /// none where they differ: the order of the impls chooses nothing.
     /// `resolve_index` and synthesis both read the key here, so they answer
     /// for the same impl.
     pub(super) fn index_key_type(
@@ -1160,6 +1170,40 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.report_ambiguous_literal_key(&candidates, key, span);
         }
         key_type
+    }
+
+    /// Resolve the subscript key `expr` on `container`, whose class is `class`.
+    /// A key left at a variable takes what the impls serving `access` agree on,
+    /// as `black_box(1)` takes a list's `i32`, and is reported where they
+    /// differ.
+    pub(super) fn resolve_index_key(
+        &mut self,
+        container: TypeId,
+        expr: &ast::Expr,
+        class: &ArgClass,
+        access: KeyedAccess,
+        ctx: &mut FunctionContext,
+    ) -> TypeId {
+        let expected = self.index_key_type_at(container, class, access, expr.span());
+        let resolved = self.resolve_expr(expr, ctx, expected);
+        let key = self.apply_infer_holes(resolved);
+        if !self.tysys.type_table.borrow().is_infer_var(key) {
+            return resolved;
+        }
+        let class = self
+            .waiting_literals_class(key)
+            .unwrap_or(ArgClass::Opaque(OpaqueReason::Inference));
+        match self.key_among_impls(container, &class, access) {
+            LiteralKey::Settled(settled) => {
+                self.equate(key, settled);
+                settled
+            }
+            LiteralKey::Unsettled => resolved,
+            LiteralKey::Ambiguous(candidates) => {
+                self.report_ambiguous_literal_key(&candidates, &class, expr.span());
+                TypeTable::ERROR
+            }
+        }
     }
 
     /// Report the numeric literal subscript `key` at `span` where the indexing
@@ -1211,16 +1255,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     None,
                 );
             }
-            ArgClass::Head(_) | ArgClass::NullLit | ArgClass::Opaque(_) => return (None, None),
+            ArgClass::Head(_) | ArgClass::NullLit | ArgClass::Opaque(_) => {
+                let key = match self.key_among_impls(container, key, access) {
+                    LiteralKey::Settled(key) => Some(key),
+                    LiteralKey::Unsettled | LiteralKey::Ambiguous(_) => None,
+                };
+                return (key, None);
+            }
         };
-        match self.literal_index_key(container, key, access) {
+        match self.key_among_impls(container, key, access) {
             LiteralKey::Settled(key) => (Some(key), None),
             LiteralKey::Unsettled => (Some(default), None),
             LiteralKey::Ambiguous(candidates) => (Some(default), Some(candidates)),
         }
     }
 
-    fn literal_index_key(
+    /// What the impls a subscript on `container` may dispatch to make of `key`.
+    fn key_among_impls(
         &mut self,
         container: TypeId,
         key: &ArgClass,
@@ -1249,8 +1300,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.settle_literal_key(candidates, key)
     }
 
-    /// The key the numeric literal `key` takes among the indexing methods
-    /// `candidates`.
+    /// The key an open `key` takes among the indexing methods `candidates`.
     fn settle_literal_key(&self, mut candidates: Vec<KeyCandidate>, key: &ArgClass) -> LiteralKey {
         candidates.retain(|c| c.key.is_none_or(|k| self.class_admits(k, key)));
         match candidates.as_slice() {

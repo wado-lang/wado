@@ -1444,11 +1444,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             KeyedAccess::Read,
             transposition.i.span(),
         );
+        // A key the impls leave open is resolved first, and its type selects.
+        let open = key.is_none().then(|| {
+            self.resolve_index_key(
+                container_type,
+                transposition.i,
+                &key_class,
+                KeyedAccess::Read,
+                ctx,
+            )
+        });
+        if open == Some(TypeTable::ERROR) {
+            return Err(None);
+        }
+        let key = key.or(open);
         let Some((info, _)) = lookup(self, key) else {
             return no_index_swap(self, key);
         };
         let index_type = info.index_type;
-        let i_type = self.resolve_expr(transposition.i, ctx, index_type);
+        let i_type = open.unwrap_or_else(|| self.resolve_expr(transposition.i, ctx, index_type));
         let j_type = self.resolve_expr(transposition.j, ctx, index_type);
         if j_type == TypeTable::ERROR || i_type == TypeTable::ERROR {
             return Err(None);
@@ -1681,13 +1695,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         // The impl is the one at the key's type, as a read's is.
         let key_class = self.synthesize_arg_class(&index.index, ctx);
-        let expected = self
-            .index_key_type_at(indexed, &key_class, KeyedAccess::Write, index.index.span())
-            .or_else(|| {
-                self.index_assign_impl(base, None)
-                    .and_then(|info| info.index_type)
-            });
-        let key = self.resolve_expr(&index.index, ctx, expected);
+        let key =
+            self.resolve_index_key(indexed, &index.index, &key_class, KeyedAccess::Write, ctx);
         if key == TypeTable::ERROR {
             return Some(Err(()));
         }

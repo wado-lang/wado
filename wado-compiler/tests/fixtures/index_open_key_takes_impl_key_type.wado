@@ -1,0 +1,54 @@
+// A subscript's key whose own type is open takes the key type of the one impl
+// that could take it, in a read, a write, a compound assignment and a swap.
+
+trait Source<A> with () { fn first(&self) -> A; }
+
+struct Two {}
+impl Source<String> for Two { fn first(&self) -> String { return "a"; } }
+impl Source<i64> for Two { fn first(&self) -> i64 { return 1; } }
+
+struct S { a: i32, b: i32 }
+impl Index<i64> for S {
+    type Output = i32;
+    fn index(&self, index: i64) -> &i32 { yield if index == 0 { &self.a } else { &self.b }; }
+}
+impl IndexAssign<i64> for S {
+    fn index_assign(&mut self, index: i64, value: i32) {
+        if index == 0 { self.a = value; } else { self.b = value; }
+    }
+}
+impl IndexSwap<i64> for S {
+    fn index_swap(&mut self, a: i64, b: i64) {
+        if a != b { let t = self.a; self.a = self.b; self.b = t; }
+    }
+}
+
+fn some64() -> Option<i64> { return Option::<i64>::Some(1); }
+
+fn unwrapped(s: &mut S) -> Option<i32> {
+    s[some64()?] += 1;
+    return Option::<i32>::Some(s[some64()?]);
+}
+
+fn same<T>(x: T) -> T { return x; }
+
+test "a literal the key leaves waiting takes the one key type that is a number" {
+    let mut names: List<String> = ["a", "b"];
+    assert same(names[same(1)].len()) == 1;
+    names[same(0)] = "ccc";
+    assert (names[same(0)]).len() == 3;
+}
+
+test "a call that selects by its result" {
+    let two = Two {};
+    let mut s = S { a: 5, b: 7 };
+    assert s[two.first()] == 7;
+    s[two.first()] = 8;
+    assert s.b == 8;
+    s[two.first()] += 1;
+    assert s.b == 9;
+    let zero = 0 as i64;
+    [s[two.first()], s[zero]] = [s[zero], s[two.first()]];
+    assert s.a == 9 && s.b == 5;
+    assert unwrapped(&mut s) == Option::<i32>::Some(6);
+}
