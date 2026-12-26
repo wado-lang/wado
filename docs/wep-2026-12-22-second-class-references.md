@@ -491,6 +491,10 @@ examples there quote fixtures that compile.
   lent. The roadmap's step that makes a reference no type closes it.
 - Two closures that write one variable may be lent to one call, which nothing
   refuses. The roadmap's step that makes a reference no type does.
+- A `for` over `&xs` reads the length and the storage of `xs` again each turn
+  where its body makes a call the optimizer does not see into, since that call
+  may write `xs`. The roadmap's step that makes a reference no type refuses such
+  a write, so the reads can leave the loop.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.
