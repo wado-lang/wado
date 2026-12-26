@@ -15210,6 +15210,513 @@ impl OperatorCase for RotaryEmbeddingPlacedCase {
     }
 }
 
+use ContribGeluGraph from "./ContribGelu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribGeluCase {
+}
+
+impl OperatorCase for ContribGeluCase {
+    fn oracle() -> String {
+        return #include_str("./ContribGelu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribGeluGraph::Model::new(ContribGeluGraph::Params::embedded(backend));
+        return Computed::floats(ContribGeluGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribGeluGraph::Params::embedded(cpu);
+        let output = ContribGeluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribGeluHalfGraph from "./ContribGeluHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribGeluHalfCase {
+}
+
+impl OperatorCase for ContribGeluHalfCase {
+    fn oracle() -> String {
+        return #include_str("./ContribGeluHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribGeluHalfGraph::Model::new(ContribGeluHalfGraph::Params::embedded(backend));
+        return Computed::floats(ContribGeluHalfGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribGeluHalfGraph::Params::embedded(cpu);
+        let output = ContribGeluHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use BiasGeluGraph from "./BiasGelu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BiasGeluCase {
+}
+
+impl OperatorCase for BiasGeluCase {
+    fn oracle() -> String {
+        return #include_str("./BiasGelu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BiasGeluGraph::Model::new(BiasGeluGraph::Params::embedded(backend));
+        return Computed::floats(BiasGeluGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BiasGeluGraph::Params::embedded(cpu);
+        let output = BiasGeluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FastGeluGraph from "./FastGelu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FastGeluCase {
+}
+
+impl OperatorCase for FastGeluCase {
+    fn oracle() -> String {
+        return #include_str("./FastGelu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FastGeluGraph::Model::new(FastGeluGraph::Params::embedded(backend));
+        return Computed::floats(FastGeluGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FastGeluGraph::Params::embedded(cpu);
+        let output = FastGeluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FastGeluBiasGraph from "./FastGeluBias.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FastGeluBiasCase {
+}
+
+impl OperatorCase for FastGeluBiasCase {
+    fn oracle() -> String {
+        return #include_str("./FastGeluBias.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FastGeluBiasGraph::Model::new(FastGeluBiasGraph::Params::embedded(backend));
+        return Computed::floats(FastGeluBiasGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FastGeluBiasGraph::Params::embedded(cpu);
+        let output = FastGeluBiasGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FastGeluHalfGraph from "./FastGeluHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FastGeluHalfCase {
+}
+
+impl OperatorCase for FastGeluHalfCase {
+    fn oracle() -> String {
+        return #include_str("./FastGeluHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FastGeluHalfGraph::Model::new(FastGeluHalfGraph::Params::embedded(backend));
+        return Computed::floats(FastGeluHalfGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FastGeluHalfGraph::Params::embedded(cpu);
+        let output = FastGeluHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QuickGeluGraph from "./QuickGelu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QuickGeluCase {
+}
+
+impl OperatorCase for QuickGeluCase {
+    fn oracle() -> String {
+        return #include_str("./QuickGelu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QuickGeluGraph::Model::new(QuickGeluGraph::Params::embedded(backend));
+        return Computed::floats(QuickGeluGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QuickGeluGraph::Params::embedded(cpu);
+        let output = QuickGeluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QuickGeluDefaultAlphaGraph from "./QuickGeluDefaultAlpha.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QuickGeluDefaultAlphaCase {
+}
+
+impl OperatorCase for QuickGeluDefaultAlphaCase {
+    fn oracle() -> String {
+        return #include_str("./QuickGeluDefaultAlpha.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QuickGeluDefaultAlphaGraph::Model::new(QuickGeluDefaultAlphaGraph::Params::embedded(backend));
+        return Computed::floats(QuickGeluDefaultAlphaGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QuickGeluDefaultAlphaGraph::Params::embedded(cpu);
+        let output = QuickGeluDefaultAlphaGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SkipLayerNormGraph from "./SkipLayerNorm.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormCase {
+}
+
+impl OperatorCase for SkipLayerNormCase {
+    fn oracle() -> String {
+        return #include_str("./SkipLayerNorm.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormGraph::Model::new(SkipLayerNormGraph::Params::embedded(backend));
+        return Computed::floats(SkipLayerNormGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormGraph::Params::embedded(cpu);
+        let output = SkipLayerNormGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SkipLayerNormShiftedGraph from "./SkipLayerNormShifted.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormShiftedCase {
+}
+
+impl OperatorCase for SkipLayerNormShiftedCase {
+    fn oracle() -> String {
+        return #include_str("./SkipLayerNormShifted.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormShiftedGraph::Model::new(SkipLayerNormShiftedGraph::Params::embedded(backend));
+        return Computed::floats(SkipLayerNormShiftedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormShiftedGraph::Params::embedded(cpu);
+        let output = SkipLayerNormShiftedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SkipLayerNormSumGraph from "./SkipLayerNormSum.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormSumCase {
+}
+
+impl OperatorCase for SkipLayerNormSumCase {
+    fn oracle() -> String {
+        return #include_str("./SkipLayerNormSum.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormSumGraph::Model::new(SkipLayerNormSumGraph::Params::embedded(backend));
+        return Computed::floats(SkipLayerNormSumGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormSumGraph::Params::embedded(cpu);
+        let output = SkipLayerNormSumGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SkipLayerNormOneSkipGraph from "./SkipLayerNormOneSkip.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormOneSkipCase {
+}
+
+impl OperatorCase for SkipLayerNormOneSkipCase {
+    fn oracle() -> String {
+        return #include_str("./SkipLayerNormOneSkip.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormOneSkipGraph::Model::new(SkipLayerNormOneSkipGraph::Params::embedded(backend));
+        return Computed::floats(SkipLayerNormOneSkipGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormOneSkipGraph::Params::embedded(cpu);
+        let output = SkipLayerNormOneSkipGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SkipLayerNormMatrixSkipGraph from "./SkipLayerNormMatrixSkip.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormMatrixSkipCase {
+}
+
+impl OperatorCase for SkipLayerNormMatrixSkipCase {
+    fn oracle() -> String {
+        return #include_str("./SkipLayerNormMatrixSkip.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormMatrixSkipGraph::Model::new(
+            SkipLayerNormMatrixSkipGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SkipLayerNormMatrixSkipGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormMatrixSkipGraph::Params::embedded(cpu);
+        let output = SkipLayerNormMatrixSkipGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SkipLayerNormDefaultEpsilonGraph from "./SkipLayerNormDefaultEpsilon.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormDefaultEpsilonCase {
+}
+
+impl OperatorCase for SkipLayerNormDefaultEpsilonCase {
+    fn oracle() -> String {
+        return #include_str("./SkipLayerNormDefaultEpsilon.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormDefaultEpsilonGraph::Model::new(SkipLayerNormDefaultEpsilonGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(SkipLayerNormDefaultEpsilonGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormDefaultEpsilonGraph::Params::embedded(cpu);
+        let output = SkipLayerNormDefaultEpsilonGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SkipLayerNormHalfGraph from "./SkipLayerNormHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormHalfCase {
+}
+
+impl OperatorCase for SkipLayerNormHalfCase {
+    fn oracle() -> String {
+        return #include_str("./SkipLayerNormHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormHalfGraph::Model::new(SkipLayerNormHalfGraph::Params::embedded(backend));
+        return Computed::floats(SkipLayerNormHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormHalfGraph::Params::embedded(cpu);
+        let output = SkipLayerNormHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ResizeHalfPixelGraph from "./ResizeHalfPixel.onnx"
     with {
         type: "onnx",

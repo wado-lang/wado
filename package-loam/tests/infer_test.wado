@@ -929,6 +929,12 @@ test "a SkipSimplifiedLayerNormalization naming a training's output stops the bu
     assert refused(source) == "Y = com.microsoft.SkipSimplifiedLayerNormalization: names a mean or an inverse deviation, which only training reads";
 }
 
+test "a skip or a bias broadcasts to the input, and not the input to it" {
+    let source = |node: String| `agraph (float[1, 3] X, float[2, 3] S, float[3] G, float[2, 3] B) => (float[?, ?] Y) { Y = com.microsoft.${node} }`;
+    assert refused(source("SkipLayerNormalization(X, S, G)")) == "Y = com.microsoft.SkipLayerNormalization: operand 1 would widen what it is broadcast to, which takes its shape";
+    assert refused(source("BiasGelu(X, B)")) == "Y = com.microsoft.BiasGelu: operand 1 has rank 2 and the operator reads rank 1";
+}
+
 test "a decomposition reads an attribute that only an absent output would use" {
     let source = `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Sum) {
         "", "", "", Sum = com.microsoft.SkipSimplifiedLayerNormalization <epsilon = 0.001> (X, S, G)
