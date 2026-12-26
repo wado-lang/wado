@@ -270,13 +270,18 @@ jobs:
       # The fixtures this e2e binary has passed, which it skips while nothing
       # they read has changed. A pass answers for no other binary, so the key
       # names the binary by its contents. A pull request restores its own
-      # passes, else the base branch's.
+      # passes, else the base branch's. The digest is `sha256sum`'s because
+      # `hashFiles` sometimes hangs on the binary until its 120 seconds are up.
+      - id: e2e-binary
+        run: |
+          digest="$(sha256sum target/debug/e2e)"
+          echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
       - id: restore-e2e
         uses: actions/cache/restore@v6
         with:
           path: target/tmp/e2e-passes
-          key: e2e-passes-${{ matrix.level }}-${{ hashFiles('target/debug/e2e') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: e2e-passes-${{ matrix.level }}-${{ hashFiles('target/debug/e2e') }}-
+          key: e2e-passes-${{ matrix.level }}-${{ steps.e2e-binary.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: e2e-passes-${{ matrix.level }}-${{ steps.e2e-binary.outputs.digest }}-
       - id: before-e2e
         run: |
           mkdir -p target/tmp/e2e-passes
@@ -300,8 +305,6 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: target/tmp/e2e-passes
-          # The restore's key, not hashed again: `hashFiles` straight after the
-          # e2e run sometimes hangs until its 120 seconds are up.
           key: ${{ steps.restore-e2e.outputs.cache-primary-key }}
       - run: mise run "${{ matrix.stdlib }}" "$LEVEL"
 
