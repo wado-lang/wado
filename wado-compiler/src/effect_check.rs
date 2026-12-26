@@ -890,16 +890,13 @@ fn reach_summaries<'a>(log: &ReachLog, checked: &'a ReachedEffects) -> Summaries
         for (key, calls) in &log.bodies {
             let mut reached = summaries.walked[key].clone();
             for (effect, answered) in calls.iter().flat_map(|call| call.reaches(&summaries)) {
-                match reached.get_mut(effect) {
-                    Some(always) => {
-                        let before = always.len();
-                        always.retain(|handled| answered.contains(handled));
-                        changed |= always.len() != before;
-                    }
-                    None => {
-                        reached.insert(effect.clone(), answered);
-                        changed = true;
-                    }
+                if let Some(always) = reached.get_mut(effect) {
+                    let before = always.len();
+                    always.retain(|handled| answered.contains(handled));
+                    changed |= always.len() != before;
+                } else {
+                    reached.insert(effect.clone(), answered);
+                    changed = true;
                 }
             }
             summaries.walked[key] = reached;
