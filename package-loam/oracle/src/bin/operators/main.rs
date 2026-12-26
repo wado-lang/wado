@@ -26,7 +26,9 @@
 mod algebra;
 mod attention;
 mod contrib;
+mod contrib_attention;
 mod contrib_quantization;
+mod fused_activation;
 mod gate;
 mod image;
 mod indexing;
@@ -470,6 +472,34 @@ fn over_halves(c: Spec, floats: &[&str]) -> Spec {
             ..Oracle::default()
         }),
         ..c
+    }
+}
+
+/// The case `c`, over halves where `half`, as `over_halves` makes it, which
+/// onnxruntime runs by the `nodes` of the operator's definition. They read each
+/// operand `A` in f32 as `WA`, and write `M`, which is rounded once.
+fn defined(c: Spec, half: bool, inits: &[(&str, T)], nodes: &[Node]) -> Spec {
+    let names: Vec<String> = c.inputs.iter().map(|(n, _)| n.clone()).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut all = Vec::new();
+    for n in &names {
+        let element = if half { FLOAT16 } else { FLOAT };
+        let [held, wide] = ["H", "W"].map(|step| format!("{step}{n}"));
+        all.push(node("Cast", &[n], &[&held], &[to(element)]));
+        all.push(node("Cast", &[&held], &[&wide], &[to(FLOAT)]));
+    }
+    all.extend_from_slice(nodes);
+    let out = if half { FLOAT16 } else { FLOAT };
+    all.push(node("Cast", &["M"], &["Y"], &[to(out)]));
+    let case = if half { over_halves(c, &names) } else { c };
+    Spec {
+        oracle: Some(Oracle {
+            inits: Some(named(inits)),
+            nodes: Some(all),
+            out: Some(out),
+            ..Oracle::default()
+        }),
+        ..case
     }
 }
 
@@ -1462,12 +1492,16 @@ fn families() -> Vec<Family> {
             arithmetic(&mut add);
             activations(&mut add);
         }),
-        Family::new("attention", |mut add| attention::cases(&mut add)),
-        Family::new("contrib", |mut add| {
-            contrib::cases(&mut add);
-            gate::cases(&mut add);
+        Family::new("attention", |mut add| {
+            attention::cases(&mut add);
+            contrib_attention::cases(&mut add);
         }),
+        Family::new("contrib", |mut add| contrib::cases(&mut add)),
         Family::new("core", |mut add| core(&mut add)),
+        Family::new("gate", |mut add| {
+            gate::cases(&mut add);
+            fused_activation::cases(&mut add);
+        }),
         Family::new("image", |mut add| {
             image::cases(&mut add);
             region::cases(&mut add);

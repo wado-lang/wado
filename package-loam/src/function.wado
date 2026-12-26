@@ -6,8 +6,14 @@ use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
-use { det, einsum, grouped_mat_mul, pair_distances } from "./function/algebra.wado";
-use { attention, contrib_rotary_embedding, rotary_embedding } from "./function/attention.wado";
+use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
+use { attention } from "./function/attention.wado";
+use {
+    decoder_attention,
+    multi_head_attention,
+    projected_attention,
+    quantized_attention,
+} from "./function/contrib_attention.wado";
 use {
     activation,
     bit_shift,
@@ -25,9 +31,20 @@ use {
 } from "./function/elementwise.wado";
 use { fused_conv, fused_gemm, fused_mat_mul } from "./function/fused.wado";
 use {
+    bias_add,
+    bias_softmax,
+    bias_split_gelu,
+    contrib_swiglu,
+    fused_dropout,
+    gemm_fast_gelu,
+    router_gate_up_proj,
+} from "./function/fused_activation.wado";
+use {
+    attention_residual,
     branchwise_rms_norm,
     engram_gate,
     gated_add,
+    gated_relative_position_bias,
     gated_rms_norm,
     hyper_connection_post_mix,
     hyper_connection_pre_mix,
@@ -70,6 +87,8 @@ use {
 use { likelihood_loss } from "./function/loss.wado";
 use {
     batch_normalization,
+    contrib_group_norm,
+    embed_layer_normalization,
     group_normalization,
     instance_normalization,
     layer_normalization,
@@ -102,17 +121,26 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
+use {
+    contrib_rotary_embedding,
+    gemma_rotary_embedding,
+    multimodal_rotary_embedding,
+    rotary_embedding,
+} from "./function/rotary.wado";
 use { cosine_window, dft, mel_weight_matrix, stft } from "./function/signal.wado";
 use {
     average_pool,
     causal_conv_with_state,
     col2im,
+    contrib_causal_conv_with_state,
     conv_transpose,
     conv_transpose_with_dynamic_pads,
     deform_conv,
     lp_pool,
+    masked_max_pool,
     max_unpool,
     nhwc_max_pool,
+    word_conv_embedding,
 } from "./function/window.wado";
 use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
@@ -359,6 +387,38 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftHyperConnectionPreMix, needed: 2, stretched: [], write: hyper_connection_pre_mix },
     Function { op: _::ComMicrosoftHyperConnectionPostMix, needed: 3, stretched: [], write: hyper_connection_post_mix },
     Function { op: _::ComMicrosoftRotaryEmbedding, needed: 4, stretched: [], write: contrib_rotary_embedding },
+    Function { op: _::ComMicrosoftMRotaryEmbedding, needed: 4, stretched: [], write: multimodal_rotary_embedding },
+    Function {
+        op: _::ComMicrosoftCausalConvWithState,
+        needed: 2,
+        stretched: [],
+        write: contrib_causal_conv_with_state,
+    },
+    Function { op: _::ComMicrosoftAttention, needed: 2, stretched: [], write: projected_attention },
+    Function { op: _::ComMicrosoftDecoderMaskedSelfAttention, needed: 3, stretched: [], write: projected_attention },
+    Function { op: _::ComMicrosoftQAttention, needed: 5, stretched: [], write: quantized_attention },
+    Function { op: _::ComMicrosoftMultiHeadAttention, needed: 1, stretched: [], write: multi_head_attention },
+    Function { op: _::ComMicrosoftDecoderMaskedMultiHeadAttention, needed: 1, stretched: [], write: decoder_attention },
+    // Its second operand is optional, and a source follows it.
+    Function { op: _::ComMicrosoftAttentionResidual, needed: 1, stretched: [], write: attention_residual },
+    Function { op: _::ComMicrosoftBiasAdd, needed: 3, stretched: [], write: bias_add },
+    Function { op: _::ComMicrosoftBiasDropout, needed: 2, stretched: [], write: fused_dropout },
+    Function { op: _::ComMicrosoftBitmaskBiasDropout, needed: 2, stretched: [], write: fused_dropout },
+    Function { op: _::ComMicrosoftBitmaskDropout, needed: 1, stretched: [], write: fused_dropout },
+    Function { op: _::ComMicrosoftBiasSoftmax, needed: 2, stretched: [], write: bias_softmax },
+    Function { op: _::ComMicrosoftBiasSplitGelu, needed: 2, stretched: [], write: bias_split_gelu },
+    Function { op: _::ComMicrosoftGemmFastGelu, needed: 2, stretched: [], write: gemm_fast_gelu },
+    Function { op: _::ComMicrosoftSwiGLU, needed: 1, stretched: [], write: contrib_swiglu },
+    Function { op: _::ComMicrosoftRouterGateUpProj, needed: 2, stretched: [], write: router_gate_up_proj },
+    Function { op: _::ComMicrosoftGroupNorm, needed: 3, stretched: [], write: contrib_group_norm },
+    Function { op: _::ComMicrosoftSkipGroupNorm, needed: 4, stretched: [], write: contrib_group_norm },
+    Function { op: _::ComMicrosoftGemmaRotaryEmbedding, needed: 5, stretched: [], write: gemma_rotary_embedding },
+    Function {
+        op: _::ComMicrosoftGatedRelativePositionBias,
+        needed: 6,
+        stretched: [],
+        write: gated_relative_position_bias,
+    },
     Function { op: _::ComMicrosoftExpandDims, needed: 2, stretched: [], write: expand_dims },
     Function { op: _::ComMicrosoftRange, needed: 2, stretched: [], write: number_range },
     Function { op: _::ComMicrosoftUnfoldTensor, needed: 1, stretched: [], write: unfold_tensor },
@@ -374,6 +434,11 @@ global FUNCTIONS: List<Function> = [
         stretched: [],
         write: conv_transpose_with_dynamic_pads,
     },
+    Function { op: _::ComMicrosoftInverse, needed: 1, stretched: [], write: inverse },
+    Function { op: _::ComMicrosoftMaxpoolWithMask, needed: 2, stretched: [], write: masked_max_pool },
+    Function { op: _::ComMicrosoftWordConvEmbedding, needed: 4, stretched: [], write: word_conv_embedding },
+    // The operand after its first is optional, and the body checks the rest.
+    Function { op: _::ComMicrosoftEmbedLayerNormalization, needed: 1, stretched: [], write: embed_layer_normalization },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

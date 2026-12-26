@@ -339,6 +339,16 @@ fn forms_of(text: &String, out: &mut List<Form>) {
 global DEFAULTS: List<[String, String, String]> = [
     // "If set, input B is already prepacked ... 0 (default): not prepacked."
     ["com.microsoft.MatMulNBits", "weight_prepacked", "0"],
+    // "One of: 'silu', 'swish', 'none'. Default is 'none'."
+    ["com.microsoft.CausalConvWithState", "activation", "none"],
+    // "When 0 (default) the state tensors have no window axis"
+    ["com.microsoft.CausalConvWithState", "state_window", "0"],
+    // "0 (default) for Sectioned/Chunked layout"
+    ["com.microsoft.MRotaryEmbedding", "mrope_layout", "0"],
+    // "whether the attention mixes the RMS-normalized sources (non-zero, the
+    // default)", and "When 0 (the default), query holds query vectors".
+    ["com.microsoft.AttentionResidual", "normalize_values", "1"],
+    ["com.microsoft.AttentionResidual", "static_weights", "0"],
     // "Activation function to use. ... Default is relu"
     ["com.microsoft.QMoE", "activation_type", "relu"],
     // "Quantization type: 'int' for integer quantization (default), ..."
@@ -347,8 +357,26 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.QMoE", "swiglu_limit_after_activation", "0"],
     // "It is infinite when limit is not provided."
     ["com.microsoft.QMoE", "swiglu_limit", "inf"],
+    // "1 if the input and output are in the NHWC layout ... Defaults to 1."
+    ["com.microsoft.GroupNorm", "channels_last", "1"],
+    ["com.microsoft.SkipGroupNorm", "channels_last", "1"],
+    // "With `up` supplied and the default `limit` and `activation_beta`, it
+    // equals the ONNX SwiGLU operator", which neither clamps nor adds, and
+    // rounds once. `RouterGateUpProj` "equals MatMul + Split + SwiGLU", and
+    // "Only 'swiglu' is defined" of its activations.
+    ["com.microsoft.SwiGLU", "limit", "0"],
+    ["com.microsoft.SwiGLU", "activation_beta", "0"],
+    ["com.microsoft.SwiGLU", "round_activation", "0"],
+    ["com.microsoft.RouterGateUpProj", "limit", "0"],
+    ["com.microsoft.RouterGateUpProj", "activation_beta", "0"],
+    ["com.microsoft.RouterGateUpProj", "activation", "swiglu"],
     // Unstated: the features these switch on are off where they are absent,
     // as every case leaving them absent runs.
+    ["com.microsoft.Attention", "past_present_share_buffer", "0"],
+    ["com.microsoft.DecoderMaskedMultiHeadAttention", "output_qk", "0"],
+    ["com.microsoft.DecoderMaskedMultiHeadAttention", "past_present_share_buffer", "0"],
+    ["com.microsoft.DecoderMaskedSelfAttention", "past_present_share_buffer", "0"],
+    ["com.microsoft.QAttention", "past_present_share_buffer", "0"],
     ["com.microsoft.GroupQueryAttention", "smooth_softmax", "0"],
     ["com.microsoft.QMoE", "use_sparse_mixer", "0"],
     ["com.microsoft.QMoE", "weights_prepacked", "0"],
@@ -402,6 +430,9 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.GridSample", "align_corners", "0"],
     ["com.microsoft.ConvTransposeWithDynamicPads", "auto_pad", "NOTSET"],
     ["com.microsoft.ConvTransposeWithDynamicPads", "group", "1"],
+    // Unstated: `EmbedLayerNormDefaultEpsilon` and `MaskedPool` show these.
+    ["com.microsoft.EmbedLayerNormalization", "epsilon", "1e-12"],
+    ["com.microsoft.MaxpoolWithMask", "auto_pad", "NOTSET"],
     // Stated in words no heading repeats: "bilinear (default)", "`zeros`
     // (default)", "`constant`(default)" and "Default is 'bilinear'".
     ["com.microsoft.GridSample", "mode", "bilinear"],

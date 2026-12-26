@@ -2112,6 +2112,8 @@ pub mod lint {
     pub const UNUSED_IMPORTS: &str = "unused_imports";
     /// A variable or parameter nothing reads.
     pub const UNUSED_VARIABLES: &str = "unused_variables";
+    /// A discarded value of a type declared `#[must_use]`.
+    pub const UNUSED_MUST_USE: &str = "unused_must_use";
     /// A trait head that says nothing about what its impls may do.
     pub const UNDECIDED_EFFECTS: &str = "undecided_effects";
     /// An `#[ambient]` outside the standard library.

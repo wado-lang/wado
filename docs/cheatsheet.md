@@ -1831,8 +1831,8 @@ leaves code no test can reach out of the report.
 Discovery walks the current directory for every `*.wado` file, skipping what
 git ignores, submodules, dot-prefixed entries, and nested `wado.toml`
 boundaries (each sub-package is run in its own context). Add
-`[test].exclude = ["..."]` to `wado.toml` to skip extra paths. Files without
-`test` blocks are still parsed and compiled.
+`[test].exclude = ["..."]` to `wado.toml` to skip extra paths. A file without
+`test` blocks still compiles, on its own or with a file that imports it.
 
 `--filter <pattern>` is a [path pattern](./spec-path-patterns.md),
 not a regex: `*` stays inside one path component and `**` spans any number. To
@@ -2086,7 +2086,8 @@ an integer. A repeated key on the wire takes the last pair's value.
 ```wado
 use { HashMap, HashSet } from "core:collections";
 
-let mut map = HashMap::<String, i32>::new();
+let mut map = HashMap::<String, i32>::new();   // or with_capacity(n)
+map.reserve(100);             // room for 100 more entries
 map["key"] = 42;              // index assignment
 let v = map["key"];           // index access (panics if absent)
 let opt = map.get("key");     // fallible access -> Option<V>

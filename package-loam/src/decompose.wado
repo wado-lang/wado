@@ -560,16 +560,11 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
     if window == 0 || window > i32::MAX as i64 {
         return Result::Err(refusal(node, `local_window_size ${window} is no window`));
     }
-    // An absent scale, or 0, asks for 1/√head.
-    let scale = match node.attr("scale") {
-        Some(a) => attr_read(node, a.float())?,
-        null => 0.0,
-    };
     let options = AttentionOptions {
         heads: heads as i32,
         kv_heads: kv_heads as i32,
         width,
-        scale: if scale == 0.0 { null } else { Option::Some(scale) },
+        scale: attr_read(node, node.asked_scale())?,
         softcap: float_attr(node, "softcap")?,
         window: i32::max(window as i32, -1),
         causal,

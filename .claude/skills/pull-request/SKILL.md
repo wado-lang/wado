@@ -43,8 +43,9 @@ inside it.
 
 ## Title
 
-A short summary of the value the branch creates, not of what was edited. A
-reader scanning a list of PRs is deciding whether to care.
+A short summary of the value the branch creates, not of what was edited or how
+it works. A reader scanning a list of PRs is deciding whether to care. A gain
+that was measured is stated with its size.
 
 `<type>(<scope>): <the value>`
 
@@ -63,16 +64,16 @@ to the description.
 
 ## Description
 
-Open with the outcome, in a paragraph a reader can stop after: what holds once
-this is merged, and what it is worth. Mechanism comes after, under headings.
+Write about the value the branch creates, and nothing about the trial and error
+of the session that made it.
 
-The description is a doc, so it states what the merged tree is, not how the
-branch got there; the commit history holds that. A count given as a delta is
-such history too. Read each sentence back and ask whether it works for someone
-who sees only the merged tree. If it needs the old state, cut it.
+Open with that value, in a paragraph a reader can stop after: what is better
+once this is merged, and by how much. `main` before and after the branch is what
+shows it, so compare the two. Mechanism comes after, under headings.
 
-The opening paragraph is the hardest place to hold that line: a speedup is worth
-stating, the struggle to find it is not.
+What the session tried, dropped, got wrong or changed in review is not in the
+branch's value, and the commit history holds it. Cut each sentence that only
+someone who followed the session would miss.
 
 If the branch obviously closes a known issue, add a closing keyword
 (`Closes #N`). Do not go looking for one to attach.
@@ -84,9 +85,18 @@ written. The GitHub MCP server drops them and HTML-escapes quotes in the text it
 reads back. Check `gh pr view <N>` before believing the description is broken,
 and never rewrite prose to work around it.
 
-Cut the draft before posting. A first draft follows the shape of the work: a
-heading for each thing that happened, at the length it took to do. Read it back
-and cut every sentence a reader would skip.
+## Review the draft
+
+A first draft follows the shape of the work: a heading for each thing that
+happened, at the length it took to do. Write the draft to a file, and open or
+edit nothing until this review is posted in the chat:
+
+1. The title alone, and what a reader who knows nothing of the branch learns
+   from it: what gets better, for whom, and by how much. If the answer needs
+   the description or the diff, rewrite the title and answer again.
+2. The same for the description's first sentence.
+3. The sentences cut because they tell the session's story, or because a reader
+   would skip them.
 
 ## Just before opening
 

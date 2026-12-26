@@ -546,6 +546,16 @@ impl Node {
         return self.attr_at(name, null)?.float();
     }
 
+    /// The `scale` an operator of `com.microsoft` is given, of which onnxruntime
+    /// reads 0 as none.
+    pub fn asked_scale(&self) -> Result<Option<f32>, AttrError> {
+        if self.attr("scale") matches { null } {
+            return Result::Ok(null);
+        }
+        let scale = self.float_attr("scale")?;
+        return Result::Ok(if scale == 0.0 { null } else { Option::Some(scale) });
+    }
+
     /// `int_attr` for a string attribute.
     pub fn string_attr(&self, name: String) -> Result<String, AttrError> {
         return self.attr_at(name, null)?.string();

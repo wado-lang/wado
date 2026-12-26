@@ -2352,18 +2352,18 @@ impl OperatorCase for DynamicPadsCase {
     }
 }
 
-use ScaledSiLUGraph from "../ScaledSiLU.onnx"
+use MaskedPoolGraph from "../MaskedPool.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct ScaledSiLUCase {
+pub struct MaskedPoolCase {
 }
 
-impl OperatorCase for ScaledSiLUCase {
+impl OperatorCase for MaskedPoolCase {
     fn oracle() -> String {
-        return #include_str("../ScaledSiLU.txt");
+        return #include_str("../MaskedPool.txt");
     }
 
     fn exact() -> bool {
@@ -2371,29 +2371,29 @@ impl OperatorCase for ScaledSiLUCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScaledSiLUGraph::Model::new(ScaledSiLUGraph::Params::embedded(backend));
-        return Computed::floats(ScaledSiLUGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = MaskedPoolGraph::Model::new(MaskedPoolGraph::Params::embedded(backend));
+        return Computed::floats(MaskedPoolGraph::compute(backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScaledSiLUGraph::Params::embedded(cpu);
-        let output = ScaledSiLUGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = MaskedPoolGraph::Params::embedded(cpu);
+        let output = MaskedPoolGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
 
-use ScaledSiLUDefaultAlphaGraph from "../ScaledSiLUDefaultAlpha.onnx"
+use MaskedPoolMaskedGraph from "../MaskedPoolMasked.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct ScaledSiLUDefaultAlphaCase {
+pub struct MaskedPoolMaskedCase {
 }
 
-impl OperatorCase for ScaledSiLUDefaultAlphaCase {
+impl OperatorCase for MaskedPoolMaskedCase {
     fn oracle() -> String {
-        return #include_str("../ScaledSiLUDefaultAlpha.txt");
+        return #include_str("../MaskedPoolMasked.txt");
     }
 
     fn exact() -> bool {
@@ -2401,29 +2401,29 @@ impl OperatorCase for ScaledSiLUDefaultAlphaCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScaledSiLUDefaultAlphaGraph::Model::new(ScaledSiLUDefaultAlphaGraph::Params::embedded(backend));
-        return Computed::floats(ScaledSiLUDefaultAlphaGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = MaskedPoolMaskedGraph::Model::new(MaskedPoolMaskedGraph::Params::embedded(backend));
+        return Computed::floats(MaskedPoolMaskedGraph::compute(backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScaledSiLUDefaultAlphaGraph::Params::embedded(cpu);
-        let output = ScaledSiLUDefaultAlphaGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = MaskedPoolMaskedGraph::Params::embedded(cpu);
+        let output = MaskedPoolMaskedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
 
-use ScaledSiLUGivenGraph from "../ScaledSiLUGiven.onnx"
+use MaskedPoolGapsGraph from "../MaskedPoolGaps.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct ScaledSiLUGivenCase {
+pub struct MaskedPoolGapsCase {
 }
 
-impl OperatorCase for ScaledSiLUGivenCase {
+impl OperatorCase for MaskedPoolGapsCase {
     fn oracle() -> String {
-        return #include_str("../ScaledSiLUGiven.txt");
+        return #include_str("../MaskedPoolGaps.txt");
     }
 
     fn exact() -> bool {
@@ -2431,36 +2431,29 @@ impl OperatorCase for ScaledSiLUGivenCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScaledSiLUGivenGraph::Model::new(ScaledSiLUGivenGraph::Params::embedded(backend));
-        return Computed::floats(
-            ScaledSiLUGivenGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-        );
+        let mut model = MaskedPoolGapsGraph::Model::new(MaskedPoolGapsGraph::Params::embedded(backend));
+        return Computed::floats(MaskedPoolGapsGraph::compute(backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScaledSiLUGivenGraph::Params::embedded(cpu);
-        let output = ScaledSiLUGivenGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let params = MaskedPoolGapsGraph::Params::embedded(cpu);
+        let output = MaskedPoolGapsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
 
-use ScaledSiLUHalfGraph from "../ScaledSiLUHalf.onnx"
+use MaskedPoolPaddedGraph from "../MaskedPoolPadded.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct ScaledSiLUHalfCase {
+pub struct MaskedPoolPaddedCase {
 }
 
-impl OperatorCase for ScaledSiLUHalfCase {
+impl OperatorCase for MaskedPoolPaddedCase {
     fn oracle() -> String {
-        return #include_str("../ScaledSiLUHalf.txt");
+        return #include_str("../MaskedPoolPadded.txt");
     }
 
     fn exact() -> bool {
@@ -2468,34 +2461,29 @@ impl OperatorCase for ScaledSiLUHalfCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScaledSiLUHalfGraph::Model::new(ScaledSiLUHalfGraph::Params::embedded(backend));
-        return Computed::floats(ScaledSiLUHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        let mut model = MaskedPoolPaddedGraph::Model::new(MaskedPoolPaddedGraph::Params::embedded(backend));
+        return Computed::floats(MaskedPoolPaddedGraph::compute(backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScaledSiLUHalfGraph::Params::embedded(cpu);
-        let output = ScaledSiLUHalfGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let params = MaskedPoolPaddedGraph::Params::embedded(cpu);
+        let output = MaskedPoolPaddedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
 
-use GatedAddGraph from "../GatedAdd.onnx"
+use WordConvGraph from "../WordConv.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct GatedAddCase {
+pub struct WordConvCase {
 }
 
-impl OperatorCase for GatedAddCase {
+impl OperatorCase for WordConvCase {
     fn oracle() -> String {
-        return #include_str("../GatedAdd.txt");
+        return #include_str("../WordConv.txt");
     }
 
     fn exact() -> bool {
@@ -2503,8 +2491,8 @@ impl OperatorCase for GatedAddCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedAddGraph::Model::new(GatedAddGraph::Params::embedded(backend));
-        return Computed::floats(GatedAddGraph::compute(
+        let mut model = WordConvGraph::Model::new(WordConvGraph::Params::embedded(backend));
+        return Computed::floats(WordConvGraph::compute(
             backend,
             &inputs.floats(0),
             &inputs.floats(1),
@@ -2514,8 +2502,8 @@ impl OperatorCase for GatedAddCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatedAddGraph::Params::embedded(cpu);
-        let output = GatedAddGraph::build(
+        let params = WordConvGraph::Params::embedded(cpu);
+        let output = WordConvGraph::build(
             cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
@@ -2526,18 +2514,18 @@ impl OperatorCase for GatedAddCase {
     }
 }
 
-use GatedAddHalfGraph from "../GatedAddHalf.onnx"
+use WordConvShortGraph from "../WordConvShort.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct GatedAddHalfCase {
+pub struct WordConvShortCase {
 }
 
-impl OperatorCase for GatedAddHalfCase {
+impl OperatorCase for WordConvShortCase {
     fn oracle() -> String {
-        return #include_str("../GatedAddHalf.txt");
+        return #include_str("../WordConvShort.txt");
     }
 
     fn exact() -> bool {
@@ -2545,8 +2533,8 @@ impl OperatorCase for GatedAddHalfCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedAddHalfGraph::Model::new(GatedAddHalfGraph::Params::embedded(backend));
-        return Computed::floats(GatedAddHalfGraph::compute(
+        let mut model = WordConvShortGraph::Model::new(WordConvShortGraph::Params::embedded(backend));
+        return Computed::floats(WordConvShortGraph::compute(
             backend,
             &inputs.floats(0),
             &inputs.floats(1),
@@ -2556,8 +2544,8 @@ impl OperatorCase for GatedAddHalfCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatedAddHalfGraph::Params::embedded(cpu);
-        let output = GatedAddHalfGraph::build(
+        let params = WordConvShortGraph::Params::embedded(cpu);
+        let output = WordConvShortGraph::build(
             cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
@@ -2568,18 +2556,18 @@ impl OperatorCase for GatedAddHalfCase {
     }
 }
 
-use GatedAddProjectedGraph from "../GatedAddProjected.onnx"
+use WordConvGapGraph from "../WordConvGap.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct GatedAddProjectedCase {
+pub struct WordConvGapCase {
 }
 
-impl OperatorCase for GatedAddProjectedCase {
+impl OperatorCase for WordConvGapCase {
     fn oracle() -> String {
-        return #include_str("../GatedAddProjected.txt");
+        return #include_str("../WordConvGap.txt");
     }
 
     fn exact() -> bool {
@@ -2587,313 +2575,325 @@ impl OperatorCase for GatedAddProjectedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedAddProjectedGraph::Model::new(GatedAddProjectedGraph::Params::embedded(backend));
-        return Computed::floats(GatedAddProjectedGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatedAddProjectedGraph::Params::embedded(cpu);
-        let output = GatedAddProjectedGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use LinearAttentionGateGraph from "../LinearAttentionGate.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct LinearAttentionGateCase {
-}
-
-impl OperatorCase for LinearAttentionGateCase {
-    fn oracle() -> String {
-        return #include_str("../LinearAttentionGate.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LinearAttentionGateGraph::Model::new(LinearAttentionGateGraph::Params::embedded(backend));
-        return Computed::floats(LinearAttentionGateGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = LinearAttentionGateGraph::Params::embedded(cpu);
-        let output = LinearAttentionGateGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use LinearAttentionGateBetaGraph from "../LinearAttentionGateBeta.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct LinearAttentionGateBetaCase {
-}
-
-impl OperatorCase for LinearAttentionGateBetaCase {
-    fn oracle() -> String {
-        return #include_str("../LinearAttentionGateBeta.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LinearAttentionGateBetaGraph::Model::new(
-            LinearAttentionGateBetaGraph::Params::embedded(backend),
-        );
-        return Computed::floats(LinearAttentionGateBetaGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = LinearAttentionGateBetaGraph::Params::embedded(cpu);
-        let output = LinearAttentionGateBetaGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use LinearAttentionGateHalfGraph from "../LinearAttentionGateHalf.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct LinearAttentionGateHalfCase {
-}
-
-impl OperatorCase for LinearAttentionGateHalfCase {
-    fn oracle() -> String {
-        return #include_str("../LinearAttentionGateHalf.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LinearAttentionGateHalfGraph::Model::new(
-            LinearAttentionGateHalfGraph::Params::embedded(backend),
-        );
-        return Computed::floats(LinearAttentionGateHalfGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = LinearAttentionGateHalfGraph::Params::embedded(cpu);
-        let output = LinearAttentionGateHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use BranchwiseRMSNormDefaultGraph from "../BranchwiseRMSNormDefault.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct BranchwiseRMSNormDefaultCase {
-}
-
-impl OperatorCase for BranchwiseRMSNormDefaultCase {
-    fn oracle() -> String {
-        return #include_str("../BranchwiseRMSNormDefault.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BranchwiseRMSNormDefaultGraph::Model::new(BranchwiseRMSNormDefaultGraph::Params::embedded(
-            backend,
-        ));
-        return Computed::floats(BranchwiseRMSNormDefaultGraph::compute(backend, &inputs.floats(0), &mut model));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = BranchwiseRMSNormDefaultGraph::Params::embedded(cpu);
-        let output = BranchwiseRMSNormDefaultGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use BranchwiseRMSNormGraph from "../BranchwiseRMSNorm.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct BranchwiseRMSNormCase {
-}
-
-impl OperatorCase for BranchwiseRMSNormCase {
-    fn oracle() -> String {
-        return #include_str("../BranchwiseRMSNorm.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BranchwiseRMSNormGraph::Model::new(BranchwiseRMSNormGraph::Params::embedded(backend));
-        return Computed::floats(BranchwiseRMSNormGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = BranchwiseRMSNormGraph::Params::embedded(cpu);
-        let output = BranchwiseRMSNormGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use BranchwiseRMSNormByBranchGraph from "../BranchwiseRMSNormByBranch.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct BranchwiseRMSNormByBranchCase {
-}
-
-impl OperatorCase for BranchwiseRMSNormByBranchCase {
-    fn oracle() -> String {
-        return #include_str("../BranchwiseRMSNormByBranch.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BranchwiseRMSNormByBranchGraph::Model::new(BranchwiseRMSNormByBranchGraph::Params::embedded(
-            backend,
-        ));
-        return Computed::floats(BranchwiseRMSNormByBranchGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = BranchwiseRMSNormByBranchGraph::Params::embedded(cpu);
-        let output = BranchwiseRMSNormByBranchGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use BranchwiseRMSNormFlatByBranchGraph from "../BranchwiseRMSNormFlatByBranch.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct BranchwiseRMSNormFlatByBranchCase {
-}
-
-impl OperatorCase for BranchwiseRMSNormFlatByBranchCase {
-    fn oracle() -> String {
-        return #include_str("../BranchwiseRMSNormFlatByBranch.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BranchwiseRMSNormFlatByBranchGraph::Model::new(
-            BranchwiseRMSNormFlatByBranchGraph::Params::embedded(backend),
-        );
-        return Computed::floats(BranchwiseRMSNormFlatByBranchGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
+        let mut model = WordConvGapGraph::Model::new(WordConvGapGraph::Params::embedded(backend));
+        return Computed::floats(WordConvGapGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
         ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = BranchwiseRMSNormFlatByBranchGraph::Params::embedded(cpu);
-        let output = BranchwiseRMSNormFlatByBranchGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = WordConvGapGraph::Params::embedded(cpu);
+        let output = WordConvGapGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use InverseGraph from "../Inverse.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct InverseCase {
+}
+
+impl OperatorCase for InverseCase {
+    fn oracle() -> String {
+        return #include_str("../Inverse.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = InverseGraph::Model::new(InverseGraph::Params::embedded(backend));
+        return Computed::floats(InverseGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = InverseGraph::Params::embedded(cpu);
+        let output = InverseGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use InverseBatchGraph from "../InverseBatch.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct InverseBatchCase {
+}
+
+impl OperatorCase for InverseBatchCase {
+    fn oracle() -> String {
+        return #include_str("../InverseBatch.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = InverseBatchGraph::Model::new(InverseBatchGraph::Params::embedded(backend));
+        return Computed::floats(InverseBatchGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = InverseBatchGraph::Params::embedded(cpu);
+        let output = InverseBatchGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use InverseOfOneGraph from "../InverseOfOne.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct InverseOfOneCase {
+}
+
+impl OperatorCase for InverseOfOneCase {
+    fn oracle() -> String {
+        return #include_str("../InverseOfOne.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = InverseOfOneGraph::Model::new(InverseOfOneGraph::Params::embedded(backend));
+        return Computed::floats(InverseOfOneGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = InverseOfOneGraph::Params::embedded(cpu);
+        let output = InverseOfOneGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use EmbedLayerNormGraph from "../EmbedLayerNorm.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EmbedLayerNormCase {
+}
+
+impl OperatorCase for EmbedLayerNormCase {
+    fn oracle() -> String {
+        return #include_str("../EmbedLayerNorm.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EmbedLayerNormGraph::Model::new(EmbedLayerNormGraph::Params::embedded(backend));
+        return Computed::floats(EmbedLayerNormGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EmbedLayerNormGraph::Params::embedded(cpu);
+        let output = EmbedLayerNormGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use EmbedLayerNormAllGraph from "../EmbedLayerNormAll.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EmbedLayerNormAllCase {
+}
+
+impl OperatorCase for EmbedLayerNormAllCase {
+    fn oracle() -> String {
+        return #include_str("../EmbedLayerNormAll.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EmbedLayerNormAllGraph::Model::new(EmbedLayerNormAllGraph::Params::embedded(backend));
+        return Computed::floats(EmbedLayerNormAllGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EmbedLayerNormAllGraph::Params::embedded(cpu);
+        let output = EmbedLayerNormAllGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use EmbedLayerNormSumGraph from "../EmbedLayerNormSum.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EmbedLayerNormSumCase {
+}
+
+impl OperatorCase for EmbedLayerNormSumCase {
+    fn oracle() -> String {
+        return #include_str("../EmbedLayerNormSum.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EmbedLayerNormSumGraph::Model::new(EmbedLayerNormSumGraph::Params::embedded(backend));
+        return Computed::floats(EmbedLayerNormSumGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EmbedLayerNormSumGraph::Params::embedded(cpu);
+        let output = EmbedLayerNormSumGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use EmbedLayerNormMaskGraph from "../EmbedLayerNormMask.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EmbedLayerNormMaskCase {
+}
+
+impl OperatorCase for EmbedLayerNormMaskCase {
+    fn oracle() -> String {
+        return #include_str("../EmbedLayerNormMask.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EmbedLayerNormMaskGraph::Model::new(EmbedLayerNormMaskGraph::Params::embedded(backend));
+        return Computed::floats(EmbedLayerNormMaskGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EmbedLayerNormMaskGraph::Params::embedded(cpu);
+        let output = EmbedLayerNormMaskGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use EmbedLayerNormNoMaskGraph from "../EmbedLayerNormNoMask.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EmbedLayerNormNoMaskCase {
+}
+
+impl OperatorCase for EmbedLayerNormNoMaskCase {
+    fn oracle() -> String {
+        return #include_str("../EmbedLayerNormNoMask.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EmbedLayerNormNoMaskGraph::Model::new(EmbedLayerNormNoMaskGraph::Params::embedded(backend));
+        return Computed::floats(EmbedLayerNormNoMaskGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EmbedLayerNormNoMaskGraph::Params::embedded(cpu);
+        let output = EmbedLayerNormNoMaskGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
 
-use BranchwiseRMSNormByElementGraph from "../BranchwiseRMSNormByElement.onnx"
+use EmbedLayerNormHalfGraph from "../EmbedLayerNormHalf.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct BranchwiseRMSNormByElementCase {
+pub struct EmbedLayerNormHalfCase {
 }
 
-impl OperatorCase for BranchwiseRMSNormByElementCase {
+impl OperatorCase for EmbedLayerNormHalfCase {
     fn oracle() -> String {
-        return #include_str("../BranchwiseRMSNormByElement.txt");
+        return #include_str("../EmbedLayerNormHalf.txt");
     }
 
     fn exact() -> bool {
@@ -2901,10 +2901,52 @@ impl OperatorCase for BranchwiseRMSNormByElementCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BranchwiseRMSNormByElementGraph::Model::new(BranchwiseRMSNormByElementGraph::Params::embedded(
+        let mut model = EmbedLayerNormHalfGraph::Model::new(EmbedLayerNormHalfGraph::Params::embedded(backend));
+        return Computed::floats(EmbedLayerNormHalfGraph::compute(
             backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
         ));
-        return Computed::floats(BranchwiseRMSNormByElementGraph::compute(
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EmbedLayerNormHalfGraph::Params::embedded(cpu);
+        let output = EmbedLayerNormHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use EmbedLayerNormDefaultEpsilonGraph from "../EmbedLayerNormDefaultEpsilon.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EmbedLayerNormDefaultEpsilonCase {
+}
+
+impl OperatorCase for EmbedLayerNormDefaultEpsilonCase {
+    fn oracle() -> String {
+        return #include_str("../EmbedLayerNormDefaultEpsilon.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EmbedLayerNormDefaultEpsilonGraph::Model::new(
+            EmbedLayerNormDefaultEpsilonGraph::Params::embedded(backend),
+        );
+        return Computed::floats(EmbedLayerNormDefaultEpsilonGraph::compute(
             backend,
             &inputs.floats(0),
             &inputs.floats(1),
@@ -2913,921 +2955,10 @@ impl OperatorCase for BranchwiseRMSNormByElementCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = BranchwiseRMSNormByElementGraph::Params::embedded(cpu);
-        let output = BranchwiseRMSNormByElementGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = EmbedLayerNormDefaultEpsilonGraph::Params::embedded(cpu);
+        let output = EmbedLayerNormDefaultEpsilonGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use BranchwiseRMSNormFlatByElementGraph from "../BranchwiseRMSNormFlatByElement.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct BranchwiseRMSNormFlatByElementCase {
-}
-
-impl OperatorCase for BranchwiseRMSNormFlatByElementCase {
-    fn oracle() -> String {
-        return #include_str("../BranchwiseRMSNormFlatByElement.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BranchwiseRMSNormFlatByElementGraph::Model::new(
-            BranchwiseRMSNormFlatByElementGraph::Params::embedded(backend),
-        );
-        return Computed::floats(BranchwiseRMSNormFlatByElementGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &mut model));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = BranchwiseRMSNormFlatByElementGraph::Params::embedded(cpu);
-        let output = BranchwiseRMSNormFlatByElementGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use BranchwiseRMSNormFlatGraph from "../BranchwiseRMSNormFlat.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct BranchwiseRMSNormFlatCase {
-}
-
-impl OperatorCase for BranchwiseRMSNormFlatCase {
-    fn oracle() -> String {
-        return #include_str("../BranchwiseRMSNormFlat.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BranchwiseRMSNormFlatGraph::Model::new(BranchwiseRMSNormFlatGraph::Params::embedded(backend));
-        return Computed::floats(BranchwiseRMSNormFlatGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = BranchwiseRMSNormFlatGraph::Params::embedded(cpu);
-        let output = BranchwiseRMSNormFlatGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use BranchwiseRMSNormHalfGraph from "../BranchwiseRMSNormHalf.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct BranchwiseRMSNormHalfCase {
-}
-
-impl OperatorCase for BranchwiseRMSNormHalfCase {
-    fn oracle() -> String {
-        return #include_str("../BranchwiseRMSNormHalf.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BranchwiseRMSNormHalfGraph::Model::new(BranchwiseRMSNormHalfGraph::Params::embedded(backend));
-        return Computed::floats(BranchwiseRMSNormHalfGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = BranchwiseRMSNormHalfGraph::Params::embedded(cpu);
-        let output = BranchwiseRMSNormHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use GatedRMSNorm_siluGraph from "../GatedRMSNorm_silu.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct GatedRMSNorm_siluCase {
-}
-
-impl OperatorCase for GatedRMSNorm_siluCase {
-    fn oracle() -> String {
-        return #include_str("../GatedRMSNorm_silu.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedRMSNorm_siluGraph::Model::new(GatedRMSNorm_siluGraph::Params::embedded(backend));
-        return Computed::floats(GatedRMSNorm_siluGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatedRMSNorm_siluGraph::Params::embedded(cpu);
-        let output = GatedRMSNorm_siluGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use GatedRMSNorm_swishGraph from "../GatedRMSNorm_swish.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct GatedRMSNorm_swishCase {
-}
-
-impl OperatorCase for GatedRMSNorm_swishCase {
-    fn oracle() -> String {
-        return #include_str("../GatedRMSNorm_swish.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedRMSNorm_swishGraph::Model::new(GatedRMSNorm_swishGraph::Params::embedded(backend));
-        return Computed::floats(GatedRMSNorm_swishGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatedRMSNorm_swishGraph::Params::embedded(cpu);
-        let output = GatedRMSNorm_swishGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use GatedRMSNorm_sigmoidGraph from "../GatedRMSNorm_sigmoid.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct GatedRMSNorm_sigmoidCase {
-}
-
-impl OperatorCase for GatedRMSNorm_sigmoidCase {
-    fn oracle() -> String {
-        return #include_str("../GatedRMSNorm_sigmoid.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedRMSNorm_sigmoidGraph::Model::new(GatedRMSNorm_sigmoidGraph::Params::embedded(backend));
-        return Computed::floats(GatedRMSNorm_sigmoidGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatedRMSNorm_sigmoidGraph::Params::embedded(cpu);
-        let output = GatedRMSNorm_sigmoidGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use GatedRMSNormDefaultsGraph from "../GatedRMSNormDefaults.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct GatedRMSNormDefaultsCase {
-}
-
-impl OperatorCase for GatedRMSNormDefaultsCase {
-    fn oracle() -> String {
-        return #include_str("../GatedRMSNormDefaults.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedRMSNormDefaultsGraph::Model::new(GatedRMSNormDefaultsGraph::Params::embedded(backend));
-        return Computed::floats(GatedRMSNormDefaultsGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatedRMSNormDefaultsGraph::Params::embedded(cpu);
-        let output = GatedRMSNormDefaultsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use GatedRMSNormHalfGraph from "../GatedRMSNormHalf.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct GatedRMSNormHalfCase {
-}
-
-impl OperatorCase for GatedRMSNormHalfCase {
-    fn oracle() -> String {
-        return #include_str("../GatedRMSNormHalf.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedRMSNormHalfGraph::Model::new(GatedRMSNormHalfGraph::Params::embedded(backend));
-        return Computed::floats(GatedRMSNormHalfGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatedRMSNormHalfGraph::Params::embedded(cpu);
-        let output = GatedRMSNormHalfGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use EngramGateGraph from "../EngramGate.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct EngramGateCase {
-}
-
-impl OperatorCase for EngramGateCase {
-    fn oracle() -> String {
-        return #include_str("../EngramGate.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = EngramGateGraph::Model::new(EngramGateGraph::Params::embedded(backend));
-        return Computed::floats(EngramGateGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
-            2,
-        ), &inputs.floats(3), &inputs.floats(4), &mut model));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = EngramGateGraph::Params::embedded(cpu);
-        let output = EngramGateGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use EngramGateNormedGraph from "../EngramGateNormed.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct EngramGateNormedCase {
-}
-
-impl OperatorCase for EngramGateNormedCase {
-    fn oracle() -> String {
-        return #include_str("../EngramGateNormed.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = EngramGateNormedGraph::Model::new(EngramGateNormedGraph::Params::embedded(backend));
-        return Computed::floats(EngramGateNormedGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = EngramGateNormedGraph::Params::embedded(cpu);
-        let output = EngramGateNormedGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use EngramGateDefaultEpsilonGraph from "../EngramGateDefaultEpsilon.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct EngramGateDefaultEpsilonCase {
-}
-
-impl OperatorCase for EngramGateDefaultEpsilonCase {
-    fn oracle() -> String {
-        return #include_str("../EngramGateDefaultEpsilon.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = EngramGateDefaultEpsilonGraph::Model::new(EngramGateDefaultEpsilonGraph::Params::embedded(
-            backend,
-        ));
-        return Computed::floats(EngramGateDefaultEpsilonGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = EngramGateDefaultEpsilonGraph::Params::embedded(cpu);
-        let output = EngramGateDefaultEpsilonGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use EngramGateHalfGraph from "../EngramGateHalf.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct EngramGateHalfCase {
-}
-
-impl OperatorCase for EngramGateHalfCase {
-    fn oracle() -> String {
-        return #include_str("../EngramGateHalf.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = EngramGateHalfGraph::Model::new(EngramGateHalfGraph::Params::embedded(backend));
-        return Computed::floats(EngramGateHalfGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = EngramGateHalfGraph::Params::embedded(cpu);
-        let output = EngramGateHalfGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PreMixDefaultsGraph from "../PreMixDefaults.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PreMixDefaultsCase {
-}
-
-impl OperatorCase for PreMixDefaultsCase {
-    fn oracle() -> String {
-        return #include_str("../PreMixDefaults.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PreMixDefaultsGraph::Model::new(PreMixDefaultsGraph::Params::embedded(backend));
-        return Computed::floats(PreMixDefaultsGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PreMixDefaultsGraph::Params::embedded(cpu);
-        let output = PreMixDefaultsGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PreMixColumnGraph from "../PreMixColumn.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PreMixColumnCase {
-}
-
-impl OperatorCase for PreMixColumnCase {
-    fn oracle() -> String {
-        return #include_str("../PreMixColumn.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PreMixColumnGraph::Model::new(PreMixColumnGraph::Params::embedded(backend));
-        return Computed::floats(PreMixColumnGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PreMixColumnGraph::Params::embedded(cpu);
-        let output = PreMixColumnGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PreMixByElementGraph from "../PreMixByElement.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PreMixByElementCase {
-}
-
-impl OperatorCase for PreMixByElementCase {
-    fn oracle() -> String {
-        return #include_str("../PreMixByElement.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PreMixByElementGraph::Model::new(PreMixByElementGraph::Params::embedded(backend));
-        return Computed::floats(
-            PreMixByElementGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-        );
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PreMixByElementGraph::Params::embedded(cpu);
-        let output = PreMixByElementGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PreMixFlatGraph from "../PreMixFlat.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PreMixFlatCase {
-}
-
-impl OperatorCase for PreMixFlatCase {
-    fn oracle() -> String {
-        return #include_str("../PreMixFlat.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PreMixFlatGraph::Model::new(PreMixFlatGraph::Params::embedded(backend));
-        return Computed::floats(PreMixFlatGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PreMixFlatGraph::Params::embedded(cpu);
-        let output = PreMixFlatGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PreMixFlatByElementGraph from "../PreMixFlatByElement.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PreMixFlatByElementCase {
-}
-
-impl OperatorCase for PreMixFlatByElementCase {
-    fn oracle() -> String {
-        return #include_str("../PreMixFlatByElement.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PreMixFlatByElementGraph::Model::new(PreMixFlatByElementGraph::Params::embedded(backend));
-        return Computed::floats(PreMixFlatByElementGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PreMixFlatByElementGraph::Params::embedded(cpu);
-        let output = PreMixFlatByElementGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PreMixFlatGroupedGraph from "../PreMixFlatGrouped.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PreMixFlatGroupedCase {
-}
-
-impl OperatorCase for PreMixFlatGroupedCase {
-    fn oracle() -> String {
-        return #include_str("../PreMixFlatGrouped.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PreMixFlatGroupedGraph::Model::new(PreMixFlatGroupedGraph::Params::embedded(backend));
-        return Computed::floats(PreMixFlatGroupedGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PreMixFlatGroupedGraph::Params::embedded(cpu);
-        let output = PreMixFlatGroupedGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PreMixHalfGraph from "../PreMixHalf.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PreMixHalfCase {
-}
-
-impl OperatorCase for PreMixHalfCase {
-    fn oracle() -> String {
-        return #include_str("../PreMixHalf.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PreMixHalfGraph::Model::new(PreMixHalfGraph::Params::embedded(backend));
-        return Computed::floats(PreMixHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PreMixHalfGraph::Params::embedded(cpu);
-        let output = PreMixHalfGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PostMixGraph from "../PostMix.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PostMixCase {
-}
-
-impl OperatorCase for PostMixCase {
-    fn oracle() -> String {
-        return #include_str("../PostMix.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PostMixGraph::Model::new(PostMixGraph::Params::embedded(backend));
-        return Computed::floats(PostMixGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PostMixGraph::Params::embedded(cpu);
-        let output = PostMixGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PostMixColumnGraph from "../PostMixColumn.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PostMixColumnCase {
-}
-
-impl OperatorCase for PostMixColumnCase {
-    fn oracle() -> String {
-        return #include_str("../PostMixColumn.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PostMixColumnGraph::Model::new(PostMixColumnGraph::Params::embedded(backend));
-        return Computed::floats(PostMixColumnGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PostMixColumnGraph::Params::embedded(cpu);
-        let output = PostMixColumnGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PostMixFlatGraph from "../PostMixFlat.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PostMixFlatCase {
-}
-
-impl OperatorCase for PostMixFlatCase {
-    fn oracle() -> String {
-        return #include_str("../PostMixFlat.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PostMixFlatGraph::Model::new(PostMixFlatGraph::Params::embedded(backend));
-        return Computed::floats(PostMixFlatGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
-            2,
-        ), &inputs.floats(3), &mut model));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PostMixFlatGraph::Params::embedded(cpu);
-        let output = PostMixFlatGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &params,
-        );
-        return Computed::floats(cpu.download(&output));
-    }
-}
-
-use PostMixHalfGraph from "../PostMixHalf.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct PostMixHalfCase {
-}
-
-impl OperatorCase for PostMixHalfCase {
-    fn oracle() -> String {
-        return #include_str("../PostMixHalf.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PostMixHalfGraph::Model::new(PostMixHalfGraph::Params::embedded(backend));
-        return Computed::floats(PostMixHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
-            2,
-        ), &inputs.floats(3), &mut model));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PostMixHalfGraph::Params::embedded(cpu);
-        let output = PostMixHalfGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &params,
-        );
         return Computed::floats(cpu.download(&output));
     }
 }

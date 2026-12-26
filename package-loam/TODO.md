@@ -111,12 +111,26 @@ beside the roadmap and holds no item up.
      weights packed in blocks, routed by an unscaled softmax: without another
      activation or routing, separate gate weights or router weights, a sparse
      mixer, a prepacked weight, or a bit width apart for each projection.
+   - `Inverse`, only of matrices whose extent the build knows and is at most 64.
+   - `Attention` and `MultiHeadAttention`, without a buffer the past and the
+     present share, or a mask of `(3 * batch_size + 2)` or of rank 4;
+     `Attention` without `do_rotary`, and `MultiHeadAttention` without a bias
+     beside operands split by heads already. `QAttention`,
+     `DecoderMaskedSelfAttention` and `DecoderMaskedMultiHeadAttention`, which
+     are such attentions, lack the same.
+   - `GatedRelativePositionBias`, without tokens packed by a `token_offset`.
+   - `CausalConvWithState`, only over one axis: without the attributes of its
+     extended path, or more than one state in its window over a sequence whose
+     length only the run knows.
+   - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
+     inference, and the last two without their mask, which packs its bits.
+
+   Of `RelativePositionBias`, the documentation leaves open which bucket a
+   distance falls in, and onnxruntime computes it on CUDA alone, where the
+   oracle does not run.
 
    Finished when the operator tests hold every operator of onnxruntime's
-   `docs/ContribOperators.md` to onnxruntime in each form it documents. The
-   first are the ones onnxruntime's transformer optimizer and its generative
-   models' builder write: `Attention`, `MultiHeadAttention` and
-   `EmbedLayerNormalization`.
+   `docs/ContribOperators.md` to onnxruntime in each form it documents.
 7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and
    `ConstantOfShape` read their bounds or their shape at build time, so one the

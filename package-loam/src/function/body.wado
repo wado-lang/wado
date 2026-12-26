@@ -145,6 +145,16 @@ impl Decomposed {
         return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(&|reason| `${site}: ${reason}`);
     }
 
+    /// The extent of axis `axis` of operand `index`, which the build must know.
+    internal fn known_extent(&self, index: i32, axis: i32) -> Result<i64, String> {
+        return self.extents_of(index)?[axis]
+            .poly()
+            .as_constant()
+            .ok_or(
+                `${self.node.site()}: only the run knows axis ${axis} of ${self.node.inputs[index]}, and the build reads it`,
+            );
+    }
+
     /// The axis attribute `name` gives, of `rank`, a negative one counted from
     /// the end.
     internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
@@ -229,6 +239,11 @@ impl Decomposed {
         return self.noted(name, self.node.float_attr(name));
     }
 
+    /// `Node::asked_scale`.
+    internal fn asked_scale(&mut self) -> Result<Option<f32>, String> {
+        return self.noted("scale", self.node.asked_scale());
+    }
+
     internal fn ints_attr(&mut self, name: String) -> Result<List<i64>, String> {
         return self.noted(name, self.node.ints_attr(name));
     }
@@ -264,7 +279,9 @@ impl Decomposed {
     }
 
     /// Refused where the node carries an attribute the decomposition did not
-    /// read. `consumed_inputs`, a hint before opset 6, changes nothing computed.
+    /// read, so a body reads them all before it leaves out an output the node
+    /// does not name. `consumed_inputs`, a hint before opset 6, changes nothing
+    /// computed.
     internal fn unread_checked(&self) -> Result<(), String> {
         for let a of &self.node.attrs {
             if a.name != "consumed_inputs" && !self.read.contains(&a.name) {
@@ -381,6 +398,32 @@ impl FunctionBody {
         return self.binary(_::Mul, x, &self.unary(_::Sigmoid, x));
     }
 
+    /// `x * sigmoid(alpha * x)`.
+    internal fn swish(&mut self, x: &String, alpha: f32) -> String {
+        let inner = self.binary(_::Mul, x, &self.constant(alpha));
+        return self.binary(_::Mul, x, &self.unary(_::Sigmoid, &inner));
+    }
+
+    /// `0.5 * x * (1 + erf(x / sqrt(2)))`.
+    internal fn gelu(&mut self, x: &String) -> String {
+        let inner = self.unary(_::Erf, &self.binary(_::Mul, x, &self.constant(f32::sqrt(0.5))));
+        return self.half_opened(x, &inner);
+    }
+
+    /// `0.5 * x * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x^3)))`.
+    internal fn fast_gelu(&mut self, x: &String) -> String {
+        let cube = self.binary(_::Mul, &self.binary(_::Mul, x, x), x);
+        let widened = self.binary(_::Add, x, &self.binary(_::Mul, &cube, &self.constant(0.044715)));
+        let inner = self.unary(_::Tanh, &self.binary(_::Mul, &widened, &self.constant(f32::sqrt(2.0 / f32::PI))));
+        return self.half_opened(x, &inner);
+    }
+
+    /// `0.5 * x * (1 + inner)`.
+    fn half_opened(&mut self, x: &String, inner: &String) -> String {
+        let half = self.binary(_::Mul, x, &self.constant(0.5));
+        return self.binary(_::Mul, &half, &self.binary(_::Add, inner, &self.constant(1.0)));
+    }
+
     /// `ln(exp(x) + 1)`, as `max(x, 0) + ln(exp(-|x|) + 1)`: the same value,
     /// whose `exp` stays finite where `exp(x)` would overflow to infinity.
     internal fn softplus(&mut self, x: &String) -> String {
@@ -472,6 +515,16 @@ impl FunctionBody {
     /// may pass 64 bits and stop the build.
     internal fn shaped(&mut self, x: &String, extents: List<String>) -> String {
         return self.node(_::Reshape, [*x, self.joined(extents)], [int_holder("allowzero", 1)]);
+    }
+
+    /// `x`, of `rank` axes, softmaxed over all of them from `axis` on at once.
+    internal fn softmax_from(&mut self, x: &String, axis: i32, rank: i32) -> String {
+        let last = [int_holder("axis", -1)] as List<Attr>;
+        if axis == rank - 1 {
+            return self.node(_::Softmax, [*x], last);
+        }
+        let rows = self.node(_::Flatten, [*x], [int_holder("axis", axis as i64)]);
+        return self.shaped(&self.node(_::Softmax, [rows], last), [self.extents(x, 0, null)]);
     }
 
     /// `x`, of `rank` axes, with its axis `from` at `to` and the others in order.
@@ -773,6 +826,17 @@ impl FunctionBody {
         return self.shaped(x, [self.extents(x, 0, Option::Some(-1)), extents.0, extents.1]);
     }
 
+    /// The two halves of the last axis of `x`, an even one.
+    internal fn halved(&mut self, x: &String) -> [String, String] {
+        let two = self.ints([2]);
+        let halves = self.row_split(x, [two, self.share_of_row(x, &two)]);
+        let mut half = |which: i64| self.node(_::Gather, [halves, self.whole(which)], [int_holder("axis", -2)]);
+        return [
+            half(0),
+            half(1),
+        ];
+    }
+
     /// 1 where `x > 0`, -1 where `x < 0`, and 0 elsewhere.
     internal fn sign(&mut self, x: &String) -> String {
         let zero = self.constant(0.0);
@@ -855,6 +919,12 @@ impl FunctionBody {
     /// `given` in `element`.
     internal fn cast_to(&mut self, given: String, element: ElementKind) -> String {
         return self.node(_::Cast, [given], [int_holder("to", element.number())]);
+    }
+
+    /// The rows of `table` that `indices` name, in the element the body computes
+    /// in. Only the rows read are cast, since a table may hold many more.
+    internal fn looked_up(&mut self, table: &String, indices: &String) -> String {
+        return self.cast(self.binary(_::Gather, table, indices));
     }
 
     /// Operand `index` in the element the body then computes in.
