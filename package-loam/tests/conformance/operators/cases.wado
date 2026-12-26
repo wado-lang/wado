@@ -19277,6 +19277,66 @@ impl OperatorCase for DFTSplitOnesidedCase {
     }
 }
 
+use DFTSplitInverseGraph from "./DFTSplitInverse.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DFTSplitInverseCase {
+}
+
+impl OperatorCase for DFTSplitInverseCase {
+    fn oracle() -> String {
+        return #include_str("./DFTSplitInverse.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DFTSplitInverseGraph::Model::new(DFTSplitInverseGraph::Params::embedded(backend));
+        return Computed::floats(DFTSplitInverseGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DFTSplitInverseGraph::Params::embedded(cpu);
+        let output = DFTSplitInverseGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DFTSplitAxisGraph from "./DFTSplitAxis.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DFTSplitAxisCase {
+}
+
+impl OperatorCase for DFTSplitAxisCase {
+    fn oracle() -> String {
+        return #include_str("./DFTSplitAxis.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DFTSplitAxisGraph::Model::new(DFTSplitAxisGraph::Params::embedded(backend));
+        return Computed::floats(DFTSplitAxisGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DFTSplitAxisGraph::Params::embedded(cpu);
+        let output = DFTSplitAxisGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use DFTBefore20Graph from "./DFTBefore20.onnx"
     with {
         type: "onnx",
