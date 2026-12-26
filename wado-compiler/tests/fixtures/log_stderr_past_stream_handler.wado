@@ -1,0 +1,44 @@
+// `log_stdout` and `log_stderr` reach the host past the handlers of the streams
+// they write with, as a panic's message does. `core:cli`'s own writing reaches
+// the handlers.
+
+use { println, log_stdout, log_stderr, write_to_stream, Stdout } from "core:cli";
+
+struct MockStream {
+    written: i32,
+    drops: i32,
+}
+
+impl Stream<u8> for MockStream {
+    ..forward
+}
+
+impl StreamWritable<u8> for MockStream {
+    fn write_raw_all(&mut self, this: &StreamWritable<u8>, data: Slice<u8>) -> CopyResult {
+        let _ = this;
+        self.written += data.len();
+        resume CopyResult::Completed;
+    }
+    fn drop(&mut self, this: &StreamWritable<u8>) {
+        let _ = this;
+        self.drops += 1;
+        resume ();
+    }
+    ..forward
+}
+
+export fn run() with Stdout {
+    let mut s = MockStream { written: 0, drops: 0 };
+    with &mut s do {
+        log_stdout("to stdout");
+        log_stderr("to stderr");
+        assert s.written == 0 && s.drops == 0;
+        let [rx, tx] = Stream::<u8>::new();
+        write_to_stream(move tx, "caught", true);
+        (move rx).drop();
+    }
+    println(`written=${s.written} drops=${s.drops}`);
+}
+
+__DATA__
+{"stdout": "to stdout\nwritten=7 drops=1\n", "stderr": "to stderr\n"}

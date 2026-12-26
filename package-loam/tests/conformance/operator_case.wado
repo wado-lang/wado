@@ -27,6 +27,10 @@ use { Backend, CpuBackend, PjrtBackend, Tensor, WebGpuBackend } from "wado-lang:
 use { PjrtHost } from "wado-lang:pjrt";
 use { EXACT, TOLERANCE, assert_close } from "./oracle.wado";
 
+/// A sample by cubics over an image sums 16 terms of either sign, in another
+/// order than onnxruntime's.
+pub global CUBIC_TOLERANCE: f32 = 3e-6;
+
 pub trait OperatorCase with _ {
     /// The inputs and the output, a line each.
     fn oracle() -> String with ();

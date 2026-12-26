@@ -22,7 +22,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
 
 /// A tensor of the byte element `ty`, in an order no axis repeats, over its
 /// whole range.
-fn bytes(ty: i32, dims: &[i64]) -> T {
+pub(super) fn bytes(ty: i32, dims: &[i64]) -> T {
     let least = if ty == INT8 { -128 } else { 0 };
     let values: Vec<i64> = (0..count(dims) as i64)
         .map(|k| least + (k * 87 + 13) % 256)
@@ -32,25 +32,25 @@ fn bytes(ty: i32, dims: &[i64]) -> T {
 
 /// Uint8s below 128, for a product by int8s: on x86 without VNNI, onnxruntime
 /// adds two products in 16 bits, which greater ones saturate.
-fn below_half(dims: &[i64]) -> T {
+pub(super) fn below_half(dims: &[i64]) -> T {
     let values: Vec<i64> = (0..count(dims) as i64)
         .map(|k| (k * 87 + 13) % 128)
         .collect();
     integers(UINT8, dims, &values)
 }
 
-fn byte(ty: i32, value: i64) -> T {
+pub(super) fn byte(ty: i32, value: i64) -> T {
     integers(ty, &[], &[value])
 }
 
-fn scale(value: f64) -> T {
+pub(super) fn scale(value: f64) -> T {
     floats(&[], &[value])
 }
 
 /// The case of `op` over `fed` and then `inits`, an empty name of which leaves
 /// an operand out. The boundary holds neither a byte, an int32 nor a half, so
 /// each operand fed as one is cast to it, and the result is cast to `out`.
-fn over(
+pub(super) fn over(
     op: &str,
     fed: &[(&str, T)],
     inits: &[(&str, T)],

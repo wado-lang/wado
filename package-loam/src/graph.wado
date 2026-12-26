@@ -559,7 +559,7 @@ impl Node {
 }
 
 /// `name`'s default in `op`'s form at `opset`, as the attribute that spells it.
-fn default_attr(op: OnnxOp, name: &String, opset: Option<i64>) -> Option<Attr> {
+internal fn default_attr(op: OnnxOp, name: &String, opset: Option<i64>) -> Option<Attr> {
     let Some(form) = operator_form(op, opset) else {
         return null;
     };
@@ -641,6 +641,7 @@ pub fn unread_element(name: &String, dtype: &String) -> String {
 fn shaping_operands(op: OnnxOp) -> List<i32> {
     return match op {
         _::MelWeightMatrix => [3, 4],
+        _::Range | _::ComMicrosoftRange => [0, 1, 2],
         _::Resize => [1, 2],
         _::Upsample => [1],
         _ => [],

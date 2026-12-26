@@ -340,6 +340,31 @@ internal fn grouped_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody
     return Result::Ok(());
 }
 
+/// onnxruntime's `CDist`: "the distance between each pair of the two collections
+/// of inputs", each a row. onnxruntime computes two of the metrics its
+/// documentation names, and reads an absent one as `sqeuclidean`.
+internal fn pair_distances(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    decomposed.ranked(0, 2)?;
+    decomposed.ranked(1, 2)?;
+    decomposed.fitted([0, 1], [1, 1], _::Equal)?;
+    let metric = decomposed.string_attr("metric")?;
+    let apart = body.binary(
+        _::Sub,
+        &body.binary(_::Unsqueeze, &node.inputs[0], &body.ints([1])),
+        &body.binary(_::Unsqueeze, &node.inputs[1], &body.ints([0])),
+    );
+    let squares = body.reduced_away(_::ReduceSum, &body.binary(_::Mul, &apart, &apart), [-1]);
+    body.output(match metric {
+        "sqeuclidean" => squares,
+        "euclidean" => body.unary(_::Sqrt, &squares),
+        other => {
+            return Result::Err(`${node.site()}: metric ${other} is neither euclidean nor sqeuclidean`);
+        },
+    }, &node);
+    return Result::Ok(());
+}
+
 /// The largest matrix `Det` eliminates. Each column is nodes of its own.
 global LARGEST_MATRIX: i64 = 64;
 

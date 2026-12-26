@@ -25,6 +25,9 @@
 
 mod algebra;
 mod attention;
+mod contrib;
+mod contrib_quantization;
+mod gate;
 mod image;
 mod indexing;
 mod layout;
@@ -46,6 +49,7 @@ use loam_oracle::model::{
 };
 use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
+use ort::session::builder::GraphOptimizationLevel;
 use ort::value::{DynValue, Tensor, TensorElementType};
 
 /// A graph input or initializer: its element type, its dims, and its elements,
@@ -202,19 +206,24 @@ impl Device {
     }
 
     /// How far the device's specification lets it sit from what `node` computes
-    /// over the inputs the cases feed, where that is past the conformance
-    /// tests' `TOLERANCE`.
-    fn admitted(self, node: &Node) -> Option<f32> {
+    /// over the inputs the cases feed, `largest` the greatest magnitude among
+    /// them, where that is past the conformance tests' `TOLERANCE`.
+    fn admitted(self, node: &Node, largest: f32) -> Option<f32> {
         match self {
             // StableHLO bounds no error, so XLA is held to `TOLERANCE`.
             Device::Pjrt => None,
-            Device::WebGpu => wgsl_admits(node),
+            Device::WebGpu => wgsl_admits(node, largest),
         }
     }
 }
 
 /// `Device::admitted` by WGSL's accuracy of its built-in functions.
-fn wgsl_admits(node: &Node) -> Option<f32> {
+fn wgsl_admits(node: &Node, largest: f32) -> Option<f32> {
+    let gelu_by_tanh = || match node.op.as_str() {
+        "com.microsoft.FastGelu" => true,
+        "Gelu" => matches!(node.attr("approximate"), Some(Attr::Str(a)) if a == "tanh"),
+        _ => false,
+    };
     match node.op.as_str() {
         // An absolute 2^-11 for `sin` and `cos`, and 4096 ULP for `atan`, which
         // `asin` and `acos` inherit. A window weighs its cosines by less than 1.
@@ -222,16 +231,15 @@ fn wgsl_admits(node: &Node) -> Option<f32> {
         | "BlackmanWindow" => Some(5e-4),
         // `sin / cos`, which the cases feed 1.5, where `cos` is 0.07.
         "Tan" => Some(8e-3),
-        // An absolute 1e-5 for `tanh`, which `Mish` multiplies by up to 3. The
-        // rest inherit from `exp` and `log`, an `asinh` below 0 from the `log`
-        // of a difference.
-        "Tanh" | "Mish" | "Sinh" | "Cosh" | "Asinh" | "Acosh" | "Atanh" => Some(5e-5),
-        "Gelu" if matches!(node.attr("approximate"), Some(Attr::Str(a)) if a == "tanh") => {
-            Some(5e-5)
-        }
+        // An absolute 1e-5 for `tanh`. The rest inherit from `exp` and `log`, an
+        // `asinh` below 0 from the `log` of a difference.
+        "Tanh" | "Sinh" | "Cosh" | "Asinh" | "Acosh" | "Atanh" => Some(5e-5),
+        // These multiply a `tanh` by their operand.
+        op if op == "Mish" || gelu_by_tanh() => Some(1e-5 * largest.max(5.0)),
         "Attention" | "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => {
             Some(5e-5)
         }
+        _ if matches!(node.attr("activation"), Some(Attr::Str(a)) if a == "Tanh") => Some(5e-5),
         _ => None,
     }
 }
@@ -309,13 +317,28 @@ impl Spec {
         self.nodes.iter().all(rounds_nothing)
     }
     /// How far `device` may sit from the output, where that is past the
-    /// conformance tests' `TOLERANCE`.
+    /// conformance tests' `TOLERANCE`. The nodes onnxruntime runs in a case's
+    /// place count too, as they may write out what an operator computes.
     fn tolerance_on(&self, device: Device) -> Option<f32> {
+        let written_out = self.oracle.iter().filter_map(|o| o.nodes.as_ref());
         self.nodes
             .iter()
-            .filter_map(|n| device.admitted(n))
+            .chain(written_out.flatten())
+            .filter_map(|n| device.admitted(n, self.largest_fed()))
             .chain(self.summed_within)
             .reduce(f32::max)
+    }
+    /// The greatest magnitude among the finite floats the case feeds.
+    fn largest_fed(&self) -> f32 {
+        self.inputs
+            .iter()
+            .filter_map(|(_, t)| match t.fed() {
+                Elements::Float(v) => Some(v),
+                Elements::Int(_) => None,
+            })
+            .flatten()
+            .filter(|x| x.is_finite())
+            .fold(0.0, |most, x| x.abs().max(most)) as f32
     }
     /// How far `device` may sit from the output of a transform, however small
     /// the output: WGSL's absolute 2^-11 for the `cos` and the `sin` that turn
@@ -1440,6 +1463,10 @@ fn families() -> Vec<Family> {
             activations(&mut add);
         }),
         Family::new("attention", |mut add| attention::cases(&mut add)),
+        Family::new("contrib", |mut add| {
+            contrib::cases(&mut add);
+            gate::cases(&mut add);
+        }),
         Family::new("core", |mut add| core(&mut add)),
         Family::new("image", |mut add| {
             image::cases(&mut add);
@@ -1457,7 +1484,10 @@ fn families() -> Vec<Family> {
             channel_normalizations(&mut add);
             normalization::cases(&mut add);
         }),
-        Family::new("quantization", |mut add| quantization::cases(&mut add)),
+        Family::new("quantization", |mut add| {
+            quantization::cases(&mut add);
+            contrib_quantization::cases(&mut add);
+        }),
         Family::new("reduction", |mut add| {
             reductions(&mut add);
             reduction::cases(&mut add);
@@ -2732,7 +2762,10 @@ fn activations(add: &mut impl FnMut(&str, Spec)) {
         Spec::new(
             &[(
                 "A",
-                floats(&[2, 3], &[f64::NAN, 0.0, -0.0, f64::INFINITY, -0.25, 3.0]),
+                floats(
+                    &[2, 3],
+                    &[f64::NEG_INFINITY, 0.0, -0.0, f64::INFINITY, -0.25, 3.0],
+                ),
             )],
             one("Sign", &["A"], &[]),
         ),
@@ -3787,9 +3820,17 @@ fn model(name: &str, spec: &Spec, nodes: &[Node], inits: &Named, opset: i64, out
     )
 }
 
-/// What onnxruntime computes for `Y` from the model `bytes` over `feeds`.
-fn run(environment: &Environment, bytes: &[u8], feeds: Vec<(String, DynValue)>) -> Values {
+/// What onnxruntime computes for `Y` from the model `bytes` over `feeds`, once it
+/// has optimized the graph to `level`.
+fn run(
+    environment: &Environment,
+    level: GraphOptimizationLevel,
+    bytes: &[u8],
+    feeds: Vec<(String, DynValue)>,
+) -> Values {
     let mut session = single_threaded(environment)
+        .with_optimization_level(level)
+        .expect("onnxruntime must take the level")
         .commit_from_memory(bytes)
         .expect("onnxruntime must load the case");
     let outputs = session.run(feeds).expect("onnxruntime must run the case");
@@ -3852,9 +3893,10 @@ fn write_case(environment: &Environment, files: &mut Generated, name: &str, c: &
             oracle.opset.unwrap_or(c.opset),
             oracle.out.unwrap_or(c.out),
         );
-        run(environment, &bytes, feeds)
+        // Optimized, the graph may become the operator it stands in for.
+        run(environment, GraphOptimizationLevel::Disable, &bytes, feeds)
     } else {
-        run(environment, &written, feeds)
+        run(environment, GraphOptimizationLevel::All, &written, feeds)
     };
     write_line(&mut lines, "output", c.out, &y.dims, &y.data);
     files.write(&format!("{name}.txt"), lines);
