@@ -3192,3 +3192,761 @@ impl OperatorCase for SkipGroupNormSumCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use GatedLowRankUpdateGraph from "../GatedLowRankUpdate.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedLowRankUpdateCase {
+}
+
+impl OperatorCase for GatedLowRankUpdateCase {
+    fn oracle() -> String {
+        return #include_str("../GatedLowRankUpdate.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedLowRankUpdateGraph::Model::new(GatedLowRankUpdateGraph::Params::embedded(backend));
+        return Computed::floats(GatedLowRankUpdateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedLowRankUpdateGraph::Params::embedded(cpu);
+        let output = GatedLowRankUpdateGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedLowRankUpdateNormedGraph from "../GatedLowRankUpdateNormed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedLowRankUpdateNormedCase {
+}
+
+impl OperatorCase for GatedLowRankUpdateNormedCase {
+    fn oracle() -> String {
+        return #include_str("../GatedLowRankUpdateNormed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedLowRankUpdateNormedGraph::Model::new(GatedLowRankUpdateNormedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedLowRankUpdateNormedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedLowRankUpdateNormedGraph::Params::embedded(cpu);
+        let output = GatedLowRankUpdateNormedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use HyperConnectionLowRankMixGraph from "../HyperConnectionLowRankMix.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct HyperConnectionLowRankMixCase {
+}
+
+impl OperatorCase for HyperConnectionLowRankMixCase {
+    fn oracle() -> String {
+        return #include_str("../HyperConnectionLowRankMix.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = HyperConnectionLowRankMixGraph::Model::new(HyperConnectionLowRankMixGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(HyperConnectionLowRankMixGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = HyperConnectionLowRankMixGraph::Params::embedded(cpu);
+        let output = HyperConnectionLowRankMixGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use HyperConnectionLowRankMixHalfGraph from "../HyperConnectionLowRankMixHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct HyperConnectionLowRankMixHalfCase {
+}
+
+impl OperatorCase for HyperConnectionLowRankMixHalfCase {
+    fn oracle() -> String {
+        return #include_str("../HyperConnectionLowRankMixHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = HyperConnectionLowRankMixHalfGraph::Model::new(
+            HyperConnectionLowRankMixHalfGraph::Params::embedded(backend),
+        );
+        return Computed::floats(HyperConnectionLowRankMixHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &inputs.floats(6), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = HyperConnectionLowRankMixHalfGraph::Params::embedded(cpu);
+        let output = HyperConnectionLowRankMixHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use HyperConnectionLowRankMixPlainGraph from "../HyperConnectionLowRankMixPlain.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct HyperConnectionLowRankMixPlainCase {
+}
+
+impl OperatorCase for HyperConnectionLowRankMixPlainCase {
+    fn oracle() -> String {
+        return #include_str("../HyperConnectionLowRankMixPlain.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = HyperConnectionLowRankMixPlainGraph::Model::new(
+            HyperConnectionLowRankMixPlainGraph::Params::embedded(backend),
+        );
+        return Computed::floats(HyperConnectionLowRankMixPlainGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = HyperConnectionLowRankMixPlainGraph::Params::embedded(cpu);
+        let output = HyperConnectionLowRankMixPlainGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use HyperConnectionLowRankMixGateGraph from "../HyperConnectionLowRankMixGate.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct HyperConnectionLowRankMixGateCase {
+}
+
+impl OperatorCase for HyperConnectionLowRankMixGateCase {
+    fn oracle() -> String {
+        return #include_str("../HyperConnectionLowRankMixGate.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = HyperConnectionLowRankMixGateGraph::Model::new(
+            HyperConnectionLowRankMixGateGraph::Params::embedded(backend),
+        );
+        return Computed::floats(HyperConnectionLowRankMixGateGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = HyperConnectionLowRankMixGateGraph::Params::embedded(cpu);
+        let output = HyperConnectionLowRankMixGateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use HyperConnectionLowRankMixGateHalfGraph from "../HyperConnectionLowRankMixGateHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct HyperConnectionLowRankMixGateHalfCase {
+}
+
+impl OperatorCase for HyperConnectionLowRankMixGateHalfCase {
+    fn oracle() -> String {
+        return #include_str("../HyperConnectionLowRankMixGateHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = HyperConnectionLowRankMixGateHalfGraph::Model::new(
+            HyperConnectionLowRankMixGateHalfGraph::Params::embedded(backend),
+        );
+        return Computed::floats(HyperConnectionLowRankMixGateHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = HyperConnectionLowRankMixGateHalfGraph::Params::embedded(cpu);
+        let output = HyperConnectionLowRankMixGateHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use HyperConnectionLowRankMixStreamsGraph from "../HyperConnectionLowRankMixStreams.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct HyperConnectionLowRankMixStreamsCase {
+}
+
+impl OperatorCase for HyperConnectionLowRankMixStreamsCase {
+    fn oracle() -> String {
+        return #include_str("../HyperConnectionLowRankMixStreams.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = HyperConnectionLowRankMixStreamsGraph::Model::new(
+            HyperConnectionLowRankMixStreamsGraph::Params::embedded(backend),
+        );
+        return Computed::floats(HyperConnectionLowRankMixStreamsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = HyperConnectionLowRankMixStreamsGraph::Params::embedded(cpu);
+        let output = HyperConnectionLowRankMixStreamsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use HyperConnectionLowRankMixStreamsPlainGraph from "../HyperConnectionLowRankMixStreamsPlain.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct HyperConnectionLowRankMixStreamsPlainCase {
+}
+
+impl OperatorCase for HyperConnectionLowRankMixStreamsPlainCase {
+    fn oracle() -> String {
+        return #include_str("../HyperConnectionLowRankMixStreamsPlain.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = HyperConnectionLowRankMixStreamsPlainGraph::Model::new(
+            HyperConnectionLowRankMixStreamsPlainGraph::Params::embedded(backend),
+        );
+        return Computed::floats(HyperConnectionLowRankMixStreamsPlainGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = HyperConnectionLowRankMixStreamsPlainGraph::Params::embedded(cpu);
+        let output = HyperConnectionLowRankMixStreamsPlainGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryGraph from "../RMSNormRotary.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryCase {
+}
+
+impl OperatorCase for RMSNormRotaryCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotary.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryGraph::Model::new(RMSNormRotaryGraph::Params::embedded(backend));
+        return Computed::floats(RMSNormRotaryGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryFp32Graph from "../RMSNormRotaryFp32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryFp32Case {
+}
+
+impl OperatorCase for RMSNormRotaryFp32Case {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryFp32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryFp32Graph::Model::new(RMSNormRotaryFp32Graph::Params::embedded(backend));
+        return Computed::floats(RMSNormRotaryFp32Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryFp32Graph::Params::embedded(cpu);
+        let output = RMSNormRotaryFp32Graph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryPrefillGraph from "../RMSNormRotaryPrefill.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryPrefillCase {
+}
+
+impl OperatorCase for RMSNormRotaryPrefillCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryPrefill.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryPrefillGraph::Model::new(RMSNormRotaryPrefillGraph::Params::embedded(backend));
+        return Computed::floats(RMSNormRotaryPrefillGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryPrefillGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryPrefillGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryHalfGraph from "../RMSNormRotaryHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryHalfCase {
+}
+
+impl OperatorCase for RMSNormRotaryHalfCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryHalfGraph::Model::new(RMSNormRotaryHalfGraph::Params::embedded(backend));
+        return Computed::floats(RMSNormRotaryHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryHalfGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryHalfOutputGraph from "../RMSNormRotaryHalfOutput.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryHalfOutputCase {
+}
+
+impl OperatorCase for RMSNormRotaryHalfOutputCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryHalfOutput.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryHalfOutputGraph::Model::new(
+            RMSNormRotaryHalfOutputGraph::Params::embedded(backend),
+        );
+        return Computed::floats(RMSNormRotaryHalfOutputGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryHalfOutputGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryHalfOutputGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryTablesGraph from "../RMSNormRotaryTables.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryTablesCase {
+}
+
+impl OperatorCase for RMSNormRotaryTablesCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryTables.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryTablesGraph::Model::new(RMSNormRotaryTablesGraph::Params::embedded(backend));
+        return Computed::floats(RMSNormRotaryTablesGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryTablesGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryTablesGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryBasedGraph from "../RMSNormRotaryBased.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryBasedCase {
+}
+
+impl OperatorCase for RMSNormRotaryBasedCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryBased.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryBasedGraph::Model::new(RMSNormRotaryBasedGraph::Params::embedded(backend));
+        return Computed::floats(RMSNormRotaryBasedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryBasedGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryBasedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryNormalizedGraph from "../RMSNormRotaryNormalized.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryNormalizedCase {
+}
+
+impl OperatorCase for RMSNormRotaryNormalizedCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryNormalized.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryNormalizedGraph::Model::new(
+            RMSNormRotaryNormalizedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(RMSNormRotaryNormalizedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryNormalizedGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryNormalizedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormRotaryNormalizedWideGraph from "../RMSNormRotaryNormalizedWide.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormRotaryNormalizedWideCase {
+}
+
+impl OperatorCase for RMSNormRotaryNormalizedWideCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormRotaryNormalizedWide.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormRotaryNormalizedWideGraph::Model::new(RMSNormRotaryNormalizedWideGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(RMSNormRotaryNormalizedWideGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormRotaryNormalizedWideGraph::Params::embedded(cpu);
+        let output = RMSNormRotaryNormalizedWideGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

@@ -5,6 +5,7 @@ use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { Heads, by_head, one_for_each_token, packed, split_by_head } from "./heads.wado";
+use { single } from "./quantization.wado";
 
 /// Which row of the tables turns each token.
 variant Placed {
@@ -49,9 +50,7 @@ internal fn contrib_rotary_embedding(decomposed: &mut Decomposed, body: &mut Fun
         one_for_each_token(decomposed, 1, 0)?;
     } else {
         decomposed.extent_is([1, 0], &Poly::constant(1))?;
-        let length = body.extents(&heads.tensor, 2, Option::Some(3));
-        let along = body.binary(_::Add, &body.counted_to(0, &length), &positions);
-        positions = body.binary(_::Unsqueeze, &along, &body.ints([0]));
+        positions = counted_from(body, &positions, &body.extents(&heads.tensor, 2, Option::Some(3)));
     }
     return turned_heads(decomposed, body, &heads, 2, &Placed::At(positions));
 }
@@ -172,9 +171,7 @@ fn turned_width(decomposed: &mut Decomposed, heads: &Heads) -> Result<i64, Strin
     let asked = decomposed.int_attr("rotary_embedding_dim")?;
     let turned = if asked == 0 { heads.width } else { asked };
     if !(0 < turned <= heads.width) || turned % 2 != 0 {
-        return Result::Err(
-            `${decomposed.node.site()}: rotates ${turned} elements of a head of ${heads.width}, which must be even`,
-        );
+        return Result::Err(`${decomposed.node.site()}: ${rotates(turned, heads.width)}`);
     }
     return Result::Ok(turned);
 }
@@ -197,6 +194,139 @@ fn turning(body: &mut FunctionBody, table: &String, placed: &Placed) -> String {
             rows;
         },
     };
+}
+
+/// The pairs that `x` holds the first and the second of, turned by `by`, a cosine
+/// and a sine, in the element of the four.
+fn turned_pairs(body: &mut FunctionBody, x: [String, String], by: [String, String]) -> [String, String] {
+    let [x1, x2] = x;
+    let [cos, sin] = by;
+    return [
+        body.binary(_::Sub, &body.binary(_::Mul, &cos, &x1), &body.binary(_::Mul, &sin, &x2)),
+        body.binary(_::Add, &body.binary(_::Mul, &sin, &x1), &body.binary(_::Mul, &cos, &x2)),
+    ];
+}
+
+/// The positions of `length` tokens, which any batch reads, `[1, length]`: they
+/// count on from `start`, one element.
+fn counted_from(body: &mut FunctionBody, start: &String, length: &String) -> String {
+    let along = body.binary(_::Add, &body.counted_to(0, length), start);
+    return body.binary(_::Unsqueeze, &along, &body.ints([0]));
+}
+
+/// `RMSNormRotary`: "a contiguous last-axis slice is normalized with FP32
+/// scale", and the first `rotary_embedding_dim` elements of each head turned by
+/// the tables. "FP16 input/output or FP32 rotary caches use FP32 intermediates
+/// without BF16 rounding before rotation. Otherwise normalization rounds to BF16
+/// before rotation", and the rotation rounds each step to it in prefill, or
+/// where `use_fp32_arithmetic` is not set. A prefill multiplies by the
+/// reciprocal of the root where a decode divides, which is no other operation
+/// here: either rounds the normalized element once.
+internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let given = node.inputs[0];
+    let epsilon = decomposed.float_attr("epsilon")?;
+    let turned = decomposed.int_attr("rotary_embedding_dim")?;
+    let start = decomposed.int_attr("input_start")?;
+    let asked = decomposed.int_attr("input_width")?;
+    let flattens = decomposed.int_attr("flatten_batch")? != 0;
+    let into = if decomposed.int_attr("output_fp16")? != 0 { ElementKind::F16 } else { ElementKind::BF16 };
+    let decodes_wide = decomposed.int_attr("use_fp32_arithmetic")? != 0;
+    decomposed.ranked(0, 4)?;
+    let stride = decomposed.known_extent(0, 3)?;
+    // "zero uses the full last dimension".
+    let width = if asked == 0 { stride } else { asked };
+    if start < 0 || width < 1 || start + width > stride {
+        return Result::Err(`${site}: normalizes ${width} elements from ${start} of the ${stride} of a head`);
+    }
+    if !(0 < turned <= width) || turned % 2 != 0 {
+        return Result::Err(`${site}: ${rotates(turned, width)}`);
+    }
+    decomposed.ranked(1, 1)?;
+    decomposed.extent_is([1, 0], &Poly::constant(width))?;
+    for let table of [3, 4] as List<i32> {
+        decomposed.ranked(table, 2)?;
+        decomposed.extent_is([table, 1], &Poly::constant(turned / 2))?;
+    }
+    let [read, table] = [
+        decomposed.element_of(0)?,
+        decomposed.element_of(3)?,
+    ];
+    let wide = read == ElementKind::F16 || into == ElementKind::F16 || table == ElementKind::F32;
+    let rotates_wide = wide || decodes_wide && !(node.has_operand(5) && decomposed.number_of(5)? != 0);
+
+    // "One base position or [B,S] positions."
+    let mut positions = node.inputs[2];
+    if decomposed.extents_of(2)?.len() == 2 {
+        decomposed.spans(2, 0, [0, 1])?;
+    } else {
+        // The documentation does not say whether the count goes on through the
+        // batches that `flatten_batch` makes one sequence.
+        if flattens {
+            decomposed.extent_is([0, 0], &Poly::constant(1))?;
+        }
+        positions = counted_from(body, &single(decomposed, body, 2)?, &body.extents(&given, 1, Option::Some(2)));
+    }
+
+    body.computes_in(ElementKind::F32);
+    let mut slice = body.cast(given);
+    if width != stride {
+        slice = body.sliced(&slice, 3, start, start + width);
+    }
+    let scale = body.cast(node.inputs[1]);
+    let mut x = body.binary(_::Mul, &body.rms_normalized(&slice, &body.ints([-1]), epsilon), &scale);
+    if !wide {
+        x = body.cast_to(x, ElementKind::BF16);
+    }
+    if node.has_output(1) {
+        body.output_to(_::Identity, [body.cast(x)], node.outputs[1]);
+    }
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+    let arithmetic = if rotates_wide { ElementKind::F32 } else { ElementKind::BF16 };
+    let held = body.cast_to(x, arithmetic);
+    let mut row = |index: i32| {
+        let rows = body.cast_to(body.binary(_::Gather, &node.inputs[index], &positions), arithmetic);
+        return body.binary(_::Unsqueeze, &rows, &body.ints([2]));
+    };
+    let by = [
+        row(3),
+        row(4),
+    ];
+    let half = turned / 2;
+    let pairs = [
+        body.sliced(&held, 3, 0, half),
+        body.sliced(&held, 3, half, turned),
+    ];
+    let [real, imaginary] = turned_pairs(body, pairs, by);
+    let mut parts = [real, imaginary] as List<String>;
+    if turned != width {
+        parts.push(body.sliced(&held, 3, turned, width));
+    }
+    let heads = body.node(_::Concat, parts, [int_holder("axis", 3)]);
+    let [batch, sequence, count] = [
+        body.extents(&given, 0, Option::Some(1)),
+        body.extents(&given, 1, Option::Some(2)),
+        body.extents(&given, 2, Option::Some(3)),
+    ];
+    let leading = if flattens {
+        body.joined([
+            body.ints([1]),
+            body.binary(_::Mul, &batch, &sequence),
+        ]);
+    } else {
+        body.joined([batch, sequence]);
+    };
+    let y = body.shaped(&heads, [leading, body.binary(_::Mul, &count, &body.ints([width]))]);
+    body.output(body.cast_to(y, into), &node);
+    return Result::Ok(());
+}
+
+/// Why `turned` elements of a head of `width` cannot turn.
+fn rotates(turned: i64, width: i64) -> String {
+    return `rotates ${turned} elements of a head of ${width}, which must be even`;
 }
 
 /// `heads`, of operand 0, turned by the cosines and the sines, the operands from
@@ -253,8 +383,7 @@ fn turned_heads(
         cached(tables),
         cached(tables + 1),
     ];
-    let real = body.binary(_::Sub, &body.binary(_::Mul, &cos, &x1), &body.binary(_::Mul, &sin, &x2));
-    let imaginary = body.binary(_::Add, &body.binary(_::Mul, &sin, &x1), &body.binary(_::Mul, &cos, &x2));
+    let [real, imaginary] = turned_pairs(body, [x1, x2], [cos, sin]);
     let mut y = if interleaved {
         let mut apart = |t: &String| body.binary(_::Unsqueeze, t, &body.ints([4]));
         let pairs = body.node(_::Concat, [

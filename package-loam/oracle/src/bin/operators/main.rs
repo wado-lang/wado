@@ -33,6 +33,7 @@ mod gate;
 mod image;
 mod indexing;
 mod layout;
+mod low_rank;
 mod normalization;
 mod quantization;
 mod reduction;
@@ -408,9 +409,15 @@ fn one(op: &str, inputs: &[&str], attrs: &[(&str, Attr)]) -> Vec<Node> {
 /// where a Cast back to f32 follows, so it runs the graph that ends at the f16
 /// output.
 fn over_halves(c: Spec, floats: &[&str]) -> Spec {
-    let casts: Vec<Node> = floats
+    let held: Vec<(&str, i32)> = floats.iter().map(|n| (*n, FLOAT16)).collect();
+    narrowed(c, &held)
+}
+
+/// `over_halves` where `held` names the element each operand is cast to.
+fn narrowed(c: Spec, held: &[(&str, i32)]) -> Spec {
+    let casts: Vec<Node> = held
         .iter()
-        .map(|n| node("Cast", &[n], &[&format!("H{n}")], &[to(FLOAT16)]))
+        .map(|(n, element)| node("Cast", &[n], &[&format!("H{n}")], &[to(*element)]))
         .collect();
     let [only] = c.nodes.as_slice() else {
         panic!("a case over halves must hold one node")
@@ -421,7 +428,7 @@ fn over_halves(c: Spec, floats: &[&str]) -> Spec {
             .inputs
             .iter()
             .map(|i| {
-                if floats.contains(&i.as_str()) {
+                if held.iter().any(|(n, _)| n == i) {
                     format!("H{i}")
                 } else {
                     i.clone()
@@ -458,27 +465,38 @@ fn over_halves(c: Spec, floats: &[&str]) -> Spec {
 }
 
 /// The case `c`, over halves where `half`, as `over_halves` makes it, which
-/// onnxruntime runs by the `nodes` of the operator's definition. They read each
-/// operand `A` in f32 as `WA`, and write `M`, which is rounded once.
+/// onnxruntime runs by the `nodes` of the operator's definition, as `held_in`
+/// does. They write `M`, which is rounded once.
 fn defined(c: Spec, half: bool, inits: &[(&str, T)], nodes: &[Node]) -> Spec {
+    let element = if half { FLOAT16 } else { FLOAT };
+    let mut nodes = nodes.to_vec();
+    nodes.push(node("Cast", &["M"], &["MH"], &[to(element)]));
+    nodes.push(node("Cast", &["MH"], &["Y"], &[to(FLOAT)]));
+    held_in(c, |_| element, inits, &nodes)
+}
+
+/// The case `c`, each operand it is fed held in the element `element` gives it,
+/// which onnxruntime runs by the `nodes` of the operator's definition. They read
+/// operand `A` in f32 as `WA`, and write `Y` in f32.
+fn held_in(c: Spec, element: impl Fn(&str) -> i32, inits: &[(&str, T)], nodes: &[Node]) -> Spec {
     let names: Vec<String> = c.inputs.iter().map(|(n, _)| n.clone()).collect();
-    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let held: Vec<(&str, i32)> = names.iter().map(|n| (n.as_str(), element(n))).collect();
     let mut all = Vec::new();
-    for n in &names {
-        let element = if half { FLOAT16 } else { FLOAT };
-        let [held, wide] = ["H", "W"].map(|step| format!("{step}{n}"));
-        all.push(node("Cast", &[n], &[&held], &[to(element)]));
-        all.push(node("Cast", &[&held], &[&wide], &[to(FLOAT)]));
+    for (n, element) in &held {
+        let [narrow, wide] = ["H", "W"].map(|step| format!("{step}{n}"));
+        all.push(node("Cast", &[n], &[&narrow], &[to(*element)]));
+        all.push(node("Cast", &[&narrow], &[&wide], &[to(FLOAT)]));
     }
     all.extend_from_slice(nodes);
-    let out = if half { FLOAT16 } else { FLOAT };
-    all.push(node("Cast", &["M"], &["Y"], &[to(out)]));
-    let case = if half { over_halves(c, &names) } else { c };
+    let case = if held.iter().all(|(_, element)| *element == FLOAT) {
+        c
+    } else {
+        narrowed(c, &held)
+    };
     Spec {
         oracle: Some(Oracle {
             inits: Some(named(inits)),
             nodes: Some(all),
-            out: Some(out),
             ..Oracle::default()
         }),
         ..case
@@ -1483,6 +1501,7 @@ fn families() -> Vec<Family> {
         Family::new("gate", |mut add| {
             gate::cases(&mut add);
             fused_activation::cases(&mut add);
+            low_rank::cases(&mut add);
         }),
         Family::new("image", |mut add| {
             image::cases(&mut add);

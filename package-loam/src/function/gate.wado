@@ -20,9 +20,15 @@ internal fn scaled_silu(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     } else {
         body.constant(alpha);
     };
-    let z = body.binary(_::CastLike, &body.binary(_::Mul, &body.cast(given), &scale), &given);
-    body.output(body.silu(&z), &node);
+    body.output(scaled_silu_of(body, &given, &scale), &node);
     return Result::Ok(());
+}
+
+/// `ScaledSiLU` of `x` by `scale`, in the element of `x`, each step rounded to
+/// it.
+internal fn scaled_silu_of(body: &mut FunctionBody, x: &String, scale: &String) -> String {
+    let z = body.binary(_::CastLike, &body.binary(_::Mul, &body.cast(*x), scale), x);
+    return body.silu(&z);
 }
 
 /// `GatedAdd`: "output = X + round_to_T(Y * gate)", where a `gate_weight`
@@ -114,7 +120,11 @@ fn by_branch(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<Str
 }
 
 /// `rows`, which hold their branches one after another, with those an axis.
-fn branches_apart(decomposed: &mut Decomposed, body: &mut FunctionBody, rows: &String) -> Result<String, String> {
+internal fn branches_apart(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    rows: &String,
+) -> Result<String, String> {
     let count = body.ints([decomposed.int_attr("num_branches")?]);
     return Result::Ok(body.row_split(rows, [count, body.share_of_row(rows, &count)]));
 }
@@ -131,7 +141,7 @@ fn leading(decomposed: &mut Decomposed) -> Result<i32, String> {
 
 /// Owes that operand `index` has `rank` axes, the first of them those operand 0
 /// has ahead of its branches, and answers how many those are.
-fn led_as_streams(decomposed: &mut Decomposed, index: i32, rank: i32) -> Result<i32, String> {
+internal fn led_as_streams(decomposed: &mut Decomposed, index: i32, rank: i32) -> Result<i32, String> {
     decomposed.ranked(index, rank)?;
     let count = leading(decomposed)?;
     for let axis of 0..<count {
@@ -141,7 +151,7 @@ fn led_as_streams(decomposed: &mut Decomposed, index: i32, rank: i32) -> Result<
 }
 
 /// Owes that axis `place.1` of operand `place.0` is `C`, operand 0's branches.
-fn counts_branches(decomposed: &mut Decomposed, place: [i32, i32]) -> Result<(), String> {
+internal fn counts_branches(decomposed: &mut Decomposed, place: [i32, i32]) -> Result<(), String> {
     if flattened(decomposed)? {
         return decomposed.extent_is(place, &Poly::constant(decomposed.int_attr("num_branches")?));
     }
@@ -149,7 +159,7 @@ fn counts_branches(decomposed: &mut Decomposed, place: [i32, i32]) -> Result<(),
 }
 
 /// Owes that axis `place.1` of operand `place.0` is `H`, a branch's elements.
-fn counts_elements(decomposed: &mut Decomposed, place: [i32, i32]) -> Result<(), String> {
+internal fn counts_elements(decomposed: &mut Decomposed, place: [i32, i32]) -> Result<(), String> {
     let last = decomposed.extents_of(0)?.len() - 1;
     if !flattened(decomposed)? {
         return decomposed.fitted(place, [0, last], _::Equal);

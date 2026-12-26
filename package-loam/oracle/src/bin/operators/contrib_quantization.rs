@@ -1,9 +1,9 @@
 //! The cases of the operators over bytes that onnxruntime defines beyond ONNX.
 
-use loam_oracle::model::{Attr, BOOL, FLOAT, INT8, INT32, INT64, UINT8, node};
+use loam_oracle::model::{Attr, BOOL, FLOAT, INT8, INT32, INT64, Node, UINT8, node};
 
 use super::quantization::{below_half, byte, bytes, over, scale};
-use super::{Oracle, Spec, T, count, f, float, floats, i, integers, ints, to};
+use super::{Oracle, Spec, T, count, f, float, floats, i, int64, integers, ints, named, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     linear(add);
@@ -17,6 +17,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     convolutions(add);
     softmaxes(add);
     pools(add);
+    integers_of_bytes(add);
 }
 
 /// `quantization::over` for one operand fed to onnxruntime's own `op`.
@@ -400,4 +401,72 @@ fn choices(add: &mut impl FnMut(&str, Spec)) {
         "QLinearWhere",
         run("QLinearWhere", chosen, &inits, &[], INT64),
     );
+}
+
+/// The products and the sums of bytes in int32, of which onnxruntime computes
+/// none on its CPU, over the bytes widened first.
+fn integers_of_bytes(add: &mut impl FnMut(&str, Spec)) {
+    let wide = |from: &str, to_name: &str| node("Cast", &[from], &[to_name], &[to(INT32)]);
+    let by = |case: Spec, nodes: Vec<Node>| Spec {
+        oracle: Some(Oracle {
+            nodes: Some(nodes),
+            ..Oracle::default()
+        }),
+        ..case
+    };
+    let zeros = [
+        ("ZA", byte(UINT8, 250)),
+        ("B", bytes(INT8, &[3, 1])),
+        ("ZB", byte(INT8, -100)),
+    ];
+    let product =
+        |zeros: &[(&str, T)]| run("MulInteger", bytes(UINT8, &[2, 3, 4]), zeros, &[], INT64);
+    add(
+        "MulInteger",
+        by(
+            product(&zeros),
+            vec![
+                wide("A", "WA"),
+                wide("ZA", "OA"),
+                wide("B", "WB"),
+                wide("ZB", "OB"),
+                node("Sub", &["WA", "OA"], &["DA"], &[]),
+                node("Sub", &["WB", "OB"], &["DB"], &[]),
+                node("Mul", &["DA", "DB"], &["R"], &[]),
+                node("Cast", &["R"], &["Y"], &[to(INT64)]),
+            ],
+        ),
+    );
+    add(
+        "MulIntegerWithoutZeroPoints",
+        by(
+            product(&[("", byte(UINT8, 0)), zeros[1].clone()]),
+            vec![
+                wide("A", "WA"),
+                wide("B", "WB"),
+                node("Mul", &["WA", "WB"], &["R"], &[]),
+                node("Cast", &["R"], &["Y"], &[to(INT64)]),
+            ],
+        ),
+    );
+    for (name, axes, keepdims) in [("", vec![1, -1], 1), ("Dropped", vec![0], 0)] {
+        let attrs = [("axes", ints(&axes)), ("keepdims", i(keepdims))];
+        let sum = run(
+            "ReduceSumInteger",
+            bytes(INT8, &[2, 3, 4]),
+            &[],
+            &attrs,
+            INT64,
+        );
+        // `ReduceSum` takes its axes as an operand from opset 13 on.
+        let nodes = vec![
+            wide("A", "WA"),
+            node("ReduceSum", &["WA", "AXES"], &["R"], &attrs[1..]),
+            node("Cast", &["R"], &["Y"], &[to(INT64)]),
+        ];
+        let mut case = by(sum, nodes);
+        let oracle = case.oracle.as_mut().expect("`by` states a graph");
+        oracle.inits = Some(named(&[("AXES", int64(&[axes.len() as i64], &axes))]));
+        add(&format!("ReduceSumInteger{name}"), case);
+    }
 }

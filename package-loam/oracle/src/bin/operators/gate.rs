@@ -7,7 +7,7 @@ use super::{
     Oracle, Spec, T, defined, f, float, floats, halves, i, int64, ints, named, over_halves, s, to,
 };
 
-const NAMES: [&str; 6] = ["A", "B", "C", "D", "E", "G"];
+const NAMES: [&str; 7] = ["A", "B", "C", "D", "E", "G", "H"];
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     scaled_silus(add);
@@ -209,7 +209,7 @@ fn engram_gates(add: &mut impl FnMut(&str, Spec)) {
     add("EngramGateDefaultEpsilon", of(tiny(&[1, 3, 2, 4]), &[], 0));
     add(
         "EngramGateHalf",
-        over_halves(of(keys(), &epsilon, 1), &NAMES),
+        over_halves(of(keys(), &epsilon, 1), &NAMES[..6]),
     );
 }
 

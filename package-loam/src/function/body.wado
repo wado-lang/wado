@@ -45,6 +45,14 @@ impl Decomposed {
         return self.elements[index] matches { Some(e) && !e.is_float() };
     }
 
+    /// Operand `index`'s element, which the body must be written for.
+    internal fn element_of(&self, index: i32) -> Result<ElementKind, String> {
+        let input = self.node.inputs[index];
+        return self.elements[index].ok_or(
+            `${self.node.site()}: operand ${input} has no element type the build knows`,
+        );
+    }
+
     /// The extents of operand `index`, which the body must be written for.
     internal fn extents_of(&self, index: i32) -> Result<List<Extent>, String> {
         let input = self.node.inputs[index];
