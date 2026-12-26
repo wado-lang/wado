@@ -124,11 +124,22 @@ beside the roadmap and holds no item up.
      one of its base, so its memory grows with the product of the two widths.
    - `DynamicSparseAttention`, only where the build can tell a cache the sequence
      follows from a buffer that holds it, by a `total_sequence_length` it knows,
-     symbolic or not, and without the validation of `committed_length` and `validation_status`. The documentation
-     states no default for `qk_norm_epsilon`, `attention_mode` or
-     `selected_kv_source`, so a node that reads one gives it.
-   - `SparseAttentionIndexer`, only under the policy `qsa`: of `csa` the
-     documentation does not say at which position a compressed entry turns.
+     symbolic or not, and without the validation of `committed_length` and
+     `validation_status`. The documentation states no default for
+     `qk_norm_epsilon`, `attention_mode` or `selected_kv_source`, so a node that
+     reads one gives it.
+   - `PagedAttention`, without a cache of int4 or of a 4- or 8-bit float, and
+     without relative positions beside a rotation, a softcap, the norm of the
+     queries and the keys or a `LATENT` cache, whose order the documentation
+     does not state. `SparsePagedAttention`, only of the two modes
+     `DynamicSparseAttention` has: the documentation does not say whether an
+     entry both in the window and selected counts once. Both only where the node
+     names the caches they return, since a graph of Loam changes no operand. They
+     score each token against every slot of the cache, those of other requests
+     too, so their memory grows with the product of the two.
+   - `SparseAttentionIndexer` and `PackedSparseAttentionIndexer`, only under the
+     policy `qsa`: of `csa` the documentation does not say at which position a
+     compressed entry turns. The packed one, without its IndexShare interface.
    - `PackedMultiHeadAttention`, without a bias beside a packed query.
    - `GemmFloat8`, only of floats, since no tensor of Loam holds a float 8, with
      its `dtype` given, and without its `GELU`: the documentation says neither
@@ -195,9 +206,10 @@ beside the roadmap and holds no item up.
    memory, which a graph of Loam has not.
 
    The onnxruntime the oracle runs has no CPU kernel of `GatedDeltaNet`,
-   `GatedDeltaNetMixer`, `GatedDeltaNetStateReplay`, `DynamicSparseAttention` or
-   `SparseAttentionIndexer`, so the cases judge them by a definition written
-   from the documentation. It does not say what `qk_l2_norm` makes of a head of
+   `GatedDeltaNetMixer`, `GatedDeltaNetStateReplay`, `DynamicSparseAttention`,
+   `SparseAttentionIndexer`, `PagedAttention`, `SparsePagedAttention` or
+   `PackedSparseAttentionIndexer`, so the cases judge them by a definition
+   written from the documentation. It does not say what `qk_l2_norm` makes of a head of
    zeros, which Loam leaves zeros, nor which row of a buffer
    `DynamicSparseAttention` starts an entry shorter than the longest at. Loam
    ends its new rows at the entry's own length, as a `GroupQueryAttention` does.

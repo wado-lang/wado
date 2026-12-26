@@ -3803,3 +3803,124 @@ test "a DynamicSparseAttention appends to a cache or writes into it as the build
     let either = `${over_cache("R", "L", "F").unwrap_err()}`;
     assert either == "Y = com.microsoft.DynamicSparseAttention: the build cannot tell whether P is a buffer that holds the 5 of total_sequence_length, or the L keys before the sequence; `dims` can bind the axes", either;
 }
+
+/// The operands of a `PagedAttention` of N tokens of 3 requests, 4 heads of 8 in
+/// the query and 2 in the key, over B blocks of 16.
+global PAGED_OPERANDS: String = "float16[N, 32] Q, float16[N, 16] K, float16[B, 16, 2, 8] KC, float16[B, 16, 1, 8] LC, int8[B, 16, 2, 8] IC, int32[4] O, int32[3] P, int32[3, G] T, float16[N, 8] D, float16[N, 24] R24, float[2, 64] DT, float16[8] W";
+
+/// The axes of `Y`, which a node `op` of `attrs` over `operands` names among
+/// its `outputs`, or the node `after` it.
+fn over_pages(
+    op: String,
+    outputs: String,
+    attrs: String,
+    operands: String,
+    after: String = "",
+) -> Result<String, String> {
+    return y_axes(
+        `g (${PAGED_OPERANDS}, int32[N, M] I, int32[N] L, float16[3, A, 1, 8] AK, int32[3] AL) => (float16[?, ?] Y) { ${outputs} = com.microsoft.${op} <num_heads = 4, ${attrs}> (${operands}) ${after} }`,
+    );
+}
+
+test "what a PagedAttention computes is added to a row of its tokens" {
+    let plain = over_pages(
+        "PagedAttention",
+        "A, NK, NV",
+        "kv_num_heads = 2",
+        "Q, K, K, KC, KC, O, P, T",
+        "Y = Add (A, Q)",
+    );
+    assert plain matches { Ok(_) }, `${plain:?}`;
+    let latent = over_pages(
+        "PagedAttention",
+        "A, NK",
+        "kv_num_heads = 1, kv_cache_layout = \"LATENT\", v_head_size = 6, scale = 0.5",
+        "Q, D, \"\", LC, \"\", O, P, T",
+        "Y = Add (A, R24)",
+    );
+    assert latent matches { Ok(_) }, `${latent:?}`;
+    let sparse = over_pages(
+        "SparsePagedAttention",
+        "A, NK, NV",
+        "kv_num_heads = 2, attention_mode = \"local_plus_selected\", selected_kv_source = \"auxiliary\", auxiliary_kv_shared = 1",
+        "Q, K, K, KC, KC, O, P, T, \"\", I, L, AK, \"\", AL",
+        "Y = Add (A, Q)",
+    );
+    assert sparse matches { Ok(_) }, `${sparse:?}`;
+}
+
+test "a PagedAttention refuses a cache and operands that do not go together" {
+    let of = |outputs: String, attrs: String, operands: String| -> String {
+        let refusal = over_pages("PagedAttention", outputs, attrs, operands).unwrap_err();
+        return refusal.trim_prefix("Y = com.microsoft.PagedAttention: ").to_string();
+    };
+    let every = "Y, NK, NV";
+    let two = "kv_num_heads = 2";
+    let plain = "Q, K, K, KC, KC, O, P, T";
+    let lost = of("Y, NK", two, plain);
+    assert lost == "names no value_cache_out, and the cache it stores would be lost", lost;
+    let layout = of(every, `${two}, kv_cache_layout = "BOTH"`, plain);
+    assert layout == "kv_cache_layout BOTH is neither SEPARATE nor LATENT", layout;
+    let split = of("Y, NK", "kv_num_heads = 2, kv_cache_layout = \"LATENT\"", "Q, D, \"\", LC, \"\", O, P, T");
+    assert split == "a LATENT cache holds one head, and no value apart from it", split;
+    let wide = of(every, `${two}, v_head_size = 6`, plain);
+    assert wide == "v_head_size 6 needs a LATENT cache, heads of 8 that hold it, and a scale", wide;
+    let int8 = of(every, two, "Q, K, K, IC, IC, O, P, T");
+    assert int8 == "an int8 cache, its k_quant_type and its k_scale go together", int8;
+    let packed = of(every, `${two}, k_cache_dtype = "int4"`, plain);
+    assert packed == "k_cache_dtype is int4, and the cache holds float16", packed;
+    let norm = of(every, two, `${plain}, "", "", "", "", W`);
+    assert norm == "is given one of q_norm_weight and k_norm_weight", norm;
+    let clip = of(every, `${two}, qk_clip = 1.0`, plain);
+    assert clip == "qk_clip, rel_clip, v_rms_norm and log_scale_alpha need a rel_query", clip;
+    let relative = `${plain}, "", "", "", "", "", "", "", "", "", D, DT`;
+    let capped = of(every, `${two}, softcap = 1.0`, relative);
+    assert capped == "relative positions beside a rotation, a softcap or a norm are not compiled", capped;
+    let warm = of(every, `${two}, log_scale_alpha = 1.0`, relative);
+    assert warm == "is given no operand 22, which it needs", warm;
+}
+
+test "a SparsePagedAttention refuses a mode that does not read its source" {
+    let of = |attrs: String| -> String {
+        let operands = "Q, K, K, KC, KC, O, P, T, \"\", I, L";
+        let refusal = over_pages("SparsePagedAttention", "Y, NK, NV", `kv_num_heads = 2, ${attrs}`, operands);
+        return refusal.unwrap_err().trim_prefix("Y = com.microsoft.SparsePagedAttention: ").to_string();
+    };
+    let apart = of("attention_mode = \"local_plus_selected\", selected_kv_source = \"main\"");
+    assert apart == "attention_mode local_plus_selected does not read the selected_kv_source main", apart;
+    let missing = of("attention_mode = \"local_plus_selected\", selected_kv_source = \"auxiliary\"");
+    assert missing == "is given no operand 11, which it needs", missing;
+}
+
+/// A `PackedSparseAttentionIndexer` of N tokens of 3 requests, blocks of 2 and a
+/// state of 5.
+fn packed_indexer(outputs: String, attrs: String, more: String) -> Result<String, String> {
+    return y_axes(
+        `g (float[N, 8] Q, float[N, 4] K, float[4] W, float[9, 4] C, int32[4] O, int32[3] P, float[3, 5, 4] S, float[3, 3, 4] B, int32[3, 2] L) => (int32[?, ?] Y) { ${outputs} = com.microsoft.PackedSparseAttentionIndexer <policy_mode = "qsa", compress_ratio = 2, token_budget = 4, ${attrs}> (Q, K, W, W, C, C, O, P, "", "", "", "", S, B, "", L${more}) }`,
+    );
+}
+
+test "a PackedSparseAttentionIndexer lists as many entries for each token as its budget holds" {
+    let axes = packed_indexer("Y, A, D, E, \"\", F", "state_capacity = 5", "");
+    assert axes == Result::Ok("N=N,Y1=5"), `${axes:?}`;
+}
+
+test "a PackedSparseAttentionIndexer refuses what only the policy csa and IndexShare read" {
+    let of = |outputs: String, attrs: String, more: String| -> String {
+        let refusal = packed_indexer(outputs, attrs, more).unwrap_err();
+        return refusal.trim_prefix("Y = com.microsoft.PackedSparseAttentionIndexer: ").to_string();
+    };
+    let every = "Y, A, D, E, \"\", F";
+    let gate = of("Y, A, D, E, G, F", "state_capacity = 5", "");
+    assert gate == "output G is only for policy_mode csa", gate;
+    let short = of(every, "state_capacity = 6", "");
+    assert short == "axis 1 of S must be 6, and it is not", short;
+    let shared = of(every, "state_capacity = 5, max_output_entries = 8", "");
+    assert shared == "max_output_entries of the IndexShare interface is not compiled", shared;
+    let empty = of(`${every}, U`, "state_capacity = 5", "");
+    assert empty == "names state_update, which a state_update_capacity of 0 leaves empty", empty;
+    let captured = of(`${every}, U`, "state_capacity = 5, state_update_capacity = 2", "");
+    assert captured == "is given no operand 16, which it needs", captured;
+    let many = of(every, "state_capacity = 5, state_update_capacity = 9", "");
+    assert many == "state_update_capacity 9 is not in [0, 8]", many;
+}
