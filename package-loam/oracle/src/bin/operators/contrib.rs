@@ -3,6 +3,7 @@
 
 use loam_oracle::model::{Attr, FLOAT, INT32, INT64};
 
+use super::algebra::PIVOTED;
 use super::image::SAMPLED;
 use super::{
     Elements, Named, Oracle, Spec, T, Values, f, float, floats, halves, i, int64, integers, ints,
@@ -229,14 +230,7 @@ fn embed_layer_norms(add: &mut impl FnMut(&str, Spec)) {
 
 fn inverses(add: &mut impl FnMut(&str, Spec)) {
     let inverse = |x: T| over("Inverse", vec![x], &[]);
-    // The greatest element of each column is off the diagonal.
-    let pivoted = [
-        0.5, 2.0, -1.0, 3.0, //
-        4.0, 1.0, 0.5, -2.0, //
-        1.0, -3.0, 2.0, 0.0, //
-        2.0, 0.5, 5.0, 1.5,
-    ];
-    add("Inverse", inverse(floats(&[4, 4], &pivoted)));
+    add("Inverse", inverse(floats(&[4, 4], &PIVOTED)));
     add(
         "InverseBatch",
         inverse(floats(

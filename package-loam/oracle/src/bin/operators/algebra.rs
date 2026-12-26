@@ -4,6 +4,14 @@ use loam_oracle::model::{Attr, FLOAT16, INT32, INT64, node};
 
 use super::{Oracle, Spec, T, float, floated, floats, i, int64, integers, ints, named, one, s, to};
 
+/// A 4 by 4 matrix, the greatest element of each column off the diagonal.
+pub(super) const PIVOTED: [f64; 16] = [
+    0.5, 2.0, -1.0, 3.0, //
+    4.0, 1.0, 0.5, -2.0, //
+    1.0, -3.0, 2.0, 0.0, //
+    2.0, 0.5, 5.0, 1.5,
+];
+
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     einsums(add);
     einsums_in_other_elements(add);
@@ -132,14 +140,7 @@ fn determinants(add: &mut impl FnMut(&str, Spec)) {
     add("Det", det(floats(&[2, 2], &[0.0, 1.0, 2.0, 3.0])));
     add("DetBatch", det(floats(&[3, 2, 2], &batch)));
     add("DetOfOne", det(floats(&[2, 1, 1], &[3.0, -2.5])));
-    // The greatest element of each column is off the diagonal.
-    let pivoted = [
-        0.5, 2.0, -1.0, 3.0, //
-        4.0, 1.0, 0.5, -2.0, //
-        1.0, -3.0, 2.0, 0.0, //
-        2.0, 0.5, 5.0, 1.5,
-    ];
-    add("DetPivoted", det(floats(&[4, 4], &pivoted)));
+    add("DetPivoted", det(floats(&[4, 4], &PIVOTED)));
     add(
         "DetSingular",
         det(floats(
