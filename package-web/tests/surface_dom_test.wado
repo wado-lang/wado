@@ -262,17 +262,17 @@ test "a filter reentering its traverser traps" {
     with &mut dom do {
         let doc = Dom::document();
         let body = traversal_tree(doc);
-        let mut walker: Option<TreeWalker> = null;
+        let walker: Shared<Option<TreeWalker>> = Shared::new(null);
         // Once, so a missing guard returns rather than overflowing the stack.
-        let mut reentered = false;
+        let reentered = Shared::new(false);
         let reentering = doc.create_tree_walker(body, NodeFilter::SHOW_ALL, |_| {
-            if !reentered {
-                reentered = true;
-                walker.unwrap().next_node();
+            if !reentered.value {
+                reentered.value = true;
+                walker.value.unwrap().next_node();
             }
             return NodeFilter::FILTER_ACCEPT;
         });
-        walker = Option::Some(reentering);
+        walker.value = Option::Some(reentering);
         reentering.next_node();
     };
 }
@@ -873,50 +873,50 @@ test "an input holds its value" {
 
 test "an event reaches capturing ancestors first, then the target" {
     let mut dom = SurfaceDom::new();
-    let mut order: List<String> = [];
+    let order: Shared<List<String>> = Shared::new([]);
     with &mut dom do {
         let doc = Dom::document();
         let body = doc.body().unwrap();
         let button = doc.create_element("button");
         body.append_child(button);
-        button.add_event_listener("click", |_: Event| order.push("target"));
-        body.add_event_listener("click", |_: Event| order.push("body, bubbling"));
+        button.add_event_listener("click", |_: Event| order.value.push("target"));
+        body.add_event_listener("click", |_: Event| order.value.push("body, bubbling"));
         // `capture` is a boolean, or a member of the options.
         body.add_event_listener(
             "click",
-            |_: Event| order.push("body"),
+            |_: Event| order.value.push("body"),
             Option::Some(AddEventListenerOptionsOrBool::AsBool(true)),
         );
         Dom::window().add_event_listener(
             "click",
-            |_: Event| order.push("window"),
+            |_: Event| order.value.push("window"),
             Option::Some(AddEventListenerOptionsOrBool::AsAddEventListenerOptions(AddEventListenerOptions {
                 capture: Option::Some(true),
             })),
         );
-        button.add_event_listener("focus", |_: Event| order.push("other type"));
+        button.add_event_listener("focus", |_: Event| order.value.push("other type"));
         assert button.dispatch_event(Event::new("click"));
     };
-    assert order == ["window", "body", "target"];
+    assert order.value == ["window", "body", "target"];
 }
 
 test "an event made with `bubbles` goes back up from the target" {
     let mut dom = SurfaceDom::new();
-    let mut order: List<String> = [];
+    let order: Shared<List<String>> = Shared::new([]);
     let mut flags: List<bool> = [];
     with &mut dom do {
         let doc = Dom::document();
         let body = doc.body().unwrap();
         let button = doc.create_element("button");
         body.append_child(button);
-        Dom::window().add_event_listener("click", |_: Event| order.push("window"));
-        body.add_event_listener("click", |_: Event| order.push("body"));
+        Dom::window().add_event_listener("click", |_: Event| order.value.push("window"));
+        body.add_event_listener("click", |_: Event| order.value.push("body"));
         body.add_event_listener(
             "click",
-            |_: Event| order.push("body, capturing"),
+            |_: Event| order.value.push("body, capturing"),
             Option::Some(AddEventListenerOptionsOrBool::AsBool(true)),
         );
-        button.add_event_listener("click", |_: Event| order.push("target"));
+        button.add_event_listener("click", |_: Event| order.value.push("target"));
         let event = Event::new("click", Option::Some(EventInit { bubbles: Option::Some(true) }));
         flags = [
             event.bubbles(),
@@ -926,29 +926,29 @@ test "an event made with `bubbles` goes back up from the target" {
         ];
         button.dispatch_event(event);
     };
-    assert order == ["body, capturing", "target", "body", "window"];
+    assert order.value == ["body, capturing", "target", "body", "window"];
     assert flags == [true, false, false, false];
 }
 
 test "a listener added with `once` hears one event" {
     let mut dom = SurfaceDom::new();
-    let mut heard = 0;
-    let mut always = 0;
+    let heard = Shared::new(0);
+    let always = Shared::new(0);
     with &mut dom do {
         let body = Dom::document().body().unwrap();
         body.add_event_listener(
             "ping",
-            |_: Event| heard += 1,
+            |_: Event| heard.value += 1,
             Option::Some(AddEventListenerOptionsOrBool::AsAddEventListenerOptions(AddEventListenerOptions {
                 once: Option::Some(true),
             })),
         );
-        body.add_event_listener("ping", |_: Event| always += 1);
+        body.add_event_listener("ping", |_: Event| always.value += 1);
         body.dispatch_event(Event::new("ping"));
         body.dispatch_event(Event::new("ping"));
     };
-    assert heard == 1;
-    assert always == 2;
+    assert heard.value == 1;
+    assert always.value == 2;
 }
 
 test "a listener sees the event and may call the DOM" {
@@ -996,7 +996,7 @@ test "nothing is fullscreen where no screen is" {
 
 test "an event's path is its targets while it is dispatched" {
     let mut dom = SurfaceDom::new();
-    let mut seen: List<i32> = [];
+    let seen: Shared<List<i32>> = Shared::new([]);
     with &mut dom do {
         let doc = Dom::document();
         let body = doc.body().unwrap();
@@ -1004,7 +1004,7 @@ test "an event's path is its targets while it is dispatched" {
         assert event.composed_path().is_empty();
         body.add_event_listener("ping", |e: Event| {
             let path = e.composed_path();
-            seen.push(path.len());
+            seen.value.push(path.len());
             assert path[0] == Dom::document().body().unwrap() as EventTarget;
             assert path[path.len() - 1] == Dom::window() as EventTarget;
         });
@@ -1012,7 +1012,7 @@ test "an event's path is its targets while it is dispatched" {
         assert event.composed_path().is_empty();
     };
     // `<body>`, `<html>`, the document and the window.
-    assert seen == [4];
+    assert seen.value == [4];
 }
 
 test "the attribute names come in the order they were set" {
@@ -1128,8 +1128,8 @@ test "a removed subtree stays a tree, and its listeners stay with it" {
         let item = doc.create_element("li");
         list.append_child(item);
         body.append_child(list);
-        let mut paths: List<List<EventTarget>> = [];
-        item.add_event_listener("ping", |event| paths.push(event.composed_path()), null);
+        let paths: Shared<List<List<EventTarget>>> = Shared::new([]);
+        item.add_event_listener("ping", |event| paths.value.push(event.composed_path()), null);
         body.remove_child(list);
 
         assert list.parent_node() == null;
@@ -1137,7 +1137,7 @@ test "a removed subtree stays a tree, and its listeners stay with it" {
         assert !body.has_child_nodes();
         item.dispatch_event(Event::new("ping"));
         // Off the document, the path stops at the subtree's root.
-        assert paths == [
+        assert paths.value == [
             [item as EventTarget, list as EventTarget],
         ];
     };

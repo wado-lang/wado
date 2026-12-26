@@ -387,7 +387,7 @@ fn stmt_binds_name(stmt: &Stmt, name: &str) -> bool {
 /// scopes reads that binder rather than the binding outside.
 fn pattern_binds_name(pattern: &Pattern, name: &str) -> bool {
     let mut binds = false;
-    for_each_pattern_name(pattern, &mut |bound, _| binds |= bound == name);
+    for_each_pattern_name(pattern, &mut |bound| binds |= bound.name == name);
     binds
 }
 
@@ -656,12 +656,12 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
                 if let Some(value) = &break_stmt.value {
                     self.bind_expr(value)?;
                 }
-                self.jump(break_stmt.label.as_deref(), false);
+                self.jump(break_stmt.label_name(), false);
             }
             Stmt::Continue(_) => self.jump(None, true),
             Stmt::Assert(assert_stmt) => self.bind_assert(assert_stmt)?,
             Stmt::LabeledBlock(labeled_block) => {
-                self.bind_labeled_block(&labeled_block.label, &labeled_block.block)?;
+                self.bind_labeled_block(&labeled_block.label.name, &labeled_block.block)?;
             }
             // Local type/impl declaration: only its methods (impl/trait) have
             // local scopes to bind, same as a top-level item.
@@ -1148,7 +1148,7 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
                 self.bind_each(&c.binding, binding, c.span, false, |s| s.bind_expr(&c.body))?;
             }
 
-            Expr::LabeledBlock(lb) => self.bind_labeled_block(&lb.label, &lb.block)?,
+            Expr::LabeledBlock(lb) => self.bind_labeled_block(&lb.label.name, &lb.block)?,
 
             Expr::Matches(matches_expr) => {
                 self.bind_expr(&matches_expr.expr)?;

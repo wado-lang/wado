@@ -589,10 +589,29 @@ assignment, and names the assignment.
 
 It reports where the compiler is certain: the reference, the assignment and the
 later read are in one body, and the type is known to be replaced on assignment.
-It stays silent across a call. A body generic over the type is checked per
+What a callee assigns stays silent. A body generic over the type is checked per
 instance, and the warning names the type argument that made the reference a
 copy: the body reads right for a `struct` and stale for an `i32`, and nothing
 in its source says so.
+
+A closure [copies the variables it reads](./spec-functions.md#capture), so the
+lint also warns where a closure bound by a `let` is called or lent after such a
+variable was written. Every write counts, whatever the variable's type: an
+assignment to it or a part of it, a `&mut` of it such as a `&mut self` call
+takes, and a use of a closure that writes it. It warns as well where one call is
+passed both a closure that writes a variable and another that only reads it: the
+callee runs both, and the second keeps the value from before the call.
+
+<!-- {"fixture":"spec_diagnostics_stale_closure.wado"} -->
+
+```wado
+test {
+    let mut xs = [1] as List<i32>;
+    let length = || xs.len();
+    xs.push(2);
+    assert length() == 1;  // warns: `xs` was copied before the push
+}
+```
 
 It also warns about a read of a place inside the scope of a
 [scoped `&mut`](./spec-memory.md#mut-lasts-for-a-scope) of it, where one body

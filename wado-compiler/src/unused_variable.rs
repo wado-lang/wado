@@ -10,7 +10,7 @@ use crate::ast::{
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::effect_check::BodyFacts;
-use crate::hashmap::{IndexMap, IndexSet};
+use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::semantics::Semantics;
 use crate::symbol::SymbolKind;
@@ -165,14 +165,15 @@ impl<'a> Binders<'a> {
     }
 
     fn bind(&mut self, kind: BinderKind, id: AstId, name: &'a str, span: Span) {
-        if self.waived || name.starts_with('_') {
+        let ids = self.sem.alternatives_of(id);
+        if self.waived || name.starts_with('_') || ids[0] != id {
             return;
         }
         self.found.push(Binder {
             module: self.module,
             kind,
             name,
-            ids: vec![id],
+            ids,
             span,
             shorthand: self.shorthand.contains(&id),
         });
@@ -257,22 +258,8 @@ impl<'a> AstVisitor<'a> for Binders<'a> {
                     }
                 }
             }
-            Pattern::Or(_) => {
-                let start = self.found.len();
-                walk_pattern(self, pat);
-                let mut merged: IndexMap<&str, Binder<'a>> = IndexMap::default();
-                for binder in self.found.split_off(start) {
-                    match merged.get_mut(binder.name) {
-                        Some(first) => first.ids.extend(binder.ids),
-                        None => {
-                            merged.insert(binder.name, binder);
-                        }
-                    }
-                }
-                self.found.extend(merged.into_values());
-                return;
-            }
-            Pattern::Literal { .. }
+            Pattern::Or(_)
+            | Pattern::Literal { .. }
             | Pattern::Wildcard
             | Pattern::Tuple(..)
             | Pattern::Variant { .. }

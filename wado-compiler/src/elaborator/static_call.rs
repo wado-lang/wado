@@ -473,7 +473,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `None` where it names no type, which is all a static is declared on. A
     /// binder keys by the item binding it, which is how a blanket's own
     /// statics are indexed.
-    pub(super) fn receiver_at(&self, segment: &ast::PathSegment) -> Option<ReceiverId> {
+    pub(super) fn receiver_at(&self, segment: &ast::Ident) -> Option<ReceiverId> {
         let resolutions = &self.tysys.resolutions;
         let key = match resolutions.walked(segment.id)? {
             Resolution::Def(def) if resolutions.defs().kind(def).is_type() => {

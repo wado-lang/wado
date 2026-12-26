@@ -332,7 +332,7 @@ fn class_of<S: AsStrSlice>(input: S) -> CharClass {
 }
 
 fn class_admits(cc: &CharClass, c: char) -> bool {
-    return cc.ranges.into_iter().any(|r: CharRange| r.start <= c <= r.end);
+    return cc.ranges.into_iter().any(&|r: CharRange| r.start <= c <= r.end);
 }
 
 test "negated unicode property class \\P{L}" {
@@ -1443,7 +1443,7 @@ NAME : [a-zA-Z]+ ;
 GT   : '>' -> popMode ;";
     let g = parse(input).unwrap();
     assert g.mode_names.contains(&"INTAG"), "INTAG mode should be registered";
-    let name_rule = g.lexer_rules.iter_ref().find(|r: &LexerRule| r.name == "NAME").unwrap();
+    let name_rule = g.lexer_rules.iter_ref().find(&|r: &LexerRule| r.name == "NAME").unwrap();
     assert g.mode_names[name_rule.mode as i32] == "INTAG", "NAME should live in INTAG mode";
 }
 

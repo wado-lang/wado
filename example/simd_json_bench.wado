@@ -222,9 +222,9 @@ fn measure(bench: &mut Benchmark, run_len: i32) with (Stdout, MonotonicClock) {
     let chunks = pack(&s);
     let len = s.len();
 
-    let runs = bench.run(`scalar, run=${run_len}`, || count_runs_scalar(&s, len));
-    let gathered = bench.run(`gathered, run=${run_len}`, || count_runs_gathered(&s, len));
-    let packed = bench.run(`packed, run=${run_len}`, || count_runs_packed(&chunks, len));
+    let runs = bench.run(`scalar, run=${run_len}`, &mut || count_runs_scalar(&s, len));
+    let gathered = bench.run(`gathered, run=${run_len}`, &mut || count_runs_gathered(&s, len));
+    let packed = bench.run(`packed, run=${run_len}`, &mut || count_runs_packed(&chunks, len));
 
     assert gathered == runs;
     assert packed == runs;
@@ -243,11 +243,11 @@ export fn run() with (Stdout, MonotonicClock) {
     let chunks = pack(&s);
     let len = s.len();
 
-    let vectors = bench.run("pack String -> Array<u8x16>", || pack(&s).len());
+    let vectors = bench.run("pack String -> Array<u8x16>", &mut || pack(&s).len());
     assert vectors == INPUT_BYTES / 16;
 
-    let total = bench.run("byte read, scalar", || sum_bytes_scalar(&s, len));
-    let packed_total = bench.run("byte read, packed", || sum_bytes_packed(&chunks, len));
+    let total = bench.run("byte read, scalar", &mut || sum_bytes_scalar(&s, len));
+    let packed_total = bench.run("byte read, packed", &mut || sum_bytes_packed(&chunks, len));
     assert packed_total == total;
 
     println("");
