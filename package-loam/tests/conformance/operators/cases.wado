@@ -17666,6 +17666,406 @@ impl OperatorCase for ContribQLinearConvChannelsLastCase {
     }
 }
 
+use QLinearSoftmaxGraph from "./QLinearSoftmax.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearSoftmaxCase {
+}
+
+impl OperatorCase for QLinearSoftmaxCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearSoftmax.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearSoftmaxGraph::Model::new(QLinearSoftmaxGraph::Params::embedded(backend));
+        return Computed::ints(QLinearSoftmaxGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearSoftmaxGraph::Params::embedded(cpu);
+        let output = QLinearSoftmaxGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearSoftmaxInnerGraph from "./QLinearSoftmaxInner.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearSoftmaxInnerCase {
+}
+
+impl OperatorCase for QLinearSoftmaxInnerCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearSoftmaxInner.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearSoftmaxInnerGraph::Model::new(QLinearSoftmaxInnerGraph::Params::embedded(backend));
+        return Computed::ints(QLinearSoftmaxInnerGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearSoftmaxInnerGraph::Params::embedded(cpu);
+        let output = QLinearSoftmaxInnerGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearSoftmaxCoercedGraph from "./QLinearSoftmaxCoerced.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearSoftmaxCoercedCase {
+}
+
+impl OperatorCase for QLinearSoftmaxCoercedCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearSoftmaxCoerced.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearSoftmaxCoercedGraph::Model::new(QLinearSoftmaxCoercedGraph::Params::embedded(backend));
+        return Computed::ints(QLinearSoftmaxCoercedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearSoftmaxCoercedGraph::Params::embedded(cpu);
+        let output = QLinearSoftmaxCoercedGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearAveragePoolGraph from "./QLinearAveragePool.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearAveragePoolCase {
+}
+
+impl OperatorCase for QLinearAveragePoolCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearAveragePool.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearAveragePoolGraph::Model::new(QLinearAveragePoolGraph::Params::embedded(backend));
+        return Computed::ints(QLinearAveragePoolGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearAveragePoolGraph::Params::embedded(cpu);
+        let output = QLinearAveragePoolGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearAveragePoolCountedGraph from "./QLinearAveragePoolCounted.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearAveragePoolCountedCase {
+}
+
+impl OperatorCase for QLinearAveragePoolCountedCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearAveragePoolCounted.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearAveragePoolCountedGraph::Model::new(QLinearAveragePoolCountedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(QLinearAveragePoolCountedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearAveragePoolCountedGraph::Params::embedded(cpu);
+        let output = QLinearAveragePoolCountedGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearAveragePoolCeilGraph from "./QLinearAveragePoolCeil.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearAveragePoolCeilCase {
+}
+
+impl OperatorCase for QLinearAveragePoolCeilCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearAveragePoolCeil.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearAveragePoolCeilGraph::Model::new(QLinearAveragePoolCeilGraph::Params::embedded(backend));
+        return Computed::ints(QLinearAveragePoolCeilGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearAveragePoolCeilGraph::Params::embedded(cpu);
+        let output = QLinearAveragePoolCeilGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearAveragePoolChannelsLastGraph from "./QLinearAveragePoolChannelsLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearAveragePoolChannelsLastCase {
+}
+
+impl OperatorCase for QLinearAveragePoolChannelsLastCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearAveragePoolChannelsLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearAveragePoolChannelsLastGraph::Model::new(
+            QLinearAveragePoolChannelsLastGraph::Params::embedded(backend),
+        );
+        return Computed::ints(QLinearAveragePoolChannelsLastGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearAveragePoolChannelsLastGraph::Params::embedded(cpu);
+        let output = QLinearAveragePoolChannelsLastGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearGlobalAveragePoolGraph from "./QLinearGlobalAveragePool.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearGlobalAveragePoolCase {
+}
+
+impl OperatorCase for QLinearGlobalAveragePoolCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearGlobalAveragePool.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearGlobalAveragePoolGraph::Model::new(QLinearGlobalAveragePoolGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(QLinearGlobalAveragePoolGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearGlobalAveragePoolGraph::Params::embedded(cpu);
+        let output = QLinearGlobalAveragePoolGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearGlobalAveragePoolChannelsLastGraph from "./QLinearGlobalAveragePoolChannelsLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearGlobalAveragePoolChannelsLastCase {
+}
+
+impl OperatorCase for QLinearGlobalAveragePoolChannelsLastCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearGlobalAveragePoolChannelsLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearGlobalAveragePoolChannelsLastGraph::Model::new(
+            QLinearGlobalAveragePoolChannelsLastGraph::Params::embedded(backend),
+        );
+        return Computed::ints(QLinearGlobalAveragePoolChannelsLastGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearGlobalAveragePoolChannelsLastGraph::Params::embedded(cpu);
+        let output = QLinearGlobalAveragePoolChannelsLastGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearReduceMeanGraph from "./QLinearReduceMean.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearReduceMeanCase {
+}
+
+impl OperatorCase for QLinearReduceMeanCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearReduceMean.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearReduceMeanGraph::Model::new(QLinearReduceMeanGraph::Params::embedded(backend));
+        return Computed::ints(QLinearReduceMeanGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearReduceMeanGraph::Params::embedded(cpu);
+        let output = QLinearReduceMeanGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QLinearReduceMeanDroppedGraph from "./QLinearReduceMeanDropped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearReduceMeanDroppedCase {
+}
+
+impl OperatorCase for QLinearReduceMeanDroppedCase {
+    fn oracle() -> String {
+        return #include_str("./QLinearReduceMeanDropped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearReduceMeanDroppedGraph::Model::new(QLinearReduceMeanDroppedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(QLinearReduceMeanDroppedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearReduceMeanDroppedGraph::Params::embedded(cpu);
+        let output = QLinearReduceMeanDroppedGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NhwcMaxPoolGraph from "./NhwcMaxPool.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NhwcMaxPoolCase {
+}
+
+impl OperatorCase for NhwcMaxPoolCase {
+    fn oracle() -> String {
+        return #include_str("./NhwcMaxPool.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NhwcMaxPoolGraph::Model::new(NhwcMaxPoolGraph::Params::embedded(backend));
+        return Computed::ints(NhwcMaxPoolGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NhwcMaxPoolGraph::Params::embedded(cpu);
+        let output = NhwcMaxPoolGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NhwcMaxPoolI8Graph from "./NhwcMaxPoolI8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NhwcMaxPoolI8Case {
+}
+
+impl OperatorCase for NhwcMaxPoolI8Case {
+    fn oracle() -> String {
+        return #include_str("./NhwcMaxPoolI8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NhwcMaxPoolI8Graph::Model::new(NhwcMaxPoolI8Graph::Params::embedded(backend));
+        return Computed::ints(NhwcMaxPoolI8Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NhwcMaxPoolI8Graph::Params::embedded(cpu);
+        let output = NhwcMaxPoolI8Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use ResizeHalfPixelGraph from "./ResizeHalfPixel.onnx"
     with {
         type: "onnx",

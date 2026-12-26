@@ -2616,3 +2616,28 @@ test "onnxruntime's QLinearConv may hold its channels last" {
     agrees_on_cpu::<cases::ContribQLinearConvCase>();
     agrees_on_cpu::<cases::ContribQLinearConvChannelsLastCase>();
 }
+
+test "QLinearSoftmax reads its axis as the version of Softmax it names" {
+    agrees_on_cpu::<cases::QLinearSoftmaxCase>();
+    agrees_on_cpu::<cases::QLinearSoftmaxInnerCase>();
+    agrees_on_cpu::<cases::QLinearSoftmaxCoercedCase>();
+}
+
+test "QLinearAveragePool and QLinearGlobalAveragePool may hold their channels last" {
+    agrees_on_cpu::<cases::QLinearAveragePoolCase>();
+    agrees_on_cpu::<cases::QLinearAveragePoolCountedCase>();
+    agrees_on_cpu::<cases::QLinearAveragePoolCeilCase>();
+    agrees_on_cpu::<cases::QLinearAveragePoolChannelsLastCase>();
+    agrees_on_cpu::<cases::QLinearGlobalAveragePoolCase>();
+    agrees_on_cpu::<cases::QLinearGlobalAveragePoolChannelsLastCase>();
+}
+
+test "QLinearReduceMean averages the reals along its axes" {
+    agrees_on_cpu::<cases::QLinearReduceMeanCase>();
+    agrees_on_cpu::<cases::QLinearReduceMeanDroppedCase>();
+}
+
+test "NhwcMaxPool takes the greatest byte of each window" {
+    agrees_on_cpu::<cases::NhwcMaxPoolCase>();
+    agrees_on_cpu::<cases::NhwcMaxPoolI8Case>();
+}

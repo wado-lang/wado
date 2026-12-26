@@ -1,9 +1,9 @@
 //! The cases of the operators over bytes that onnxruntime defines beyond ONNX.
 
-use loam_oracle::model::{Attr, BOOL, FLOAT, INT8, INT32, INT64, UINT8};
+use loam_oracle::model::{Attr, BOOL, FLOAT, INT8, INT32, INT64, UINT8, node};
 
 use super::quantization::{below_half, byte, bytes, over, scale};
-use super::{Oracle, Spec, T, count, f, float, floats, i, integers, ints};
+use super::{Oracle, Spec, T, count, f, float, floats, i, integers, ints, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     linear(add);
@@ -15,6 +15,8 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     products(add);
     gemms(add);
     convolutions(add);
+    softmaxes(add);
+    pools(add);
 }
 
 /// `quantization::over` for one operand fed to onnxruntime's own `op`.
@@ -243,6 +245,86 @@ fn convolutions(add: &mut impl FnMut(&str, Spec)) {
         "ContribQLinearConvChannelsLast",
         of(&[1, 5, 4, 2], &[pads, ("channels_last", i(1))]),
     );
+}
+
+/// `op` over uint8s of `dims`, from one scale and zero point to `to` and
+/// another.
+fn over_reals(op: &str, dims: &[i64], to: f64, attrs: &[(&str, Attr)]) -> Spec {
+    let inits = [
+        ("SA", scale(0.0307)),
+        ("ZA", byte(UINT8, 113)),
+        ("SY", scale(to)),
+        ("ZY", byte(UINT8, 18)),
+    ];
+    run(op, bytes(UINT8, dims), &inits, attrs, INT64)
+}
+
+fn softmaxes(add: &mut impl FnMut(&str, Spec)) {
+    let of = |axis: i64, opset: i64| {
+        let attrs = [("axis", i(axis)), ("opset", i(opset))];
+        // onnxruntime multiplies by the output scale's inverse rounded to an
+        // integer, so the inverse is one.
+        over_reals("QLinearSoftmax", &[2, 3, 4], 1.0 / 256.0, &attrs)
+    };
+    add("QLinearSoftmax", of(-1, 13));
+    add("QLinearSoftmaxInner", of(1, 13));
+    add("QLinearSoftmaxCoerced", of(1, 12));
+}
+
+fn pools(add: &mut impl FnMut(&str, Spec)) {
+    let window = [
+        ("kernel_shape", ints(&[3, 2])),
+        ("strides", ints(&[2, 1])),
+        ("pads", ints(&[1, 0, 1, 1])),
+    ];
+    let mean = |dims: &[i64], more: &[(&str, Attr)]| {
+        let attrs = [&window, more].concat();
+        over_reals("QLinearAveragePool", dims, 0.0213, &attrs)
+    };
+    let last = [("channels_last", i(1))];
+    add("QLinearAveragePool", mean(&[1, 2, 5, 4], &[]));
+    // The two are apart: with both, onnxruntime counts the padding `ceil_mode`
+    // takes a window past, which its float `AveragePool` does not.
+    for (name, attr) in [("Counted", "count_include_pad"), ("Ceil", "ceil_mode")] {
+        add(
+            &format!("QLinearAveragePool{name}"),
+            mean(&[1, 2, 6, 4], &[(attr, i(1))]),
+        );
+    }
+    add("QLinearAveragePoolChannelsLast", mean(&[1, 5, 4, 2], &last));
+    let global = |dims: &[i64], attrs: &[(&str, Attr)]| {
+        over_reals("QLinearGlobalAveragePool", dims, 0.0113, attrs)
+    };
+    add("QLinearGlobalAveragePool", global(&[2, 3, 5, 4], &[]));
+    add(
+        "QLinearGlobalAveragePoolChannelsLast",
+        global(&[2, 5, 4, 3], &last),
+    );
+    for (name, axes, keepdims) in [("", vec![1, -1], 1), ("Dropped", vec![0], 0)] {
+        let attrs = [("axes", ints(&axes)), ("keepdims", i(keepdims))];
+        let mut case = over_reals("QLinearReduceMean", &[2, 3, 4], 0.0213, &attrs);
+        // onnxruntime runs none, so it runs what the documentation says one is.
+        case.oracle = Some(Oracle {
+            nodes: Some(vec![
+                node("Cast", &["A"], &["CA"], &[to(UINT8)]),
+                node("DequantizeLinear", &["CA", "SA", "ZA"], &["X"], &[]),
+                node("ReduceMean", &["X"], &["M"], &attrs),
+                node("QuantizeLinear", &["M", "SY", "ZY"], &["R"], &[]),
+                node("Cast", &["R"], &["Y"], &[to(INT64)]),
+            ]),
+            ..Oracle::default()
+        });
+        add(&format!("QLinearReduceMean{name}"), case);
+    }
+    for ty in [UINT8, INT8] {
+        let name = if ty == INT8 {
+            "NhwcMaxPoolI8"
+        } else {
+            "NhwcMaxPool"
+        };
+        let x = bytes(ty, &[1, 5, 4, 2]);
+        add(name, run("NhwcMaxPool", x, &[], &window, INT64));
+    }
 }
 
 fn joined(add: &mut impl FnMut(&str, Spec)) {
