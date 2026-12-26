@@ -11,7 +11,10 @@ reviewed. Its reviewers may also write code into that checkout and run it with
 `cargo`, `mise`, or a tool `mise` installed for the project.
 
 1. Commit everything the review should see.
-2. Run the review in the background, its output in files:
+2. Run the conflict check of the `git-upstream-sync` skill, and resolve a
+   conflict with that skill before going on. Resolving one changes the code, so
+   a review of the conflicting branch reads code that will not be merged.
+3. Run the review in the background, its output in files:
 
    ```sh
    mise run eddy-review > scratchpad/eddy.json 2> scratchpad/eddy.log
@@ -20,12 +23,12 @@ reviewed. Its reviewers may also write code into that checkout and run it with
    It takes the lock the test tasks take, so no test runs beside it. With
    `no-run` as the skill's argument, add `--no-run`: the reviewers then only
    read, and it takes no lock.
-3. Read `scratchpad/eddy.json`. A failed review exits other than 0, and the
+4. Read `scratchpad/eddy.json`. A failed review exits other than 0, and the
    line of `scratchpad/eddy.log` that starts with `eddy:` gives the reason.
    The line that starts with `cost:` gives what the review cost, in total and
    for each model; tell the user. A line `eddy: nothing to review` means the
    branch touches only generated, vendored and Markdown files: say so and stop.
-4. Push the record the run wrote, a file under `reviews/<head>/` in the wiki's
+5. Push the record the run wrote, a file under `reviews/<head>/` in the wiki's
    clone `scratchpad/wiki`. That directory holds every review of the commit,
    and Eddy later learns from which of its findings were addressed. A rejected
    push takes `git -C scratchpad/wiki pull --rebase` first: every review adds
@@ -42,7 +45,7 @@ reviewed. Its reviewers may also write code into that checkout and run it with
    `GITHUB_TOKEN` to a personal access token for this; another environment
    has none unless its owner provides one:
    `git -C scratchpad/wiki -c http.extraheader="Authorization: Basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)" push -q`.
-5. Answer the findings with the `code-review-response` skill. With no findings,
+6. Answer the findings with the `code-review-response` skill. With no findings,
    say so and stop.
 
 ## Reading a Finding
