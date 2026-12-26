@@ -619,9 +619,9 @@ internal fn function_body(
     known: &HashMap<String, Known>,
     extents: &HashMap<String, List<Extent>>,
 ) -> Result<Option<WrittenBody>, String> {
-    let packed_attention = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
+    let packed = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
     let function = function_of(node.op);
-    if !packed_attention && function matches { null } {
+    if !packed && function matches { null } {
         return Result::Ok(null);
     }
     // `upgraded`, which every reader calls, refused a node without a form.

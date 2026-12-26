@@ -3447,8 +3447,8 @@ test "a convolution of packed sequences refuses what it does not compute" {
     );
     let state = convolved("dilation = 2", "3, 2, 2", "Y, S");
     assert state == "Y = com.microsoft.VarlenCausalConvWithState: axis 2 of P must be 4, and it is not", state;
-    let sliced = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
-    assert sliced == "Y = com.microsoft.VarlenCausalConvWithState: state_slice_offset is not compiled", sliced;
+    let cut_state = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
+    assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: state_slice_offset is not compiled", cut_state;
     let captured = convolved("dilation = 1", "3, 2, 2", "Y, S, U");
     assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names state_update, which no capture fills", captured;
 }

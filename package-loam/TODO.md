@@ -38,8 +38,8 @@ beside the roadmap and holds no item up.
 2. Several outputs per node. Of the core operations only `Split`, `If`, `Scan`
    and `GroupQueryAttention` produce more than one; an operator written as a
    function of them gives each output its definition names. `TopK` and
-   `MaxPool`'s indices are not given yet. Finished when a node of any operator produces each output its
-   definition gives.
+   `MaxPool`'s indices are not given yet. Finished when a node of any operator
+   produces each output its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i8`, `i64`, `i32` or `bool` (see Element types and precision). Any other type
    stops the build naming it. Finished when each operator computes over every

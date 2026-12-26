@@ -108,8 +108,9 @@ pub struct AttributeConflict {
     pub reason: String,
 }
 
-/// Every operator Loam carries but `Split`, `If` and `Scan` produces one value, so a node naming
-/// any other number of outputs has nowhere to put them.
+/// Every core operation but `Split`, `If`, `Scan` and `GroupQueryAttention`
+/// produces one value, so a node naming any other number of outputs has nowhere
+/// to put them.
 pub struct OutputCountConflict {
     pub node: String,
     pub op: OnnxOp,
@@ -1335,9 +1336,7 @@ fn hoist_constants<L: Located>(node: &L, scope: &mut Checked, branch: &Checked) 
             scope.shapes[*name] = *shape;
             continue;
         };
-        for let i of 0..<outer.rank() {
-            agree_at(node, &outer.axes[i], &shape.axes[i], &mut scope.owed, &mut scope.axes)?;
-        }
+        agree_all(node, &outer, shape, &mut scope.owed, &mut scope.axes)?;
     }
     return Result::Ok(());
 }
@@ -1497,16 +1496,14 @@ fn joined_scan(
                     `state ${operands[i]} has rank ${carried.rank()}, and the body returns it at rank ${shape.rank()}`,
                 ));
             }
-            let held = scope.elements.get(operands[i]);
-            if held != element {
+            let given = scope.elements.get(operands[i]);
+            if given != element {
                 return Result::Err(refusal(
                     origin,
-                    `state ${operands[i]} is ${held_name(&held)}, and the body returns it as ${held_name(&element)}`,
+                    `state ${operands[i]} is ${held_name(&given)}, and the body returns it as ${held_name(&element)}`,
                 ));
             }
-            for let j of 0..<shape.rank() {
-                agree_at(origin, &carried.axes[j], &shape.axes[j], &mut scope.owed, &mut scope.axes)?;
-            }
+            agree_all(origin, &carried, &shape, &mut scope.owed, &mut scope.axes)?;
             shape = carried;
         } else {
             shape.axes.insert(0, scope.shapes[operands[states]].axes[0]);
@@ -2170,9 +2167,7 @@ fn attention(
     let width = options.width as i64;
     stated_extent(node, &q.axes[2], options.heads as i64 * width, owed, classes)?;
     stated_extent(node, &k.axes[2], options.kv_heads as i64 * width, owed, classes)?;
-    for let i of 0..<3 {
-        agree_at(node, &k.axes[i], &v.axes[i], owed, classes)?;
-    }
+    agree_all(node, &k, &v, owed, classes)?;
     agree_at(node, &q.axes[0], &k.axes[0], owed, classes)?;
     agree_at(node, &q.axes[1], &k.axes[1], owed, classes)?;
     let Some(present) = named_present(node) else {
@@ -2187,9 +2182,7 @@ fn attention(
             ranked(key_past, 4),
             ranked(value_past, 4),
         ];
-        for let i of 0..<4 {
-            agree_at(node, &past_k.axes[i], &past_v.axes[i], owed, classes)?;
-        }
+        agree_all(node, &past_k, &past_v, owed, classes)?;
         stated_extent(node, &past_k.axes[1], options.kv_heads as i64, owed, classes)?;
         stated_extent(node, &past_k.axes[3], width, owed, classes)?;
         agree_at(node, &q.axes[0], &past_k.axes[0], owed, classes)?;
@@ -2245,9 +2238,7 @@ fn attention(
         };
         owe(node, owed, slack, "the rotary cache must reach every position")?;
         // The two caches are read position by position together.
-        for let i of 0..<2 {
-            agree_at(node, &cos.axes[i], &sin.axes[i], owed, classes)?;
-        }
+        agree_all(node, &cos, &sin, owed, classes)?;
     }
     if let Some(b) = &operands.bias {
         let bias = ranked(b, 4);
@@ -2383,6 +2374,21 @@ fn windowed(
 /// its own.
 fn new_axis(output: &String, index: i32, extent: Extent, classes: &mut Axes) -> Axis {
     return classes.mint(`${*output}[${index}]`, extent);
+}
+
+/// Each axis of `left` with the one of `right` at its place.
+fn agree_all<L: Located>(
+    node: &L,
+    left: &Shape,
+    right: &Shape,
+    owed: &mut List<Condition>,
+    classes: &mut Axes,
+) -> Result<(), InferError> {
+    assert left.rank() == right.rank();
+    for let i of 0..<left.rank() {
+        agree_at(node, &left.axes[i], &right.axes[i], owed, classes)?;
+    }
+    return Result::Ok(());
 }
 
 fn agree_at<L: Located>(

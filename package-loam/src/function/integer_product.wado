@@ -319,8 +319,8 @@ impl Factor {
     /// The `at`th of the matrices it stacks.
     internal fn element(&self, body: &mut FunctionBody, at: i32) -> Factor {
         let mut parts: List<[String, i64]> = [];
-        for let [digits, counts] of self.parts {
-            parts.push([body.element(&digits, at), counts]);
+        for let [part, counts] of self.parts {
+            parts.push([body.element(&part, at), counts]);
         }
         return Factor { parts, count: self.count };
     }

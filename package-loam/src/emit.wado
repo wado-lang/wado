@@ -418,18 +418,19 @@ fn named_tensors(
 }
 
 /// The tensors one scope computes and spells, then each region's, which a loop
-/// gives inputs of its own. A tensor two
-/// branches both name is one identifier, bound in each branch's block.
+/// gives inputs of its own. A tensor two branches both name is one identifier,
+/// bound in each branch's block.
 fn scope_tensors(tensors: &mut List<String>, graph: &Graph<CoreNode>, checked: &Checked, literals: &List<String>) {
     for let operation of &graph.nodes {
         tensors.extend(&operation.results);
     }
     tensors.extend(literals);
-    for let { graph, checked } of regions_of(graph, checked) {
-        for let vi of &graph.inputs {
+    for let region of regions_of(graph, checked) {
+        for let vi of &region.graph.inputs {
             tensors.push(vi.name);
         }
-        scope_tensors(tensors, &graph, &checked, &graph_literals(&graph, &checked).spelled);
+        let spelled = graph_literals(&region.graph, &region.checked).spelled;
+        scope_tensors(tensors, &region.graph, &region.checked, &spelled);
     }
 }
 
@@ -2012,12 +2013,12 @@ impl ProgramArgument {
     /// `place`, a reference to a value of the argument's type, as the program
     /// takes it.
     fn erased_from(&self, place: String) -> String {
-        return erased(&self.element, &self.axes, &place);
+        return erased_call(&self.element, &self.axes, &place);
     }
 
     /// The argument as `decoded` reads it at `at` of the erased `list`.
     fn taken_from(&self, list: String, at: i32) -> String {
-        return typed(&self.element, &self.axes, &list, at);
+        return typed_from(&self.element, &self.axes, &list, at);
     }
 
     /// The parameter `recorded` makes of the argument, of the extents at `at`.
@@ -2027,23 +2028,23 @@ impl ProgramArgument {
 }
 
 /// `place`, a reference to a tensor of `element` under `axes`, as an `Any`.
-fn erased(element: &ElementKind, axes: &String, place: &String) -> String {
+fn erased_call(element: &ElementKind, axes: &String, place: &String) -> String {
     return `Any::${any_case(element)}(backend.relabeled::<${*element}, ${*axes}, Untyped>(${*place}))`;
 }
 
 /// The `at`th of `list`, which holds an `Any` of `element`, under `axes`.
-fn typed(element: &ElementKind, axes: &String, list: &String, at: i32) -> String {
+fn typed_from(element: &ElementKind, axes: &String, list: &String, at: i32) -> String {
     return `typed::<${BACKEND_PARAM}, ${*element}, ${*axes}>(backend, &${*list}[${at}])`;
 }
 
 /// The `at`th of `list` as `tensor`'s type.
 fn typed_at(checked: &Checked, tensor: &String, list: String, at: i32) -> String {
-    return typed(&checked.elements[*tensor], &`[${axis_list(&checked.shapes[*tensor])}]`, &list, at);
+    return typed_from(&checked.elements[*tensor], &`[${axis_list(&checked.shapes[*tensor])}]`, &list, at);
 }
 
 /// `place`, a reference to `tensor`, as an `Any`.
 fn erased_at(checked: &Checked, tensor: &String, place: String) -> String {
-    return erased(&checked.elements[*tensor], &`[${axis_list(&checked.shapes[*tensor])}]`, &place);
+    return erased_call(&checked.elements[*tensor], &`[${axis_list(&checked.shapes[*tensor])}]`, &place);
 }
 
 /// The `Cache` the program's results hold from `first` on.

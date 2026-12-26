@@ -465,22 +465,13 @@ fn scans(add: &mut impl FnMut(&str, Spec)) {
     add("ScanState", scan(&fed(&[4, 2]), &["Y", "Z"], &summing));
     let turned = |name: &'static str, v: i64| (name, ints(&[v]));
     let with = |extra: &[(&'static str, Attr)]| [&summing[..], extra].concat();
-    add(
-        "ScanFromEnd",
-        scan(
-            &fed(&[4, 2]),
-            &["F", "Y"],
-            &with(&[turned("scan_input_directions", 1)]),
-        ),
-    );
-    add(
-        "ScanStackedFromEnd",
-        scan(
-            &fed(&[4, 2]),
-            &["F", "Y"],
-            &with(&[turned("scan_output_directions", 1)]),
-        ),
-    );
+    for (case, direction) in [
+        ("ScanFromEnd", "scan_input_directions"),
+        ("ScanStackedFromEnd", "scan_output_directions"),
+    ] {
+        let attrs = with(&[turned(direction, 1)]);
+        add(case, scan(&fed(&[4, 2]), &["F", "Y"], &attrs));
+    }
     add(
         "ScanAlongLast",
         scan(
