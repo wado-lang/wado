@@ -292,7 +292,8 @@ internal fn decomposed(
             if from.width() != to.width() {
                 return Result::Err(refusal(node, `reads the bits of ${from} as ${to}, which is not as wide`));
             }
-            // Between two bytes a conversion keeps every bit.
+            // Between two bytes a conversion keeps every bit, but into a bool,
+            // which holds no byte but 0 and 1.
             if from != to && from.width() > 1 {
                 return Result::Ok([of_first(ComputedOp::BitCast(to))]);
             }

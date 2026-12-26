@@ -3438,3 +3438,20 @@ test "a PackedAttentionProjection refuses the taps of a convolution" {
     );
     assert taps == "Y = com.microsoft.PackedAttentionProjection: its projections of a dynamic convolution are not compiled", taps;
 }
+
+test "a packed operator takes the attributes its activation does not read" {
+    let product = y_axes(
+        `g (float[2, 32] X) => (float[?, ?] Y) <uint8[3, 34] W> { Y = com.microsoft.MatMulPacked <packed_type = 8, K = 32, N = 3, activation_type = "none", softcap = 30.0> (X, W) }`,
+    );
+    assert product matches { Ok(_) }, `${product:?}`;
+    let mixed = |activation: String, up: String| y_axes(
+        `g (float[T, 32] X, float[T, 2] R) => (float[?, ?] Y) <uint8[2, 32, 34] W> { Y = com.microsoft.MoEPacked <gate_type = 8, up_type = 8, down_type = 8, k = 1, routing_type = "sigmoid", situ_beta = 1.0, situ_linear_beta = 1.0, activation_type = "${activation}"> (X, R, W, ${up}, W) }`,
+    );
+    for let [activation, up] of [
+        ["swiglu", "W"],
+        ["relu2", "\"\""],
+    ] as List<[String, String]> {
+        let y = mixed(activation, up);
+        assert y matches { Ok(_) }, `${activation}: ${y:?}`;
+    }
+}

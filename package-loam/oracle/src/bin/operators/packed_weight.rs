@@ -10,6 +10,7 @@ use loam_oracle::model::{
 
 use super::block_format::{BF16, F16, F32, Format, GGUF, NVFP4, PTQ1_0, Q4_0, Q4_K, Q8_0};
 use super::block_product::greatest;
+use super::low_rank::rounded;
 use super::{
     Elements, Named, Oracle, Spec, T, Values, count, f, floats, halves, held_in, i, int64, ints,
     named, one, only_operand, s, to,
@@ -223,7 +224,11 @@ fn dequantized(add: &mut impl FnMut(&str, Spec)) {
             node("Cast", &["R"], &["Y"], &[to(FLOAT)]),
         ];
         let case = Spec::new(&[("A", bytes)], nodes);
-        already(case, table, rounded("MADE", "Y", element.unwrap_or(FLOAT)))
+        already(
+            case,
+            table,
+            rounded("MADE", element.unwrap_or(FLOAT), "Y").into(),
+        )
     };
     for format in GGUF {
         let name = format.name.to_uppercase().replace('_', "");
@@ -304,28 +309,19 @@ fn product(
     )
     .inits(&held)
     .microsoft();
-    let mut nodes = rounded("TABLE", "RW", element);
+    let mut nodes = Vec::from(rounded("TABLE", element, "RW"));
     nodes.extend([
         node("Transpose", &["RW"], &["TW"], &[("perm", ints(&[1, 0]))]),
         node("MatMul", &["WA", "TW"], &["P"], &[]),
     ]);
-    nodes.extend(rounded("P", "Q", element));
+    nodes.extend(rounded("P", element, "Q"));
     nodes.extend_from_slice(after);
     let read = attrs.iter().any(|(n, _)| *n == "output_dtype");
-    nodes.extend(rounded("M", "Y", if read { FLOAT } else { element }));
+    nodes.extend(rounded("M", if read { FLOAT } else { element }, "Y"));
     let mut also = vec![("TABLE", table)];
     also.extend(held.iter().skip(1).cloned());
     also.extend([("CAP", floats(&[], &[2.5]))]);
     held_in(case, |_| element, &also, &nodes)
-}
-
-/// The nodes that write `y`, `x` rounded to `element`, in f32.
-fn rounded(x: &str, y: &str, element: i32) -> Vec<Node> {
-    let half = format!("{y}_H");
-    vec![
-        node("Cast", &[x], &[&half], &[to(element)]),
-        node("Cast", &[&half], &[y], &[to(FLOAT)]),
-    ]
 }
 
 fn products(add: &mut impl FnMut(&str, Spec)) {
@@ -430,7 +426,7 @@ fn projected(output: usize, read: &[(&str, &str)]) -> Spec {
     let mut parts = Vec::new();
     for (input, weight) in read {
         let [r, t, p] = ["R", "T", "P"].map(|n| format!("{n}{weight}"));
-        nodes.extend(rounded(weight, &r, BFLOAT16));
+        nodes.extend(rounded(weight, BFLOAT16, &r));
         nodes.extend([
             node("Transpose", &[&r], &[&t], &[("perm", ints(&[1, 0]))]),
             node("MatMul", &[input, &t], &[&p], &[]),
@@ -439,7 +435,7 @@ fn projected(output: usize, read: &[(&str, &str)]) -> Spec {
     }
     let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
     nodes.push(node("Concat", &parts, &["M"], &[("axis", i(1))]));
-    nodes.extend(rounded("M", "Y", BFLOAT16));
+    nodes.extend(rounded("M", BFLOAT16, "Y"));
     held_in(case, |_| BFLOAT16, &tables, &nodes)
 }
 
@@ -559,7 +555,7 @@ fn mixed(
         node("ReduceSum", &["GP", "ZERO"], &["RM"], &[("keepdims", i(0))]),
         node("Reshape", &["RM", "SHAPE"], &["M"], &[]),
     ]);
-    nodes.extend(rounded("M", "Y", element));
+    nodes.extend(rounded("M", element, "Y"));
     held_in(
         case,
         |name| if name == "A" { element } else { FLOAT },
@@ -572,7 +568,7 @@ fn mixed(
 /// times its own scale.
 fn expert_product(x: &str, weight: &str, scale: &str, y: &str, element: i32) -> Vec<Node> {
     let [r, t, p, u] = ["R", "T", "P", "U"].map(|n| format!("{y}_{n}"));
-    let mut nodes = rounded(weight, &r, element);
+    let mut nodes = Vec::from(rounded(weight, element, &r));
     nodes.extend([
         node("Transpose", &[&r], &[&t], &[("perm", ints(&[0, 2, 1]))]),
         node("MatMul", &[x, &t], &[&p], &[]),

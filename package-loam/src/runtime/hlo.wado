@@ -385,8 +385,8 @@ pub affine trait Graph: Holds with _ {
     /// StableHLO's `iota`: each element its index along `dimension`.
     fn iota<E: Element, Axes>(&mut self, extents: List<i32>, dimension: i32) -> Self::Tensor<E, Axes>;
     fn convert<A: Element, B: Element, Axes>(&mut self, x: &Self::Tensor<A, Axes>) -> Self::Tensor<B, Axes>;
-    /// StableHLO's `bitcast_convert`, between two elements of one width, neither
-    /// a bool: each element's bits, read as `B`.
+    /// StableHLO's `bitcast_convert`, between two unlike elements of one width,
+    /// more than a byte: each element's bits, read as `B`.
     fn bit_cast<A: Element, B: Element, Axes>(&mut self, x: &Self::Tensor<A, Axes>) -> Self::Tensor<B, Axes>;
     fn unary<E: Float, Axes>(&mut self, op: Unary, x: &Self::Tensor<E, Axes>) -> Self::Tensor<E, Axes>;
     fn binary<E: Element, Axes>(

@@ -91,6 +91,10 @@ impl Tokens {
 internal fn moe_packed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
+    // Each is read by some activations, and any other may be given it.
+    for let name of ["situ_beta", "situ_linear_beta", "up_type"] as List<String> {
+        decomposed.attr(name);
+    }
     let is_gated = match decomposed.string_attr("activation_type")? {
         "swiglu" => true,
         "relu2" | "relu_squared" => false,
