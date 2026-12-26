@@ -4,7 +4,7 @@
 // in for, and the call passes the double by.
 use { println, Stdout } from "core:cli";
 
-#[cm("test:dom/dom#event-target", linearity = "unrestricted", repr = "externref", classes = "0..=2")]
+#[cm("test:dom/dom#event-target", linearity = "unrestricted", repr = "externref", classes = "0..=4")]
 resource EventTarget {
     #[cm("test:dom/dom#tag")]
     fn tag(&self) -> String;
@@ -25,6 +25,18 @@ resource Node extends EventTarget {
 resource Other extends EventTarget {
     #[cm("test:dom/dom#c")]
     fn c(&self) -> String;
+}
+
+#[cm("test:dom/dom#third", linearity = "unrestricted", repr = "externref", classes = "3..=3")]
+resource Third extends EventTarget {
+    #[cm("test:dom/dom#d")]
+    fn d(&self) -> String;
+}
+
+#[cm("test:dom/dom#fourth", linearity = "unrestricted", repr = "externref", classes = "4..=4")]
+resource Fourth extends EventTarget {
+    #[cm("test:dom/dom#e")]
+    fn e(&self) -> String;
 }
 
 // `tag` is `EventTarget`'s, which `with Node` holds through the family.
@@ -66,6 +78,40 @@ fn enclosed() -> String with Stdout {
     }
 }
 
+#[allow(dead_code)]
+fn call(f: fn() -> String with _) -> String with _ {
+    return f();
+}
+
+#[allow(dead_code)]
+fn ignore(_f: fn() -> String with _) -> String {
+    return "ignored";
+}
+
+// A closure reaches what it performs where the callee taking it calls it,
+// whichever module declares the callee.
+#[allow(dead_code)]
+fn through_the_prelude(t: Third) -> Option<String> with EventTarget {
+    let one: Option<i32> = Some(1);
+    with Third => &Mock {} do {                           // warns: `EventTarget`
+        return one.map(|_i| t.tag());
+    }
+}
+
+#[allow(dead_code)]
+fn through_this_module(f: Fourth) -> String with EventTarget {
+    with Fourth => &Mock {} do {                          // warns: `EventTarget`
+        return call(|| f.tag());
+    }
+}
+
+#[allow(dead_code)]
+fn never_called(o: Other) -> String with EventTarget {
+    with Other => &Mock {} do {
+        return ignore(|| o.tag());
+    }
+}
+
 export fn run() with Stdout {
     println(enclosed());
     println(both());
@@ -95,11 +141,25 @@ impl Other for Mock {
     }
 }
 
+impl Third for Mock {
+    fn d(&self, this: &Third) -> String {
+        resume "d"
+    }
+}
+
+impl Fourth for Mock {
+    fn e(&self, this: &Fourth) -> String {
+        resume "e"
+    }
+}
+
 __DATA__
 {
     "stdout": "enclosed\nn:t\nn:t\n",
     "warnings_contains": [
-        "the handlers installed here leave out `EventTarget`, whose operations the body reaches through the `extends` family of `Node`"
+        "the handlers installed here leave out `EventTarget`, whose operations the body reaches through the `extends` family of `Node`",
+        "through the `extends` family of `Third`",
+        "through the `extends` family of `Fourth`"
     ],
     "warnings_not_contains": ["family of `Other`", "family of `EventTarget`", "`Node`, `EventTarget`"]
 }

@@ -234,6 +234,9 @@ struct Reach {
     /// What the callee's type declares, standing for its reach where no body
     /// was walked: a function value, or a host binding.
     declared: Vec<EffectRef>,
+    /// What the callee's effect parameters stood for at the call, which its
+    /// body reaches under the parameter's name alone.
+    passed: Vec<EffectRef>,
     /// What a handler installed between the call and the place it is counted
     /// at answers, so it reaches no further.
     answered: IndexSet<EffectRef>,
@@ -254,6 +257,7 @@ impl Reach {
         };
         self.owners
             .iter()
+            .chain(&self.passed)
             .chain(declared)
             .chain(body.into_iter().flatten())
             .filter(|effect| !self.answered.contains(*effect))
@@ -278,7 +282,13 @@ struct BodyReach {
 }
 
 impl BodyReach {
-    fn note(&mut self, owners: Vec<EffectRef>, callee: Option<AstId>, declared: &[EffectRef]) {
+    fn note(
+        &mut self,
+        owners: Vec<EffectRef>,
+        callee: Option<AstId>,
+        declared: &[EffectRef],
+        passed: &[EffectRef],
+    ) {
         if owners.is_empty() && callee.is_none() && declared.is_empty() {
             return;
         }
@@ -289,6 +299,7 @@ impl BodyReach {
             owners: owners.clone(),
             callee,
             declared: declared.to_vec(),
+            passed: passed.to_vec(),
             answered,
         };
         for scope in self.open.iter_mut().rev() {
@@ -628,8 +639,8 @@ fn run_effect_checks(
             .map(|(var, row)| (*var, row.clone())),
     );
     // A call into a served module reads what its callee declares, having no
-    // walk of the body. The two differ only over an `extends` family, and no
-    // snapshot serves a module declaring one.
+    // walk of the body. Past what the call itself passes, the two differ only
+    // over an `extends` family, and no snapshot serves a module declaring one.
     let mut log = ReachLog::default();
     let log = &mut log;
     for (src, module) in sem.judged_modules() {
@@ -2347,6 +2358,8 @@ struct CalleeEffects {
     name: String,
     /// Effects the callee's signature declares.
     declared: Vec<EffectRef>,
+    /// Those of `declared` an effect parameter stood for at the call.
+    passed: Vec<EffectRef>,
     /// The capability dispatching a host-backed operation demands. It belongs
     /// to the path that names the interface, not to the callee's signature, so a
     /// walk may word the two apart.
@@ -2380,6 +2393,7 @@ fn call_site_effects(
     let bare = |name: String, declared: Vec<EffectRef>| CalleeEffects {
         name,
         declared,
+        passed: Vec::new(),
         dispatched: OperationDemands::default(),
         resource: OperationDemands::default(),
         params: IndexMap::default(),
@@ -2404,6 +2418,7 @@ fn call_site_effects(
         let resolved =
             resolve_effect_params(sem, effects, &params, false, None, args, &brought, rows);
         return vec![CalleeEffects {
+            passed: resolved.passed,
             params: resolved.params,
             returns: index.fn_returns.get(&def).copied(),
             body: Some(def),
@@ -2437,6 +2452,7 @@ fn call_site_effects(
             CalleeEffects {
                 name: callee_name(callee).to_string(),
                 declared: resolved.required,
+                passed: resolved.passed,
                 dispatched: if dispatches_through_path {
                     operation_demands(index, owner)
                 } else {
@@ -3084,6 +3100,7 @@ fn resolve_effect_params(
     if own.is_empty() {
         return Resolved {
             required: callee_effects.to_vec(),
+            passed: Vec::new(),
             params: IndexMap::default(),
         };
     }
@@ -3161,6 +3178,7 @@ fn resolve_effect_params(
         })
         .collect();
     let mut resolved = Vec::new();
+    let mut passed = Vec::new();
     for effect in callee_effects {
         match effect {
             EffectRef::Param(param) => {
@@ -3176,6 +3194,7 @@ fn resolve_effect_params(
                 }
                 let mut set = from_args.cloned().unwrap_or_default();
                 set.extend(brought_effects.iter().cloned());
+                passed.extend(set.iter().cloned());
                 resolved.extend(set);
                 if brought.open || unread.contains(param) {
                     resolved.push(effect.clone());
@@ -3188,6 +3207,7 @@ fn resolve_effect_params(
     }
     Resolved {
         required: resolved,
+        passed,
         params,
     }
 }
@@ -3196,6 +3216,8 @@ fn resolve_effect_params(
 /// stood for there.
 struct Resolved {
     required: Vec<EffectRef>,
+    /// Those of `required` an effect parameter stood for.
+    passed: Vec<EffectRef>,
     params: IndexMap<EffectParam, IndexSet<EffectRef>>,
 }
 
@@ -3647,7 +3669,8 @@ impl SemEffectWalker<'_> {
             self.solve_rows(site.returns, id, &site.params);
             let mut owners = site.dispatched.all();
             owners.extend(site.resource.all());
-            self.reach.note(owners, site.body, &site.declared);
+            self.reach
+                .note(owners, site.body, &site.declared, &site.passed);
             self.report_missing(&site.declared, &site.name, span);
             self.report_dispatched(&site.dispatched, &site.name, span);
             self.report_dispatched(&site.resource, &site.name, span);
@@ -3677,7 +3700,8 @@ impl SemEffectWalker<'_> {
         span: Span,
     ) {
         let body = self.index.template_body(func_ref);
-        self.reach.note(resource.all(), body, &resolved.required);
+        self.reach
+            .note(resource.all(), body, &resolved.required, &resolved.passed);
         self.report_missing(&resolved.required, callee, span);
         self.report_dispatched(resource, callee, span);
     }
