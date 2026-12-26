@@ -2,78 +2,235 @@
 //! Each model under `semantics/` is one case, and the oracle that wrote it
 //! (`mise run loam-oracle-semantics`) wrote beside it what onnxruntime computes
 //! from it at each length of `X`.
-//! Here the case builds as the generator would build it and runs under `eval`,
-//! printing the same lines, so a refused build, a trap and a wrong answer each
-//! show as a difference from them. It runs through `compute`, which pads each
-//! length to a capacity past it. A case Loam does not match yet is a `#[TODO]`
-//! test, so the run lists where the two part.
+//! Here Kiln imports every model, so one compile of Loam's runtime serves them
+//! all, and a case prints the same lines. It runs through `compute`, which pads
+//! each length to a capacity past it. A case Loam does not match yet is a
+//! `#[TODO]` test, so the run lists where the two part.
 
-use { HashMap } from "core:collections";
-use { Graph, Node } from "wado-lang:loam/src/graph.wado";
-use { read } from "wado-lang:loam/src/onnx_proto.wado";
-use { TOLERANCE, generated, program_over, ran } from "./oracle.wado";
-use { EvalHost } from "core:eval";
+use { CpuBackend, Tensor } from "wado-lang:loam";
+use { TOLERANCE } from "./oracle.wado";
+use CastWraps from "./semantics/CastWraps.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use CastWrapsLength from "./semantics/CastWrapsLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use ConcatAlongLength from "./semantics/ConcatAlongLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use ConstantOfShapeOfLength from "./semantics/ConstantOfShapeOfLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use ConvOverLength from "./semantics/ConvOverLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use CumSumFromEnd from "./semantics/CumSumFromEnd.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use GatherLast from "./semantics/GatherLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use MatMulOverLength from "./semantics/MatMulOverLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use MaxPoolCeilOverLength from "./semantics/MaxPoolCeilOverLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use MaxPoolOverLength from "./semantics/MaxPoolOverLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use MaxPoolSameOverLength from "./semantics/MaxPoolSameOverLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use RangeBackByLength from "./semantics/RangeBackByLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use RangeBackByTwo from "./semantics/RangeBackByTwo.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use RangeBackFromLength from "./semantics/RangeBackFromLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use RangeByLength from "./semantics/RangeByLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use RangeByTwoToLength from "./semantics/RangeByTwoToLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use RangeToHalfLength from "./semantics/RangeToHalfLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use RangeToLength from "./semantics/RangeToLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use ReduceMeanOverLength from "./semantics/ReduceMeanOverLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use ReduceSumOverLength from "./semantics/ReduceSumOverLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use ReshapeFlat from "./semantics/ReshapeFlat.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use ReshapeKeepSplit from "./semantics/ReshapeKeepSplit.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use ReshapeRestFirst from "./semantics/ReshapeRestFirst.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use ScatterLast from "./semantics/ScatterLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SliceBackFromLength from "./semantics/SliceBackFromLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SliceBackToFront from "./semantics/SliceBackToFront.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SliceByTwoToLength from "./semantics/SliceByTwoToLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SliceDropLast from "./semantics/SliceDropLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SliceFromMinusLength from "./semantics/SliceFromMinusLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SliceFromPastEnd from "./semantics/SliceFromPastEnd.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SliceLast from "./semantics/SliceLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SliceReversed from "./semantics/SliceReversed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SliceToLength from "./semantics/SliceToLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SoftmaxOverLength from "./semantics/SoftmaxOverLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+use SplitTailOfLength from "./semantics/SplitTailOfLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
 
 /// The lengths of `X` the oracle ran each case at.
 global LENGTHS: List<i32> = [3, 10];
 
-/// Each input a case reads, as the driver passes it at length `n`. The oracle
-/// fills its own the same way.
-global INPUTS: HashMap<String, String> = {
-    X: "Tensor { data: iota(10.0, n), extents: [n] }",
-    M: "Tensor { data: iota(0.0, 8), extents: [8] }",
-    P: "Tensor { data: iota(0.0, 4 * n), extents: [n, 4] }",
-    I: "Tensor { data: iota(0.0, 2 * n), extents: [1, 2, n] }",
-    W: "Tensor { data: iota(0.0, 12), extents: [3, 2, 2] }",
-} as HashMap<String, String>;
+// Each input a case reads, named as its model names it, at length `n`. The
+// oracle fills its own the same way.
 
-/// What Loam computes from `model` at each of `LENGTHS`, in the oracle's
-/// lines, and past them why it computes nothing more: the build's refusal, or
-/// how the run stopped.
-fn loam(model: ByteList) -> String with EvalHost {
-    let graph = read(model).unwrap();
-    return match generated(graph) {
-        Ok(source) => run(source, &graph),
-        Err(reason) => `refused: ${reason}`,
-    };
+fn x<Axes>(n: i32) -> Tensor<f32, Axes> {
+    return counted(10.0, [n]);
 }
 
-/// `source` with a `run` that calls `compute` at each of `LENGTHS` and prints
-/// what it returns, run under `eval`.
-fn run(source: String, graph: &Graph<Node>) -> String with EvalHost {
-    let mut args = "";
-    for let vi of graph.inputs {
-        args.push_str(`&${INPUTS[vi.name]}, `);
+fn m<Axes>() -> Tensor<f32, Axes> {
+    return counted(0.0, [8]);
+}
+
+fn p<Axes>(n: i32) -> Tensor<f32, Axes> {
+    return counted(0.0, [n, 4]);
+}
+
+fn i<Axes>(n: i32) -> Tensor<f32, Axes> {
+    return counted(0.0, [1, 2, n]);
+}
+
+fn w<Axes>() -> Tensor<f32, Axes> {
+    return counted(0.0, [3, 2, 2]);
+}
+
+/// The tensor of `extents` whose elements count up from `first`.
+fn counted<Axes>(first: f32, extents: List<i32>) -> Tensor<f32, Axes> {
+    let count = extents.into_iter().fold(1, |count, e| count * e);
+    return Tensor { data: (0..<count).into_iter().map(|at| first + at as f32).collect(), extents };
+}
+
+/// Loam computes what onnxruntime does, which `onnx` states: `computed` is what
+/// it computes at a length.
+fn assert_agrees<T: Display, Axes>(onnx: String, computed: fn(i32) -> Tensor<T, Axes>) {
+    let mut loam = "";
+    for let n of LENGTHS {
+        let got = computed(n);
+        loam.push_str(`N = ${n}: extents [${joined(got.extents)}], data [${joined(got.data)}]\n`);
     }
-    let program = `${program_over(&source)}
-fn iota(first: f32, count: i32) -> List<f32> {
-    let mut values: List<f32> = [];
-    for let i of 0..<count {
-        values.push(first + i as f32);
-    }
-    return values;
+    assert agrees(&loam, &onnx);
 }
 
 fn joined<T: Display>(values: List<T>) -> String {
-    let parts: List<String> = values.into_iter().map(|v| \`\${v}\`).collect();
+    let parts: List<String> = values.into_iter().map(|v| `${v}`).collect();
     return parts.join(",");
-}
-
-export fn run() with Stdout {
-    for let n of ${LENGTHS:?} as List<i32> {
-        let mut cpu = CpuBackend {};
-        let mut model = Model::new(Params::embedded(&mut cpu));
-        let got = compute(&mut cpu, ${args}&mut model);
-        println(\`N = \${n}: extents [\${joined(got.extents)}], data [\${joined(got.data)}]\`);
-    }
-}
-`;
-    return ran(program);
-}
-
-/// Loam computes from `model` what onnxruntime does, which `onnx` states.
-fn assert_agrees(model: ByteList, onnx: String) with EvalHost {
-    assert agrees(&loam(model), &onnx);
 }
 
 /// Whether Loam's lines, `got`, say what the oracle's, `want`, do: each the
@@ -130,195 +287,281 @@ fn data_of(line: &String) -> Option<[String, List<f64>]> {
 }
 
 test "Slice to N takes the first N, clamping to the axis's end" {
-    assert_agrees(#include_bytes("./semantics/SliceToLength.onnx"), #include_str("./semantics/SliceToLength.txt"));
+    assert_agrees(#include_str("./semantics/SliceToLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SliceToLength::Model::new(SliceToLength::Params::embedded(&mut cpu));
+        return SliceToLength::compute(&mut cpu, &x(n), &m(), &mut model);
+    });
 }
 
 test "Slice from -N counts from the end, clamping to the start" {
-    assert_agrees(
-        #include_bytes("./semantics/SliceFromMinusLength.onnx"),
-        #include_str("./semantics/SliceFromMinusLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/SliceFromMinusLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SliceFromMinusLength::Model::new(SliceFromMinusLength::Params::embedded(&mut cpu));
+        return SliceFromMinusLength::compute(&mut cpu, &x(n), &m(), &mut model);
+    });
 }
 
 test "Slice from N + 8 is empty" {
-    assert_agrees(#include_bytes("./semantics/SliceFromPastEnd.onnx"), #include_str("./semantics/SliceFromPastEnd.txt"));
+    assert_agrees(#include_str("./semantics/SliceFromPastEnd.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SliceFromPastEnd::Model::new(SliceFromPastEnd::Params::embedded(&mut cpu));
+        return SliceFromPastEnd::compute(&mut cpu, &x(n), &m(), &mut model);
+    });
 }
 
 test "Slice to N - 1 drops the last" {
-    assert_agrees(#include_bytes("./semantics/SliceDropLast.onnx"), #include_str("./semantics/SliceDropLast.txt"));
+    assert_agrees(#include_str("./semantics/SliceDropLast.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SliceDropLast::Model::new(SliceDropLast::Params::embedded(&mut cpu));
+        return SliceDropLast::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Slice from -1 to N takes the last" {
-    assert_agrees(#include_bytes("./semantics/SliceLast.onnx"), #include_str("./semantics/SliceLast.txt"));
+    assert_agrees(#include_str("./semantics/SliceLast.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SliceLast::Model::new(SliceLast::Params::embedded(&mut cpu));
+        return SliceLast::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Slice by -1 from N runs backwards" {
-    assert_agrees(
-        #include_bytes("./semantics/SliceBackFromLength.onnx"),
-        #include_str("./semantics/SliceBackFromLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/SliceBackFromLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SliceBackFromLength::Model::new(SliceBackFromLength::Params::embedded(&mut cpu));
+        return SliceBackFromLength::compute(&mut cpu, &x(n), &m(), &mut model);
+    });
 }
 
 test "Slice by -1 from N to past the start reaches element 0" {
-    assert_agrees(#include_bytes("./semantics/SliceBackToFront.onnx"), #include_str("./semantics/SliceBackToFront.txt"));
+    assert_agrees(#include_str("./semantics/SliceBackToFront.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SliceBackToFront::Model::new(SliceBackToFront::Params::embedded(&mut cpu));
+        return SliceBackToFront::compute(&mut cpu, &x(n), &m(), &mut model);
+    });
 }
 
 test "Slice by 2 to N takes every other" {
-    assert_agrees(
-        #include_bytes("./semantics/SliceByTwoToLength.onnx"),
-        #include_str("./semantics/SliceByTwoToLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/SliceByTwoToLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SliceByTwoToLength::Model::new(SliceByTwoToLength::Params::embedded(&mut cpu));
+        return SliceByTwoToLength::compute(&mut cpu, &x(n), &m(), &mut model);
+    });
 }
 
 test "Slice by -1 from -1 over a symbolic axis reverses it" {
-    assert_agrees(#include_bytes("./semantics/SliceReversed.onnx"), #include_str("./semantics/SliceReversed.txt"));
+    assert_agrees(#include_str("./semantics/SliceReversed.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SliceReversed::Model::new(SliceReversed::Params::embedded(&mut cpu));
+        return SliceReversed::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Range from 0 to N by 1 counts N" {
-    assert_agrees(#include_bytes("./semantics/RangeToLength.onnx"), #include_str("./semantics/RangeToLength.txt"));
+    assert_agrees(#include_str("./semantics/RangeToLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = RangeToLength::Model::new(RangeToLength::Params::embedded(&mut cpu));
+        return RangeToLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Range from 0 to N by 2 counts N / 2 rounded up" {
-    assert_agrees(
-        #include_bytes("./semantics/RangeByTwoToLength.onnx"),
-        #include_str("./semantics/RangeByTwoToLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/RangeByTwoToLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = RangeByTwoToLength::Model::new(RangeByTwoToLength::Params::embedded(&mut cpu));
+        return RangeByTwoToLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Range from N to 0 by -1 counts down" {
-    assert_agrees(
-        #include_bytes("./semantics/RangeBackFromLength.onnx"),
-        #include_str("./semantics/RangeBackFromLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/RangeBackFromLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = RangeBackFromLength::Model::new(RangeBackFromLength::Params::embedded(&mut cpu));
+        return RangeBackFromLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Range from N to 0 by -2 counts down by two" {
-    assert_agrees(#include_bytes("./semantics/RangeBackByTwo.onnx"), #include_str("./semantics/RangeBackByTwo.txt"));
+    assert_agrees(#include_str("./semantics/RangeBackByTwo.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = RangeBackByTwo::Model::new(RangeBackByTwo::Params::embedded(&mut cpu));
+        return RangeBackByTwo::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Range by N counts the steps of N that fit" {
-    assert_agrees(#include_bytes("./semantics/RangeByLength.onnx"), #include_str("./semantics/RangeByLength.txt"));
+    assert_agrees(#include_str("./semantics/RangeByLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = RangeByLength::Model::new(RangeByLength::Params::embedded(&mut cpu));
+        return RangeByLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Range back by -N counts the steps of N that fit" {
-    assert_agrees(
-        #include_bytes("./semantics/RangeBackByLength.onnx"),
-        #include_str("./semantics/RangeBackByLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/RangeBackByLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = RangeBackByLength::Model::new(RangeBackByLength::Params::embedded(&mut cpu));
+        return RangeBackByLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "MaxPool over N counts the windows that fit" {
-    assert_agrees(
-        #include_bytes("./semantics/MaxPoolOverLength.onnx"),
-        #include_str("./semantics/MaxPoolOverLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/MaxPoolOverLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = MaxPoolOverLength::Model::new(MaxPoolOverLength::Params::embedded(&mut cpu));
+        return MaxPoolOverLength::compute(&mut cpu, &i(n), &mut model);
+    });
 }
 
 test "MaxPool with ceil_mode over N keeps a partial last window" {
-    assert_agrees(
-        #include_bytes("./semantics/MaxPoolCeilOverLength.onnx"),
-        #include_str("./semantics/MaxPoolCeilOverLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/MaxPoolCeilOverLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = MaxPoolCeilOverLength::Model::new(MaxPoolCeilOverLength::Params::embedded(&mut cpu));
+        return MaxPoolCeilOverLength::compute(&mut cpu, &i(n), &mut model);
+    });
 }
 
 test "MaxPool with SAME_UPPER over N pads to cover every position" {
-    assert_agrees(
-        #include_bytes("./semantics/MaxPoolSameOverLength.onnx"),
-        #include_str("./semantics/MaxPoolSameOverLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/MaxPoolSameOverLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = MaxPoolSameOverLength::Model::new(MaxPoolSameOverLength::Params::embedded(&mut cpu));
+        return MaxPoolSameOverLength::compute(&mut cpu, &i(n), &mut model);
+    });
 }
 
 test "Conv over N with padding and a stride" {
-    assert_agrees(#include_bytes("./semantics/ConvOverLength.onnx"), #include_str("./semantics/ConvOverLength.txt"));
+    assert_agrees(#include_str("./semantics/ConvOverLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = ConvOverLength::Model::new(ConvOverLength::Params::embedded(&mut cpu));
+        return ConvOverLength::compute(&mut cpu, &i(n), &w(), &mut model);
+    });
 }
 
 test "Split of N by sizes the graph computes from N" {
-    assert_agrees(
-        #include_bytes("./semantics/SplitTailOfLength.onnx"),
-        #include_str("./semantics/SplitTailOfLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/SplitTailOfLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SplitTailOfLength::Model::new(SplitTailOfLength::Params::embedded(&mut cpu));
+        return SplitTailOfLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "ConstantOfShape of a shape holding N fills N rows" {
-    assert_agrees(
-        #include_bytes("./semantics/ConstantOfShapeOfLength.onnx"),
-        #include_str("./semantics/ConstantOfShapeOfLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/ConstantOfShapeOfLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = ConstantOfShapeOfLength::Model::new(ConstantOfShapeOfLength::Params::embedded(&mut cpu));
+        return ConstantOfShapeOfLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Div of N by 2 rounds down" {
-    assert_agrees(
-        #include_bytes("./semantics/RangeToHalfLength.onnx"),
-        #include_str("./semantics/RangeToHalfLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/RangeToHalfLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = RangeToHalfLength::Model::new(RangeToHalfLength::Params::embedded(&mut cpu));
+        return RangeToHalfLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Cast of a known int64 to int32 wraps" {
-    assert_agrees(#include_bytes("./semantics/CastWraps.onnx"), #include_str("./semantics/CastWraps.txt"));
+    assert_agrees(#include_str("./semantics/CastWraps.txt"), |_n| {
+        let mut cpu = CpuBackend {};
+        let mut model = CastWraps::Model::new(CastWraps::Params::embedded(&mut cpu));
+        return CastWraps::compute(&mut cpu, &mut model);
+    });
 }
 
 test "Cast of 3000000000 * N to int32 wraps, as onnxruntime computes it" {
-    assert_agrees(#include_bytes("./semantics/CastWrapsLength.onnx"), #include_str("./semantics/CastWrapsLength.txt"));
+    assert_agrees(#include_str("./semantics/CastWrapsLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = CastWrapsLength::Model::new(CastWrapsLength::Params::embedded(&mut cpu));
+        return CastWrapsLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Reshape to -1 flattens" {
-    assert_agrees(#include_bytes("./semantics/ReshapeFlat.onnx"), #include_str("./semantics/ReshapeFlat.txt"));
+    assert_agrees(#include_str("./semantics/ReshapeFlat.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = ReshapeFlat::Model::new(ReshapeFlat::Params::embedded(&mut cpu));
+        return ReshapeFlat::compute(&mut cpu, &p(n), &mut model);
+    });
 }
 
 test "Reshape reads 0 as the operand's extent and -1 as what remains" {
-    assert_agrees(
-        #include_bytes("./semantics/ReshapeKeepSplit.onnx"),
-        #include_str("./semantics/ReshapeKeepSplit.txt"),
-    );
+    assert_agrees(#include_str("./semantics/ReshapeKeepSplit.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = ReshapeKeepSplit::Model::new(ReshapeKeepSplit::Params::embedded(&mut cpu));
+        return ReshapeKeepSplit::compute(&mut cpu, &p(n), &mut model);
+    });
 }
 
 test "ReduceSum over N sums the N rows" {
-    assert_agrees(
-        #include_bytes("./semantics/ReduceSumOverLength.onnx"),
-        #include_str("./semantics/ReduceSumOverLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/ReduceSumOverLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = ReduceSumOverLength::Model::new(ReduceSumOverLength::Params::embedded(&mut cpu));
+        return ReduceSumOverLength::compute(&mut cpu, &p(n), &mut model);
+    });
 }
 
 test "ReduceMean over N divides by N" {
-    assert_agrees(
-        #include_bytes("./semantics/ReduceMeanOverLength.onnx"),
-        #include_str("./semantics/ReduceMeanOverLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/ReduceMeanOverLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = ReduceMeanOverLength::Model::new(ReduceMeanOverLength::Params::embedded(&mut cpu));
+        return ReduceMeanOverLength::compute(&mut cpu, &p(n), &mut model);
+    });
 }
 
 test "Softmax over N normalizes the N elements" {
-    assert_agrees(
-        #include_bytes("./semantics/SoftmaxOverLength.onnx"),
-        #include_str("./semantics/SoftmaxOverLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/SoftmaxOverLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = SoftmaxOverLength::Model::new(SoftmaxOverLength::Params::embedded(&mut cpu));
+        return SoftmaxOverLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "MatMul contracting N sums N products" {
-    assert_agrees(#include_bytes("./semantics/MatMulOverLength.onnx"), #include_str("./semantics/MatMulOverLength.txt"));
+    assert_agrees(#include_str("./semantics/MatMulOverLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = MatMulOverLength::Model::new(MatMulOverLength::Params::embedded(&mut cpu));
+        return MatMulOverLength::compute(&mut cpu, &x(n), &p(n), &mut model);
+    });
 }
 
 test "Concat along N puts the second part right after the first's N" {
-    assert_agrees(
-        #include_bytes("./semantics/ConcatAlongLength.onnx"),
-        #include_str("./semantics/ConcatAlongLength.txt"),
-    );
+    assert_agrees(#include_str("./semantics/ConcatAlongLength.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = ConcatAlongLength::Model::new(ConcatAlongLength::Params::embedded(&mut cpu));
+        return ConcatAlongLength::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "Gather of -1 along N takes the last of the N" {
-    assert_agrees(#include_bytes("./semantics/GatherLast.onnx"), #include_str("./semantics/GatherLast.txt"));
+    assert_agrees(#include_str("./semantics/GatherLast.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = GatherLast::Model::new(GatherLast::Params::embedded(&mut cpu));
+        return GatherLast::compute(&mut cpu, &x(n), &mut model);
+    });
 }
 
 test "ScatterND at -1 along N writes the last of the N" {
-    assert_agrees(#include_bytes("./semantics/ScatterLast.onnx"), #include_str("./semantics/ScatterLast.txt"));
+    assert_agrees(#include_str("./semantics/ScatterLast.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = ScatterLast::Model::new(ScatterLast::Params::embedded(&mut cpu));
+        return ScatterLast::compute(&mut cpu, &x(n), &w(), &mut model);
+    });
 }
 
 test "CumSum from the end of N starts at the last of the N" {
-    assert_agrees(#include_bytes("./semantics/CumSumFromEnd.onnx"), #include_str("./semantics/CumSumFromEnd.txt"));
+    assert_agrees(#include_str("./semantics/CumSumFromEnd.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = CumSumFromEnd::Model::new(CumSumFromEnd::Params::embedded(&mut cpu));
+        return CumSumFromEnd::compute(&mut cpu, &p(n), &mut model);
+    });
 }
 
 test "Reshape reads a leading -1 as what the rest leaves" {
-    assert_agrees(
-        #include_bytes("./semantics/ReshapeRestFirst.onnx"),
-        #include_str("./semantics/ReshapeRestFirst.txt"),
-    );
+    assert_agrees(#include_str("./semantics/ReshapeRestFirst.txt"), |n| {
+        let mut cpu = CpuBackend {};
+        let mut model = ReshapeRestFirst::Model::new(ReshapeRestFirst::Params::embedded(&mut cpu));
+        return ReshapeRestFirst::compute(&mut cpu, &p(n), &mut model);
+    });
 }

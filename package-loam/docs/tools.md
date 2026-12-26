@@ -73,17 +73,17 @@ rewrite them: one small model per case and what onnxruntime computes from it.
 Where onnxruntime departs from the operator's definition, as `QMoE` does on
 `normalize_routing_weights`, the oracle computes the definition instead.
 
-`semantics_test.wado` builds each model as the generator would and runs the
-result under `core:eval`, so a refused build, a trap and a wrong answer each
-show as a difference from onnxruntime.
+Each suite imports every model through Kiln, so a test file compiles Loam's
+runtime once for them all. Running each case under `core:eval` instead would
+compile that runtime once per case. A model Loam refuses therefore stops the
+whole file, and the build's error names it: add a case once Loam lowers its
+operator.
 
 The operator cases run on `CpuBackend`, and on each device where its specification
-settles them. `loam-oracle-operators` also writes
-`operators/cases.wado`, which imports every model through Kiln, so a test file
-compiles Loam's runtime once for them all. A model Loam refuses therefore stops
-the whole file, and the build's error names it: add a case once Loam lowers its
-operator. `operators_test.wado` runs `CpuBackend`, is written by hand, and gives each
-case a title.
+settles them. `loam-oracle-operators` also writes `operators/cases.wado`, which
+holds the imports. `operators_test.wado` runs `CpuBackend`, is written by hand,
+and gives each case a title. `semantics_test.wado` is written by hand too, its
+imports included.
 
 The task writes the devices' tests too, `operators_pjrt_test.wado` and
 `operators_webgpu_test.wado`. A device is held only to what its specification
