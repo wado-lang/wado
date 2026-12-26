@@ -639,7 +639,7 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     decomposed.extent_is([2, 1], &Poly::constant(moved * count * spatial as i64))?;
     for let i of 0..<spatial {
         let past = pads[i] + pads[spatial + i] - dilations[i] * (kernel[i] - 1) - 1;
-        let extent = decomposed.extents_of(0)?[i + 2].poly();
+        let extent = decomposed.extent_of(0, i + 2)?.poly();
         let span = extent.try_add(&Poly::constant(past)).ok_or(`${site}: ${extent} + ${past} leaves i64`)?;
         let steps = Poly::floor_div(&span, &Poly::constant(strides[i]), &site);
         decomposed.extent_is([2, i + 2], &steps.try_add(&Poly::constant(1)).unwrap())?;

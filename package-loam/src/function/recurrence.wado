@@ -264,7 +264,7 @@ impl Layer {
         decomposed.extent_is([2, read], &of_hidden(1))?;
         match self.kind.reading {
             Attending(width) => {
-                let joined = decomposed.extents_of(0)?[2]
+                let joined = decomposed.extent_of(0, 2)?
                     .poly()
                     .try_add(&Poly::constant(width))
                     .ok_or(`${decomposed.node.site()}: the input's extent leaves i64`)?;
@@ -320,7 +320,7 @@ impl Layer {
         }
         if decomposed.node.has_operand(ATTENTION_WEIGHT) {
             let read = hidden
-                .try_add(&decomposed.extents_of(MEMORY)?[2].poly())
+                .try_add(&decomposed.extent_of(MEMORY, 2)?.poly())
                 .ok_or(
                     `${decomposed.node.site()}: the memory's depth leaves i64`,
                 )?;
@@ -338,7 +338,7 @@ impl Layer {
             return Result::Ok(Weight::Real(body.permuted(&body.cast(decomposed.node.inputs[index]), [0, 2, 1])));
         }
         let scale = SCALES + 2 * (index - 1);
-        let count = if index == 1 { decomposed.extents_of(0)?[2].poly() } else { Poly::constant(self.hidden) };
+        let count = if index == 1 { decomposed.extent_of(0, 2)?.poly() } else { Poly::constant(self.hidden) };
         let most = summable(decomposed, &count)?;
         let whole = Centered::of(decomposed, body, [index, scale + 1], |d, b| per_gate(d, b, scale + 1, index))?;
         return Result::Ok(Weight::Bytes([

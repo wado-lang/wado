@@ -163,7 +163,8 @@ beside the roadmap and holds no item up.
      states `capture_count` asks for, and the convolution without a kernel that
      changes by token or a state several convolutions share.
    - `GatedDeltaNet`, without a `dt_bias` for each key element beside a decay
-     for each head, whose sum the documentation does not say how to lay out.
+     for each head, whose sum the documentation does not say how to lay out, or
+     tokens on one axis of a length the build cannot divide by the batch.
    - `QuantizeWithOrder`, `DequantizeWithOrder` and `QOrderedGelu`, only where
      the output keeps the input's layout, and `QOrderedLayerNormalization`, only
      over rows and with its `axis` and `epsilon` given, whose defaults the

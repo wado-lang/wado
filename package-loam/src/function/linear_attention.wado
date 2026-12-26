@@ -339,11 +339,10 @@ variant Laid {
 impl Laid {
     /// `x`, whose axes after its tokens' are `rest`, with the tokens first.
     fn by_token(&self, body: &mut FunctionBody, x: &String, rest: List<i64>) -> String {
-        let first = body.extents(x, 0, Option::Some(1));
         let lead = match self {
             _::Apart => body.extents(x, 0, Option::Some(2)),
-            Joined(batch) => body.joined([*batch, body.binary(_::Div, &first, batch)]),
-            Ragged(_) => first,
+            Joined(batch) => body.joined([*batch, body.ints([-1])]),
+            Ragged(_) => body.extents(x, 0, Option::Some(1)),
         };
         let apart = body.shaped(x, [lead, body.ints(rest)]);
         return if self matches { Ragged(_) } { apart } else { body.moved(&apart, rest.len() + 2, 1, 0) };
@@ -578,8 +577,9 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
     let mut decay_width = net.states;
     if rule.decays {
         decomposed.required(DECAY)?;
-        let each = if decomposed.extents_of(DECAY)?.len() == lead + 1 { 1 as i64 } else { net.width };
-        if each != 1 {
+        let by_key = decomposed.extents_of(DECAY)?.len() != lead + 1;
+        let each = if by_key { net.width } else { 1 as i64 };
+        if by_key {
             decomposed.ranked(DECAY, lead + 2)?;
             decomposed.extent_is([DECAY, lead + 1], &Poly::constant(each))?;
         }
@@ -587,23 +587,27 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
         owes_tokens(decomposed, DECAY, lead)?;
         decay_width *= each;
         let raw = laid.by_token(body, &body.cast(node.inputs[DECAY]), [net.states, each]);
-        tokens.kept = Option::Some(match gate {
-            "none" => body.unary(_::Exp, &raw),
-            "softplus" | "qwen" => {
-                let [a_log, bias] = gate_parameters(decomposed, body, &net, each)?;
-                softplus_kept(body, &raw, &a_log, &bias);
+        tokens.kept = Option::Some(
+            match gate {
+                "none" => body.unary(_::Exp, &raw),
+                "softplus" | "qwen" => {
+                    let [a_log, bias] = gate_parameters(decomposed, body, &net, each)?;
+                    softplus_kept(body, &raw, &a_log, &bias);
+                },
+                "sigmoid" | "kda" => {
+                    // "g = gate_lower_bound * Sigmoid(exp(a_log) * (decay + dt_bias))".
+                    let [a_log, bias] = gate_parameters(decomposed, body, &net, each)?;
+                    let line = body.binary(_::Mul, &body.unary(_::Exp, &a_log), &body.binary(_::Add, &raw, &bias));
+                    let g = body.binary(_::Mul, &body.constant(lower), &body.unary(_::Sigmoid, &line));
+                    body.unary(_::Exp, &g);
+                },
+                other => {
+                    return Result::Err(
+                        `${site}: gate_activation ${other} is none of none, softplus, qwen, sigmoid and kda`,
+                    );
+                },
             },
-            "sigmoid" | "kda" => {
-                // "g = gate_lower_bound * Sigmoid(exp(a_log) * (decay + dt_bias))".
-                let [a_log, bias] = gate_parameters(decomposed, body, &net, each)?;
-                let line = body.binary(_::Mul, &body.unary(_::Exp, &a_log), &body.binary(_::Add, &raw, &bias));
-                let g = body.binary(_::Mul, &body.constant(lower), &body.unary(_::Sigmoid, &line));
-                body.unary(_::Exp, &g);
-            },
-            other => {
-                return Result::Err(`${site}: gate_activation ${other} is none of none, softplus and sigmoid`);
-            },
-        });
+        );
     }
     if rule.retrieves {
         decomposed.required(BETA)?;

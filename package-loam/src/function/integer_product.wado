@@ -156,7 +156,7 @@ internal fn q_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let given_b = Centered::of(decomposed, body, [3, 5], |d, b| listed_along(d, b, 5, [3, columns], 1 - columns))?;
     let a = if flips_a { flipped(body, &given_a) } else { given_a };
     let b = if flips_b { flipped(body, &given_b) } else { given_b };
-    let summed = decomposed.extents_of(0)?[if flips_a { 0 } else { 1 }].poly();
+    let summed = decomposed.extent_of(0, if flips_a { 0 } else { 1 })?.poly();
     let count = summable(decomposed, &summed)?;
     let mut sums = exact_sums(body, &a, &b, count, |body, x, y| body.binary(_::MatMul, x, y));
     if node.has_operand(6) {

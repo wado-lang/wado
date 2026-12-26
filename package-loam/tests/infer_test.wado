@@ -3628,7 +3628,7 @@ test "a GatedDeltaNet refuses operands that do not go together" {
     let counted = of(unit, "Q, Q, V, \"\", D, D, S, \"\", \"\", N");
     assert counted == "Y = com.microsoft.GatedDeltaNet: capture_count is given exactly where state_update_capacity is positive", counted;
     let gate = of("gate_activation = \"relu\"", "Q, Q, V, \"\", D, D, S");
-    assert gate == "Y = com.microsoft.GatedDeltaNet: gate_activation relu is none of none, softplus and sigmoid", gate;
+    assert gate == "Y = com.microsoft.GatedDeltaNet: gate_activation relu is none of none, softplus, qwen, sigmoid and kda", gate;
     let rate = of("beta_activation = \"relu\"", "Q, Q, V, \"\", D, D, S");
     assert rate == "Y = com.microsoft.GatedDeltaNet: beta_activation relu is neither none nor sigmoid", rate;
     let bias = of("gate_activation = \"softplus\"", "Q, Q, V, \"\", D, D, S, A, T");
@@ -3654,4 +3654,18 @@ test "a GatedDeltaNetMixer refuses a gate given twice and a history too short" {
     assert short == "Y = com.microsoft.GatedDeltaNetMixer: state_length 1 is under the 2 the convolution reads", short;
     let history = of(0, "X, Z", 4);
     assert history == "Y = com.microsoft.GatedDeltaNetMixer: axis 2 of C must be 2, and it is not", history;
+}
+
+test "a GatedDeltaNet refuses a packed query whose state is of another rank" {
+    let flat = refused(
+        "g (float[6, 20] Q, float[6, 4] D, float[2, 4, 6] S) => (float[?, ?, ?] Y) { Y = com.microsoft.GatedDeltaNet (Q, \"\", \"\", \"\", D, D, S) }",
+    );
+    assert flat == "Y = com.microsoft.GatedDeltaNet: S has 3 axes, and the operator reads axis 3", flat;
+}
+
+test "a GatedDeltaNet takes tokens its batch divides" {
+    let axes = y_axes(
+        "g (float[B, S, 20] X, float[B, S, 4] D, float[B, 4, 3, 2] P) => (float[?, ?, ?] Y) <int64[2] R = {-1, 20}, int64[2] G = {-1, 4}> { Q = Reshape (X, R) E = Reshape (D, G) Y = com.microsoft.GatedDeltaNet (Q, \"\", \"\", \"\", E, E, P) }",
+    );
+    assert axes matches { Ok(_) }, `${axes:?}`;
 }

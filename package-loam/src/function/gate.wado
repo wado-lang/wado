@@ -166,7 +166,7 @@ internal fn counts_elements(decomposed: &mut Decomposed, place: [i32, i32]) -> R
         return decomposed.fitted(place, [0, last], _::Equal);
     }
     let branches = decomposed.int_attr("num_branches")?;
-    let one = decomposed.extents_of(place.0)?[place.1].poly();
+    let one = decomposed.extent_of(place.0, place.1)?.poly();
     let whole = one
         .try_mul(&Poly::constant(branches))
         .ok_or(

@@ -334,7 +334,7 @@ internal fn embed_layer_normalization(decomposed: &mut Decomposed, body: &mut Fu
     let places = if !quantized && node.has_operand(8) {
         // "(batch_size, sequence_length) or (1, sequence_length)".
         decomposed.ranked(8, 2)?;
-        if !decomposed.extents_of(8)?[0].is_one() {
+        if !decomposed.extent_of(8, 0)?.is_one() {
             decomposed.fitted([8, 0], [0, 0], _::Equal)?;
         }
         decomposed.fitted([8, 1], [0, 1], _::Equal)?;

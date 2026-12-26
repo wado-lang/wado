@@ -164,9 +164,9 @@ fn lengthened(decomposed: &Decomposed, body: &mut FunctionBody, mask: &String, n
     let extents = decomposed.extents_of(3)?;
     let last = extents.len() - 1;
     let sequence = decomposed.extents_of(1)?.len() - 2;
-    let mut total = decomposed.extents_of(1)?[sequence].poly();
+    let mut total = decomposed.extent_of(1, sequence)?.poly();
     if node.has_operand(4) {
-        let past = decomposed.extents_of(4)?[2].poly();
+        let past = decomposed.extent_of(4, 2)?.poly();
         total = total.try_add(&past).ok_or(`${node.site()}: ${total} + ${past} leaves i64`)?;
     }
     if last < 0 || extents[last].is_one() {

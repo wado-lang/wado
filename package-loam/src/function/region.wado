@@ -200,7 +200,7 @@ internal fn max_roi_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -
     }
     let mut lengths: List<i64> = [];
     for let i of 0..<2 {
-        let extent = decomposed.extents_of(0)?[i + 2].poly();
+        let extent = decomposed.extent_of(0, i + 2)?.poly();
         lengths.push(
             extent.as_constant().ok_or(`${site}: only the run knows ${extent}, which sizes the regions' tables`)?,
         );
