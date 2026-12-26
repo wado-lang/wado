@@ -4857,7 +4857,11 @@ pub(super) fn trait_call_on_type(
     let receiver = ref_expr(value, ref_type, span);
 
     let resolved = tt.get(value_type).clone();
-    let (_, is_type_param, _) = decompose_type_for_method_name(&resolved, value_type, tt);
+    let (_, head_awaits, _) = decompose_type_for_method_name(&resolved, value_type, tt);
+    // Which impl answers for `&T` is known only at an instance, where the
+    // pointee says whether `impl<T: Tr> Tr for &T` admits it.
+    let awaits_instance =
+        head_awaits || (tt.spelled_ref_kind(value_type).is_some() && !tt.is_concrete(value_type));
     // For `T::method` where `T` is a type parameter, the body's home
     // module isn't known until monomorphization substitutes `T` with a
     // concrete type. `module_source` (the surrounding synthesis module)
@@ -4867,14 +4871,16 @@ pub(super) fn trait_call_on_type(
     // has no per-type body; route the call through the blanket so the
     // monomorphizer instantiates it, rather than emitting an unresolved
     // `Struct^Inspect::inspect` the WIR-build trait-bound check rejects.
-    let blanket = if is_type_param {
+    let blanket = if awaits_instance {
         None
     } else {
         blanket_dispatch_for(trait_env, value_type, trait_name, method_name, tt)
     };
     // A newtype inheriting its base's answer is called by the base's name.
     let named = match blanket {
-        None if !is_type_param => answering_link(trait_name, value_type, tt).unwrap_or(value_type),
+        None if !awaits_instance => {
+            answering_link(trait_name, value_type, tt).unwrap_or(value_type)
+        }
         _ => value_type,
     };
 
@@ -4884,17 +4890,16 @@ pub(super) fn trait_call_on_type(
     if !type_arg_names.is_empty() {
         info = info.with_struct_type_args(&type_arg_names);
     }
-    tt.mark_receiver(&mut info, named, trait_args);
+    info.mark_receiver(awaits_instance.then_some(named), trait_args);
 
     let (impl_module, monomorph_info, template) =
         if let Some((mono, blanket_module, template)) = blanket {
             (blanket_module, Some(mono), Some(template))
+        } else if awaits_instance {
+            (module_source.clone(), None, None)
         } else {
-            let impl_module = if is_type_param {
-                module_source.clone()
-            } else {
-                resolve_impl_module_via_env(named, trait_name, tt, trait_env, module_source)
-            };
+            let impl_module =
+                resolve_impl_module_via_env(named, trait_name, tt, trait_env, module_source);
             let monomorph_info = match &resolved {
                 ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) if needs_ref_monomorph => {
                     let ref_kind = RefKind::from_resolved(&resolved).expect("ref classify");

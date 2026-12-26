@@ -14,7 +14,7 @@ use crate::hashmap::IndexSet;
 pub fn derive(program: &mut Program, trait_: TraitDeclId, declarations: &[Declaration]) {
     let has_impl = covered_heads(program, trait_);
     program.traits.entry(trait_).or_default().structural = true;
-    let mut standing: Vec<(&Declaration, ImplId, Env)> = Vec::new();
+    let mut standing: Vec<(&Declaration, ImplId)> = Vec::new();
     program.declare(declarations);
     for decl in declarations {
         if has_impl.contains(&decl.id) || !sourced(program, trait_, decl) {
@@ -28,44 +28,80 @@ pub fn derive(program: &mut Program, trait_: TraitDeclId, declarations: &[Declar
             params: bounds.iter().cloned().map(ParamDef::bounded).collect(),
             origin: ImplOrigin::Derived,
         });
-        // A member's impl may ask its parameter be copyable, which the
-        // derivation leaves to the instance: an argument the declaration
-        // marks `affine` is checked where it is given.
-        let env = Env {
-            param_bounds: bounds
-                .iter()
-                .map(|b| {
-                    b.iter()
-                        .copied()
-                        .chain(program.copyable)
-                        .map(ParamBound::bare)
-                        .collect()
-                })
-                .collect(),
-            param_fn_bounds: Vec::new(),
-        };
-        standing.push((decl, id, env));
+        standing.push((decl, id));
     }
-    // Removing an impl only fails more, so the round order does not change the
-    // fixpoint. A projected member is asked at each instance instead.
+    // Removing an impl or asking more of its parameters only fails more, so the
+    // round order does not change the fixpoint.
     loop {
-        let unsatisfied: IndexSet<ImplId> = standing
-            .iter()
-            .filter(|(decl, _, env)| {
-                !decl
-                    .members
-                    .iter()
-                    .filter(|member| !member.projects_param(&program.projecting))
-                    .all(|member| holds(program, env, member, trait_).settled().is_some())
-            })
-            .map(|(_, id, _)| *id)
-            .collect();
-        if unsatisfied.is_empty() {
+        let mut unsatisfied: IndexSet<ImplId> = IndexSet::default();
+        let mut narrowed: Vec<(ImplId, ImplDef)> = Vec::new();
+        for &(decl, id) in &standing {
+            let def = &program.impls()[&id];
+            match copyable_params(program, trait_, decl, &def.params) {
+                None => {
+                    unsatisfied.insert(id);
+                }
+                Some(copyable) if def.params.iter().map(|p| p.copyable).ne(copyable.clone()) => {
+                    let mut def = def.clone();
+                    for (param, copyable) in def.params.iter_mut().zip(copyable) {
+                        param.copyable = copyable;
+                    }
+                    narrowed.push((id, def));
+                }
+                Some(_) => {}
+            }
+        }
+        if unsatisfied.is_empty() && narrowed.is_empty() {
             break;
         }
+        for (id, def) in narrowed {
+            program.replace_impl(id, def);
+        }
         program.remove_impls(&unsatisfied);
-        standing.retain(|(_, id, _)| !unsatisfied.contains(id));
+        standing.retain(|(_, id)| !unsatisfied.contains(id));
     }
+}
+
+/// Which of `params`, the parameters of the impl of `trait_` derived for
+/// `decl`, must be copyable for every member to hold `trait_`: those already
+/// so, and each whose members fail without it. `None` where a member fails
+/// however copyable the parameters are.
+fn copyable_params(
+    program: &Program,
+    trait_: TraitDeclId,
+    decl: &Declaration,
+    params: &[ParamDef],
+) -> Option<Vec<bool>> {
+    let members_hold = |copyable: &[bool]| {
+        let bounds = params.iter().zip(copyable).map(|(param, &copyable)| {
+            let marker = program.copyable.filter(|_| copyable);
+            let marker = marker.map(ParamBound::bare);
+            param.bounds.iter().cloned().chain(marker).collect()
+        });
+        let env = Env {
+            param_bounds: bounds.collect(),
+            param_fn_bounds: Vec::new(),
+        };
+        // A projected member is asked at each instance instead.
+        decl.members
+            .iter()
+            .filter(|member| !member.projects_param(&program.projecting))
+            .all(|member| holds(program, &env, member, trait_).settled().is_some())
+    };
+    let known: Vec<bool> = params.iter().map(|param| param.copyable).collect();
+    if members_hold(&known) {
+        return Some(known);
+    }
+    let all = vec![true; params.len()];
+    if !members_hold(&all) {
+        return None;
+    }
+    let needed = (0..params.len()).map(|index| {
+        let mut without = all.clone();
+        without[index] = false;
+        known[index] || !members_hold(&without)
+    });
+    Some(needed.collect())
 }
 
 /// Add an impl of `trait_` at each of `derived`'s targets and bounds, where the
@@ -229,7 +265,7 @@ fn derived_bounds(
 mod tests {
     use super::super::holds::owed;
     use super::super::program::{
-        ArgDefault, Asked, AssocId, Fact, FnBound, ParamDef, Source, TypeDef,
+        ArgDefault, Asked, AssocId, Fact, FnBound, ParamDef, RefRule, Source, TypeDef,
     };
     use super::super::testing::{Builder, bounded, concrete, decl, holds, ref_to};
     use super::*;
@@ -449,6 +485,44 @@ mod tests {
         };
         assert!(at(WRAPPER, DEV) && at(NODE, DEV));
         assert!(!at(WRAPPER, OPAQUE) && !at(NODE, OPAQUE));
+    }
+
+    /// `struct Wrapper<A, B> { a: &A, b: B }`, where `impl<T: Eq> Eq for &T`
+    /// admits no affine `T`: the derived impl admits none for `A`, and one for
+    /// `B`. `struct Node<C> { inner: Wrapper<C, i32> }` reaches the condition
+    /// through `Wrapper`.
+    #[test]
+    fn a_member_asking_a_copyable_parameter_asks_it_of_the_instance() {
+        const COPYABLE: TraitDeclId = TraitDeclId(1);
+        let mut p = Builder::default()
+            .concrete(EQ, decl(I32))
+            .concrete(COPYABLE, decl(I32))
+            .concrete(EQ, decl(OPAQUE))
+            .impl_(ImplDef {
+                params: vec![ParamDef {
+                    copyable: true,
+                    ..ParamDef::bounded(vec![EQ])
+                }],
+                ..concrete(EQ, ref_to(SolverType::Param(0)))
+            })
+            .build();
+        p.copyable = Some(COPYABLE);
+        p.traits.entry(EQ).or_default().on_ref = RefRule::Never;
+        let of = |a, b| SolverType::Decl(WRAPPER, vec![a, b].into());
+        let declarations = [
+            declaration(NODE, 1, vec![of(SolverType::Param(0), decl(I32))]),
+            declaration(
+                WRAPPER,
+                2,
+                vec![ref_to(SolverType::Param(0)), SolverType::Param(1)],
+            ),
+        ];
+        derive(&mut p, EQ, &declarations);
+        let at = |ty: &SolverType| holds(&p, &Env::default(), ty, EQ).is_some();
+        assert!(at(&of(decl(I32), decl(OPAQUE))));
+        assert!(!at(&of(decl(OPAQUE), decl(I32))));
+        assert!(at(&SolverType::Decl(NODE, vec![decl(I32)].into())));
+        assert!(!at(&SolverType::Decl(NODE, vec![decl(OPAQUE)].into())));
     }
 
     /// A plain `enum` or `flags` has no members and derives unconditionally.

@@ -37,8 +37,8 @@ where profile-guided optimization should prove itself first.
 ## Decision
 
 A package states its real workload as tests marked `#[workload]`. Running them
-records how often each region ran into a profile, and the package commits it.
-Every later compile reads the profile and marks each
+records how often each region ran into a profile, which a released package
+commits. Every later compile reads the profile and marks each
 region by what it measured, so the optimizer's existing cold-path machinery
 acts on measurement instead of guesses.
 
@@ -120,7 +120,7 @@ the probe's hot path is one add and one store to an array that holds no
 references, so it needs no write barrier. Today's probe already pays for the
 call, the length load, the bounds check and the load on every run.
 
-### The profile is committed
+### A released package commits its profile
 
 The profile is a text file, so the repository holds no binary for it. It holds
 one record per line, so a merge conflicts only where the counts moved. Its
@@ -508,9 +508,9 @@ output at every level. It is a nightly campaign, not a gate.
    `-f no-pgo`, settle their defaults and that of
    `--optimize-predictable-branch-threshold`.
 8. [x] The random-profile differential test, as EMI's profile stage.
-9. [x] The `benchmark/` pilot. Each benchmark gains a workload and a committed
-   profile, `http_routing` a test to carry it first, and a table compares the
-   three builds the flags give.
+9. [x] The `benchmark/` pilot. Each benchmark gains a workload and a profile,
+   `http_routing` a test to carry it first, and a table compares the three
+   builds the flags give.
 10. [ ] The design weighed against LLVM, GCC and Go. Each option below is
     measured on the pilot's table, then adopted, or recorded as a known gap
     with what it lost to. These are options, not the decision.

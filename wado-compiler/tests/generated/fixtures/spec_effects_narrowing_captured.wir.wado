@@ -1234,7 +1234,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1339,6 +1339,15 @@ fn "./spec_effects_narrowing_captured.wado/./spec_effects_narrowing_captured.wad
 
 fn "closure/./spec_effects_narrowing_captured.wado/$closure_wrapper_0"($env, $p_0) {
     return "./spec_effects_narrowing_captured.wado/./spec_effects_narrowing_captured.wado/$Closure_1::$call$dae[self#0,self#1]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./spec_effects_narrowing_captured.wado//$Dispatch_./spec_effects_narrowing_captured.wado/HtmlInputElement";
+    saved0 = global:./spec_effects_narrowing_captured.wado::$effect_./spec_effects_narrowing_captured.wado/HtmlInputElement;
+    global:./spec_effects_narrowing_captured.wado::$effect_./spec_effects_narrowing_captured.wado/HtmlInputElement = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./spec_effects_narrowing_captured.wado::$effect_./spec_effects_narrowing_captured.wado/HtmlInputElement = saved0;
+    return p0;
 }
 
 export fn "./spec_effects_narrowing_captured.wado/$cm_export__$test_0" as "$test_0"

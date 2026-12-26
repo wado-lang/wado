@@ -1421,7 +1421,7 @@ fn "./spec_effects_operation_owner.wado/./spec_effects_operation_owner.wado/Node
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1557,6 +1557,19 @@ fn "closure/./spec_effects_operation_owner.wado/$closure_wrapper_0"($env, $p_0) 
 
 fn "closure/./spec_effects_operation_owner.wado/$closure_wrapper_1"($env, $p_0) {
     return "./spec_effects_operation_owner.wado/./spec_effects_operation_owner.wado/$Closure_1::$call$dae[self#0,self#1]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./spec_effects_operation_owner.wado//$Dispatch_./spec_effects_operation_owner.wado/Node";
+    let saved1: ref null "./spec_effects_operation_owner.wado//$Dispatch_./spec_effects_operation_owner.wado/HtmlInputElement";
+    saved0 = global:./spec_effects_operation_owner.wado::$effect_./spec_effects_operation_owner.wado/Node;
+    global:./spec_effects_operation_owner.wado::$effect_./spec_effects_operation_owner.wado/Node = ref.null none;
+    saved1 = global:./spec_effects_operation_owner.wado::$effect_./spec_effects_operation_owner.wado/HtmlInputElement;
+    global:./spec_effects_operation_owner.wado::$effect_./spec_effects_operation_owner.wado/HtmlInputElement = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./spec_effects_operation_owner.wado::$effect_./spec_effects_operation_owner.wado/Node = saved0;
+    global:./spec_effects_operation_owner.wado::$effect_./spec_effects_operation_owner.wado/HtmlInputElement = saved1;
+    return p0;
 }
 
 export fn "./spec_effects_operation_owner.wado/$cm_export__$test_0" as "$test_0"

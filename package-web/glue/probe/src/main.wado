@@ -3,7 +3,8 @@
 //! one level of `extends`, the name `Inspect` writes, a list of handles each
 //! way, a callback's result, an overload, an enum each way, a dictionary, a
 //! union each way, a promise settled and rejected, a listener entered while `run` waits,
-//! which waits itself, and what the collector reclaims.
+//! which waits itself, the effect handlers a listener reaches, and what the
+//! collector reclaims.
 
 use {
     AddEventListenerOptions,
@@ -143,9 +144,45 @@ export fn run() with (Dom, MonotonicClock) {
         }
         KEPT = null;
     });
+    // A listener the page runs during `dispatch_event` answers to the handler
+    // around it. It then waits, and outlives the `with`.
+    input.add_event_listener("hold", |_event: Event| {
+        report("held", mood());
+        let _ = doc.has_storage_access().wait();
+        report("held", `${mood()} still`);
+    });
+    input.add_event_listener("mood", |_event: Event| report("mood", mood()));
+    let cheerful = Cheerful {};
+    with Mood => &cheerful do {
+        input.dispatch_event(Event::new("hold"));
+        report("dispatcher", mood());
+    };
     report("state", "waiting");
     MonotonicClock::wait_for(50_000_000).wait();
     report("state", "done");
+}
+
+interface Mood {
+    fn name() -> String {
+        return "none";
+    }
+}
+
+struct Cheerful {
+}
+
+impl Mood for Cheerful {
+    fn name(&self) -> String {
+        resume "cheerful";
+    }
+}
+
+// A listener's type names no effect but the page's.
+
+#[ambient(Mood)]
+#[allow(undeclared_effects)]
+fn mood() -> String {
+    return Mood::name();
 }
 
 fn report(key: String, value: String) with Dom {

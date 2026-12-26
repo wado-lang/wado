@@ -1,0 +1,81 @@
+// A closure's body is in a loop where its calls are, wherever its value is taken.
+// `mix` is over the plain threshold but under the loop one. `folded`'s closure
+// is called in a loop, so its body splices `mix`, though its value is handed on
+// as well. `handlers`' closures are made in a loop, which calls none, so theirs
+// keeps the call.
+
+fn mix(a: i32, b: i32) -> i32 {
+    let mut h = a * 31 + b;
+    h ^= h >> 7;
+    h = h * 17 + (a ^ b);
+    h ^= h << 3;
+    h = h * 13 - (a & b);
+    h ^= h >> 11;
+    h = h * 7 + (a | b);
+    h ^= h << 5;
+    h = h * 19 + (a ^ b);
+    h ^= h >> 9;
+    h = h * 23 - (a & b);
+    h ^= h << 13;
+    h = h * 29 + (a | b);
+    h ^= h >> 6;
+    h = h * 37 + (a ^ b);
+    h ^= h << 2;
+    return h;
+}
+
+#[inline(never)]
+fn call_with(f: fn(i32) -> i32, n: i32) -> i32 {
+    return f(n);
+}
+
+#[inline(never)]
+fn folded(n: i32) -> i32 {
+    let f = |x: i32| mix(x, n) + 1;
+    let mut total = call_with(f, n);
+    for let i of 0..<n {
+        total ^= f(i);
+    }
+    return total;
+}
+
+#[inline(never)]
+fn handlers(n: i32) -> List<fn(i32) -> i32> {
+    let mut made: List<fn(i32) -> i32> = [];
+    for let i of 0..<n {
+        made.push(|x: i32| mix(x, i) + 2);
+    }
+    return made;
+}
+
+// Two plain sites, so that neither closure's is the only one left.
+#[inline(never)]
+fn once(a: i32, b: i32) -> i32 {
+    return mix(a, b);
+}
+
+#[inline(never)]
+fn once_more(a: i32, b: i32) -> i32 {
+    return mix(b, a);
+}
+
+export fn run() {
+    let n = builtin::black_box(3);
+    let mut total = once(n, n) + 1;
+    for let i of 0..<n {
+        total ^= once(i, n) + 1;
+    }
+    assert folded(n) == total;
+    assert call_with(handlers(n)[1], n) == once_more(1, n) + 2;
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_pass": {"O2": ["nir/inline"]},
+    "wir_contrast": {"O2": [
+        {"        made.push(|x: i32| mix(x, i) + 2);": "        let f = |x: i32| mix(x, i) + 2;\n        made.push(f);\n        builtin::black_box(f(i));"}
+    ]},
+    "wir_expect:O2": ["/mix\"(x, self.$capture_0) + 2"],
+    "wir_not_expect:O2": ["/mix\"(x, self.$capture_0) + 1"]
+}

@@ -554,7 +554,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -674,6 +674,19 @@ fn "closure/./dae_write_only_param_keeps_slot.wado/$closure_wrapper_4"($env, $p_
 
 fn "closure/./dae_write_only_param_keeps_slot.wado/$closure_wrapper_5"($env, $p_0, $p_1) {
     return "./dae_write_only_param_keeps_slot.wado/./dae_write_only_param_keeps_slot.wado/$Closure_11::$call$dae[self#1]"(ref.cast "./dae_write_only_param_keeps_slot.wado//$Closure_11"($env), $p_1);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./dae_write_only_param_keeps_slot.wado//$Dispatch_core:prelude/async.wado/Future<i32>";
+    let saved1: ref null "./dae_write_only_param_keeps_slot.wado//$Dispatch_core:prelude/async.wado/FutureWritable<i32>";
+    saved0 = global:./dae_write_only_param_keeps_slot.wado::$effect_core:prelude/async.wado/Future<i32>;
+    global:./dae_write_only_param_keeps_slot.wado::$effect_core:prelude/async.wado/Future<i32> = ref.null none;
+    saved1 = global:./dae_write_only_param_keeps_slot.wado::$effect_core:prelude/async.wado/FutureWritable<i32>;
+    global:./dae_write_only_param_keeps_slot.wado::$effect_core:prelude/async.wado/FutureWritable<i32> = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./dae_write_only_param_keeps_slot.wado::$effect_core:prelude/async.wado/Future<i32> = saved0;
+    global:./dae_write_only_param_keeps_slot.wado::$effect_core:prelude/async.wado/FutureWritable<i32> = saved1;
+    return p0;
 }
 
 export fn "./dae_write_only_param_keeps_slot.wado/$cm_export__run" as "run"
