@@ -123,10 +123,15 @@ impl Decomposed {
 
     /// Owes that operand `index` has the shape of operand `whole`.
     internal fn shaped_as(&mut self, index: i32, whole: i32) -> Result<(), String> {
-        let rank = self.extents_of(whole)?.len();
-        self.ranked(index, rank)?;
-        for let axis of 0..<rank {
-            self.fitted([index, axis], [whole, axis], _::Equal)?;
+        return self.spans(index, whole, (0..<self.extents_of(whole)?.len()).into_iter().collect());
+    }
+
+    /// Owes that the axes of operand `index` are, in order, the axes `axes` of
+    /// operand `whole`.
+    internal fn spans(&mut self, index: i32, whole: i32, axes: List<i32>) -> Result<(), String> {
+        self.ranked(index, axes.len())?;
+        for let [own, axis] of axes.into_iter().enumerate() {
+            self.fitted([index, own], [whole, axis], _::Equal)?;
         }
         return Result::Ok(());
     }
