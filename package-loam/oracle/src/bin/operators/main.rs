@@ -197,28 +197,25 @@ impl Device {
         }
     }
 
-    /// How far the device's specification lets it sit from what `node` of `case`
-    /// computes over the inputs the case feeds, where that is past the
-    /// conformance tests' `TOLERANCE`.
-    fn admitted(self, node: &Node, case: &Spec) -> Option<f32> {
+    /// How far the device's specification lets it sit from what `node` computes
+    /// over the inputs the cases feed, where that is past the conformance
+    /// tests' `TOLERANCE`.
+    fn admitted(self, node: &Node) -> Option<f32> {
         match self {
             // StableHLO bounds no error, so XLA is held to `TOLERANCE`.
             Device::Pjrt => None,
-            Device::WebGpu => wgsl_admits(node, case),
+            Device::WebGpu => wgsl_admits(node),
         }
     }
 }
 
 /// `Device::admitted` by WGSL's accuracy of its built-in functions.
-fn wgsl_admits(node: &Node, case: &Spec) -> Option<f32> {
+fn wgsl_admits(node: &Node) -> Option<f32> {
     match node.op.as_str() {
         // An absolute 2^-11 for `sin` and `cos`, and 4096 ULP for `atan`, which
         // `asin` and `acos` inherit. A window weighs its cosines by less than 1.
         "Sin" | "Cos" | "Atan" | "Asin" | "Acos" | "HannWindow" | "HammingWindow"
         | "BlackmanWindow" => Some(5e-4),
-        // Each element fed is turned by a `cos` and a `sin`, twice where Loam
-        // splits the transform.
-        "DFT" | "STFT" => Some(1e-3 * case.magnitude_fed() as f32),
         // `sin / cos`, which the cases feed 1.5, where `cos` is 0.07.
         "Tan" => Some(8e-3),
         // An absolute 1e-5 for `tanh`, which `Mish` multiplies by up to 3. The
@@ -310,17 +307,23 @@ impl Spec {
     fn tolerance_on(&self, device: Device) -> Option<f32> {
         self.nodes
             .iter()
-            .filter_map(|n| device.admitted(n, self))
+            .filter_map(|n| device.admitted(n))
             .chain(self.summed_within)
             .reduce(f32::max)
     }
-    /// The sum of what the inputs hold, each element without its sign.
-    fn magnitude_fed(&self) -> f64 {
-        self.inputs
+    /// How far `device` may sit from the output of a transform, however small
+    /// the output: WGSL's absolute 2^-11 for the `cos` and the `sin` that turn
+    /// each element fed, twice where Loam splits the transform.
+    fn drift_on(&self, device: Device) -> Option<f32> {
+        let transforms = |n: &Node| matches!(n.op.as_str(), "DFT" | "STFT");
+        if !matches!(device, Device::WebGpu) || !self.nodes.iter().any(transforms) {
+            return None;
+        }
+        let fed = self
+            .inputs
             .iter()
-            .flat_map(|(_, t)| t.fed().floats().to_vec())
-            .map(f64::abs)
-            .sum()
+            .flat_map(|(_, t)| t.fed().floats().to_vec());
+        Some(1e-3 * fed.map(f64::abs).sum::<f64>() as f32)
     }
     /// Whether the specification of `device` settles what the case computes.
     /// WGSL lets a shader assume that no operand is a NaN.
@@ -3876,9 +3879,12 @@ use cases from \"./operators/cases.wado\";
 "
     );
     for (name, c) in cases.iter().filter(|(_, c)| c.settled_on(device)) {
-        let tolerance = c
-            .tolerance_on(device)
-            .map_or(String::new(), |t| format!("{t:e}"));
+        let tolerance = match (c.tolerance_on(device), c.drift_on(device)) {
+            (None, None) => String::new(),
+            (Some(t), None) => format!("{t:e}"),
+            (Some(t), Some(drift)) => format!("{t:e}, {drift:e}"),
+            (None, Some(_)) => panic!("{name}: a transform states how far its sums may sit"),
+        };
         write!(
             out,
             "\ntest \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"

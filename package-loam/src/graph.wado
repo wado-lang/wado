@@ -601,7 +601,8 @@ impl ReadAtBuild {
     fn add(&mut self, nodes: &List<Node>) {
         for let back of 1..=nodes.len() {
             let n = &nodes[nodes.len() - back];
-            if n.op matches { _::Identity } && self.shaping.contains(n.outputs[0]) {
+            let hands_on = n.op matches { _::Identity } && n.has_operand(0) && n.has_output(0);
+            if hands_on && self.shaping.contains(n.outputs[0]) {
                 self.shaping.insert(n.inputs[0]);
             }
             for let i of shaping_operands(n.op) {
