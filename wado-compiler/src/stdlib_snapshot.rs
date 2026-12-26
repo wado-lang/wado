@@ -13,9 +13,10 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Waker};
 
-use crate::affine_move_check::check_affine_moves_semantic;
+use crate::Lints;
 use crate::analyze::Analyzer;
 use crate::ast;
+use crate::body_checks::check_bodies;
 use crate::cm_type_decls::CmTypeDecls;
 use crate::compiler_host::{
     CompilerHost, DependencyIndex, Diagnostic, ErasedHost, GeneratorRequest, GeneratorResponse,
@@ -35,7 +36,6 @@ use crate::semantics::{Semantics, semantics_with_logger};
 use crate::stdlib;
 use crate::tir::{FunctionKind, TirFunction, TirModule};
 use crate::type_table::TypeTable;
-use crate::write_check::check_writes;
 
 thread_local! {
     static SNAPSHOT: OnceCell<Rc<Semantics>> = const { OnceCell::new() };
@@ -185,7 +185,7 @@ fn build_snapshot(coverage: Option<CoverageScope>, profile: Option<Applied<'_>>)
     .expect("stdlib snapshot loader should succeed");
 
     // The snapshot caches stdlib TIR for batch reuse, so build it.
-    let sem = semantics_with_logger(
+    let mut sem = semantics_with_logger(
         load_result,
         &logger,
         coverage,
@@ -200,16 +200,13 @@ fn build_snapshot(coverage: Option<CoverageScope>, profile: Option<Applied<'_>>)
         "stdlib snapshot should compute semantics cleanly",
     );
     // Every compile it seeds skips its modules in these checks.
-    let move_errors = check_affine_moves_semantic(&sem);
+    let found = check_bodies(&sem, None, Lints::Off, &logger);
     assert!(
-        move_errors.is_empty(),
-        "the stdlib moves no affine value twice: {move_errors:?}"
+        found.errors.is_empty(),
+        "the stdlib passes the checks every program does: {:?}",
+        found.errors
     );
-    let write_errors = check_writes(&sem);
-    assert!(
-        write_errors.is_empty(),
-        "the stdlib writes only places it may: {write_errors:?}"
-    );
+    sem.checked_rows = Rc::new(found.rows);
     sem
 }
 

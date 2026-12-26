@@ -13,8 +13,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::affine_move_check::check_affine_moves_semantic;
+use crate::Lints;
 use crate::ast::{AstIdSpace, Item, declares_extern_handle};
+use crate::body_checks::check_bodies;
 use crate::compiler_host::{
     CompilerHost, DependencyIndex, Diagnostic, ErasedHost, GeneratorRequest, GeneratorResponse,
     GeneratorRunnerError, LogLevel, ModuleDir, ProbeRequest, Severity, SourceError, SourceReader,
@@ -30,7 +31,6 @@ use crate::name::synthesized_module_path;
 use crate::remote::Integrity;
 use crate::semantics::{Semantics, semantics_with_logger};
 use crate::stdlib_snapshot::reparsed_snapshot_module;
-use crate::write_check::check_writes;
 
 /// The dependency modules a snapshot serves, each with the parse it was built
 /// over and what its imports resolved to, in a fixed order.
@@ -171,7 +171,7 @@ async fn build(load: &LoadResult, host: &ErasedHost<'_>, key: &Key) -> Option<Se
     BUILDING.with(|building| building.set(true));
     let _guard = DropGuard::new((), |()| BUILDING.with(|building| building.set(false)));
     let logger = Logger::new(&host, LogLevel::Error);
-    let semantics = semantics_with_logger(
+    let mut semantics = semantics_with_logger(
         loaded,
         &logger,
         None,
@@ -180,13 +180,16 @@ async fn build(load: &LoadResult, host: &ErasedHost<'_>, key: &Key) -> Option<Se
         None,
         &IndexSet::default(),
     );
-    // A compile seeded from the snapshot skips its modules in the move and
-    // write checks.
-    let clean = semantics.is_complete()
-        && !build_host.failed.load(Ordering::Relaxed)
-        && check_affine_moves_semantic(&semantics).is_empty()
-        && check_writes(&semantics).is_empty();
-    clean.then_some(semantics)
+    if !semantics.is_complete() || build_host.failed.load(Ordering::Relaxed) {
+        return None;
+    }
+    // A compile seeded from the snapshot skips its modules in these checks.
+    let found = check_bodies(&semantics, None, Lints::Off, &logger);
+    if !found.errors.is_empty() {
+        return None;
+    }
+    semantics.checked_rows = Rc::new(found.rows);
+    Some(semantics)
 }
 
 /// The compile's host, for a snapshot build: it reads what the compile reads,

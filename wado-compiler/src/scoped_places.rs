@@ -26,7 +26,7 @@ use crate::unparse::unparse_expr_source;
 /// `lints` reports in.
 pub fn scoped_place_diagnostics(sem: &Semantics, lints: Lints) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    for (src, module) in &sem.modules {
+    for (src, module) in sem.judged_modules() {
         let reports = lints.reports_in(src, module);
         let mut checker = Checker {
             sem,

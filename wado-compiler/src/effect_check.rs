@@ -626,9 +626,13 @@ fn run_effect_checks(
             .iter()
             .map(|(var, row)| (*var, row.clone())),
     );
+    solved.extend(sem.checked_rows.iter().map(|(var, row)| (*var, row.clone())));
+    // A call into a served module reads what its callee declares, having no
+    // walk of the body. The two differ only over an `extends` family, and no
+    // snapshot serves a module declaring one.
     let mut log = ReachLog::default();
     let log = &mut log;
-    for (src, module) in &sem.modules {
+    for (src, module) in sem.judged_modules() {
         if !is_effect_checked(src) {
             continue;
         }
@@ -3945,7 +3949,7 @@ fn run_purity_checks(sem: &Semantics, index: &EffectIndex, out: &mut Vec<PurityE
     let Some(state) = sem.state.as_ref() else {
         return;
     };
-    for (src, module) in &sem.modules {
+    for (src, module) in sem.judged_modules() {
         if !is_effect_checked(src) {
             continue;
         }
