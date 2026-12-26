@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798249084078,
+  "lastUpdate": 1798252690396,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101213,6 +101213,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/98d23e085af51906d6491a3c8a95014924910dfe"
         },
         "date": 1798249083012,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ccfcbc9f0b574810c7a7f971a09512d81916577c",
+          "message": "Merge pull request #3225 from wado-lang/tagpr-from-v0.0.57\n\nRelease for v0.0.58",
+          "timestamp": "2026-12-26T11:13:18+09:00",
+          "tree_id": "2bb252956561e55c9b9ac947f0d889427e1d7bc8",
+          "url": "https://github.com/wado-lang/wado/commit/ccfcbc9f0b574810c7a7f971a09512d81916577c"
+        },
+        "date": 1798252689542,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
