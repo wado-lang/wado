@@ -45,6 +45,15 @@ impl<K, V> EntryLog<K, V> {
         self.size += 1;
     }
 
+    /// Room for `entries` in all, dead ones included. Grows by doubling at
+    /// least, so reserving a little at a time stays linear.
+    internal fn reserve(&mut self, entries: i32) {
+        let cap = self.keys.len();
+        if entries > cap {
+            self.grow(i32::max(entries, cap * 2));
+        }
+    }
+
     /// Room for `cap` entries, the `count` there are kept.
     fn grow(&mut self, cap: i32) {
         let mut keys = Array::<K>::new(cap);

@@ -105,3 +105,16 @@ test "clear cuts a table one large fill left wide" {
     assert names.find(105) == 5;
     assert names.find(5) == -1;
 }
+
+test "reserve keeps the rows, and the index grows past it" {
+    let mut names = Names { rows: [], index: HashIndex::with_capacity(20) };
+    for let i of 0..<10 {
+        names.row_of(i as i64);
+    }
+    names.index.reserve(100);
+    assert names.index.len() == 10;
+    for let i of 0..<500 {
+        assert names.row_of(i as i64) == i;
+    }
+    assert names.find(499) == 499;
+}

@@ -1,7 +1,22 @@
 #![stdlib("core:collections/hash_index.wado")]
 
 global EMPTY: i64 = -1;
-global MIN_SLOTS: i32 = 8;
+internal global MIN_SLOTS: i32 = 8;
+
+/// The most entries an `i32` table size can hold at twice their count.
+global MAX_ENTRIES: i32 = 1 << 29;
+
+/// The slots a table over `entries` takes: a power of two, at least twice as
+/// many.
+internal fn slots_for(entries: i32) -> i32
+    contract 0 <= entries <= MAX_ENTRIES
+{
+    let mut slots = MIN_SLOTS;
+    while slots < entries * 2 {
+        slots *= 2;
+    }
+    return slots;
+}
 
 /// `clear` cuts a table with more than this many slots per row.
 global SPARSE_TABLE: i32 = 16;
@@ -29,11 +44,32 @@ fn shift_for(slots: i32) -> i64 {
 impl HashIndex {
     /// An empty index.
     pub fn new() -> HashIndex {
+        return HashIndex::with_slots(MIN_SLOTS);
+    }
+
+    /// An empty index that takes `capacity` rows without growing.
+    pub fn with_capacity(capacity: i32) -> HashIndex
+        contract capacity >= 0
+    {
+        return HashIndex::with_slots(slots_for(capacity));
+    }
+
+    fn with_slots(slots: i32) -> HashIndex {
         return HashIndex {
-            slots: Array::<i64>::filled(MIN_SLOTS, EMPTY),
+            slots: Array::<i64>::filled(slots, EMPTY),
             count: 0,
-            shift: shift_for(MIN_SLOTS),
+            shift: shift_for(slots),
         };
+    }
+
+    /// Reserves capacity for at least `additional` more rows.
+    pub fn reserve(&mut self, additional: i32)
+        contract additional >= 0
+    {
+        let slots = slots_for(self.count + additional);
+        if slots > self.slots.len() {
+            self.resize(slots);
+        }
     }
 
     /// `hash` with a difference in any bit carried into the top ones. A
@@ -135,10 +171,7 @@ impl HashIndex {
             return;
         }
         if self.slots.len() > self.count * SPARSE_TABLE {
-            let mut slots = MIN_SLOTS;
-            while slots < self.count * 2 {
-                slots *= 2;
-            }
+            let slots = slots_for(self.count);
             self.slots = Array::<i64>::filled(slots, EMPTY);
             self.shift = shift_for(slots);
         } else {

@@ -370,6 +370,19 @@ An empty map hashing under the host's seed.
 
 An empty map hashing with `seed`.
 
+#### `pub fn with_capacity(capacity: i32) -> HashMap<K, V>`
+
+- `contract capacity >= 0`
+
+An empty map, hashing under the host's seed, that takes `capacity`
+entries without growing.
+
+#### `pub fn reserve(&mut self, additional: i32)`
+
+- `contract additional >= 0`
+
+Reserves capacity for at least `additional` more entries.
+
 #### `pub fn len(&self) -> i32`
 
 `#[compiler_item("hash_map_len")]`
@@ -514,6 +527,19 @@ An empty set hashing under the host's seed.
 
 An empty set hashing with `seed`.
 
+#### `pub fn with_capacity(capacity: i32) -> HashSet<T>`
+
+- `contract capacity >= 0`
+
+An empty set, hashing under the host's seed, that takes `capacity`
+elements without growing.
+
+#### `pub fn reserve(&mut self, additional: i32)`
+
+- `contract additional >= 0`
+
+Reserves capacity for at least `additional` more elements.
+
 #### `pub fn len(&self) -> i32`
 
 Returns the number of elements in the set.
@@ -593,6 +619,18 @@ _Fields are private._
 #### `pub fn new() -> HashIndex`
 
 An empty index.
+
+#### `pub fn with_capacity(capacity: i32) -> HashIndex`
+
+- `contract capacity >= 0`
+
+An empty index that takes `capacity` rows without growing.
+
+#### `pub fn reserve(&mut self, additional: i32)`
+
+- `contract additional >= 0`
+
+Reserves capacity for at least `additional` more rows.
 
 #### `pub fn spread(hash: u64) -> u64`
 

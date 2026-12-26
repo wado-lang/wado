@@ -505,3 +505,56 @@ test "float keys hash as they compare" {
     ] as HashSet<bf16>;
     assert brain.len() == 2;
 }
+
+test "a reserved map grows past what it reserved" {
+    let mut map = HashMap::<i32, i32>::with_capacity(100);
+    assert map.is_empty();
+    assert map.get(0) == null;
+    for let i of 0..<1000 {
+        map[i] = i * 2;
+    }
+    assert map.len() == 1000;
+    for let i of 0..<1000 {
+        assert map[i] == i * 2;
+    }
+}
+
+test "reserve keeps the entries, their order and the removals" {
+    let mut map = HashMap::<String, i32>::new();
+    for let i of 0..<10 {
+        map[`k${i}`] = i;
+    }
+    map.remove("k3");
+    map.reserve(500);
+    assert map.len() == 9;
+    assert map.get("k3") == null;
+    map["k3"] = 33;
+    map.reserve(0);
+    let values = map.values().iter_value().collect();
+    assert values == [0, 1, 2, 4, 5, 6, 7, 8, 9, 33];
+}
+
+test "a reserved map clears and shrinks" {
+    let mut map = HashMap::<i32, i32>::with_capacity(1000);
+    map[1] = 1;
+    map.clear();
+    assert map.get(1) == null;
+    map[2] = 2;
+    map.shrink_to_fit();
+    assert map[2] == 2;
+    map[3] = 3;
+    assert map.len() == 2;
+}
+
+#[expect_trap]
+test "reserve refuses a negative count" {
+    let mut map = HashMap::<i32, i32>::new();
+    map.reserve(-1);
+}
+
+#[expect_trap]
+test "reserve refuses more entries than a table can index" {
+    let mut map = HashMap::<i32, i32>::new();
+    map[1] = 1;
+    map.reserve(i32::MAX);
+}
