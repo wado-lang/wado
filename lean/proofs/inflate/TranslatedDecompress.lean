@@ -1163,4 +1163,122 @@ theorem decompress_after {input : Bytes} {data : ByteArray} (hr : Rep input data
     simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
     exact ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, exceeds_first hb29 hE⟩
 
+/-! ## The input's copy -/
+
+/-- From `start`, `of_bytes` copies the input to the block at `p`, on a heap
+below `frB` whose blocks besides it are `E`. -/
+def Copies (input : Bytes) (data : ByteArray) (start : Mem) (F : Nat) (E : List (Nat × Nat)) (frB : Nat) : Prop :=
+  ∃ p mem2 bs bins fr, «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>»
+      (sliceOf input) 0 (Int32.ofNat data.size) 0 start F = .ok (linAt p data.size, mem2) ∧
+    Heap bs bins fr mem2 ∧ fr ≤ frB ∧ Holds p data 0 data.size mem2 ∧
+    (0 < data.size → (p, data.size) ∈ mem2.blocks) ∧ (data.size = 0 → p = 0) ∧
+    (∀ x ∈ mem2.blocks, x = (p, data.size) ∨ x ∈ E) ∧ p + data.size < 2 ^ 32
+
+/-- The first `realloc` of a fresh instance hands out `n` bytes, or the null
+block for none. -/
+theorem first_alloc (n F : Nat) (hn : n < 2 ^ 31) (hF : 33 < F) (hroom : 152 + wide n < 2 ^ 32) :
+    ∃ p mem1 bs bins fr, Builtin.realloc «core:allocator/freelist_realloc» (Int32.ofNat 0) (Int32.ofNat 0)
+        (Int32.ofNat 16) (Int32.ofNat n) default F = .ok (Wado.cast (UInt32.ofNat p), mem1) ∧
+      Heap bs bins fr mem1 ∧ fr ≤ 152 + wide n ∧ p + n < 2 ^ 32 ∧ p + n ≤ mem1.bytes.size ∧
+      p + n ≤ mem1.written.size ∧ (0 < n → (p, n) ∈ mem1.blocks) ∧ (n = 0 → p = 0) ∧
+      ∀ x ∈ mem1.blocks, x = (p, n) := by
+  rw [realloc_first F _ _ _ _]
+  by_cases hn0 : n = 0
+  · subst hn0
+    refine ⟨0, started, [], fun _ => [], 152, realloc_null_ok started F started_heap _ _, started_heap, by omega,
+      by decide, Nat.zero_le _, Nat.zero_le _, fun h => absurd h (Nat.lt_irrefl _), fun _ => rfl,
+      fun x hx => absurd hx (by simp [started, show (default : Mem).blocks = [] from rfl])⟩
+  · obtain ⟨mem1, p, bs, bins, fr, hr, hh, hfr, hbl, -, -, -, -, -, -, -⟩ :=
+      realloc_alloc_ok started F n started_heap _ _ (by omega) hn (by simp; omega) hroom
+    have hin : (p, n) ∈ mem1.blocks := by rw [hbl]; exact List.mem_cons_self
+    have hb := hh.block hin
+    exact ⟨p, mem1, bs, bins, fr, hr, hh, hfr, hb.2.2.2, hb.2.2.1, by rw [hh.hwsz]; exact hb.2.2.1,
+      fun _ => hin, fun h => absurd h hn0, fun x hx => by
+        rw [hbl] at hx
+        simpa [started, show (default : Mem).blocks = [] from rfl] using hx⟩
+
+/-- A fresh instance, once `init` has run, copies the input to a heap that holds
+nothing else. -/
+theorem fresh_copies {input : Bytes} {data : ByteArray} (hr : Rep input data) (F : Nat) (hF : 2 ^ 30 < F) :
+    init default F = .ok ((), default) ∧ Copies input data default F [] (data.size + 183) := by
+  have h30 := hr.h30
+  have hw : wide data.size ≤ data.size + 31 := by unfold wide; omega
+  obtain ⟨p, mem1, bs1, bins1, fr1, hR, hH1, hfr1, hp32, hpb, hpw, hpos, hzero, hone⟩ :=
+    first_alloc data.size F (by omega) (by omega) (by omega)
+  obtain ⟨mem2, hob, hhold, htch, -, -⟩ :=
+    of_bytes_ok input data hr.hu hr.hd hr.hsz hr.h30 default mem1 p F hR hp32 hpb hpw (by omega)
+  have hH2 : Heap bs1 bins1 fr1 mem2 := by
+    by_cases hn0 : data.size = 0
+    · exact hH1.untouched (hn0 ▸ htch)
+    · exact hH1.touched htch (hpos (by omega)) (Nat.le_refl _) (Nat.le_refl _)
+  refine ⟨init_yields F (by omega) default trivial, p, mem2, bs1, bins1, fr1, hob, hH2, by omega, hhold,
+    fun h => htch.2.2.1 ▸ hpos h, hzero, fun x hx => .inl (hone x (htch.2.2.1 ▸ hx)), hp32⟩
+
+/-- From `start`, whose `realloc` does what the heap `mem`'s does, `of_bytes`
+copies a nonempty input to a new block of the heap. -/
+theorem heap_copies {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (start mem : Mem) (F : Nat)
+    (hfirst : ReallocsAs start mem F) (h : Heap bs bins fr mem) {input : Bytes} {data : ByteArray}
+    (hr : Rep input data) (hpos : 0 < data.size) (hF : 2 ^ 30 < F) (hroom : fr + data.size + 2 ^ 16 < 2 ^ 32) :
+    Copies input data start F mem.blocks (fr + data.size + 31) := by
+  have h30 := hr.h30
+  have hl := h.core.tiles.length
+  have h32 := h.core.hfr32
+  have hw : wide data.size ≤ data.size + 31 := by unfold wide; omega
+  obtain ⟨mem1, p, bs1, bins1, fr1, hR, hH1, hfr1, hbl, -, -, -, -, -, -, -⟩ :=
+    realloc_alloc_ok mem F data.size h (Int32.ofNat 0) (Int32.ofNat 16) hpos (by omega) (by omega) (by omega)
+  have hin : (p, data.size) ∈ mem1.blocks := by rw [hbl]; exact List.mem_cons_self
+  have hb := hH1.block hin
+  rw [← hfirst] at hR
+  obtain ⟨mem2, hob, hhold, htch, -, -⟩ := of_bytes_ok input data hr.hu hr.hd hr.hsz hr.h30 start mem1 p F hR
+    hb.2.2.2 hb.2.2.1 (by rw [hH1.hwsz]; exact hb.2.2.1) (by omega)
+  refine ⟨p, mem2, bs1, bins1, fr1, hob, hH1.touched htch hin (Nat.le_refl _) (Nat.le_refl _), by omega, hhold,
+    fun _ => htch.2.2.1 ▸ hin, fun h0 => absurd h0 (by omega), fun x hx => ?_, hb.2.2.2⟩
+  rw [htch.2.2.1, hbl, List.mem_cons] at hx
+  exact hx
+
+/-- `decompress` from `start`, where it copies the input as `Copies` says,
+returns what the spec asks for and leaves only the blocks `E`. -/
+theorem decompress_copied {input : Bytes} {data : ByteArray} (hr : Rep input data) (fmt : Fmt) (mx F : Nat)
+    {E : List (Nat × Nat)} {frB : Nat} (start : Mem) (hc : Copies input data start F E frB)
+    (hmx : mx < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
+    (hroom : frB + 8 * min mx (specPeak fmt data) + 2 ^ 15 < 2 ^ 32) (hF16 : 2 ^ 31 + data.size * 16 < F) :
+    ∃ r mem', «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
+        start F = .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ E) ∧ Decompresses fmt data mx r := by
+  obtain ⟨p, mem2, bs, bins, fr, hob, hH, hfr, hhold, hin, hp0, hall, hp32⟩ := hc
+  -- `omega` exceeds the recursion depth on this one.
+  have hcm : min (clampMax mx) (specPeak fmt data) ≤ min mx (specPeak fmt data) := by unfold clampMax; omega
+  exact decompress_after hr fmt mx F start mem2 hob hH hhold hin hp0 hall hp32 hmx hds
+    (Nat.lt_of_le_of_lt (show _ ≤ frB + 8 * min mx (specPeak fmt data) + 2 ^ 15 by
+      rw [show wide 5800 = 5824 from rfl]; omega) hroom) hF16
+
+/-- `decompress`, run after `init` from a fresh instance, returns what
+`Zlib.decompress` does, an output past `max` as `OutputExceedsMax`, and an
+error where the spec errs, leaving no block in the heap. -/
+theorem decompress_eq {input : Bytes} {data : ByteArray} (hr : Rep input data) (fmt : Fmt) (mx F : Nat)
+    (hmx : mx < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
+    (hmem : data.size + 8 * min mx (specPeak fmt data) + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 31 + data.size * 16 < F) :
+    ∃ r mem', (init *> «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input fmt
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧ Decompresses fmt data mx r := by
+  have h30 := hr.h30
+  obtain ⟨hi, hc⟩ := fresh_copies hr F (Nat.lt_of_le_of_lt (show 2 ^ 30 ≤ 2 ^ 31 + data.size * 16 by omega) hF)
+  show ∃ r mem', (init >>= fun _ => _) default F = _ ∧ _
+  rw [bind_ok _ _ _ _ _ _ hi]
+  obtain ⟨r, mem', h, hbl, hd⟩ := decompress_copied hr fmt mx F default hc hmx hds (by omega) hF
+  exact ⟨r, mem', h, nil_of_within hbl, hd⟩
+
+/-- `decompress` of a nonempty input, run from `start`, whose `realloc` does
+what the heap `mem`'s does, returns what the spec asks for, given room below
+4 GiB for the input beside the heap and the output, leaving no block but those
+`mem` held. -/
+theorem decompress_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (start mem : Mem) (F : Nat)
+    (hfirst : ReallocsAs start mem F) (h : Heap bs bins fr mem) {input : Bytes} {data : ByteArray}
+    (hr : Rep input data) (hpos : 0 < data.size) (fmt : Fmt) (mx : Nat) (hmx : mx < 2 ^ 31)
+    (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
+    (hmem : fr + data.size + 8 * min mx (specPeak fmt data) + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 31 + data.size * 16 < F) :
+    ∃ r mem', «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
+        start F = .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ mem.blocks) ∧ Decompresses fmt data mx r :=
+  decompress_copied hr fmt mx F start
+    (heap_copies start mem F hfirst h hr hpos (Nat.lt_of_le_of_lt (show 2 ^ 30 ≤ 2 ^ 31 + data.size * 16 by omega) hF)
+      (by omega)) hmx hds (by omega) hF
+
 end TranslatedDecompress
