@@ -216,7 +216,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-unidiff/` — reads a unified diff, such as `git diff` prints: what each line is, the files it touches, and the lines it adds or replaces.
 - `package-cm-catalog/` — a catalog of Wasm Component Model modules for demo and testing purposes.
 - `lean/` — Lean 4 models of what parts of Wado must do, and proofs about them; first `core:deflate`, judged by a decoder written from the RFCs.
-- `souther/` — installs [Souther](https://souther-lang.org/), a language for writing rules as a model with examples, whose compiler reports the cases the examples miss; for organizing Wado's specification. Run it there with `mise exec -- souther`.
+- `souther/` — models of the rules Wado's specification should have, not of what the compiler does, in [Souther](https://souther-lang.org/), whose compiler reports the cases a model's examples miss. Run it there with `mise exec -- souther examples <file>`.
 - `vendor/` — reference specs and runtimes, as git submodules; the `vendor-submodules` skill locates and syncs them.
 
 ## Related Repositories

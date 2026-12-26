@@ -1,0 +1,317 @@
+// What a method name means at a call, and which impl then runs.
+//
+// This states the rules Wado should have, not the ones its compiler follows.
+// A reference is no type here, so a receiver is always a value of its own type.
+//
+// Two questions are asked in turn, and each has one rule:
+//
+// 1. `resolveName`: which declaration does the name mean? The one at the
+//    nearest link. At one link the type's own method comes before a trait's,
+//    and two traits are ambiguous.
+// 2. `selectImpl`: which impl of that trait runs? The one at the nearest link.
+//    At one link the narrowest target runs, and it is ambiguous when no target
+//    is narrower than all the others.
+//
+// A method call asks both. A qualified call `Trait::m(&x)`, an operator, a
+// bound and each instance of a generic body name the trait already, so they
+// ask the second alone.
+module wado.method_resolution exposing (
+    Link,
+    TraitName,
+    ImplName,
+    TypeName,
+    Impl,
+    Narrower,
+    Wider,
+    SameTarget,
+    NotNested,
+    Runs,
+    NoImpl,
+    AmbiguousImpls,
+    OwnMethod,
+    TraitMethod,
+    NoMethod,
+    AmbiguousTraits,
+    compareTargets,
+    selectImpl,
+    resolveName,
+    methodCall
+)
+
+// How far a type is along the newtype chain. 0 is the receiver's own type, and
+// 1 is the type it is a newtype over.
+data Link = Int
+    invariant value >= 0
+
+data TraitName = String
+data ImplName = String
+data TypeName = String
+
+// An impl that applies to the receiver at `link`: its target reaches the type
+// there, and that type meets its bounds.
+//
+// `trait` is a trait at one argument list. The call's arguments have settled
+// the list before either question is asked.
+//
+// `target` is the types the target reaches, bounds left out. `Box<i32>` reaches
+// one type, `Box<T>` every box, and `T` every type.
+data Impl =
+    { name: ImplName
+    , trait: TraitName
+    , link: Link
+    , target: Set<TypeName>
+    }
+
+// ---- Which of two targets is narrower ----
+data Narrower
+data Wider
+data SameTarget
+data NotNested
+
+let within (a: Set<TypeName>, b: Set<TypeName>): Bool = Set.isEmpty(Set.difference(a, b))
+
+let relation (a: Set<TypeName>, b: Set<TypeName>): Narrower | Wider | SameTarget | NotNested =
+    if within(a, b) then
+        if within(b, a) then SameTarget else Narrower
+    else
+        if within(b, a) then Wider else NotNested
+
+behavior compareTargets : (
+    a: Set<TypeName>,
+    b: Set<TypeName>
+) -> Narrower | Wider | SameTarget | NotNested
+
+let compareTargets (a, b) = relation(a, b)
+
+// ---- Which impl of a trait runs ----
+data Runs =
+    { impl: ImplName
+    }
+data NoImpl
+data AmbiguousImpls =
+    { impls: List<ImplName>
+    }
+
+let isNarrower (a: Impl, b: Impl): Bool =
+    match relation(a.target, b.target) with
+        | Narrower -> true
+        | Wider | SameTarget | NotNested -> false
+
+let beatsTheRest (a: Impl, impls: List<Impl>): Bool =
+    List.all(b -> a.name == b.name || isNarrower(a, b), impls)
+
+let narrowest (impls: List<Impl>): Runs | AmbiguousImpls =
+    match List.find(a -> beatsTheRest(a, impls), impls) with
+        | Some a -> Runs { impl = a.name }
+        | None -> AmbiguousImpls { impls = List.map(i -> i.name, impls) }
+
+behavior selectImpl : (trait: TraitName, impls: List<Impl>) -> Runs | NoImpl | AmbiguousImpls
+
+let selectImpl (trait, impls) = {
+    let ofTrait = List.filter(i -> i.trait == trait, impls)
+    match List.min(List.map(i -> i.link.value, ofTrait)) with
+        | None -> NoImpl
+        | Some nearest -> narrowest(List.filter(i -> i.link.value == nearest, ofTrait))
+}
+
+// ---- Which declaration the name means ----
+data OwnMethod =
+    { link: Link
+    }
+data TraitMethod =
+    { trait: TraitName
+    }
+data NoMethod
+data AmbiguousTraits =
+    { traits: List<TraitName>
+    }
+
+let atLink (nearest: Link, own: List<Link>, impls: List<Impl>): OwnMethod
+    | TraitMethod
+    | AmbiguousTraits =
+    if List.contains(nearest, own) then
+        OwnMethod { link = nearest }
+    else
+        {
+            let traits = List.distinct(
+                List.map(i -> i.trait, List.filter(i -> i.link == nearest, impls))
+            )
+            match List.get(0, traits) with
+                | None -> unreachable "the nearest link is one that declares the name"
+                | Some only
+                    -> if List.length(traits) == 1 then
+                        TraitMethod { trait = only }
+                    else
+                        AmbiguousTraits { traits = traits }
+        }
+
+// `own` is the links whose type declares the method in an inherent impl the
+// call can reach. `imported` is the traits in scope that declare it.
+behavior resolveName : (
+    own: List<Link>,
+    imported: Set<TraitName>,
+    impls: List<Impl>
+) -> OwnMethod | TraitMethod | AmbiguousTraits | NoMethod
+
+let resolveName (own, imported, impls) = {
+    let inScope = List.filter(i -> Set.contains(i.trait, imported), impls)
+    let links = own ++ List.map(i -> i.link, inScope)
+    match List.sortBy(l -> l.value, links) |> List.get(0) with
+        | None -> NoMethod
+        | Some nearest -> atLink(nearest, own, inScope)
+}
+
+// ---- A method call asks both ----
+behavior methodCall : (
+    own: List<Link>,
+    imported: Set<TraitName>,
+    impls: List<Impl>
+) -> OwnMethod | Runs | AmbiguousTraits | AmbiguousImpls | NoMethod
+
+let methodCall (own, imported, impls) =
+    match resolveName(own, imported, impls) with
+        | OwnMethod as o -> o
+        | AmbiguousTraits as a -> a
+        | NoMethod -> NoMethod
+        | TraitMethod { trait }
+            -> match selectImpl(trait, impls) with
+                | Runs as r -> r
+                | AmbiguousImpls as a -> a
+                | NoImpl -> unreachable "the name means a trait only where an impl of it applies"
+
+// ---- The receivers the examples call on ----
+//
+// `UserId` is a newtype over `Box<i32>`, so link 0 is `UserId` and link 1 is
+// `Box<i32>`. A target lists the types it reaches among `UserId`, `Box<i32>`,
+// `Box<String>`, `[i32, i32]`, `[i32, String]` and `[String, i32]`.
+let oneBox = Set.fromList([TypeName("Box<i32>")])
+let everyBox = Set.fromList([TypeName("Box<i32>"), TypeName("Box<String>")])
+let userId = Set.fromList([TypeName("UserId")])
+let intPair = Set.fromList([TypeName("[i32, i32]")])
+let intFirst = Set.fromList([TypeName("[i32, i32]"), TypeName("[i32, String]")])
+let intLast = Set.fromList([TypeName("[i32, i32]"), TypeName("[String, i32]")])
+let everyTuple = Set.union(intFirst, intLast)
+let everyType = Set.union(Set.union(userId, everyBox), everyTuple)
+
+let on (name: String, trait: String, link: Int, target: Set<TypeName>): Impl =
+    Impl { name = ImplName(name), trait = TraitName(trait), link = Link(link), target = target }
+
+example compareTargets
+    | "`Box<i32>` is narrower than `Box<T>`"                : (oneBox, everyBox)     -> Narrower
+    | "`T` is wider than `Box<T>`"                          : (everyType, everyBox)  -> Wider
+    | "two blankets have one target, whatever their bounds" : (everyType, everyType) -> SameTarget
+    | "`Box<T>` and `[..T]` are not nested"                 : (everyBox, everyTuple) -> NotNested
+
+example selectImpl
+    | "no impl applies" : (TraitName("Tag"), []) -> NoImpl
+    | "an impl written for the type runs, not the one for every box"
+        : (TraitName("Tag"), [on("Box<T>", "Tag", 0, everyBox), on("Box<i32>", "Tag", 0, oneBox)])
+        -> Runs { impl = ImplName("Box<i32>") }
+    | "a variadic impl runs, not a blanket"
+        : (
+            TraitName("Tag"),
+            [on("T: Show", "Tag", 0, everyType), on("[..T]", "Tag", 0, everyTuple)]
+        )
+        -> Runs { impl = ImplName("[..T]") }
+    | "a blanket at the newtype runs, not an impl written for its base"
+        : (TraitName("Tag"), [on("Box<i32>", "Tag", 1, oneBox), on("T: Show", "Tag", 0, everyType)])
+        -> Runs { impl = ImplName("T: Show") }
+    | "two blankets are ambiguous"
+        : (
+            TraitName("Tag"),
+            [on("T: Show", "Tag", 0, everyType), on("T: Limit", "Tag", 0, everyType)]
+        )
+        -> AmbiguousImpls { impls = [ImplName("T: Show"), ImplName("T: Limit")] }
+    | "`[i32, T]` runs, not `[..T]`"
+        : (
+            TraitName("Tag"),
+            [on("[i32, T]", "Tag", 0, intFirst), on("[..T]", "Tag", 0, everyTuple)]
+        )
+        -> Runs { impl = ImplName("[i32, T]") }
+    | "`[i32, T]` and `[T, i32]` are ambiguous at `[i32, i32]`"
+        : (
+            TraitName("Tag"),
+            [on("[i32, T]", "Tag", 0, intFirst), on("[T, i32]", "Tag", 0, intLast)]
+        )
+        -> AmbiguousImpls { impls = [ImplName("[i32, T]"), ImplName("[T, i32]")] }
+    | "an impl written for the type settles two blankets"
+        : (
+            TraitName("Tag"),
+            [
+                on("T: Show", "Tag", 0, everyType),
+                on("T: Limit", "Tag", 0, everyType),
+                on("Box<i32>", "Tag", 0, oneBox)
+            ]
+        )
+        -> Runs { impl = ImplName("Box<i32>") }
+    | "another trait's impl is not asked"
+        : (
+            TraitName("Tag"),
+            [on("Show for Box<i32>", "Show", 0, oneBox), on("Tag for Box<T>", "Tag", 1, everyBox)]
+        )
+        -> Runs { impl = ImplName("Tag for Box<T>") }
+
+example resolveName
+    | "nothing declares the name" : ([], Set.fromList([TraitName("Tag")]), []) -> NoMethod
+    | "the type's own method comes before a trait's at one link"
+        : ([Link(0)], Set.fromList([TraitName("Tag")]), [on("Box<i32>", "Tag", 0, oneBox)])
+        -> OwnMethod { link = Link(0) }
+    | "a trait's method at the newtype comes before the base's own"
+        : ([Link(1)], Set.fromList([TraitName("Tag")]), [on("UserId", "Tag", 0, userId)])
+        -> TraitMethod { trait = TraitName("Tag") }
+    | "the newtype's own method comes before its base's"
+        : ([Link(1), Link(0), Link(2)], Set.fromList([]), [])
+        -> OwnMethod { link = Link(0) }
+    | "a trait at the newtype comes before another trait at the base"
+        : (
+            [],
+            Set.fromList([TraitName("Tag"), TraitName("Show")]),
+            [on("Show for Box<i32>", "Show", 1, oneBox), on("Tag for UserId", "Tag", 0, userId)]
+        )
+        -> TraitMethod { trait = TraitName("Tag") }
+    | "two traits at one link are ambiguous, however narrow their impls are"
+        : (
+            [],
+            Set.fromList([TraitName("Tag"), TraitName("Show")]),
+            [on("Tag for Box<i32>", "Tag", 0, oneBox), on("Show for T", "Show", 0, everyType)]
+        )
+        -> AmbiguousTraits { traits = [TraitName("Tag"), TraitName("Show")] }
+    | "two impls of one trait are one meaning"
+        : (
+            [],
+            Set.fromList([TraitName("Tag")]),
+            [on("T: Show", "Tag", 0, everyType), on("T: Limit", "Tag", 0, everyType)]
+        )
+        -> TraitMethod { trait = TraitName("Tag") }
+    | "a trait out of scope gives no meaning"
+        : (
+            [],
+            Set.fromList([TraitName("Show")]),
+            [on("Tag for Box<i32>", "Tag", 0, oneBox), on("Show for Box<T>", "Show", 1, everyBox)]
+        )
+        -> TraitMethod { trait = TraitName("Show") }
+
+example methodCall
+    | "the type's own method"     : ([Link(0)], Set.fromList([]), []) -> OwnMethod { link = Link(0) }
+    | "nothing declares the name" : ([], Set.fromList([]), [])        -> NoMethod
+    | "the narrowest impl of the trait the name means"
+        : (
+            [],
+            Set.fromList([TraitName("Tag")]),
+            [on("T: Show", "Tag", 0, everyType), on("[i32, i32]", "Tag", 0, intPair)]
+        )
+        -> Runs { impl = ImplName("[i32, i32]") }
+    | "two traits"
+        : (
+            [],
+            Set.fromList([TraitName("Tag"), TraitName("Show")]),
+            [on("Tag for Box<i32>", "Tag", 0, oneBox), on("Show for Box<i32>", "Show", 0, oneBox)]
+        )
+        -> AmbiguousTraits { traits = [TraitName("Tag"), TraitName("Show")] }
+    | "two blankets"
+        : (
+            [],
+            Set.fromList([TraitName("Tag")]),
+            [on("T: Show", "Tag", 0, everyType), on("T: Limit", "Tag", 0, everyType)]
+        )
+        -> AmbiguousImpls { impls = [ImplName("T: Show"), ImplName("T: Limit")] }
