@@ -79,7 +79,7 @@ report against a `where` clause.
 The bound adds to `Assoc`'s declared bounds and never removes one. A subtrait
 narrows its supertrait's associated type this way, and does not redeclare it.
 
-### A pinned type has the associated type's bounds
+### A pinned parameter has the associated type's bounds
 
 `H: Holder<Item = A>` says that `A` and `H::Item` are one type, so what holds of
 one holds of the other. `A` has the bounds the trait declares on `Item`, and
@@ -92,14 +92,6 @@ method `h.get().mark()` compiles for `H: Holder` and not for
 `H: Holder<Item = A>`, where the writer repeats `A: Mark`. Taking both halves
 means that removing a bound from an associated type's declaration can break a
 body that pins the type. It can already break one that does not.
-
-A pin says the same of any type, so `H: Holder<Item = List<A>>` gives `List<A>`
-the bounds. Giving them to a parameter alone would be an exception to explain.
-They do not reach `A`: `impl<T: Mark> Mark for List<T>` asks `Mark` of the
-element, and another impl of `Mark` for a list need not, so nothing can be read
-back from the list to its element. The body then has two answers to
-`List<A>: Mark`, the bound and that impl. The bound comes first, since the impl
-would ask `A: Mark`, which the body does not know.
 
 ### Affinity: a mark where a type is introduced
 
@@ -207,7 +199,14 @@ settle `K`, which a type implementing `Holder` twice leaves to a turbofish.
 - [ ] A parameter a pin names has the associated type's bounds. Done when e2e
   fixtures state a body relying on a bound the trait declares and on one a bound
   asks, through a method call and through a call that owes the bound, and the
-  note in `docs/spec-traits.md` names only a type built over a parameter.
-- [ ] A type built over a parameter has them too. Done when the same fixtures
-  exist for `Item = List<A>`, one of them with an impl for `List<T>` that asks
-  more of `T`, and the note is gone.
+  note in `docs/spec-traits.md` is gone.
+
+## Known gaps
+
+- A pin to a type built over a parameter, `H: Holder<Item = List<A>>`, equates
+  the two as well. What the associated type's bounds then say of `List<A>` in
+  the body is not settled. An impl may answer for `List<A>` too, and it may say
+  more than the bound, such as what `List<A>`'s own associated types are, or ask
+  something of `A` the body does not know. Today only the impl answers, so
+  under `type Item: Mark` and `impl<T: Mark> Mark for List<T>` the body cannot
+  call `mark` on the item without writing `A: Mark`.

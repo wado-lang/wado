@@ -1113,22 +1113,17 @@ bound `T: Mix<i32, Out = P>` settles `P` to the `Out` of the impl the bound's
 arguments reach, `impl Mix<i32>`. The call never names `P`. Where the call does
 settle `P` through an argument, the two must agree.
 
-In the body, the type a pin names is the associated type, so it has every bound
-the associated type has: those the trait declares on it, and those a bound in
-scope asks of it. Under `trait Holder { type Item: Ord; }`,
+In the body, the parameter a pin names is the associated type, so it has every
+bound the associated type has: those the trait declares on it, and those a bound
+in scope asks of it. Under `trait Holder { type Item: Ord; }`,
 `H: Holder<Item = A>` makes `A` be `Ord`, and so does
-`H: Holder<Item = A, Item: Ord>` where the declaration asks nothing. A
+`H: Holder<Item = A, Item: Ord>` where the declaration asks nothing. The
 parameter's own list need not repeat such a bound, and a call owes nothing more
-for it: the impl that answers `H: Holder` has met it. Whether a parameter may be
-affine is its own mark's to say
+for it: the impl that answers `H: Holder` has met it. Whether the parameter may
+be affine is its own mark's to say
 ([Affine Types](./spec-affine.md#generic-code)).
 
-The same holds of a type built over a parameter: `H: Holder<Item = List<A>>`
-makes `List<A>` be `Ord`. It says nothing of `A`, since an impl for `List<A>`
-need not ask `Ord` of `A`. Where an impl would answer for the type as well, the
-bound answers ahead of it.
-
-> Not yet implemented: a pin gives the type it names no bound.
+> Not yet implemented: the parameter has only the bounds its own list writes.
 
 `T::Out` is ambiguous where two of `T`'s bounds declare `Out`, whatever they
 pin it to. Two argument lists of one trait are two such bounds. A bound whose
