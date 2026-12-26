@@ -81,11 +81,11 @@ pub(crate) fn memory_limit() -> Option<u64> {
     machine.into_iter().chain(cgroup).min()
 }
 
-/// Three quarters of what the machine has, as `/proc/meminfo` states it. The
+/// Four fifths of what the machine has, as `/proc/meminfo` states it. The
 /// rest is for the system and whatever else runs there, which a cgroup's limit
 /// already leaves out.
 fn machine_share(info: &str) -> Option<u64> {
-    Some(parse_kib_field(info, "MemTotal:")? / 4 * 3)
+    Some(parse_kib_field(info, "MemTotal:")? / 5 * 4)
 }
 
 /// The least `memory.max` from the cgroup v2 path in `membership` up to the
@@ -187,8 +187,8 @@ Threads:\t8
     }
 
     #[test]
-    fn takes_three_quarters_of_what_the_machine_has_rather_than_what_is_free() {
-        let info = "MemTotal:       16000000 kB\nMemFree:          512000 kB\n";
+    fn takes_four_fifths_of_what_the_machine_has_rather_than_what_is_free() {
+        let info = "MemTotal:       15000000 kB\nMemFree:          512000 kB\n";
         assert_eq!(machine_share(info), Some(12_000_000 * 1024));
     }
 
