@@ -1,5 +1,38 @@
 # Changelog
 
+## [v0.0.59](https://github.com/wado-lang/wado/compare/v0.0.58...v0.0.59) - 2026-12-26
+
+- feat(loam): compile region pooling and deformable convolution by @gfx in https://github.com/wado-lang/wado/pull/3264
+- fix(compiler): keep one request's effect handlers from answering another by @gfx in https://github.com/wado-lang/wado/pull/3263
+- fix(compiler): tell a type past the instance limit from a recursion that never ends by @gfx in https://github.com/wado-lang/wado/pull/3266
+- feat(loam): transform signals and weigh their windows by @gfx in https://github.com/wado-lang/wado/pull/3267
+- feat(loam): compile Einsum, Det and the classifier losses by @gfx in https://github.com/wado-lang/wado/pull/3270
+- perf(emi): spend no nightly time on generated sources by @gfx in https://github.com/wado-lang/wado/pull/3269
+- refactor(deflate): one stream decoder, proved equal to the spec for every format by @gfx in https://github.com/wado-lang/wado/pull/3272
+- docs(spec): a pin to an unmarked parameter narrows an affine associated type by @gfx in https://github.com/wado-lang/wado/pull/3271
+- feat(lsp): rename every name a program gives, aliases, namespaces and labels included by @gfx in https://github.com/wado-lang/wado/pull/3273
+- feat!: a closure copies what it reads and is lent what it writes, and `fn mut` is gone by @gfx in https://github.com/wado-lang/wado/pull/3265
+- perf: run the whole test suite within 16 GiB by @gfx in https://github.com/wado-lang/wado/pull/3276
+- perf(loam): the shape-semantics tests run three times faster by @gfx in https://github.com/wado-lang/wado/pull/3274
+- feat(loam): compile the default domain's attention operators by @gfx in https://github.com/wado-lang/wado/pull/3279
+- refactor(compiler): answer every trait question while typing with one solver by @gfx in https://github.com/wado-lang/wado/pull/3277
+- feat(loam): compile ONNX models quantized to 8 bits by @gfx in https://github.com/wado-lang/wado/pull/3281
+- fix(compiler)!: take #[ambient] effects as bare names, so a rename reaches every one by @gfx in https://github.com/wado-lang/wado/pull/3278
+- feat(loam): compile the Gelu family and SkipLayerNormalization of onnxruntime by @gfx in https://github.com/wado-lang/wado/pull/3282
+- feat(loam): compile the products and convolutions onnxruntime fuses by @gfx in https://github.com/wado-lang/wado/pull/3284
+- feat(loam): compile onnxruntime's elementwise operators over bytes by @gfx in https://github.com/wado-lang/wado/pull/3286
+- feat(loam): compile onnxruntime's products and convolutions of bytes by @gfx in https://github.com/wado-lang/wado/pull/3287
+- feat(loam): compile onnxruntime's pools, means and softmax over bytes by @gfx in https://github.com/wado-lang/wado/pull/3288
+- feat(loam): compile onnxruntime's gates and gated norms by @gfx in https://github.com/wado-lang/wado/pull/3290
+- feat(loam): compile onnxruntime's hyper-connections and rotary embedding by @gfx in https://github.com/wado-lang/wado/pull/3291
+- feat(loam): compile onnxruntime's samplers, its Pad, GatherND and CDist by @gfx in https://github.com/wado-lang/wado/pull/3292
+- fix(compiler): a panic's message reaches stderr whatever handlers are installed by @gfx in https://github.com/wado-lang/wado/pull/3275
+- feat(loam): add EmbedLayerNormalization, WordConvEmbedding, MaxpoolWithMask and Inverse by @gfx in https://github.com/wado-lang/wado/pull/3293
+- feat(loam): compile the attentions onnxruntime fuses a transformer into by @gfx in https://github.com/wado-lang/wado/pull/3295
+- perf(test): a full mise run test-wado takes 41 minutes, down from 48 by @gfx in https://github.com/wado-lang/wado/pull/3285
+- feat(loam): compile onnxruntime's fused activations, dropouts and group normalizations by @gfx in https://github.com/wado-lang/wado/pull/3296
+- feat!: a dropped `Result` warns, and any type can ask for the same with `#[must_use]` by @gfx in https://github.com/wado-lang/wado/pull/3283
+
 ## [v0.0.58](https://github.com/wado-lang/wado/compare/v0.0.57...v0.0.58) - 2026-12-26
 
 - fix(optimize): restore JSON serialization speed without a profile by @gfx in https://github.com/wado-lang/wado/pull/3223
