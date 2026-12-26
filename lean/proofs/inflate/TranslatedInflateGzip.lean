@@ -740,6 +740,75 @@ theorem fromName_ge (data : ByteArray) (flg p : Nat) {r} (h : fromName data flg 
   dsimp only
   split <;> omega
 
+/-- The header the spec reads, with these fields. -/
+def hdrOf (data : ByteArray) (t flg : Nat) (v1 v2 v3 : Option ByteArray) : GzipHeader :=
+  { text := flg &&& 0x01 != 0, hcrc := flg &&& 0x02 != 0, mtime := le32At data (t + 4),
+    os := (data.get! (t + 9)).toNat, extra := v1, name := v2, comment := v3 }
+
+/-- The header, where each of its stages succeeds. -/
+theorem gzipHeader_run (data : ByteArray) (t : Nat) {flg p1 p2 p3 : Nat} {v1 v2 v3 : Option ByteArray}
+    (hF : gzipFlags data t = .ok flg) (hE : extraField data (flg &&& 0x04 != 0) (t + 10) = .ok (v1, p1))
+    (hN : zeroTerminated data (flg &&& 0x08 != 0) p1 = .ok (v2, p2))
+    (hC : zeroTerminated data (flg &&& 0x10 != 0) p2 = .ok (v3, p3)) :
+    gzipHeader data t = .ok (hdrOf data t flg v1 v2 v3, if flg &&& 0x02 != 0 then p3 + 2 else p3) := by
+  simp only [gzipHeader, hF, hE, hN, hC, bind, Except.bind, pure, Except.pure]
+  rfl
+
+/-- The header ends past the input where a stage after FLG does. -/
+theorem header_past (data : ByteArray) (t : Nat) {flg : Nat} (hF : gzipFlags data t = .ok flg)
+    (hx : ∀ p1 v1, extraField data (flg &&& 0x04 != 0) (t + 10) = .ok (v1, p1) →
+      ∀ r, fromName data flg p1 = .ok r → data.size < r.2.2) :
+    ∀ h i, gzipHeader data t = .ok (h, i) → data.size < i := by
+  intro h i hh
+  rw [gzipHeader_eq, hF] at hh
+  simp only [bind, Except.bind] at hh
+  rcases hE : extraField data (flg &&& 0x04 != 0) (t + 10) with _ | ⟨v1, p1⟩ <;> rw [hE] at hh
+  · cases hh
+  dsimp only at hh
+  rcases hN : fromName data flg p1 with _ | r <;> rw [hN] at hh
+  · cases hh
+  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hh
+  rw [← hh.2]
+  exact hx p1 v1 hE r hN
+
+theorem fromName_past_name (data : ByteArray) {flg p : Nat}
+    (hx : ∀ x, zeroTerminated data (flg &&& 0x08 != 0) p = .ok x → data.size < x.2) (r)
+    (h : fromName data flg p = .ok r) : data.size < r.2.2 := by
+  simp only [fromName, bind, Except.bind] at h
+  rcases h1 : zeroTerminated data (flg &&& 0x08 != 0) p with _ | ⟨n, j⟩ <;> rw [h1] at h
+  · cases h
+  have hj := hx _ h1
+  dsimp only at h hj
+  rcases h2 : zeroTerminated data (flg &&& 0x10 != 0) j with _ | ⟨c, k⟩ <;> rw [h2] at h
+  · cases h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  have := zt_le data _ _ h2
+  dsimp only
+  split <;> omega
+
+theorem fromName_past_comment (data : ByteArray) {flg p p2 : Nat} {v2 : Option ByteArray}
+    (hN : zeroTerminated data (flg &&& 0x08 != 0) p = .ok (v2, p2))
+    (hx : ∀ x, zeroTerminated data (flg &&& 0x10 != 0) p2 = .ok x → data.size < x.2) (r)
+    (h : fromName data flg p = .ok r) : data.size < r.2.2 := by
+  simp only [fromName, bind, Except.bind, hN] at h
+  rcases h2 : zeroTerminated data (flg &&& 0x10 != 0) p2 with _ | ⟨c, k⟩ <;> rw [h2] at h
+  · cases h
+  have hk := hx _ h2
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  dsimp only at hk ⊢
+  split <;> omega
+
+theorem fromName_past_crc (data : ByteArray) {flg p p2 p3 : Nat} {v2 v3 : Option ByteArray}
+    (hN : zeroTerminated data (flg &&& 0x08 != 0) p = .ok (v2, p2))
+    (hC : zeroTerminated data (flg &&& 0x10 != 0) p2 = .ok (v3, p3))
+    (hx : data.size < if flg &&& 0x02 != 0 then p3 + 2 else p3) (r)
+    (h : fromName data flg p = .ok r) : data.size < r.2.2 := by
+  simp only [fromName, bind, Except.bind, hN, hC, pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  exact hx
+
 /-! ## The optional fields' stages -/
 
 theorem holds_self (d : ByteArray) : HoldsBytes d.data (Int32.ofNat d.size) d := by
@@ -898,6 +967,58 @@ theorem stage_text (hpi : input.block.ptr = Int32.ofNat Pi) {z0 : IS}
       rw [hx]
       refine hok (some (data.extract p k)) (k + 1) w (hzok hks) (by omega) ?_ (G - 1 - 1) (by omega)
       simp only [TextStep, hK, Bool.false_eq_true, ↓reduceIte]
+
+/-- FHCRC, where FLG names it: two bytes, skipped. Then the blocks. -/
+theorem stage_crc {z0 : IS} (he : z0.state.«end» = Int32.ofNat data.size) {m0 : Mem}
+    (hm : Holds Pi data 0 data.size m0) (hds : data.size < 2 ^ 30) {G : Nat} (hG : 3 ≤ G)
+    {Q : Nat × (IS × RU) → Mem → Prop} {p : Nat} (hp : p ≤ data.size) (fl : UInt8) (w : «core:deflate/GzipHeader»)
+    (h4 : fl.toNat &&& 4 = 0) (h8 : fl.toNat &&& 8 = 0) (h16 : fl.toNat &&& 16 = 0)
+    (hok : ∀ G', G ≤ G' + 3 → (if fl.toNat &&& 2 != 0 then p + 2 else p) ≤ data.size →
+      Reaches F (loopN (parts input) G' (hz z0 (if fl.toNat &&& 2 != 0 then p + 2 else p) .Body w, default))
+        (· = m0) Q)
+    (herr : ∀ e q pt w', pt ≠ .Header → pt ≠ .End → data.size < (if fl.toNat &&& 2 != 0 then p + 2 else p) →
+      Q (1, (hz z0 q pt w', .Err e)) m0) :
+    Reaches F (loopN (parts input) G (hz z0 p (.Fields fl) w, default)) (· = m0) Q := by
+  have hbody : ∀ q fl', fl'.toNat &&& 4 = 0 → fl'.toNat &&& 8 = 0 → fl'.toNat &&& 16 = 0 → fl'.toNat &&& 2 = 0 →
+      Reads F (parts input (hz z0 q (.Fields fl') w, default)) (Holds Pi data 0 data.size)
+        (· = .next (hz z0 q .Body w, default)) := fun q fl' a b c d => by
+    rw [parts_fields input _ default fl' rfl, open_body _ a b c d]
+    exact Reads.of_yields (Yields.pure _ _ _) rfl
+  by_cases h2 : fl.toNat &&& 2 = 0
+  · have hc : (fl.toNat &&& 2 != 0) = false := by simpa using h2
+    simp only [hc, Bool.false_eq_true, ↓reduceIte] at hok
+    exact pass_reads (by omega) hm (hbody p fl h4 h8 h16 h2) fun _ e => e ▸ hok _ (by omega) hp
+  have hc : (fl.toNat &&& 2 != 0) = true := by simpa using h2
+  simp only [hc, ↓reduceIte] at hok herr
+  have h1 : Reads F (parts input (hz z0 p (.Fields fl) w, default)) (Holds Pi data 0 data.size)
+      (· = .next (hz z0 p (.Counted (2, 2, fl &&& ~~~2)) w, default)) := by
+    rw [parts_fields input _ default fl rfl, open_crc _ h4 h8 h16 h2]
+    exact Reads.of_yields (Yields.pure _ _ _) rfl
+  refine pass_reads (by omega) hm h1 fun _ e => ?_
+  subst e
+  rw [show (2 : Int32) = Int32.ofNat 2 from rfl,
+    show ((2 : UInt8), Int32.ofNat 2, fl &&& ~~~2) = (2, Int32.ofNat 2, fl &&& ~~~2) from rfl]
+  by_cases hin : p + 2 ≤ data.size
+  · have h2' : Reads F (parts input (hz z0 p (.Counted (2, Int32.ofNat 2, fl &&& ~~~2)) w, default))
+        (Holds Pi data 0 data.size) (· = .next (hz z0 (p + 2) (.Fields (fl &&& ~~~2)) w, default)) := by
+      rw [parts_counted z0 he hp (by decide) (by omega)]
+      simp only [hin, ↓reduceIte, keep_crc, pure_bind]
+      exact Reads.of_yields (Yields.pure _ _ _) rfl
+    refine pass_reads (by omega) hm h2' fun _ e => ?_
+    subst e
+    have hb := hbody (p + 2) (fl &&& ~~~2) (by revert h4; generalize fl = x; revert x; decide)
+      (by revert h8; generalize fl = x; revert x; decide) (by revert h16; generalize fl = x; revert x; decide)
+      (by generalize fl = x; revert x; decide)
+    exact pass_reads (by omega) hm hb fun _ e => e ▸ hok _ (by omega) hin
+  · have h2' : Reads F (parts input (hz z0 p (.Counted (2, Int32.ofNat 2, fl &&& ~~~2)) w, default))
+        (Holds Pi data 0 data.size)
+        (· = .done 1 (hz z0 data.size (.Counted (2, Int32.ofNat 2 - Int32.ofNat (data.size - p), fl &&& ~~~2)) w,
+          .Err .TruncatedDeflateData)) := by
+      rw [parts_counted z0 he hp (by decide) (by omega)]
+      simp only [hin, ↓reduceIte]
+      exact Reads.of_yields (Yields.pure _ _ _) rfl
+    exact pass_reads (by omega) hm h2' fun _ e =>
+      e ▸ herr _ _ _ _ (fun h => nomatch h) (fun h => nomatch h) (by omega)
 
 end
 
