@@ -221,7 +221,7 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let dilations = listed(decomposed, "dilations", spatial, 1)?;
     let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
     let kernel = weight[2..<weight.len()].to_list();
-    let count = kernel.into_iter().fold(1 as i64, |count, k| count * k);
+    let count = kernel.into_iter().fold(1 as i64, &|count, k| count * k);
     decomposed.ranked(2, spatial + 2)?;
     decomposed.fitted([2, 0], [0, 0], _::Equal)?;
     decomposed.extent_is([0, 1], &Poly::constant(channels))?;

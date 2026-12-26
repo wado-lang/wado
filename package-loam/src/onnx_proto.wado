@@ -386,7 +386,7 @@ pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteLi
     if let Some(graph) = &mut model.graph {
         let mut nodes: List<Node> = [];
         for let n of graph.node {
-            nodes.push(read_node(&n).map_err(|reason| ReadError { reason })?);
+            nodes.push(read_node(&n).map_err(&|reason| ReadError { reason })?);
         }
         let read_at_build = ReadAtBuild::by(&nodes);
         for let t of &mut graph.initializer {

@@ -127,7 +127,7 @@ impl Decomposed {
         let [index, axis] = place;
         let given = self.extents_of(index)?[axis].poly();
         let condition = `axis ${axis} of ${self.node.inputs[index]} must be ${*needed}`;
-        return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(|reason| `${site}: ${reason}`);
+        return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(&|reason| `${site}: ${reason}`);
     }
 
     /// The axis attribute `name` gives, of `rank`, a negative one counted from

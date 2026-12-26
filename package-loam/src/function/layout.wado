@@ -164,8 +164,8 @@ internal fn tile(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
         let Some(along) = given[0].as_constant() else {
             return Result::Err(`${node.site()}: only the run knows the axis ${given[0]}`);
         };
-        let axis = axis_indices(&[along], rank).map_err(|reason| `${node.site()}: ${reason}`)?[0];
-        let once = |n: i32| body.ints((0..<n).into_iter().map(|_| 1 as i64).collect());
+        let axis = axis_indices(&[along], rank).map_err(&|reason| `${node.site()}: ${reason}`)?[0];
+        let mut once = |n: i32| body.ints((0..<n).into_iter().map(|_| 1 as i64).collect());
         repeats = body.joined([
             once(axis),
             body.binary(_::Reshape, &repeats, &body.ints([1])),
