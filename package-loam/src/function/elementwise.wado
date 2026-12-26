@@ -5,15 +5,26 @@ use { OnnxOp } from "../onnx_op.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder, string_holder } from "./body.wado";
 
-/// `Gelu`, and `GeGLU`, "Y = Gelu(A) * B". Computed in f32 and rounded once,
+/// `Gelu`; `GeGLU`, "Y = Gelu(A) * B"; and onnxruntime's `Gelu`, `BiasGelu` and
+/// `FastGelu`, of which the last is the tanh form, and the last two take a bias
+/// "that will be added to X before GELU". Computed in f32 and rounded once,
 /// since a half would round `erf` or `tanh` near -1 to it, and the tanh form's
 /// cube past a half's range.
 internal fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
     body.computes_in(ElementKind::F32);
-    let x = body.cast(given);
-    let inner = match decomposed.string_attr("approximate")? {
+    let mut x = body.cast(given);
+    if node.op matches { _::ComMicrosoftBiasGelu | _::ComMicrosoftFastGelu } && node.has_operand(1) {
+        decomposed.ranked(1, 1)?;
+        x = body.binary(_::Add, &x, &body.cast(node.inputs[1]));
+    }
+    let approximate = match node.op {
+        _::ComMicrosoftGelu | _::ComMicrosoftBiasGelu => "none",
+        _::ComMicrosoftFastGelu => "tanh",
+        _ => decomposed.string_attr("approximate")?,
+    };
+    let inner = match approximate {
         "none" => body.unary(_::Erf, &body.binary(_::Mul, &x, &body.constant(f32::sqrt(0.5)))),
         "tanh" => {
             let cube = body.binary(_::Mul, &body.binary(_::Mul, &x, &x), &x);
@@ -51,8 +62,9 @@ internal fn summed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     return Result::Ok(());
 }
 
-/// Each of these computes the function `Operators.md` defines, a float in f32
-/// rounded once, and an integer, which `PRelu` and `Sign` take, in i64, exactly.
+/// Each of these computes the function `Operators.md` defines, or for
+/// `QuickGelu` onnxruntime's `ContribOperators.md`: a float in f32 rounded once,
+/// and an integer, which `PRelu` and `Sign` take, in i64, exactly.
 internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let x = body.widened(decomposed, 0);
@@ -98,8 +110,9 @@ internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         _::Mish => body.binary(_::Mul, &x, &body.unary(_::Tanh, &body.softplus(&x))),
         _::Reciprocal => body.binary(_::Div, &body.constant(1.0), &x),
         // "Swish(x) = x * sigmoid(alpha * x)", and `SwiGLU` is
-        // "Y = Swish_alpha(A) * B".
-        _::Swish | _::SwiGLU => {
+        // "Y = Swish_alpha(A) * B". onnxruntime's `QuickGelu` is "x *
+        // Sigmoid(alpha * x)".
+        _::Swish | _::SwiGLU | _::ComMicrosoftQuickGelu => {
             let alpha = body.constant(decomposed.float_attr("alpha")?);
             let swish = body.binary(_::Mul, &x, &body.unary(_::Sigmoid, &body.binary(_::Mul, &x, &alpha)));
             if node.op == OnnxOp::SwiGLU {

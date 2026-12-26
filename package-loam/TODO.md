@@ -88,7 +88,8 @@ beside the roadmap and holds no item up.
 5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
    the operator tests hold each to onnxruntime at every opset version the
    operator has.
-6. The operators onnxruntime defines beyond ONNX. Loam lowers five, each in
+6. The operators onnxruntime defines beyond ONNX. The tests in
+   `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
    - `GroupQueryAttention`, without position ids, interleaved rotation, a
      quantized or windowed cache, a smooth softmax, the scores as an output,
@@ -100,8 +101,8 @@ beside the roadmap and holds no item up.
      input's float.
    - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
      quantized along its columns.
-   - `SkipSimplifiedLayerNormalization`, without the mean and the inverse
-     deviation training reads.
+   - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
+     the mean and the inverse deviation training reads.
    - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
      weights packed in blocks, routed by an unscaled softmax: without another
      activation or routing, separate gate weights or router weights, a sparse
@@ -111,9 +112,8 @@ beside the roadmap and holds no item up.
    `docs/ContribOperators.md` to onnxruntime in each form it documents. The
    first are the ones onnxruntime's transformer optimizer and its generative
    models' builder write: `Attention`, `MultiHeadAttention`,
-   `SkipLayerNormalization`, `EmbedLayerNormalization`, `BiasGelu`,
-   `FastGelu`, `QuickGelu`, `RotaryEmbedding` (a rotation of part of each head
-   by `rotary_embedding_dim` and one by position ids among the cases) and
+   `EmbedLayerNormalization`, `RotaryEmbedding` (a rotation of part of each
+   head by `rotary_embedding_dim` and one by position ids among the cases) and
    `DynamicQuantizeMatMul`.
 7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and

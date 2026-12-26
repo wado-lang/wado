@@ -53,6 +53,7 @@ use {
     lrn,
     mean_variance_normalization,
     rms_normalization,
+    skip_layer_normalization,
     skip_rms_normalization,
 } from "./function/normalization.wado";
 use {
@@ -128,9 +129,29 @@ global FUNCTIONS: List<Function> = [
     Function {
         op: _::ComMicrosoftSkipSimplifiedLayerNormalization,
         needed: 3,
-        stretched: [],
+        stretched: [1, 2, 3],
         write: skip_rms_normalization,
     },
+    Function {
+        op: _::ComMicrosoftSkipLayerNormalization,
+        needed: 3,
+        stretched: [1, 2, 3, 4],
+        write: skip_layer_normalization,
+    },
+    Function { op: _::ComMicrosoftGelu, needed: 1, stretched: [], write: gelu },
+    Function {
+        op: _::ComMicrosoftBiasGelu,
+        needed: 2,
+        stretched: [1],
+        write: gelu,
+    },
+    Function {
+        op: _::ComMicrosoftFastGelu,
+        needed: 1,
+        stretched: [1],
+        write: gelu,
+    },
+    Function { op: _::ComMicrosoftQuickGelu, needed: 1, stretched: [], write: activation },
     Function { op: _::Max, needed: 1, stretched: [], write: pairwise },
     Function { op: _::Min, needed: 1, stretched: [], write: pairwise },
     Function { op: _::Clip, needed: 1, stretched: [], write: clip },
@@ -310,7 +331,8 @@ pub fn is_lowered(op: OnnxOp) -> bool {
 ///   last axis: `x / √(mean(x²) + epsilon) · scale`, the function ONNX's
 ///   `RMSNormalization` (opset 23) defines.
 /// - `com.microsoft.SkipSimplifiedLayerNormalization` is that normalization
-///   of a sum, which it also gives.
+///   of a sum, which it also gives. `com.microsoft.SkipLayerNormalization`
+///   standardizes the sum, and scales and shifts it before it rounds.
 /// - `Max` and `Min` take any number of operands, two at a time.
 /// - `Clip` is `Min(Max(x, min), max)`, as ONNX defines it, each bound an
 ///   optional operand, or before opset 11 an optional attribute.
