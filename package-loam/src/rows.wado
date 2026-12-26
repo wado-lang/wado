@@ -48,15 +48,18 @@ pub variant RowLowering {
 /// row's lengths computed, by the node's first output.
 pub struct RowScope {
     pub lowered: HashMap<String, RowLowering> = HashMap::new(),
-    /// Each `If`'s two branches, by its first output, then before else.
-    pub branches: HashMap<String, [RowScope, RowScope]> = HashMap::new(),
+    /// Each region of an operation, by the operation's first output.
+    pub regions: HashMap<String, List<RowScope>> = HashMap::new(),
 }
 
 impl RowScope {
-    /// The plans of the branches of the `If` computing `output`: none where
+    /// The plan of region `i` of the operation computing `output`: none where
     /// no row holds lengths of its own.
-    pub fn branches_of(&self, output: &String) -> [RowScope, RowScope] {
-        return self.branches.get(*output).unwrap_or([RowScope {}, RowScope {}]);
+    pub fn region(&self, output: &String, i: i32) -> RowScope {
+        return match self.regions.get(*output) {
+            Some(plans) => plans[i],
+            null => RowScope {},
+        };
     }
 
     /// The node computing `output` written as `lowering`, its output held with
@@ -259,7 +262,7 @@ impl Judge {
                         }
                         planned.push(branch_plan);
                     }
-                    plan.branches[operation.results[0]] = [planned[0], planned[1]];
+                    plan.regions[operation.results[0]] = planned;
                 },
                 Computed(op) => refused_at(operation, self.computed(operation, &op, checked, lifted, plan))?,
                 Attention(_) => refused_at(operation, self.attention(operation, checked, lifted))?,

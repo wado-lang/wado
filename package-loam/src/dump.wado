@@ -11,7 +11,7 @@ use { CoreNode } from "./core.wado";
 use { Graph, Known, ValueInfo } from "./graph.wado";
 use { rows_judged } from "./emit.wado";
 use { AxisSources, Checked } from "./infer.wado";
-use { Lowering, lowering_of } from "./lowering.wado";
+use { Lowering, lowering_of, regions } from "./lowering.wado";
 use { Judged, padding } from "./pad.wado";
 use { Shape } from "./shape.wado";
 
@@ -32,7 +32,7 @@ pub struct Report {
 
 impl Serialize for Report;
 
-/// One scope: the graph, or a branch of an `If`.
+/// One scope: the graph, or a region of a node.
 pub struct ScopeReport {
     /// Each axis's name and where it took it from.
     pub named_axes: List<[String, String]>,
@@ -54,7 +54,7 @@ pub struct NodeReport {
     /// The node's operands, an absent optional one spelled `_`.
     pub inputs: List<String>,
     pub outputs: List<TensorReport>,
-    pub branches: List<BranchReport> = [],
+    pub regions: List<RegionReport> = [],
 }
 
 /// `Lowering` as a report spells it.
@@ -65,8 +65,8 @@ pub enum Lowered {
     Branch,
 }
 
-/// One branch of an `If`, by the attribute holding it.
-pub struct BranchReport {
+/// One region of a node, by the attribute holding it.
+pub struct RegionReport {
     pub attr: String,
     pub scope: ScopeReport,
 }
@@ -166,14 +166,13 @@ fn node_report(operation: &CoreNode, checked: &Checked, sources: &AxisSources) -
         inputs,
         outputs,
     };
-    if let Branch([then_branch, else_branch]) = lowering {
-        let [then_sources, else_sources] = sources.branches[operation.results[0]];
-        for let [b, named] of [
-            [then_branch, then_sources],
-            [else_branch, else_sources],
-        ] {
-            r.branches.push(BranchReport { attr: b.attr, scope: scope(&b.graph, &b.checked, &named) });
-        }
+    for let [i, region] of regions(operation, checked).into_iter().enumerate() {
+        r.regions.push(
+            RegionReport {
+                attr: operation.op.region_attrs()[i],
+                scope: scope(&region.graph, &region.checked, &sources.regions[operation.results[0]][i]),
+            },
+        );
     }
     return r;
 }
@@ -274,7 +273,7 @@ fn write_scope(w: &mut CodeWriter, s: &ScopeReport, tally: &mut Tally) {
         for let t of &node.outputs {
             w.line(`${t.name}: ${tensor_text(t)}`);
         }
-        for let b of &node.branches {
+        for let b of &node.regions {
             w.line(b.attr);
             w.indent();
             write_scope(w, &b.scope, tally);

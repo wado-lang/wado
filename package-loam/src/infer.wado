@@ -27,7 +27,6 @@ use {
     ATTENTION_FACTS,
     AttentionOperands,
     AttentionOptions,
-    Branches,
     ComputedOp,
     Computes,
     CoreOp,
@@ -275,19 +274,19 @@ pub struct Checked {
     pub owed: List<Condition>,
     /// How many elements each graph input holds, which a list can hold.
     pub counts: List<Poly> = [],
-    /// Each `If`'s two branches, keyed by its first output, then before else:
-    /// the branch's scope, the one around it included, and what it owes where
-    /// it runs.
-    pub branches: HashMap<String, [Checked, Checked]> = HashMap::new(),
+    /// The scope of each region of an operation, keyed by the operation's first
+    /// output, in the operation's order: the scope around it included, and what
+    /// it owes where it runs.
+    pub regions: HashMap<String, List<Checked>> = HashMap::new(),
     /// Which axes the meetings made one, while stage 0 solves them.
     pub axes: Axes = Axes {},
 }
 
-/// Where each axis a scope names first took its name, and each `If`'s
-/// branches', keyed as `Checked.branches` keys them.
+/// Where each axis a scope names first took its name, and each region's, keyed
+/// as `Checked.regions` keys them.
 pub struct AxisSources {
     pub named: List<AxisName> = [],
-    pub branches: HashMap<String, [AxisSources, AxisSources]> = HashMap::new(),
+    pub regions: HashMap<String, List<AxisSources>> = HashMap::new(),
 }
 
 /// An axis's name, and where it took it from: a `dim_param`, or the tensor axis
@@ -365,7 +364,7 @@ fn closed_check(graph: Graph<CoreNode<CoreOp>>, scope: Checked) -> CheckedGraph 
     return CheckedGraph { graph: with_folds_held(graph, &checked), checked, sources };
 }
 
-/// `graph`, its branches' included, in the operations the run computes: each
+/// `graph`, its regions' included, in the operations the run computes: each
 /// operation the check folded is held as the constant it folds to.
 fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<CoreNode<RunOp>> {
     let mut constants = graph.constants;
@@ -373,13 +372,7 @@ fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<C
     for let operation of graph.nodes {
         let output = operation.results[0];
         let op = match operation.op {
-            If(b) => {
-                let [then_checked, else_checked] = checked.branches[output];
-                RunOp::If(Branches {
-                    then_branch: with_folds_held(b.then_branch, &then_checked),
-                    else_branch: with_folds_held(b.else_branch, &else_checked),
-                });
-            },
+            _::If => RunOp::If,
             Attention(options) => RunOp::Attention(options),
             Computed(c) && !checked.known.contains_key(output) => RunOp::Computed(c),
             Computed(_) | Constant(_) | ShapeOf(_) => {
@@ -388,21 +381,28 @@ fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<C
                 continue;
             },
         };
-        run.push(operation.with_op(op));
+        let mut regions: List<Graph<CoreNode<RunOp>>> = [];
+        for let [i, region] of operation.regions.into_iter().enumerate() {
+            regions.push(with_folds_held(region, &checked.regions[output][i]));
+        }
+        run.push(operation.with_op(op, regions));
     }
     return Graph { ..graph.with_nodes(run), constants };
 }
 
-/// `graph`, its branches' included, in stage 0's operations, to check again.
+/// `graph`, its regions' included, in stage 0's operations, to check again.
 fn lifted(graph: &Graph<CoreNode<RunOp>>) -> Graph<CoreNode<CoreOp>> {
-    let nodes: List<CoreNode<CoreOp>> = graph.nodes.into_iter().map(|operation| operation.with_op(match operation.op {
-        Computed(c) => CoreOp::Computed(c),
-        Attention(options) => CoreOp::Attention(options),
-        If(b) => CoreOp::If(Branches {
-            then_branch: lifted(&b.then_branch),
-            else_branch: lifted(&b.else_branch),
-        }),
-    })).collect();
+    let nodes: List<CoreNode<CoreOp>> = graph.nodes
+        .into_iter()
+        .map(|operation| operation.with_op(
+            match operation.op {
+                Computed(c) => CoreOp::Computed(c),
+                Attention(options) => CoreOp::Attention(options),
+                _::If => CoreOp::If,
+            },
+            operation.regions.into_iter().map(|r| lifted(&r)).collect(),
+        ))
+        .collect();
     return graph.with_nodes(nodes);
 }
 
@@ -523,15 +523,17 @@ fn name_axes(
     scope.axes = Axes {};
     let mut named = AxisSources { named: sources };
     for let operation of &graph.nodes {
-        let If(b) = &operation.op else {
+        if operation.regions.is_empty() {
             continue;
-        };
+        }
         let output = operation.results[0];
-        let [mut then_scope, mut else_scope] = scope.branches[output];
-        let then_sources = name_axes(&b.then_branch, &mut then_scope, axes, roots, naming);
-        let else_sources = name_axes(&b.else_branch, &mut else_scope, axes, roots, naming);
-        scope.branches[output] = [then_scope, else_scope];
-        named.branches[output] = [then_sources, else_sources];
+        let mut scopes = scope.regions[output];
+        let mut within: List<AxisSources> = [];
+        for let [i, region] of operation.regions.into_iter().enumerate() {
+            within.push(name_axes(&region, &mut scopes[i], axes, roots, naming));
+        }
+        scope.regions[output] = scopes;
+        named.regions[output] = within;
     }
     return named;
 }
@@ -751,8 +753,8 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
     fresh(&site, &operation.results, &operation.operands, scope)?;
     scope.owed.extend(&operation.owed);
     match &operation.op {
-        If(b) => {
-            return rebranched(operation, b, scope);
+        _::If => {
+            return rebranched(operation, scope);
         },
         // Neither reads an operand's elements, so each folds whatever the
         // build knows of its operands.
@@ -1121,27 +1123,28 @@ fn branched(node: &Node, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferE
     scope.axes = then_scope.axes;
     let [else_branch, else_scope] = checked_branch(node, "else_branch", scope)?;
     scope.axes = else_scope.axes;
-    let b = Branches { then_branch, else_branch };
-    joined_branches(node, &node.outputs, &b, then_scope, else_scope, scope)?;
+    let regions: List<Graph<CoreNode<CoreOp>>> = [then_branch, else_branch];
+    joined_branches(node, &node.outputs, &regions, [then_scope, else_scope], scope)?;
     return Result::Ok(CoreNode {
-        op: CoreOp::If(b),
+        op: CoreOp::If,
         operands: node.inputs,
         results: node.outputs,
         origin: node.origin(),
+        regions,
     });
 }
 
 /// `branched` for an `If` already in core operations.
-fn rebranched(operation: &CoreNode<CoreOp>, b: &Branches<CoreOp>, scope: &mut Checked) -> Result<(), InferError> {
+fn rebranched(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), InferError> {
     let origin = &operation.origin;
     let condition = &operation.operands[0];
     materialize(condition, &scope.known, &mut scope.shapes, &mut scope.axes)?;
     branch_condition(origin, condition, scope)?;
-    let then_scope = rechecked_branch(&b.then_branch, scope)?;
+    let then_scope = rechecked_region(&operation.regions[0], scope)?;
     scope.axes = then_scope.axes;
-    let else_scope = rechecked_branch(&b.else_branch, scope)?;
+    let else_scope = rechecked_region(&operation.regions[1], scope)?;
     scope.axes = else_scope.axes;
-    return joined_branches(origin, &operation.results, b, then_scope, else_scope, scope);
+    return joined_branches(origin, &operation.results, &operation.regions, [then_scope, else_scope], scope);
 }
 
 /// Each of an `If`'s `results` the axes both branches give it. An axis the two
@@ -1150,15 +1153,15 @@ fn rebranched(operation: &CoreNode<CoreOp>, b: &Branches<CoreOp>, scope: &mut Ch
 fn joined_branches<L: Located>(
     node: &L,
     results: &List<String>,
-    arms: &Branches<CoreOp>,
-    then_scope: Checked,
-    else_scope: Checked,
+    branches: &List<Graph<CoreNode<CoreOp>>>,
+    scopes: [Checked, Checked],
     scope: &mut Checked,
 ) -> Result<(), InferError> {
+    let [then_scope, else_scope] = scopes;
     for let branch of [&then_scope, &else_scope] {
         hoist_constants(node, scope, branch)?;
     }
-    let [then_graph, else_graph] = [&arms.then_branch, &arms.else_branch];
+    let [then_graph, else_graph] = [&branches[0], &branches[1]];
     for let [i, output] of (*results).into_iter().enumerate() {
         let t = then_scope.shapes[then_graph.outputs[i].name];
         let e = else_scope.shapes[else_graph.outputs[i].name];
@@ -1196,7 +1199,7 @@ fn joined_branches<L: Located>(
             scope.elements[output] = p;
         }
     }
-    scope.branches[results[0]] = [then_scope, else_scope];
+    scope.regions[results[0]] = [then_scope, else_scope];
     return Result::Ok(());
 }
 
@@ -1312,23 +1315,23 @@ fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph<C
             `${attr} gives ${graph.outputs.len()} outputs, and the node names ${node.outputs.len()}`,
         ));
     }
-    let mut inner = branch_scope(scope);
+    let mut inner = region_scope(scope);
     let checked = checked_graph(graph, &mut inner)?;
     inner.axes.depth -= 1;
     return Result::Ok([checked, inner]);
 }
 
-/// The scope a branch of an already checked `graph` is checked in again.
-fn rechecked_branch(graph: &Graph<CoreNode<CoreOp>>, scope: &Checked) -> Result<Checked, InferError> {
-    let mut inner = branch_scope(scope);
+/// The scope an already checked region, `graph`, is checked in again.
+fn rechecked_region(graph: &Graph<CoreNode<CoreOp>>, scope: &Checked) -> Result<Checked, InferError> {
+    let mut inner = region_scope(scope);
     rechecked_graph(graph, &mut inner)?;
     inner.axes.depth -= 1;
     return Result::Ok(inner);
 }
 
-/// A copy of `scope` that owes nothing yet, a branch deeper.
-fn branch_scope(scope: &Checked) -> Checked {
-    let mut inner = Checked { ..*scope, owed: [], branches: HashMap::new() };
+/// A copy of `scope` that owes nothing yet, a region deeper.
+fn region_scope(scope: &Checked) -> Checked {
+    let mut inner = Checked { ..*scope, owed: [], regions: HashMap::new() };
     inner.axes.depth += 1;
     return inner;
 }

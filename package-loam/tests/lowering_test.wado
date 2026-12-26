@@ -3,7 +3,7 @@ use { Graph } from "../src/graph.wado";
 use { Checked, infer, reinfer } from "../src/infer.wado";
 use { read as read_model } from "../src/onnx_proto.wado";
 use { read } from "../src/onnx_text.wado";
-use { branches_of, read_weights_as_stored, spell_attentions } from "../src/lowering.wado";
+use { read_weights_as_stored, regions_of, spell_attentions } from "../src/lowering.wado";
 use { Poly } from "../src/poly.wado";
 
 /// `source` checked, with each weight a product reads by its transpose read
@@ -245,8 +245,8 @@ fn attentions(model: ByteList) -> i32 {
     let { graph, checked, .. } = infer(read_model(&model).unwrap()).unwrap();
     let [rewritten, rechecked] = spelled_graph(graph, &checked);
     let mut count = attentions_in(&rewritten);
-    for let [branch, _] of branches_of(&rewritten, &rechecked) {
-        count += attentions_in(&branch);
+    for let region of regions_of(&rewritten, &rechecked) {
+        count += attentions_in(&region.graph);
     }
     return count;
 }

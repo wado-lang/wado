@@ -2229,10 +2229,17 @@ test "an If's output axis is new where its branches give it two axes" {
     assert y_axes(source).unwrap() == "N=N,Y1=4";
 }
 
+/// The scopes of the two branches of the `If` computing `output`.
+fn both_branches(checked: &Checked, output: String) -> [Checked, Checked] {
+    let scopes = checked.regions[output];
+    assert scopes.len() == 2;
+    return [scopes[0], scopes[1]];
+}
+
 test "each branch keeps the tensors it computes, apart from the other's" {
     let graph = read(&branching("float[N, 4]", "bool[1]", "H = Relu(X) A = Neg(H)", "H = Neg(Z) B = Relu(H)")).unwrap();
     let checked = infer(graph).unwrap().checked;
-    let [then_branch, else_branch] = checked.branches["Y"];
+    let [then_branch, else_branch] = both_branches(&checked, "Y");
     assert then_branch.shapes.contains_key("H") && then_branch.shapes.contains_key("A");
     assert else_branch.shapes.contains_key("B") && !else_branch.shapes.contains_key("A");
     assert !checked.shapes.contains_key("H");
@@ -2275,7 +2282,7 @@ test "what a branch owes is owed only where it runs" {
     let graph = read(&source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
-    let [then_branch, else_branch] = checked.branches["Y"];
+    let [then_branch, else_branch] = both_branches(&checked, "Y");
     assert then_branch.owed.len() == 2;
     assert else_branch.owed.is_empty();
 }

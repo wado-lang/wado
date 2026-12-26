@@ -6,7 +6,7 @@ use { HashMap, HashSet } from "core:collections";
 use { CoreNode, Quantization, expert_operands } from "./core.wado";
 use { Graph } from "./graph.wado";
 use { Checked } from "./infer.wado";
-use { branches_of } from "./lowering.wado";
+use { regions_of } from "./lowering.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
 
 /// The layers of one layout: each layer's expert weights in pool order, the
@@ -161,11 +161,11 @@ fn read_twice(graph: &Graph<CoreNode>, checked: &Checked) -> HashSet<String> {
     for let vi of &graph.outputs {
         twice.insert(vi.name);
     }
-    for let [branch, scope] of branches_of(graph, checked) {
-        for let t of read_twice(&branch, &scope) {
+    for let region of regions_of(graph, checked) {
+        for let t of read_twice(&region.graph, &region.checked) {
             twice.insert(t);
         }
-        for let operation of &branch.nodes {
+        for let operation of &region.graph.nodes {
             for let t of operation.operands {
                 twice.insert(t);
             }
