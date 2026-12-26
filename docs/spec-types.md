@@ -473,12 +473,12 @@ An index outside the list traps ([Bounds Checks](#bounds-checks)).
 
 Every sort is stable and O(n log n) in the worst case:
 
-| Method        | Mutates? | Comparator                          |
-| ------------- | -------- | ----------------------------------- |
-| `sort()`      | Yes      | `Ord::cmp` (requires `T: Ord`)      |
-| `sort_by()`   | Yes      | Custom `fn mut(&T, &T) -> Ordering` |
-| `sorted()`    | No       | `Ord::cmp` (requires `T: Ord`)      |
-| `sorted_by()` | No       | Custom `fn mut(&T, &T) -> Ordering` |
+| Method        | Mutates? | Comparator                       |
+| ------------- | -------- | -------------------------------- |
+| `sort()`      | Yes      | `Ord::cmp` (requires `T: Ord`)   |
+| `sort_by()`   | Yes      | Custom `&fn(&T, &T) -> Ordering` |
+| `sorted()`    | No       | `Ord::cmp` (requires `T: Ord`)   |
+| `sorted_by()` | No       | Custom `&fn(&T, &T) -> Ordering` |
 
 `sort()` and `sorted()` put every NaN in a list of floats last. See
 [Float Comparison](./spec-standard-traits.md#float-comparison).
@@ -979,8 +979,7 @@ A function type is the exception, since a function value is reused unchanged.
 `as` converts one function type to another when both take the same number of
 parameters and each parameter and the return type differ only by newtype steps,
 at the top, under a reference, or inside a function type that is otherwise
-identical. The cast may also widen `fn` to `fn mut` and add effects, never the
-reverse. A function type casts to no other kind of type, and a type parameter
+identical. The cast may also add effects, never drop one. A function type casts to no other kind of type, and a type parameter
 is not known to be a function type, so `f as T` is an error.
 
 <!-- {"fixture":"spec_types_newtype.wado"} -->
@@ -991,8 +990,6 @@ let double = |x: f64| x * 2.0;
 
 let h = double as fn(Meters) -> Meters;
 assert h(1.5) as f64 == 3.0;
-let mut r = double as fn mut(f64) -> f64;   // `fn` widens to `fn mut`
-assert r(1.0) == 2.0;
 ```
 
 A cast between unrelated parameter types is an error:

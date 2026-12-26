@@ -151,10 +151,10 @@ internal fn decomposed(
             return Result::Ok([of_first(ComputedOp::Softmax(softmax_lane(node, rank(), opset)?))]);
         },
         _::Constant => {
-            return Result::Ok([written(CoreOp::Constant(constant(node).map_err(|reason| refusal(node, reason))?), [])]);
+            return Result::Ok([written(CoreOp::Constant(constant(node).map_err(&|reason| refusal(node, reason))?), [])]);
         },
         _::Shape => {
-            let span = shape_span(node, rank()).map_err(|reason| refusal(node, reason))?;
+            let span = shape_span(node, rank()).map_err(&|reason| refusal(node, reason))?;
             return Result::Ok([written(CoreOp::ShapeOf(span), [node.inputs[0]])]);
         },
         _::ConstantOfShape => {
@@ -171,7 +171,7 @@ internal fn decomposed(
         _::Reshape => {
             let input = read_extents_in(scope, &node.inputs[0]);
             let mut owed: List<Condition> = [];
-            let targets = reshape_target(node, &scope.known, &input, &mut owed).map_err(|reason| refusal(node, reason))?;
+            let targets = reshape_target(node, &scope.known, &input, &mut owed).map_err(&|reason| refusal(node, reason))?;
             return Result::Ok([
                 CoreNode { ..of_first(ComputedOp::Reshape(targets)), owed },
             ]);
@@ -183,7 +183,7 @@ internal fn decomposed(
         },
         _::Unsqueeze | _::Squeeze => {
             let input = extents_in(scope, &node.inputs[0]);
-            let carried = carried_axes(node, &scope.known, &input).map_err(|reason| refusal(node, reason))?;
+            let carried = carried_axes(node, &scope.known, &input).map_err(&|reason| refusal(node, reason))?;
             return Result::Ok([of_first(ComputedOp::Carry(carried))]);
         },
         _::Expand => {
@@ -215,7 +215,7 @@ internal fn decomposed(
         _::CumSum | _::CumProd => {
             let along = Accumulation {
                 fold: if node.op matches { _::CumSum } { RunningFold::Sum } else { RunningFold::Prod },
-                axis: running_axis(node, &scope.known, rank()).map_err(|reason| refusal(node, reason))?,
+                axis: running_axis(node, &scope.known, rank()).map_err(&|reason| refusal(node, reason))?,
                 exclusive: int_attr(node, "exclusive")? != 0,
                 reverse: int_attr(node, "reverse")? != 0,
             };
@@ -279,7 +279,7 @@ internal fn decomposed(
             ]);
         },
         _::Slice => {
-            let bounds = slice_bounds(node, &scope.known).map_err(|reason| refusal(node, reason))?;
+            let bounds = slice_bounds(node, &scope.known).map_err(&|reason| refusal(node, reason))?;
             let cuts = slice_cuts(node, &bounds, &extents_in(scope, &node.inputs[0]))?;
             return Result::Ok([of_first(ComputedOp::Slice(cuts))]);
         },
@@ -350,7 +350,7 @@ fn aligned(
         rank_in(scope, &node.inputs[0]),
         rank_in(scope, &node.inputs[1]),
     ];
-    let trailing = trailing_axes(node, a_rank, b_rank).map_err(|reason| refusal(node, reason))?;
+    let trailing = trailing_axes(node, a_rank, b_rank).map_err(&|reason| refusal(node, reason))?;
     if trailing == 0 {
         return Result::Ok([operation]);
     }
@@ -401,7 +401,7 @@ fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String> {
     let Some(written) = node.attr("axis") else {
         return Result::Ok(0);
     };
-    let axis = written.int().map_err(|e| `${e}`)?;
+    let axis = written.int().map_err(&|e| `${e}`)?;
     if !(0 <= axis <= (a_rank - b_rank) as i64) {
         return Result::Err(`attribute axis is ${axis}, and B's ${b_rank} axes from there pass A's ${a_rank}`);
     }
@@ -426,7 +426,7 @@ fn split_parts(
 ) -> Result<List<Poly>, InferError> {
     let whole = x[axis].poly();
     let count = node.outputs.len();
-    let sizes = match polys_at(node, known, 1, "split").map_err(|reason| refusal(node, reason))? {
+    let sizes = match polys_at(node, known, 1, "split").map_err(&|reason| refusal(node, reason))? {
         Some(given) => {
             if given.len() != count {
                 return Result::Err(refusal(node, `${given.len()} sizes are given for ${count} outputs`));
@@ -483,7 +483,7 @@ fn flatten_target(node: &Node, extents: &List<Extent>) -> Result<List<Extent>, I
 
 /// Every extent of an operand the operator reads as static.
 fn static_extents_of(node: &Node, operand: &Shape, classes: &Axes) -> Result<List<i32>, InferError> {
-    return operand.static_extents(&node.op.name(), classes).map_err(|reason| refusal(node, reason));
+    return operand.static_extents(&node.op.name(), classes).map_err(&|reason| refusal(node, reason));
 }
 
 /// A `GroupQueryAttention`'s options and operands, refusing an input or an
@@ -788,10 +788,10 @@ internal fn softmax_lane(node: &Node, rank: i32, opset: Option<i64>) -> Result<S
 /// The axes a reduction folds, resolved against `rank`. Naming none folds every
 /// axis, unless `noop_with_empty_axes` makes it fold none.
 fn reduced_axes(node: &Node, known: &HashMap<String, Known>, rank: i32) -> Result<List<i32>, InferError> {
-    let written = axes_of(node, known, 1, "axes").map_err(|reason| refusal(node, reason))?;
+    let written = axes_of(node, known, 1, "axes").map_err(&|reason| refusal(node, reason))?;
     let listed: List<i64> = written.unwrap_or([]);
     if !listed.is_empty() {
-        return axis_indices(&listed, rank).map_err(|reason| refusal(node, reason));
+        return axis_indices(&listed, rank).map_err(&|reason| refusal(node, reason));
     }
     let mut axes: List<i32> = [];
     if int_attr(node, "noop_with_empty_axes")? == 0 {

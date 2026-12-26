@@ -19,7 +19,7 @@ use { capitalized } from "../ident.wado";
 /// `to_string_tree`. Hung on the type, the kinds reach a consumer wherever
 /// `NodeKind` does, so a package re-exporting the type exports them all.
 internal fn gen_node_kinds(w: &mut CodeWriter, rules: &List<Rule>) {
-    ImplSpec::new("NodeKind").emit(w, |w| {
+    ImplSpec::new("NodeKind").emit(w, &mut |w| {
         for let mut i = 0; i < rules.len(); i += 1 {
             w.line(`pub const ${rule_header(&rules[i]).name}: NodeKind = ${i};`);
         }
@@ -42,14 +42,14 @@ internal fn gen_node_kinds(w: &mut CodeWriter, rules: &List<Rule>) {
     // `Display` / `Inspect` here, where the grammar's `RULE_NAMES` table is in
     // scope, so `{k}` prints the rule name and `{k:?}` prints
     // `name(id)`. `K_ERROR` renders as `<error>`.
-    ImplSpec::new_trait("Display", "NodeKind").emit(w, |w| {
-        formatter("fmt").emit(w, |w| {
+    ImplSpec::new_trait("Display", "NodeKind").emit(w, &mut |w| {
+        formatter("fmt").emit(w, &mut |w| {
             w.line("f.write_str(node_name(&RULE_NAMES, *self));");
         });
     });
     w.blank();
-    ImplSpec::new_trait("Inspect", "NodeKind").emit(w, |w| {
-        formatter("inspect").emit(w, |w| {
+    ImplSpec::new_trait("Inspect", "NodeKind").emit(w, &mut |w| {
+        formatter("inspect").emit(w, &mut |w| {
             // Reuse Display for the name, then append the numeric id.
             w.line("self.fmt(f);");
             w.line("f.write_str(`(${*self as i32})`);");
@@ -96,10 +96,10 @@ fn gen_one_alt_enum(w: &mut CodeWriter, rule: &RuleHeader) {
     cases.emit(w);
     w.blank();
 
-    ImplSpec::new("CstStore").emit(w, |w| {
+    ImplSpec::new("CstStore").emit(w, &mut |w| {
         reader(`${rule.name}_alt`, [
             { name: "node", type: "i32" },
-        ], `Option<${enum_name}>`, Vis::Pub).emit(w, |w| {
+        ], `Option<${enum_name}>`, Vis::Pub).emit(w, &mut |w| {
             w.begin("return match self.alt(node)");
             for let mut i = 0; i < rule.alt_labels.len(); i += 1 {
                 if let Some(label) = &rule.alt_labels[i] {
@@ -120,7 +120,7 @@ internal fn gen_string_tree_helper(w: &mut CodeWriter, tokens: &LexerTokenTable)
     FnSpec::new("to_string_tree", Vis::Pub)
         .add_param({ name: "result", type: "&ParseResult" })
         .set_return_type("String")
-        .emit(w, |w| {
+        .emit(w, &mut |w| {
             w.line("return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);");
         });
     w.blank();
@@ -133,8 +133,8 @@ internal fn gen_string_tree_helper(w: &mut CodeWriter, tokens: &LexerTokenTable)
         .add_param({ name: "result", type: "&ParseResult" })
         .add_param({ name: "rule", type: "S" })
         .set_return_type("String")
-        .emit(w, |w| {
-            w.line("let Some(kind) = RULE_NAMES.position(|name| rule.eq_str(name)) else { return \"\"; };");
+        .emit(w, &mut |w| {
+            w.line("let Some(kind) = RULE_NAMES.position(&|name| rule.eq_str(name)) else { return \"\"; };");
             w.line("let sub = result.cst.find_child(0, kind as NodeKind);");
             w.line("if sub < 0 { return \"\"; }");
             w.line("return result.cst.to_string_tree(sub, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);");

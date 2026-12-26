@@ -29,7 +29,7 @@ internal fn resize(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
         return sampled_before_11(decomposed, body, resized, mode);
     }
     let axes = if decomposed.attr("axes") matches { Some(_) } {
-        axis_indices(&decomposed.ints_attr("axes")?, rank).map_err(|reason| `${site}: ${reason}`)?;
+        axis_indices(&decomposed.ints_attr("axes")?, rank).map_err(&|reason| `${site}: ${reason}`)?;
     } else {
         all_axes(rank);
     };
@@ -68,7 +68,7 @@ internal fn resize(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
         let mut x = positions(body, &r.length);
         let before = body.extents(&given, r.axis as i64, Option::Some(r.axis as i64 + 1));
         x = if crops {
-            let k = axes.position(|a| a == r.axis).unwrap();
+            let k = axes.position(&|a| a == r.axis).unwrap();
             let [start, end] = [
                 body.cast(body.element(&decomposed.node.inputs[1], k)),
                 body.cast(body.element(&decomposed.node.inputs[1], axes.len() + k)),

@@ -22,21 +22,19 @@ impl Slot {
         };
         return value;
     }
+}
 
-    fn setter(&mut self, v: i32) -> fn() {
-        let target: &mut Cell = self.held;
-        return || { target.value = Option::Some(v); };
-    }
+fn call(f: &mut fn()) {
+    f();
 }
 
 fn store(target: &mut Slot, v: i32) {
     target.held.value = Option::Some(v);
 }
 
-test "a write through a closure holding the reference is read back" {
+test "a write through a closure lent the holder is read back" {
     let mut slot = Slot { held: &mut fresh() };
-    let set = slot.setter(3);
-    set();
+    call(&mut || { slot.held.value = Option::Some(3); });
     assert slot.get() == 3;
 }
 

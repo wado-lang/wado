@@ -260,18 +260,18 @@ struct BreakValues<'l, 't> {
 impl<'t> AstTreeProbe<'t> for BreakValues<'_, 't> {
     fn check_stmt(&mut self, stmt: &'t ast::Stmt) -> Step {
         match stmt {
-            ast::Stmt::Break(b) if b.label.as_deref() == Some(self.label) => {
+            ast::Stmt::Break(b) if b.label_name() == Some(self.label) => {
                 self.values.extend(b.value.as_deref());
                 Step::Descend
             }
-            ast::Stmt::LabeledBlock(lb) if lb.label == self.label => Step::Skip,
+            ast::Stmt::LabeledBlock(lb) if lb.label.name == self.label => Step::Skip,
             _ => Step::Descend,
         }
     }
 
     fn check_expr(&mut self, expr: &'t ast::Expr) -> Step {
         match expr {
-            ast::Expr::LabeledBlock(lb) if lb.label == self.label => Step::Skip,
+            ast::Expr::LabeledBlock(lb) if lb.label.name == self.label => Step::Skip,
             _ => Step::Descend,
         }
     }

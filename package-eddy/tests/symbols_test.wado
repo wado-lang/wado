@@ -180,8 +180,8 @@ test "an index cut short keeps the documents before the cut, by name too" {
 }
 
 test "the symbol tools are offered only with an index" {
-    assert !Workspace { root: "./src" }.tools().into_iter().any(|t| t.name == "FindSymbol");
-    assert workspace().tools().into_iter().any(|t| t.name == "FindSymbol");
+    assert !Workspace { root: "./src" }.tools().into_iter().any(&|t| t.name == "FindSymbol");
+    assert workspace().tools().into_iter().any(&|t| t.name == "FindSymbol");
     assert Workspace { root: "./src" }.call(&"FindReferences", &tool_input(`{"name": "area"}`)).is_err();
 }
 

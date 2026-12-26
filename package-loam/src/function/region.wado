@@ -159,7 +159,10 @@ internal fn max_roi_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -
         }
     }
     let leading = body.ints([0]);
-    let listed = tables.into_iter().map(|t| body.binary(_::Unsqueeze, &t, &leading)).collect();
+    let mut listed: List<String> = [];
+    for let t of tables {
+        listed.push(body.binary(_::Unsqueeze, &t, &leading));
+    }
     let stacked = body.moved(&body.joined(listed), 5, 2, 4);
 
     // Each bin, `[regions, rows, columns]`, and then the runs that cover it.

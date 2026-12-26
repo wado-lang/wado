@@ -147,7 +147,7 @@ impl WorldImportInfo {
     /// Create from a parsed [`WorldImport`].
     pub fn from_ast(import: &WorldImport) -> Self {
         Self {
-            interface_name: import.interface_name.clone(),
+            interface_name: import.interface.name.clone(),
             cm_interface_fq: None,
         }
     }
@@ -371,12 +371,12 @@ impl WorldRegistry {
                 WorldExport::Interface(iface) => {
                     // The two-pass stdlib bootstrap registers every `pub
                     // interface Foo` before any world reaches here.
-                    let Some(lookup) = lookup_interface_export(&iface.interface_name) else {
+                    let Some(lookup) = lookup_interface_export(&iface.interface.name) else {
                         panic!(
-                            "WorldRegistry: interface export `{}` in world `{fq_name}` \
+                            "WorldRegistry: interface export `{0}` in world `{fq_name}` \
                              references an unknown interface. \
-                             Check for a missing `pub interface {}` or `#[cm(\"...\")]`.",
-                            iface.interface_name, iface.interface_name,
+                             Check for a missing `pub interface {0}` or `#[cm(\"...\")]`.",
+                            iface.interface.name,
                         );
                     };
                     for method in lookup.methods {
@@ -397,8 +397,8 @@ impl WorldRegistry {
             .imports
             .iter()
             .map(|imp| WorldImportInfo {
-                interface_name: imp.interface_name.clone(),
-                cm_interface_fq: lookup_interface_import(&imp.interface_name),
+                interface_name: imp.interface.name.clone(),
+                cm_interface_fq: lookup_interface_import(&imp.interface.name),
             })
             .collect();
 

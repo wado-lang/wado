@@ -86,7 +86,7 @@ impl LitCollector {
     }
 
     fn taken(&self, name: &String) -> bool {
-        return self.rule_paths.contains_str(name) || self.result.iter_ref().any(|lit| lit.const_name == *name);
+        return self.rule_paths.contains_str(name) || self.result.iter_ref().any(&|lit| lit.const_name == *name);
     }
 
     fn collect_all(&mut self, elements: &List<Element>) {
@@ -166,10 +166,10 @@ fn token_slot_order(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) 
         slots.push(TokenSlot::Rule(at));
     }
     let unlisted = |r: &LexerRule| r.tokens_at matches { null };
-    push_rules(&mut slots, lexer_rules, |r| unlisted(r) && r.source matches { _::Rule } && !is_deferred(r));
-    push_rules(&mut slots, lexer_rules, |r| unlisted(r) && r.source matches { _::Rule } && is_deferred(r));
-    push_rules(&mut slots, lexer_rules, |r| unlisted(r) && r.source matches { _::Tokens });
-    push_rules(&mut slots, lexer_rules, |r| r.source matches { _::Implicit });
+    push_rules(&mut slots, lexer_rules, &|r| unlisted(r) && r.source matches { _::Rule } && !is_deferred(r));
+    push_rules(&mut slots, lexer_rules, &|r| unlisted(r) && r.source matches { _::Rule } && is_deferred(r));
+    push_rules(&mut slots, lexer_rules, &|r| unlisted(r) && r.source matches { _::Tokens });
+    push_rules(&mut slots, lexer_rules, &|r| r.source matches { _::Implicit });
     let targets = numeric_targets(lexer_rules);
     push_sentinel(&mut slots, &targets, TokenSlot::Eof);
     if !rule_name_exists(lexer_rules, "ERROR") {
@@ -205,7 +205,7 @@ fn is_deferred(rule: &LexerRule) -> bool {
     return rule.more || rule.type_override matches { Some(_) };
 }
 
-fn push_rules(slots: &mut List<TokenSlot>, lexer_rules: &List<LexerRule>, mut wanted: fn mut(&LexerRule) -> bool) {
+fn push_rules(slots: &mut List<TokenSlot>, lexer_rules: &List<LexerRule>, wanted: &fn(&LexerRule) -> bool) {
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         if !lexer_rules[i].is_fragment && wanted(&lexer_rules[i]) {
             slots.push(TokenSlot::Rule(i));
@@ -269,7 +269,7 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
 }
 
 fn rule_name_exists<S: AsStrSlice>(lexer_rules: &List<LexerRule>, name: S) -> bool {
-    return lexer_rules.iter_ref().any(|rule| !rule.is_fragment && name.eq_str(&rule.name));
+    return lexer_rules.iter_ref().any(&|rule| !rule.is_fragment && name.eq_str(&rule.name));
 }
 
 /// Bidirectional token-kind table: `id <-> "TokenKind::*" name`. Built once from

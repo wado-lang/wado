@@ -1,6 +1,6 @@
-// A closure handed to a callee by value keeps each element it is given in a
-// list the caller owns, so `arms` escapes the search and the caller's copy must
-// not share its elements with the references `kept` holds.
+// A closure lent to a callee keeps each element it is given in a list the
+// caller owns, so `arms` escapes the search and the caller's copy must not
+// share its elements with the references `kept` holds.
 
 use { println, Stdout } from "core:cli";
 
@@ -9,9 +9,19 @@ struct Arm {
 }
 
 #[inline(never)]
+fn first_where(arms: &List<Arm>, wanted: &mut fn(&Arm) -> bool) -> Option<i32> {
+    for let i of 0..<arms.len() {
+        if wanted(&arms[i]) {
+            return Option::Some(i);
+        }
+    }
+    return null;
+}
+
+#[inline(never)]
 fn arms_with(key: i32, kept: &mut List<&Arm>) -> List<Arm> {
     let mut arms: List<Arm> = [Arm { keys: [1] }];
-    if let Some(i) = arms.iter_ref().position(|a| {
+    if let Some(i) = first_where(&arms, &mut |a| {
         kept.push(a);
         return a.keys.len() == 1;
     }) {
