@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798300463178,
+  "lastUpdate": 1798303183948,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102005,6 +102005,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fa122e51234c16e43dfe354b4c06048e3cb14834"
         },
         "date": 1798300462491,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8732f2f7ea2d2c85b673b5099516a86c56216877",
+          "message": "Merge pull request #3286 from wado-lang/loam-qlinear\n\nfeat(loam): compile onnxruntime's elementwise operators over bytes",
+          "timestamp": "2026-12-27T01:22:30+09:00",
+          "tree_id": "01633fb84b830d95650fd2d28ddd96b81c8f4c3f",
+          "url": "https://github.com/wado-lang/wado/commit/8732f2f7ea2d2c85b673b5099516a86c56216877"
+        },
+        "date": 1798303182956,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
