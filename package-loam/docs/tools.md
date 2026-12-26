@@ -58,14 +58,14 @@ The operators alone run on a device through `wado test`, which takes
 `--test-name` to run one case:
 
 ```sh
-wado test -O0 --on "wado run-pjrt" package-loam/tests/conformance/operators_pjrt_test.wado
-wado test -O0 --on "wado run-webgpu" package-loam/tests/conformance/operators_webgpu_test.wado
+wado test -O0 --on "wado run-pjrt" package-loam/tests/conformance/operators/*_pjrt_test.wado
+wado test -O0 --on "wado run-webgpu" package-loam/tests/conformance/operators/*_webgpu_test.wado
 ```
 
 ## Oracles
 
 Two suites take their expectations from onnxruntime.
-`tests/conformance/operators_test.wado` covers every operator Loam lowers, over
+The tests in `tests/conformance/operators/` cover every operator Loam lowers, over
 static shapes, with the attributes and edge values where a reading can go
 wrong. `semantics_test.wado` covers shape arithmetic over a symbolic length, at
 two lengths. `mise run loam-oracle-operators` and `loam-oracle-semantics`
@@ -73,21 +73,23 @@ rewrite them: one small model per case and what onnxruntime computes from it.
 Where onnxruntime departs from the operator's definition, as `QMoE` does on
 `normalize_routing_weights`, the oracle computes the definition instead.
 
-Each suite imports every model through Kiln, so a test file compiles Loam's
-runtime once for them all. Running each case under `core:eval` instead would
+Each suite imports its models through Kiln, so a test file compiles Loam's
+runtime once for all of its own. Running each case under `core:eval` instead would
 compile that runtime once per case. A model Loam refuses therefore stops the
 whole file, and the build's error names it: add a case once Loam lowers its
 operator.
 
 The operator cases run on `CpuBackend`, and on each device where its specification
-settles them. `loam-oracle-operators` also writes `operators/cases.wado`, which
-holds the imports. `operators_test.wado` runs `CpuBackend`, is written by hand,
-and gives each case a title. `semantics_test.wado` is written by hand too, its
-imports included.
+settles them. The oracle groups them in families of like operators, each with
+files of its own, since the memory a file takes to compile grows faster than its
+cases do. `loam-oracle-operators` also writes `operators/cases/<family>.wado`,
+which holds the family's imports. `operators/<family>_test.wado` runs
+`CpuBackend`, is written by hand, and gives each case a title.
+`semantics_test.wado` is written by hand too, its imports included.
 
-The task writes the devices' tests too, `operators_pjrt_test.wado` and
-`operators_webgpu_test.wado`. A device is held only to what its specification
-settles:
+The task writes the devices' tests too, `operators/<family>_pjrt_test.wado` and
+`operators/<family>_webgpu_test.wado`. A device is held only to what its
+specification settles:
 
 - On WebGPU, the oracle derives a case's tolerance from the accuracy WGSL gives
   each operator's functions.
