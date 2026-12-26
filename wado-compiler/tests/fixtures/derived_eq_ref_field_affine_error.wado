@@ -1,0 +1,33 @@
+// `&T` is `Eq` only where `T` is copyable, so a type holding `&T` derives no
+// `Eq` at an affine `T`, whatever `T` itself implements.
+
+affine struct Counter {
+    n: i32,
+}
+
+impl Drop for Counter {
+    fn drop(self) {}
+}
+
+impl Eq for Counter {
+    fn eq(&self, other: &Self) -> bool {
+        return self.n == other.n;
+    }
+}
+
+struct Held<affine T> {
+    r: &T,
+}
+
+test "a type holding a reference compares where its referent copies" {
+    let n = 1;
+    let m = 1;
+    assert Held { r: &n } == Held { r: &m };
+
+    let x = Counter { n: 1 };
+    let y = Counter { n: 1 };
+    let same = Held::<Counter> { r: &x } == Held::<Counter> { r: &y };
+}
+
+__DATA__
+{"compile_error": "operator `==` cannot be applied to type `Held<Counter>`"}

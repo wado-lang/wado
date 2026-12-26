@@ -1245,6 +1245,30 @@ pub struct Program {
     /// The head `!` lowers under. No value of it exists, so it holds every
     /// trait: no body it would owe can run.
     pub never: Option<TypeDeclId>,
+    /// The head a shape writes an element under when its field holds that
+    /// element by `&`, so the shape names each element once. A [`Fact`] reads
+    /// the element through it.
+    pub held_by_ref: Option<TypeDeclId>,
+}
+
+impl Program {
+    /// `arg`, an argument of a shape, with each element of its tuple written
+    /// under [`Self::held_by_ref`] read as that element.
+    pub(super) fn elements_held(&self, arg: &SolverType) -> SolverType {
+        let SolverType::Tuple(elems) = arg else {
+            return arg.clone();
+        };
+        let held = |elem: &SolverType| match elem {
+            SolverType::Decl(head, inner) if Some(*head) == self.held_by_ref => {
+                let [element] = &inner[..] else {
+                    unreachable!("a held element is one type");
+                };
+                element.clone()
+            }
+            other => other.clone(),
+        };
+        SolverType::Tuple(elems.iter().map(held).collect())
+    }
 }
 
 /// The ids whose target could match `ty`, in the order they were added: what

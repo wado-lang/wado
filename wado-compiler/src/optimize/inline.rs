@@ -42,16 +42,16 @@ use crate::type_table::TypeTable;
 
 use cranelift_entity::EntityRef;
 
-use super::arena_query::{
-    self, MarkerBuiltins, RareRuns, entry_functions, stmt_diverges, unreached_through,
-};
+use super::arena_query::{self, MarkerBuiltins, RareRuns, stmt_diverges, unreached_through};
 use super::body_memo::BodyMemo;
 use super::bounds;
 use super::gate::{FunctionGate, GatedPass};
 use crate::compiler_trace;
 use crate::nir::FuncId;
 use crate::niri::is_ctfe_eligible;
-use crate::optimize::dce::{DescriptorCache, ReachabilityCache, reachable_function_positions};
+use crate::optimize::dce::{
+    DescriptorCache, ReachabilityCache, ReachableFunctions, reachable_function_positions,
+};
 use crate::optimize::mod_ref::SummaryCache;
 use crate::parallel::{Executor, lock};
 use crate::pgo::{Heat, HeatMap};
@@ -2820,15 +2820,14 @@ fn inline_round(
     // functions only that branch called. Their sites would price a callee as
     // called more often than it is, which declines a splice the live program
     // would take.
-    let live = {
-        let reachable =
-            reachable_function_positions(project, descriptor_cache, reachability, gate.exec(), []);
-        let mut live = vec![false; project.functions.len()];
-        for pos in reachable {
-            live[pos] = true;
-        }
-        live
-    };
+    let ReachableFunctions {
+        all,
+        entries,
+        implicit,
+    } = reachable_function_positions(project, descriptor_cache, reachability, gate.exec(), []);
+    let live: Vec<bool> = (0..project.functions.len())
+        .map(|pos| all.contains(&pos))
+        .collect();
     // Callee identity by `func_id` (descriptor table built once from the records,
     // borrow-safe), so a call site is recognized by its stamped id rather than the
     // call node's `FunctionRef`. Indexed by `func_id.index()` (== store position).
@@ -2851,13 +2850,20 @@ fn inline_round(
     // Taken every round, unlike the prices below: a callee's only site is one
     // where its splice pays back.
     let call_sites = call_site_counts(&sites);
-    let live_positions = (0..live.len()).filter(|&i| live[i]);
-    let entries = entry_functions(project, live_positions, &call_sites);
     let cold_functions =
         unreached_through(project, &entries, |caller| scans[caller].warm_sites.keys());
     // A function only loops reach runs once per iteration of one, so each of
     // its sites pays its call edge on every iteration, as a site in a loop does.
-    let looped = unreached_through(project, &entries, |caller| &scans[caller].unlooped_callees);
+    // An implicit entry with calls of its own is judged by them: the runs no
+    // call names are no evidence that it runs outside a loop.
+    let unlooped_entries: IndexSet<usize> = entries
+        .iter()
+        .copied()
+        .filter(|&pos| call_sites[pos] == 0 || !implicit.contains(&pos))
+        .collect();
+    let looped = unreached_through(project, &unlooped_entries, |caller| {
+        &scans[caller].unlooped_callees
+    });
     let called_cold = called_cold(scans, &live, &cold_functions);
     let mut called_at = vec![ByHeat::<bool>::default(); scans.len()];
     for (caller, scan) in scans.iter().enumerate() {

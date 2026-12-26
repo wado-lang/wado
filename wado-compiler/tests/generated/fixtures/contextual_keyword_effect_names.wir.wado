@@ -770,7 +770,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -803,6 +803,31 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./contextua
 
 fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$ebaa20f4a908b504,i32>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
     return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/string.wado/$template_segment$core:prelude/string.wado/$tmpl$ebaa20f4a908b504"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./contextual_keyword_effect_names.wado//$Dispatch_./contextual_keyword_effect_names.wado/from";
+    let saved1: ref null "./contextual_keyword_effect_names.wado//$Dispatch_./contextual_keyword_effect_names.wado/of";
+    let saved2: ref null "./contextual_keyword_effect_names.wado//$Dispatch_./contextual_keyword_effect_names.wado/type";
+    let saved3: ref null "./contextual_keyword_effect_names.wado//$Dispatch_./contextual_keyword_effect_names.wado/flags";
+    let saved4: ref null "./contextual_keyword_effect_names.wado//$Dispatch_./contextual_keyword_effect_names.wado/extends";
+    saved0 = global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/from;
+    global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/from = ref.null none;
+    saved1 = global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/of;
+    global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/of = ref.null none;
+    saved2 = global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/type;
+    global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/type = ref.null none;
+    saved3 = global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/flags;
+    global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/flags = ref.null none;
+    saved4 = global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/extends;
+    global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/extends = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/from = saved0;
+    global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/of = saved1;
+    global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/type = saved2;
+    global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/flags = saved3;
+    global:./contextual_keyword_effect_names.wado::$effect_./contextual_keyword_effect_names.wado/extends = saved4;
+    return p0;
 }
 
 export fn "./contextual_keyword_effect_names.wado/$cm_export__$test_0" as "$test_0"
