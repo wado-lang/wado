@@ -205,7 +205,8 @@ impl Monomorphizer {
                     // A newtype over a tuple dispatches to the tuple's impl.
                     type_table.tuple_representation(type_table.peel_spelled_refs(receiver))
                 })
-                .or_else(|| recorded.map(<[TypeId]>::to_vec));
+                // An empty tuple records no elements.
+                .or_else(|| site.monomorph.map(|m| m.impl_type_args.clone()));
         }
         let Some(receiver) = site.receiver else {
             return recorded.map(<[TypeId]>::to_vec);

@@ -1,6 +1,7 @@
 //! The value trait resolution answers questions about. An id is a plain index,
 //! so a test writes the program it needs rather than compiling source.
 
+use std::cell::Cell;
 use std::cmp::Ordering;
 use std::ops::Range;
 
@@ -652,12 +653,15 @@ impl SolverType {
 
     /// One past the highest [`PackStep::Open`] in `self`.
     fn opens(&self) -> u32 {
-        let opens_past = |past: u32| {
-            self.mentions(&|p| matches!(p, Self::Element(_, PackStep::Open(at)) if *at >= past))
-        };
-        (0..)
-            .find(|&past| !opens_past(past))
-            .expect("fewer than 2^32 elements are open")
+        let past = Cell::new(0);
+        // Answering `false` throughout reads every element.
+        let _ = self.mentions(&|p| {
+            if let Self::Element(_, PackStep::Open(at)) = p {
+                past.set(past.get().max(at + 1));
+            }
+            false
+        });
+        past.get()
     }
 
     /// The pack at `index` mapped through `elem`, which writes the element the
@@ -706,12 +710,10 @@ impl SolverType {
     }
 
     /// What a bound on a pack asks of `self`, an element of the run the pack
-    /// took: of a pack spread there, any one element of it, as a walk no body
-    /// makes binds it.
+    /// took: of a pack spread there, any one element of it.
     #[must_use]
     pub fn any_step(&self) -> Self {
-        self.at_step(PackStep::Walk(u32::MAX))
-            .unwrap_or_else(|| self.clone())
+        self.at_step(PackStep::Any).unwrap_or_else(|| self.clone())
     }
 
     /// `self` with each parameter and pack moved to the position `at` gives

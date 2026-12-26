@@ -4263,16 +4263,8 @@ impl<'a> Reify<'a> {
 
         let walked = self.reported_walk(iterable.type_id, ctx.pack_walks);
         let by_ref = walked.by_ref;
-        let bound_type = (self.tysys.type_table.borrow_mut()).walk_binding(&walked);
         // Expansion supplies the index literal per unrolled element.
-        let binding_type = if is_enumerate {
-            self.tysys
-                .type_table
-                .borrow_mut()
-                .make_tuple(vec![TypeTable::I32, bound_type])
-        } else {
-            bound_type
-        };
+        let binding_type = (self.tysys.type_table.borrow_mut()).walk_binding(&walked, is_enumerate);
 
         if for_of.binding.as_name().is_none()
             && !matches!(
@@ -4312,7 +4304,7 @@ impl<'a> Reify<'a> {
                 by_ref,
                 is_enumerate,
                 walk: ctx.pack_walks,
-                moves: !by_ref && self.is_affine_type(bound_type),
+                moves: !by_ref && self.is_affine_type(walked.element),
             },
             span,
         )
@@ -4341,14 +4333,8 @@ impl<'a> Reify<'a> {
         let unique_id = ctx.fresh_serial();
 
         let elem_type = self.reported_walk(iterable.type_id, ctx.pack_walks).element;
-        let binding_type = if is_enumerate {
-            self.tysys
-                .type_table
-                .borrow_mut()
-                .make_tuple(vec![TypeTable::I32, elem_type])
-        } else {
-            elem_type
-        };
+        let binding_type =
+            (self.tysys.type_table.borrow_mut()).step_binding(is_enumerate, elem_type);
 
         let ctx = &mut ctx.enter_scope();
         let (binding_name, binding_local, destructure) =

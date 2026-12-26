@@ -2108,7 +2108,7 @@ impl TypeSystem {
     /// tuples. A non-tuple argument is a pack of one.
     pub(super) fn bound_subjects(&self, each_element: bool, type_arg: TypeId) -> Vec<TypeId> {
         if each_element {
-            self.type_table.borrow().elem_types_or_self(type_arg)
+            self.type_table.borrow_mut().elements_alone(type_arg)
         } else {
             vec![type_arg]
         }

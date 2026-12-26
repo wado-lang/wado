@@ -247,6 +247,8 @@ pub enum PackStep {
     /// substituted in, numbered apart from every other then open: what the
     /// building brings in cannot be captured.
     Open(u32),
+    /// Nothing: any one element, which a bound on the pack is asked of.
+    Any,
 }
 
 /// A generic associated type's own parameter: the trait declaring the

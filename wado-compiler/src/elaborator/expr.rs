@@ -5035,7 +5035,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(walked) = self.one_typed_walk(walked, comp.span) else {
             return TypeTable::ERROR;
         };
-        let binding_type = self.for_of_binding_type(is_enumerate, walked.element);
+        let binding_type =
+            (self.tysys.type_table.borrow_mut()).step_binding(is_enumerate, walked.element);
 
         let mut scope = ctx.enter_scope();
         self.check_pack_binding(&comp.binding, binding_type, comp.span);

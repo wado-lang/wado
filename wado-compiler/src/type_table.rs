@@ -2507,7 +2507,7 @@ impl TypeTable {
             } => Some(self.pack_id(*pack).walk_slot(*walk)),
             // A mapped pack binds its own element.
             ResolvedType::PackElement {
-                step: PackStep::Mapped(_) | PackStep::Open(_),
+                step: PackStep::Mapped(_) | PackStep::Open(_) | PackStep::Any,
                 ..
             } => None,
             _ => self.type_param_id(id),
@@ -3929,14 +3929,25 @@ impl TypeTable {
         }))
     }
 
-    /// What a `for-of` binds at each step of `walked`: the element, or a `&` of
-    /// it off a tuple walked through one.
-    pub fn walk_binding(&mut self, walked: &PackWalk) -> TypeId {
-        if walked.by_ref {
+    /// What a walk binds per element: `element`, or `[i32, element]` under
+    /// `.enumerate()`.
+    pub fn step_binding(&mut self, is_enumerate: bool, element: TypeId) -> TypeId {
+        if is_enumerate {
+            self.make_tuple(vec![Self::I32, element])
+        } else {
+            element
+        }
+    }
+
+    /// What a `for-of` binds at each step of `walked`, as [`Self::step_binding`]
+    /// says of the element, or of a `&` of it off a tuple walked through one.
+    pub fn walk_binding(&mut self, walked: &PackWalk, is_enumerate: bool) -> TypeId {
+        let bound = if walked.by_ref {
             self.make_ref(walked.element)
         } else {
             walked.element
-        }
+        };
+        self.step_binding(is_enumerate, bound)
     }
 
     /// Whether `ty` with some type for `bound` is `held`, `step` taking that
@@ -3991,6 +4002,19 @@ impl TypeTable {
     pub fn pack_step_type(&mut self, pack: TypeId, walk: u32) -> TypeId {
         let step = self.make_pack_element(pack, PackStep::Walk(walk));
         self.at_step(pack, step)
+    }
+
+    /// The elements of `run`, a tuple or one type alone, each a type of its own:
+    /// of a pack spread there, any one element of it.
+    pub fn elements_alone(&mut self, run: TypeId) -> Vec<TypeId> {
+        let mut elems = self.elem_types_or_self(run);
+        for elem in &mut elems {
+            if self.is_pack_like(*elem) {
+                let step = self.make_pack_element(*elem, PackStep::Any);
+                *elem = self.at_step(*elem, step);
+            }
+        }
+        elems
     }
 
     /// The tuple holding one element of each of `elements`, a template's
@@ -4070,6 +4094,12 @@ impl TypeTable {
         PackStep::Mapped(self.mappings_of(pack, elem))
     }
 
+    /// The element of `pack` that [`Self::mapping_step`] binds in `elem`.
+    fn mapped_element(&mut self, pack: TypeId, elem: TypeId) -> TypeId {
+        let step = self.mapping_step(pack, elem);
+        self.make_pack_element(pack, step)
+    }
+
     /// Whether `elem`, the type `pack` is mapped through, mentions the element
     /// the mapping binds.
     fn varies_by_step(&self, pack: TypeId, elem: TypeId) -> bool {
@@ -4090,8 +4120,7 @@ impl TypeTable {
         let Some(elem) = self.mapped_elem(pack) else {
             return step;
         };
-        let bound = self.mapping_step(pack, elem);
-        let bound = self.make_pack_element(pack, bound);
+        let bound = self.mapped_element(pack, elem);
         self.replace_subterms(elem, &[(bound, step)].into_iter().collect())
     }
 
@@ -4112,8 +4141,7 @@ impl TypeTable {
     /// `pack`'s run mapped through `elem`, where `step` stands for the element
     /// the mapping binds.
     fn map_pack_binding(&mut self, pack: TypeId, step: TypeId, elem: TypeId) -> TypeId {
-        let bound = self.mapping_step(pack, elem);
-        let bound = self.make_pack_element(pack, bound);
+        let bound = self.mapped_element(pack, elem);
         let elem = self.replace_subterms(elem, &[(step, bound)].into_iter().collect());
         if elem == bound {
             return self.plain_pack(pack);
@@ -5055,8 +5083,7 @@ impl TypeTable {
         let Some(elem) = self.mapped_elem(pack) else {
             return step;
         };
-        let bound = self.mapping_step(pack, elem);
-        let bound = self.make_pack_element(pack, bound);
+        let bound = self.mapped_element(pack, elem);
         let binding = |this: &mut Self, element: TypeId| {
             let mut subterms = leaves.subterms.clone();
             subterms.insert(bound, element);
@@ -6795,14 +6822,14 @@ impl TypeTable {
             ResolvedType::Unknown | ResolvedType::Error => {
                 FqTypeName::unresolved(&self.mangle_type_name(id))
             }
-            &ResolvedType::PackElement { pack, step } => match self.get(pack) {
-                ResolvedType::PackVar { var, .. } => FqTypeName::infer(*var),
-                _ => {
-                    let pack = self.pack_id(pack);
-                    let name = pack_element_key(self.param_name(pack), step);
-                    FqTypeName::binder_of(&self.defs, pack.owner, &name)
+            &ResolvedType::PackElement { pack, step } => {
+                if let ResolvedType::PackVar { var, .. } = self.get(pack) {
+                    return FqTypeName::infer(*var);
                 }
-            },
+                let pack = self.pack_id(pack);
+                let name = pack_element_key(self.param_name(pack), step);
+                FqTypeName::binder_of(&self.defs, pack.owner, &name)
+            }
         }
     }
 
@@ -6895,7 +6922,7 @@ impl TypeTable {
                 TypeNameInfo::Named(type_pack_name(&var.to_string()))
             }
             // One parameter list cannot name a pack and a parameter alike, so
-            // the bare name is unique to the element of the outermost walk.
+            // the bare name is the element of the outermost walk alone.
             &ResolvedType::PackElement { pack, step } => {
                 TypeNameInfo::Named(match self.get(pack) {
                     ResolvedType::PackVar { var, .. } => pack_element_key(&var.to_string(), step),
@@ -7017,8 +7044,8 @@ impl TypeTable {
         &self.impl_target(def).trait_args
     }
 
-    /// Impl block `def`'s target head at `head_args`; `None` where the target
-    /// is no generic head of that arity.
+    /// Impl block `def`'s target head at `head_args`, a tuple's its elements;
+    /// `None` where the target is no generic head of that arity.
     pub fn impl_target_at(&mut self, def: DefId, head_args: &[TypeId]) -> Option<TypeId> {
         match self.get(self.impl_target(def).whole) {
             ResolvedType::Struct {
@@ -7036,9 +7063,7 @@ impl TypeTable {
                 let head = *head;
                 Some(self.make_generic_instance(head, head_args.to_vec()))
             }
-            ResolvedType::Tuple(elems) if elems.len() == head_args.len() => {
-                Some(self.make_tuple(head_args.to_vec()))
-            }
+            ResolvedType::Tuple(_) => Some(self.make_tuple(head_args.to_vec())),
             _ => None,
         }
     }
@@ -7094,6 +7119,12 @@ impl TypeTable {
             self.get(self.impl_target_whole(def)),
             ResolvedType::AssocTypeProjection { .. }
         )
+    }
+
+    /// Whether impl block `def` targets a tuple, past any reference.
+    pub fn impl_targets_tuple(&self, def: DefId) -> bool {
+        let target = self.peel_spelled_refs(self.impl_target_whole(def));
+        matches!(self.get(target), ResolvedType::Tuple(_))
     }
 
     /// The declaration impl block `def` targets, past any reference.
@@ -7216,10 +7247,16 @@ impl TypeTable {
     /// targets share one `&` head, so their referents' heads must agree too.
     pub fn impl_instance_positions(&self, def: DefId, instance: TypeId) -> Option<Vec<TypeId>> {
         let target = self.impl_target(def);
+        // A binder takes what stands at it whole.
+        if self.type_param_id(target.whole).is_some() {
+            return Some(vec![instance]);
+        }
         if let ResolvedType::Ref(written) | ResolvedType::MutRef(written) = self.get(target.whole)
             && let ResolvedType::Ref(asked) | ResolvedType::MutRef(asked) = self.get(instance)
-            && self.type_param_id(*written).is_none()
         {
+            if self.type_param_id(*written).is_some() {
+                return Some(vec![*asked]);
+            }
             let head = self.impl_receiver_key(*written);
             let mut link = self.peel_spelled_refs(*asked);
             while self.impl_receiver_key(link) != head {

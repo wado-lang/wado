@@ -383,7 +383,9 @@ pub fn type_pack_name(name: &str) -> String {
 /// marked past the first binder so nested walks' elements read apart.
 pub fn pack_element_name(pack: &str, step: PackStep) -> String {
     match step {
-        PackStep::Walk(0) | PackStep::Mapped(0) | PackStep::Open(0) => pack.to_string(),
+        PackStep::Walk(0) | PackStep::Mapped(0) | PackStep::Open(0) | PackStep::Any => {
+            pack.to_string()
+        }
         PackStep::Walk(at) | PackStep::Mapped(at) | PackStep::Open(at) => format!("{pack}@{at}"),
     }
 }
@@ -395,6 +397,7 @@ pub fn pack_element_key(pack: &str, step: PackStep) -> String {
         PackStep::Walk(_) => pack_element_name(pack, step),
         PackStep::Mapped(at) => format!("{pack}@mapped{at}"),
         PackStep::Open(at) => format!("{pack}@open{at}"),
+        PackStep::Any => format!("{pack}@any"),
     }
 }
 

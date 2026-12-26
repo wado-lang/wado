@@ -2619,7 +2619,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         if let Some(element) = unwalked {
             self.record_desugar(for_of.id, DesugarKind::ForOfNever);
-            let binding_type = self.for_of_binding_type(is_enumerate, element);
+            let binding_type =
+                (self.tysys.type_table.borrow_mut()).step_binding(is_enumerate, element);
             let mut scope = ctx.enter_scope();
             self.resolve_let_pattern(
                 &for_of.binding,
@@ -2774,19 +2775,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// What a for-of binds per element: the element, or `[i32, element]` under
-    /// `.enumerate()`.
-    pub(super) fn for_of_binding_type(&self, is_enumerate: bool, element: TypeId) -> TypeId {
-        if is_enumerate {
-            self.tysys
-                .type_table
-                .borrow_mut()
-                .make_tuple(vec![TypeTable::I32, element])
-        } else {
-            element
-        }
-    }
-
     /// Create a deferred `VariadicForOf` TIR node for `for let v of iterable`
     /// where `iterable` has a tuple type containing `TypePack` elements.
     ///
@@ -2813,8 +2801,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return;
         };
         // Expansion supplies the index literal per unrolled element.
-        let bound = (self.tysys.type_table.borrow_mut()).walk_binding(&walked);
-        let binding_type = self.for_of_binding_type(is_enumerate, bound);
+        let binding_type = (self.tysys.type_table.borrow_mut()).walk_binding(&walked, is_enumerate);
 
         if !self.check_pack_binding(&for_of.binding, binding_type, for_of.span) {
             return;
@@ -2955,7 +2942,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `DesugarKind::ForOfTuple` tag and per-element overlays. This walk
             // binds the loop variable(s) into `ctx` and walks the body so every
             // element's facts are captured.
-            let binding_type = self.for_of_binding_type(is_enumerate, bind_elem_type);
+            let binding_type =
+                (self.tysys.type_table.borrow_mut()).step_binding(is_enumerate, bind_elem_type);
             self.resolve_let_pattern(
                 &for_of.binding,
                 binding_type,

@@ -1513,13 +1513,18 @@ impl Monomorphizer {
         if let TirExprKind::Call { func, .. } = &mut expr.kind
             && let Some(recorded) = func.monomorph_info.as_mut()
         {
-            for arg in recorded
-                .impl_type_args
-                .iter_mut()
-                .chain(&mut recorded.method_type_args)
-            {
-                *arg = self.substitute_type(*arg, substitution, type_table);
-            }
+            // A block on a tuple is given its elements, which a pack splices
+            // into. Any other is given types, a pack alone the whole tuple.
+            let splices = (func.template.as_ref())
+                .and_then(TemplateId::block)
+                .is_some_and(|block| type_table.impl_targets_tuple(block));
+            recorded.impl_type_args = if splices {
+                self.substitute_type_run(&recorded.impl_type_args, substitution, type_table)
+            } else {
+                self.substitute_types(&recorded.impl_type_args, substitution, type_table)
+            };
+            recorded.method_type_args =
+                self.substitute_types(&recorded.method_type_args, substitution, type_table);
         }
 
         let (returns, span) = (expr.type_id, expr.span);
@@ -1600,7 +1605,7 @@ impl Monomorphizer {
                             .iter()
                             .map(|&tid| type_table.fq_type_name(tid))
                             .collect();
-                        if impl_names.is_empty() && method_names.is_empty() {
+                        if call_func.monomorph_info.is_none() && impl_names.is_empty() {
                             info.clone()
                         } else {
                             info.with_type_args(&impl_names, &method_names)
@@ -3358,11 +3363,7 @@ impl Monomorphizer {
                 TypeTable::I32,
                 span,
             );
-            let bind_type = if is_enumerate {
-                type_table.make_tuple(vec![TypeTable::I32, elem_bind_type])
-            } else {
-                elem_bind_type
-            };
+            let bind_type = type_table.step_binding(is_enumerate, elem_bind_type);
             locals.push(TirLocal {
                 name: b_name.to_string(),
                 type_id: bind_type,
