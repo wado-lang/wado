@@ -96,17 +96,21 @@ beside the roadmap and holds no item up.
      query and key norm weights, or query lengths. A `seqlens_k` computed at
      run time, as from a mask's values, bounds each row's keys, which matches
      onnxruntime for a mask padded on the right; a mask with a zero before a
-     one is held to nothing.
+     one is held to nothing. The new rows go after the whole past in every
+     entry, so a batch of unequal lengths that goes on from a cache computes
+     wrong values.
    - `MatMulNBits`, without `g_idx`, a prepacked weight, or zero points in the
      input's float.
    - `MatMulNBitsMlp`, `MatMulNBitsQkv` and their forms with adapters, only
      through `silu`, and without a flattened list of scales. The
      documentation states no default for the `epsilon` of `MatMulNBitsQkv`,
      `MatMulNBitsQLoRAMlp` or `MatMulNBitsQLoRAQkv`, so a node of theirs that
-     normalizes gives it.
+     normalizes gives it. Nor does it for the `block_size` and the
+     `lora_block_size` of the forms with adapters, `MatMulNBitsQLoRA` among
+     them, which a node gives too.
    - `MultiHeadLatentAttention`, without a buffer the past and the present
-     share, or a `scale` of 0. Its `seqlens_k` is read as
-     `GroupQueryAttention`'s is.
+     share, a `scale` of 0, or lengths the build knows that part from the
+     total.
    - `MoEGroupRouter`, only with every attribute of its routing given, whose
      defaults the documentation does not state.
    - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and

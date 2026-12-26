@@ -1000,3 +1000,85 @@ impl OperatorCase for LatentAttentionPastPresentCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use LatentAttentionPastPaddedGraph from "../LatentAttentionPastPadded.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionPastPaddedCase {
+}
+
+impl OperatorCase for LatentAttentionPastPaddedCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionPastPadded.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionPastPaddedGraph::Model::new(LatentAttentionPastPaddedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(LatentAttentionPastPaddedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionPastPaddedGraph::Params::embedded(cpu);
+        let output = LatentAttentionPastPaddedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionPastPaddedPresentGraph from "../LatentAttentionPastPaddedPresent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionPastPaddedPresentCase {
+}
+
+impl OperatorCase for LatentAttentionPastPaddedPresentCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionPastPaddedPresent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionPastPaddedPresentGraph::Model::new(
+            LatentAttentionPastPaddedPresentGraph::Params::embedded(backend),
+        );
+        return Computed::floats(LatentAttentionPastPaddedPresentGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionPastPaddedPresentGraph::Params::embedded(cpu);
+        let output = LatentAttentionPastPaddedPresentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

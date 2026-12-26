@@ -271,27 +271,43 @@ internal fn latent_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     let past = if node.has_operand(2) {
         node.inputs[2];
     } else {
-        body.binary(_::Expand, &body.constant(0.0), &body.joined([
+        body.binary(_::Expand, &body.binary(_::CastLike, &body.constant(0.0), &rows), &body.joined([
             body.extents(&query, 0, Option::Some(1)),
             body.ints([1, 0, width]),
         ]));
     };
+    let mut inputs = [
+        query,
+        rows,
+        rows,
+        past,
+        past,
+        decomposed.required(3)?,
+        decomposed.required(4)?,
+    ] as List<String>;
+    // Known lengths are held to the total, which every entry then fills.
+    let ragged = decomposed.known[3] matches { null };
+    if ragged {
+        decomposed.ranked(3, 1)?;
+        decomposed.fitted([3, 0], [0, 0], _::Equal)?;
+        if node.has_operand(2) {
+            decomposed.ranked(2, 4)?;
+        }
+        let own = OwnRows::of(body, &rows, &past, &node.inputs[3]);
+        inputs[5] = own.whole_lengths(body);
+        inputs.extend(&["", "", "", own.bias(body, &rows)]);
+        if node.has_output(1) {
+            body.output_to(_::Identity, [own.present(body, &rows, &past)], node.outputs[1]);
+        }
+    }
     let attended = `${body.prefix}/Attended`;
     // The kernel's call spells the positions by the cache it writes, so the body
     // names one whether the node does or not.
-    let present = if node.has_output(1) { node.outputs[1] } else { `${body.prefix}/Present` };
+    let present = if node.has_output(1) && !ragged { node.outputs[1] } else { `${body.prefix}/Present` };
     body.nodes.push(Node {
         op: _::ComMicrosoftGroupQueryAttention,
         outputs: [attended, present],
-        inputs: [
-            query,
-            rows,
-            rows,
-            past,
-            past,
-            decomposed.required(3)?,
-            decomposed.required(4)?,
-        ],
+        inputs,
         attrs: [
             int_holder("num_heads", count),
             int_holder("kv_num_heads", 1),
@@ -316,6 +332,78 @@ internal fn latent_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     ]);
     body.output(y, &node);
     return Result::Ok(());
+}
+
+/// Where the rows of each batch entry of a cache lie, whose length the run
+/// computes: "the new rows in 'key' are written at rows [seqlens_k + 1 -
+/// sequence_length, seqlens_k + 1) of each batch entry", and a first prompt's
+/// "from row 0". A `GroupQueryAttention` appends them after the whole past
+/// instead. A latent row carries its rotation, so an entry's result is the same
+/// in either order once the rows that are not its own are hidden.
+struct OwnRows {
+    /// How many rows of the past an entry keeps, `[batch, 1]`.
+    first: String,
+    /// How many rows it fills, `[batch, 1]`.
+    until: String,
+    /// The length of the past, and of the past and the new rows, lists of one.
+    held: String,
+    total: String,
+    /// Each position up to the total.
+    places: String,
+}
+
+impl OwnRows {
+    fn of(body: &mut FunctionBody, rows: &String, past: &String, lengths: &String) -> OwnRows {
+        let sequence = body.extents(rows, 1, Option::Some(2));
+        let held = body.extents(past, 2, Option::Some(3));
+        let total = body.binary(_::Add, &held, &sequence);
+        let last = body.binary(_::Unsqueeze, &body.cast_to(*lengths, ElementKind::I64), &body.ints([1]));
+        let until = body.binary(_::Add, &last, &body.whole(1));
+        let zero = body.whole(0);
+        let before = body.binary(_::Sub, &until, &sequence);
+        let first = body.node(_::Where, [body.binary(_::Less, &before, &zero), zero, before], []);
+        let places = body.counted_to(0, &total);
+        return OwnRows { first, until, held, total, places };
+    }
+
+    /// The lengths under which a `GroupQueryAttention` hides no row.
+    fn whole_lengths(&self, body: &mut FunctionBody) -> String {
+        let last = body.cast_to(body.binary(_::Sub, &self.total, &body.whole(1)), ElementKind::I32);
+        return body.binary(_::Expand, &last, &body.extents(&self.first, 0, Option::Some(1)));
+    }
+
+    /// The bias that hides from an entry each row, of the past and the new ones
+    /// after it, that is not its own.
+    fn bias(&self, body: &mut FunctionBody, rows: &String) -> String {
+        let is_past = body.binary(_::Less, &self.places, &self.held);
+        let moved = body.binary(_::Add, &body.binary(_::Sub, &self.places, &self.held), &self.first);
+        let owned = body.node(_::Where, [
+            is_past,
+            body.binary(_::Less, &self.places, &self.first),
+            body.binary(_::Less, &moved, &self.until),
+        ], []);
+        let bias = body.node(_::Where, [
+            owned,
+            body.constant(0.0),
+            body.constant(-f32::INFINITY),
+        ], []);
+        return body.binary(_::Unsqueeze, &body.binary(_::CastLike, &bias, rows), &body.ints([1, 2]));
+    }
+
+    /// The cache with the new `rows` after each entry's own. The documentation
+    /// leaves the rows an entry does not fill open, and each is the newest here.
+    fn present(&self, body: &mut FunctionBody, rows: &String, past: &String) -> String {
+        let one = body.ints([1]);
+        let joined = body.node(_::Concat, [body.binary(_::Squeeze, past, &one), *rows], [int_holder("axis", 1)]);
+        let moved = body.binary(_::Add, &body.binary(_::Sub, &self.places, &self.first), &self.held);
+        let from = body.node(_::Where, [
+            body.binary(_::Less, &self.places, &self.first),
+            self.places,
+            body.held_within(&moved, &self.total),
+        ], []);
+        let entries = body.positions_along(rows, 0, 2);
+        return body.binary(_::Unsqueeze, &body.gathered_at(&joined, [entries, from], []), &one);
+    }
 }
 
 /// The attention of `given` after the keys and the values of a cache, where the

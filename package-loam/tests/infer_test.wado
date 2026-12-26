@@ -369,6 +369,15 @@ test "a GroupQueryAttention that names no present stops the build" {
     assert y_axes(source).unwrap_err() == "Y = com.microsoft.GroupQueryAttention: neither present output is named, and the kernel's call spells their positions";
 }
 
+test "a GroupQueryAttention hands on no scores" {
+    let scored = refused(
+        `g (float[1, 1, 8] Q, float[1, 1, 3, 8] P, int32[1] L, int32 T) => (float[1, 1, 8] Y) {
+        Y, PK, PV, S = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, Q, Q, P, P, L, T)
+    }`,
+    );
+    assert scored == "Y = com.microsoft.GroupQueryAttention: the scores it attends by, its fourth output, are not supported", scored;
+}
+
 test "a GroupQueryAttention may stop at its first present" {
     let source = `g (float[1, 1, 8] Q, float[1, 1, 8] K, float[1, 1, 8] V, float[1, 1, 3, 8] PK, float[1, 1, 3, 8] PV)
         => (float[1, 1, 4, 8] Y) {
@@ -3168,4 +3177,15 @@ test "a MultiHeadLatentAttention refuses channels past its rows" {
     assert past == "Y = com.microsoft.MultiHeadLatentAttention: channels 2 to 5 are not in a row of 4", past;
     let zero = latent("v_head_size = 3, v_offset = 1, scale = 0.0");
     assert zero == "Y = com.microsoft.MultiHeadLatentAttention: scale is 0, which a GroupQueryAttention reads as its default", zero;
+}
+
+test "a MultiHeadLatentAttention takes a batch and a cache only the run knows" {
+    let source = `g (float[B, S, 8] Q, float[B, S, 4] K, float[B, 1, P, 4] C, int32[B] L) => (float[?, ?, ?] Y, float[?, ?, ?, ?] N) {
+        Fed = Shape <start = 1, end = 2> (K)
+        Held = Shape <start = 2, end = 3> (C)
+        T = Add(Fed, Held)
+        Y, N = com.microsoft.MultiHeadLatentAttention <num_heads = 2, v_head_size = 3, v_offset = 1, scale = 0.5> (Q, K, C, L, T)
+    }`;
+    let axes = y_axes(source);
+    assert axes matches { Ok(a) && a.starts_with("B=B,S=S,") && a.ends_with("=6") }, `${axes:?}`;
 }

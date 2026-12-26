@@ -2837,9 +2837,8 @@ fn attention_call(
     let shapes = &checked.shapes;
     let given = AttentionOperands::of(&operation.operands);
     let [query, key, value] = [given.query, given.key, given.value];
-    let output = operation.results[0];
     let present_tensor = named_present(operation).unwrap();
-    let element = checked.elements[output];
+    let element = checked.elements[present_tensor];
     let q = shapes[query];
     let present = shapes[present_tensor];
     let [batch, sequence] = [q.axes[0].name, q.axes[1].name];
