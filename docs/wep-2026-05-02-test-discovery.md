@@ -111,7 +111,8 @@ conditions:
 
 - The importer is itself compiled, or reached from a file that is. Of files that
   only import each other, one is compiled.
-- The importer is in the same package.
+- The importer is in the same package. A file declared as a single-file
+  dependency is a package of its own.
 - The importer is not a `#![TODO]` module, whose expected failure would hide an
   error in what it imports.
 - The file names no world by `export(World::name)`, which only its own compile
