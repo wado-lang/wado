@@ -2989,6 +2989,61 @@ test "an RMSNormRotary takes numerics only the run knows" {
     assert axes.ends_with("=12"), axes;
 }
 
+test "an n-gram hash refuses tables and histories that do not fit" {
+    let hashed = |attrs: String, table: i32, past: String| refused(
+        `g (int64[2, 5] I, int64[3] M, int64[${table}] V, int64[${past}] P) => (int64[?, ?, ?] Y) { Y = com.microsoft.NGramHashMapping <pad_id = 0, ${attrs}> (I, M, V, P) }`,
+    );
+    let order = hashed("max_ngram_size = 1, n_head_per_ngram = 2", 4, "2, 2");
+    assert order == "Y = com.microsoft.NGramHashMapping: max_ngram_size 1 is not at least 2", order;
+    let heads = hashed("max_ngram_size = 3, n_head_per_ngram = 0", 4, "2, 2");
+    assert heads == "Y = com.microsoft.NGramHashMapping: n_head_per_ngram 0 is not positive", heads;
+    let table = hashed("max_ngram_size = 3, n_head_per_ngram = 2", 3, "2, 2");
+    assert table == "Y = com.microsoft.NGramHashMapping: axis 0 of V must be 4, and it is not", table;
+    let past = hashed("max_ngram_size = 3, n_head_per_ngram = 2", 4, "2, 3");
+    assert past == "Y = com.microsoft.NGramHashMapping: axis 1 of P must be 2, and it is not", past;
+    let batch = hashed("max_ngram_size = 3, n_head_per_ngram = 2", 4, "1, 2");
+    assert batch == "Y = com.microsoft.NGramHashMapping: axis 0 of P must be axis 0 of I, and it is not", batch;
+}
+
+test "a packed n-gram hash refuses states and segments it cannot follow" {
+    let packed = |attrs: String, given: String| refused(
+        `g (int64[8] I, int64[3] M, int64[4] V, int32[4] C, int32[3, 2] Q) => (int64[?, ?] Y) { Y = com.microsoft.VarlenNGramHashMapping <max_ngram_size = 3, n_head_per_ngram = 2, pad_id = 0${attrs}> (I, M, V, C${given}) }`,
+    );
+    let captured = packed(", state_update_capacity = 2", "");
+    assert captured == "Y = com.microsoft.VarlenNGramHashMapping: captures the states after a prefix, which is not compiled", captured;
+    let segments = packed("", `, "", "", "", "", Q`);
+    assert segments == "Y = com.microsoft.VarlenNGramHashMapping: is given no segment_ids to follow past_segment_ids", segments;
+}
+
+test "a hash of integers gives an int32 of integers" {
+    let hashed = |element: String, attrs: String| refused(
+        `g (${element}[2] X) => (int32[2] Y) { Y = com.microsoft.MurmurHash3 ${attrs} (X) }`,
+    );
+    let unsigned = hashed("int32", "");
+    assert unsigned == "Y = com.microsoft.MurmurHash3: positive asks for a uint32, which is not compiled", unsigned;
+    let float = hashed("float", "<positive = 0>");
+    assert float == "Y = com.microsoft.MurmurHash3: hashes f32, and Loam hashes int32 and int64", float;
+}
+
+test "an operator over a layout of cublasLt keeps it" {
+    let laid = refused(
+        "g (float[2, 3] X, float S) => (int8[2, 3] Y) { Y = com.microsoft.QuantizeWithOrder <order_input = 1, order_output = 2> (X, S) }",
+    );
+    assert laid == "Y = com.microsoft.QuantizeWithOrder: lays out order_input 1 as order_output 2, which is not compiled", laid;
+    let normalized = refused(
+        "g (int8[2, 3] X, float S, float[3] G, float T) => (int8[2, 3] Y) { Y = com.microsoft.QOrderedLayerNormalization <axis = -1, epsilon = 0.1, order_X = 0> (X, S, G, \"\", T) }",
+    );
+    assert normalized == "Y = com.microsoft.QOrderedLayerNormalization: order_X is 0, and Loam normalizes rows, 1", normalized;
+}
+
+test "RestorePadding has as many places as tokens" {
+    let restored = |tokens: i32| infer(read(
+        `g (float[${tokens}, 3] X, int32[2, 4] F) => (float[?, ?, ?] Y) { Y = com.microsoft.RestorePadding (X, F) }`,
+    ).unwrap());
+    assert restored(8) matches { Ok(_) };
+    assert restored(9) matches { Err(_) };
+}
+
 test "an operand read along its last axis is no scalar" {
     let mix = refused(
         "g (float X, float[6] S, float[6, 2] D, float[2, 6] U, float[6, 2] I) => (float[?] Y) { Y, G = com.microsoft.HyperConnectionLowRankMix <num_branches = 2, epsilon = 0.1, gate_div = 1.0, gate_mul = 1.0, reduction_scale = 1.0, silu_alpha = 1.0> (X, S, D, U, I) }",

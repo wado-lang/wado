@@ -131,6 +131,15 @@ beside the roadmap and holds no item up.
      `flatten_batch` makes one sequence: the documentation does not say how it
      counts on.
 
+   - `MurmurHash3`, only of int32 and int64 into int32: its default output is a
+     uint32.
+   - `VarlenNGramHashMapping`, without the states `capture_count` asks for.
+   - `QuantizeWithOrder`, `DequantizeWithOrder` and `QOrderedGelu`, only where
+     the output keeps the input's layout, and `QOrderedLayerNormalization`, only
+     over rows. `QOrderedMatMul` is not lowered: its documentation does not say
+     which shape a `B` in `ORDER_COL` has, and onnxruntime computes it on CUDA
+     alone.
+
    `NhwcConv` reads its channels last, by its name. Its documentation is
    `Conv`'s, which has them second, and no oracle here runs it.
 
