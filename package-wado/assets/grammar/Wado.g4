@@ -451,7 +451,7 @@ assocArg
     ;
 
 fnType
-    : 'fn' 'mut'? '(' (typeRef (',' typeRef)* ','?)? ')' returnType? withClause?
+    : 'fn' '(' (typeRef (',' typeRef)* ','?)? ')' returnType? withClause?
     ;
 
 typeRef

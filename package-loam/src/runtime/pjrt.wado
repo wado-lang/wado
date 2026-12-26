@@ -261,7 +261,7 @@ impl PjrtBackend {
     }
 
     /// The executable of `recorded`, compiled once for its `key`.
-    fn compiled_once(&mut self, key: String, recorded: fn() -> Recorded) -> i32 with PjrtHost {
+    fn compiled_once(&mut self, key: String, recorded: &fn() -> Recorded) -> i32 with PjrtHost {
         if let Some(at) = self.helpers.get(key) {
             return at;
         }
@@ -483,10 +483,10 @@ impl Backend for PjrtBackend {
 
     fn kept_weights<Er>(
         &mut self,
-        record: fn(&mut Recorder) -> Recorded with _,
+        record: &fn(&mut Recorder) -> Recorded with _,
         first: i32,
         count: i32,
-        load: fn(i32) -> Result<HostWeight, Er> with _,
+        load: &fn(i32) -> Result<HostWeight, Er> with _,
     ) -> Result<List<Any<PjrtBackend>>, Er> with (_, PjrtHost) {
         let mut kept: List<Any<PjrtBackend>> = [];
         for let at of 0..<count {
@@ -511,10 +511,21 @@ impl Backend for PjrtBackend {
     ) -> List<Any<PjrtBackend>> with PjrtHost {
         self.runs += 1;
         if self.topology matches { Some(_) } {
-            return program.returned.into_iter().map(|r| uploaded_any(self, &zeros_on_host(r.kind, r.extents))).collect();
+            let mut zeros: List<Any<PjrtBackend>> = [];
+            for let r of program.returned {
+                zeros.push(uploaded_any(self, &zeros_on_host(r.kind, r.extents)));
+            }
+            return zeros;
         }
-        let slots: List<i32> = arguments.into_iter().chain(weights.into_iter()).map(|a| self.on_device(a)).collect();
-        let currents: List<i32> = slots.into_iter().map(|slot| self.current(slot)).collect();
+        let mut slots: List<i32> = [];
+        let mut currents: List<i32> = [];
+        for let a of arguments.into_iter().chain(weights.into_iter()) {
+            let slot = self.on_device(a);
+            slots.push(slot);
+        }
+        for let slot of slots {
+            currents.push(self.current(slot));
+        }
         let mut donated: List<[i32, i32]> = [];
         let mut kept: List<i64> = [];
         for let [parameter, result] of program.in_place {
@@ -526,7 +537,10 @@ impl Backend for PjrtBackend {
                 kept.push(parameter as i64);
             }
         }
-        let held: List<&Buffer> = currents.into_iter().map(|slot| &self.buffer_at(slot)).collect();
+        let mut held: List<&Buffer> = [];
+        for let slot of currents {
+            held.push(&self.buffer_at(slot));
+        }
         let results = done(self.executables[program.at].execute(held, kept));
         let mut values: List<Any<PjrtBackend>> = [];
         let mut result_slots: List<i32> = [];
@@ -551,7 +565,7 @@ impl Backend for PjrtBackend {
         if self.topology matches { Some(_) } {
             return shape_only(kind, extents);
         }
-        let at = self.compiled_once(`zeros ${kind:?} ${extents:?}`, || zeros_pass(kind, extents));
+        let at = self.compiled_once(`zeros ${kind:?} ${extents:?}`, &|| zeros_pass(kind, extents));
         let zeros = done(self.executables[at].execute([], [])).pop().unwrap();
         let on = self.device_buffer(self.stored(move zeros), extents, false);
         return returned_at(kind, on);
@@ -566,7 +580,7 @@ impl Backend for PjrtBackend {
             unreachable();
         };
         let kind = kind_of(pool);
-        let at = self.compiled_once(`slot ${kind:?} ${d.extents:?}`, || slot_pass(kind, d.extents));
+        let at = self.compiled_once(`slot ${kind:?} ${d.extents:?}`, &|| slot_pass(kind, d.extents));
         let held = self.slot_of(d);
         let mut one = d.extents;
         one[0] = 1;
@@ -782,8 +796,8 @@ impl Graph for PjrtBackend {
     fn conditional<Axes, T>(
         &mut self,
         pred: &Located<bool, Axes>,
-        then: fn() -> T with _,
-        otherwise: fn() -> T with _,
+        then: &mut fn() -> T with _,
+        otherwise: &mut fn() -> T with _,
     ) -> T with (_, PjrtHost) {
         return self.cpu.conditional(&self.on_cpu(pred), then, otherwise);
     }

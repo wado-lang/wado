@@ -21,9 +21,9 @@ use crate::tir::{
 };
 use crate::trait_solver::{
     ArgDefault, Asked, Asking, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
-    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound,
-    MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule,
-    Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, TypeList, Var, Verdict,
+    Declaration, Env, Fact, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberBound, MemberRead,
+    MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Program, RefRule, Said,
+    Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, TypeList, Var, Verdict,
     WrittenArgs, answering_link, args_at_members, bound_candidates, bound_candidates_at_any_args,
     candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
     impl_binding, instance_candidates, mark_rejected, member, members_refuted, names_unanswered,
@@ -62,11 +62,8 @@ enum DeclKey {
     /// The head of a template's hole held by `&`, the hole's type as its one
     /// argument. No type of the program lowers to it on its own.
     HoleByRef,
-    /// A function type's head; `fn mut` is a shape of its own, since a closure
-    /// that may write its captures is not the other.
-    FnShape {
-        is_mut: bool,
-    },
+    /// Every function type's head.
+    FnShape,
     /// One head for every effect a function type names that reached nothing.
     UndeclaredEffect,
     /// An effect parameter of the asking frame, by its binder: rigid, so it is
@@ -240,11 +237,7 @@ impl Lowering {
             param_slots: IndexMap::default(),
             unstated: IndexSet::default(),
         };
-        for key in [
-            DeclKey::FnShape { is_mut: false },
-            DeclKey::FnShape { is_mut: true },
-            DeclKey::UndeclaredEffect,
-        ] {
+        for key in [DeclKey::FnShape, DeclKey::UndeclaredEffect] {
             intern(&mut lowering.decls, key);
         }
         lowering
@@ -382,14 +375,12 @@ impl Lowering {
     /// its parameters, its return, then its effects as one tuple, so two
     /// signatures differing only in a `with` clause are two types, and no two
     /// arities collide.
-    fn fn_type(&self, is_mut: bool, mut signature: Vec<SolverType>, row: SolverType) -> SolverType {
+    fn fn_type(&self, mut signature: Vec<SolverType>, row: SolverType) -> SolverType {
         signature.push(row);
-        SolverType::Decl(self.fn_head(is_mut), signature.into())
-    }
-
-    fn fn_head(&self, is_mut: bool) -> TypeDeclId {
-        self.known_type(&DeclKey::FnShape { is_mut })
-            .expect("`Lowering::new` interns both function heads")
+        let head = self
+            .known_type(&DeclKey::FnShape)
+            .expect("`Lowering::new` interns the function head");
+        SolverType::Decl(head, signature.into())
     }
 
     /// A row of named effects as the solver spells it, each variable read as
@@ -423,16 +414,6 @@ impl Lowering {
         } else {
             SolverType::OpenRow(as_set(heads))
         }
-    }
-
-    /// The bound `F: fn(..)` states over `shape`: a plain function meets it,
-    /// and a mutating one too where the bound is `fn mut`.
-    fn fn_bound(&self, shape: SolverType, is_mut: bool) -> FnBound {
-        let mut admits = vec![self.fn_head(false)];
-        if is_mut {
-            admits.push(self.fn_head(true));
-        }
-        FnBound { shape, admits }
     }
 
     /// The methods `header`'s body declares.
@@ -506,12 +487,7 @@ impl Lowering {
             ),
             TypeHead::Unresolved(_) => return Err(Unsaid::Failed),
             TypeHead::Infer { .. } => return Err(Unsaid::Open),
-            TypeHead::Function {
-                is_mut,
-                signature,
-                effects,
-            } => self.fn_type(
-                *is_mut,
+            TypeHead::Function { signature, effects } => self.fn_type(
                 said(signature.iter().map(|ty| self.named_arg(table, ty, param)))?,
                 self.effect_row(table, effects),
             ),
@@ -824,7 +800,6 @@ impl Lowering {
             } => lower(*mapped),
             ResolvedType::PackElement { pack, .. } => lower(*pack),
             ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 effects,
@@ -839,7 +814,7 @@ impl Lowering {
                     Variables::Header { .. } => self.header_row(table, effects),
                     _ => self.effect_row(table, effects),
                 };
-                Ok(self.fn_type(*is_mut, signature, row))
+                Ok(self.fn_type(signature, row))
             }
             // `impl Inspect for !` is written in the prelude, so the receiver
             // side names the same shape.
@@ -1006,12 +981,7 @@ fn lower_header(
             index,
         });
         if let Some(signature) = id.and_then(|id| table.fn_bound(id)) {
-            let shape = lower(signature).ok()?;
-            let is_mut = matches!(
-                table.get(signature),
-                ResolvedType::Function { is_mut: true, .. }
-            );
-            def.fn_bound = Some(lowering.fn_bound(shape, is_mut));
+            def.fn_bound = Some(lower(signature).ok()?);
         }
         let declared = id.and_then(|id| table.param_declaration(id));
         for bound in declared.iter().flat_map(|declared| &declared.bounds) {
@@ -1106,8 +1076,7 @@ fn representative(
                 _ => None,
             }
         }
-        DeclKey::FnShape { is_mut } => Some(ResolvedType::Function {
-            is_mut: *is_mut,
+        DeclKey::FnShape => Some(ResolvedType::Function {
             params: Vec::new(),
             return_type: TypeTable::UNIT,
             effects: Vec::new(),
@@ -1291,7 +1260,7 @@ impl SolverBridge {
             let head = TypeDeclId(u32::try_from(index).expect("fewer than 2^32 declarations"));
             let copies = match self.lowering.decl_key(head) {
                 DeclKey::Builtin(name) => name != ARRAY_TYPE_NAME,
-                DeclKey::FnShape { .. } => true,
+                DeclKey::FnShape => true,
                 DeclKey::Def(_)
                 | DeclKey::AnonymousStruct
                 | DeclKey::TemplateShape
@@ -1510,7 +1479,7 @@ impl SolverBridge {
             DeclKey::TemplateShape => Some(CompilerItem::ReflectTemplate),
             DeclKey::Builtin(_)
             | DeclKey::HoleByRef
-            | DeclKey::FnShape { .. }
+            | DeclKey::FnShape
             | DeclKey::UndeclaredEffect
             | DeclKey::EffectParam(_) => None,
         };
@@ -2265,7 +2234,7 @@ impl SolverBridge {
             let (is_ref, is_ref_mut) = match key {
                 DeclKey::Def(_)
                 | DeclKey::Builtin(_)
-                | DeclKey::FnShape { .. }
+                | DeclKey::FnShape
                 | DeclKey::UndeclaredEffect
                 | DeclKey::EffectParam(_) => {
                     let Some(shape) = representative(tysys, table, lowering.tuple, key) else {
@@ -2660,7 +2629,7 @@ impl SolverBridge {
                         .collect(),
                     DeclKey::Builtin(_)
                     | DeclKey::HoleByRef
-                    | DeclKey::FnShape { .. }
+                    | DeclKey::FnShape
                     | DeclKey::UndeclaredEffect
                     | DeclKey::EffectParam(_) => Vec::new(),
                 }
@@ -3637,8 +3606,7 @@ impl SolverBridge {
                         }),
                     );
                 }
-                let fn_bound =
-                    (declared.fn_bound.as_ref()).and_then(|b| b.shape.renumbered(&place_at));
+                let fn_bound = (declared.fn_bound.as_ref()).and_then(|b| b.renumbered(&place_at));
                 env.param_bounds.push(bounds);
                 env.param_fn_bounds.push(fn_bound);
                 continue;
@@ -4023,7 +3991,7 @@ impl Readback<'_> {
             SolverType::Decl(head, written) => {
                 let (key, _) = self.lowering.decls.get_index(head.0 as usize)?;
                 // A function type's last argument is its row of effects.
-                if let DeclKey::FnShape { is_mut } = key {
+                if *key == DeclKey::FnShape {
                     let (SolverType::Tuple(row), signature) = written.split_last()? else {
                         return None;
                     };
@@ -4042,7 +4010,6 @@ impl Readback<'_> {
                     let mut params = raise_all(signature, table)?;
                     let return_type = params.pop()?;
                     return Some(table.intern(ResolvedType::Function {
-                        is_mut: *is_mut,
                         params,
                         return_type,
                         effects,
@@ -4133,11 +4100,7 @@ impl Lowering {
         mut positions: Vec<SolverType>,
         unknown: &mut dyn FnMut() -> SolverType,
     ) -> SolverType {
-        let fn_head = |head: TypeDeclId| {
-            [false, true]
-                .into_iter()
-                .any(|is_mut| self.known_type(&DeclKey::FnShape { is_mut }) == Some(head))
-        };
+        let fn_head = |head: TypeDeclId| self.known_type(&DeclKey::FnShape) == Some(head);
         match target {
             // A position the caller left off constrains nothing.
             SolverType::Decl(head, written) if !fn_head(*head) => {

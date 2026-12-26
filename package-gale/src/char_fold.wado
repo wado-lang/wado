@@ -74,5 +74,5 @@ internal fn folded_char_class(cc: &CharClass, ci: bool) -> CharClass {
 internal fn folds_beyond_itself(c: char, ci: bool) -> bool {
     return ci
         && c as u32 >= 0x80
-        && folded_class(c, c, ci).ranges.iter_ref().any(|r: &CharRange| r.start != c || r.end != c);
+        && folded_class(c, c, ci).ranges.iter_ref().any(&|r: &CharRange| r.start != c || r.end != c);
 }

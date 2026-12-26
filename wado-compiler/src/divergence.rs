@@ -48,7 +48,7 @@ fn stmt_always_exits(types: &impl ExprTypes, stmt: &ast::Stmt) -> bool {
         {
             !loop_body_can_escape(&f.body)
         }
-        ast::Stmt::LabeledBlock(lb) => labeled_block_always_exits(types, &lb.block, &lb.label),
+        ast::Stmt::LabeledBlock(lb) => labeled_block_always_exits(types, &lb.block, &lb.label.name),
         ast::Stmt::Match(m) => arms_always_exit(types, &m.arms),
         ast::Stmt::Let(_)
         | ast::Stmt::Expr(_)
@@ -132,7 +132,7 @@ pub(crate) fn expr_always_exits(types: &impl ExprTypes, expr: &ast::Expr) -> boo
     let exits = |e: &ast::Expr| expr_always_exits(types, e);
     match expr {
         ast::Expr::Block(block) => block_always_exits(types, block),
-        ast::Expr::LabeledBlock(lb) => labeled_block_always_exits(types, &lb.block, &lb.label),
+        ast::Expr::LabeledBlock(lb) => labeled_block_always_exits(types, &lb.block, &lb.label.name),
         ast::Expr::If(if_expr) => {
             condition_always_exits(types, &if_expr.condition)
                 || branches_always_exit(types, &if_expr.then_block, if_expr.else_block.as_ref())
@@ -218,15 +218,15 @@ struct BreakToLabel<'a> {
 impl AstTreeProbe<'_> for BreakToLabel<'_> {
     fn check_stmt(&mut self, stmt: &ast::Stmt) -> Step {
         match stmt {
-            ast::Stmt::Break(b) if b.label.as_deref() == Some(self.label) => Step::Match,
-            ast::Stmt::LabeledBlock(lb) if lb.label == self.label => Step::Skip,
+            ast::Stmt::Break(b) if b.label_name() == Some(self.label) => Step::Match,
+            ast::Stmt::LabeledBlock(lb) if lb.label.name == self.label => Step::Skip,
             _ => Step::Descend,
         }
     }
 
     fn check_expr(&mut self, expr: &ast::Expr) -> Step {
         match expr {
-            ast::Expr::LabeledBlock(lb) if lb.label == self.label => Step::Skip,
+            ast::Expr::LabeledBlock(lb) if lb.label.name == self.label => Step::Skip,
             _ => Step::Descend,
         }
     }

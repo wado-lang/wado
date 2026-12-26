@@ -32,11 +32,17 @@ fn via_branch(sink: &mut List<&List<i32>>, n: i32) -> List<i32> {
     };
 }
 
+fn each(lists: &List<List<i32>>, f: &mut fn(&List<i32>)) {
+    for let l of lists.iter_ref() {
+        f(l);
+    }
+}
+
 // A closure stores into its capture what the specialized callee hands it.
 #[inline(never)]
 fn via_closure(sink: &mut List<&List<i32>>) -> List<List<i32>> {
     let a: List<List<i32>> = [[1]];
-    let _ = a.iter_ref().position(|l| { sink.push(l); return true; });
+    each(&a, &mut |l| sink.push(l));
     return a;
 }
 

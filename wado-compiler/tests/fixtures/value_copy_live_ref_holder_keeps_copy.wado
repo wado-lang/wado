@@ -154,15 +154,14 @@ fn captured_by_a_returned_closure(n: i32) -> i32 {
 }
 
 struct Reader {
-    f: fn mut() -> i32,
+    f: fn() -> i32,
 }
 
 fn hold_reader(p: &P) -> Reader {
     return Reader { f: make_reader(p) };
 }
 
-// The closure is minted as a `fn` and held as a `fn mut`: what a `fn` value
-// can hold is read off its shape, not its mutability.
+// What a `fn` value can hold is read off its shape.
 fn captured_inside_a_struct(n: i32) -> i32 {
     let x = P { a: 1, b: n };
     let mut r = hold_reader(&x);

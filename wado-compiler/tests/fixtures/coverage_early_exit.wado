@@ -1,7 +1,7 @@
 // `?`, `let … else`, a loop body and the statements after an early return
 // are each a region of their own.
 fn parse(s: String) -> Result<i32, String> {
-    let n = i32::from_str(s).map_err(|e| `${e}`)?;
+    let n = i32::from_str(s).map_err(&|e| `${e}`)?;
     return Ok(n * 2);
 }
 
@@ -35,7 +35,7 @@ __DATA__
   "test": {},
   "coverage": {
     "uncovered_lines": [10, 19],
-    "uncovered_branches": ["4:50 try", "9:5 let-else", "18:9 then"],
+    "uncovered_branches": ["4:51 try", "9:5 let-else", "18:9 then"],
     "uncovered_functions": ["parse::{closure:4}"]
   }
 }

@@ -14,7 +14,7 @@ use wasm_encoder::ValType;
 use crate::ast;
 use crate::ast::{
     AstId, Attribute, CmBoundary, CmImport, FunctionType, GenericType, InterfaceDecl, Item,
-    NamedType, NamespacedGenericType, Type, UseItem, cm_function_path, cm_import_of,
+    NamedType, NamespacedGenericType, Type, UseItem, bound_name, cm_function_path, cm_import_of,
     declares_extern_handle, world_import_of,
 };
 use crate::attribute::CM_PARAMS;
@@ -1497,13 +1497,10 @@ fn build_local_name_resolver(
                     let Some(source) = other_defs.get(name) else {
                         continue;
                     };
-                    let bind = alias.clone().unwrap_or_else(|| name.clone());
-                    local.insert(bind, source.clone());
+                    local.insert(bound_name(name, alias.as_ref()).to_string(), source.clone());
                 }
                 // `E::{op}` binds the operations, never `E`.
-                UseItem::InterfaceFunctions { .. }
-                | UseItem::Namespace { .. }
-                | UseItem::Wildcard => {}
+                UseItem::InterfaceFunctions { .. } | UseItem::Namespace(_) | UseItem::Wildcard => {}
             }
         }
     }
@@ -4055,7 +4052,6 @@ impl CmInterfaceRegistry {
                 let resolved_return =
                     self.resolve_type_impl(&func_ty.return_type, preserve_local, keep_handles);
                 Type::Function(Box::new(FunctionType {
-                    is_mut: func_ty.is_mut,
                     params: resolved_params,
                     return_type: resolved_return,
                     effects: func_ty.effects.clone(),
@@ -4069,12 +4065,8 @@ impl CmInterfaceRegistry {
                     .map(|arg| self.resolve_type_impl(arg, preserve_local, keep_handles))
                     .collect();
                 Type::NamespacedGeneric(Box::new(NamespacedGenericType {
-                    id: ng.id,
-                    namespace: ng.namespace.clone(),
-                    name: ng.name.clone(),
-                    name_span: ng.name_span,
                     args: resolved_args,
-                    span: ng.span,
+                    ..(**ng).clone()
                 }))
             }
             // TypePackSpread is only valid inside tuple types — pass through

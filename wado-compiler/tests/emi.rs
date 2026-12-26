@@ -819,8 +819,8 @@ impl AstVisitor<'_> for SiteCollector {
     }
 
     /// A closure body keeps the enclosing scopes: it may read a capture, while
-    /// assigning to one would promote it to `fn mut` and every call through a
-    /// plain `let` would stop compiling.
+    /// one assigning to a variable is lent it, so a closure called through a
+    /// plain `let` or kept would stop compiling.
     fn visit_expr(&mut self, expr: &Expr) {
         let Expr::Closure(closure) = expr else {
             walk_expr(self, expr);
@@ -2103,8 +2103,9 @@ fn wado_files(dir: &Path, recursive: bool) -> Vec<PathBuf> {
     for entry in entries {
         let path = entry.expect("directory entry").path();
         if path.is_dir() {
-            // `build/` holds what a package's generators wrote, not its source.
-            if recursive && !path.ends_with("build") {
+            // Both hold what a generator wrote, not the package's own source.
+            let generated = path.ends_with("build") || path.ends_with("generated");
+            if recursive && !generated {
                 paths.extend(wado_files(&path, true));
             }
         } else if path.extension().is_some_and(|ext| ext == "wado") {
@@ -2862,6 +2863,17 @@ fn every_root_draws_material() {
     }
 }
 
+/// Jade's generated conformance suite is one program of over a thousand tests:
+/// the dearest source to calibrate, and out of budget in the stages after.
+#[test]
+fn generated_sources_are_no_material() {
+    let root = Root::Tree("package-jade");
+    let generated = root.dir().join("tests/generated");
+    assert!(generated.join("suite_test.wado").is_file());
+    let files = wado_files(&root.dir(), root.is_recursive());
+    assert!(files.iter().all(|path| !path.starts_with(&generated)));
+}
+
 /// A stdlib module is material only if the test world runs something in it.
 #[test]
 fn a_stdlib_module_is_material_only_with_a_test_block() {
@@ -3171,8 +3183,8 @@ fn a_binding_a_body_is_entered_with_is_in_scope_inside_it() {
 }
 
 /// A closure may read what it captured — that is just a use — but assigning to
-/// a capture promotes it to `fn mut` and every call through a plain `let` then
-/// stops compiling, so the write payload stays inside the closure's own scope.
+/// a variable has the closure lent it, and one called through a plain `let` or
+/// kept then stops compiling, so the write payload stays inside the closure's own scope.
 #[test]
 fn a_closure_reads_its_captures_and_writes_only_its_own_bindings() {
     let source = r#"fn f(mut n: i32) -> i32 {

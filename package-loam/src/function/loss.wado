@@ -43,7 +43,7 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
     }
 
     let labels = body.cast_to(node.inputs[1], ElementKind::I64);
-    let skipped = ignored.map(|label: i64| body.binary(_::Equal, &labels, &body.whole(label)));
+    let skipped = ignored.map(&mut |label: i64| body.binary(_::Equal, &labels, &body.whole(label)));
     let class = match &skipped {
         Some(s) => body.node(_::Where, [*s, body.whole(0), labels], []),
         null => labels,
@@ -54,10 +54,10 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
         decomposed.fitted([2, 0], [0, 1], _::Equal)?;
         weight = Option::Some(body.binary(_::Gather, &body.cast(node.inputs[2]), &class));
     }
-    let mut coordinates = (0..<rank - 1)
-        .into_iter()
-        .map(|i| body.positions_along(&labels, i, rank - 1))
-        .collect::<List<String>>();
+    let mut coordinates: List<String> = [];
+    for let i of 0..<rank - 1 {
+        coordinates.push(body.positions_along(&labels, i, rank - 1));
+    }
     coordinates.insert(1, class);
     let mut loss = body.unary(_::Neg, &body.gathered_at(&chances, coordinates, []));
     if let Some(w) = &weight {

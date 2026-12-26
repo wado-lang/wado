@@ -12,7 +12,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{
     self, AssocName, AstId, AstVisitor, GenericParam, HandleClasses, Item, Module, Type,
-    declared_handle_classes, declares_extern_handle, walk_type, world_import_of,
+    bound_name, declared_handle_classes, declares_extern_handle, walk_type, world_import_of,
 };
 use crate::bail_with;
 use crate::builtin_registry::BuiltinRegistry;
@@ -2278,7 +2278,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                             // Add both original name and alias (if any)
                             imported_functions.insert(name.clone());
                             if let Some(a) = alias {
-                                imported_functions.insert(a.clone());
+                                imported_functions.insert(a.name.clone());
                             }
                         }
                         UseItem::InterfaceFunctions { functions, .. } => {
@@ -2286,11 +2286,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                             for func_item in functions {
                                 imported_functions.insert(func_item.name.clone());
                                 if let Some(a) = &func_item.alias {
-                                    imported_functions.insert(a.clone());
+                                    imported_functions.insert(a.name.clone());
                                 }
                             }
                         }
-                        UseItem::Namespace { name: ns, .. } => {
+                        UseItem::Namespace(ns) => {
                             let source = resolve_loaded_import(
                                 &mut state.interner.borrow_mut(),
                                 module_source,
@@ -2300,7 +2300,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                             );
                             for (name, sym) in symbols.reachable_members(module_source, &source) {
                                 if matches!(sym.kind, SymbolKind::Function(_)) {
-                                    imported_functions.insert(namespace_member_alias(ns, &name));
+                                    imported_functions
+                                        .insert(namespace_member_alias(&ns.name, &name));
                                 }
                             }
                         }
@@ -2805,10 +2806,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         if let Some(entry) =
                             Self::global_declared_for(state, symbols, &source, name)
                         {
-                            to_import.push((alias.as_ref().unwrap_or(name).clone(), entry));
+                            to_import.push((bound_name(name, alias.as_ref()).to_string(), entry));
                         }
                     }
-                    ast::UseItem::Namespace { name: ns, .. } => {
+                    ast::UseItem::Namespace(ns) => {
                         let declared = state
                             .tysys
                             .signatures
@@ -2826,7 +2827,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                                 .visibility_barrier(module_source, &source, &name)
                                 .is_none()
                             {
-                                to_import.push((namespace_member_alias(ns, &name), entry));
+                                to_import.push((namespace_member_alias(&ns.name, &name), entry));
                             }
                         }
                     }

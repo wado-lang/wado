@@ -106,7 +106,7 @@ impl Names {
                 wants.push([sanitize(&tensor), tensor]);
             }
         }
-        let minted = taken.claim_all(&wants).map_err(|clash| {
+        let minted = taken.claim_all(&wants).map_err(&|clash| {
             builtin::cold_path();
             return EmitError::Collision(
                 NameCollision { tensor: clash.claimant, other: clash.holder, ident: clash.name },
@@ -317,13 +317,13 @@ impl Symbols {
 
     /// Whether `p` is a padded symbol a past grows along.
     internal fn grows(&self, p: &Poly) -> bool {
-        return self.params.grown.into_iter().any(|g| *p == Poly::symbol(&g));
+        return self.params.grown.into_iter().any(&|g| *p == Poly::symbol(&g));
     }
 
     /// The axis the rows of a batch run along, where each row holds lengths of
     /// its own.
     internal fn rows(&self) -> Option<String> {
-        return self.rows.map(|r| r.axis);
+        return self.rows.map(&|r| r.axis);
     }
 
     /// These with each row holding lengths of its own along `axis`, whose
@@ -443,7 +443,7 @@ impl Symbols {
         assert !self.rows matches { Some(r) && p
             .symbols()
             .into_iter()
-            .any(|s| r.counting.contains(&s) && self.params.lengths.contains_key(s)) }, "each row's own value does not count the rows";
+            .any(&|s| r.counting.contains(&s) && self.params.lengths.contains_key(s)) }, "each row's own value does not count the rows";
         return Result::Ok(p.lowered(self));
     }
 
@@ -465,7 +465,7 @@ impl Symbols {
 
     /// Whether `p` reads a padded symbol, whose value is not its extent.
     internal fn reads_lengths(&self, p: &Poly) -> bool {
-        return p.symbols().into_iter().any(|s| self.params.lengths.contains_key(s));
+        return p.symbols().into_iter().any(&|s| self.params.lengths.contains_key(s));
     }
 
     /// Whether each row holds lengths of its own.
@@ -508,7 +508,7 @@ impl Symbols {
         if !self.reads_lengths(p) {
             return null;
         }
-        let at = shape.axes.position(|a| a.name == rows.axis);
+        let at = shape.axes.position(&|a| a.name == rows.axis);
         assert at matches { Some(_) }, "each row's own length is read along the rows";
         return at;
     }

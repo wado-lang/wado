@@ -230,7 +230,7 @@ fn prediction_contains_ambiguous(node: &PredictionNode) -> bool {
         Ambiguous(_) => true,
         Consume(c) => prediction_contains_ambiguous(&c.child),
         Dispatch(d) => {
-            return d.branches.iter_ref().any(|b| prediction_contains_ambiguous(&b.child));
+            return d.branches.iter_ref().any(&|b| prediction_contains_ambiguous(&b.child));
         },
         Leaf(_) => false,
     };
@@ -240,13 +240,13 @@ internal fn prediction_collect_all_indices(node: &PredictionNode, out: &mut List
     match *node {
         Ambiguous(a) => {
             for let i of &a.alts {
-                if !out.iter_ref().any(|x: &i32| *x == *i) {
+                if !out.iter_ref().any(&|x: &i32| *x == *i) {
                     out.push(*i);
                 }
             }
         },
         Leaf(idx) => {
-            if !out.iter_ref().any(|x: &i32| *x == idx) {
+            if !out.iter_ref().any(&|x: &i32| *x == idx) {
                 out.push(idx);
             }
         },
@@ -643,7 +643,7 @@ fn sll_unique_alts(configs: &List<SllConfig>) -> List<i32> {
 fn sll_dedup(configs: &List<SllConfig>) -> List<SllConfig> {
     let mut result: List<SllConfig> = [];
     for let c of configs {
-        if !result.iter_ref().any(|kept| sll_same_config(kept, c)) {
+        if !result.iter_ref().any(&|kept| sll_same_config(kept, c)) {
             result.push(*c);
         }
     }
@@ -707,7 +707,10 @@ fn build_sll_node(
     let mut all_tokens: List<i32> = [];
     let mut config_firsts: List<List<i32>> = [];
     collect_config_first_tokens(&closed, analysis, &mut all_tokens, &mut config_firsts);
-    let open: List<bool> = closed.iter_ref().map(|c: &SllConfig| sll_config_open(c, analysis)).collect();
+    let mut open: List<bool> = [];
+    for let c of &closed {
+        open.push(sll_config_open(c, analysis));
+    }
     let eof = analysis.eof_kind_id();
 
     let mut branches: List<PredictionBranch> = [];
@@ -772,7 +775,7 @@ fn build_sll_node(
 
     // No token is named here, yet one alternative admits every token: nothing
     // is left for a token-led branch to separate, at-end alternatives included.
-    if branches.is_empty() && open.iter_ref().any(|o: &bool| *o) {
+    if branches.is_empty() && open.iter_ref().any(&|o: &bool| *o) {
         return ambiguous(alts, AmbiguityReason::OpenEnded);
     }
 
@@ -937,8 +940,10 @@ fn try_expand_opaque(
     // walk models, so the expansion is abandoned to the tournament.
     // A flat token dispatch cannot hold an alternative that admits every
     // token, so an open position abandons the expansion the same way.
-    if all_configs.iter_ref().any(|c: &SllConfig| sll_config_open(c, analysis)) {
-        return null;
+    for let c of &all_configs {
+        if sll_config_open(c, analysis) {
+            return null;
+        }
     }
     let mut has_at_end = false;
     for let mut i = 0; i < all_configs.len(); i += 1 {
