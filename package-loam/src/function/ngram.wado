@@ -297,29 +297,27 @@ internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut Fu
         }
         return back;
     };
-    let ids = body.cast(node.inputs[0]);
-    let history = if let Some(p) = hashing.given(decomposed, body, 4)? {
-        History::Given(p);
-    } else {
-        History::Alike(hashing.missing);
+    // Operand `of.0` and its history, operand `of.1` or else `absent`, whose
+    // trailing elements output `of.2` hands to the next call.
+    let carried = |decomposed: &mut Decomposed, body: &mut FunctionBody, of: [i32, i32, i32], absent: History| -> Result<[String, History], String> {
+        let [at, past, present] = of;
+        let own = body.cast(node.inputs[at]);
+        let history = if let Some(p) = hashing.given(decomposed, body, past)? {
+            History::Given(p);
+        } else {
+            absent;
+        };
+        if node.has_output(present) {
+            let trailing = of_requests.read(body, &own, &history, before, &last);
+            body.output_to(_::CastLike, [trailing, node.inputs[at]], node.outputs[present]);
+        }
+        return Result::Ok([own, history]);
     };
-    if node.has_output(1) {
-        let trailing = of_requests.read(body, &ids, &history, before, &last);
-        body.output_to(_::CastLike, [trailing, node.inputs[0]], node.outputs[1]);
-    }
+    let [ids, history] = carried(decomposed, body, [0, 4, 1], History::Alike(hashing.missing))?;
     let mut segments: Option<List<String>> = null;
     if node.has_operand(7) {
         decomposed.shaped_as(7, 0)?;
-        let own = body.cast(node.inputs[7]);
-        let past = if let Some(q) = hashing.given(decomposed, body, 8)? {
-            History::Given(q);
-        } else {
-            History::First;
-        };
-        if node.has_output(2) {
-            let trailing = of_requests.read(body, &own, &past, before, &last);
-            body.output_to(_::CastLike, [trailing, node.inputs[7]], node.outputs[2]);
-        }
+        let [own, past] = carried(decomposed, body, [7, 8, 2], History::First)?;
         segments = Option::Some(shifted(body, &own, &past));
     }
     if node.has_output(0) {

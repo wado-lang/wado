@@ -94,6 +94,11 @@ enum Given {
     PastSegments,
 }
 
+/// `name`, where a case is given `what`, or the empty name that leaves it out.
+fn named(given: &[Given], what: Given, name: &'static str) -> &'static str {
+    if given.contains(&what) { name } else { "" }
+}
+
 fn hashes(add: &mut impl FnMut(&str, Spec)) {
     use Given::{End, Offsets, Past, Resets, Segments};
     let ids = int64(&[2, 5], &[4, 9, 2, 6, 8, 5, 5, 9, 9, 1]);
@@ -118,8 +123,7 @@ fn hashes(add: &mut impl FnMut(&str, Spec)) {
     ];
     for (name, ty, ids, given, checked) in cases {
         let [multipliers, vocabularies, offsets] = tables();
-        let name_of =
-            |what: Given, name: &'static str| if given.contains(&what) { name } else { "" };
+        let name_of = |what, name| named(given, what, name);
         let segments = int64(&[2, 5], &[0, 0, 1, 1, 1, 0, 1, 2, 2, 2]);
         let fed = [
             ("I", ty, ids.clone()),
@@ -153,8 +157,7 @@ fn packed_hashes(add: &mut impl FnMut(&str, Spec)) {
     ];
     for (name, ty, given, checked) in cases {
         let [multipliers, vocabularies, offsets] = tables();
-        let name_of =
-            |what: Given, name: &'static str| if given.contains(&what) { name } else { "" };
+        let name_of = |what, name| named(given, what, name);
         // Requests of 4, 1 and 3 tokens, the second shorter than its history.
         let fed = [
             ("I", ty, int64(&[8], &[4, 9, 2, 6, 8, 5, 9, 1])),
