@@ -24,8 +24,8 @@ use crate::name::{
     TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name, assoc_type_projection_name,
     display_assoc_type_projection, display_generic_name, display_tuple_type, format_type_name,
     mangle_builtin_array_type, mangle_declared, mangle_generic_name, mangle_local_item_name,
-    mangle_tuple_type, minted_name, pack_element_name, ref_type_name, repeated_element,
-    template_shape_name, type_pack_name,
+    mangle_tuple_type, minted_name, pack_element_name, ref_type_name, template_shape_name,
+    type_pack_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
@@ -3937,23 +3937,26 @@ impl TypeTable {
         }
     }
 
-    /// The tuple whose elements are each one of `elements`: a template's
-    /// `Holes`, or a tuple the solver answers. An element typed by a pack is
+    /// The tuple whose elements are each one of `elements`, a template's
+    /// `Holes`. An element typed by a pack is
     /// one step of a walk over it, where a pack in a tuple would splice the
     /// whole of it. A pack names the element of the walk unrolling substitutes
     /// it in, which is the outermost one.
     pub fn make_tuple_of_steps(&mut self, elements: &[TypeId]) -> TypeId {
         let elems: Vec<TypeId> = elements
             .iter()
-            .map(|&element| {
-                if self.is_type_pack(element) {
-                    self.pack_step_type(element, 0)
-                } else {
-                    element
-                }
-            })
+            .map(|&element| self.one_step(element))
             .collect();
         self.make_tuple(elems)
+    }
+
+    /// `element`, or one step of the outermost walk over the pack it is.
+    pub fn one_step(&mut self, element: TypeId) -> TypeId {
+        if self.is_type_pack(element) {
+            self.pack_step_type(element, 0)
+        } else {
+            element
+        }
     }
 
     pub fn make_pack_element(&mut self, pack: TypeId, walk: u32) -> TypeId {
@@ -4072,6 +4075,25 @@ impl TypeTable {
     pub fn map_pack(&mut self, pack: TypeId, elem: TypeId) -> TypeId {
         let id = self.pack_id(pack);
         self.make_mapped_type_pack(id, elem)
+    }
+
+    /// `pack` mapped through what one step of walk `walk` over it computes: the
+    /// step's element is the pack's placeholder outside the walk.
+    pub fn map_pack_by_step(&mut self, pack: TypeId, walk: u32, step: TypeId) -> TypeId {
+        self.map_pack_filling(pack, self.pack_id(pack).walk_slot(walk), step)
+    }
+
+    /// `pack` mapped through `elem`, where `elem` writes the pack itself for
+    /// one element of it.
+    pub fn map_pack_by_element(&mut self, pack: TypeId, elem: TypeId) -> TypeId {
+        self.map_pack_filling(pack, self.pack_id(pack), elem)
+    }
+
+    /// `pack` mapped through `elem`, whose `slot` holds the pack's element.
+    fn map_pack_filling(&mut self, pack: TypeId, slot: TypeParamId, elem: TypeId) -> TypeId {
+        let placeholder = self.pack_placeholder(pack);
+        let elem = self.substitute_type_params(elem, &[(slot, placeholder)].into_iter().collect());
+        self.map_pack(pack, elem)
     }
 
     /// The scalar placeholder an identity pack's element stands as: a type
@@ -6378,14 +6400,14 @@ impl TypeTable {
                 display_generic_name(&self.head_name(*def, qualified), &args)
             }
             ResolvedType::Flags { def } => self.head_name(*def, qualified),
-            // A repeat reads as the source spells it, its length unnamed.
+            ResolvedType::TypePack {
+                mapped_elem: Some(element),
+                ..
+            } => type_pack_name(&render(*element)),
             ResolvedType::TypePack {
                 id,
-                mapped_elem: Some(element),
-            } if repeated_element(self.param_name(*id)).is_some() => {
-                type_pack_name(&render(*element))
-            }
-            ResolvedType::TypePack { id, .. } => type_pack_name(self.param_name(*id)),
+                mapped_elem: None,
+            } => type_pack_name(self.param_name(*id)),
             ResolvedType::PackVar { var, .. } => type_pack_name(&self.infer_var_name(*var)),
             ResolvedType::PackElement { pack, walk } => {
                 pack_element_name(self.param_name(self.pack_id(*pack)), *walk)

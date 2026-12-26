@@ -451,16 +451,27 @@ pub(super) fn meetings(
 #[derive(Default)]
 pub(super) struct Meetings {
     /// Each `(actual, expected)` pair to equate.
-    pub(super) pairs: Vec<(TypeId, TypeId)>,
+    pairs: Vec<(TypeId, TypeId)>,
     /// Each pack variable a tuple holds, with the run of elements it meets.
-    pub(super) packs: Vec<PackRun>,
+    packs: Vec<PackRun>,
+}
+
+impl Meetings {
+    /// Each pair to equate, a pack variable's with its run as one tuple.
+    pub(super) fn into_equations(self, type_table: &mut TypeTable) -> Vec<(TypeId, TypeId)> {
+        let mut equations = self.pairs;
+        for run in self.packs {
+            equations.push((type_table.make_tuple(run.elems), run.var));
+        }
+        equations
+    }
 }
 
 /// A pack variable, as the plain variable, and the elements the other tuple
 /// holds where it stands, which answer it as one tuple.
-pub(super) struct PackRun {
-    pub(super) var: TypeId,
-    pub(super) elems: Vec<TypeId>,
+struct PackRun {
+    var: TypeId,
+    elems: Vec<TypeId>,
 }
 
 /// What two tuples meet at whatever their packs expand to.

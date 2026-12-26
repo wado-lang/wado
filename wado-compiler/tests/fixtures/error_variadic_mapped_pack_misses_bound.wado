@@ -1,0 +1,19 @@
+fn need<T: Eq>(t: T) -> i32 { return 1; }
+
+fn over_mapped<..F>(t: [..F]) -> i32 {
+    return need([for let v of t { Option::Some(v) }]);
+}
+
+struct Failed { code: i32 }
+
+fn fail<T>(t: T) -> Result<i32, T> { return Result::Err(t); }
+
+fn converted<..F>(t: [..F]) -> Result<i32, Failed> {
+    let n = fail([for let v of t { Option::Some(v) }])?;
+    return Result::Ok(n);
+}
+
+test { }
+
+__DATA__
+{"test": {}, "compile_error": ":4:12: type '[..Option<F>]' does not implement trait 'Eq' required by bound on 'T'; 12:13: `?` cannot convert the error `[..Option<F>]` into `Failed`: `Failed` does not implement `From<[..Option<F>]>`"}

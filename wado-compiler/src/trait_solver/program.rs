@@ -39,6 +39,10 @@ pub enum SolverType {
     /// One of the impl's own variadic type packs, by position — the `[..T]` an
     /// impl target may be.
     Pack(u32),
+    /// The pack at a position mapped through a type, the `[..Option<T>]` a
+    /// walk over it builds: one element for each of the pack's, written with
+    /// the pack as the [`Self::Param`] at its position.
+    MappedPack(u32, Box<SolverType>),
     Ref {
         is_mut: bool,
         inner: Box<SolverType>,
@@ -104,6 +108,7 @@ impl SolverType {
             Self::Decl(..)
             | Self::Param(_)
             | Self::Pack(_)
+            | Self::MappedPack(..)
             | Self::Ref { .. }
             | Self::Projection { .. } => {
                 unreachable!("a row is a tuple of effects, a binder's, or a variable")
@@ -135,6 +140,10 @@ impl SolverType {
             },
             Self::OpenRow(_) => Contents::default(),
             Self::Decl(_, inner) | Self::Tuple(inner) => inner.contents(),
+            Self::MappedPack(_, elem) => elem.contents().union(Contents {
+                param: true,
+                ..Contents::default()
+            }),
             Self::Ref { inner, .. } => inner.contents(),
             Self::Projection {
                 base,
@@ -162,6 +171,7 @@ impl SolverType {
             Self::Param(_) | Self::Pack(_) => pred(self),
             Self::OpenRow(_) | Self::Var(_) => false,
             Self::Decl(_, inner) | Self::Tuple(inner) => inner.iter().any(|t| t.mentions(pred)),
+            Self::MappedPack(index, elem) => pred(&Self::Pack(*index)) || elem.mentions(pred),
             Self::Ref { inner, .. } => inner.mentions(pred),
             Self::Projection {
                 base,
@@ -185,7 +195,7 @@ impl SolverType {
             Self::Var(var) => pred(*var),
             Self::Param(_) | Self::Pack(_) | Self::OpenRow(_) => false,
             Self::Decl(_, inner) | Self::Tuple(inner) => inner.iter().any(|t| t.mentions_var(pred)),
-            Self::Ref { inner, .. } => inner.mentions_var(pred),
+            Self::Ref { inner, .. } | Self::MappedPack(_, inner) => inner.mentions_var(pred),
             Self::Projection {
                 base,
                 trait_args,
@@ -225,6 +235,9 @@ impl SolverType {
                 is_mut: *is_mut,
                 inner: Box::new(inner.try_map_vars(var)?),
             },
+            Self::MappedPack(index, elem) => {
+                Self::MappedPack(*index, Box::new(elem.try_map_vars(var)?))
+            }
             Self::Projection {
                 base,
                 trait_,
@@ -274,6 +287,7 @@ impl SolverType {
                     inner: y,
                 },
             ) => a == b && x.alike(y, renaming),
+            (Self::MappedPack(a, x), Self::MappedPack(b, y)) => a == b && x.alike(y, renaming),
             (
                 Self::Projection {
                     base: x,
@@ -305,6 +319,7 @@ impl SolverType {
                 Self::Var(_)
                 | Self::Decl(..)
                 | Self::Tuple(_)
+                | Self::MappedPack(..)
                 | Self::Ref { .. }
                 | Self::Projection { .. },
                 _,
@@ -337,6 +352,7 @@ impl SolverType {
                     inner: y,
                 },
             ) => a == b && x.agrees(y),
+            (Self::MappedPack(a, x), Self::MappedPack(b, y)) => a == b && x.agrees(y),
             (
                 Self::Projection {
                     base: x,
@@ -363,9 +379,14 @@ impl SolverType {
                     }
             }
             (Self::Param(_) | Self::Pack(_) | Self::OpenRow(_) | Self::Var(_), _) => self == other,
-            (Self::Decl(..) | Self::Tuple(_) | Self::Ref { .. } | Self::Projection { .. }, _) => {
-                false
-            }
+            (
+                Self::Decl(..)
+                | Self::Tuple(_)
+                | Self::MappedPack(..)
+                | Self::Ref { .. }
+                | Self::Projection { .. },
+                _,
+            ) => false,
         }
     }
 
@@ -381,7 +402,7 @@ impl SolverType {
             Self::Param(_) | Self::Pack(_) => pred(self),
             Self::OpenRow(_) | Self::Var(_) | Self::Projection { .. } => false,
             Self::Decl(_, inner) | Self::Tuple(inner) => inner.iter().any(|t| t.binds(pred)),
-            Self::Ref { inner, .. } => inner.binds(pred),
+            Self::Ref { inner, .. } | Self::MappedPack(_, inner) => inner.binds(pred),
         }
     }
 
@@ -407,7 +428,9 @@ impl SolverType {
             Self::OpenRow(effects) => effects.iter().any(|&effect| pred(effect)),
             Self::Decl(id, inner) => pred(*id) || any(inner),
             Self::Tuple(inner) => any(inner),
-            Self::Ref { inner, .. } => inner.mentions_decl_outside(pred, read),
+            Self::Ref { inner, .. } | Self::MappedPack(_, inner) => {
+                inner.mentions_decl_outside(pred, read)
+            }
             Self::Projection {
                 base,
                 trait_args,
@@ -442,7 +465,9 @@ impl SolverType {
                 projecting.contains(head) || inner.iter().any(|t| t.projects_param(projecting))
             }
             Self::Tuple(inner) => inner.iter().any(|t| t.projects_param(projecting)),
-            Self::Ref { inner, .. } => inner.projects_param(projecting),
+            Self::Ref { inner, .. } | Self::MappedPack(_, inner) => {
+                inner.projects_param(projecting)
+            }
             Self::Param(_) | Self::Pack(_) | Self::OpenRow(_) | Self::Var(_) => false,
         }
     }
@@ -457,6 +482,7 @@ impl SolverType {
         match self {
             Self::Ref { .. } => false,
             Self::Decl(_, inner) | Self::Tuple(inner) => inner.iter().any(|t| t.owns_param(index)),
+            Self::MappedPack(_, elem) => elem.owns_param(index),
             other => other.mentions_param(index),
         }
     }
@@ -480,6 +506,9 @@ impl SolverType {
                 is_mut: *is_mut,
                 inner: Box::new(inner.map_params(arg)?),
             },
+            Self::MappedPack(..) => {
+                unreachable!("a mapped pack is held by a run, which `mapped_run` replaces")
+            }
             Self::Projection {
                 base,
                 trait_,
@@ -501,15 +530,58 @@ impl SolverType {
     /// `run` with each parameter and pack replaced as [`Self::map_params`]
     /// replaces them. A pack spread in a run splices its elements in: `[..T]`
     /// at `T = [i32, bool]` is `[i32, bool]`, not `[[i32, bool]]`.
-    fn mapped_run(run: &[Self], arg: &dyn Fn(u32) -> Option<Self>) -> Option<Vec<Self>> {
-        let mut elems = Vec::with_capacity(run.len());
+    fn mapped_run<'a>(
+        run: impl IntoIterator<Item = &'a Self>,
+        arg: &dyn Fn(u32) -> Option<Self>,
+    ) -> Option<Vec<Self>> {
+        let mut elems = Vec::new();
         for elem in run {
-            match (elem, elem.map_params(arg)?) {
-                (Self::Pack(_), Self::Tuple(spliced)) => elems.extend_from_slice(&spliced),
-                (_, mapped) => elems.push(mapped),
+            match elem {
+                Self::Pack(index) => match arg(*index)? {
+                    Self::Tuple(spliced) => elems.extend_from_slice(&spliced),
+                    spliced => elems.push(spliced),
+                },
+                Self::MappedPack(index, elem) => {
+                    let at = |step: Self| {
+                        elem.map_params(&|i| {
+                            if i == *index {
+                                Some(step.clone())
+                            } else {
+                                arg(i)
+                            }
+                        })
+                    };
+                    let source = arg(*index)?;
+                    let steps = match &source {
+                        Self::Tuple(steps) => &steps[..],
+                        _ => std::slice::from_ref(&source),
+                    };
+                    for step in steps {
+                        elems.push(match step {
+                            Self::Pack(moved) => {
+                                Self::MappedPack(*moved, Box::new(at(Self::Param(*moved))?))
+                            }
+                            Self::MappedPack(moved, step) => {
+                                Self::MappedPack(*moved, Box::new(at((**step).clone())?))
+                            }
+                            step => at(step.clone())?,
+                        });
+                    }
+                }
+                _ => elems.push(elem.map_params(arg)?),
             }
         }
         Some(elems)
+    }
+
+    /// What a bound asks of a tuple's element: of a mapped pack, the type one
+    /// step of it builds.
+    #[must_use]
+    pub fn at_step(&self) -> &Self {
+        match self {
+            Self::MappedPack(_, elem) => elem,
+            _ => self,
+        }
     }
 
     /// `self` with each parameter and pack moved to the position `at` gives
@@ -532,6 +604,9 @@ impl SolverType {
                 is_mut: *is_mut,
                 inner: Box::new(inner.renumbered(at)?),
             },
+            Self::MappedPack(index, elem) => {
+                Self::MappedPack(at(*index)?, Box::new(elem.renumbered(at)?))
+            }
             Self::Projection {
                 base,
                 trait_,
@@ -566,6 +641,9 @@ impl SolverType {
                 is_mut: *is_mut,
                 inner: Box::new(inner.replaced(from, to)),
             },
+            Self::MappedPack(index, elem) => {
+                Self::MappedPack(*index, Box::new(elem.replaced(from, to)))
+            }
             Self::Projection {
                 base,
                 trait_,
@@ -600,6 +678,7 @@ impl SolverType {
                 is_mut: *is_mut,
                 inner: Box::new(inner.map_vars(var)),
             },
+            Self::MappedPack(index, elem) => Self::MappedPack(*index, Box::new(elem.map_vars(var))),
             Self::Projection {
                 base,
                 trait_,
@@ -1134,14 +1213,8 @@ impl Declaration {
             params as usize,
             "an instance argues every parameter"
         );
-        let arg = |index: u32| Some(args[index as usize].clone());
-        members
-            .flat_map(|member| match (member, member.map_params(&arg)) {
-                (SolverType::Pack(_), Some(SolverType::Tuple(elems))) => elems.to_vec(),
-                (_, Some(at)) => vec![at],
-                (_, None) => unreachable!("every parameter is argued"),
-            })
-            .collect()
+        SolverType::mapped_run(members, &|index| Some(args[index as usize].clone()))
+            .expect("every parameter is argued")
     }
 }
 
@@ -1433,6 +1506,7 @@ impl Program {
                 (*index as usize) < def.params.len()
             }
             SolverType::Decl(..)
+            | SolverType::MappedPack(..)
             | SolverType::Tuple(_)
             | SolverType::Ref { .. }
             | SolverType::Projection { .. }

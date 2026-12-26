@@ -25,11 +25,11 @@ use crate::trait_solver::{
     Declaration, DerivationRequest, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin,
     MemberBound, MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef,
     Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef,
-    TypeList, Var, Verdict, WrittenArgs, answering_link, applies_at_itself, args_at_members,
-    bound_candidates, bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row,
-    derive, derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected,
-    member, members_refuted, names_unanswered, newtype_base, owed, pair_comparisons, rank,
-    rank_open, same_type, sourced, written_comparison, written_over,
+    TypeList, Var, Verdict, WrittenArgs, answering_link, args_at_members,
+    blanket_applies_at_itself, bound_candidates, bound_candidates_at_any_args, candidates,
+    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
+    instance_candidates, mark_rejected, member, members_refuted, names_unanswered, newtype_base,
+    owed, pair_comparisons, rank, rank_open, same_type, sourced, written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
@@ -716,8 +716,8 @@ impl Lowering {
                 .ok_or(Unsaid::Unsayable)
         };
         let placed = |id: TypeParamId| param(Binder::Param(id)).ok_or(Unsaid::Open);
-        // A pack spliced into a tuple is the pack; a mapped one (`R[F := F_i]`
-        // per element) is a shape the solver has no way to say.
+        // A pack spliced into a tuple is the pack itself, not one of its
+        // elements.
         let tuple_elem = |a: TypeId| {
             let ResolvedType::TypePack {
                 id, mapped_elem, ..
@@ -726,10 +726,15 @@ impl Lowering {
                 return lower(a);
             };
             let pack = placed(*id)?;
-            match mapped_elem {
-                None => Ok(SolverType::Pack(pack)),
-                Some(_) => Err(Unsaid::Unsayable),
+            let lowered = match mapped_elem {
+                None => SolverType::Pack(pack),
+                Some(mapped) => SolverType::MappedPack(pack, Box::new(lower(*mapped)?)),
+            };
+            if let Some(noted) = noted {
+                let mut noted = noted.borrow_mut();
+                noted.parts.entry(lowered.clone()).or_insert(a);
             }
+            Ok(lowered)
         };
         let instance = |def: DefId, type_args: &[TypeId]| {
             decl(
@@ -2701,7 +2706,7 @@ impl SolverBridge {
             refused: None,
         };
         match self.env_for(tysys, ctx, type_id, variables) {
-            Ok((env, ty)) => match applies_at_itself(&self.program, &env, id, &ty) {
+            Ok((env, ty)) => match blanket_applies_at_itself(&self.program, &env, id, &ty) {
                 // What an open type owes is asked once it settles.
                 Verdict::Holds(held) if !ty.contents().var => {
                     let binders = || binder_types(ctx);
@@ -4055,12 +4060,24 @@ impl Readback<'_> {
                 .collect::<Option<Vec<_>>>()
         };
         match answer {
-            // An element that reads back as a pack was said as one element of
-            // it (`Param`): the spliced pack (`Pack`) is never noted apart
-            // from the tuple holding it.
             SolverType::Tuple(elements) => {
-                let elements = raise_all(elements, table)?;
-                Some(table.make_tuple_of_steps(&elements))
+                let elements = elements
+                    .iter()
+                    .map(|element| {
+                        let read = self.raise(element, table)?;
+                        Some(match element {
+                            SolverType::Pack(_) | SolverType::MappedPack(..) => read,
+                            // One element of a pack reads back as the pack.
+                            _ => table.one_step(read),
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                Some(table.make_tuple(elements))
+            }
+            SolverType::MappedPack(index, step) => {
+                let pack = self.raise(&SolverType::Pack(*index), table)?;
+                let step = self.raise(step, table)?;
+                Some(table.map_pack_by_element(pack, step))
             }
             SolverType::Ref { is_mut, inner } => {
                 let inner = self.raise(inner, table)?;

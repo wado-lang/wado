@@ -4884,7 +4884,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             MeetRules::PLAIN,
             &mut met,
         );
-        for (value, slot) in met.pairs {
+        let equations = met.into_equations(&mut self.tysys.type_table.borrow_mut());
+        for (value, slot) in equations {
             let first = self.apply_infer_holes(slot);
             let disagrees = {
                 let table = self.tysys.type_table.borrow();
@@ -5042,8 +5043,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         let (source, is_enumerate) = util::split_enumerate(&comp.iterable);
         let iterable_type = self.resolve_expr(source, ctx, None);
-        let Some((pack, elem_type)) = self.tysys.comprehension_pack(iterable_type, ctx.pack_walks)
-        else {
+        let walk = ctx.pack_walks;
+        let Some((pack, elem_type)) = self.tysys.comprehension_pack(iterable_type, walk) else {
             let type_name = self.tysys.type_table.borrow().name(iterable_type);
             let _ = self.emit(TypeError::InvalidPattern {
                 message: format!(
@@ -5079,7 +5080,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return iterable_type;
         }
         let mut type_table = self.tysys.type_table.borrow_mut();
-        let mapped = type_table.map_pack(pack, body_type);
+        let mapped = type_table.map_pack_by_step(pack, walk, body_type);
         type_table.make_tuple(vec![mapped])
     }
 

@@ -1132,18 +1132,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 },
                 &mut met,
             );
-            let runs: Vec<(TypeId, TypeId)> = met
-                .packs
+            let equations = met.into_equations(&mut self.tysys.type_table.borrow_mut());
+            if !equations
                 .into_iter()
-                .map(|run| {
-                    let tuple = self.tysys.type_table.borrow_mut().make_tuple(run.elems);
-                    (tuple, run.var)
-                })
-                .collect();
-            if !met
-                .pairs
-                .into_iter()
-                .chain(runs)
                 .any(|(a, e)| self.settle_meeting(a, e, &scope))
             {
                 break;
@@ -1746,7 +1737,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             MeetRules::PLAIN,
             &mut met,
         );
-        for (offered, hole) in met.pairs {
+        let equations = met.into_equations(&mut self.tysys.type_table.borrow_mut());
+        for (offered, hole) in equations {
             if !self.tysys.type_table.borrow().is_infer_var(hole) {
                 continue;
             }
