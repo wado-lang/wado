@@ -929,6 +929,37 @@ test "a SkipSimplifiedLayerNormalization naming a training's output stops the bu
     assert refused(source) == "Y = com.microsoft.SkipSimplifiedLayerNormalization: names a mean or an inverse deviation, which only training reads";
 }
 
+test "a skip or a bias broadcasts to the input, and not the input to it" {
+    let source = |node: String| `agraph (float[1, 1] X, float[2, 1] S, float[1] G, float[3] B) => (float[?, ?] Y) { Y = com.microsoft.${node} }`;
+    for let [op, operands, widening] of [
+        ["SkipLayerNormalization", "X, S, G", 1],
+        ["SkipLayerNormalization", "X, X, B", 2],
+        ["SkipLayerNormalization", "X, X, G, B", 3],
+        ["SkipLayerNormalization", "X, X, G, G, B", 4],
+        ["SkipSimplifiedLayerNormalization", "X, S, G", 1],
+        ["SkipSimplifiedLayerNormalization", "X, X, B", 2],
+        ["SkipSimplifiedLayerNormalization", "X, X, G, B", 3],
+        ["BiasGelu", "X, B", 1],
+        ["FastGelu", "X, B", 1],
+    ] as List<[String, String, i32]> {
+        assert refused(source(`${op}(${operands})`)) == `Y = com.microsoft.${op}: operand ${widening} would widen what it is broadcast to, which takes its shape`;
+    }
+    assert refused(source("BiasGelu(X, S)")) == "Y = com.microsoft.BiasGelu: operand 1 has rank 2 and the operator reads rank 1";
+}
+
+test "a fused activation Loam does not compute, or a parameter none reads, names itself" {
+    let source = |attrs: String| `agraph (float[2, 3] A, float[3, 4] B) => (float[2, 4] Y) { Y = com.microsoft.FusedGemm <${attrs}> (A, B) }`;
+    infer(read(&source(`alpha = 2.0`)).unwrap()).unwrap();
+    assert refused(source(`activation = "Selu"`)) == "Y = com.microsoft.FusedGemm: activation Selu is not one Loam computes";
+    assert refused(source(`activation = "Relu", activation_gamma = 1.0`)) == "Y = com.microsoft.FusedGemm: attribute activation_gamma is not read by its decomposition";
+}
+
+test "a FusedGemm over integers is refused as a Gemm is, not rounded through f32" {
+    let source = |op: String, attrs: String| `agraph (int32[2, 3] A, int32[3, 4] B) => (int32[2, 4] Y) { Y = ${op} ${attrs} (A, B) }`;
+    assert infer(read(&source("Gemm", "")).unwrap()).is_err();
+    assert infer(read(&source("com.microsoft.FusedGemm", `<activation = "Relu">`)).unwrap()).is_err();
+}
+
 test "a decomposition reads an attribute that only an absent output would use" {
     let source = `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Sum) {
         "", "", "", Sum = com.microsoft.SkipSimplifiedLayerNormalization <epsilon = 0.001> (X, S, G)
@@ -2490,4 +2521,70 @@ test "a GroupedMatMul refuses a bias not given per group" {
     );
     assert refused("2") == "Y = GroupedMatMul: operand 3 has rank 1 and the operator reads rank 2";
     assert refused("1, 2") == "Y = GroupedMatMul: axis 0 of B must be axis 0 of W, and it is not";
+}
+
+test "a QuantizeLinear refuses a scale that does not fit its operand" {
+    let refused = |scale: String, attrs: String| refused(
+        `<ir_version: 10, opset_import: ["" : 21]> g (float[2, 5] X, float[${scale}] S) => (uint8[?, ?] Y) { Y = QuantizeLinear ${attrs} (X, S) }`,
+    );
+    assert refused("4", "") == "Y = QuantizeLinear: axis 0 of S must be axis 1 of X, and it is not";
+    assert refused("2, 5", "") == "Y = QuantizeLinear: operand 1 has rank 2 and the operator reads rank 1";
+    assert refused("2, 2", "<block_size = 2>") == "Y = QuantizeLinear: axis 1 of S must be 3, and it is not";
+    assert refused("1, 3", "<block_size = 2>") == "Y = QuantizeLinear: axis 0 of S must be axis 0 of X, and it is not";
+    assert refused("5", "<output_dtype = 5>") == "Y = QuantizeLinear: output_dtype 5 is not an element type Loam holds";
+    assert refused("5", "<output_dtype = 7>") == "Y = QuantizeLinear: output_dtype is i64, and Loam quantizes to u8 or i8";
+}
+
+test "a QuantizeLinear and a DequantizeLinear hold the default axis to no scale of the whole" {
+    let source = `<ir_version: 10, opset_import: ["" : 21]> g (float X, float S) => (float Y) { Q = QuantizeLinear (X, S) Y = DequantizeLinear (Q, S) }`;
+    assert y_axes(source).unwrap() == "";
+}
+
+test "a MatMulInteger refuses a zero point that does not fit its operand" {
+    let refused = |zero: String| refused(
+        `<ir_version: 10, opset_import: ["" : 21]> g (uint8[2, 3] A, int8[3, 4] B, ${zero} Z) => (int32[?, ?] Y) { Y = MatMulInteger (A, B, Z) }`,
+    );
+    assert refused("uint8[3]") == "Y = MatMulInteger: axis 0 of Z must be axis 0 of A, and it is not";
+    assert refused("uint8[2, 3]") == "Y = MatMulInteger: axis 1 of Z must be 1, and it is not";
+    assert refused("int8") == "Y = MatMulInteger: the zero point Z is i8, and A is u8";
+}
+
+test "an integer product owes a sum no longer than its digits add exactly" {
+    let source = |length: String| `<ir_version: 10, opset_import: ["" : 21]> g (uint8[2, ${length}] A, int8[${length}, 4] B) => (int32[?, ?] Y) { Y = MatMulInteger (A, B) }`;
+    assert refused(source("65537")) == "Y = MatMulInteger: a sum of 65537 products must be of at most 65536, and it is not";
+    let Ok({ checked, .. }) = infer(read(&source("K")).unwrap()) else {
+        panic("a symbolic length is owed");
+    };
+    let reasons: List<String> = checked.owed.into_iter().map(|c| c.reason).collect();
+    assert reasons.contains(&"Y = MatMulInteger: a sum of K products must be of at most 65536");
+}
+
+test "a QLinearMatMul by a vector scales the axes its product keeps" {
+    let axes = |a: String, sa: String, b: String, sb: String| y_axes(
+        `<ir_version: 10, opset_import: ["" : 21]> g (uint8[${a}] A, float${sa} SA, uint8[${b}] B, float${sb} SB, float S, uint8 Z) => (uint8[] Y) {
+            Y = QLinearMatMul (A, SA, Z, B, SB, Z, S, Z)
+        }`,
+    )
+        .unwrap()
+        .split(",")
+        .map(|axis| axis.split("=").collect()[1].to_string())
+        .collect()
+        .join(",");
+    assert axes("3", "", "3, 4", "[1, 4]") == "4";
+    assert axes("3", "", "5, 3, 4", "[5, 1, 4]") == "5,4";
+    assert axes("2, 3", "[2]", "3", "") == "2";
+    assert axes("2, 3", "[2, 1]", "3", "") == "2";
+}
+
+test "a DequantizeLinear refuses a zero point of another element" {
+    let source = `<ir_version: 10, opset_import: ["" : 21]> g (uint8[2] X, float S, int8 Z) => (float[2] Y) { Y = DequantizeLinear (X, S, Z) }`;
+    assert refused(source) == "Y = DequantizeLinear: the zero point Z is i8, and X is u8";
+}
+
+test "a zero point given as a Constant quantizes as an initializer does" {
+    let source = `<ir_version: 10, opset_import: ["" : 21]> g (float[2, 3] X, float S) => (int8[2, 3] Y) {
+        Z = Constant <value = int8 {-3}> ()
+        Y = QuantizeLinear (X, S, Z)
+    }`;
+    assert y_axes(source).unwrap() == "X0=2,X1=3";
 }

@@ -350,6 +350,11 @@ impl FunctionBody {
         return self.node(_::Constant, [], [ints_holder("value_ints", &values)]);
     }
 
+    /// `alpha * x` where `x < 0`, and `x` elsewhere.
+    internal fn leaky_relu(&mut self, x: &String, alpha: f32) -> String {
+        return self.below_zero(x, &self.binary(_::Mul, x, &self.constant(alpha)));
+    }
+
     /// `max(0, min(1, alpha * x + beta))`.
     internal fn hard_sigmoid(&mut self, x: &String, alpha: f32, beta: f32) -> String {
         let line = self.binary(_::Add, &self.binary(_::Mul, x, &self.constant(alpha)), &self.constant(beta));
@@ -829,6 +834,16 @@ impl FunctionBody {
             return;
         }
         self.output_to(_::Identity, [y], name);
+    }
+
+    /// Names `values` the outputs of `function` past its first, in order, each
+    /// where the node names it.
+    internal fn outputs_after(&mut self, function: &Node, values: List<String>) {
+        for let [i, value] of values.into_iter().enumerate() {
+            if function.has_output(i + 1) {
+                self.output_to(_::Identity, [value], function.outputs[i + 1]);
+            }
+        }
     }
 
     /// A node computing the function's output `name`.

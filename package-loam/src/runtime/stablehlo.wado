@@ -54,6 +54,11 @@ pub fn le_bytes(data: &Data) -> ByteList {
                 bytes.push(*v);
             }
         },
+        I8(values) => {
+            for let v of values {
+                bytes.push(*v as u8);
+            }
+        },
         I64(values) => {
             for let v of values {
                 bytes.push_le(*v);
@@ -131,6 +136,7 @@ fn element_name(kind: ElementKind) -> String {
         _::F16 => "f16",
         _::BF16 => "bf16",
         _::U8 => "ui8",
+        _::I8 => "i8",
         _::I64 => "i64",
         _::I32 => "i32",
         _::Bool => "i1",
@@ -141,7 +147,7 @@ fn element_name(kind: ElementKind) -> String {
 fn accumulator(kind: ElementKind) -> ElementKind {
     return match kind {
         _::F32 | _::F16 | _::BF16 => ElementKind::F32,
-        _::U8 | _::I64 | _::I32 => ElementKind::I64,
+        _::U8 | _::I8 | _::I64 | _::I32 => ElementKind::I64,
         _::Bool => unreachable(),
     };
 }
@@ -234,7 +240,7 @@ fn direction_name(direction: Comparison) -> String {
 fn comparison_type_name(kind: ElementKind) -> String {
     return match kind {
         _::F32 | _::F16 | _::BF16 => "FLOAT",
-        _::I64 | _::I32 => "SIGNED",
+        _::I8 | _::I64 | _::I32 => "SIGNED",
         _::U8 | _::Bool => "UNSIGNED",
     };
 }

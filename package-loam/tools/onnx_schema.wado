@@ -358,10 +358,29 @@ global DEFAULTS: List<[String, String, String]> = [
     // "Post-normalization multiplier applied to selected routing weights",
     // which leaves them as they are where absent.
     ["com.microsoft.QMoE", "routed_scaling_factor", "1.0"],
-    // Unstated: `SkipNormDefaultEpsilon`, `NBitsDefaultBits`,
-    // `GatherBlocksDefaultPacking` and `GatherBlocksDefaultAxes` show these, and
-    // every QMoE case, setting no `routing_type`, its softmax.
+    // Unstated: `SkipNormDefaultEpsilon`, `SkipLayerNormDefaultEpsilon`,
+    // `QuickGeluDefaultAlpha`, `NBitsDefaultBits`, `GatherBlocksDefaultPacking`
+    // and `GatherBlocksDefaultAxes` show these, and every QMoE case, setting no
+    // `routing_type`, its softmax.
     ["com.microsoft.SkipSimplifiedLayerNormalization", "epsilon", "1e-12"],
+    ["com.microsoft.SkipLayerNormalization", "epsilon", "1e-12"],
+    ["com.microsoft.QuickGelu", "alpha", "1.702"],
+    ["com.microsoft.Trilu", "upper", "1"],
+    // Unstated: a fused product without these is a `MatMul`, as `FusedMatMul`
+    // and `TransposeMatMulDefaults` show.
+    ["com.microsoft.FusedMatMul", "alpha", "1.0"],
+    ["com.microsoft.FusedMatMul", "transA", "0"],
+    ["com.microsoft.FusedMatMul", "transB", "0"],
+    ["com.microsoft.FusedMatMul", "transBatchA", "0"],
+    ["com.microsoft.FusedMatMul", "transBatchB", "0"],
+    ["com.microsoft.FusedMatMulActivation", "alpha", "1.0"],
+    ["com.microsoft.FusedMatMulActivation", "transA", "0"],
+    ["com.microsoft.FusedMatMulActivation", "transB", "0"],
+    ["com.microsoft.FusedMatMulActivation", "transBatchA", "0"],
+    ["com.microsoft.FusedMatMulActivation", "transBatchB", "0"],
+    ["com.microsoft.TransposeMatMul", "alpha", "1.0"],
+    ["com.microsoft.TransposeMatMul", "transA", "0"],
+    ["com.microsoft.TransposeMatMul", "transB", "0"],
     ["com.microsoft.MatMulNBits", "bits", "4"],
     ["com.microsoft.GatherBlockQuantized", "bits", "4"],
     ["com.microsoft.GatherBlockQuantized", "block_size", "128"],

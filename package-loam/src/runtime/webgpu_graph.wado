@@ -450,8 +450,8 @@ impl Graph for WebGpuBackend {
     ) -> Placed<E, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         // On the device an `i64` is the index it holds as an f32, and those
         // four stay one: a product might not, and a quotient would not truncate.
-        // A `u8` wraps, which an f32 does not. A bool is held as an f32 exactly.
-        let index_reckoning = !E::kind() matches { _::U8 }
+        // A byte wraps, which an f32 does not. A bool is held as an f32 exactly.
+        let index_reckoning = !E::kind() matches { _::U8 | _::I8 }
             && op matches { _::Add | _::Subtract | _::Minimum | _::Maximum }
             && held_as_f32(a, b);
         if !E::exact_in_f32() && !index_reckoning {
@@ -1254,6 +1254,7 @@ fn kept_on_host(kind: ElementKind, k: KeptWeight) -> Any<WebGpuBackend> {
         _::F16 => Any::F16(Placed::Kept(k)),
         _::BF16 => Any::BF16(Placed::Kept(k)),
         _::U8 => Any::U8(Placed::Kept(k)),
+        _::I8 => Any::I8(Placed::Kept(k)),
         _::I64 => Any::I64(Placed::Kept(k)),
         _::I32 => Any::I32(Placed::Kept(k)),
         _::Bool => Any::Bool(Placed::Kept(k)),
@@ -1833,7 +1834,7 @@ fn apart(
 /// The view `value` is, where it is on the device.
 fn on_device(value: &Any<WebGpuBackend>) -> Option<&DeviceTensor> {
     return match value {
-        F32(Device(d)) | F16(Device(d)) | BF16(Device(d)) | U8(Device(d)) | I64(Device(d)) | I32(Device(d)) | Bool(Device(d)) => Option::Some(
+        F32(Device(d)) | F16(Device(d)) | BF16(Device(d)) | U8(Device(d)) | I8(Device(d)) | I64(Device(d)) | I32(Device(d)) | Bool(Device(d)) => Option::Some(
             d,
         ),
         _ => null,
@@ -1862,6 +1863,7 @@ fn viewing(value: &Any<WebGpuBackend>, view: DeviceTensor) -> Any<WebGpuBackend>
         F16(_) => Any::F16(Placed::Device(view)),
         BF16(_) => Any::BF16(Placed::Device(view)),
         U8(_) => Any::U8(Placed::Device(view)),
+        I8(_) => Any::I8(Placed::Device(view)),
         I64(_) => Any::I64(Placed::Device(view)),
         I32(_) => Any::I32(Placed::Device(view)),
         Bool(_) => Any::Bool(Placed::Device(view)),
@@ -2113,7 +2115,7 @@ fn quantized_on(
         _::F32 => quantized_apart::<f32>(g, &rows, q),
         _::F16 => quantized_apart::<f16>(g, &rows, q),
         _::BF16 => quantized_apart::<bf16>(g, &rows, q),
-        _::U8 | _::I64 | _::I32 | _::Bool => unreachable(),
+        _::U8 | _::I8 | _::I64 | _::I32 | _::Bool => unreachable(),
     };
     let mut computed = [as_rows(g, &product)] as List<DeviceTensor>;
     for let o of &then.operands {
@@ -2416,7 +2418,7 @@ fn any_view(g: &mut WebGpuBackend, value: &Any<WebGpuBackend>) -> DeviceTensor w
         BF16(t) => g.device_view(t),
         Bool(t) => g.device_view(t),
         U8(t) => g.device_view(t),
-        I64(_) | I32(_) => unreachable(),
+        I8(_) | I64(_) | I32(_) => unreachable(),
     };
 }
 
@@ -2427,7 +2429,7 @@ fn of_kind(g: &mut WebGpuBackend, kind: ElementKind, computed: Placed<f32, Untyp
         _::F16 => Any::F16(as_element(g, computed)),
         _::BF16 => Any::BF16(as_element(g, computed)),
         _::Bool => Any::Bool(as_element(g, computed)),
-        _::U8 | _::I64 | _::I32 => unreachable(),
+        _::U8 | _::I8 | _::I64 | _::I32 => unreachable(),
     };
 }
 
