@@ -103,6 +103,8 @@ pub variant HttpError {
     /// A timeout the host does not support.
     UnsupportedOption(RequestOptionsError),
     Transport([Stage, ErrorCode]),
+    /// A body longer than the `max_bytes` its reader allowed, which this holds.
+    BodyTooLarge(i32),
     NotUtf8(Utf8Error),
     Json(DeserializeError),
 }
@@ -121,6 +123,7 @@ impl Display for HttpError {
                 };
                 f.write_str(`HTTP transport failed while ${when}: ${code:?}`);
             },
+            BodyTooLarge(max_bytes) => f.write_str(`the response body is longer than ${*max_bytes} bytes`),
             NotUtf8(e) => f.write_str(`not UTF-8: ${e}`),
             Json(e) => f.write_str(`invalid JSON body: ${e}`),
         }
@@ -497,30 +500,41 @@ impl HttpResponse {
         yield trailers;
     }
 
-    /// The whole body.
-    pub fn bytes(&mut self) -> Result<ByteList, HttpError> with Client
+    /// The whole body, or `HttpError::BodyTooLarge` once it passes `max_bytes`.
+    /// The rest is then left unread, so a server cannot make the client hold a
+    /// body without bound.
+    pub fn bytes(&mut self, max_bytes: i32 = i32::MAX) -> Result<ByteList, HttpError> with Client
         contract !self.read, "a body is read once"
+        contract max_bytes >= 0
     {
         self.read = true;
         let mut all: ByteList = [];
         while let Some(chunk) = self.next_chunk()? {
+            if chunk.len() > max_bytes - all.len() {
+                if let Some(reader) = self.reader.take() {
+                    builtin::drop(move reader);
+                }
+                return Err(HttpError::BodyTooLarge(max_bytes));
+            }
             all.extend(&chunk);
         }
         return Ok(all);
     }
 
-    /// The whole body, which must be UTF-8.
-    pub fn text(&mut self) -> Result<String, HttpError> with Client
+    /// The whole body, which must be UTF-8, read as `bytes` reads it.
+    pub fn text(&mut self, max_bytes: i32 = i32::MAX) -> Result<String, HttpError> with Client
         contract !self.read, "a body is read once"
+        contract max_bytes >= 0
     {
-        return Ok(String::try_from_utf8(self.bytes()?)?);
+        return Ok(String::try_from_utf8(self.bytes(max_bytes)?)?);
     }
 
-    /// The whole body, decoded from JSON.
-    pub fn json<T: Deserialize>(&mut self) -> Result<T, HttpError> with Client
+    /// The whole body, read as `bytes` reads it and decoded from JSON.
+    pub fn json<T: Deserialize>(&mut self, max_bytes: i32 = i32::MAX) -> Result<T, HttpError> with Client
         contract !self.read, "a body is read once"
+        contract max_bytes >= 0
     {
-        return Ok(json::from_bytes::<T, ByteList>(self.bytes()?)?);
+        return Ok(json::from_bytes::<T, ByteList>(self.bytes(max_bytes)?)?);
     }
 
     /// The body as the chunks the host hands over.

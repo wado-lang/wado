@@ -150,23 +150,28 @@ Whether the status is 2xx.
 
 The trailers that followed the body, empty where none did.
 
-#### `pub fn bytes(&mut self) -> Result<ByteList, HttpError> with Client`
+#### `pub fn bytes(&mut self, max_bytes: i32 = i32::MAX) -> Result<ByteList, HttpError> with Client`
 
 - `contract !self.read, "a body is read once"`
+- `contract max_bytes >= 0`
 
-The whole body.
+The whole body, or `HttpError::BodyTooLarge` once it passes `max_bytes`.
+The rest is then left unread, so a server cannot make the client hold a
+body without bound.
 
-#### `pub fn text(&mut self) -> Result<String, HttpError> with Client`
-
-- `contract !self.read, "a body is read once"`
-
-The whole body, which must be UTF-8.
-
-#### `pub fn json<T: Deserialize>(&mut self) -> Result<T, HttpError> with Client`
+#### `pub fn text(&mut self, max_bytes: i32 = i32::MAX) -> Result<String, HttpError> with Client`
 
 - `contract !self.read, "a body is read once"`
+- `contract max_bytes >= 0`
 
-The whole body, decoded from JSON.
+The whole body, which must be UTF-8, read as `bytes` reads it.
+
+#### `pub fn json<T: Deserialize>(&mut self, max_bytes: i32 = i32::MAX) -> Result<T, HttpError> with Client`
+
+- `contract !self.read, "a body is read once"`
+- `contract max_bytes >= 0`
+
+The whole body, read as `bytes` reads it and decoded from JSON.
 
 #### `pub fn body(self) -> BodyChunks`
 
@@ -249,6 +254,10 @@ A header or trailer the host refused to send.
 A timeout the host does not support.
 
 #### `Transport([Stage, ErrorCode])`
+
+#### `BodyTooLarge(i32)`
+
+A body longer than the `max_bytes` its reader allowed, which this holds.
 
 #### `NotUtf8(Utf8Error)`
 
