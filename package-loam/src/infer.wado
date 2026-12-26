@@ -877,7 +877,7 @@ fn typed_results(
             let picked = broadcast(&operand(1), &operand(2), scope)?;
             Result::Ok([broadcast(&picked, &operand(0), scope)?, px]);
         },
-        Convert(to) => Result::Ok([
+        Convert(to) | BitCast(to) => Result::Ok([
             operand(0),
             Option::Some(to),
         ]),

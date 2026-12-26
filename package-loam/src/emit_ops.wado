@@ -156,9 +156,10 @@ internal fn typed_call(
             Result::Ok(`backend.compare::<${compared}, [${axes}]>(Comparison::${d}, ${stretched_all()?})`);
         },
         _::Select => Result::Ok(`backend.select::<${element}, [${axes}]>(${stretched_all()?})`),
-        Convert(_) => {
+        Convert(_) | BitCast(_) => {
             let from = tensors.element(&operation.operands[0]);
-            Result::Ok(`backend.convert::<${from}, ${element}, [${axes}]>(${operand(0)})`);
+            let method = if op matches { BitCast(_) } { "bit_cast" } else { "convert" };
+            Result::Ok(`backend.${method}::<${from}, ${element}, [${axes}]>(${operand(0)})`);
         },
         Reduce(r) => built_reduction(operation, &r, tensors, symbols),
         ArgMax(r) => {

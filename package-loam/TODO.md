@@ -57,9 +57,10 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
-   - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `BitCast`,
-     `Pack` and `Unpack`, and `CenterCropPad` where a symbolic length decides
-     whether it crops or pads, which it refuses.
+   - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `Pack` and
+     `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
+     whose length only the run knows, and `CenterCropPad` where a symbolic length
+     decides whether it crops or pads. Loam refuses the last three.
    - Convolution, pooling and images: `NonMaxSuppression`, `ImageDecoder`,
      `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
      each region is long, `MaxRoiPool` over an image whose height or width only
@@ -67,7 +68,9 @@ beside the roadmap and holds no item up.
      Loam refuses the last three.
    - Attention: `LinearAttention` with each of its update rules, with and
      without a past state.
-   - Quantization: `DequantizePacked`. A `DequantizeLinear` with a `block_size`
+   - Quantization: `DequantizePacked` of the formats that read a codebook,
+     `IQ1_S`, `IQ1_M`, `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS` and `IQ3_S`, or
+     into a double, which it refuses. A `DequantizeLinear` with a `block_size`
      before the `MatMul` it feeds is a quantized product, as `MatMulNBits` is,
      and an int4 checkpoint from GPTQ or AWQ then produces the f16 checkpoint's
      output within the tolerance. Loam computes it as the dequantized weight and
@@ -181,8 +184,20 @@ beside the roadmap and holds no item up.
    memory, which a graph of Loam has not.
 
    `GatherPacked`, `MatMulPacked`, `MoEPacked` and `PackedAttentionProjection`
-   read weights in the formats of onnxruntime's `docs/PackedWeightFormats.md`,
-   which leaves the bits of most of them to another project's source.
+   read the formats of `docs/PackedWeightFormats.md`, without `IQ1_S`,
+   `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS` and `IQ3_S`, which read a codebook,
+   and without the `EXL3` and `CPTC` ones, whose order in a tile the
+   documentation leaves to the hardware's fragments. `MatMulPacked` and
+   `PackedAttentionProjection` decode a weight anew in every run, and
+   `MoEPacked` every expert's, picked or not. onnxruntime computes the last
+   three on CUDA alone. The documentation leaves these open, which Loam refuses:
+   - `MoEPacked` through `situ`, whose formula it does not give, with a gate and
+     an up weight fused, whose order it does not say, with a `router_bias`, which
+     it does not say is added to the logits or to their sigmoid, or without its
+     `k`, its `routing_type` or its `activation_type`, whose defaults it does not
+     state.
+   - `PackedAttentionProjection` with its dynamic convolution, of which it says
+     the shapes alone.
 
    Finished when the operator tests hold every operator of onnxruntime's
    `docs/ContribOperators.md` to onnxruntime in each form it documents.

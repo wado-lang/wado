@@ -1,0 +1,406 @@
+//! The operators over weights packed in blocks, whose layouts are
+//! `block_format.wado`'s, and over codes packed bit after bit.
+
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { BlockFormat } from "./block_format.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+
+/// `Pack`: "Packs UINT8 codes into UINT8 ... words along `axis`".
+internal fn pack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let coding = Coding::of(decomposed)?;
+    let axis = decomposed.axis_attr("axis", decomposed.extents_of(0)?.len())?;
+    let storage = decomposed.element_attr("output_type")?;
+    if storage != ElementKind::U8 {
+        return Result::Err(`${site}: output_type ${storage} does not store codes`);
+    }
+    let count = decomposed.known_extent(0, axis)?;
+    let groups = count.div_ceil(coding.size);
+    let words = (groups * coding.width).div_ceil(8);
+
+    body.computes_in(ElementKind::I64);
+    let rows = PackedRows::of(decomposed, body, axis)?;
+    // "Zero-pad the last group if incomplete."
+    let codes = rows.filled(body, &rows.tensor, groups * coding.size - count);
+    let indices = body.undigitized(&rows.split(body, &codes, [groups, coding.size]), coding.radix, coding.size);
+    let bits = rows.digits_of(body, &indices, 2, [groups, coding.width]);
+    let whole = rows.filled(body, &bits, words * 8 - groups * coding.width);
+    let bytes = body.undigitized(&rows.split(body, &whole, [words, 8]), 2, 8);
+    body.output(body.cast_to(rows.restored(body, &bytes), ElementKind::U8), &node);
+    return Result::Ok(());
+}
+
+/// `Unpack`: "Unpacks UINT8 ... storage words into UINT8 unsigned integer codes
+/// independently along `axis`".
+internal fn unpack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let coding = Coding::of(decomposed)?;
+    let axis = decomposed.axis_attr("axis", decomposed.extents_of(0)?.len())?;
+    let count = decomposed.number_of(1)?;
+    if count < 0 {
+        return Result::Err(`${node.site()}: count ${count} is negative`);
+    }
+    let groups = count.div_ceil(coding.size);
+    let words = (groups * coding.width).div_ceil(8);
+    decomposed.extent_is([0, axis], &Poly::constant(words))?;
+
+    body.computes_in(ElementKind::I64);
+    let rows = PackedRows::of(decomposed, body, axis)?;
+    let bits = rows.digits_of(body, &rows.tensor, 2, [words, 8]);
+    let held = body.sliced(&bits, rows.last, 0, groups * coding.width);
+    let indices = body.undigitized(&rows.split(body, &held, [groups, coding.width]), 2, coding.width);
+    let codes = rows.digits_of(body, &indices, coding.radix, [groups, coding.size]);
+    let y = body.sliced(&codes, rows.last, 0, count);
+    body.output(body.cast_to(rows.restored(body, &y), ElementKind::U8), &node);
+    return Result::Ok(());
+}
+
+/// How `Pack` and `Unpack` write codes: groups of `size` digits in `radix`, each
+/// group an integer of `width` bits.
+struct Coding {
+    radix: i64,
+    size: i64,
+    width: i64,
+}
+
+impl Coding {
+    /// "Specify either `bits` in [1, 8], or both `radix` and `group_size`; the
+    /// two spellings are mutually exclusive."
+    fn of(decomposed: &mut Decomposed) -> Result<Coding, String> {
+        let site = decomposed.node.site();
+        let by_bits = decomposed.attr("bits") matches { Some(_) };
+        let by_radix = decomposed.attr("radix") matches { Some(_) };
+        if by_bits == by_radix || by_radix != decomposed.attr("group_size") matches { Some(_) } {
+            return Result::Err(`${site}: is given either bits, or both radix and group_size`);
+        }
+        if by_bits {
+            let bits = decomposed.int_attr("bits")?;
+            if !(1 <= bits <= 8) {
+                return Result::Err(`${site}: bits ${bits} is not among 1 to 8`);
+            }
+            return Result::Ok(Coding { radix: 1 << bits, size: 1, width: bits });
+        }
+        let radix = decomposed.int_attr("radix")?;
+        let size = decomposed.count_attr("group_size")?;
+        if !(2 <= radix <= 256) {
+            return Result::Err(`${site}: radix ${radix} is not among 2 to 256`);
+        }
+        let mut total: i64 = 1;
+        for let _ of 0..<size {
+            if total > i64::MAX / radix {
+                return Result::Err(`${site}: ${radix} to the power of ${size} is more than i64 holds`);
+            }
+            total *= radix;
+        }
+        // "Each group index occupies W = ceil(log2(R^G)) bits."
+        let mut width: i64 = 0;
+        while width < 63 && 1 as i64 << width < total {
+            width += 1;
+        }
+        return Result::Ok(Coding { radix, size, width });
+    }
+}
+
+/// Operand 0 in i64, the axis its codes or its words lie along last.
+struct PackedRows {
+    tensor: String,
+    axis: i32,
+    last: i32,
+}
+
+impl PackedRows {
+    fn of(decomposed: &Decomposed, body: &mut FunctionBody, axis: i32) -> Result<PackedRows, String> {
+        let last = decomposed.last_axis(0)?;
+        let tensor = body.moved(&body.cast(decomposed.node.inputs[0]), last + 1, axis, last);
+        return Result::Ok(PackedRows { tensor, axis, last });
+    }
+
+    /// `x`, its rows of as many elements as `extents` hold in place of its own,
+    /// split into them.
+    fn split(&self, body: &mut FunctionBody, x: &String, extents: List<i64>) -> String {
+        return body.shaped(x, [
+            body.extents(&self.tensor, 0, Option::Some(self.last as i64)),
+            body.ints(extents),
+        ]);
+    }
+
+    /// `counts[1]` digits in `radix` of each of the `counts[0]` elements of a row
+    /// of `x`, one after another, the least significant first.
+    fn digits_of(&self, body: &mut FunctionBody, x: &String, radix: i64, counts: [i64, i64]) -> String {
+        let each = body.binary(_::Unsqueeze, x, &body.ints([-1]));
+        let digits = body.digits(&each, &body.powers_of(radix, counts.1), radix);
+        return self.split(body, &digits, [counts.0 * counts.1]);
+    }
+
+    /// `x` with `count` zeros after each of its rows.
+    fn filled(&self, body: &mut FunctionBody, x: &String, count: i64) -> String {
+        return body.resized(x, self.last, [0, count], &body.constant(0.0));
+    }
+
+    /// `x` with its rows back along the axis operand 0 had them.
+    fn restored(&self, body: &mut FunctionBody, x: &String) -> String {
+        return body.moved(x, self.last + 1, self.last, self.axis);
+    }
+}
+
+/// `DequantizePacked`: "Dequantizes the packed payload of one quantized tensor".
+internal fn dequantize_packed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let identifier = decomposed.string_attr("format")?;
+    let Some(format) = BlockFormat::identified(identifier) else {
+        return Result::Err(`${site}: format ${identifier} is not compiled`);
+    };
+    let to = float_attr_element(decomposed, "output_dtype")?;
+    let shape = decomposed.ints_attr("shape")?;
+    if shape.is_empty() || shape.into_iter().any(&|e| e < 0) {
+        return Result::Err(`${site}: shape ${shape:?} is not one or more extents of at least 0`);
+    }
+    let rank = shape.len();
+    let width = shape[rank - 1];
+    let row = format.row_bytes(width).map_err(&|reason| `${site}: ${reason}`)?;
+    let mut packed = shape;
+    packed[rank - 1] = row;
+    decomposed.lists(0, elements_of(&packed).ok_or(`${site}: shape ${shape:?} holds more bytes than i64`)?)?;
+
+    body.computes_in(ElementKind::F32);
+    let rows = body.shaped(&node.inputs[0], [body.ints(packed)]);
+    body.output(body.cast_to(format.decoded(body, &rows, rank, width), to), &node);
+    return Result::Ok(());
+}
+
+/// `GatherPacked`: "Gather rows from a 2D block-packed embedding table and
+/// dequantize on the fly".
+internal fn gather_packed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let table = node.inputs[0];
+    let format = format_attr(decomposed, "packed_type", [_::NVFP4])?;
+    let width = decomposed.count_attr("K")?;
+    let to = float_attr_element(decomposed, "output_dtype")?;
+    decomposed.ranked(0, 2)?;
+    format.owed_of(decomposed, 0, width)?;
+
+    body.computes_in(ElementKind::F32);
+    let given = decomposed.indices(body)?;
+    // "Negative indices and indices >= vocab_size select row 0."
+    let zero = body.whole(0);
+    let within = body.binary(
+        _::And,
+        &body.binary(_::GreaterOrEqual, &given, &zero),
+        &body.binary(_::Less, &given, &body.extent(&table, 0)),
+    );
+    let rows = body.binary(_::Gather, &table, &body.node(_::Where, [within, given, zero], []));
+    let rank = decomposed.extents_of(1)?.len() + 1;
+    body.output(body.cast_to(format.decoded(body, &rows, rank, width), to), &node);
+    return Result::Ok(());
+}
+
+/// `MatMulPacked`: "Matrix multiplication Y = A @ B^T where B is a 2D
+/// block-packed weight tensor".
+internal fn mat_mul_packed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let element = decomposed.element_of(0)?;
+    let width = decomposed.count_attr("K")?;
+    let rows = decomposed.count_attr("N")?;
+    let epilogue = Epilogue::of(decomposed)?;
+    let to = if decomposed.int_attr("output_dtype")? == 0 {
+        element;
+    } else {
+        float_attr_element(decomposed, "output_dtype")?;
+    };
+    if to != element && to != ElementKind::F32 {
+        return Result::Err(`${site}: output_dtype ${to} is neither float nor ${node.inputs[0]}'s ${element}`);
+    }
+    let weight = BlockWeight::of(decomposed, 1, "packed_type", 2, [rows, width], [])?;
+    if node.has_operand(2) && weight.format != BlockFormat::NVFP4 {
+        return Result::Err(`${site}: gives a global_scale, which only NVFP4 takes`);
+    }
+
+    body.computes_in(ElementKind::F32);
+    let mut y = weight.product(decomposed, body, 0)?;
+    if node.has_operand(2) {
+        decomposed.ranked(2, 0)?;
+        y = body.binary(_::Mul, &y, &body.cast(node.inputs[2]));
+    }
+    y = epilogue.applied(body, y, element);
+    body.output(body.cast_to(y, to), &node);
+    return Result::Ok(());
+}
+
+/// `PackedAttentionProjection`: "Fused packed Q, K, V, relative-position, gate,
+/// and sink projections".
+internal fn packed_attention_projection(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    if node.has_operand(9) || node.has_operand(10) || node.has_output(5) {
+        return Result::Err(`${site}: its projections of a dynamic convolution are not compiled`);
+    }
+    let width = decomposed.count_attr("K")?;
+    let mut projection = |index: i32, rows: String, format: String| -> Result<BlockWeight, String> {
+        let count = decomposed.count_attr(rows)?;
+        return BlockWeight::of(decomposed, index, format, 2, [count, width], []);
+    };
+    let query = projection(3, "N_q", "wq_packed_type")?;
+    let key = projection(4, "N_kv", "wk_packed_type")?;
+    let value = projection(5, "N_kv", "wv_packed_type")?;
+    let relative = projection(6, "N_r", "wr_packed_type")?;
+    let gate = projection(7, "N_gate", "wgate_packed_type")?;
+    let sink = projection(8, "N_sink", "wsink_packed_type")?;
+    for let input of 0..<3 {
+        decomposed.ranked(input, 2)?;
+        decomposed.fitted([input, 0], [0, 0], _::Equal)?;
+    }
+
+    body.computes_in(ElementKind::F32);
+    let element = decomposed.element_of(0)?;
+    let mut rounded = |weight: &BlockWeight, input: i32| -> Result<String, String> {
+        return Result::Ok(body.cast_to(weight.product(decomposed, body, input)?, element));
+    };
+    let q = rounded(&query, 0)?;
+    let both = [
+        rounded(&key, 1)?,
+        rounded(&value, 2)?,
+    ] as List<String>;
+    let [r, g, s] = [
+        rounded(&relative, 0)?,
+        rounded(&gate, 0)?,
+        rounded(&sink, 0)?,
+    ];
+    let kv = body.node(_::Concat, both, [int_holder("axis", 1)]);
+    body.outputs_after(&node, [kv, r, g, s]);
+    if node.has_output(0) {
+        body.output(q, &node);
+    }
+    return Result::Ok(());
+}
+
+/// An operand holding a packed row for each of its outputs.
+internal struct BlockWeight {
+    operand: String,
+    /// How many axes the operand has, the last its row's bytes.
+    rank: i32,
+    format: BlockFormat,
+    /// How many elements a row holds.
+    width: i64,
+}
+
+impl BlockWeight {
+    /// Operand `index`, of `rank` axes, whose last two hold `extents`, rows and
+    /// the elements of each, in the format attribute `name` numbers. It may be
+    /// none of `refused`.
+    internal fn of(
+        decomposed: &mut Decomposed,
+        index: i32,
+        name: String,
+        rank: i32,
+        extents: [i64, i64],
+        refused: List<BlockFormat>,
+    ) -> Result<BlockWeight, String> {
+        let format = format_attr(decomposed, name, refused)?;
+        decomposed.ranked(index, rank)?;
+        decomposed.extent_is([index, rank - 2], &Poly::constant(extents.0))?;
+        format.owed_of(decomposed, index, extents.1)?;
+        return Result::Ok(BlockWeight {
+            operand: decomposed.node.inputs[index],
+            rank,
+            format,
+            width: extents.1,
+        });
+    }
+
+    /// The product, in f32, of operand `at`, "[..., K]", by the transpose of
+    /// the weight.
+    fn product(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
+        decomposed.extent_is([at, decomposed.last_axis(at)?], &Poly::constant(self.width))?;
+        let element = decomposed.element_of(at)?;
+        let across = self.transposed(body, element);
+        return Result::Ok(body.binary(_::MatMul, &body.cast(decomposed.node.inputs[at]), &across));
+    }
+
+    /// The weight, "every complete decoded weight ... rounded to the activation
+    /// dtype", `element`, with its last two axes exchanged.
+    internal fn transposed(&self, body: &mut FunctionBody, element: ElementKind) -> String {
+        let decoded = self.format.decoded(body, &self.operand, self.rank, self.width);
+        let rounded = body.cast(body.cast_to(decoded, element));
+        return body.moved(&rounded, self.rank, self.rank - 1, self.rank - 2);
+    }
+}
+
+/// What `MatMulPacked` computes of its product.
+variant Epilogue {
+    None,
+    Relu2,
+    Silu,
+    /// "softcap * tanh(y / softcap)".
+    Softcap(f32),
+}
+
+impl Epilogue {
+    fn of(decomposed: &mut Decomposed) -> Result<Epilogue, String> {
+        let site = decomposed.node.site();
+        return match decomposed.string_attr("activation_type")? {
+            "none" => Result::Ok(Epilogue::None),
+            "relu2" | "relu_squared" => Result::Ok(Epilogue::Relu2),
+            "silu" | "swish" => Result::Ok(Epilogue::Silu),
+            "softcap" => {
+                let cap = decomposed.float_attr("softcap")?;
+                if !(cap > 0.0) {
+                    return Result::Err(`${site}: softcap ${cap} is not positive`);
+                }
+                Result::Ok(Epilogue::Softcap(cap));
+            },
+            other => Result::Err(`${site}: activation_type ${other} is not one it defines`),
+        };
+    }
+
+    /// `y` after the activation, "applied after rounding Y to T1", `element`.
+    fn applied(&self, body: &mut FunctionBody, y: String, element: ElementKind) -> String {
+        if self matches { _::None } {
+            return y;
+        }
+        let rounded = body.cast(body.cast_to(y, element));
+        return match *self {
+            _::None => unreachable(),
+            _::Relu2 => body.relu_squared(&rounded),
+            _::Silu => body.silu(&rounded),
+            Softcap(cap) => body.soft_capped(&rounded, cap),
+        };
+    }
+}
+
+/// The packed format attribute `name` numbers, which may be none of `refused`.
+fn format_attr(decomposed: &mut Decomposed, name: String, refused: List<BlockFormat>) -> Result<BlockFormat, String> {
+    let site = decomposed.node.site();
+    let number = decomposed.int_attr(name)?;
+    let Some(format) = BlockFormat::numbered(number) else {
+        return Result::Err(`${site}: ${name} ${number} is a packed format Loam does not read`);
+    };
+    if refused.contains(&format) {
+        return Result::Err(`${site}: ${name} ${number} is a packed format the operator rejects`);
+    }
+    return Result::Ok(format);
+}
+
+/// The float element attribute `name` numbers.
+fn float_attr_element(decomposed: &mut Decomposed, name: String) -> Result<ElementKind, String> {
+    let element = decomposed.element_attr(name)?;
+    if !element.is_float() {
+        return Result::Err(`${decomposed.node.site()}: ${name} ${element} is not a float`);
+    }
+    return Result::Ok(element);
+}
+
+/// How many elements `extents` hold, or `None` past an i64.
+fn elements_of(extents: &List<i64>) -> Option<i64> {
+    let mut count = Poly::constant(1);
+    for let e of *extents {
+        let Some(product) = count.try_mul(&Poly::constant(e)) else {
+            return null;
+        };
+        count = product;
+    }
+    return count.as_constant();
+}

@@ -25,6 +25,7 @@
 
 mod algebra;
 mod attention;
+mod block_format;
 mod block_product;
 mod contrib;
 mod contrib_attention;
@@ -38,6 +39,7 @@ mod layout;
 mod low_rank;
 mod normalization;
 mod packed;
+mod packed_weight;
 mod quantization;
 mod reduction;
 mod region;
@@ -1555,6 +1557,7 @@ fn families() -> Vec<Family> {
             normalization::cases(&mut add);
         }),
         Family::new("packed", |mut add| packed::cases(&mut add)),
+        Family::new("packed_weight", |mut add| packed_weight::cases(&mut add)),
         Family::new("quantization", |mut add| {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);

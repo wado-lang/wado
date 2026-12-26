@@ -377,6 +377,15 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.MoE", "k", "1"],
     ["com.microsoft.MoE", "activation_alpha", "1.0"],
     ["com.microsoft.MoE", "activation_beta", "0.0"],
+    // "(default 16 = BFLOAT16)", "'none' (default)" and "(0 = same as A, ...)".
+    ["com.microsoft.GatherPacked", "output_dtype", "16"],
+    ["com.microsoft.MatMulPacked", "activation_type", "none"],
+    ["com.microsoft.MatMulPacked", "output_dtype", "0"],
+    // "Legacy softmax routing only accepts the default 1.0", "the default 0.0",
+    // and what `normalize_routing_weights` switches on is off where it is absent.
+    ["com.microsoft.MoEPacked", "routed_scaling_factor", "1.0"],
+    ["com.microsoft.MoEPacked", "routing_epsilon", "0.0"],
+    ["com.microsoft.MoEPacked", "normalize_routing_weights", "0"],
     // Unstated, each the one value it may take: "must be 0", "must be 1", and
     // the last dimension of a "one dimensional" transform.
     ["com.microsoft.Rfft", "normalized", "0"],

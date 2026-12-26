@@ -1,0 +1,94 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/packed_weight.wado";
+
+test "BitCast reads the bits of one element as another's" {
+    agrees_on_cpu::<cases::BitCastToFloatCase>();
+    agrees_on_cpu::<cases::BitCastOfFloatCase>();
+    agrees_on_cpu::<cases::BitCastHalfCase>();
+    agrees_on_cpu::<cases::BitCastByteCase>();
+    agrees_on_cpu::<cases::BitCastBoolCase>();
+}
+
+test "GatherPacked decodes the rows it gathers" {
+    agrees_on_cpu::<cases::GatherPackedFloatCase>();
+    agrees_on_cpu::<cases::GatherPackedHalfCase>();
+    agrees_on_cpu::<cases::GatherPackedDefaultDtypeCase>();
+    agrees_on_cpu::<cases::GatherPackedBf16Case>();
+    agrees_on_cpu::<cases::GatherPackedQ8Case>();
+    agrees_on_cpu::<cases::GatherPackedQ4Case>();
+    agrees_on_cpu::<cases::GatherPackedPtq1Case>();
+}
+
+test "Pack writes each code after the one before it" {
+    agrees_on_cpu::<cases::PackCase>();
+    agrees_on_cpu::<cases::PackFirstCase>();
+    agrees_on_cpu::<cases::PackTernaryCase>();
+    agrees_on_cpu::<cases::PackAcrossCase>();
+}
+
+test "Unpack reads as many codes as it is told" {
+    agrees_on_cpu::<cases::UnpackCase>();
+    agrees_on_cpu::<cases::UnpackFirstCase>();
+    agrees_on_cpu::<cases::UnpackTernaryCase>();
+    agrees_on_cpu::<cases::UnpackAcrossCase>();
+    agrees_on_cpu::<cases::UnpackPaddedCase>();
+}
+
+test "DequantizePacked scales the codes of a block" {
+    agrees_on_cpu::<cases::DequantizeQ40Case>();
+    agrees_on_cpu::<cases::DequantizeQ41Case>();
+    agrees_on_cpu::<cases::DequantizeQ50Case>();
+    agrees_on_cpu::<cases::DequantizeQ51Case>();
+    agrees_on_cpu::<cases::DequantizeQ80Case>();
+    agrees_on_cpu::<cases::DequantizeQ81Case>();
+    agrees_on_cpu::<cases::DequantizeQ8KCase>();
+    agrees_on_cpu::<cases::DequantizeQ10Case>();
+    agrees_on_cpu::<cases::DequantizeQ20Case>();
+}
+
+test "DequantizePacked scales each group of a block by its own scale" {
+    agrees_on_cpu::<cases::DequantizeQ2KCase>();
+    agrees_on_cpu::<cases::DequantizeQ3KCase>();
+    agrees_on_cpu::<cases::DequantizeQ4KCase>();
+    agrees_on_cpu::<cases::DequantizeQ5KCase>();
+    agrees_on_cpu::<cases::DequantizeQ6KCase>();
+    agrees_on_cpu::<cases::DequantizeToHalfCase>();
+}
+
+test "DequantizePacked reads the codes of a table" {
+    agrees_on_cpu::<cases::DequantizeIQ4NLCase>();
+    agrees_on_cpu::<cases::DequantizeIQ4XSCase>();
+    agrees_on_cpu::<cases::DequantizeTQ10Case>();
+    agrees_on_cpu::<cases::DequantizeTQ20Case>();
+    agrees_on_cpu::<cases::DequantizeMXFP4Case>();
+    agrees_on_cpu::<cases::DequantizeNVFP4Case>();
+}
+
+test "MatMulPacked multiplies by the rows of its weight" {
+    agrees_on_cpu::<cases::MatMulPackedCase>();
+    agrees_on_cpu::<cases::MatMulPackedVectorCase>();
+    agrees_on_cpu::<cases::MatMulPackedNvfp4Case>();
+}
+
+test "MatMulPacked activates its product once it is rounded" {
+    agrees_on_cpu::<cases::MatMulPackedRelu2Case>();
+    agrees_on_cpu::<cases::MatMulPackedSiluCase>();
+    agrees_on_cpu::<cases::MatMulPackedSoftcapCase>();
+}
+
+test "PackedAttentionProjection multiplies each input by its own weights" {
+    agrees_on_cpu::<cases::PackedProjectionQueryCase>();
+    agrees_on_cpu::<cases::PackedProjectionKeyValueCase>();
+    agrees_on_cpu::<cases::PackedProjectionRelativeCase>();
+    agrees_on_cpu::<cases::PackedProjectionGateCase>();
+    agrees_on_cpu::<cases::PackedProjectionSinkCase>();
+}
+
+test "MoEPacked mixes the experts a token picks" {
+    agrees_on_cpu::<cases::MoEPackedCase>();
+    agrees_on_cpu::<cases::MoEPackedSigmoidCase>();
+    agrees_on_cpu::<cases::MoEPackedGivenCase>();
+}

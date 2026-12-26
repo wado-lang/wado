@@ -294,7 +294,7 @@ fn carried(
         }
         return Result::Ok(Option::Some(merges));
     }
-    if operation.op matches { Computed(Unary(_) | Convert(_)) } {
+    if operation.op matches { Computed(Unary(_) | Convert(_) | BitCast(_)) } {
         return Result::Ok(Option::Some(operands[0].1));
     }
     if let Computed(Transpose(perm)) = &operation.op {

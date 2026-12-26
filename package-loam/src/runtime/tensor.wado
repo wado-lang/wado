@@ -13,6 +13,11 @@ impl<E: Element, Axes> Tensor<E, Axes> {
     pub fn converted<B: Element>(&self) -> Tensor<B, Axes> {
         return Tensor { data: self.data.into_iter().map(|v| v.cast_to::<B>()).collect(), extents: self.extents };
     }
+
+    /// Each element's bits read as `B`, which is as wide.
+    pub fn bit_cast<B: Element>(&self) -> Tensor<B, Axes> {
+        return Tensor { data: self.data.into_iter().map(|v| B::of_bits(v.bits())).collect(), extents: self.extents };
+    }
 }
 
 /// The elements `extents` hold, or `None` where its non-empty extents multiply
@@ -708,6 +713,16 @@ pub trait Element with () {
     /// checkpoint stores them.
     fn loaded(bytes: &LinearArray<u8>, start: i32, count: i32) -> List<Self>;
 
+    /// The bits this is held in, the lowest bits of the result.
+    fn bits(&self) -> i64 {
+        return self.cast_to::<i64>();
+    }
+
+    /// The element whose bits are the lowest of `bits`.
+    fn of_bits(bits: i64) -> Self {
+        return Self::from_i64(bits);
+    }
+
     /// Whether an f32 holds every value of this exactly, so a GPU can store
     /// it as one: a float, and `bool` as 1.0 and 0.0.
     fn exact_in_f32() -> bool {
@@ -821,6 +836,14 @@ impl Element for f16 {
     fn loaded(bytes: &LinearArray<u8>, start: i32, count: i32) -> List<f16> {
         return bytes.to_list_of::<f16>(2 * start, 2 * (start + count));
     }
+
+    fn bits(&self) -> i64 {
+        return self.to_bits() as i64;
+    }
+
+    fn of_bits(bits: i64) -> f16 {
+        return f16::from_bits(bits as u16);
+    }
 }
 
 impl Element for bf16 {
@@ -846,6 +869,14 @@ impl Element for bf16 {
 
     fn loaded(bytes: &LinearArray<u8>, start: i32, count: i32) -> List<bf16> {
         return bytes.to_list_of::<bf16>(2 * start, 2 * (start + count));
+    }
+
+    fn bits(&self) -> i64 {
+        return self.to_bits() as i64;
+    }
+
+    fn of_bits(bits: i64) -> bf16 {
+        return bf16::from_bits(bits as u16);
     }
 }
 
@@ -925,6 +956,14 @@ impl Element for f32 {
 
     fn loaded(bytes: &LinearArray<u8>, start: i32, count: i32) -> List<f32> {
         return bytes.to_list_of::<f32>(4 * start, 4 * (start + count));
+    }
+
+    fn bits(&self) -> i64 {
+        return self.to_bits() as i64;
+    }
+
+    fn of_bits(bits: i64) -> f32 {
+        return f32::from_bits(bits as u32);
     }
 }
 

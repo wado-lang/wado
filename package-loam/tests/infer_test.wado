@@ -3362,3 +3362,79 @@ test "an Rfft refuses what its documentation does not define" {
     let planes = transformed("normalized = 0, onesided = 1, signal_ndim = 2");
     assert planes == "Y = com.microsoft.Rfft: signal_ndim is 2, and only 1 is defined", planes;
 }
+
+test "a BitCast keeps the width of an element" {
+    let cast = |from: String, to: i32| refused(`g (${from}[N] X) => (float[N] Y) { Y = BitCast <to = ${to}> (X) }`);
+    let wider = cast("float", 7);
+    assert wider == "Y = BitCast: reads the bits of f32 as i64, which is not as wide", wider;
+    let unheld = cast("float", 12);
+    assert unheld == "Y = BitCast: `to` is element type 12, which no kernel holds", unheld;
+}
+
+test "Pack and Unpack take one spelling of a code, over an axis the build knows" {
+    let packed = |attrs: String| refused(`g (uint8[B, 7] X) => (uint8[B, N] Y) { Y = Pack <${attrs}> (X) }`);
+    let both = packed("bits = 2, radix = 3, group_size = 5");
+    assert both == "Y = Pack: is given either bits, or both radix and group_size", both;
+    let alone = packed("radix = 3");
+    assert alone == "Y = Pack: is given either bits, or both radix and group_size", alone;
+    let large = packed("radix = 2, group_size = 63");
+    assert large == "Y = Pack: 2 to the power of 63 is more than i64 holds", large;
+    let run = packed("bits = 2, axis = 0");
+    assert run == "Y = Pack: only the run knows axis 0 of X, and the build reads it", run;
+
+    let axes = y_axes("g (uint8[B, 7] X) => (uint8[B, N] Y) { Y = Pack <radix = 3, group_size = 5> (X) }");
+    assert axes == Result::Ok("B=B,N=2"), `${axes:?}`;
+    let short = refused(
+        "g (uint8[2] X) => (uint8[N] Y) <int64 C = {9}> { Y = Unpack <bits = 2> (X, C) }",
+    );
+    assert short == "Y = Unpack: axis 0 of X must be 3, and it is not", short;
+}
+
+test "a packed weight is whole blocks of a format Loam reads" {
+    let decoded = |attrs: String| refused(
+        `g (uint8[36] X) => (float[?, ?] Y) { Y = DequantizePacked <${attrs}> (X) }`,
+    );
+    let codebook = decoded("format = \"gguf:iq2_s\", shape = [1, 256]");
+    assert codebook == "Y = DequantizePacked: format gguf:iq2_s is not compiled", codebook;
+    let split = decoded("format = \"gguf:q4_0\", shape = [2, 33]");
+    assert split == "Y = DequantizePacked: 33 elements are not whole blocks of 32", split;
+    let more = decoded("format = \"gguf:q4_0\", shape = [3, 32]");
+    assert more == "Y = DequantizePacked: axis 0 of X must be 54, and it is not", more;
+
+    let gathered = refused(
+        "g (int64[B, S] I) => (float[?, ?, ?] Y) <uint8[5, 36] W> { Y = com.microsoft.GatherPacked <packed_type = 40, K = 64> (W, I) }",
+    );
+    assert gathered == "Y = com.microsoft.GatherPacked: packed_type 40 is a packed format the operator rejects", gathered;
+}
+
+test "a MatMulPacked takes any leading axes, and a global scale with NVFP4 alone" {
+    let product = |attrs: String, more: String| `g (float16[B, S, 32] X, float G) => (float16[?, ?, ?] Y) <uint8[3, 34] W> { Y = com.microsoft.MatMulPacked <packed_type = 8, K = 32, N = 3${attrs}> (X, W${more}) }`;
+    let axes = y_axes(product("", ""));
+    assert axes matches { Ok(a) && a.ends_with("=3") }, `${axes:?}`;
+    let scaled = refused(product("", ", G"));
+    assert scaled == "Y = com.microsoft.MatMulPacked: gives a global_scale, which only NVFP4 takes", scaled;
+    let other = refused(product(", output_dtype = 16", ""));
+    assert other == "Y = com.microsoft.MatMulPacked: output_dtype bf16 is neither float nor X's f16", other;
+}
+
+test "a MoEPacked refuses what its documentation leaves open" {
+    let mixed = |attrs: String, operands: String| refused(
+        `g (float16[T, 32] X, float[T, 2] R, float[2] S) => (float16[?, ?] Y) <uint8[2, 32, 34] W> { Y = com.microsoft.MoEPacked <gate_type = 8, down_type = 8, k = 1, ${attrs}> (X, R, W, ${operands}) }`,
+    );
+    let relu = "activation_type = \"relu2\", routing_type = \"sigmoid\"";
+    let situ = mixed("activation_type = \"situ\", routing_type = \"softmax\"", "W, W");
+    assert situ == "Y = com.microsoft.MoEPacked: activation_type situ is not compiled: its documentation gives no formula", situ;
+    let fused = mixed("activation_type = \"swiglu\", routing_type = \"softmax\"", "\"\", W");
+    assert fused == "Y = com.microsoft.MoEPacked: up_experts_weights is compiled where activation_type is swiglu, and only there", fused;
+    let biased = mixed(relu, "\"\", W, \"\", \"\", \"\", S");
+    assert biased == "Y = com.microsoft.MoEPacked: router_bias is not compiled: its documentation leaves open what it is added to", biased;
+    let factor = mixed(`${relu}, routed_scaling_factor = 2.0`, "\"\", W");
+    assert factor == "Y = com.microsoft.MoEPacked: gives a routing_epsilon or a routed_scaling_factor, which require router_weights", factor;
+}
+
+test "a PackedAttentionProjection refuses the taps of a convolution" {
+    let taps = refused(
+        "g (bfloat16[T, 32] X, bfloat16[32, 32] C) => (bfloat16[?, ?] Y) <uint8[3, 34] W> { Y, KV, R, G, S = com.microsoft.PackedAttentionProjection (X, X, X, W, W, W, W, W, W, C, C) }",
+    );
+    assert taps == "Y = com.microsoft.PackedAttentionProjection: its projections of a dynamic convolution are not compiled", taps;
+}

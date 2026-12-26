@@ -1,0 +1,520 @@
+//! The layouts of weights packed in blocks of bytes, and the bodies that decode
+//! them. ONNX's `docs/DequantizePacked.md` defines the GGUF ones and names each,
+//! and onnxruntime's `docs/PackedWeightFormats.md` numbers those its operators
+//! read and defines the rest.
+
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+
+internal enum BlockFormat {
+    F32,
+    F16,
+    BF16,
+    Q4_0,
+    Q4_1,
+    Q5_0,
+    Q5_1,
+    Q8_0,
+    Q8_1,
+    Q2_K,
+    Q3_K,
+    Q4_K,
+    Q5_K,
+    Q6_K,
+    Q8_K,
+    IQ4_NL,
+    IQ4_XS,
+    TQ1_0,
+    TQ2_0,
+    PTQ1_0,
+    MXFP4,
+    NVFP4,
+    Q1_0,
+    Q2_0,
+}
+
+/// What each specification calls a format, and how large a block of it is.
+struct Layout {
+    format: BlockFormat,
+    /// ONNX's identifier, after its `gguf:`.
+    name: Option<String> = null,
+    /// onnxruntime's stable identifier.
+    number: Option<i64> = null,
+    elements: i64,
+    bytes: i64,
+}
+
+global LAYOUTS: List<Layout> = [
+    Layout { format: _::F32, number: Option::Some(0), elements: 1, bytes: 4 },
+    Layout { format: _::F16, number: Option::Some(1), elements: 1, bytes: 2 },
+    Layout { format: _::BF16, number: Option::Some(30), elements: 1, bytes: 2 },
+    Layout {
+        format: _::Q4_0,
+        name: Option::Some("q4_0"),
+        number: Option::Some(2),
+        elements: 32,
+        bytes: 18,
+    },
+    Layout { format: _::Q4_1, name: Option::Some("q4_1"), elements: 32, bytes: 20 },
+    Layout {
+        format: _::Q5_0,
+        name: Option::Some("q5_0"),
+        number: Option::Some(6),
+        elements: 32,
+        bytes: 22,
+    },
+    Layout { format: _::Q5_1, name: Option::Some("q5_1"), elements: 32, bytes: 24 },
+    Layout {
+        format: _::Q8_0,
+        name: Option::Some("q8_0"),
+        number: Option::Some(8),
+        elements: 32,
+        bytes: 34,
+    },
+    Layout { format: _::Q8_1, name: Option::Some("q8_1"), elements: 32, bytes: 36 },
+    Layout { format: _::Q2_K, name: Option::Some("q2_k"), elements: 256, bytes: 84 },
+    Layout {
+        format: _::Q3_K,
+        name: Option::Some("q3_k"),
+        number: Option::Some(11),
+        elements: 256,
+        bytes: 110,
+    },
+    Layout {
+        format: _::Q4_K,
+        name: Option::Some("q4_k"),
+        number: Option::Some(12),
+        elements: 256,
+        bytes: 144,
+    },
+    Layout {
+        format: _::Q5_K,
+        name: Option::Some("q5_k"),
+        number: Option::Some(13),
+        elements: 256,
+        bytes: 176,
+    },
+    Layout {
+        format: _::Q6_K,
+        name: Option::Some("q6_k"),
+        number: Option::Some(14),
+        elements: 256,
+        bytes: 210,
+    },
+    Layout { format: _::Q8_K, name: Option::Some("q8_k"), elements: 256, bytes: 292 },
+    Layout {
+        format: _::IQ4_NL,
+        name: Option::Some("iq4_nl"),
+        number: Option::Some(20),
+        elements: 32,
+        bytes: 18,
+    },
+    Layout {
+        format: _::IQ4_XS,
+        name: Option::Some("iq4_xs"),
+        number: Option::Some(23),
+        elements: 256,
+        bytes: 136,
+    },
+    Layout { format: _::TQ1_0, name: Option::Some("tq1_0"), elements: 256, bytes: 54 },
+    Layout { format: _::TQ2_0, name: Option::Some("tq2_0"), elements: 256, bytes: 66 },
+    Layout { format: _::PTQ1_0, number: Option::Some(143), elements: 128, bytes: 28 },
+    Layout { format: _::MXFP4, name: Option::Some("mxfp4"), elements: 32, bytes: 17 },
+    Layout {
+        format: _::NVFP4,
+        name: Option::Some("nvfp4"),
+        number: Option::Some(40),
+        elements: 64,
+        bytes: 36,
+    },
+    Layout { format: _::Q1_0, name: Option::Some("q1_0"), elements: 128, bytes: 18 },
+    Layout {
+        format: _::Q2_0,
+        name: Option::Some("q2_0"),
+        number: Option::Some(42),
+        elements: 64,
+        bytes: 18,
+    },
+];
+
+/// "The IQ4_NL table".
+global IQ4: List<f32> = [
+    -127.0, -104.0, -83.0, -65.0, -49.0, -35.0, -22.0, -10.0, 1.0, 13.0, 25.0, 38.0, 53.0, 69.0, 89.0, 113.0,
+];
+
+/// "The doubled E2M1 table". "Both zero entries denote positive zero."
+global DOUBLED_E2M1: List<f32> = [
+    0.0, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 0.0, -1.0, -2.0, -3.0, -4.0, -6.0, -8.0, -12.0,
+];
+
+impl BlockFormat {
+    /// The format onnxruntime numbers `number`.
+    internal fn numbered(number: i64) -> Option<BlockFormat> {
+        return LAYOUTS.into_iter().find(&|l| l.number == Option::Some(number)).map(&|l| l.format);
+    }
+
+    /// The format ONNX identifies as `identifier`, which is case-sensitive.
+    internal fn identified(identifier: String) -> Option<BlockFormat> {
+        let Some(name) = identifier.strip_prefix("gguf:") else {
+            return null;
+        };
+        return LAYOUTS.into_iter().find(&|l| l.name == Option::Some(name.to_string())).map(&|l| l.format);
+    }
+
+    fn layout(&self) -> Layout {
+        return LAYOUTS.into_iter().find(&|l| l.format == *self).unwrap();
+    }
+
+    /// How many bytes `width` elements take, which must be whole blocks:
+    /// "row_bytes = (K / block_elements) * block_bytes".
+    internal fn row_bytes(&self, width: i64) -> Result<i64, String> {
+        let { elements, bytes, .. } = self.layout();
+        if width % elements != 0 {
+            return Result::Err(`${width} elements are not whole blocks of ${elements}`);
+        }
+        return Result::Ok(width / elements * bytes);
+    }
+
+    /// Owes that each row of operand `index`, along its last axis, holds
+    /// `width` elements.
+    internal fn owed_of(&self, decomposed: &mut Decomposed, index: i32, width: i64) -> Result<(), String> {
+        let bytes = self.row_bytes(width).map_err(&|reason| `${decomposed.node.site()}: ${reason}`)?;
+        let last = decomposed.last_axis(index)?;
+        return decomposed.extent_is([index, last], &Poly::constant(bytes));
+    }
+
+    /// The elements `packed`, of `rank` axes, holds, `width` in place of each of
+    /// its rows of bytes, in f32, which the body computes in.
+    internal fn decoded(&self, body: &mut FunctionBody, packed: &String, rank: i32, width: i64) -> String {
+        let { elements, bytes, .. } = self.layout();
+        let rows = body.node(_::Flatten, [*packed], [int_holder("axis", rank as i64 - 1)]);
+        let split = body.row_split(&rows, [
+            body.ints([width / elements]),
+            body.ints([bytes]),
+        ]);
+        let mut blocks = Blocks { body, bytes: split };
+        let values = blocks.decoded(*self);
+        return body.shaped(&values, [
+            body.extents(packed, 0, Option::Some(-1)),
+            body.ints([width]),
+        ]);
+    }
+}
+
+/// The axis of the bytes of a block, after the row's and the block's.
+global WITHIN: i32 = 2;
+
+/// Blocks of bytes under the axes of the rows, of the blocks of a row, and of
+/// the bytes of a block. Each method reads the fields that lie from byte `from`
+/// up to `to` of every block, and keeps the first two axes.
+affine struct Blocks {
+    body: &mut FunctionBody,
+    bytes: String,
+}
+
+impl Blocks {
+    /// The elements of each block, as "Mathematical decoding rules" gives them,
+    /// each rounding where they do.
+    fn decoded(&mut self, format: BlockFormat) -> String {
+        return match format {
+            _::F32 => self.single(0),
+            // "`bf16` is the upper 16 bits of an IEEE binary32 representation".
+            _::BF16 => self.float_of(0, [1 << 16, 1 << 24]),
+            _::F16 => self.half(0),
+            _::Q4_0 => {
+                let v = self.planes(2, 18, 4, 16);
+                self.scaled(&self.half(0), &self.moved_by(&v, -8));
+            },
+            _::Q4_1 => {
+                let v = self.planes(4, 20, 4, 16);
+                self.affine_of(&v);
+            },
+            _::Q5_0 => {
+                let v = self.joined(&self.planes(6, 22, 4, 16), &self.planes(2, 6, 1, 1), 16);
+                self.scaled(&self.half(0), &self.moved_by(&v, -16));
+            },
+            _::Q5_1 => {
+                let v = self.joined(&self.planes(8, 24, 4, 16), &self.planes(4, 8, 1, 1), 16);
+                self.affine_of(&v);
+            },
+            _::Q8_0 => self.scaled(&self.half(0), &self.signed(2, 34)),
+            // The sums `Q8_1` and `Q8_K` cache "do not enter the calculation".
+            _::Q8_1 => self.scaled(&self.half(0), &self.signed(4, 36)),
+            _::Q8_K => self.scaled(&self.single(0), &self.signed(4, 260)),
+            _::Q2_K => {
+                let both = self.whole(0, 16);
+                let sixteen = self.body.whole(16);
+                let v = self.planes(16, 80, 2, 32);
+                let scales = self.body.binary(_::Mod, &both, &sixteen);
+                let least = self.body.binary(_::Div, &both, &sixteen);
+                self.offset(80, &scales, &least, 16, &v);
+            },
+            _::Q3_K => {
+                let v = self.moved_by(&self.joined(&self.planes(32, 96, 2, 32), &self.planes(0, 32, 1, 32), 4), -4);
+                let scales = self.joined(&self.planes(96, 104, 4, 8), &self.planes(104, 108, 2, 4), 16);
+                self.grouped(108, &self.moved_by(&scales, -32), 16, &self.body.cast(v));
+            },
+            _::Q4_K => {
+                let [scales, least] = self.six_bit_pairs(4);
+                let v = self.planes(16, 144, 4, 32);
+                self.offset(0, &scales, &least, 32, &v);
+            },
+            _::Q5_K => {
+                let [scales, least] = self.six_bit_pairs(4);
+                let v = self.joined(&self.planes(48, 176, 4, 32), &self.planes(16, 48, 1, 32), 16);
+                self.offset(0, &scales, &least, 32, &v);
+            },
+            _::Q6_K => {
+                let v = self.joined(&self.planes(0, 128, 4, 64), &self.planes(128, 192, 2, 32), 16);
+                let scales = self.signed(192, 208);
+                self.grouped(208, &scales, 16, &self.body.cast(self.moved_by(&v, -32)));
+            },
+            _::IQ4_NL => {
+                let v = self.planes(2, 18, 4, 16);
+                self.scaled(&self.half(0), &self.read_from(IQ4, &v));
+            },
+            _::IQ4_XS => {
+                let scales = self.joined(&self.planes(4, 8, 4, 1), &self.planes(2, 4, 2, 1), 16);
+                let v = self.planes(8, 136, 4, 16);
+                self.grouped(0, &self.moved_by(&scales, -32), 32, &self.read_from(IQ4, &v));
+            },
+            _::TQ1_0 => {
+                let v = self.trits([
+                    [0, 32, 5],
+                    [32, 48, 5],
+                    [48, 52, 4],
+                ]);
+                self.scaled(&self.half(52), &v);
+            },
+            _::PTQ1_0 => {
+                let v = self.trits([
+                    [0, 16, 5],
+                    [16, 24, 5],
+                    [24, 26, 4],
+                ]);
+                self.scaled(&self.half(26), &v);
+            },
+            _::TQ2_0 => {
+                let v = self.planes(0, 64, 2, 32);
+                self.scaled(&self.half(64), &self.moved_by(&v, -1));
+            },
+            _::MXFP4 => {
+                let scale = self.read_from(half_e8m0(), &self.whole(0, 1));
+                let v = self.planes(1, 17, 4, 16);
+                self.scaled(&scale, &self.read_from(DOUBLED_E2M1, &v));
+            },
+            _::NVFP4 => {
+                let scales = self.read_from(half_ue4m3(), &self.whole(0, 4));
+                let v = self.planes(4, 36, 4, 8);
+                self.scaled(&self.spread(&scales, 4, 16), &self.read_from(DOUBLED_E2M1, &v));
+            },
+            _::Q1_0 => {
+                let bits = self.planes(2, 18, 1, 1);
+                let signs = self.moved_by(&self.body.binary(_::Mul, &bits, &self.body.whole(2)), -1);
+                self.scaled(&self.half(0), &signs);
+            },
+            _::Q2_0 => {
+                let v = self.planes(2, 18, 2, 1);
+                self.scaled(&self.half(0), &self.moved_by(&v, -1));
+            },
+        };
+    }
+
+    /// `d * v`.
+    fn scaled(&mut self, d: &String, v: &String) -> String {
+        return self.body.binary(_::Mul, d, &self.body.cast(*v));
+    }
+
+    /// `d * v + m`, the halves `d` and `m` at the start of the block.
+    fn affine_of(&mut self, v: &String) -> String {
+        let product = self.scaled(&self.half(0), v);
+        return self.body.binary(_::Add, &product, &self.half(2));
+    }
+
+    /// `(d * s) * v`, the half `d` at byte `at`, and each of `scales` the `s` of
+    /// `each` elements of `v`.
+    fn grouped(&mut self, at: i64, scales: &String, each: i64, v: &String) -> String {
+        let own = self.scaled(&self.half(at), scales);
+        return self.body.binary(_::Mul, &self.spread(&own, 256 / each, each), v);
+    }
+
+    /// `(d * s) * v - dmin * m`, the half `d` at byte `at` with `dmin` after it,
+    /// and each of `scales` and of `least` the `s` and the `m` of `each`
+    /// elements of `v`.
+    fn offset(&mut self, at: i64, scales: &String, least: &String, each: i64, v: &String) -> String {
+        let product = self.grouped(at, scales, each, &self.body.cast(*v));
+        let own = self.scaled(&self.half(at + 2), least);
+        return self.body.binary(_::Sub, &product, &self.spread(&own, 256 / each, each));
+    }
+
+    /// The 6-bit scales and minima of 8 groups, which `Q4_K` and `Q5_K` pack
+    /// into the 12 bytes from `at`: the first four of each in the low bits of
+    /// bytes 0 to 7, and the others in bytes 8 to 11 with the high bits of 0
+    /// to 7.
+    fn six_bit_pairs(&mut self, at: i64) -> [String, String] {
+        let [sixteen, below] = [
+            self.body.whole(16),
+            self.body.whole(64),
+        ];
+        let last = self.whole(at + 8, at + 12);
+        let mut unpacked = |first: i64, low: String| {
+            let bytes = self.whole(at + first, at + first + 4);
+            let above = self.joined(&low, &self.body.binary(_::Div, &bytes, &below), 16);
+            return self.side_by_side([self.body.binary(_::Mod, &bytes, &below), above]);
+        };
+        return [
+            unpacked(0, self.body.binary(_::Mod, &last, &sixteen)),
+            unpacked(4, self.body.binary(_::Div, &last, &sixteen)),
+        ];
+    }
+
+    /// The first `count` base-3 digits of the bytes of each of `fields`, given by
+    /// where it starts and ends and by `count`, less one: every byte's first
+    /// digit, then every byte's second, and so on. A digit is "`floor(3 *
+    /// ((b * 3^p) mod 256) / 256)`".
+    fn trits(&mut self, fields: List<[i64, i64, i64]>) -> String {
+        let mut digits: List<f32> = [];
+        let mut power = 1;
+        for let _ of 0..<5 {
+            for let b of 0..<256 {
+                digits.push(((b * power % 256 * 3 >> 8) - 1) as f32);
+            }
+            power *= 3;
+        }
+        // Digit `p` of every byte is in the table from 256 * p on.
+        let mut places: List<i64> = [];
+        let mut starts: List<i64> = [];
+        for let [from, to, count] of fields {
+            for let p of 0..<count {
+                for let at of from..<to {
+                    places.push(at);
+                    starts.push(256 * p);
+                }
+            }
+        }
+        let bytes = self.body.binary(_::Add, &self.whole_at(places), &self.body.ints(starts));
+        return self.read_from(digits, &bytes);
+    }
+
+    /// "`P(a,w,g)`": the fields of `width` bits of the bytes, enumerated by
+    /// groups of `group` bytes, then by fields from the least significant, then
+    /// by the bytes of a group.
+    fn planes(&mut self, from: i64, to: i64, width: i64, group: i64) -> String {
+        let mut places: List<i64> = [];
+        let mut powers: List<i64> = [];
+        for let g of 0..<(to - from) / group {
+            for let p of 0..<8 / width {
+                for let j of 0..<group {
+                    places.push(from + g * group + j);
+                    powers.push(1 << width * p);
+                }
+            }
+        }
+        return self.body.digits(&self.whole_at(places), &self.body.ints(powers), 1 << width);
+    }
+
+    /// `parts` one after another within each block.
+    fn side_by_side(&mut self, parts: List<String>) -> String {
+        return self.body.node(_::Concat, parts, [int_holder("axis", WITHIN as i64)]);
+    }
+
+    /// Each of the `count` elements of `x` of a block, `each` times over.
+    fn spread(&mut self, x: &String, count: i64, each: i64) -> String {
+        return self.gathered(x, (0..<count * each).into_iter().map(|j| j / each).collect());
+    }
+
+    /// The elements of `x` at `places` of each block.
+    fn gathered(&mut self, x: &String, places: List<i64>) -> String {
+        return self.body.node(_::Gather, [*x, self.body.ints(places)], [int_holder("axis", WITHIN as i64)]);
+    }
+
+    /// The bytes at `places` of each block, in i64.
+    fn whole_at(&mut self, places: List<i64>) -> String {
+        return self.body.cast_to(self.gathered(&self.bytes, places), ElementKind::I64);
+    }
+
+    /// `low + unit * high`.
+    fn joined(&mut self, low: &String, high: &String, unit: i64) -> String {
+        return self.body.binary(_::Add, low, &self.body.binary(_::Mul, high, &self.body.whole(unit)));
+    }
+
+    /// `x + by`, both integers.
+    fn moved_by(&mut self, x: &String, by: i64) -> String {
+        return self.body.binary(_::Add, x, &self.body.whole(by));
+    }
+
+    /// The entries of `table` at `places`.
+    fn read_from(&mut self, table: List<f32>, places: &String) -> String {
+        return self.body.binary(_::Gather, &self.body.floats(table), places);
+    }
+
+    /// The bytes, in i64.
+    fn whole(&mut self, from: i64, to: i64) -> String {
+        return self.body.cast_to(self.body.sliced(&self.bytes, WITHIN, from, to), ElementKind::I64);
+    }
+
+    /// The bytes as int8s, in f32.
+    fn signed(&mut self, from: i64, to: i64) -> String {
+        let bytes = self.body.sliced(&self.bytes, WITHIN, from, to);
+        return self.body.cast(self.body.bit_cast(&bytes, ElementKind::I8));
+    }
+
+    /// The f32 at byte `at`.
+    fn single(&mut self, at: i64) -> String {
+        return self.float_of(at, [1, 1 << 8, 1 << 16, 1 << 24]);
+    }
+
+    /// The f32 whose bits are the sum of the bytes from `at` on, each `places`
+    /// times over.
+    fn float_of(&mut self, at: i64, places: List<i64>) -> String {
+        let bytes = self.whole(at, at + places.len() as i64);
+        let parts = self.body.binary(_::Mul, &bytes, &self.body.ints(places));
+        let word = self.body.node(_::ReduceSum, [parts, self.body.ints([WITHIN as i64])], []);
+        return self.body.bit_cast(&self.body.cast_to(word, ElementKind::I32), ElementKind::F32);
+    }
+
+    /// The f16 at byte `at`, in f32. Its high byte settles the exponent, so its
+    /// low one counts even steps from the least value under it.
+    fn half(&mut self, at: i64) -> String {
+        let mut starts: List<f32> = [];
+        let mut steps: List<f32> = [];
+        for let high of 0..<256 {
+            let start = f32::from(f16::from_bits((high << 8) as u16));
+            let next = f32::from(f16::from_bits((high << 8 | 1) as u16));
+            starts.push(start);
+            steps.push(if start.is_finite() { next - start } else { 0.0 });
+        }
+        let low = self.body.cast(self.whole(at, at + 1));
+        let high = self.whole(at + 1, at + 2);
+        let above = self.body.binary(_::Mul, &low, &self.read_from(steps, &high));
+        return self.body.binary(_::Add, &self.read_from(starts, &high), &above);
+    }
+}
+
+/// "The half scale" of `MXFP4` for each exponent `e`: "the FLOAT value with
+/// unsigned bit pattern `0x00200000 * 2^e` when `e < 2`, and `(e-1)*2^23`
+/// otherwise".
+fn half_e8m0() -> List<f32> {
+    return (0..<256)
+        .into_iter()
+        .map(|e| f32::from_bits((if e < 2 { 0x0020_0000 << e } else { e - 1 << 23 }) as u32))
+        .collect();
+}
+
+/// "The half scale" of `NVFP4` for each byte `e`: "zero when `e` is 0 or 127;
+/// otherwise it is `m*2^-10` when `E = 0`, and `(1+m/8)*2^(E-8)` when `E > 0`".
+fn half_ue4m3() -> List<f32> {
+    let mut scales: List<f32> = [];
+    for let e of 0..<256 {
+        let [exponent, m] = [e >> 3 & 15, (e & 7) as f32];
+        scales.push(if e == 127 {
+            0.0;
+        } else if exponent == 0 {
+            m * f32::pow(2.0, -10.0);
+        } else {
+            (1.0 + m / 8.0) * f32::pow(2.0, (exponent - 8) as f32);
+        });
+    }
+    return scales;
+}

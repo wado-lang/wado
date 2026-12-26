@@ -285,12 +285,18 @@ internal fn decomposed(
             let cuts = slice_cuts(node, &bounds, &extents_in(scope, &node.inputs[0]))?;
             return Result::Ok([of_first(ComputedOp::Slice(cuts))]);
         },
-        _::Cast => {
-            let to = int_attr(node, "to")?;
-            let Some(read) = kind_of_number(to) else {
-                return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
-            };
-            read;
+        _::Cast => target_element(node)?,
+        _::BitCast => {
+            let from = known_element(node, 0, scope)?;
+            let to = target_element(node)?;
+            if from.width() != to.width() {
+                return Result::Err(refusal(node, `reads the bits of ${from} as ${to}, which is not as wide`));
+            }
+            // Between two bytes a conversion keeps every bit.
+            if from != to && from.width() > 1 {
+                return Result::Ok([of_first(ComputedOp::BitCast(to))]);
+            }
+            to;
         },
         _::CastLike => known_element(node, 1, scope)?,
         _::Identity => known_element(node, 0, scope)?,
@@ -334,6 +340,15 @@ internal fn decomposed(
         _ => unreachable(),
     };
     return Result::Ok([of_first(ComputedOp::Convert(to))]);
+}
+
+/// The element `node`'s `to` names.
+fn target_element(node: &Node) -> Result<ElementKind, InferError> {
+    let to = int_attr(node, "to")?;
+    let Some(read) = kind_of_number(to) else {
+        return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
+    };
+    return Result::Ok(read);
 }
 
 /// `node`'s reduction by `reducer` of an operand of `rank`.
@@ -894,7 +909,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     }
     return match op {
         _::Constant => Option::Some(0),
-        _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
+        _::Identity | _::Cast | _::BitCast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
             1,
         ),
         _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd => Option::Some(
