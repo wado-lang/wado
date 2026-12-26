@@ -99,3 +99,39 @@ test "DynamicSparseAttention rounds its keys into an int8 cache" {
 test "DynamicSparseAttention rounds its values into an int8 cache" {
     agrees_on_cpu::<cases::DynamicSparseAttentionInt8ValueCase>();
 }
+
+test "SparseAttentionIndexer selects the blocks that score highest, then the last tokens" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerCase>();
+}
+
+test "SparseAttentionIndexer appends its keys to the cache" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerKeyCase>();
+}
+
+test "SparseAttentionIndexer of fewer blocks than its budget" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerFewBlocksCase>();
+}
+
+test "SparseAttentionIndexer of blocks of one token" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerTokensCase>();
+}
+
+test "SparseAttentionIndexer groups the tokens a mask shows" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerMaskCase>();
+}
+
+test "SparseAttentionIndexer over a buffer, by tables of each batch entry" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerBufferCase>();
+}
+
+test "SparseAttentionIndexer writes its keys into a buffer" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerBufferKeyCase>();
+}
+
+test "SparseAttentionIndexer of a query that holds the key" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerPackedCase>();
+}
+
+test "SparseAttentionIndexer of halves caches the key the query holds" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerPackedHalfKeyCase>();
+}

@@ -4,11 +4,14 @@
 use loam_oracle::model::{Attr, INT32, node};
 
 use super::definition::apart;
-use super::{Oracle, Spec, T, dynamic_sparse_attention, f, i, int64, integers, named, turns};
+use super::{
+    Oracle, Spec, T, dynamic_sparse_attention, f, i, int64, integers, named, sparse_indexer, turns,
+};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     blocks(add);
     dynamic_sparse_attention::cases(add);
+    sparse_indexer::cases(add);
 }
 
 fn int32(dims: &[i64], values: &[i64]) -> T {

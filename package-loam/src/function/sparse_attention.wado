@@ -1,12 +1,11 @@
-//! Attention over a cache that reads only some of the keys before a query, and
-//! the operator that picks them, as onnxruntime's `ContribOperators.md` defines
-//! each.
+//! Attention over a cache that reads only some of the keys before a query, as
+//! onnxruntime's `ContribOperators.md` defines each.
 
 use { Poly, owe_equal } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { first_row } from "./contrib_attention.wado";
-use { Heads, by_group, packed, scored, split, width_of } from "./heads.wado";
+use { Heads, by_group, length_after, packed, scored, split, split_beside, width_of } from "./heads.wado";
 use { rms_scaled } from "./normalization.wado";
 use { quantized, single } from "./quantization.wado";
 use { Turn } from "./rotary.wado";
@@ -298,9 +297,7 @@ impl MainCache {
         }
         let is_buffer = held.try_sub(&total) matches { Some(slack) && slack.is_nonnegative() };
         if !is_buffer {
-            let joined = held
-                .try_add(&decomposed.extent_of(0, 1)?.poly())
-                .ok_or(`${site}: the past and the sequence are longer than i64`)?;
+            let joined = length_after(decomposed, &held)?;
             let condition = "total_sequence_length must be the past and the sequence";
             owe_equal(&mut decomposed.owed, &site, &joined, &total, condition).map_err(&|reason| `${site}: ${reason}`)?;
         }
@@ -392,17 +389,10 @@ fn projected(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[He
         ]);
     }
     let q = split(decomposed, body, &given, hidden, count)?;
-    let mut one = |index: i32| -> Result<Heads, String> {
-        decomposed.ranked(index, 3)?;
-        decomposed.fitted([index, 0], [0, 0], _::Equal)?;
-        decomposed.fitted([index, 1], [0, 1], _::Equal)?;
-        decomposed.extent_is([index, 2], &Poly::constant(groups * q.width))?;
-        return split(decomposed, body, &node.inputs[index], groups * q.width, groups);
-    };
     return Result::Ok([
         q,
-        one(1)?,
-        one(2)?,
+        split_beside(decomposed, body, 1, groups, q.width)?,
+        split_beside(decomposed, body, 2, groups, q.width)?,
     ]);
 }
 
@@ -418,7 +408,7 @@ fn fits_cache(decomposed: &mut Decomposed, index: i32, heads: &Heads) -> Result<
 /// `cache`, `[batch, heads, length, head_size]`, with the rows of `heads` written
 /// from `first` on, a position for each batch entry or one for all, `[batch, 1]`.
 /// They take the element of the cache.
-fn written(body: &mut FunctionBody, cache: &String, heads: &Heads, first: &String) -> String {
+internal fn written(body: &mut FunctionBody, cache: &String, heads: &Heads, first: &String) -> String {
     let rows = body.binary(_::CastLike, &heads.tensor, cache);
     let extent = body.extent(&rows, 2);
     let places = body.counted_to(0, &body.extents(cache, 2, Option::Some(3)));

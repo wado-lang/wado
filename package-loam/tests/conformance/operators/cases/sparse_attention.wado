@@ -1019,3 +1019,413 @@ impl OperatorCase for DynamicSparseAttentionInt8ValueCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use SparseAttentionIndexerGraph from "../SparseAttentionIndexer.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionIndexerCase {
+}
+
+impl OperatorCase for SparseAttentionIndexerCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionIndexer.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionIndexerGraph::Model::new(SparseAttentionIndexerGraph::Params::embedded(backend));
+        return Computed::floats(SparseAttentionIndexerGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionIndexerGraph::Params::embedded(cpu);
+        let output = SparseAttentionIndexerGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionIndexerKeyGraph from "../SparseAttentionIndexerKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionIndexerKeyCase {
+}
+
+impl OperatorCase for SparseAttentionIndexerKeyCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionIndexerKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionIndexerKeyGraph::Model::new(SparseAttentionIndexerKeyGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(SparseAttentionIndexerKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionIndexerKeyGraph::Params::embedded(cpu);
+        let output = SparseAttentionIndexerKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionIndexerFewBlocksGraph from "../SparseAttentionIndexerFewBlocks.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionIndexerFewBlocksCase {
+}
+
+impl OperatorCase for SparseAttentionIndexerFewBlocksCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionIndexerFewBlocks.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionIndexerFewBlocksGraph::Model::new(
+            SparseAttentionIndexerFewBlocksGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparseAttentionIndexerFewBlocksGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionIndexerFewBlocksGraph::Params::embedded(cpu);
+        let output = SparseAttentionIndexerFewBlocksGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionIndexerTokensGraph from "../SparseAttentionIndexerTokens.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionIndexerTokensCase {
+}
+
+impl OperatorCase for SparseAttentionIndexerTokensCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionIndexerTokens.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionIndexerTokensGraph::Model::new(
+            SparseAttentionIndexerTokensGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparseAttentionIndexerTokensGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionIndexerTokensGraph::Params::embedded(cpu);
+        let output = SparseAttentionIndexerTokensGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionIndexerMaskGraph from "../SparseAttentionIndexerMask.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionIndexerMaskCase {
+}
+
+impl OperatorCase for SparseAttentionIndexerMaskCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionIndexerMask.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionIndexerMaskGraph::Model::new(SparseAttentionIndexerMaskGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(SparseAttentionIndexerMaskGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionIndexerMaskGraph::Params::embedded(cpu);
+        let output = SparseAttentionIndexerMaskGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionIndexerBufferGraph from "../SparseAttentionIndexerBuffer.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionIndexerBufferCase {
+}
+
+impl OperatorCase for SparseAttentionIndexerBufferCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionIndexerBuffer.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionIndexerBufferGraph::Model::new(
+            SparseAttentionIndexerBufferGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparseAttentionIndexerBufferGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionIndexerBufferGraph::Params::embedded(cpu);
+        let output = SparseAttentionIndexerBufferGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionIndexerBufferKeyGraph from "../SparseAttentionIndexerBufferKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionIndexerBufferKeyCase {
+}
+
+impl OperatorCase for SparseAttentionIndexerBufferKeyCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionIndexerBufferKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionIndexerBufferKeyGraph::Model::new(
+            SparseAttentionIndexerBufferKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparseAttentionIndexerBufferKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionIndexerBufferKeyGraph::Params::embedded(cpu);
+        let output = SparseAttentionIndexerBufferKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionIndexerPackedHalfKeyGraph from "../SparseAttentionIndexerPackedHalfKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionIndexerPackedHalfKeyCase {
+}
+
+impl OperatorCase for SparseAttentionIndexerPackedHalfKeyCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionIndexerPackedHalfKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionIndexerPackedHalfKeyGraph::Model::new(
+            SparseAttentionIndexerPackedHalfKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparseAttentionIndexerPackedHalfKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionIndexerPackedHalfKeyGraph::Params::embedded(cpu);
+        let output = SparseAttentionIndexerPackedHalfKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseAttentionIndexerPackedGraph from "../SparseAttentionIndexerPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseAttentionIndexerPackedCase {
+}
+
+impl OperatorCase for SparseAttentionIndexerPackedCase {
+    fn oracle() -> String {
+        return #include_str("../SparseAttentionIndexerPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseAttentionIndexerPackedGraph::Model::new(
+            SparseAttentionIndexerPackedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparseAttentionIndexerPackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseAttentionIndexerPackedGraph::Params::embedded(cpu);
+        let output = SparseAttentionIndexerPackedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

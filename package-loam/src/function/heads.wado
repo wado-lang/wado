@@ -1,5 +1,6 @@
 //! Tensors read by heads, which attention and its rotation share.
 
+use { Poly } from "../poly.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 
 /// A tensor split by heads, `[batch, heads, sequence, width]`.
@@ -66,6 +67,28 @@ internal fn split(
         body.ints([count, width]),
     ]);
     return Result::Ok(Heads { tensor: body.permuted(&apart, [0, 2, 1, 3]), count, width });
+}
+
+/// Operand `index`, which owes `[batch, sequence, count * width]` for the batch
+/// and the sequence of operand 0, split into its heads.
+internal fn split_beside(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    index: i32,
+    count: i64,
+    width: i64,
+) -> Result<Heads, String> {
+    decomposed.ranked(index, 3)?;
+    one_for_each_token(decomposed, index, 0)?;
+    decomposed.extent_is([index, 2], &Poly::constant(count * width))?;
+    return split(decomposed, body, &decomposed.node.inputs[index], count * width, count);
+}
+
+/// How many tokens a cache of `held` holds once the sequence of operand 0,
+/// `[batch, sequence, hidden]`, is after them.
+internal fn length_after(decomposed: &Decomposed, held: &Poly) -> Result<Poly, String> {
+    let sequence = decomposed.extent_of(0, 1)?.poly();
+    return held.try_add(&sequence).ok_or(`${decomposed.node.site()}: ${*held} + ${sequence} leaves i64`);
 }
 
 /// How many of the `hidden` elements a row of `rows` holds each of `count` heads

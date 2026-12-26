@@ -49,6 +49,7 @@ mod reduction;
 mod region;
 mod signal;
 mod sparse_attention;
+mod sparse_indexer;
 mod tokens;
 mod window;
 
