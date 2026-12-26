@@ -1,0 +1,56 @@
+// Stores in a row through one path of `self`, a projection of which is lent
+// elsewhere in the body. Each store writes its own field alone, so every later
+// one reuses the load of the path, and the optimizer settles.
+
+struct Counts {
+    a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32, j: i32,
+    k: i32, l: i32, m: i32, n: i32, o: i32, p: i32, q: i32, r: i32, s: i32, t: i32,
+}
+
+struct Inner { counts: Counts, log: List<i32> }
+
+struct Outer { inner: Inner }
+
+#[inline(never)]
+fn note(log: &mut List<i32>, v: i32) {
+    log.push(v);
+}
+
+impl Outer {
+    #[inline(never)]
+    fn fill(&mut self, v: i32) {
+        if self.inner.counts.t > v { return; }
+        self.inner.counts.a = v;
+        self.inner.counts.b = v + 1;
+        self.inner.counts.c = v + 2;
+        self.inner.counts.d = v + 3;
+        self.inner.counts.e = v + 4;
+        self.inner.counts.f = v + 5;
+        self.inner.counts.g = v + 6;
+        self.inner.counts.h = v + 7;
+        self.inner.counts.i = v + 8;
+        self.inner.counts.j = v + 9;
+        self.inner.counts.k = v + 10;
+        self.inner.counts.l = v + 11;
+        self.inner.counts.m = v + 12;
+        self.inner.counts.n = v + 13;
+        self.inner.counts.o = v + 14;
+        self.inner.counts.p = v + 15;
+        self.inner.counts.q = v + 16;
+        self.inner.counts.r = v + 17;
+        self.inner.counts.s = v + 18;
+        self.inner.counts.t = v + 19;
+        note(&mut self.inner.log, v);
+    }
+}
+
+test {
+    let counts = Counts {
+        a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0, i: 0, j: 0,
+        k: 0, l: 0, m: 0, n: 0, o: 0, p: 0, q: 0, r: 0, s: 0, t: 0,
+    };
+    let mut outer = Outer { inner: Inner { counts, log: [] } };
+    outer.fill(1);
+    assert `${outer.inner.counts:?}` == "Counts { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10, k: 11, l: 12, m: 13, n: 14, o: 15, p: 16, q: 17, r: 18, s: 19, t: 20 }";
+    assert outer.inner.log == [1];
+}
