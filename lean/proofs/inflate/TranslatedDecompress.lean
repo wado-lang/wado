@@ -2,12 +2,13 @@ import TranslatedInflateGzip
 import TranslatedInit
 
 /-!
-# `decompress` and `decode` from a fresh instance
+# `decompress` and `decode` return what the spec does
 
 `decompress` and `decode` copy the input to linear memory, open a stream with
 `InflateStream::whole`, and run `decode_whole` from the input's start; for gzip
 `decompress` runs it again on each member after the first. Each returns what
-`Zlib.decompress` and `Zlib.decode` do, and leaves no block in the heap.
+`Zlib.decompress` and `Zlib.decode` do. From a fresh instance it leaves no
+block in the heap, and from any other heap no block but those it held.
 -/
 
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateCodes TranslatedAllocator TranslatedInflateReserve

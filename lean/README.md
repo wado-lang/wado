@@ -388,89 +388,61 @@ toolchain that the libraries the task builds import, those included.
   `src + n < 2^30` and `P + n < 2^32`. `to_list_yields`:
   `memory_to_byte_list` makes a `List<u8>` of the `n` bytes memory holds at
   `P`, for `n < 2^30`, and leaves memory as it was. Both need fuel past `n`.
-- `TranslatedInflateBlocks.raw_runs`: from an output in a block of the heap
-  (`OutG`), the input's bytes in a block of their own and a `start` within
-  them, the translated `inflate_raw_ex` decodes the blocks from byte `start`
-  as the spec's `blocks` does (`RawPost`). It returns the number of bytes
-  from `start` through the final block's last byte, `(pos + 7) / 8 - start`
-  for the spec's end `pos`, and the spec's output, within `max`. Otherwise it
-  fails, and only where `ErrOk` allows. Either way it drops the table block
-  `InflateState::new` hands out (`OutG.new`). The frontier bound `base` grows
-  by `wide 5800`, or not at all where the heap holds a free block of that size
-  (`TabRoom`). On success the heap holds such a block afterwards (`Spare`).
-  The bit buffer holds under 8 bits
-  between blocks, which is what makes the count whole bytes: `inflate_fast`
-  hands back whole bytes, and the slow path pulls one at a time. Besides `Room` at
-  `base + wide 5800`, it needs room for the table block beside an output block
-  of `B0` bytes (`base + 2 * B0 + 1024 + wide 5800 < 2^32`).
-- `TranslatedInflateZlib.decompress_eq`: run after `init` from a fresh
-  instance, the translated `decompress` of a zlib stream returns what
-  `Zlib.decompress .zlib` returns, as a `ByteList` of the same bytes. Where
-  the spec's output passes `max_output`, it returns `OutputExceedsMax`; where
-  the spec errs, it returns an error. It needs an input under 2^30 bytes
-  (`Rep`), a `max_output` of at most `i32::MAX`, fuel past
-  `2^30 + data.size * 8`, and the input and eight bytes per byte of output to
-  fit under 4 GiB with 64 KiB to spare
-  (`data.size + 8 * min mx (peak data) + 2^16 < 2^32`). `peak data` is what
-  the spec's blocks write past a good header, where they end or fail, and 0
-  past a bad one. So under the default `max_output` of `i32::MAX`, it covers
-  a stream whose blocks write under about 2^29 bytes, whether `zlibAt`
-  succeeds or fails. `Output::new` keeps a `max` 273 below
+- `TranslatedInflateBlocks.decode_blocks_runs`: from an output in a block of
+  the heap (`OutG`), beside the table block `InflateStream::whole` hands out
+  and the input's bytes in a block of their own (`Loop`), the translated
+  `InflateStream::decode_blocks` of a stream with no block in hand decodes the
+  blocks from bit `pos` as the spec's `blocks` does: to the byte boundary past
+  the final block, within `max`, or out on an error, and only where `ErrOk`
+  allows (`Done`). The bit buffer holds under 8 bits between blocks, which is
+  what makes the count whole bytes: `inflate_fast` hands back whole bytes, and
+  the slow path pulls one at a time.
+  `TranslatedInflateStream.decode_body_runs` adds the member's checksum and
+  size over what the blocks wrote (`BodyDone`, `chkOf`).
+- `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
+  `TranslatedInflateGzip.decode_whole_gzip`: the translated
+  `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),
+  decodes the raw stream, zlib stream or gzip member at byte `t` as `rawAt`,
+  `zlibAt` or `gzipAt` does, onto an output that holds `pre` (`WDone`). It ends
+  where the spec's member ends, within the input, with the spec's output
+  within `max`. Otherwise it returns an error, `OutputExceedsMax` where the
+  spec succeeds. For gzip, where the stream keeps a header, its fields agree
+  with what `gzipHeader` reads (`HdrW`, `HeaderAgrees`).
+- `TranslatedDecompress.decompress_eq`: run after `init` from a fresh
+  instance, the translated `decompress` of any format returns what
+  `Zlib.decompress` returns, as a `ByteList` of the same bytes
+  (`Decompresses`). Where the spec's output passes `max_output`, it returns
+  `OutputExceedsMax`; where the spec errs, it returns an error. It needs an
+  input under 2^30 bytes (`Rep`), a `max_output` of at most `i32::MAX`, fuel
+  past `2^31 + data.size * 16`, for gzip `4 * data.size + 8 < 2^30`, and the
+  input and eight bytes per byte of output to fit under 4 GiB with 64 KiB to
+  spare (`data.size + 8 * min mx (specPeak fmt data) + 2^16 < 2^32`).
+  `specPeak` is what the spec's blocks write, where they end or fail: the one
+  stream's for raw and zlib (`runPeak`, 0 past a bad header), and every
+  member's for gzip (`gzTail`). So under the default `max_output` of
+  `i32::MAX`, it covers an input whose blocks write under about 2^29 bytes,
+  whether the spec succeeds or fails. `Output::new` keeps a `max` 273 below
   `i32::MAX` (`clampMax`), which no output that fits reaches. Whatever it
   returns, it leaves the heap holding no block (`mem'.blocks = []`): the run
-  frees every block it takes. `OutG` and `Around` name the blocks `E`, the
-  only ones the heap may hold besides the run's own, and from a fresh instance
-  there are none. `zlib_at_reaches` states the same of
-  `zlib_at` from an output in a block of the heap (`ZPost`). `decompress_eq`
-  is an instance of `decompress_of`, which takes the spec's result before the
-  check for trailing data and what `decode_at` and the loop over the members
-  after it reach for it (`Cont`).
-- `TranslatedInflateRaw.decompress_raw_eq`: `decompress_eq` for a raw DEFLATE
-  stream, against `Zlib.decompress .raw`, with `rawPeak data`, what the
-  spec's blocks write, in place of `peak data`. On an empty input `inflate_raw_ex` takes the table
-  block before it fails and frees it, so `decompress_of` lets `decode_at` there
-  change the heap as long as it leaves no block (`raw_empty`).
-- `TranslatedInflateZlib.decode_zlib_eq`,
-  `TranslatedInflateRaw.decode_raw_eq` and `TranslatedGzip.decode_gzip_eq`:
-  run after `init` from a fresh instance, the translated `decode` returns what
-  `Zlib.decode` returns, as `Decodes` states: the output as a `ByteList` of the
-  same bytes, and the input after the stream as a view of the input's last
-  bytes. Past `max_output` it returns `OutputExceedsMax`, and where the spec
-  errs, an error. The header is none for zlib and raw. For gzip its fields are
-  those of the spec's `gzipHeader` (`GzipHeaderOf`, `HeaderAgrees`): FTEXT,
-  FHCRC, MTIME, OS and the extra field's bytes, and the bytes of FNAME and
-  FCOMMENT where they are UTF-8 (`TextAgrees`). Each needs what its
-  `decompress` counterpart needs, the output bounded by the first stream's
-  alone. `decode_of` and `decompress_of` take the same premises, as
-  definitions: `FirstReaches` states what `decode_at` reaches for the first
-  stream (`DPost`), and `EmptyFails` what it does on an empty input. Like
-  `decompress`, `decode` leaves the heap holding no block (`mem'.blocks = []`).
-  `decode_started` runs `decode` from any heap on which the input is copied
-  and the output allocated as from a fresh instance (`Started`), and leaves no
-  block but the blocks `E` `Started` names. `decode_from` runs it from `start`
-  whose `realloc` does what a heap's does (`ReallocsAs`), with room on that
-  heap below 4 GiB for the input, the output and the tables, so a nonempty
-  input decodes there as `decode_of` states, and leaves no block but those the
-  heap held before.
-- `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
-  number of members, against `Zlib.decompress .gzip`, as another instance of
-  `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
-  `2^31 + data.size * 8`, and room for the input and the output
-  (`data.size + 8 * min mx (gzTail data) + 2^16 < 2^32`), however many members
-  there are. `gzTail` bounds the output while a member decodes, by what the
-  spec's blocks write (`memberPeak`). `member_step` states one pass of the
-  loop over the members (`MInv`). The second member's table block may move the
-  frontier by `wide 5800`, past the first member's blocks. From the third
-  member on, each table block fits the free block the member before it left,
-  so only the output's growth moves the frontier.
-  `gzip_member_reaches` states that `gzip_member_at` decodes the member at any
-  `start` within the input as `gzipAt` does, onto an output that holds `pre`
-  (`GPost`), with a header whose fields agree with `gzipHeader`'s
-  (`HeaderAgrees`).
-  `parse_header_ok` states that `gzip_parse_header` leaves memory as it was
-  and ends where `gzipHeaderEnd` does, or with both past the input, and that
-  where `gzipHeader` reads a header, the fields it returns agree with it
-  (`HeaderRes`).
+  frees every block it takes. `decompress_from` runs it from `start` whose
+  `realloc` does what a heap's does (`ReallocsAs`), with room on that heap
+  below 4 GiB for the input, the output and the tables, so a nonempty input
+  decompresses there as `decompress_eq` states, and leaves no block but those
+  the heap held before. `first_member` states that `InflateStream::whole` and
+  the first `decode_whole` read the spec's first member (`FirstPost`), and
+  `loop_reaches` that the loop after it reads the members after the first
+  (`member_step`, `MInv`).
+- `TranslatedDecompress.decode_eq`: run after `init` from a fresh instance,
+  the translated `decode` of any format returns what `Zlib.decode` returns, as
+  `Decodes` states: the output as a `ByteList` of the same bytes, and the
+  input after the stream as a view of the input's last bytes. Past
+  `max_output` it returns `OutputExceedsMax`, and where the spec errs, an
+  error. The header is none for zlib and raw. For gzip its fields are those
+  of the spec's `gzipHeader` (`HeaderOf`, `HeaderAgrees`): FTEXT, FHCRC,
+  MTIME, OS and the extra field's bytes, and the bytes of FNAME and FCOMMENT
+  where they are UTF-8 (`TextAgrees`). It needs what `decompress_eq` needs,
+  the output bounded by the first stream's alone (`runPeak fmt data 0`).
+  `decode_from` runs it from a heap as `decompress_from` does.
 - `TranslatedRoundTrip.gzip_header_bytes_reads_back`: the translated
   `gzip_header_bytes` returns bytes from which `gzipHeader`, followed by
   anything, reads back the `GzipHeader` it was given (`specOf`, whose optional
@@ -703,7 +675,7 @@ toolchain that the libraries the task builds import, those included.
   `round_trip_gzip`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^26` bytes, then
   `decode` of what it returned, with a `max_output` from the input's length to
-  below `2^31` and fuel past `2^34`, returns the input with nothing after it
+  below `2^31` and fuel past `2^35`, returns the input with nothing after it
   (`ReadsBack`) and leaves the heap holding no block. The header is none for
   raw and zlib, and for gzip, under a header as `gzip_compress_ok` takes it,
   one that agrees with the spec's reading of the header written
