@@ -196,15 +196,64 @@ fn turning(body: &mut FunctionBody, table: &String, placed: &Placed) -> String {
     };
 }
 
-/// The pairs that `x` holds the first and the second of, turned by `by`, a cosine
-/// and a sine, in the element of the four.
-fn turned_pairs(body: &mut FunctionBody, x: [String, String], by: [String, String]) -> [String, String] {
-    let [x1, x2] = x;
-    let [cos, sin] = by;
-    return [
-        body.binary(_::Sub, &body.binary(_::Mul, &cos, &x1), &body.binary(_::Mul, &sin, &x2)),
-        body.binary(_::Add, &body.binary(_::Mul, &sin, &x1), &body.binary(_::Mul, &cos, &x2)),
-    ];
+/// Which elements of a head of `width` turn: `count` of them, an even number,
+/// from `start` on. The two of a pair are beside each other where `interleaved`,
+/// and otherwise at one place in either half.
+internal struct Turn {
+    internal start: i64,
+    internal count: i64,
+    internal width: i64,
+    internal interleaved: bool,
+}
+
+impl Turn {
+    /// `x`, whose last axis, 3, holds the elements of a head, turned by `by`, the
+    /// cosine and the sine of each pair, in the element of the three.
+    internal fn applied(&self, body: &mut FunctionBody, x: &String, by: [String, String]) -> String {
+        let [cos, sin] = by;
+        let { start, count, width, interleaved } = *self;
+        let [half, end] = [count / 2, start + count];
+        let [x1, x2] = if interleaved {
+            let read = if count == width { *x } else { body.sliced(x, 3, start, end) };
+            let pairs = body.shaped(&read, [
+                body.extents(x, 0, Option::Some(3)),
+                body.ints([half, 2]),
+            ]);
+            let mut of_pair = |at: i64| body.node(_::Gather, [pairs, body.whole(at)], [int_holder("axis", 4)]);
+            [
+                of_pair(0),
+                of_pair(1),
+            ];
+        } else {
+            [
+                body.sliced(x, 3, start, start + half),
+                body.sliced(x, 3, start + half, end),
+            ];
+        };
+        let real = body.binary(_::Sub, &body.binary(_::Mul, &cos, &x1), &body.binary(_::Mul, &sin, &x2));
+        let imaginary = body.binary(_::Add, &body.binary(_::Mul, &sin, &x1), &body.binary(_::Mul, &cos, &x2));
+        let mut parts: List<String> = [];
+        if start > 0 {
+            parts.push(body.sliced(x, 3, 0, start));
+        }
+        if interleaved {
+            let mut apart = |t: &String| body.binary(_::Unsqueeze, t, &body.ints([4]));
+            let pairs = body.node(_::Concat, [
+                apart(&real),
+                apart(&imaginary),
+            ], [int_holder("axis", 4)]);
+            parts.push(body.shaped(&pairs, [
+                body.extents(x, 0, Option::Some(3)),
+                body.ints([count]),
+            ]));
+        } else {
+            parts.extend(&[real, imaginary]);
+        }
+        if end < width {
+            parts.push(body.sliced(x, 3, end, width));
+        }
+        return if parts.len() == 1 { parts[0] } else { body.node(_::Concat, parts, [int_holder("axis", 3)]) };
+    }
 }
 
 /// The positions of `length` tokens, which any batch reads, `[1, length]`: they
@@ -301,17 +350,8 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
             row(3),
             row(4),
         ];
-        let half = turned / 2;
-        let pairs = [
-            body.sliced(&held, 3, 0, half),
-            body.sliced(&held, 3, half, turned),
-        ];
-        let [real, imaginary] = turned_pairs(body, pairs, by);
-        let mut parts = [real, imaginary] as List<String>;
-        if turned != width {
-            parts.push(body.sliced(&held, 3, turned, width));
-        }
-        return body.cast_to(body.node(_::Concat, parts, [int_holder("axis", 3)]), into);
+        let turn = Turn { start: 0, count: turned, width, interleaved: false };
+        return body.cast_to(turn.applied(body, &held, by), into);
     };
     if node.has_output(1) {
         body.output_to(_::Identity, [body.cast(prefill.chosen(body, &normalized))], node.outputs[1]);
@@ -393,23 +433,6 @@ fn turned_heads(
 
     body.computes_in(ElementKind::F32);
     let x = body.cast(tensor);
-    let read = if turned == width { x } else { body.sliced(&x, 3, 0, turned) };
-    let [x1, x2] = if interleaved {
-        let pairs = body.shaped(&read, [
-            body.extents(&x, 0, Option::Some(3)),
-            body.ints([half, 2]),
-        ]);
-        let mut of_pair = |at: i64| body.node(_::Gather, [pairs, body.whole(at)], [int_holder("axis", 4)]);
-        [
-            of_pair(0),
-            of_pair(1),
-        ];
-    } else {
-        [
-            body.sliced(&read, 3, 0, half),
-            body.sliced(&read, 3, half, turned),
-        ];
-    };
     let mut cached = |index: i32| body.binary(
         _::Unsqueeze,
         &turning(body, &node.inputs[index], placed),
@@ -419,23 +442,7 @@ fn turned_heads(
         cached(tables),
         cached(tables + 1),
     ];
-    let [real, imaginary] = turned_pairs(body, [x1, x2], [cos, sin]);
-    let mut y = if interleaved {
-        let mut apart = |t: &String| body.binary(_::Unsqueeze, t, &body.ints([4]));
-        let pairs = body.node(_::Concat, [
-            apart(&real),
-            apart(&imaginary),
-        ], [int_holder("axis", 4)]);
-        body.shaped(&pairs, [
-            body.extents(&x, 0, Option::Some(3)),
-            body.ints([turned]),
-        ]);
-    } else {
-        body.node(_::Concat, [real, imaginary], [int_holder("axis", 3)]);
-    };
-    if turned != width {
-        y = body.node(_::Concat, [y, body.sliced(&x, 3, turned, width)], [int_holder("axis", 3)]);
-    }
+    let mut y = Turn { start: 0, count: turned, width, interleaved }.applied(body, &x, [cos, sin]);
     if rank == 3 {
         y = packed(body, &Heads { tensor: y, count, width });
     }
