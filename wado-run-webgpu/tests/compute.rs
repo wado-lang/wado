@@ -463,14 +463,17 @@ fn loams_webgpu_graph_computes_what_its_cpu_graph_does() {
 /// Unoptimized, which compiles the files in under half the time.
 #[test]
 fn loams_operators_compute_what_onnxruntime_does() {
-    let operators = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../package-loam/tests/conformance/operators");
+    let operators =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../package-loam/tests/conformance/operators");
     let files: Vec<PathBuf> = std::fs::read_dir(operators)
         .expect("Loam's operator tests are there")
         .map(|entry| entry.expect("a readable entry").path())
         .filter(|path| path.to_string_lossy().ends_with("_webgpu_test.wado"))
         .collect();
-    assert!(!files.is_empty(), "the oracle writes a file for each family");
+    assert!(
+        !files.is_empty(),
+        "the oracle writes a file for each family"
+    );
     tested_on_the_runner(&["-O0"], &files);
 }
 
