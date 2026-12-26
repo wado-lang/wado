@@ -12,7 +12,7 @@
 pub use { Stdin, Stdout, Stderr, Environment, Exit } from "wasi:cli";
 use { ErrorCode } from "wasi:cli";
 pub use { log_stdout, log_stderr } from "core:rt";
-use { text_bytes } from "core:rt";
+use { line_bytes } from "core:rt";
 
 #[synopsis]
 test {
@@ -27,7 +27,13 @@ test {
 
 /// Writes a string to a StreamWritable<u8> with an optional newline, then drops it.
 pub fn write_to_stream(tx: StreamWritable<u8>, message: String, add_newline: bool) with StreamWritable {
-    tx.write_raw_all(text_bytes(message, add_newline));
+    let len = message.len();
+    if add_newline {
+        let line = line_bytes(message);
+        tx.write_raw_all(Slice::internal_new(&line, 0, len + 1));
+    } else {
+        tx.write_raw_all(Slice::internal_new(&message.internal_raw_bytes(), 0, len));
+    }
     (move tx).drop();
 }
 

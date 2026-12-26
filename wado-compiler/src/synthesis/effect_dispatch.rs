@@ -2575,7 +2575,8 @@ fn build_forward_closure(
 /// Runs before `cm_binding`, so it matches the two pre-adapter shapes the
 /// elaborator emits: a `Call` naming its operation (`TemplateId::Operation`)
 /// for `Effect::op(…)`, and a method call naming a resource's operation. Calls
-/// inside `$effect_dispatch__*` are left alone.
+/// inside `$effect_dispatch__*`, and in what
+/// [bypasses handlers](CompilerItem::bypasses_handlers), are left alone.
 fn rewrite_call_sites_to_wrappers(
     project: &mut Package,
     plans: &IndexMap<InstantiationKey, DispatchPlan>,

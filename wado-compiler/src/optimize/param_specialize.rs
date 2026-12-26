@@ -1016,17 +1016,27 @@ fn struct_literal_consts(
     )
 }
 
-/// The struct literal `value` builds, under casts and a reference to it.
+/// The struct literal `value` builds, under casts, a reference to it and the
+/// blocks that yield it.
 fn struct_literal_under(body: &Body, value: Operand) -> Option<ExprId> {
-    let mut expr = body.strip_casts(value.as_expr()?);
+    let mut expr = yielded_under_casts(body, value)?;
     if let ExprKind::Unary {
         op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
         expr: inner,
     } = &body.exprs[expr].kind
     {
-        expr = body.strip_casts(inner.as_expr()?);
+        expr = yielded_under_casts(body, *inner)?;
     }
     matches!(body.exprs[expr].kind, ExprKind::StructLiteral { .. }).then_some(expr)
+}
+
+/// `value` under its casts and the blocks that have one exit to yield it from.
+fn yielded_under_casts(body: &Body, value: Operand) -> Option<ExprId> {
+    let mut expr = body.strip_casts(value.as_expr()?);
+    while let Some(inner) = body.block_yield(expr) {
+        expr = body.strip_casts(inner.as_expr()?);
+    }
+    Some(expr)
 }
 
 /// What a caller's body alone says about the constants it passes: its calls,

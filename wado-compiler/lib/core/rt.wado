@@ -128,17 +128,13 @@ internal fn gc_array_to_memory(arr: &Array<u8>, src_start: i32, ptr: i32, len: i
     }
 }
 
-/// The bytes of `message`, with a newline after them where asked. Without one
-/// they are `message`'s own array, uncopied.
-internal fn text_bytes(message: String, add_newline: bool) -> Slice<u8> {
+/// The bytes of `message` and a newline.
+internal fn line_bytes(message: String) -> Array<u8> {
     let len = message.len();
-    if add_newline {
-        let mut new_repr: Array<u8> = builtin::array_new(len + 1);
-        builtin::array_copy(&mut new_repr, 0, &message.internal_raw_bytes(), 0, len);
-        builtin::array_set(&mut new_repr, len, 10);
-        return Slice::internal_new(&new_repr, 0, len + 1);
-    }
-    return Slice::internal_new(&message.internal_raw_bytes(), 0, len);
+    let mut line: Array<u8> = builtin::array_new(len + 1);
+    builtin::array_copy(&mut line, 0, &message.internal_raw_bytes(), 0, len);
+    builtin::array_set(&mut line, len, 10);
+    return line;
 }
 
 use { ErrorCode as CliErrorCode } from "wasi:cli/types.wado";
@@ -153,7 +149,7 @@ pub fn log_stdout(message: String) {
     let [rx, tx] = Stream::<u8>::new();
 
     let written = builtin::call_indirect_stdout_write_via_stream::<Result<(), CliErrorCode>>(move rx);
-    tx.write_raw_all(text_bytes(message, true));
+    tx.write_raw_all(Slice::internal_new(&line_bytes(message), 0, message.len() + 1));
     (move tx).drop();
     (move written).drop();
 }
@@ -167,7 +163,7 @@ pub fn log_stderr(message: String) {
     let [rx, tx] = Stream::<u8>::new();
 
     let written = builtin::call_indirect_stderr_write_via_stream::<Result<(), CliErrorCode>>(move rx);
-    tx.write_raw_all(text_bytes(message, true));
+    tx.write_raw_all(Slice::internal_new(&line_bytes(message), 0, message.len() + 1));
     (move tx).drop();
     (move written).drop();
 }
