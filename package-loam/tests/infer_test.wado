@@ -3189,3 +3189,54 @@ test "a MultiHeadLatentAttention takes a batch and a cache only the run knows" {
     let axes = y_axes(source);
     assert axes matches { Ok(a) && a.starts_with("B=B,S=S,") && a.ends_with("=6") }, `${axes:?}`;
 }
+
+test "a packed attention refuses tokens and layouts that do not fit" {
+    let packed = |places: String, bounds: i32| refused(
+        `g (float[7, 5] X, float[5, 12] W, float[12] B, int32[${places}] O, int32[${bounds}] C) => (float[?, ?] Y) { Y = com.microsoft.PackedAttention <num_heads = 2> (X, W, B, O, C) }`,
+    );
+    let few = packed("3, 2", 4);
+    assert few == "Y = com.microsoft.PackedAttention: 7 tokens must fit in 6 places, and it is not", few;
+    let bounds = packed("3, 4", 3);
+    assert bounds == "Y = com.microsoft.PackedAttention: axis 0 of O must be 2, and it is not", bounds;
+    let absent = refused(
+        "g (float[7, 6] Q, int32[3, 4] O, int32[4] C) => (float[?, ?] Y) { Y = com.microsoft.PackedMultiHeadAttention <num_heads = 2> (Q, Q, \"\", \"\", O, C) }",
+    );
+    assert absent == "Y = com.microsoft.PackedMultiHeadAttention: is given no operand 2, which it needs", absent;
+}
+
+test "a convolution of packed sequences refuses what it does not compute" {
+    let convolved = |attrs: String, state: String, results: String| refused(
+        `g (float[7, 2] X, float[2, 1, 3] W, int32[4] C, float[${state}] P) => (float[?, ?] Y) { ${results} = com.microsoft.VarlenCausalConvWithState <${attrs}> (X, W, C, "", P) }`,
+    );
+    let state = convolved("dilation = 2", "3, 2, 2", "Y, S");
+    assert state == "Y = com.microsoft.VarlenCausalConvWithState: axis 2 of P must be 4, and it is not", state;
+    let sliced = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
+    assert sliced == "Y = com.microsoft.VarlenCausalConvWithState: state_slice_offset is not compiled", sliced;
+    let captured = convolved("dilation = 1", "3, 2, 2", "Y, S, U");
+    assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names state_update, which no capture fills", captured;
+}
+
+test "packed operators take as many requests and tokens as the run gives" {
+    let attended = y_axes(
+        "g (float[T, 6] Q, int32[B, S] O, int32[C] L) => (float[?, ?] Y) { Y = com.microsoft.PackedMultiHeadAttention <num_heads = 2> (Q, Q, Q, \"\", O, L) }",
+    );
+    assert attended matches { Ok(_) }, `${attended:?}`;
+    let convolved = y_axes(
+        "g (float[T, 2] X, float[2, 1, 3] W, int32[C] L, float[B, 2, 2] P) => (float[?, ?] Y) { Y, S = com.microsoft.VarlenCausalConvWithState (X, W, L, \"\", P) }",
+    );
+    assert convolved matches { Ok(_) }, `${convolved:?}`;
+    let point = y_axes(
+        "g (float[7, 2] X, float[2, 1, 1] W, int32[4] L, float[3, 2, 0] P) => (float[?, ?] Y) { Y, S = com.microsoft.VarlenCausalConvWithState (X, W, L, \"\", P) }",
+    );
+    assert point matches { Ok(_) }, `${point:?}`;
+}
+
+test "an Rfft refuses what its documentation does not define" {
+    let transformed = |attrs: String| refused(
+        `g (float[2, 6] X) => (float[?, ?, ?] Y) { Y = com.microsoft.Rfft <${attrs}> (X) }`,
+    );
+    let normalized = transformed("normalized = 1, onesided = 1, signal_ndim = 1");
+    assert normalized == "Y = com.microsoft.Rfft: normalized is 1, and only 0 is defined", normalized;
+    let planes = transformed("normalized = 0, onesided = 1, signal_ndim = 2");
+    assert planes == "Y = com.microsoft.Rfft: signal_ndim is 2, and only 1 is defined", planes;
+}

@@ -36,6 +36,7 @@ mod indexing;
 mod layout;
 mod low_rank;
 mod normalization;
+mod packed;
 mod quantization;
 mod reduction;
 mod region;
@@ -1551,6 +1552,7 @@ fn families() -> Vec<Family> {
             channel_normalizations(&mut add);
             normalization::cases(&mut add);
         }),
+        Family::new("packed", |mut add| packed::cases(&mut add)),
         Family::new("quantization", |mut add| {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);

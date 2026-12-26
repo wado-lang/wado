@@ -1,0 +1,406 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use PackedAttentionGraph from "../PackedAttention.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedAttentionCase {
+}
+
+impl OperatorCase for PackedAttentionCase {
+    fn oracle() -> String {
+        return #include_str("../PackedAttention.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedAttentionGraph::Model::new(PackedAttentionGraph::Params::embedded(backend));
+        return Computed::floats(PackedAttentionGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedAttentionGraph::Params::embedded(cpu);
+        let output = PackedAttentionGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedAttentionScaleGraph from "../PackedAttentionScale.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedAttentionScaleCase {
+}
+
+impl OperatorCase for PackedAttentionScaleCase {
+    fn oracle() -> String {
+        return #include_str("../PackedAttentionScale.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedAttentionScaleGraph::Model::new(PackedAttentionScaleGraph::Params::embedded(backend));
+        return Computed::floats(PackedAttentionScaleGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedAttentionScaleGraph::Params::embedded(cpu);
+        let output = PackedAttentionScaleGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedAttentionAddedGraph from "../PackedAttentionAdded.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedAttentionAddedCase {
+}
+
+impl OperatorCase for PackedAttentionAddedCase {
+    fn oracle() -> String {
+        return #include_str("../PackedAttentionAdded.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedAttentionAddedGraph::Model::new(PackedAttentionAddedGraph::Params::embedded(backend));
+        return Computed::floats(PackedAttentionAddedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedAttentionAddedGraph::Params::embedded(cpu);
+        let output = PackedAttentionAddedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedMultiHeadAttentionGraph from "../PackedMultiHeadAttention.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedMultiHeadAttentionCase {
+}
+
+impl OperatorCase for PackedMultiHeadAttentionCase {
+    fn oracle() -> String {
+        return #include_str("../PackedMultiHeadAttention.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedMultiHeadAttentionGraph::Model::new(PackedMultiHeadAttentionGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(PackedMultiHeadAttentionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedMultiHeadAttentionGraph::Params::embedded(cpu);
+        let output = PackedMultiHeadAttentionGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedMultiHeadAttentionBiasGraph from "../PackedMultiHeadAttentionBias.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedMultiHeadAttentionBiasCase {
+}
+
+impl OperatorCase for PackedMultiHeadAttentionBiasCase {
+    fn oracle() -> String {
+        return #include_str("../PackedMultiHeadAttentionBias.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedMultiHeadAttentionBiasGraph::Model::new(
+            PackedMultiHeadAttentionBiasGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedMultiHeadAttentionBiasGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedMultiHeadAttentionBiasGraph::Params::embedded(cpu);
+        let output = PackedMultiHeadAttentionBiasGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedMultiHeadAttentionFillGraph from "../PackedMultiHeadAttentionFill.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedMultiHeadAttentionFillCase {
+}
+
+impl OperatorCase for PackedMultiHeadAttentionFillCase {
+    fn oracle() -> String {
+        return #include_str("../PackedMultiHeadAttentionFill.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedMultiHeadAttentionFillGraph::Model::new(
+            PackedMultiHeadAttentionFillGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedMultiHeadAttentionFillGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedMultiHeadAttentionFillGraph::Params::embedded(cpu);
+        let output = PackedMultiHeadAttentionFillGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PackedMultiHeadAttentionPackedGraph from "../PackedMultiHeadAttentionPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackedMultiHeadAttentionPackedCase {
+}
+
+impl OperatorCase for PackedMultiHeadAttentionPackedCase {
+    fn oracle() -> String {
+        return #include_str("../PackedMultiHeadAttentionPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackedMultiHeadAttentionPackedGraph::Model::new(
+            PackedMultiHeadAttentionPackedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PackedMultiHeadAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackedMultiHeadAttentionPackedGraph::Params::embedded(cpu);
+        let output = PackedMultiHeadAttentionPackedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use VarlenCausalConvGraph from "../VarlenCausalConv.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenCausalConvCase {
+}
+
+impl OperatorCase for VarlenCausalConvCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenCausalConv.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenCausalConvGraph::Model::new(VarlenCausalConvGraph::Params::embedded(backend));
+        return Computed::floats(VarlenCausalConvGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenCausalConvGraph::Params::embedded(cpu);
+        let output = VarlenCausalConvGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use VarlenCausalConvAllGraph from "../VarlenCausalConvAll.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenCausalConvAllCase {
+}
+
+impl OperatorCase for VarlenCausalConvAllCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenCausalConvAll.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenCausalConvAllGraph::Model::new(VarlenCausalConvAllGraph::Params::embedded(backend));
+        return Computed::floats(VarlenCausalConvAllGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenCausalConvAllGraph::Params::embedded(cpu);
+        let output = VarlenCausalConvAllGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use VarlenCausalConvStateGraph from "../VarlenCausalConvState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenCausalConvStateCase {
+}
+
+impl OperatorCase for VarlenCausalConvStateCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenCausalConvState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenCausalConvStateGraph::Model::new(VarlenCausalConvStateGraph::Params::embedded(backend));
+        return Computed::floats(VarlenCausalConvStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenCausalConvStateGraph::Params::embedded(cpu);
+        let output = VarlenCausalConvStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use VarlenCausalConvStateDilatedGraph from "../VarlenCausalConvStateDilated.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenCausalConvStateDilatedCase {
+}
+
+impl OperatorCase for VarlenCausalConvStateDilatedCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenCausalConvStateDilated.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenCausalConvStateDilatedGraph::Model::new(
+            VarlenCausalConvStateDilatedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(VarlenCausalConvStateDilatedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenCausalConvStateDilatedGraph::Params::embedded(cpu);
+        let output = VarlenCausalConvStateDilatedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

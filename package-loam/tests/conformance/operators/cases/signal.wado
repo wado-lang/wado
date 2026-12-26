@@ -727,6 +727,36 @@ impl OperatorCase for DFTSplitAxisCase {
     }
 }
 
+use RfftGraph from "../Rfft.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RfftCase {
+}
+
+impl OperatorCase for RfftCase {
+    fn oracle() -> String {
+        return #include_str("../Rfft.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RfftGraph::Model::new(RfftGraph::Params::embedded(backend));
+        return Computed::floats(RfftGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RfftGraph::Params::embedded(cpu);
+        let output = RfftGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use DFTBefore20Graph from "../DFTBefore20.onnx"
     with {
         type: "onnx",

@@ -1,0 +1,28 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/packed.wado";
+
+test "PackedAttention attends within each sequence" {
+    agrees_on_cpu::<cases::PackedAttentionCase>();
+    agrees_on_cpu::<cases::PackedAttentionScaleCase>();
+    agrees_on_cpu::<cases::PackedAttentionAddedCase>();
+}
+
+test "PackedMultiHeadAttention attends within each sequence" {
+    agrees_on_cpu::<cases::PackedMultiHeadAttentionCase>();
+    agrees_on_cpu::<cases::PackedMultiHeadAttentionBiasCase>();
+    agrees_on_cpu::<cases::PackedMultiHeadAttentionFillCase>();
+    agrees_on_cpu::<cases::PackedMultiHeadAttentionPackedCase>();
+}
+
+test "VarlenCausalConvWithState reads no other sequence" {
+    agrees_on_cpu::<cases::VarlenCausalConvCase>();
+    agrees_on_cpu::<cases::VarlenCausalConvAllCase>();
+}
+
+test "VarlenCausalConvWithState hands on each sequence's last samples" {
+    agrees_on_cpu::<cases::VarlenCausalConvStateCase>();
+    agrees_on_cpu::<cases::VarlenCausalConvStateDilatedCase>();
+}

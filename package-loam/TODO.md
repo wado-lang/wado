@@ -146,7 +146,9 @@ beside the roadmap and holds no item up.
      counts on.
    - `MurmurHash3`, only of int32 and int64 into int32: its default output is a
      uint32.
-   - `VarlenNGramHashMapping`, without the states `capture_count` asks for.
+   - `VarlenNGramHashMapping` and `VarlenCausalConvWithState`, without the
+     states `capture_count` asks for, and the convolution without a kernel that
+     changes by token or a state several convolutions share.
    - `QuantizeWithOrder`, `DequantizeWithOrder` and `QOrderedGelu`, only where
      the output keeps the input's layout, and `QOrderedLayerNormalization`, only
      over rows and with its `axis` and `epsilon` given, whose defaults the
@@ -159,8 +161,13 @@ beside the roadmap and holds no item up.
 
    The documentation leaves open which bucket of `RelativePositionBias` a
    distance falls in, and how `ComplexMul` and `ComplexMulConj` hold a complex
-   number. onnxruntime computes the three on CUDA alone, where the oracle does
-   not run.
+   number. Nor does it say whether `Irfft`, "the inverse" of a transform whose
+   normalization is "not supported", divides by the length. onnxruntime computes
+   the four on CUDA alone, where the oracle does not run.
+
+   `GatherPacked`, `MatMulPacked`, `MoEPacked` and `PackedAttentionProjection`
+   read weights in the formats of onnxruntime's `docs/PackedWeightFormats.md`,
+   which leaves the bits of most of them to another project's source.
 
    Finished when the operator tests hold every operator of onnxruntime's
    `docs/ContribOperators.md` to onnxruntime in each form it documents.

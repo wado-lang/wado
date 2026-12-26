@@ -139,7 +139,7 @@ fn merged_attention(
 /// How many of the `merged` columns of an `Attention`'s weights project each of
 /// Q, K and V: "When qkv_hidden_sizes is omitted, the weights' second dimension
 /// must be divisible by three."
-fn hidden_sizes(decomposed: &mut Decomposed, merged: i64) -> Result<[i64, i64, i64], String> {
+internal fn hidden_sizes(decomposed: &mut Decomposed, merged: i64) -> Result<[i64, i64, i64], String> {
     let site = decomposed.node.site();
     if decomposed.attr("qkv_hidden_sizes") matches { null } {
         if merged % 3 != 0 {
@@ -156,9 +156,31 @@ fn hidden_sizes(decomposed: &mut Decomposed, merged: i64) -> Result<[i64, i64, i
     return Result::Ok([sizes[0], sizes[1], sizes[2]]);
 }
 
+/// Owes that operand `index` has the "shape (batch_size or 1, num_heads or 1,
+/// sequence_length, total_sequence_length)", for `count` heads and `total`. The
+/// batch is axis `batch.1` of operand `batch.0`, and the sequence the next.
+internal fn added_to_scores(
+    decomposed: &mut Decomposed,
+    index: i32,
+    batch: [i32, i32],
+    count: i64,
+    total: &Poly,
+) -> Result<(), String> {
+    decomposed.ranked(index, 4)?;
+    let shape = decomposed.extents_of(index)?;
+    if !shape[0].is_one() {
+        decomposed.fitted([index, 0], batch, _::Equal)?;
+    }
+    if !shape[1].is_one() {
+        decomposed.extent_is([index, 1], &Poly::constant(count))?;
+    }
+    decomposed.fitted([index, 2], [batch.0, batch.1 + 1], _::Equal)?;
+    return decomposed.extent_is([index, 3], total);
+}
+
 /// The queries, the keys and the values that each of `rows` holds beside each
 /// other, `sizes` elements of each, as heads.
-fn beside(
+internal fn beside(
     decomposed: &Decomposed,
     body: &mut FunctionBody,
     rows: &String,
@@ -589,7 +611,7 @@ impl Projected {
             scores = body.binary(_::Add, &scores, &barred);
         }
         if let Some(added) = self.at.added && node.has_operand(added) {
-            self.adds(decomposed, added)?;
+            added_to_scores(decomposed, added, [0, 0], self.q.count, &self.total)?;
             scores = body.binary(_::Add, &scores, &body.cast(node.inputs[added]));
         }
         if node.declares("unidirectional") && decomposed.int_attr("unidirectional")? != 0 {
@@ -600,21 +622,6 @@ impl Projected {
             scores = body.node(_::Where, [seen, scores, body.constant(f32::NEG_INFINITY)], []);
         }
         return Result::Ok(scores);
-    }
-
-    /// Owes that operand `index` has the "shape (batch_size or 1, num_heads or
-    /// 1, sequence_length, total_sequence_length)".
-    fn adds(&self, decomposed: &mut Decomposed, index: i32) -> Result<(), String> {
-        decomposed.ranked(index, 4)?;
-        let shape = decomposed.extents_of(index)?;
-        if !shape[0].is_one() {
-            decomposed.fitted([index, 0], [0, 0], _::Equal)?;
-        }
-        if !shape[1].is_one() {
-            decomposed.extent_is([index, 1], &Poly::constant(self.q.count))?;
-        }
-        decomposed.fitted([index, 2], [0, 1], _::Equal)?;
-        return decomposed.extent_is([index, 3], &self.total);
     }
 
     /// Whether the mask lets each query attend each key, broadcast against the

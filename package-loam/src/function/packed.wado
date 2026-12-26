@@ -1,0 +1,370 @@
+//! Sequences packed along one axis, one request's tokens after another's, and
+//! the operators of onnxruntime over them, as `ContribOperators.md` defines
+//! each.
+
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { added_to_scores, beside, hidden_sizes } from "./contrib_attention.wado";
+use { Heads, packed, scored } from "./heads.wado";
+use { activated, weight_extents } from "./window.wado";
+
+/// What the requests of a packed tensor hold before their first tokens.
+internal variant History {
+    /// A row of each request's `before` elements.
+    Given(String),
+    /// One element at every place.
+    Alike(String),
+    /// The request's own first element.
+    First,
+}
+
+/// What a packed tensor holds for each token.
+internal enum Element {
+    Single,
+    Row,
+}
+
+/// Places among the tokens of several requests, each of one of them.
+internal struct Packed {
+    /// Which request each is of.
+    internal request: String,
+    /// Where that request starts.
+    internal start: String,
+}
+
+impl Packed {
+    /// What `x` holds at `positions` of the packed tokens, or `history`, at most
+    /// `before` elements back, where a position is before the request's start.
+    internal fn read(
+        &self,
+        body: &mut FunctionBody,
+        x: &String,
+        history: &History,
+        before: i64,
+        positions: &String,
+        each: Element = Element::Single,
+    ) -> String {
+        let extent = body.extent(x, 0);
+        let own = body.binary(_::Gather, x, &body.held_within(positions, &extent));
+        let earlier = match history {
+            Given(table) => {
+                let length = body.whole(before);
+                let past = body.binary(_::Add, &body.binary(_::Sub, positions, &self.start), &length);
+                body.gathered_at(table, [self.request, body.held_within(&past, &length)], []);
+            },
+            Alike(element) => *element,
+            // A request without tokens may start past the last one.
+            _::First => body.binary(_::Gather, x, &body.held_within(&self.start, &extent)),
+        };
+        let mut is_before = body.binary(_::Less, positions, &self.start);
+        if each == Element::Row {
+            is_before = body.binary(_::Unsqueeze, &is_before, &body.ints([-1]));
+        }
+        return body.node(_::Where, [is_before, earlier, own], []);
+    }
+}
+
+/// The requests of a packed tensor: "request i occupies
+/// [cumulative_sequence_length[i], cumulative_sequence_length[i + 1])".
+internal struct Requests {
+    /// How many there are.
+    internal count: Poly,
+    /// Where each starts, and where it ends.
+    internal starts: String,
+    internal ends: String,
+}
+
+impl Requests {
+    /// The requests operand `index` bounds, of "shape (batch_size + 1)".
+    internal fn of(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<Requests, String> {
+        decomposed.ranked(index, 1)?;
+        let bounded = decomposed.extents_of(index)?[0].poly();
+        let count = bounded
+            .try_sub(&Poly::constant(1))
+            .ok_or(
+                `${decomposed.node.site()}: ${bounded} - 1 leaves i64`,
+            )?;
+        let bounds = body.cast_to(decomposed.node.inputs[index], ElementKind::I64);
+        return Result::Ok(Requests {
+            count,
+            starts: body.sliced(&bounds, 0, 0, -1),
+            ends: body.sliced(&bounds, 0, 1, i64::MAX),
+        });
+    }
+
+    /// The place of each of `positions`, one for each token.
+    internal fn of_tokens(&self, body: &mut FunctionBody, positions: &String) -> Packed {
+        let passed = body.binary(
+            _::GreaterOrEqual,
+            &body.binary(_::Unsqueeze, positions, &body.ints([1])),
+            &self.ends,
+        );
+        let request = body.reduced_away(_::ReduceSum, &body.cast_to(passed, ElementKind::I64), [1]);
+        return Packed { request, start: body.binary(_::Gather, &self.starts, &request) };
+    }
+
+    /// The place of each request, broadcast against positions of its own.
+    internal fn of_requests(&self, body: &mut FunctionBody) -> Packed {
+        let column = body.ints([1]);
+        return Packed {
+            request: body.binary(_::Unsqueeze, &body.counted_to(0, &body.unary(_::Shape, &self.ends)), &column),
+            start: body.binary(_::Unsqueeze, &self.starts, &column),
+        };
+    }
+
+    /// The positions of the last `count` elements of each request.
+    internal fn trailing(&self, body: &mut FunctionBody, count: i64) -> String {
+        return body.binary(
+            _::Add,
+            &body.binary(_::Unsqueeze, &self.ends, &body.ints([1])),
+            &body.counted_to(-count, &body.ints([0])),
+        );
+    }
+}
+
+/// `PackedAttention`: "the packed version of Attention", over "only the real
+/// tokens without padding".
+internal fn packed_attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    decomposed.ranked(0, 2)?;
+    decomposed.ranked(1, 2)?;
+    decomposed.fitted([1, 0], [0, 1], _::Equal)?;
+    decomposed.ranked(2, 1)?;
+    decomposed.fitted([2, 0], [1, 1], _::Equal)?;
+    let sizes = hidden_sizes(decomposed, decomposed.known_extent(1, 1)?)?;
+    body.computes_in(ElementKind::F32);
+    let product = body.binary(_::MatMul, &body.cast(node.inputs[0]), &body.cast(node.inputs[1]));
+    let rows = body.binary(_::Add, &product, &body.cast(node.inputs[2]));
+    return unpadded(decomposed, body, &rows, sizes, 3, null);
+}
+
+/// `PackedMultiHeadAttention`: "the packed version of MultiHeadAttention".
+internal fn packed_multi_head_attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let fill = decomposed.float_attr("mask_filter_value")?;
+    body.computes_in(ElementKind::F32);
+    if decomposed.extents_of(0)?.len() == 4 {
+        // "packed qkv with shape (token_count, num_heads, 3, head_size)".
+        for let index of [1, 2, 3] {
+            if node.has_operand(index) {
+                return Result::Err(`${site}: a packed query is given operand ${index} beside it`);
+            }
+        }
+        decomposed.extent_is([0, 1], &Poly::constant(decomposed.int_attr("num_heads")?))?;
+        decomposed.extent_is([0, 2], &Poly::constant(3))?;
+        let hidden = decomposed.known_extent(0, 1)? * decomposed.known_extent(0, 3)?;
+        let apart = body.permuted(&body.cast(node.inputs[0]), [0, 2, 1, 3]);
+        let rows = body.node(_::Flatten, [apart], [int_holder("axis", 1)]);
+        return unpadded(decomposed, body, &rows, [hidden, hidden, hidden], 4, Option::Some(fill));
+    }
+    let mut parts: List<String> = [];
+    let mut sizes: List<i64> = [];
+    for let index of [0, 1, 2] {
+        parts.push(body.cast(decomposed.required(index)?));
+        decomposed.ranked(index, 2)?;
+        decomposed.fitted([index, 0], [0, 0], _::Equal)?;
+        sizes.push(decomposed.known_extent(index, 1)?);
+    }
+    decomposed.fitted([1, 1], [0, 1], _::Equal)?;
+    let mut rows = body.node(_::Concat, parts, [int_holder("axis", 1)]);
+    if node.has_operand(3) {
+        decomposed.lists(3, sizes[0] + sizes[1] + sizes[2])?;
+        rows = body.binary(_::Add, &rows, &body.cast(node.inputs[3]));
+    }
+    return unpadded(decomposed, body, &rows, [sizes[0], sizes[1], sizes[2]], 4, Option::Some(fill));
+}
+
+/// The attention of the queries, keys and values that each of `rows`, one for
+/// each real token, holds beside each other, `sizes` elements of each. Operand
+/// `at` is the `token_offset`, "the offset of token in the unpacked input" of
+/// each real token and then of each padding one. The lengths follow it, and
+/// then what is "added to QxK'". A padding key's score takes `fill`, or no
+/// weight without one.
+fn unpadded(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    rows: &String,
+    sizes: [i64, i64, i64],
+    at: i32,
+    fill: Option<f32>,
+) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let count = decomposed.int_attr("num_heads")?;
+    let scale = decomposed.asked_scale()?;
+    for let index of [at, at + 1] as List<i32> {
+        decomposed.required(index)?;
+    }
+    decomposed.ranked(at, 2)?;
+    let padded = decomposed.extents_of(at)?;
+    let tokens = decomposed.extents_of(0)?[0].poly();
+    let [batch, sequence] = [
+        padded[0].poly(),
+        padded[1].poly(),
+    ];
+    let places = batch.try_mul(&sequence).ok_or(`${site}: ${batch} * ${sequence} leaves i64`)?;
+    decomposed.at_most(&tokens, &places, `${tokens} tokens must fit in ${places} places`)?;
+    let requests = Requests::of(decomposed, body, at + 1)?;
+    decomposed.extent_is([at, 0], &requests.count)?;
+
+    let offsets = body.cast_to(node.inputs[at], ElementKind::I64);
+    let shape = body.unary(_::Shape, &offsets);
+    let whole = body.binary(_::Mul, &body.extents(&offsets, 0, Option::Some(1)), &body.extents(&offsets, 1, null));
+    let flat = body.shaped(&offsets, [whole]);
+    let own = body.node(_::Slice, [
+        flat,
+        body.ints([0]),
+        body.extents(rows, 0, Option::Some(1)),
+        body.ints([0]),
+    ], []);
+    let width = body.ints([sizes.0 + sizes.1 + sizes.2]);
+    let empty = body.binary(_::Expand, &body.constant(0.0), &body.joined([whole, width]));
+    let unpacked = body.scattered(decomposed, &empty, &body.binary(_::Unsqueeze, &own, &body.ints([-1])), rows, "none");
+    let [q, k, v] = beside(decomposed, body, &body.shaped(&unpacked, [shape, width]), sizes, count)?;
+
+    let mut scores = scored(body, &q, &k, scale);
+    let lengths = body.binary(_::Sub, &requests.ends, &requests.starts);
+    let is_real = body.binary(
+        _::Less,
+        &body.counted_to(0, &body.extents(&offsets, 1, null)),
+        &body.binary(_::Unsqueeze, &lengths, &body.ints([1, 2, 3])),
+    );
+    if let Some(f) = fill {
+        let barred = body.node(_::Where, [
+            is_real,
+            body.constant(0.0),
+            body.constant(f),
+        ], []);
+        scores = body.binary(_::Add, &scores, &barred);
+    } else {
+        scores = body.node(_::Where, [is_real, scores, body.constant(f32::NEG_INFINITY)], []);
+    }
+    if node.has_operand(at + 2) {
+        added_to_scores(decomposed, at + 2, [at, 0], count, &sequence)?;
+        scores = body.binary(_::Add, &scores, &body.cast(node.inputs[at + 2]));
+    }
+    let chances = body.node(_::Softmax, [scores], [int_holder("axis", -1)]);
+    let y = packed(body, &Heads { ..v, tensor: body.binary(_::MatMul, &chances, &v.tensor) });
+    let real = body.binary(_::Gather, &body.shaped(&y, [whole, body.ints([sizes.2])]), &own);
+    body.output(body.binary(_::CastLike, &real, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `VarlenCausalConvWithState`: "local token t of a request reads that request's
+/// local positions t - (kernel_size - 1 - j) * dilation for tap j, and positions
+/// before the request's first token come from the carry state".
+internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    for let [name, off] of [
+        ["delta_offset", 0],
+        ["group_size", 1],
+        ["state_slice_offset", 0],
+        ["state_update_capacity", 0],
+    ] as List<[String, i64]> {
+        if decomposed.int_attr(name)? != off {
+            return Result::Err(`${site}: ${name} is not compiled`);
+        }
+    }
+    // It lays out deltas, which are refused below.
+    decomposed.attr("delta_layout");
+    for let [index, name] of [
+        [5, "capture_count"],
+        [6, "kernel_delta"],
+        [7, "previous_mask"],
+        [9, "base_final_state"],
+        [10, "base_state_update"],
+    ] as List<[i32, String]> {
+        if node.has_operand(index) {
+            return Result::Err(`${site}: ${name} is not compiled`);
+        }
+    }
+    if node.has_output(2) {
+        return Result::Err(`${site}: names state_update, which no capture fills`);
+    }
+    decomposed.ranked(0, 2)?;
+    // "Depthwise convolution kernel with shape (channels, 1, kernel_size)."
+    let weight = weight_extents(decomposed, 1, 1)?;
+    let [channels, taps] = [weight[0], weight[2]];
+    decomposed.extent_is([1, 1], &Poly::constant(1))?;
+    decomposed.fitted([1, 0], [0, 1], _::Equal)?;
+    let width = decomposed.int_attr("total_state_channels")?;
+    if width != 0 && width != channels {
+        return Result::Err(`${site}: ${width} state channels are not the ${channels} of the input`);
+    }
+    if node.has_operand(3) {
+        decomposed.lists(3, channels)?;
+    }
+    if node.has_operand(8) {
+        decomposed.shaped_as(8, 0)?;
+    }
+    let dilation = decomposed.count_attr("dilation")?;
+    let scale = if decomposed.attr("output_scale") matches { Some(_) } {
+        Option::Some(decomposed.float_attr("output_scale")?);
+    } else {
+        null;
+    };
+    let skips = decomposed.int_attr("skip_connection")? != 0;
+    let activation = decomposed.string_attr("activation")?;
+    let state = decomposed.required(4)?;
+    let before = (taps - 1) * dilation;
+    body.computes_in(ElementKind::F32);
+    let requests = Requests::of(decomposed, body, 2)?;
+    decomposed.ranked(4, 3)?;
+    decomposed.extent_is([4, 0], &requests.count)?;
+    decomposed.fitted([4, 1], [0, 1], _::Equal)?;
+    decomposed.extent_is([4, 2], &Poly::constant(before))?;
+
+    let given = node.inputs[0];
+    let history = if before == 0 { History::First } else { History::Given(body.permuted(&state, [0, 2, 1])) };
+    if node.has_output(1) {
+        let last = if before == 0 {
+            state;
+        } else {
+            let read = requests
+                .of_requests(body)
+                .read(
+                    body,
+                    &given,
+                    &history,
+                    before,
+                    &requests.trailing(body, before),
+                    Element::Row,
+                );
+            body.permuted(&read, [0, 2, 1]);
+        };
+        body.output_to(_::Identity, [last], node.outputs[1]);
+    }
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+    let column = body.ints([1]);
+    let positions = body.counted_to(0, &body.extents(&given, 0, Option::Some(1)));
+    let of_tokens = requests.of_tokens(body, &positions);
+    let by_tap = Packed {
+        request: body.binary(_::Unsqueeze, &of_tokens.request, &column),
+        start: body.binary(_::Unsqueeze, &of_tokens.start, &column),
+    };
+    let back: List<i64> = (0..<taps).into_iter().map(|j| (j + 1 - taps) * dilation).collect();
+    let at = body.binary(_::Add, &body.binary(_::Unsqueeze, &positions, &column), &body.ints(back));
+    let read = by_tap.read(body, &given, &history, before, &at, Element::Row);
+    let kernel = body.permuted(&body.binary(_::Squeeze, &body.cast(node.inputs[1]), &column), [1, 0]);
+    let mut y = body.reduced_away(_::ReduceSum, &body.binary(_::Mul, &body.cast(read), &kernel), [1]);
+    if node.has_operand(3) {
+        y = body.binary(_::Add, &y, &body.cast(node.inputs[3]));
+    }
+    if skips {
+        y = body.binary(_::Add, &y, &body.cast(given));
+    }
+    if let Some(s) = scale {
+        y = body.binary(_::Mul, &y, &body.constant(s));
+    }
+    y = activated(decomposed, body, &activation, y)?;
+    if node.has_operand(8) {
+        y = body.binary(_::Add, &y, &body.cast(node.inputs[8]));
+    }
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}

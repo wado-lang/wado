@@ -115,6 +115,7 @@ use {
     q_ordered_layer_normalization,
     quantize_with_order,
 } from "./function/ordered.wado";
+use { packed_attention, packed_multi_head_attention, varlen_causal_conv } from "./function/packed.wado";
 use {
     q_linear_activation,
     q_linear_add,
@@ -145,7 +146,7 @@ use {
     rms_norm_rotary,
     rotary_embedding,
 } from "./function/rotary.wado";
-use { cosine_window, dft, mel_weight_matrix, stft } from "./function/signal.wado";
+use { cosine_window, dft, mel_weight_matrix, rfft, stft } from "./function/signal.wado";
 use {
     average_pool,
     causal_conv_with_state,
@@ -435,6 +436,16 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftTorchEmbedding, needed: 2, stretched: [], write: torch_embedding },
     Function { op: _::ComMicrosoftIsAllFinite, needed: 1, stretched: [], write: is_all_finite },
     Function { op: _::ComMicrosoftSampleOp, needed: 1, stretched: [], write: echoed },
+    Function { op: _::ComMicrosoftRfft, needed: 1, stretched: [], write: rfft },
+    Function { op: _::ComMicrosoftPackedAttention, needed: 5, stretched: [], write: packed_attention },
+    // Its key, value and bias are optional, and its layout follows them.
+    Function {
+        op: _::ComMicrosoftPackedMultiHeadAttention,
+        needed: 1,
+        stretched: [],
+        write: packed_multi_head_attention,
+    },
+    Function { op: _::ComMicrosoftVarlenCausalConvWithState, needed: 3, stretched: [], write: varlen_causal_conv },
     Function { op: _::ComMicrosoftMatMulBnb4, needed: 3, stretched: [], write: mat_mul_bnb4 },
     Function { op: _::ComMicrosoftMatMulNBitsQLoRA, needed: 7, stretched: [], write: mat_mul_qlora },
     // The skip, the scale and the biases among their operands are optional.

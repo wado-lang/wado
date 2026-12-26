@@ -196,6 +196,29 @@ fn transforms(add: &mut impl FnMut(&str, Spec)) {
     add("DFTSplitOnesided", long(float(&[1, 600, 1]), &[onesided]));
     add("DFTSplitInverse", long(float(&[1, 600, 2]), &[inverse]));
     add("DFTSplitAxis", long(float(&[1, 600, 3, 1]), &[]));
+    // onnxruntime computes its `Rfft` on CUDA alone.
+    let real = [
+        ("normalized", i(0)),
+        ("onesided", i(1)),
+        ("signal_ndim", i(1)),
+    ];
+    add(
+        "Rfft",
+        Spec::new(
+            &[("A", float(&[2, 3, 6]))],
+            one("com.microsoft.Rfft", &["A"], &real),
+        )
+        .opset(20)
+        .microsoft()
+        .by(
+            &[("LAST", int64(&[1], &[-1]))],
+            vec![
+                node("Unsqueeze", &["A", "LAST"], &["AU"], &[]),
+                node("DFT", &["AU"], &["Y"], &[("onesided", i(1))]),
+            ],
+        )
+        .summed_within(TRANSFORMED),
+    );
     add(
         "DFTBefore20",
         Spec::new(&[("A", float(&[2, 4, 3, 1]))], one("DFT", &["A"], &[]))

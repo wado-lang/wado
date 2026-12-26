@@ -362,13 +362,23 @@ impl Causal {
             int_holder("group", self.channels),
             ints_holder("dilations", &[self.dilation]),
         ]);
-        // "`z / (1 + exp(-z))` elementwise for 'silu' and its alias 'swish'."
-        return match decomposed.string_attr("activation")? {
-            "none" => Result::Ok(z),
-            "silu" | "swish" => Result::Ok(body.silu(&z)),
-            other => Result::Err(`${node.site()}: activation ${other} is none of none, silu and swish`),
-        };
+        return activated(decomposed, body, &decomposed.string_attr("activation")?, z);
     }
+}
+
+/// `z` through the `activation` a causal convolution names: "`z / (1 + exp(-z))`
+/// elementwise for 'silu' and its alias 'swish'."
+internal fn activated(
+    decomposed: &Decomposed,
+    body: &mut FunctionBody,
+    activation: &String,
+    z: String,
+) -> Result<String, String> {
+    return match *activation {
+        "none" => Result::Ok(z),
+        "silu" | "swish" => Result::Ok(body.silu(&z)),
+        other => Result::Err(`${decomposed.node.site()}: activation ${other} is none of none, silu and swish`),
+    };
 }
 
 /// `ConvTranspose`, whose `auto_pad` of "VALID mean no padding".
