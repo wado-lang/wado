@@ -65,7 +65,10 @@ internal fn cropped_position(
     // the part ends with.
     let before_end = body.binary(_::Min, &placed, &body.binary(_::Max, &first, &final));
     let held = body.binary(_::Max, &before_end, &body.binary(_::Min, &first, &final));
-    let middle = body.binary(_::Mul, &body.constant(0.5), &body.binary(_::Add, &first, &final));
+    // The part's own middle comes first, since rounding either end's place could
+    // move the sample off a tie.
+    let share = body.binary(_::Mul, &body.constant(0.5), &body.binary(_::Add, start, end));
+    let middle = body.binary(_::Mul, &share, &last);
     return where_several(body, length, &held, &middle);
 }
 
