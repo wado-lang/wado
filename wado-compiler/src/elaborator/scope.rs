@@ -28,10 +28,10 @@ use super::types::TypeError;
 use super::util;
 use super::{AbstractSelections, Elaborator};
 use crate::defs::DefId;
-use crate::name::{FqTypeName, display_generic_name, repeat_pack_name};
+use crate::name::{FqTypeName, repeat_pack_name};
 use crate::resolve::{Resolution, Resolutions};
 use crate::token::Span;
-use crate::unparse::unparse_type_into;
+use crate::unparse::{delimited_into, unparse_type_into};
 
 /// The parameters an enclosing generic scope owns, held by identity: a pack,
 /// its element and a pack mapped over it are three types of one parameter.
@@ -1277,14 +1277,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             site: bound.id,
             written: bound.written_name(),
             unread: unread.then(|| {
-                let spelled: Vec<String> = (bound.type_args.iter())
-                    .map(|arg| {
-                        let mut out = String::new();
-                        unparse_type_into(arg, &mut out);
-                        out
-                    })
-                    .collect();
-                display_generic_name(&bound.written_name(), &spelled)
+                let mut spelled = bound.written_name();
+                delimited_into("<", ">", &bound.type_args, &mut spelled, unparse_type_into);
+                spelled
             }),
             members,
         })
