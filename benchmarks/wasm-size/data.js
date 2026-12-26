@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798272585164,
+  "lastUpdate": 1798278352411,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101629,6 +101629,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3041c82886698e795dd2990198c408010eb04d31",
+          "message": "Merge pull request #3265 from wado-lang/gfx/kind-ride-243e4a\n\nfeat!: a closure copies what it reads and is lent what it writes, and `fn mut` is gone",
+          "timestamp": "2026-12-26T18:29:21+09:00",
+          "tree_id": "32a2a84d8cee43a8d328a66bb268cb1af1c4cad0",
+          "url": "https://github.com/wado-lang/wado/commit/3041c82886698e795dd2990198c408010eb04d31"
+        },
+        "date": 1798278351576,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
             "unit": "bytes"
           }
         ]
