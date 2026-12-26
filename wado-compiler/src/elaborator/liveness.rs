@@ -90,15 +90,14 @@ impl ModuleRoots {
 
 impl LivenessScope {
     /// Whether every body of `source`, called or not, reaches the checks that
-    /// follow monomorphization.
-    pub(crate) fn judges_whole(&self, source: &ModuleSource) -> bool {
-        match self {
-            Self::Compilation => source.is_entry_point(),
-            Self::TestRun => source.is_entry_package(),
-            Self::Package(package) => {
-                source.is_entry_point() || package.judged_here.contains_key(source)
+    /// follow monomorphization, in a compile entered at `entry`.
+    pub(crate) fn judges_whole(&self, source: &ModuleSource, entry: &ModuleSource) -> bool {
+        source == entry
+            || match self {
+                Self::Compilation => false,
+                Self::TestRun => source.is_entry_package(),
+                Self::Package(package) => package.judged_here.contains_key(source),
             }
-        }
     }
 
     fn module_roots(&self, source: &ModuleSource) -> ModuleRoots {
@@ -129,6 +128,7 @@ impl LivenessScope {
 /// the prune after reify and still reaches the world-conformance check.
 pub(crate) fn compute(
     modules: &IndexMap<ModuleSource, Module>,
+    entry: &ModuleSource,
     references: &References<'_>,
     world_export_names: &IndexSet<String>,
     compiler_named: &CompilerNamed,
@@ -178,7 +178,7 @@ pub(crate) fn compute(
 
     for (source, module) in modules {
         let roots = scope.module_roots(source);
-        let judged_whole = scope.judges_whole(source);
+        let judged_whole = scope.judges_whole(source, entry);
         // Which candidates a lint reports is the emitter's to decide.
         let candidates = source.is_entry_package();
         // A file-level `#![allow(dead_code)]` waives the lint for every item in

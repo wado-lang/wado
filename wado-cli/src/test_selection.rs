@@ -5,12 +5,17 @@
 //! imports.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use wado_compiler::CompilerHost;
 use wado_compiler::ast::Item;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
+use wado_compiler::module_path::try_normalize_module_path;
+use wado_compiler::module_source::ModuleSourceInterner;
 use wado_lsp::host::discovery::{Disk, PackageFiles, absolute};
+use wado_manifest::DevDependencies;
 
-use crate::manifest::package_root;
+use crate::compiler_host::FilesystemCompilerHost;
 use crate::run_cache::RunCache;
 
 /// What of a file decides whether it compiles on its own.
@@ -31,12 +36,12 @@ struct Source {
 pub fn take_imported(
     paths: &mut Vec<String>,
     named: &IndexSet<String>,
-    run_cache: &RunCache,
+    run_cache: &Arc<RunCache>,
 ) -> Vec<String> {
-    let mut packages = Packages::default();
+    let mut placements = IndexMap::default();
     let sources: Vec<Source> = paths
         .iter()
-        .map(|path| Source::read(Path::new(path), &mut packages, run_cache))
+        .map(|path| Source::read(Path::new(path), &mut placements, run_cache))
         .collect();
     let index: IndexMap<&Path, usize> = sources
         .iter()
@@ -87,7 +92,11 @@ fn reach(from: usize, imports: &[Vec<usize>], reached: &mut [bool]) {
 }
 
 impl Source {
-    fn read(path: &Path, packages: &mut Packages, run_cache: &RunCache) -> Self {
+    fn read(
+        path: &Path,
+        placements: &mut IndexMap<PathBuf, Placement>,
+        run_cache: &Arc<RunCache>,
+    ) -> Self {
         let mut source = Self {
             path: absolute(path),
             needs_own_compile: true,
@@ -105,34 +114,48 @@ impl Source {
         source.needs_own_compile =
             module.names_its_world() || module.items.iter().any(|i| matches!(i, Item::Test(_)));
         let dir = source.path.parent().expect("a file has a directory");
-        let package = packages.holding(dir);
+        let placement = placements
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| Placement::from(dir, run_cache));
         for item in &module.items {
             // An import with a `with` clause names a generator's input or an
             // asset, never a module of the package.
             if let Item::Use(import) = item
                 && import.attributes.is_none()
                 && matches!(&*import.source.value, s if s.starts_with("./") || s.starts_with("../"))
+                && placement.is_entry_package(&import.source.value)
             {
-                let path = absolute(&dir.join(&import.source.value));
-                let imported_dir = path.parent().unwrap_or(&path);
-                if packages.holding(imported_dir) == package {
-                    source.imports.push(path);
-                }
+                source
+                    .imports
+                    .push(absolute(&dir.join(&import.source.value)));
             }
         }
         source
     }
 }
 
-/// The root of the package each directory belongs to, looked up once.
-#[derive(Default)]
-struct Packages(IndexMap<PathBuf, Option<PathBuf>>);
+/// Where a compile entered at a file of one directory places what it imports.
+struct Placement {
+    host: FilesystemCompilerHost,
+    interner: ModuleSourceInterner,
+}
 
-impl Packages {
-    fn holding(&mut self, dir: &Path) -> Option<PathBuf> {
-        self.0
-            .entry(dir.to_path_buf())
-            .or_insert_with(|| package_root(dir, &Disk))
-            .clone()
+impl Placement {
+    fn from(dir: &Path, run_cache: &Arc<RunCache>) -> Self {
+        let host = FilesystemCompilerHost::silent(dir.to_path_buf())
+            .with_dev_dependencies(DevDependencies::Imported)
+            .with_shared_run_cache(Arc::clone(run_cache));
+        let mut interner = ModuleSourceInterner::new();
+        interner.set_dependencies(host.dependency_index());
+        // Only the directory of the entry is read, whatever file stands there.
+        interner.bound_packages("./entry.wado", &host);
+        Self { host, interner }
+    }
+
+    /// Whether the compile judges the module at `path`, relative to the
+    /// directory, as one of the entry's package.
+    fn is_entry_package(&mut self, path: &str) -> bool {
+        try_normalize_module_path(path)
+            .is_ok_and(|path| self.interner.place(&path, &self.host).is_entry_package())
     }
 }

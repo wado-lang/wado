@@ -2670,7 +2670,7 @@ fn build_after_load<H: CompilerHost>(
         lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
         let judged_whole = (flat.functions.iter())
             .map(|func| func.borrow().module_source.clone())
-            .filter(|source| liveness_scope.judges_whole(source))
+            .filter(|source| liveness_scope.judges_whole(source, &flat.entry_module_source))
             .collect();
         let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole);
         refuse_instances(mono.refused_templates(), logger)?;

@@ -6,10 +6,11 @@ use std::path::Path;
 
 use crate::common::wado_in;
 
-/// A package whose `files` are each a path and its source.
+/// A package whose `files` are each a path and its source, its manifest one of
+/// them where it holds more than the package's name.
 fn write_package(root: &Path, files: &[(&str, &str)]) {
     let manifest = "[package]\nnamespace = \"acme\"\nname = \"reach\"\nversion = \"0.1.0\"\n";
-    for (path, source) in files.iter().chain(&[("wado.toml", manifest)]) {
+    for (path, source) in [("wado.toml", manifest)].iter().chain(files) {
         let path = root.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, source).unwrap();
@@ -196,6 +197,20 @@ fn a_file_imported_from_another_package_compiles_on_its_own() {
     assert_eq!(
         compiled(&files, &["src", "other"], true),
         ["./other/lib_test.wado", "./src/lib.wado"]
+    );
+}
+
+#[test]
+fn a_single_file_dependency_compiles_on_its_own() {
+    // However a `use` reaches it, the file is the dependency's module, which a
+    // compile of the package does not judge.
+    let manifest = (
+        "wado.toml",
+        "[package]\nnamespace = \"acme\"\nname = \"reach\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:one\" = { path = \"src/lib.wado\" }\n",
+    );
+    assert_eq!(
+        compiled(&[manifest, LIB, LIB_TEST], &[], true),
+        ["./src/lib.wado", "./tests/lib_test.wado"]
     );
 }
 
