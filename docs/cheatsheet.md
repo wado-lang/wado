@@ -642,7 +642,7 @@ moved. See [the spec](./spec-affine.md).
 affine struct Conn { socket: TcpSocket, retries: i32 }
 
 impl Drop for Conn {                    // optional; without it, fields drop in order
-    fn drop(self) { log_stderr("closed"); }
+    fn drop(self) { debug_eprintln("closed"); }
 }
 
 let a = Conn { socket: move socket, retries: 0 };
@@ -1755,7 +1755,7 @@ An `interface` is a trait with a different dispatch story, so its members are wr
 ```wado
 interface Log {
     fn emit(message: String) {
-        log_stderr(message);   // no handler installed: degrade, don't trap
+        debug_eprintln(message);   // no handler installed: degrade, don't trap
     }
 
     fn level() -> i32;         // no default: unhandled dispatch traps
@@ -1965,8 +1965,9 @@ eq_constant_time(&mac, &expected);   // any AsByteSlice: ByteList, String, …
 ### core:cli
 
 `println` / `eprintln` / `print` / `eprint`, `read_stdin`, `args`,
-`program_name`, `env`, `cwd`, `exit`; `log_stdout` / `log_stderr` print with no
-effect. See [`core:cli`](./stdlib-core-cli.md).
+`program_name`, `env`, `cwd`, `exit`; `debug_println` / `debug_eprintln` print
+from any function for debugging, with no effect and past every handler. See
+[`core:cli`](./stdlib-core-cli.md).
 
 ```wado
 use { println, eprintln, print, eprint, read_stdin, Stdin, Stdout, Stderr } from "core:cli";

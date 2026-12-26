@@ -39,13 +39,13 @@ After unspecified behavior, a reader can still follow the program by the
 specification, case by case.
 
 ```wado
-use { log_stderr } from "core:cli";
+use { debug_eprintln } from "core:cli";
 
 global A: i32 = logged("A", 1);
 global B: i32 = logged("B", 2);
 
 fn logged(name: String, value: i32) -> i32 {
-    log_stderr(name);
+    debug_eprintln(name);
     return value;
 }
 ```

@@ -967,7 +967,7 @@ declares the destructor's effects is withdrawn: a drop's effects are benign.
   `core:cli` and `package-gale` return real handles, made outside a `..trap`
   handler's `with`. This comes before the
   next item, whose scope-exit drop would otherwise drop a second time the
-  `Stream` that `log_stdout` hands over through a cast today.
+  `Stream` that `debug_println` hands over through a cast today.
 - [x] The object and its places: a move writes null into its source, a drop
   zeroes the object, an `own` lowered to the host zeroes its box, scope exit
   drops what is not null in reverse declaration order, a container drops the

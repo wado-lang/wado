@@ -1,7 +1,7 @@
 // A receiver lent to `&mut self` is written in place, and an element it names
 // reads its key before a default the call fills in writes the key.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 variant V {
     A,
@@ -27,19 +27,19 @@ export fn run() {
     let mut s = S { v: V::A };
     let mut k = 0;
     V::flip(&mut s.v, &mut k);
-    log_stdout(`static field ${s.v:?} ${k}`);
+    debug_println(`static field ${s.v:?} ${k}`);
     let mut xs: List<V> = [V::A, V::A];
     let mut j = 0;
     V::flip(&mut xs[j], &mut j);
-    log_stdout(`static element ${xs[0]:?} ${xs[1]:?} ${j}`);
+    debug_println(`static element ${xs[0]:?} ${xs[1]:?} ${j}`);
     let mut t = S { v: V::A };
     let mut m = 0;
     t.v.flip(&mut m);
-    log_stdout(`method field ${t.v:?} ${m}`);
+    debug_println(`method field ${t.v:?} ${m}`);
     let mut ys: List<V> = [V::A, V::A];
     let mut n = 0;
     ys[n].flip(&mut n);
-    log_stdout(`method element ${ys[0]:?} ${ys[1]:?} ${n}`);
+    debug_println(`method element ${ys[0]:?} ${ys[1]:?} ${n}`);
 }
 
 __DATA__

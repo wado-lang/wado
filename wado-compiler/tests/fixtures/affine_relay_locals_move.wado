@@ -1,7 +1,7 @@
 // A value reify binds to a local ahead of where it is used moves on from that
 // local where it is used, whatever the desugaring: each `Tok` drops once.
 
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Tok {
     id: i32,
@@ -9,7 +9,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 

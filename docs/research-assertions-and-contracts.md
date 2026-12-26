@@ -112,7 +112,7 @@ width, so overflow is not a contract violation. Division by zero and a signed
 
 [WEP: A Function Without `with` Performs No Effects](./wep-2026-09-30-effect-free-functions.md)
 makes a function without a `with` clause effect-free. The exception is an
-`#[ambient]` function such as `log_stderr`. A predicate written in Wado can
+`#[ambient]` function such as `debug_eprintln`. A predicate written in Wado can
 therefore be checked for effects, though it can still trap: an index out of
 range or a failed `assert` inside a called function does.
 

@@ -4,7 +4,7 @@ Status: Implemented
 
 ## Context
 
-Wado has best-effort ambient output (`log_stdout` / `log_stderr`, see
+Wado has debugging output (`debug_println` / `debug_eprintln`, see
 [Ambient Logging](./wep-2026-01-12-ambient-logging.md)) and strict effectful I/O
 (`println` / `eprintln`), but no logging facility: no levels, structured fields,
 spans, pluggable sink, source location, or filtering. This WEP designs the
@@ -196,7 +196,7 @@ A parent span is written as `span=3` in text, `"span":3` in JSON; `location`
 appends `at file:line` to a text line and `file` / `line` keys to a JSON object.
 A key a switch turns off is absent rather than null.
 
-Both write through the ambient `log_stderr`, so a sink needs no `Stderr` in its
+Both write through the ambient `debug_eprintln`, so a sink needs no `Stderr` in its
 signature and installs in any function. The timestamp is the one part
 needing a capability, and reaches it the same way: `Log`'s operations declare no
 effects, so a sink cannot declare the clock read on them either, and it goes

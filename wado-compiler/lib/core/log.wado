@@ -23,7 +23,7 @@ use { Serialize, SerializeError } from "core:serde";
 use { Value, to_value } from "core:value";
 use { HashMap } from "core:collections";
 use { to_string } from "core:json";
-use { log_stderr } from "core:rt";
+use { debug_eprintln } from "core:rt";
 use { LenientFromStr, LenientParseError } from "core:prelude/traits.wado";
 use { Instant } from "core:temporal";
 use { SystemClock } from "wasi:clocks";
@@ -239,7 +239,7 @@ pub interface Log {
 
     fn event(event: Event) {
         if event.meta.level >= DEFAULT_LEVEL {
-            log_stderr(DEFAULT_SINK.render(&event));
+            debug_eprintln(DEFAULT_SINK.render(&event));
         }
     }
 }
@@ -528,9 +528,9 @@ impl Clock for WallClock {
 /// ```
 ///
 /// Each part its configuration turns off is omitted; `location` appends
-/// ` at file:line`. Writes through the ambient `log_stderr`, so the sink needs
-/// no `Stderr` in its signature and installs in any world. `C` selects the
-/// timestamp: `TextSink<WallClock>` stamps, the default `TextSink` does not.
+/// ` at file:line`. Writes through the ambient `debug_eprintln`, so the sink
+/// needs no `Stderr` in its signature and installs in any world. `C` selects
+/// the timestamp: `TextSink<WallClock>` stamps, the default `TextSink` does not.
 pub struct TextSink<C: Clock = NoClock> {
     pub seq: bool = true,
     pub location: bool = false,
@@ -601,7 +601,7 @@ impl<C: Clock> Log for TextSink<C> {
     }
 
     fn event(&mut self, event: Event) {
-        log_stderr(self.render(&event));
+        debug_eprintln(self.render(&event));
         resume ();
     }
 }
@@ -698,7 +698,7 @@ impl<C: Clock> Log for JsonSink<C> {
     }
 
     fn event(&mut self, event: Event) {
-        log_stderr(self.render(&event));
+        debug_eprintln(self.render(&event));
         resume ();
     }
 }

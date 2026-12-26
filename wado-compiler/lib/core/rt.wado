@@ -141,11 +141,12 @@ use { ErrorCode as CliErrorCode } from "wasi:cli/types.wado";
 use { Stdout } from "wasi:cli/stdout.wado";
 use { Stderr } from "wasi:cli/stderr.wado";
 
-/// Logs a message with newline to stdout (ambient, no effect required).
-/// It reaches the host past every installed handler, so a handler may use it.
-#[compiler_item("log_stdout")]
+/// Prints a line to stdout for debugging, from any function: it needs no
+/// effect, and no handler intercepts it. A program's output goes through
+/// `println` of `core:cli`, and its logs through `core:log`.
+#[compiler_item("debug_println")]
 #[ambient(Stdout)]
-pub fn log_stdout(message: String) {
+pub fn debug_println(message: String) {
     let [rx, tx] = Stream::<u8>::new();
 
     let written = builtin::call_indirect_stdout_write_via_stream::<Result<(), CliErrorCode>>(move rx);
@@ -154,12 +155,12 @@ pub fn log_stdout(message: String) {
     (move written).drop();
 }
 
-/// Logs a message with newline to stderr (ambient, no effect required).
-/// It reaches the host past every installed handler, so a panic is reported
-/// whatever is mocked.
-#[compiler_item("log_stderr")]
+/// Prints a line to stderr for debugging, from any function: it needs no
+/// effect, and no handler intercepts it. A program's messages go through
+/// `eprintln` of `core:cli`, and its logs through `core:log`.
+#[compiler_item("debug_eprintln")]
 #[ambient(Stderr)]
-pub fn log_stderr(message: String) {
+pub fn debug_eprintln(message: String) {
     let [rx, tx] = Stream::<u8>::new();
 
     let written = builtin::call_indirect_stderr_write_via_stream::<Result<(), CliErrorCode>>(move rx);
@@ -170,7 +171,7 @@ pub fn log_stderr(message: String) {
 
 /// Logs a message to stderr and traps.
 pub fn panic(message: String) -> ! {
-    log_stderr(message);
+    debug_eprintln(message);
     builtin::unreachable();
 }
 

@@ -878,8 +878,8 @@ fn verify_result(
 }
 
 /// A bare wasm trap with no guest-logged diagnostic before it — what a stripped
-/// (`-f bare-asserts`) assertion failure produces. `panic(...)` / `log_stderr`
-/// output would precede the host's `error while executing` backtrace.
+/// (`-f bare-asserts`) assertion failure produces. `panic(...)` /
+/// `debug_eprintln` output would precede the host's `error while executing` backtrace.
 fn is_bare_trap(stderr: &str) -> bool {
     stderr.trim_start().starts_with("error while executing") && stderr.contains("unreachable")
 }
