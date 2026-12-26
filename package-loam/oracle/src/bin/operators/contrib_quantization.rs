@@ -175,7 +175,12 @@ fn products(add: &mut impl FnMut(&str, Spec)) {
     );
 
     let dynamic = |inits: &[(&str, T)]| {
-        let x = float(&[2, 2, 4]);
+        // Neither the zero point nor an element lies between two bytes, where a
+        // device's division decides which it is.
+        let values: Vec<f64> = (0..16)
+            .map(|k| f64::from(k * 7 % 13) * 0.43 - 2.1)
+            .collect();
+        let x = floats(&[2, 2, 4], &values);
         run("DynamicQuantizeMatMul", x, inits, &[], FLOAT)
     };
     let weight = ("B", small(&[4, 3]));
