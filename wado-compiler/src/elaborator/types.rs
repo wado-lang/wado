@@ -5256,7 +5256,8 @@ impl<'a> TypeLookup<'a> {
     }
 }
 
-/// An impl a subscript may dispatch to, as a numeric literal key reads it.
+/// An impl a subscript may dispatch to, as an open key reads it.
+#[derive(Clone)]
 pub(super) struct KeyCandidate {
     /// The key it takes; `None` where it leaves the key to the subscript.
     pub(super) key: Option<TypeId>,

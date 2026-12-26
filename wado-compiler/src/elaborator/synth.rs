@@ -15,8 +15,9 @@ use crate::type_table::TypeTable;
 
 use super::Elaborator;
 use super::callee::CalleeRef;
-use super::coercion::is_primitive_literal_target;
-use super::infer::unify;
+use super::coercion::{PendingLiterals, is_primitive_literal_target};
+use super::expr::IndexAccess;
+use super::infer::{infer_var_answers, unify};
 use super::stmt::collect_ast_pattern_binding_ids;
 use super::typecheck::{TypeCheckResult, check_assignable};
 use super::types::{FunctionContext, KeyCandidate, MethodOwner, OverloadedCallForm, TypeError};
@@ -1121,7 +1122,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // leaves the element type unknown.
             return ArgClass::Opaque(OpaqueReason::Inference);
         };
-        let base = self.tysys.get_base_type(container);
+        let base = self
+            .tysys
+            .index_subject(container, IndexAccess::Read.routes());
         if !self.tysys.has_struct_head(base) {
             return ArgClass::Opaque(OpaqueReason::Inference);
         }
@@ -1140,7 +1143,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The type a subscript key on `container` really elaborates to. A numeric
     /// literal takes the key type of the one impl serving `access` that admits
     /// it, as a literal argument takes its parameter's, and its default type
-    /// otherwise; [`Self::index_key_type_at`] reports several. A key whose own
+    /// otherwise; [`Self::resolve_index_key`] reports several. A key whose own
     /// type is open takes the one key type the impls admitting it agree on, and
     /// none where they differ: the order of the impls chooses nothing.
     /// `resolve_index` and synthesis both read the key here, so they answer
@@ -1154,28 +1157,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.index_key(container, key, access).0
     }
 
-    /// [`Self::index_key_type`] for the subscript at `span`, reporting a
-    /// numeric literal key that several impls serving `access` admit at
-    /// different keys, one leaving it open among them: the literal selects
-    /// none (WEP 2026-07-31).
-    pub(super) fn index_key_type_at(
-        &mut self,
-        container: TypeId,
-        key: &ArgClass,
-        access: KeyedAccess,
-        span: Span,
-    ) -> Option<TypeId> {
-        let (key_type, ambiguous) = self.index_key(container, key, access);
-        if let Some(candidates) = ambiguous {
-            self.report_ambiguous_key(&candidates, key, span);
-        }
-        key_type
-    }
-
-    /// Resolve the subscript key `expr` on `container`, whose class is `class`.
-    /// A key left at a variable takes what the impls serving `access` agree on,
-    /// as `black_box(1)` takes a list's `i32`, and is reported where they
-    /// differ.
+    /// Resolve the subscript key `expr` on `container`, whose class is `class`,
+    /// reporting a numeric literal that several impls serving `access` admit
+    /// at different keys, one leaving it open among them: it selects none
+    /// (WEP 2026-07-31).
+    ///
+    /// Where the class settles no key, the type `expr` resolves to selects
+    /// among those impls. A number literal in it waits for that selection, so
+    /// `black_box(1)` takes a list's `i32`, and its default type never chooses.
     pub(super) fn resolve_index_key(
         &mut self,
         container: TypeId,
@@ -1184,26 +1173,78 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         access: KeyedAccess,
         ctx: &mut FunctionContext,
     ) -> TypeId {
-        let expected = self.index_key_type_at(container, class, access, expr.span());
-        let resolved = self.resolve_expr(expr, ctx, expected);
-        let key = self.apply_infer_holes(resolved);
-        if !self.tysys.type_table.borrow().is_infer_var(key) {
-            return resolved;
+        let (expected, ambiguous) = self.index_key(container, class, access);
+        if let Some(candidates) = ambiguous {
+            self.report_ambiguous_key(&candidates, class, expr.span());
         }
-        let class = self
-            .waiting_literals_class(key)
-            .unwrap_or(ArgClass::Opaque(OpaqueReason::Inference));
-        match self.key_among_impls(container, &class, access) {
+        if expected.is_some() {
+            return self.resolve_expr(expr, ctx, expected);
+        }
+        let var = self.mint_infer_var();
+        let collection = PendingLiterals::of_call(&[var]);
+        let (key, pending) = self.collecting_pending_literals(collection, |this| {
+            let resolved = this.resolve_expr(expr, ctx, Some(var));
+            this.equate(var, resolved);
+            this.settle_resolved_key(container, resolved, class, access, expr.span())
+        });
+        self.settle_pending_literals(pending, &[], None, None, ctx);
+        self.apply_infer_holes(key)
+    }
+
+    /// The key a subscript takes where `expr` at `span`, of class `class`,
+    /// resolved to `resolved`, whose variables this answers. `ERROR` where the
+    /// impls differ, which is reported.
+    fn settle_resolved_key(
+        &mut self,
+        container: TypeId,
+        resolved: TypeId,
+        class: &ArgClass,
+        access: KeyedAccess,
+        span: Span,
+    ) -> TypeId {
+        let key = self.apply_infer_holes(resolved);
+        let candidates = self.container_key_candidates(container, access);
+        let takes_context = matches!(
+            class,
+            ArgClass::NullLit | ArgClass::Opaque(OpaqueReason::CompoundLiteral)
+        );
+        let open = self.type_has_infer_hole(key);
+        if !open && (!takes_context || candidates.iter().any(|c| c.key == Some(key))) {
+            return key;
+        }
+        let mut settled = self.settle_key_among(&candidates, |s, k| s.open_key_admits(key, k));
+        // Such a literal builds what its context asks for, which the type it
+        // has without one does not tell.
+        if takes_context && matches!(settled, OpenKey::Unsettled) {
+            settled = self.settle_key_among(&candidates, |s, k| s.class_admits(k, class));
+        }
+        match settled {
             OpenKey::Settled(settled) => {
                 self.equate(key, settled);
                 settled
             }
-            OpenKey::Unsettled => resolved,
+            OpenKey::Unsettled => key,
             OpenKey::Ambiguous(candidates) => {
-                self.report_ambiguous_key(&candidates, &class, expr.span());
+                let class = self.waiting_literals_class(key);
+                let class = class.unwrap_or(ArgClass::Opaque(OpaqueReason::Inference));
+                self.report_ambiguous_key(&candidates, &class, span);
                 TypeTable::ERROR
             }
         }
+    }
+
+    /// Whether answering the variables of `key` makes it `taken`, each literal
+    /// waiting at one admitting its answer.
+    fn open_key_admits(&self, key: TypeId, taken: TypeId) -> bool {
+        let mut answers = IndexMap::default();
+        unify(&self.tysys.type_table, key, taken, &mut answers);
+        let admitted = answers.iter().all(|(&var, &answer)| {
+            self.waiting_literals_class(var)
+                .is_none_or(|class| self.class_admits(answer, &class))
+        });
+        let vars = infer_var_answers(&self.tysys.type_table.borrow(), answers);
+        let mut tt = self.tysys.type_table.borrow_mut();
+        admitted && tt.substitute_infer_vars(key, &vars) == taken
     }
 
     /// Report the numeric literal subscript `key` at `span` where the indexing
@@ -1214,7 +1255,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         key: &ArgClass,
         span: Span,
     ) {
-        if let OpenKey::Ambiguous(candidates) = self.settle_open_key(candidates, key) {
+        if let OpenKey::Ambiguous(candidates) = self.settle_open_key(&candidates, key) {
             self.report_ambiguous_key(&candidates, key, span);
         }
     }
@@ -1272,9 +1313,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         key: &ArgClass,
         access: KeyedAccess,
     ) -> OpenKey {
-        let base = self.tysys.get_base_type(container);
+        let candidates = self.container_key_candidates(container, access);
+        self.settle_open_key(&candidates, key)
+    }
+
+    /// Every impl a subscript on `container` may dispatch to.
+    fn container_key_candidates(
+        &mut self,
+        container: TypeId,
+        access: KeyedAccess,
+    ) -> Vec<KeyCandidate> {
+        let traits: Vec<CompilerItem> = access.serving().iter().map(|&(item, _)| item).collect();
+        let base = self.tysys.index_subject(container, &traits);
         if !self.tysys.has_struct_head(base) {
-            return OpenKey::Unsettled;
+            return Vec::new();
         }
         let mut candidates = self.index_key_candidates(base, access);
         // A newtype dispatches each trait at each key to its own impl, else to
@@ -1292,12 +1344,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect();
             candidates.extend(inherited);
         }
-        self.settle_open_key(candidates, key)
+        candidates
     }
 
     /// The key an open `key` takes among the indexing methods `candidates`.
-    fn settle_open_key(&self, mut candidates: Vec<KeyCandidate>, key: &ArgClass) -> OpenKey {
-        candidates.retain(|c| c.key.is_none_or(|k| self.class_admits(k, key)));
+    fn settle_open_key(&self, candidates: &[KeyCandidate], key: &ArgClass) -> OpenKey {
+        self.settle_key_among(candidates, |s, k| s.class_admits(k, key))
+    }
+
+    /// The key those of `candidates` agree on whose key `admits` takes.
+    fn settle_key_among(
+        &self,
+        candidates: &[KeyCandidate],
+        admits: impl Fn(&Self, TypeId) -> bool,
+    ) -> OpenKey {
+        let candidates: Vec<KeyCandidate> = candidates
+            .iter()
+            .filter(|c| c.key.is_none_or(|k| admits(self, k)))
+            .cloned()
+            .collect();
         match candidates.as_slice() {
             [] => OpenKey::Unsettled,
             [first, ..] if candidates.iter().all(|c| c.key == first.key) => {

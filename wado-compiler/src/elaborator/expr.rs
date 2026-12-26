@@ -2474,23 +2474,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         info.output_type
     }
 
-    /// The type `index_expr`'s key is resolved against, or `None` where its
-    /// receiver's `Index` impls give it none. Lets a compound assign resolve a
-    /// hoisted subscript before the target is walked.
-    pub(super) fn compound_index_key_type(
+    /// Resolve the subscript a compound assign hoists out of `index_expr`,
+    /// before the target is walked.
+    pub(super) fn resolve_hoisted_index_key(
         &mut self,
         index_expr: &ast::IndexExpr,
         ctx: &mut FunctionContext,
-    ) -> Option<TypeId> {
+    ) -> TypeId {
         let recv_type = self.resolve_expr(&index_expr.expr, ctx, None);
         let read = self
             .tysys
             .index_subject(recv_type, IndexAccess::Read.routes());
         if !self.tysys.has_struct_head(read) {
-            return None;
+            return self.resolve_expr(&index_expr.index, ctx, None);
         }
         let key_class = self.synthesize_arg_class(&index_expr.index, ctx);
-        self.index_key_type(read, &key_class, KeyedAccess::Read)
+        self.resolve_index_key(read, &index_expr.index, &key_class, KeyedAccess::Read, ctx)
     }
 
     /// Resolve an if expression

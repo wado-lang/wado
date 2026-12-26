@@ -32,11 +32,62 @@ fn unwrapped(s: &mut S) -> Option<i32> {
 
 fn same<T>(x: T) -> T { return x; }
 
+struct P { x: i32, y: i32 }
+
+struct Keyed { point: i32, number: i32, text: i32 }
+impl Index<P> for Keyed { type Output = i32; fn index(&self, index: P) -> &i32 { yield &self.point; } }
+impl Index<i64> for Keyed { type Output = i32; fn index(&self, index: i64) -> &i32 { yield &self.number; } }
+impl Index<String> for Keyed { type Output = i32; fn index(&self, index: String) -> &i32 { yield &self.text; } }
+impl IndexAssign<i64> for Keyed { fn index_assign(&mut self, index: i64, value: i32) { self.number = value; } }
+impl IndexAssign<String> for Keyed { fn index_assign(&mut self, index: String, value: i32) { self.text = value; } }
+
+struct Paired { pair: i32, number: i32 }
+impl Index<[i32, i32]> for Paired { type Output = i32; fn index(&self, index: [i32, i32]) -> &i32 { yield &self.pair; } }
+impl Index<i32> for Paired { type Output = i32; fn index(&self, index: i32) -> &i32 { yield &self.number; } }
+
+struct Pointed { n: i32 }
+impl Index<P> for Pointed { type Output = i32; fn index(&self, index: P) -> &i32 { yield &self.n; } }
+
+type PointedRef = &Pointed;
+type SRef = &S;
+
+struct Id { value: i32 }
+
 test "a literal the key leaves waiting takes the one key type that is a number" {
     let mut names: List<String> = ["a", "b"];
     assert same(names[same(1)].len()) == 1;
     names[same(0)] = "ccc";
     assert (names[same(0)]).len() == 3;
+
+    let mut k = Keyed { point: 1, number: 2, text: 3 };
+    assert k[same(1)] == 2;
+    assert k[key: { 1 }] == 2;
+    k[same(1)] = 3;
+    k[same(1)] += 3;
+    assert k.number == 6;
+
+    let ids: List<Id> = [Id { value: 4 }, Id { value: 5 }];
+    assert same(ids[same(1)].value) == 5;
+    assert same(ids[same(1)]).value == 5;
+    assert ids[same(0)..<same(1)].len() == 1;
+}
+
+test "a key with a type of its own selects by it" {
+    let p = Paired { pair: 1, number: 2 };
+    let q = 1;
+    assert p[[q, q]] == 1;
+    assert p[[1, 1]] == 1;
+    assert p[i32::min(q, q)] == 2;
+}
+
+test "a newtype over a reference has the impls of what it refers to" {
+    let p = Pointed { n: 5 };
+    let point = &p as PointedRef;
+    assert point[{ x: 1, y: 2 }] == 5;
+    let s = S { a: 5, b: 7 };
+    let r = &s as SRef;
+    assert r[Two {}.first()] == 7;
+    assert r[1] + 1 == 8;
 }
 
 test "a call that selects by its result" {

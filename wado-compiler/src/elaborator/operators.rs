@@ -1431,40 +1431,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return no_index_swap(self, None);
         }
         let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        let lookup = |this: &mut Self, key: Option<TypeId>| {
-            this.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                s.find_index_swap_trait_impl(t, key)
-            })
-        };
         // The impl is the one at the key a read of `c[i]` selects.
         let key_class = self.synthesize_arg_class(transposition.i, ctx);
-        let key = self.index_key_type_at(
+        let i_type = self.resolve_index_key(
             container_type,
+            transposition.i,
             &key_class,
             KeyedAccess::Read,
-            transposition.i.span(),
+            ctx,
         );
-        // A key the impls leave open is resolved first, and its type selects.
-        let open = key.is_none().then(|| {
-            self.resolve_index_key(
-                container_type,
-                transposition.i,
-                &key_class,
-                KeyedAccess::Read,
-                ctx,
-            )
-        });
-        if open == Some(TypeTable::ERROR) {
+        if i_type == TypeTable::ERROR {
             return Err(None);
         }
-        let key = key.or(open);
-        let Some((info, _)) = lookup(self, key) else {
-            return no_index_swap(self, key);
+        let found = self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+            s.find_index_swap_trait_impl(t, Some(i_type))
+        });
+        let Some((info, _)) = found else {
+            return no_index_swap(self, Some(i_type));
         };
         let index_type = info.index_type;
-        let i_type = open.unwrap_or_else(|| self.resolve_expr(transposition.i, ctx, index_type));
         let j_type = self.resolve_expr(transposition.j, ctx, index_type);
-        if j_type == TypeTable::ERROR || i_type == TypeTable::ERROR {
+        if j_type == TypeTable::ERROR {
             return Err(None);
         }
         // The desugaring's first write could change a mutable global.
@@ -1862,10 +1849,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut hoists: Vec<CompoundHoist<'_>> = Vec::new();
         collect_compound_hoists(&compound.target, &mut hoists);
         for hoist in &hoists {
-            let expected = hoist
-                .index_ctx
-                .and_then(|ix| self.compound_index_key_type(ix, ctx));
-            let piece_type = self.resolve_expr(hoist.piece, ctx, expected);
+            let piece_type = match hoist.index_ctx {
+                Some(index) => self.resolve_hoisted_index_key(index, ctx),
+                None => self.resolve_expr(hoist.piece, ctx, None),
+            };
             ctx.settled_types.insert(hoist.piece.id(), piece_type);
         }
 
