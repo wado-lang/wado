@@ -218,16 +218,20 @@ internal fn lp_normalization(decomposed: &mut Decomposed, body: &mut FunctionBod
     }
     let axis = body.ints([decomposed.int_attr("axis")?]);
     body.computes_in(ElementKind::F32);
-    let x = body.cast(node.inputs[0]);
-    let norm = body.lp_norm(&x, p as f32, &|body, powers| body.binary(_::ReduceSum, powers, &axis));
-    let zero = body.constant(0.0);
-    let y = body.node(_::Where, [
-        body.binary(_::Equal, &norm, &zero),
-        zero,
-        body.binary(_::Div, &x, &norm),
-    ], []);
+    let y = lp_normalized(body, &body.cast(node.inputs[0]), p as f32, &axis);
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
+}
+
+/// `x` over its `p` norm along `axis`, and zero where that is zero.
+internal fn lp_normalized(body: &mut FunctionBody, x: &String, p: f32, axis: &String) -> String {
+    let norm = body.lp_norm(x, p, &|body, powers| body.binary(_::ReduceSum, powers, axis));
+    let zero = body.constant(0.0);
+    return body.node(_::Where, [
+        body.binary(_::Equal, &norm, &zero),
+        zero,
+        body.binary(_::Div, x, &norm),
+    ], []);
 }
 
 /// onnxruntime's `SkipSimplifiedLayerNormalization`: the RMS normalization of

@@ -60,6 +60,17 @@ internal fn split(
     hidden: i64,
     count: i64,
 ) -> Result<Heads, String> {
+    let width = width_of(decomposed, rows, hidden, count)?;
+    let apart = body.shaped(rows, [
+        body.extents(rows, 0, Option::Some(2)),
+        body.ints([count, width]),
+    ]);
+    return Result::Ok(Heads { tensor: body.permuted(&apart, [0, 2, 1, 3]), count, width });
+}
+
+/// How many of the `hidden` elements a row of `rows` holds each of `count` heads
+/// has.
+internal fn width_of(decomposed: &Decomposed, rows: &String, hidden: i64, count: i64) -> Result<i64, String> {
     let site = decomposed.node.site();
     if count <= 0 {
         return Result::Err(`${site}: reads ${*rows} by ${count} heads`);
@@ -67,12 +78,7 @@ internal fn split(
     if hidden % count != 0 {
         return Result::Err(`${site}: ${count} heads do not share the ${hidden} elements of ${*rows}'s last axis`);
     }
-    let width = hidden / count;
-    let apart = body.shaped(rows, [
-        body.extents(rows, 0, Option::Some(2)),
-        body.ints([count, width]),
-    ]);
-    return Result::Ok(Heads { tensor: body.permuted(&apart, [0, 2, 1, 3]), count, width });
+    return Result::Ok(hidden / count);
 }
 
 /// `heads` as `[batch, sequence, count * width]`, which `split` splits.

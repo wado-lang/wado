@@ -469,6 +469,22 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.AttnLSTM", "input_forget", "0"],
     ["com.microsoft.DynamicQuantizeLSTM", "direction", "forward"],
     ["com.microsoft.DynamicQuantizeLSTM", "input_forget", "0"],
+    // "Default is 'gated_delta'", "'none' (default) treats ..." and "One of:
+    // 'silu' (default), ...".
+    ["com.microsoft.LinearAttention", "update_rule", "gated_delta"],
+    ["com.microsoft.GatedDeltaNet", "update_rule", "gated_delta"],
+    ["com.microsoft.GatedDeltaNet", "gate_activation", "none"],
+    ["com.microsoft.GatedDeltaNet", "beta_activation", "none"],
+    ["com.microsoft.GatedDeltaNetMixer", "norm_activation", "silu"],
+    // "Default 0." and "Default -5.0."
+    ["com.microsoft.GatedDeltaNet", "qk_l2_norm", "0"],
+    ["com.microsoft.GatedDeltaNet", "gate_lower_bound", "-5.0"],
+    // "When 0 (default) the state tensors are 4D", "0 (default) disables" the
+    // updates, and "0 (default) uses kernel_size - 1".
+    ["com.microsoft.LinearAttention", "state_window", "0"],
+    ["com.microsoft.GatedDeltaNet", "state_update_capacity", "0"],
+    ["com.microsoft.GatedDeltaNetMixer", "state_update_capacity", "0"],
+    ["com.microsoft.GatedDeltaNetMixer", "state_length", "0"],
     // Unstated: `ScaledSiLUDefaultAlpha`, `BranchwiseRMSNormDefault` and
     // `GatedRMSNormDefaults` show these.
     ["com.microsoft.ScaledSiLU", "alpha", "1.0"],

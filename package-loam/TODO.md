@@ -65,8 +65,6 @@ beside the roadmap and holds no item up.
      each region is long, `MaxRoiPool` over an image whose height or width only
      the run knows, and `CausalConvWithState` over a sequence of no samples.
      Loam refuses the last three.
-   - Attention: `LinearAttention` with each of its update rules, with and
-     without a past state.
    - Quantization: `DequantizePacked` of the formats that read a codebook,
      `IQ1_S`, `IQ1_M`, `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS` and `IQ3_S`, or
      into a double, which it refuses. A `DequantizeLinear` with a `block_size`
@@ -164,6 +162,8 @@ beside the roadmap and holds no item up.
    - `VarlenNGramHashMapping` and `VarlenCausalConvWithState`, without the
      states `capture_count` asks for, and the convolution without a kernel that
      changes by token or a state several convolutions share.
+   - `GatedDeltaNet`, without a `dt_bias` for each key element beside a decay
+     for each head, whose sum the documentation does not say how to lay out.
    - `QuantizeWithOrder`, `DequantizeWithOrder` and `QOrderedGelu`, only where
      the output keeps the input's layout, and `QOrderedLayerNormalization`, only
      over rows and with its `axis` and `epsilon` given, whose defaults the
@@ -185,6 +185,11 @@ beside the roadmap and holds no item up.
    under each of its four flags. onnxruntime computes both on CUDA alone.
    `SpeculativePrefixCommit` writes its result through an address of the host's
    memory, which a graph of Loam has not.
+
+   The onnxruntime the oracle runs has no CPU kernel of `GatedDeltaNet`,
+   `GatedDeltaNetMixer` or `GatedDeltaNetStateReplay`, so the cases judge them
+   by a definition written from the documentation. It does not say what
+   `qk_l2_norm` makes of a head of zeros, which Loam leaves zeros.
 
    `GatherPacked`, `MatMulPacked`, `MoEPacked` and `PackedAttentionProjection`
    read the formats of `docs/PackedWeightFormats.md`, without `IQ1_S`,
@@ -309,9 +314,8 @@ Work no roadmap item holds yet. It is unordered.
   checkpoint a tensor at a time rather than holding the model. Finished when
   Gemma 4 E2B's export splits and `loam dump` reports its decoder and its
   embedding graph, each refusal naming the operator it stops at.
-- Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs
-  `LinearAttention` and a `GroupQueryAttention` that
-  rotates part of each head, from the roadmap. Finished when
+- Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs a
+  `GroupQueryAttention` that rotates part of each head, from the roadmap. Finished when
   `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
   text model, with no line that names a layer, and its tokenizer gives the

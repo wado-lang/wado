@@ -3570,3 +3570,88 @@ test "a packed operator takes the attributes its activation does not read" {
         assert y matches { Ok(_) }, `${activation}: ${y:?}`;
     }
 }
+
+/// Why `op`, one of the two `LinearAttention`s, is refused over 2 tokens of 8
+/// elements in the query, the key and the value.
+fn linear_attention(op: String, attrs: String, operands: String) -> String {
+    return refused(
+        `<ir_version: 11, opset_import: ["" : 29, "com.microsoft" : 1]> g (float[2, 2, 8] X, float[2, 2, 4] D, float[2, 2, 3] R, float[4, 2, 4, 2, 2] W) => (float[?, ?, ?] Y) { Y, S = ${op} <${attrs}> (X, X, X, ${operands}) }`,
+    );
+}
+
+test "a LinearAttention refuses heads that do not share, and what its rule lacks" {
+    let of = |attrs: String, operands: String| linear_attention("LinearAttention", attrs, operands);
+    let even = "q_num_heads = 4, kv_num_heads = 4";
+    let rule = of(`${even}, update_rule = "sum"`, "\"\", D, D");
+    assert rule == "Y = LinearAttention: update_rule sum is none of linear, gated, delta and gated_delta", rule;
+    let bare = of(`${even}, update_rule = "gated"`, "\"\", \"\", D");
+    assert bare == "Y = LinearAttention: is given no operand 4, which it needs", bare;
+    let rate = of(even, "\"\", D, R");
+    assert rate == "Y = LinearAttention: axis 2 of R must be 4, and it is not", rate;
+    let inverse = of("q_num_heads = 2, kv_num_heads = 4", "\"\", D, D");
+    assert inverse == "Y = LinearAttention: 2 query heads do not share 4 states", inverse;
+    let grouped = of("q_num_heads = 4, kv_num_heads = 2, v_num_heads = 4", "\"\", D, D");
+    assert grouped == "Y = LinearAttention: v_num_heads is given, and 4 query heads are not the 2 of the key", grouped;
+    let uneven = of(`${even}, v_num_heads = 6`, "\"\", D, D");
+    assert uneven == "Y = LinearAttention: 6 value heads do not share the 4 of the key", uneven;
+}
+
+test "onnxruntime's LinearAttention keeps at most 8 states, and reads as many" {
+    let of = |window: i32| linear_attention(
+        "com.microsoft.LinearAttention",
+        `q_num_heads = 4, kv_num_heads = 4, state_window = ${window}`,
+        "W, D, D",
+    );
+    let over = of(9);
+    assert over == "Y = com.microsoft.LinearAttention: state_window 9 is not in [0, 8]", over;
+    let short = of(3);
+    assert short == "Y = com.microsoft.LinearAttention: axis 0 of W must be 3, and it is not", short;
+}
+
+/// Why a `GatedDeltaNet` of 6 tokens is refused: two query heads of 2, which 4
+/// value heads of 3 share.
+fn gated_delta_net(outputs: String, attrs: String, operands: String) -> String {
+    return refused(
+        `g (float[6, 2, 2] Q, float[6, 4, 3] V, float[6, 4] D, float[2, 4, 3, 2] S, float[4] A, float[4, 2] T) => (float[?, ?, ?] Y) <int32[2] N = {1, 1}> { ${outputs} = com.microsoft.GatedDeltaNet <scale = 0.5, ${attrs}> (${operands}) }`,
+    );
+}
+
+test "a GatedDeltaNet refuses operands that do not go together" {
+    let of = |attrs: String, operands: String| gated_delta_net("Y", attrs, operands);
+    let unit = "qk_l2_norm = 1";
+    let one = of(unit, "Q, Q, \"\", \"\", D, D, S");
+    assert one == "Y = com.microsoft.GatedDeltaNet: is given one of the key and the value without the other", one;
+    let stateless = of(unit, "Q, Q, V, \"\", D, D");
+    assert stateless == "Y = com.microsoft.GatedDeltaNet: is given no operand 6, which it needs", stateless;
+    let shared = of(unit, "V, V, Q, \"\", D, D, S");
+    assert shared == "Y = com.microsoft.GatedDeltaNet: 2 value heads of 2 do not share 4 query heads of 3", shared;
+    let counted = of(unit, "Q, Q, V, \"\", D, D, S, \"\", \"\", N");
+    assert counted == "Y = com.microsoft.GatedDeltaNet: capture_count is given exactly where state_update_capacity is positive", counted;
+    let gate = of("gate_activation = \"relu\"", "Q, Q, V, \"\", D, D, S");
+    assert gate == "Y = com.microsoft.GatedDeltaNet: gate_activation relu is none of none, softplus and sigmoid", gate;
+    let rate = of("beta_activation = \"relu\"", "Q, Q, V, \"\", D, D, S");
+    assert rate == "Y = com.microsoft.GatedDeltaNet: beta_activation relu is neither none nor sigmoid", rate;
+    let bias = of("gate_activation = \"softplus\"", "Q, Q, V, \"\", D, D, S, A, T");
+    assert bias == "Y = com.microsoft.GatedDeltaNet: dt_bias holds a bias for each key element, and decay one a head", bias;
+}
+
+test "a GatedDeltaNet names an update only where it captures one" {
+    let update = gated_delta_net("Y, L, U", "qk_l2_norm = 1", "Q, Q, V, \"\", D, D, S");
+    assert update == "Y = com.microsoft.GatedDeltaNet: names state_update, which no capture fills", update;
+    let over = gated_delta_net("Y, L, U", "state_update_capacity = 9", "Q, Q, V, \"\", D, D, S, \"\", \"\", N");
+    assert over == "Y = com.microsoft.GatedDeltaNet: state_update_capacity 9 is not in [0, 8]", over;
+}
+
+test "a GatedDeltaNetMixer refuses a gate given twice and a history too short" {
+    let of = |length: i32, x: String, history: i32| refused(
+        `g (float[2, 3, 20] X, float[2, 3, 32] J, float[2, 3, 12] Z, float[2, 3, 8] D, float[2, 20, ${history}] C, float[2, 4, 3, 2] S) => (float[?, ?, ?] Y) <float[20, 1, 3] W, float[4] A, float[3] R> { Y, C2, S2 = com.microsoft.GatedDeltaNetMixer <state_length = ${length}> (${x}, D, "", W, "", C, S, A, A, R) }`,
+    );
+    let twice = of(0, "J, Z", 2);
+    assert twice == "Y = com.microsoft.GatedDeltaNetMixer: axis 2 of J must be 20, and it is not", twice;
+    let none = of(0, "X, \"\"", 2);
+    assert none == "Y = com.microsoft.GatedDeltaNetMixer: axis 2 of X must be 32, and it is not", none;
+    let short = of(1, "X, Z", 1);
+    assert short == "Y = com.microsoft.GatedDeltaNetMixer: state_length 1 is under the 2 the convolution reads", short;
+    let history = of(0, "X, Z", 4);
+    assert history == "Y = com.microsoft.GatedDeltaNetMixer: axis 2 of C must be 2, and it is not", history;
+}

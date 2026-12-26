@@ -36,6 +36,7 @@ mod gate;
 mod image;
 mod indexing;
 mod layout;
+mod linear_attention;
 mod low_rank;
 mod normalization;
 mod packed;
@@ -1550,6 +1551,9 @@ fn families() -> Vec<Family> {
             layouts(&mut add);
             layout::cases(&mut add);
             indexing::cases(&mut add);
+        }),
+        Family::new("linear_attention", |mut add| {
+            linear_attention::cases(&mut add);
         }),
         Family::new("logic", |mut add| logic(&mut add)),
         Family::new("normalization", |mut add| {

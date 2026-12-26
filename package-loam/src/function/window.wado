@@ -159,7 +159,10 @@ internal fn lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
 internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     decomposed.ranked(0, 3)?;
-    let causal = Causal::of(decomposed, decomposed.since >= 29)?;
+    let dilation = if decomposed.since >= 29 { decomposed.count_attr("dilation")? } else { 1 as i64 };
+    let causal = Causal::of(decomposed, 1, dilation)?;
+    let activation = decomposed.string_attr("activation")?;
+    body.computes_in(ElementKind::F32);
     decomposed.fitted([1, 0], [0, 1], _::Equal)?;
     let mut past: Option<String> = null;
     if node.has_operand(3) {
@@ -171,13 +174,23 @@ internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut Funct
     if node.has_output(1) {
         body.output_to(_::Identity, [causal.state(body, &joined, 0)], node.outputs[1]);
     }
-    let z = causal.convolved(decomposed, body, joined)?;
+    let z = causal.convolved(decomposed, body, &joined, &activation)?;
     body.output(body.binary(_::CastLike, &z, &node.inputs[0]), &node);
     return Result::Ok(());
 }
 
-/// The most states a `state_window` holds: "Valid range is [0, 8]."
-global MOST_STATES: i64 = 8;
+/// The most states or updates of one a node of onnxruntime's holds: "Valid range
+/// is [0, 8]."
+internal global MOST_STATES: i64 = 8;
+
+/// The attribute `name`, a count of states or of updates of one.
+internal fn states_held(decomposed: &mut Decomposed, name: String) -> Result<i64, String> {
+    let count = decomposed.int_attr(name)?;
+    if !(0 <= count <= MOST_STATES) {
+        return Result::Err(`${decomposed.node.site()}: ${name} ${count} is not in [0, ${MOST_STATES}]`);
+    }
+    return Result::Ok(count);
+}
 
 /// onnxruntime's `CausalConvWithState`, `causal_conv_with_state` that may keep
 /// its channels last, on any number of axes, and a window of its states.
@@ -207,7 +220,9 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
     if rank < 3 || !last && rank != 3 {
         return Result::Err(`${site}: ${given} has rank ${rank}, which holds no batch of sequences of channels`);
     }
-    let causal = Causal::of(decomposed, true)?;
+    let causal = Causal::of(decomposed, 1, decomposed.count_attr("dilation")?)?;
+    let activation = decomposed.string_attr("activation")?;
+    body.computes_in(ElementKind::F32);
     if last {
         // "channels = d_1 * ... * d_n".
         let channels = decomposed.elements_along(0, 2..<rank)?;
@@ -218,10 +233,7 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
         decomposed.fitted([1, 0], [0, 1], _::Equal)?;
     }
     let sequence = if last { 1 } else { 2 };
-    let window = decomposed.int_attr("state_window")?;
-    if !(0 <= window <= MOST_STATES) {
-        return Result::Err(`${site}: state_window ${window} is not in [0, ${MOST_STATES}]`);
-    }
+    let window = states_held(decomposed, "state_window")?;
 
     let mut past: Option<String> = null;
     if node.has_operand(3) {
@@ -275,7 +287,7 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
         };
         body.output_to(_::Identity, [state], node.outputs[1]);
     }
-    let mut z = causal.convolved(decomposed, body, joined)?;
+    let mut z = causal.convolved(decomposed, body, &joined, &activation)?;
     if last {
         z = channels_back(body, &z, &given);
     }
@@ -285,7 +297,7 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
 
 /// `x`, `[batch, sequence, d_1, ..., d_n]` whose last axes hold `channels`, as
 /// `[batch, channels, sequence]`.
-fn channels_second(body: &mut FunctionBody, x: &String, channels: i64) -> String {
+internal fn channels_second(body: &mut FunctionBody, x: &String, channels: i64) -> String {
     let rows = body.shaped(x, [
         body.extents(x, 0, Option::Some(2)),
         body.ints([channels]),
@@ -305,24 +317,35 @@ fn channels_back(body: &mut FunctionBody, x: &String, like: &String) -> String {
 
 /// A convolution of each channel by its own kernel over the samples up to each,
 /// which reads `history` of them before the first.
-struct Causal {
-    channels: i64,
+internal struct Causal {
+    /// The operand that is its weight. Its bias is the operand after it.
+    weight: i32,
+    internal channels: i64,
     dilation: i64,
-    history: i64,
+    /// How many samples before its own each position reads.
+    reach: i64,
+    /// How many samples its state holds, which are at least those.
+    internal history: i64,
 }
 
 impl Causal {
-    /// The convolution by operand 1, of which "`weight` has shape `(C, 1, K)`",
-    /// whose taps lie `dilation` apart where the node is `dilated`.
-    fn of(decomposed: &mut Decomposed, dilated: bool) -> Result<Causal, String> {
-        let weight = weight_extents(decomposed, 1, 1)?;
-        decomposed.extent_is([1, 1], &Poly::constant(1))?;
-        let dilation = if dilated { decomposed.count_attr("dilation")? } else { 1 as i64 };
-        return Result::Ok(Causal { channels: weight[0], dilation, history: (weight[2] - 1) * dilation });
+    /// The convolution by operand `index`, of which "`weight` has shape `(C, 1,
+    /// K)`", whose taps lie `dilation` apart.
+    internal fn of(decomposed: &mut Decomposed, index: i32, dilation: i64) -> Result<Causal, String> {
+        let weight = weight_extents(decomposed, index, 1)?;
+        decomposed.extent_is([index, 1], &Poly::constant(1))?;
+        let reach = (weight[2] - 1) * dilation;
+        return Result::Ok(Causal {
+            weight: index,
+            channels: weight[0],
+            dilation,
+            reach,
+            history: reach,
+        });
     }
 
     /// `x`, `[batch, channels, sequence]`, after `past`, or after zeros.
-    fn joined(&self, body: &mut FunctionBody, x: &String, past: &Option<String>) -> String {
+    internal fn joined(&self, body: &mut FunctionBody, x: &String, past: &Option<String>) -> String {
         return match past {
             Some(state) => body.node(_::Concat, [*state, *x], [int_holder("axis", 2)]),
             null => body.resized(x, 2, [self.history, 0], &body.binary(_::CastLike, &body.constant(0.0), x)),
@@ -331,7 +354,7 @@ impl Causal {
 
     /// The samples of `joined` that the one after its last, but for `left` more,
     /// reads.
-    fn state(&self, body: &mut FunctionBody, joined: &String, left: i64) -> String {
+    internal fn state(&self, body: &mut FunctionBody, joined: &String, left: i64) -> String {
         // Without a history, `-0` would start at the first sample.
         if self.history == 0 {
             return body.sliced(joined, 2, 0, 0);
@@ -339,22 +362,30 @@ impl Causal {
         return body.sliced(joined, 2, -self.history - left, if left == 0 { i64::MAX } else { -left });
     }
 
-    /// `joined` convolved, and activated as the node says, in f32.
-    fn convolved(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, joined: String) -> Result<String, String> {
+    /// `joined` convolved and through `activation`, in the f32 the body computes
+    /// in.
+    internal fn convolved(
+        &self,
+        decomposed: &Decomposed,
+        body: &mut FunctionBody,
+        joined: &String,
+        activation: &String,
+    ) -> Result<String, String> {
         let node = decomposed.node;
-        body.computes_in(ElementKind::F32);
+        let unread = self.history - self.reach;
+        let samples = if unread > 0 { body.sliced(joined, 2, unread, i64::MAX) } else { *joined };
         let mut inputs = [
-            body.cast(joined),
-            body.cast(node.inputs[1]),
+            body.cast(samples),
+            body.cast(node.inputs[self.weight]),
         ] as List<String>;
-        if node.has_operand(2) {
-            inputs.push(body.cast(node.inputs[2]));
+        if node.has_operand(self.weight + 1) {
+            inputs.push(body.cast(node.inputs[self.weight + 1]));
         }
         let z = body.node(_::Conv, inputs, [
             int_holder("group", self.channels),
             ints_holder("dilations", &[self.dilation]),
         ]);
-        return activated(decomposed, body, &decomposed.string_attr("activation")?, z);
+        return activated(decomposed, body, activation, z);
     }
 }
 
